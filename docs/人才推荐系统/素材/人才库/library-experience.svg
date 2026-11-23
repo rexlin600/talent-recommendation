@@ -1,0 +1,77 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1704 997" width="1704" height="997" role="img" aria-labelledby="diagram-title diagram-description" data-diagram-type="comparison" data-visual-theme="ledger">
+  <title id="diagram-title">同经历查询 · 金融经历与 Java 实践</title>
+  <desc id="diagram-description">合成示例或设计对照。</desc>
+  <defs>
+    <marker id="arrow-blue" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#89501B" />
+    </marker>
+    <marker id="arrow-teal" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#306A4A" />
+    </marker>
+    <marker id="arrow-violet" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#664B76" />
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#8A570B" />
+    </marker>
+    <marker id="arrow-red" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#934536" />
+    </marker>
+    <marker id="arrow-neutral" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#645344" />
+    </marker>
+    <pattern id="paper-grid" width="31" height="31" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r="1" fill="#E2CFB4" />
+    </pattern>
+  </defs>
+  <g data-graph-role="background">
+    <rect width="1704" height="997" fill="#FFF9F0" />
+    <rect width="1704" height="997" fill="url(#paper-grid)" opacity="0.52" />
+  </g>
+  <g data-graph-role="decoration">
+    <text x="48" y="46" fill="#306A4A" font-size="17" font-weight="700" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">人才推荐系统</text>
+    <text x="48" y="96" fill="#342820" font-size="43" font-weight="800" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">同经历查询 · 金融经历与 Java 实践</text>
+    <path d="M48 112 Q210 107 374 112 T690 110" stroke="#306A4A" stroke-width="4" fill="none" stroke-linecap="round" opacity="0.73" />
+    <text x="48" y="149" fill="#67574A" font-size="20" font-weight="400" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">合成示例或设计对照。</text>
+  </g>
+  <g id="flows" />
+  <g id="steps">
+    <g id="node-p0" data-graph-role="node" data-node-id="p0" data-graph-bounds="45.00 206.00 829.80 445.80">
+      <rect x="46.0" y="207.0" width="782.8000000000001" height="237.8" rx="9" stroke="#E2CFB4" stroke-width="1" fill="#FFEBCE" />
+      <path d="M47.0 219.0 V432.8" stroke="#89501B" fill="none" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="59.0" y="309.9" fill="#89501B" font-size="17" font-weight="690" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">人才A</text>
+      <text x="59.0" y="331.9" fill="#342820" font-size="17" font-weight="430" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">经历1：金融行业 · Python</text>
+      <text x="59.0" y="353.9" fill="#342820" font-size="17" font-weight="430" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">经历2：制造行业 · Java</text>
+    </g>
+    <g id="node-p1" data-graph-role="node" data-node-id="p1" data-graph-bounds="873.40 206.00 1658.20 445.80">
+      <rect x="874.4" y="207.0" width="782.8000000000001" height="237.8" rx="9" stroke="#E2CFB4" stroke-width="1" fill="#FFEBCE" />
+      <path d="M875.4 219.0 V432.8" stroke="#89501B" fill="none" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="887.4" y="309.9" fill="#89501B" font-size="17" font-weight="690" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">人才B</text>
+      <text x="887.4" y="331.9" fill="#342820" font-size="17" font-weight="430" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">经历1：金融行业 · Java</text>
+      <text x="887.4" y="353.9" fill="#342820" font-size="17" font-weight="430" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">经历2：制造行业 · Python</text>
+    </g>
+    <g id="node-broad" data-graph-role="node" data-node-id="broad" data-graph-bounds="45.00 500.30 829.80 783.70">
+      <rect x="46.0" y="501.3" width="782.8000000000001" height="281.40000000000003" rx="9" stroke="#E2CFB4" stroke-width="1" fill="#FFEBCE" />
+      <path d="M47.0 513.3 V770.7" stroke="#89501B" fill="none" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="59.0" y="615.0" fill="#89501B" font-size="17" font-weight="690" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">跨经历条件</text>
+      <text x="59.0" y="637.0" fill="#342820" font-size="17" font-weight="430" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">有金融经历 AND 有Java实践</text>
+      <text x="59.0" y="659.0" fill="#342820" font-size="17" font-weight="430" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">A、B均命中</text>
+      <text x="59.0" y="681.0" fill="#342820" font-size="17" font-weight="430" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">两个独立的经历存在判断</text>
+    </g>
+    <g id="node-strict" data-graph-role="node" data-node-id="strict" data-graph-bounds="873.40 500.30 1636.40 783.70">
+      <rect x="874.4" y="501.3" width="761.0" height="281.40000000000003" rx="9" stroke="#E2CFB4" stroke-width="1" fill="#FFEBCE" />
+      <path d="M875.4 513.3 V770.7" stroke="#89501B" fill="none" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="887.4" y="615.0" fill="#89501B" font-size="17" font-weight="690" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">同经历条件</text>
+      <text x="887.4" y="637.0" fill="#342820" font-size="17" font-weight="430" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">EXPERIENCE(金融 AND Java)</text>
+      <text x="887.4" y="659.0" fill="#342820" font-size="17" font-weight="430" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">仅B命中</text>
+      <text x="887.4" y="681.0" fill="#342820" font-size="17" font-weight="430" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">一个nested子树内同时满足</text>
+    </g>
+    <g id="node-note" data-graph-role="node" data-node-id="note" data-graph-bounds="45.00 838.20 1636.40 914.50">
+      <rect x="46.0" y="839.2" width="1589.4" height="74.30000000000001" rx="9" stroke="#E2CFB4" stroke-width="1" fill="#FFEBCE" />
+      <path d="M47.0 851.2 V901.5" stroke="#89501B" fill="none" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="59.0" y="883.35" fill="#89501B" font-size="19" font-weight="690" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">未知规则：没有技能资料 → UNKNOWN · NOT Java 仍为UNKNOWN，不得把资料缺失当成“不会Java”</text>
+    </g>
+  </g>
+  <g id="captions" />
+</svg>

@@ -1,0 +1,119 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1704 1057" width="1704" height="1057" role="img" aria-labelledby="diagram-title diagram-description" data-diagram-type="entity-relationship" data-visual-theme="transit">
+  <title id="diagram-title">岗位接入 E‑R · 来源、草稿、版本</title>
+  <desc id="diagram-description">逻辑关系与关键字段。乌鸦脚表示多端，虚线表示逻辑或派生引用。</desc>
+  <defs>
+    <marker id="arrow-blue" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#1A5884" />
+    </marker>
+    <marker id="arrow-teal" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#126D59" />
+    </marker>
+    <marker id="arrow-violet" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#663D9D" />
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#83571C" />
+    </marker>
+    <marker id="arrow-red" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#A33D4E" />
+    </marker>
+    <marker id="arrow-neutral" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#405C65" />
+    </marker>
+    <pattern id="paper-grid" width="31" height="31" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r="1" fill="#CADFD4" />
+    </pattern>
+  </defs>
+  <g data-graph-role="background">
+    <rect width="1704" height="1057" fill="#F5FAF7" />
+    <rect width="1704" height="1057" fill="url(#paper-grid)" opacity="0.52" />
+  </g>
+  <g data-graph-role="decoration">
+    <text x="48" y="46" fill="#126D59" font-size="17" font-weight="700" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">人才推荐系统</text>
+    <text x="48" y="96" fill="#142E36" font-size="43" font-weight="800" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">岗位接入 E‑R · 来源、草稿、版本</text>
+    <path d="M48 112 Q210 107 374 112 T690 110" stroke="#126D59" stroke-width="4" fill="none" stroke-linecap="round" opacity="0.73" />
+    <text x="48" y="149" fill="#49616A" font-size="20" font-weight="400" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">逻辑关系与关键字段。乌鸦脚表示多端，虚线表示逻辑或派生引用。</text>
+    <path d="M 488.00 288.30 L 488.00 276.30" stroke="#1A5884" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+    <path d="M 497.00 288.30 L 497.00 276.30" stroke="#1A5884" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+    <path d="M 621.60 282.30 L 632.60 276.30 L 621.60 282.30 L 632.60 288.30" stroke="#1A5884" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+    <path d="M 1076.60 288.30 L 1076.60 276.30" stroke="#1A5884" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+    <path d="M 1085.60 288.30 L 1085.60 276.30" stroke="#1A5884" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+    <path d="M 1210.20 282.30 L 1221.20 276.30 L 1210.20 282.30 L 1221.20 288.30" stroke="#1A5884" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+    <path d="M 488.00 707.95 L 488.00 695.95" stroke="#663D9D" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+    <path d="M 497.00 707.95 L 497.00 695.95" stroke="#663D9D" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+    <path d="M 621.60 701.95 L 632.60 695.95 L 621.60 701.95 L 632.60 707.95" stroke="#663D9D" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+  </g>
+  <g id="flows">
+    <path data-graph-role="edge" id="flow-1" data-source="source" data-target="run" d="M 481.0 282.3 L 633.6 282.3" stroke="#1A5884" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+    <path data-graph-role="edge" id="flow-2" data-source="run" data-target="quality" d="M 1069.6 282.3 L 1222.2 282.3" stroke="#1A5884" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+    <path data-graph-role="edge" id="flow-3" data-source="job" data-target="version" d="M 481.0 701.95 L 633.6 701.95" stroke="#663D9D" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+    <path data-graph-role="edge" id="flow-4" data-source="run" data-target="version" d="M 851.6 358.6 L 851.6 473.05 L 927.9 473.05 L 927.9 587.5" stroke="#663D9D" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-violet)" />
+  </g>
+  <g id="steps">
+    <g id="node-source" data-graph-role="node" data-node-id="source" data-graph-bounds="45.00 206.00 481.00 358.60">
+      <rect x="46.0" y="207.0" width="434.00000000000006" height="150.60000000000002" rx="8" stroke="#1A5884" stroke-width="1.8" fill="#FFFFFF" stroke-dasharray="none" />
+      <rect x="47.0" y="208.0" width="432.00000000000006" height="37" rx="6" fill="#E3F0FB" />
+      <text x="56.0" y="232.0" fill="#1A5884" font-size="20" font-weight="740" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">source_asset</text>
+      <text x="56.0" y="265.0" fill="#142E36" font-size="16" font-weight="410" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">asset_kind=2</text>
+      <path d="M53.0 267.0 H473.00000000000006" stroke="#CADFD4" fill="none" stroke-width="0.65" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="56.0" y="285.0" fill="#142E36" font-size="16" font-weight="410" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">稳定外部键 + 来源版 + 摘要</text>
+    </g>
+    <g id="node-run" data-graph-role="node" data-node-id="run" data-graph-bounds="633.60 206.00 1069.60 358.60">
+      <rect x="634.6" y="207.0" width="434.00000000000006" height="150.60000000000002" rx="8" stroke="#1A5884" stroke-width="1.8" fill="#FFFFFF" stroke-dasharray="none" />
+      <rect x="635.6" y="208.0" width="432.00000000000006" height="37" rx="6" fill="#E3F0FB" />
+      <text x="644.6" y="232.0" fill="#1A5884" font-size="20" font-weight="740" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">parse_run</text>
+      <text x="644.6" y="265.0" fill="#142E36" font-size="16" font-weight="410" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">asset_id · version_no</text>
+      <path d="M641.6 267.0 H1061.6000000000001" stroke="#CADFD4" fill="none" stroke-width="0.65" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="644.6" y="285.0" fill="#142E36" font-size="16" font-weight="410" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">extract_json.jobUnits[]</text>
+    </g>
+    <g id="node-quality" data-graph-role="node" data-node-id="quality" data-graph-bounds="1222.20 206.00 1658.20 358.60">
+      <rect x="1223.2" y="207.0" width="434.00000000000006" height="150.60000000000002" rx="8" stroke="#1A5884" stroke-width="1.8" fill="#FFFFFF" stroke-dasharray="none" />
+      <rect x="1224.2" y="208.0" width="432.00000000000006" height="37" rx="6" fill="#E3F0FB" />
+      <text x="1233.2" y="232.0" fill="#1A5884" font-size="20" font-weight="740" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">quality_report</text>
+      <text x="1233.2" y="265.0" fill="#142E36" font-size="16" font-weight="410" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">parse_run_id · evaluated_version</text>
+      <path d="M1230.2 267.0 H1650.2" stroke="#CADFD4" fill="none" stroke-width="0.65" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="1233.2" y="285.0" fill="#142E36" font-size="16" font-weight="410" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">逐unitKey准入 · parse_unit_id为空</text>
+    </g>
+    <g id="node-job" data-graph-role="node" data-node-id="job" data-graph-bounds="45.00 587.50 481.00 816.40">
+      <rect x="46.0" y="588.5" width="434.00000000000006" height="226.9" rx="8" stroke="#1A5884" stroke-width="1.8" fill="#FFFFFF" stroke-dasharray="none" />
+      <rect x="47.0" y="589.5" width="432.00000000000006" height="37" rx="6" fill="#E3F0FB" />
+      <text x="56.0" y="613.5" fill="#1A5884" font-size="20" font-weight="740" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">job</text>
+      <text x="56.0" y="646.5" fill="#142E36" font-size="16" font-weight="410" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">scope_key · job_key · state</text>
+      <path d="M53.0 648.5 H473.00000000000006" stroke="#CADFD4" fill="none" stroke-width="0.65" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="56.0" y="666.5" fill="#142E36" font-size="16" font-weight="410" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">source_binding_json</text>
+      <path d="M53.0 668.5 H473.00000000000006" stroke="#CADFD4" fill="none" stroke-width="0.65" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="56.0" y="686.5" fill="#142E36" font-size="16" font-weight="410" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">current_version_id · version_no</text>
+    </g>
+    <g id="node-version" data-graph-role="node" data-node-id="version" data-graph-bounds="633.60 587.50 1222.20 816.40">
+      <rect x="634.6" y="588.5" width="586.6" height="226.9" rx="8" stroke="#663D9D" stroke-width="1.8" fill="#FFFFFF" stroke-dasharray="none" />
+      <rect x="635.6" y="589.5" width="584.6" height="37" rx="6" fill="#EDE5FC" />
+      <text x="644.6" y="613.5" fill="#663D9D" font-size="20" font-weight="740" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">job_version</text>
+      <text x="644.6" y="646.5" fill="#142E36" font-size="16" font-weight="410" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">job_id · source_asset_id · parse_run_id</text>
+      <path d="M641.6 648.5 H1214.2" stroke="#CADFD4" fill="none" stroke-width="0.65" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="644.6" y="666.5" fill="#142E36" font-size="16" font-weight="410" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">source_unit_key · version_no</text>
+      <path d="M641.6 668.5 H1214.2" stroke="#CADFD4" fill="none" stroke-width="0.65" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="644.6" y="686.5" fill="#142E36" font-size="16" font-weight="410" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">raw_jd_ref / extract_json</text>
+      <path d="M641.6 688.5 H1214.2" stroke="#CADFD4" fill="none" stroke-width="0.65" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="644.6" y="706.5" fill="#142E36" font-size="16" font-weight="410" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">profile_json / requirements_json</text>
+    </g>
+    <g id="node-rule" data-graph-role="node" data-node-id="rule" data-graph-bounds="1276.70 587.50 1658.20 816.40">
+      <rect x="1277.7" y="588.5" width="379.5" height="226.9" rx="8" stroke="#405C65" stroke-width="1.8" fill="#FFFFFF" stroke-dasharray="6 5" />
+      <rect x="1278.7" y="589.5" width="377.5" height="37" rx="6" fill="#E5EFEE" />
+      <text x="1287.7" y="613.5" fill="#405C65" font-size="20" font-weight="740" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">稳定关系</text>
+      <text x="1287.7" y="646.5" fill="#142E36" font-size="16" font-weight="410" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">来源新版本 → 同job的新草稿</text>
+      <text x="1287.7" y="666.5" fill="#142E36" font-size="16" font-weight="410" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">新草稿 → 不替换当前确认版</text>
+      <text x="1287.7" y="686.5" fill="#142E36" font-size="16" font-weight="410" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">解析成功 → 不自动OPEN</text>
+    </g>
+    <g id="node-t8" data-graph-role="node" data-node-id="t8" data-graph-bounds="45.00 903.60 1658.20 974.45">
+      <rect x="46.0" y="904.6" width="1611.2" height="68.85000000000001" rx="8" stroke="#1A5884" stroke-width="1.8" fill="#FFFFFF" stroke-dasharray="6 5" />
+      <rect x="47.0" y="905.6" width="1609.2" height="37" rx="6" fill="#E3F0FB" />
+      <text x="56.0" y="929.6" fill="#1A5884" font-size="20" font-weight="740" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">job_version通过source_asset_id引用原件，通过source_unit_key定位岗位 · 质量报告ID与摘要保存在extract_json</text>
+    </g>
+  </g>
+  <g id="captions">
+    <g data-graph-role="label" data-graph-bounds="860.1 406.8 994.1 424.82500000000005">
+      <text x="927.1" y="420.82500000000005" fill="#405C65" font-size="14" font-weight="650" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">一轮可产出多个草稿</text>
+    </g>
+  </g>
+</svg>

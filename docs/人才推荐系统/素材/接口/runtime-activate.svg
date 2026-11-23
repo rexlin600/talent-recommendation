@@ -1,0 +1,132 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1712 1434" width="1712" height="1434" role="img" aria-labelledby="diagram-title diagram-description" data-diagram-type="uml-sequence" data-visual-theme="indigo">
+  <title id="diagram-title">激活运行配置 · 接口时序</title>
+  <desc id="diagram-description">PATCH /v1/runtime-bindings/current    实线为调用，虚线为返回</desc>
+  <defs>
+    <marker id="arrow-blue" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#384D9D" />
+    </marker>
+    <marker id="arrow-teal" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#226B64" />
+    </marker>
+    <marker id="arrow-violet" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#654299" />
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#83571C" />
+    </marker>
+    <marker id="arrow-red" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#954154" />
+    </marker>
+    <marker id="arrow-neutral" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#515478" />
+    </marker>
+    <pattern id="paper-grid" width="31" height="31" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r="1" fill="#DAD9F0" />
+    </pattern>
+  </defs>
+  <g data-graph-role="background">
+    <rect width="1712" height="1434" fill="#F6F6FF" />
+    <rect width="1712" height="1434" fill="url(#paper-grid)" opacity="0.52" />
+  </g>
+  <g data-graph-role="decoration">
+    <text x="48" y="46" fill="#226B64" font-size="17" font-weight="700" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">人才推荐系统</text>
+    <text x="48" y="96" fill="#252343" font-size="43" font-weight="800" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">激活运行配置 · 接口时序</text>
+    <path d="M48 112 Q210 107 374 112 T690 110" stroke="#226B64" stroke-width="4" fill="none" stroke-linecap="round" opacity="0.73" />
+    <text x="48" y="149" fill="#494866" font-size="20" font-weight="400" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">PATCH /v1/runtime-bindings/current    实线为调用，虚线为返回</text>
+    <path d="M159 242 V1387" stroke="#384D9D" fill="none" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" opacity="0.56" stroke-dasharray="6 8" />
+    <path d="M624 242 V1387" stroke="#654299" fill="none" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" opacity="0.56" stroke-dasharray="6 8" />
+    <path d="M1085 242 V1387" stroke="#83571C" fill="none" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" opacity="0.56" stroke-dasharray="6 8" />
+    <path d="M1557 242 V1387" stroke="#226B64" fill="none" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" opacity="0.56" stroke-dasharray="6 8" />
+    <rect x="90" y="428" width="1539" height="932" rx="10" fill="#F0E7FF" fill-opacity="0.42" stroke="#654299" stroke-dasharray="6 5" stroke-width="1.2" />
+    <text x="102" y="454" fill="#654299" font-size="16" font-weight="700" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">alt</text>
+    <text x="153" y="454" fill="#654299" font-size="16" font-weight="650" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">[权限不足，或同键摘要冲突]</text>
+    <path d="M90 522 H1629" stroke="#654299" fill="none" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" opacity="0.75" stroke-dasharray="6 5" />
+    <text x="153" y="547" fill="#654299" font-size="16" font-weight="650" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">[同键同摘要，且当前仍授权]</text>
+    <path d="M90 612 H1629" stroke="#654299" fill="none" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" opacity="0.75" stroke-dasharray="6 5" />
+    <text x="153" y="637" fill="#654299" font-size="16" font-weight="650" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">[新命令且权限通过]</text>
+    <rect x="116" y="1130" width="1487" height="207" rx="10" fill="#F0E7FF" fill-opacity="0.42" stroke="#654299" stroke-dasharray="6 5" stroke-width="1.2" />
+    <text x="128" y="1156" fill="#654299" font-size="16" font-weight="700" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">alt</text>
+    <text x="179" y="1156" fill="#654299" font-size="16" font-weight="650" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">[依赖、评测或版本检查失败]</text>
+    <path d="M116 1230 H1603" stroke="#654299" fill="none" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" opacity="0.75" stroke-dasharray="6 5" />
+    <text x="179" y="1255" fill="#654299" font-size="16" font-weight="650" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">[提交成功]</text>
+  </g>
+  <g id="flows">
+    <path data-graph-role="edge" id="flow-1" data-source="caller" data-target="svc" d="M 159 282 L 624 282" stroke="#384D9D" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-blue)" />
+    <path data-graph-role="edge" id="flow-2" data-source="svc" data-target="db" d="M 624 337 L 1557 337" stroke="#384D9D" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-blue)" />
+    <path data-graph-role="edge" id="flow-3" data-source="db" data-target="svc" d="M 1557 392 L 624 392" stroke="#226B64" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-teal)" stroke-dasharray="7 6" />
+    <path data-graph-role="edge" id="flow-4" data-source="svc" data-target="caller" d="M 624 492 L 159 492" stroke="#954154" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-red)" stroke-dasharray="7 6" />
+    <path data-graph-role="edge" id="flow-5" data-source="svc" data-target="caller" d="M 624 585 L 159 585" stroke="#226B64" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-teal)" stroke-dasharray="7 6" />
+    <path data-graph-role="edge" id="flow-6" data-source="svc" data-target="deps" d="M 624 690 L 1085 690" stroke="#384D9D" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-blue)" />
+    <path data-graph-role="edge" id="flow-7" data-source="deps" data-target="svc" d="M 1085 750 L 624 750" stroke="#83571C" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-amber)" stroke-dasharray="7 6" />
+    <path data-graph-role="edge" id="flow-8" data-source="svc" data-target="db" d="M 624 817 L 1557 817" stroke="#384D9D" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-blue)" />
+    <path data-graph-role="edge" id="flow-9" data-source="svc" data-target="db" d="M 624 880 L 1557 880" stroke="#384D9D" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-blue)" />
+    <path data-graph-role="edge" id="flow-10" data-source="svc" data-target="db" d="M 624 945 L 1557 945" stroke="#384D9D" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-blue)" />
+    <path data-graph-role="edge" id="flow-11" data-source="db" data-target="svc" d="M 1557 1007 L 624 1007" stroke="#226B64" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-teal)" stroke-dasharray="7 6" />
+    <path data-graph-role="edge" id="flow-12" data-source="svc" data-target="caller" d="M 624 1200 L 159 1200" stroke="#954154" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-red)" stroke-dasharray="7 6" />
+    <path data-graph-role="edge" id="flow-13" data-source="svc" data-target="caller" d="M 624 1300 L 159 1300" stroke="#226B64" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-teal)" stroke-dasharray="7 6" />
+  </g>
+  <g id="steps">
+    <g id="caller" data-graph-role="node" data-node-id="caller" data-graph-bounds="37 183 281 240">
+      <title>配置管理员</title>
+      <rect x="38" y="184" width="242" height="55" rx="28" fill="#E7ECFF" stroke="#384D9D" stroke-width="2" />
+      <text x="159.0" y="221.0" fill="#384D9D" font-size="23" font-weight="720" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">配置管理员</text>
+    </g>
+    <g id="svc" data-graph-role="node" data-node-id="svc" data-graph-bounds="502 183 746 240">
+      <title>运行配置服务</title>
+      <rect x="503" y="184" width="242" height="55" rx="28" fill="#F0E7FF" stroke="#654299" stroke-width="2" />
+      <text x="624.0" y="221.0" fill="#654299" font-size="23" font-weight="720" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">运行配置服务</text>
+    </g>
+    <g id="deps" data-graph-role="node" data-node-id="deps" data-graph-bounds="963 183 1207 240">
+      <title>目标发布工件</title>
+      <rect x="964" y="184" width="242" height="55" rx="28" fill="#FFF0D2" stroke="#83571C" stroke-width="2" />
+      <text x="1085.0" y="221.0" fill="#83571C" font-size="23" font-weight="720" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">目标发布工件</text>
+    </g>
+    <g id="db" data-graph-role="node" data-node-id="db" data-graph-bounds="1435 183 1679 240">
+      <title>PolarDB 权威记录</title>
+      <rect x="1436" y="184" width="242" height="55" rx="28" fill="#E4F4F2" stroke="#226B64" stroke-width="2" />
+      <text x="1557.0" y="221.0" fill="#226B64" font-size="23" font-weight="720" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">PolarDB 权威记录</text>
+    </g>
+  </g>
+  <g id="captions">
+    <g data-graph-role="label" data-graph-bounds="249.7 254.0 532.3 274">
+      <text x="391" y="270" fill="#384D9D" font-size="16" font-weight="650" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">01  提交目标清单、期望修订和请求键</text>
+    </g>
+    <g data-graph-role="label" data-graph-bounds="972.7 309.0 1207.3 329">
+      <text x="1090" y="325" fill="#384D9D" font-size="16" font-weight="650" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">02  核对当前授权域和幂等记录</text>
+    </g>
+    <g data-graph-role="label" data-graph-bounds="964.7 364.0 1215.3 384">
+      <text x="1090" y="380" fill="#226B64" font-size="16" font-weight="650" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">03  返回权限结论与已有结果引用</text>
+    </g>
+    <g data-graph-role="label" data-graph-bounds="253.9 464.0 528.1 484">
+      <text x="391" y="480" fill="#954154" font-size="16" font-weight="650" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">04  403 / 409 · 拒绝，保留原绑定</text>
+    </g>
+    <g data-graph-role="label" data-graph-bounds="287.8 557.0 494.2 577">
+      <text x="391" y="573" fill="#226B64" font-size="16" font-weight="650" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">05  200 · 回放原激活结果</text>
+    </g>
+    <g data-graph-role="label" data-graph-bounds="712.7 662.0 995.3 682">
+      <text x="854" y="678" fill="#384D9D" font-size="16" font-weight="650" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">06  事务外校验摘要、覆盖和评测指纹</text>
+    </g>
+    <g data-graph-role="label" data-graph-bounds="744.7 722.0 963.3 742">
+      <text x="854" y="738" fill="#83571C" font-size="16" font-weight="650" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">07  返回校验结论与工件快照</text>
+    </g>
+    <g data-graph-role="label" data-graph-bounds="940.7 789.0 1239.3 809">
+      <text x="1090" y="805" fill="#384D9D" font-size="16" font-weight="650" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">08  校验通过后进入短事务并锁定请求键</text>
+    </g>
+    <g data-graph-role="label" data-graph-bounds="940.1 852.0 1239.9 872">
+      <text x="1090" y="868" fill="#384D9D" font-size="16" font-weight="650" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">09  锁定绑定及引用，首次要求修订为 0</text>
+    </g>
+    <g data-graph-role="label" data-graph-bounds="932.7 917.0 1247.3 937">
+      <text x="1090" y="933" fill="#384D9D" font-size="16" font-weight="650" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">10  复核通过后提交完整清单、审计与事件</text>
+    </g>
+    <g data-graph-role="label" data-graph-bounds="980.7 979.0 1199.3 999">
+      <text x="1090" y="995" fill="#226B64" font-size="16" font-weight="650" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">11  返回原子提交修订或冲突</text>
+    </g>
+    <g data-graph-role="label" data-graph-bounds="244.0 1172.0 538.0 1192">
+      <text x="391" y="1188" fill="#954154" font-size="16" font-weight="650" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">12  409 / 422 / 503 · 保持原有绑定</text>
+    </g>
+    <g data-graph-role="label" data-graph-bounds="263.8 1272.0 518.2 1292">
+      <text x="391" y="1288" fill="#226B64" font-size="16" font-weight="650" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">13  200 · 回传新修订及生效清单</text>
+    </g>
+  </g>
+</svg>

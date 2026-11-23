@@ -1,0 +1,104 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1560 830" width="1560" height="830" role="img" aria-labelledby="diagram-title diagram-description" data-diagram-type="competency-radar" data-visual-theme="ledger">
+  <title id="diagram-title">岗位胜任度 · 目标、现状与待核</title>
+  <desc id="diagram-description">合成算例 · 后端工程师 × 人才 A。目标和表现共用 L0–L4 行为锚点。</desc>
+  <defs>
+    <marker id="arrow-blue" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#89501B" />
+    </marker>
+    <marker id="arrow-teal" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#306A4A" />
+    </marker>
+    <marker id="arrow-violet" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#664B76" />
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#8A570B" />
+    </marker>
+    <marker id="arrow-red" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#934536" />
+    </marker>
+    <marker id="arrow-neutral" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#645344" />
+    </marker>
+    <pattern id="paper-grid" width="31" height="31" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r="1" fill="#E2CFB4" />
+    </pattern>
+  </defs>
+  <g data-graph-role="background">
+    <rect width="1560" height="830" fill="#FFF9F0" />
+    <rect width="1560" height="830" fill="url(#paper-grid)" opacity="0.52" />
+  </g>
+  <g data-graph-role="decoration">
+    <text x="48" y="46" fill="#306A4A" font-size="17" font-weight="700" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">人才推荐系统</text>
+    <text x="48" y="96" fill="#342820" font-size="43" font-weight="800" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">岗位胜任度 · 目标、现状与待核</text>
+    <path d="M48 112 Q210 107 374 112 T690 110" stroke="#306A4A" stroke-width="4" fill="none" stroke-linecap="round" opacity="0.73" />
+    <text x="48" y="149" fill="#67574A" font-size="20" font-weight="400" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">合成算例 · 后端工程师 × 人才 A。目标和表现共用 L0–L4 行为锚点。</text>
+    <path d="M 386.0 451.8 L 427.8 475.9 L 427.8 524.1 L 386.0 548.2 L 344.2 524.1 L 344.2 475.9 Z" stroke="#E2CFB4" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+    <path d="M 386.0 403.5 L 469.6 451.8 L 469.6 548.2 L 386.0 596.5 L 302.4 548.2 L 302.4 451.8 Z" stroke="#E2CFB4" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+    <path d="M 386.0 355.2 L 511.4 427.6 L 511.4 572.4 L 386.0 644.8 L 260.6 572.4 L 260.6 427.6 Z" stroke="#E2CFB4" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+    <path d="M 386.0 307.0 L 553.1 403.5 L 553.1 596.5 L 386.0 693.0 L 218.9 596.5 L 218.9 403.5 Z" stroke="#E2CFB4" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+    <path d="M386 500 L386.0 307.0" stroke="#E2CFB4" fill="none" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+    <path d="M386 500 L553.1429029303966 403.5" stroke="#E2CFB4" fill="none" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+    <path d="M386 500 L553.1429029303966 596.5" stroke="#E2CFB4" fill="none" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+    <path d="M386 500 L386.0 693.0" stroke="#E2CFB4" fill="none" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+    <path d="M386 500 L218.85709706960338 596.5000000000001" stroke="#E2CFB4" fill="none" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+    <path d="M386 500 L218.85709706960336 403.5" stroke="#E2CFB4" fill="none" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+    <path d="M 386.0 355.2 L 511.4 427.6 L 511.4 572.4 L 386.0 596.5 L 302.4 548.2 L 302.4 451.8 Z" stroke="#89501B" fill="none" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" opacity="1" stroke-dasharray="8 6" />
+    <path d="M 386.0 355.2 L 511.4 427.6" stroke="#306A4A" fill="none" stroke-width="3.7" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+    <path d="M 511.4 427.6 L 469.6 548.2" stroke="#306A4A" fill="none" stroke-width="3.7" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+    <path d="M 469.6 548.2 L 386.0 548.2" stroke="#306A4A" fill="none" stroke-width="3.7" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+    <path d="M 302.4 451.8 L 386.0 355.2" stroke="#306A4A" fill="none" stroke-width="3.7" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+    <circle cx="386.0" cy="355.25" r="4.6" fill="#306A4A" />
+    <circle cx="511.35717719779745" cy="427.625" r="4.6" fill="#306A4A" />
+    <circle cx="469.5714514651983" cy="548.25" r="4.6" fill="#306A4A" />
+    <circle cx="386.0" cy="548.25" r="4.6" fill="#306A4A" />
+    <circle cx="302.4285485348017" cy="451.75" r="4.6" fill="#306A4A" />
+    <text x="386" y="281" fill="#342820" font-size="18" font-weight="620" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">专业知识</text>
+    <text x="604" y="398" fill="#342820" font-size="18" font-weight="620" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">技术实践</text>
+    <text x="605" y="615" fill="#342820" font-size="18" font-weight="620" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">任务交付</text>
+    <text x="386" y="730" fill="#342820" font-size="18" font-weight="620" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">业务场景</text>
+    <text x="143" y="616" fill="#342820" font-size="18" font-weight="620" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">协作沟通：待核</text>
+    <text x="156" y="399" fill="#342820" font-size="18" font-weight="620" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">责任范围</text>
+    <text x="47" y="208" fill="#664B76" font-size="20" font-weight="700" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">行为雷达</text>
+    <path d="M47 217 q320.0 -5 640 0" stroke="#664B76" stroke-width="2" fill="none" opacity="0.5" />
+    <text x="791" y="208" fill="#306A4A" font-size="20" font-weight="700" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">资格、能力、意向分开核验</text>
+    <path d="M791 217 q349.5 -5 699 0" stroke="#306A4A" stroke-width="2" fill="none" opacity="0.5" />
+  </g>
+  <g id="flows" />
+  <g id="steps">
+    <g id="eligibility" data-graph-role="node" data-node-id="eligibility" data-graph-bounds="790 245 1492 345">
+      <title>资格门槛 / 学历、总经验满足。必要资质不适用。</title>
+      <path d="M806 249 Q1105.9 244 1473 249 Q1490 251 1489 263 L1488 328 Q1488 342 1474 341 Q1197.1599999999999 346 808 341 Q793 340 793 327 L794 263 Q794 250 806 249Z" stroke="#89501B" fill="#FFEBCE" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <path d="M800 258 Q789 271 791 323 M813 344 Q1232.26 341 1472 344" stroke="#89501B" fill="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" opacity="0.35" />
+      <text x="807" y="293.0" fill="#89501B" font-size="23" font-weight="720" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">资格门槛</text>
+      <text x="807" y="320.0" fill="#342820" font-size="17" font-weight="450" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">学历、总经验满足。必要资质不适用。</text>
+    </g>
+    <g id="gap" data-graph-role="node" data-node-id="gap" data-graph-bounds="790 386 1492 529">
+      <title>能力差距 · 任务交付 L3 → L2 / 要求：独立完成复杂需求并处理异常 / 支持材料：独立完成边界明确的接口模块 / 追问：如何定位跨系统故障并恢复？</title>
+      <path d="M806 390 Q1105.9 385 1473 390 Q1490 392 1489 404 L1488 512 Q1488 526 1474 525 Q1197.1599999999999 530 808 525 Q793 524 793 511 L794 404 Q794 391 806 390Z" stroke="#664B76" fill="#EFE5F3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <path d="M800 399 Q789 412 791 507 M813 528 Q1232.26 525 1472 528" stroke="#664B76" fill="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" opacity="0.35" />
+      <text x="807" y="432.5" fill="#664B76" font-size="23" font-weight="720" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">能力差距 · 任务交付 L3 → L2</text>
+      <text x="807" y="459.5" fill="#342820" font-size="17" font-weight="450" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">要求：独立完成复杂需求并处理异常</text>
+      <text x="807" y="482.5" fill="#342820" font-size="17" font-weight="450" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">支持材料：独立完成边界明确的接口模块</text>
+      <text x="807" y="505.5" fill="#342820" font-size="17" font-weight="450" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">追问：如何定位跨系统故障并恢复？</text>
+    </g>
+    <g id="intent" data-graph-role="node" data-node-id="intent" data-graph-bounds="790 570 1492 666">
+      <title>双方意向 / 地点匹配，薪资待确认。</title>
+      <path d="M806 574 Q1105.9 569 1473 574 Q1490 576 1489 588 L1488 649 Q1488 663 1474 662 Q1197.1599999999999 667 808 662 Q793 661 793 648 L794 588 Q794 575 806 574Z" stroke="#8A570B" fill="#FFF1C7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <path d="M800 583 Q789 596 791 644 M813 665 Q1232.26 662 1472 665" stroke="#8A570B" fill="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" opacity="0.35" />
+      <text x="807" y="616.0" fill="#8A570B" font-size="23" font-weight="720" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">双方意向</text>
+      <text x="807" y="643.0" fill="#342820" font-size="17" font-weight="450" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">地点匹配，薪资待确认。</text>
+    </g>
+    <g id="decision" data-graph-role="node" data-node-id="decision" data-graph-bounds="790 708 1492 789">
+      <title>待核 · 结构化访谈或工作样本</title>
+      <rect x="791" y="709" width="700" height="79" rx="40" fill="#FFF1C7" stroke="#8A570B" stroke-width="2" />
+      <text x="1141.0" y="758.0" fill="#8A570B" font-size="23" font-weight="720" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">待核 · 结构化访谈或工作样本</text>
+    </g>
+  </g>
+  <g id="captions">
+    <g data-graph-role="label" data-graph-bounds="47.0 229.0 469.0 251">
+      <text x="50" y="247" fill="#645344" font-size="18" font-weight="650" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">虚线：岗位目标　　实线：人才表现　　缺口：待核</text>
+    </g>
+  </g>
+</svg>

@@ -1,0 +1,114 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1268 792" width="1268" height="792" role="img" aria-labelledby="diagram-title diagram-description" data-diagram-type="entity-relationship" data-visual-theme="transit">
+  <title id="diagram-title">质量报告 E‑R · 绑定输入快照</title>
+  <desc id="diagram-description">表内列出关键字段。圆圈表示可无，竖杠表示一，乌鸦脚表示多。</desc>
+  <defs>
+    <marker id="arrow-blue" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#1A5884" />
+    </marker>
+    <marker id="arrow-teal" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#126D59" />
+    </marker>
+    <marker id="arrow-violet" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#663D9D" />
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#83571C" />
+    </marker>
+    <marker id="arrow-red" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#A33D4E" />
+    </marker>
+    <marker id="arrow-neutral" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#405C65" />
+    </marker>
+    <pattern id="paper-grid" width="31" height="31" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r="1" fill="#CADFD4" />
+    </pattern>
+  </defs>
+  <g data-graph-role="background">
+    <rect width="1268" height="792" fill="#F5FAF7" />
+    <rect width="1268" height="792" fill="url(#paper-grid)" opacity="0.52" />
+  </g>
+  <g data-graph-role="decoration">
+    <text x="48" y="46" fill="#126D59" font-size="17" font-weight="700" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">人才推荐系统</text>
+    <text x="48" y="96" fill="#142E36" font-size="43" font-weight="800" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">质量报告 E‑R · 绑定输入快照</text>
+    <path d="M48 112 Q210 107 374 112 T690 110" stroke="#126D59" stroke-width="4" fill="none" stroke-linecap="round" opacity="0.73" />
+    <text x="48" y="149" fill="#49616A" font-size="20" font-weight="400" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">表内列出关键字段。圆圈表示可无，竖杠表示一，乌鸦脚表示多。</text>
+    <path d="M 537.00 403.30 L 537.00 391.30" stroke="#1A5884" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+    <path d="M 546.00 403.30 L 546.00 391.30" stroke="#1A5884" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+    <path d="M 658.00 647.35 L 669.00 641.35 L 658.00 647.35 L 669.00 653.35" stroke="#1A5884" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+    <circle cx="651.0" cy="647.35" r="4" fill="#F5FAF7" stroke="#1A5884" stroke-width="1.6" />
+    <path d="M 537.00 346.75 L 537.00 334.75" stroke="#1A5884" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+    <path d="M 546.00 346.75 L 546.00 334.75" stroke="#1A5884" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+    <path d="M 658.00 272.40 L 669.00 266.40 L 658.00 272.40 L 669.00 278.40" stroke="#1A5884" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+    <circle cx="651.0" cy="272.4" r="4" fill="#F5FAF7" stroke="#1A5884" stroke-width="1.6" />
+    <path d="M 914.00 349.00 L 926.00 349.00" stroke="#1A5884" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+    <circle cx="920.0" cy="361.0" r="4" fill="#F5FAF7" stroke="#1A5884" stroke-width="1.6" />
+    <path d="M 945.00 481.00 L 951.00 492.00 L 945.00 481.00 L 939.00 492.00" stroke="#1A5884" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+    <circle cx="945.0" cy="474.0" r="4" fill="#F5FAF7" stroke="#1A5884" stroke-width="1.6" />
+  </g>
+  <g id="flows">
+    <path data-graph-role="edge" id="flow-1" data-source="2" data-target="23" d="M 530 397.3 L 597 397.3 L 597 647.35 L 670 647.35" stroke="#1A5884" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+    <path data-graph-role="edge" id="flow-2" data-source="2" data-target="69" d="M 530 340.75 L 597 340.75 L 597 272.4 L 670 272.4" stroke="#1A5884" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+    <path data-graph-role="edge" id="flow-3" data-source="69" data-target="23" d="M 920.0 342 L 920.0 417.5 L 945.0 417.5 L 945.0 493" stroke="#1A5884" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+  </g>
+  <g id="steps">
+    <g id="node-2" data-graph-role="node" data-node-id="2" data-graph-bounds="50.00 290.00 530.00 435.00">
+      <rect x="51" y="291" width="478" height="143" rx="8" stroke="#1A5884" stroke-width="1.8" fill="#FFFFFF" stroke-dasharray="none" />
+      <rect x="52" y="292" width="476" height="37" rx="6" fill="#E3F0FB" />
+      <text x="61" y="316" fill="#1A5884" font-size="20" font-weight="740" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">parse_run</text>
+      <text x="61" y="349" fill="#142E36" font-size="16" font-weight="620" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">BIGINT  ·  id  ·  PK</text>
+      <path d="M58 351 H522" stroke="#CADFD4" fill="none" stroke-width="0.65" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="61" y="369" fill="#142E36" font-size="16" font-weight="410" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">BIGINT  ·  version_no  ·  输出/复核CAS</text>
+      <path d="M58 371 H522" stroke="#CADFD4" fill="none" stroke-width="0.65" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="61" y="389" fill="#142E36" font-size="16" font-weight="410" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">VARCHAR  ·  document_ir_ref  ·  当前IR引用</text>
+      <path d="M58 391 H522" stroke="#CADFD4" fill="none" stroke-width="0.65" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="61" y="409" fill="#142E36" font-size="16" font-weight="410" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">JSON  ·  extract_json  ·  当前字段候选</text>
+    </g>
+    <g id="node-69" data-graph-role="node" data-node-id="69" data-graph-bounds="670.00 197.00 1170.00 342.00">
+      <rect x="671" y="198" width="498" height="143" rx="8" stroke="#1A5884" stroke-width="1.8" fill="#FFFFFF" stroke-dasharray="none" />
+      <rect x="672" y="199" width="496" height="37" rx="6" fill="#E3F0FB" />
+      <text x="681" y="223" fill="#1A5884" font-size="20" font-weight="740" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">parse_unit</text>
+      <text x="681" y="256" fill="#142E36" font-size="16" font-weight="620" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">BIGINT  ·  id  ·  PK</text>
+      <path d="M678 258 H1162" stroke="#CADFD4" fill="none" stroke-width="0.65" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="681" y="276" fill="#142E36" font-size="16" font-weight="410" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">BIGINT  ·  parse_run_id  ·  运行引用</text>
+      <path d="M678 278 H1162" stroke="#CADFD4" fill="none" stroke-width="0.65" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="681" y="296" fill="#142E36" font-size="16" font-weight="410" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">VARCHAR  ·  unit_key  ·  边界稳定键</text>
+      <path d="M678 298 H1162" stroke="#CADFD4" fill="none" stroke-width="0.65" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="681" y="316" fill="#142E36" font-size="16" font-weight="410" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">BIGINT  ·  version_no  ·  边界版本</text>
+    </g>
+    <g id="node-23" data-graph-role="node" data-node-id="23" data-graph-bounds="670.00 493.00 1220.00 738.00">
+      <rect x="671" y="494" width="548" height="243" rx="8" stroke="#1A5884" stroke-width="1.8" fill="#FFFFFF" stroke-dasharray="none" />
+      <rect x="672" y="495" width="546" height="37" rx="6" fill="#E3F0FB" />
+      <text x="681" y="519" fill="#1A5884" font-size="20" font-weight="740" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">quality_report</text>
+      <text x="681" y="552" fill="#142E36" font-size="16" font-weight="620" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">BIGINT  ·  id  ·  PK</text>
+      <path d="M678 554 H1212" stroke="#CADFD4" fill="none" stroke-width="0.65" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="681" y="572" fill="#142E36" font-size="16" font-weight="410" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">BIGINT  ·  parse_run_id  ·  运行引用</text>
+      <path d="M678 574 H1212" stroke="#CADFD4" fill="none" stroke-width="0.65" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="681" y="592" fill="#142E36" font-size="16" font-weight="410" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">BIGINT  ·  parse_unit_id  ·  单元可空</text>
+      <path d="M678 594 H1212" stroke="#CADFD4" fill="none" stroke-width="0.65" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="681" y="612" fill="#142E36" font-size="16" font-weight="410" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">CHAR  ·  input_fingerprint  ·  快照摘要</text>
+      <path d="M678 614 H1212" stroke="#CADFD4" fill="none" stroke-width="0.65" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="681" y="632" fill="#142E36" font-size="16" font-weight="410" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">BIGINT  ·  evaluated_version  ·  被评估run版</text>
+      <path d="M678 634 H1212" stroke="#CADFD4" fill="none" stroke-width="0.65" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="681" y="652" fill="#142E36" font-size="16" font-weight="410" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">VARCHAR  ·  evaluated_snapshot_ref  ·  不可变输入</text>
+      <path d="M678 654 H1212" stroke="#CADFD4" fill="none" stroke-width="0.65" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="681" y="672" fill="#142E36" font-size="16" font-weight="410" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">VARCHAR  ·  evaluator_version  ·  评估策略</text>
+      <path d="M678 674 H1212" stroke="#CADFD4" fill="none" stroke-width="0.65" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="681" y="692" fill="#142E36" font-size="16" font-weight="410" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">DECIMAL  ·  quality_score  ·  可空</text>
+      <path d="M678 694 H1212" stroke="#CADFD4" fill="none" stroke-width="0.65" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="681" y="712" fill="#142E36" font-size="16" font-weight="410" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">JSON  ·  readiness_json  ·  按用途门禁</text>
+    </g>
+  </g>
+  <g id="captions">
+    <g data-graph-role="label" data-graph-bounds="482.5 513.3 588.5 531.325">
+      <text x="535.5" y="527.325" fill="#405C65" font-size="14" font-weight="650" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">按冻结快照评估</text>
+    </g>
+    <g data-graph-role="label" data-graph-bounds="563.4 247.4 655.4 265.4">
+      <text x="609.41" y="261.4" fill="#405C65" font-size="14" font-weight="650" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">单人边界版本</text>
+    </g>
+    <g data-graph-role="label" data-graph-bounds="928.5 370.8 1099.2 388.75">
+      <text x="1013.84" y="384.75" fill="#405C65" font-size="14" font-weight="650" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">整件可空 · 单元明确引用</text>
+    </g>
+  </g>
+</svg>

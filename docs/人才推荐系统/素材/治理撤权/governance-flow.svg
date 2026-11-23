@@ -1,0 +1,139 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1740 950" width="1740" height="950" role="img" aria-labelledby="diagram-title diagram-description" data-diagram-type="pipeline" data-visual-theme="paper">
+  <title id="diagram-title">撤权清理 · 依赖、隔离、清理与核验</title>
+  <desc id="diagram-description">同步事务提交阻断。异步任务按代次执行，清理结束后由独立核验确认。</desc>
+  <defs>
+    <marker id="arrow-blue" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#2D5881" />
+    </marker>
+    <marker id="arrow-teal" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#116657" />
+    </marker>
+    <marker id="arrow-violet" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#644381" />
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#855511" />
+    </marker>
+    <marker id="arrow-red" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#964137" />
+    </marker>
+    <marker id="arrow-neutral" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#505B51" />
+    </marker>
+    <pattern id="paper-grid" width="31" height="31" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r="1" fill="#DECDB4" />
+    </pattern>
+  </defs>
+  <g data-graph-role="background">
+    <rect width="1740" height="950" fill="#FCF7EC" />
+    <rect width="1740" height="950" fill="url(#paper-grid)" opacity="0.52" />
+  </g>
+  <g data-graph-role="decoration">
+    <text x="48" y="46" fill="#116657" font-size="17" font-weight="700" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">人才推荐系统</text>
+    <text x="48" y="96" fill="#2A2F2C" font-size="43" font-weight="800" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">撤权清理 · 依赖、隔离、清理与核验</text>
+    <path d="M48 112 Q210 107 374 112 T690 110" stroke="#116657" stroke-width="4" fill="none" stroke-linecap="round" opacity="0.73" />
+    <text x="48" y="149" fill="#565E53" font-size="20" font-weight="400" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">同步事务提交阻断。异步任务按代次执行，清理结束后由独立核验确认。</text>
+    <text x="45" y="187" fill="#964137" font-size="20" font-weight="700" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">阻断完成后启动清理</text>
+    <path d="M45 196 q824.0 -5 1648 0" stroke="#964137" stroke-width="2" fill="none" opacity="0.5" />
+  </g>
+  <g id="flows">
+    <path data-graph-role="edge" id="flow-1" data-source="block" data-target="manifest" d="M 345 326 L 382 326" stroke="#2D5881" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-blue)" />
+    <path data-graph-role="edge" id="flow-2" data-source="manifest" data-target="fence" d="M 682 326 L 719 326" stroke="#2D5881" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-blue)" />
+    <path data-graph-role="edge" id="flow-3" data-source="fence" data-target="cleanup" d="M 1019 326 L 1056 326" stroke="#2D5881" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-blue)" />
+    <path data-graph-role="edge" id="flow-4" data-source="cleanup" data-target="verify" d="M 1356 326 L 1393 326" stroke="#2D5881" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-blue)" />
+    <path data-graph-role="edge" id="flow-5" data-source="cleanup" data-target="retry" d="M 1128 387 L 1128 458 L 925 458 L 925 525" stroke="#964137" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-red)" />
+    <path data-graph-role="edge" id="flow-6" data-source="verify" data-target="retry" d="M 1405 387 L 1405 482 L 1005 482 L 1005 525" stroke="#964137" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-red)" />
+    <path data-graph-role="edge" id="flow-7" data-source="retry" data-target="cleanup" d="M 809 525 L 809 420 L 1086 420 L 1086 387" stroke="#964137" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-red)" stroke-dasharray="7 6" />
+    <path data-graph-role="edge" id="flow-8" data-source="verify" data-target="held" d="M 1476 387 L 1476 501 L 1244 501 L 1244 525" stroke="#855511" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-amber)" />
+    <path data-graph-role="edge" id="flow-9" data-source="held" data-target="verify" d="M 1393 584 L 1530 584 L 1530 387" stroke="#855511" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-amber)" stroke-dasharray="7 6" />
+    <path data-graph-role="edge" id="flow-10" data-source="verify" data-target="complete" d="M 1629 387 L 1629 746" stroke="#116657" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-teal)" />
+  </g>
+  <g id="steps">
+    <g id="block" data-graph-role="node" data-node-id="block" data-graph-bounds="45 265 345 387">
+      <title>01 阻断已提交 / PolarDB 记录撤权版本 / 依赖清单可延后生成</title>
+      <path d="M61 269 Q180.0 264 326 269 Q343 271 342 283 L341 370 Q341 384 327 383 Q219.0 388 63 383 Q48 382 48 369 L49 283 Q49 270 61 269Z" stroke="#964137" fill="#FAE4D9" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <path d="M55 278 Q44 291 46 365 M68 386 Q234.0 383 325 386" stroke="#964137" fill="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" opacity="0.35" />
+      <text x="62" y="313.5" fill="#964137" font-size="23" font-weight="720" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">01 阻断已提交</text>
+      <text x="62" y="340.5" fill="#2A2F2C" font-size="16" font-weight="450" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">PolarDB 记录撤权版本</text>
+      <text x="62" y="362.5" fill="#2A2F2C" font-size="16" font-weight="450" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">依赖清单可延后生成</text>
+    </g>
+    <g id="manifest" data-graph-role="node" data-node-id="manifest" data-graph-bounds="382 265 682 387">
+      <title>02 冻结依赖清单 / 支持集合 / 存储键 / 冻结保留条件</title>
+      <path d="M398 269 Q517.0 264 663 269 Q680 271 679 283 L678 370 Q678 384 664 383 Q556.0 388 400 383 Q385 382 385 369 L386 283 Q386 270 398 269Z" stroke="#644381" fill="#EEE6F5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <path d="M392 278 Q381 291 383 365 M405 386 Q571.0 383 662 386" stroke="#644381" fill="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" opacity="0.35" />
+      <text x="399" y="313.5" fill="#644381" font-size="23" font-weight="720" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">02 冻结依赖清单</text>
+      <text x="399" y="340.5" fill="#2A2F2C" font-size="16" font-weight="450" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">支持集合 / 存储键</text>
+      <text x="399" y="362.5" fill="#2A2F2C" font-size="16" font-weight="450" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">冻结保留条件</text>
+    </g>
+    <g id="fence" data-graph-role="node" data-node-id="fence" data-graph-bounds="719 265 1019 387">
+      <title>03 隔离旧任务 / 轮换租约与 generation / 发布入口拒绝旧代</title>
+      <path d="M735 269 Q854.0 264 1000 269 Q1017 271 1016 283 L1015 370 Q1015 384 1001 383 Q893.0 388 737 383 Q722 382 722 369 L723 283 Q723 270 735 269Z" stroke="#2D5881" fill="#E1EBF4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <path d="M729 278 Q718 291 720 365 M742 386 Q908.0 383 999 386" stroke="#2D5881" fill="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" opacity="0.35" />
+      <text x="736" y="313.5" fill="#2D5881" font-size="23" font-weight="720" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">03 隔离旧任务</text>
+      <text x="736" y="340.5" fill="#2A2F2C" font-size="16" font-weight="450" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">轮换租约与 generation</text>
+      <text x="736" y="362.5" fill="#2A2F2C" font-size="16" font-weight="450" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">发布入口拒绝旧代</text>
+    </g>
+    <g id="cleanup" data-graph-role="node" data-node-id="cleanup" data-graph-bounds="1056 265 1356 387">
+      <title>04 分阶段清理 / DB / OSS / ES / DashVector / Tair 缓存与报告引用</title>
+      <path d="M1072 269 Q1191.0 264 1337 269 Q1354 271 1353 283 L1352 370 Q1352 384 1338 383 Q1230.0 388 1074 383 Q1059 382 1059 369 L1060 283 Q1060 270 1072 269Z" stroke="#2D5881" fill="#E1EBF4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <path d="M1066 278 Q1055 291 1057 365 M1079 386 Q1245.0 383 1336 386" stroke="#2D5881" fill="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" opacity="0.35" />
+      <text x="1073" y="313.5" fill="#2D5881" font-size="23" font-weight="720" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">04 分阶段清理</text>
+      <text x="1073" y="340.5" fill="#2A2F2C" font-size="16" font-weight="450" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">DB / OSS / ES / DashVector</text>
+      <text x="1073" y="362.5" fill="#2A2F2C" font-size="16" font-weight="450" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">Tair 缓存与报告引用</text>
+    </g>
+    <g id="verify" data-graph-role="node" data-node-id="verify" data-graph-bounds="1393 265 1693 387">
+      <title>05 独立核验 / 依赖闭包稳定 / 无残留、回执齐全</title>
+      <path d="M1409 269 Q1528.0 264 1674 269 Q1691 271 1690 283 L1689 370 Q1689 384 1675 383 Q1567.0 388 1411 383 Q1396 382 1396 369 L1397 283 Q1397 270 1409 269Z" stroke="#116657" fill="#E2F1E6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <path d="M1403 278 Q1392 291 1394 365 M1416 386 Q1582.0 383 1673 386" stroke="#116657" fill="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" opacity="0.35" />
+      <text x="1410" y="313.5" fill="#116657" font-size="23" font-weight="720" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">05 独立核验</text>
+      <text x="1410" y="340.5" fill="#2A2F2C" font-size="16" font-weight="450" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">依赖闭包稳定</text>
+      <text x="1410" y="362.5" fill="#2A2F2C" font-size="16" font-weight="450" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">无残留、回执齐全</text>
+    </g>
+    <g id="retry" data-graph-role="node" data-node-id="retry" data-graph-bounds="699 525 1042 647">
+      <title>阶段失败或核验缺项 / 记录失败项与回执 / 只重做失败阶段，CAS 领新代</title>
+      <path d="M715 529 Q853.35 524 1023 529 Q1040 531 1039 543 L1038 630 Q1038 644 1024 643 Q897.94 648 717 643 Q702 642 702 629 L703 543 Q703 530 715 529Z" stroke="#964137" fill="#FAE4D9" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <path d="M709 538 Q698 551 700 625 M722 646 Q915.09 643 1022 646" stroke="#964137" fill="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" opacity="0.35" />
+      <text x="716" y="572.5" fill="#964137" font-size="23" font-weight="720" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">阶段失败或核验缺项</text>
+      <text x="716" y="599.5" fill="#2A2F2C" font-size="17" font-weight="450" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">记录失败项与回执</text>
+      <text x="716" y="622.5" fill="#2A2F2C" font-size="17" font-weight="450" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">只重做失败阶段，CAS 领新代</text>
+    </g>
+    <g id="held" data-graph-role="node" data-node-id="held" data-graph-bounds="1104 525 1393 647">
+      <title>保留期未到 / 保持清理中 / 到期后重新核验</title>
+      <path d="M1120 529 Q1234.05 524 1374 529 Q1391 531 1390 543 L1389 630 Q1389 644 1375 643 Q1271.62 648 1122 643 Q1107 642 1107 629 L1108 543 Q1108 530 1120 529Z" stroke="#855511" fill="#FFF0C6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <path d="M1114 538 Q1103 551 1105 625 M1127 646 Q1286.07 643 1373 646" stroke="#855511" fill="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" opacity="0.35" />
+      <text x="1121" y="572.5" fill="#855511" font-size="23" font-weight="720" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">保留期未到</text>
+      <text x="1121" y="599.5" fill="#2A2F2C" font-size="17" font-weight="450" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">保持清理中</text>
+      <text x="1121" y="622.5" fill="#2A2F2C" font-size="17" font-weight="450" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">到期后重新核验</text>
+    </g>
+    <g id="complete" data-graph-role="node" data-node-id="complete" data-graph-bounds="1400 746 1695 850">
+      <title>06 完成 / 写 completedAt 与核验记录</title>
+      <rect x="1401" y="747" width="293" height="102" rx="52" fill="#E2F1E6" stroke="#116657" stroke-width="2" />
+      <text x="1547.5" y="796.0" fill="#116657" font-size="23" font-weight="720" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">06 完成</text>
+      <text x="1547.5" y="823.0" fill="#2A2F2C" font-size="17" font-weight="450" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">写 completedAt 与核验记录</text>
+    </g>
+  </g>
+  <g id="captions">
+    <g data-graph-role="label" data-graph-bounds="971.0 425.0 1043.0 445">
+      <text x="1007" y="441" fill="#964137" font-size="16" font-weight="650" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">阶段失败</text>
+    </g>
+    <g data-graph-role="label" data-graph-bounds="1242.0 452.0 1314.0 472">
+      <text x="1278" y="468" fill="#964137" font-size="16" font-weight="650" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">核验缺项</text>
+    </g>
+    <g data-graph-role="label" data-graph-bounds="866.0 390.0 1018.0 410">
+      <text x="942" y="406" fill="#964137" font-size="16" font-weight="650" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">新代次仅补失败阶段</text>
+    </g>
+    <g data-graph-role="label" data-graph-bounds="1483.0 415.0 1523.0 435">
+      <text x="1503" y="431" fill="#855511" font-size="16" font-weight="650" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">保留</text>
+    </g>
+    <g data-graph-role="label" data-graph-bounds="1425.0 551.0 1497.0 571">
+      <text x="1461" y="567" fill="#855511" font-size="16" font-weight="650" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">到期再验</text>
+    </g>
+    <g data-graph-role="label" data-graph-bounds="1531.0 681.0 1603.0 701">
+      <text x="1567" y="697" fill="#116657" font-size="16" font-weight="650" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">全部通过</text>
+    </g>
+    <g data-graph-role="label" data-graph-bounds="43.0 900.0 442.0 921">
+      <text x="46" y="917" fill="#505B51" font-size="17" font-weight="650" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">清理、重试、等待、核验期间持续阻断读取与发布。</text>
+    </g>
+  </g>
+</svg>

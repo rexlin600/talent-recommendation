@@ -1,0 +1,101 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1680 870" width="1680" height="870" role="img" aria-labelledby="diagram-title diagram-description" data-diagram-type="state-machine" data-visual-theme="indigo">
+  <title id="diagram-title">推荐窗口状态机 · 占用、释放与回池</title>
+  <desc id="diagram-description">候选资格与占位分开。图中的 ±1 表示该候选对 active_count 的变化。</desc>
+  <defs>
+    <marker id="arrow-blue" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#384D9D" />
+    </marker>
+    <marker id="arrow-teal" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#226B64" />
+    </marker>
+    <marker id="arrow-violet" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#654299" />
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#83571C" />
+    </marker>
+    <marker id="arrow-red" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#954154" />
+    </marker>
+    <marker id="arrow-neutral" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#515478" />
+    </marker>
+    <pattern id="paper-grid" width="31" height="31" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r="1" fill="#DAD9F0" />
+    </pattern>
+  </defs>
+  <g data-graph-role="background">
+    <rect width="1680" height="870" fill="#F6F6FF" />
+    <rect width="1680" height="870" fill="url(#paper-grid)" opacity="0.52" />
+  </g>
+  <g data-graph-role="decoration">
+    <text x="48" y="46" fill="#226B64" font-size="17" font-weight="700" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">人才推荐系统</text>
+    <text x="48" y="96" fill="#252343" font-size="43" font-weight="800" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">推荐窗口状态机 · 占用、释放与回池</text>
+    <path d="M48 112 Q210 107 374 112 T690 110" stroke="#226B64" stroke-width="4" fill="none" stroke-linecap="round" opacity="0.73" />
+    <text x="48" y="149" fill="#494866" font-size="20" font-weight="400" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">候选资格与占位分开。图中的 ±1 表示该候选对 active_count 的变化。</text>
+    <text x="48" y="191" fill="#654299" font-size="20" font-weight="700" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">候选状态及动作</text>
+    <path d="M48 200 q782.5 -5 1565 0" stroke="#654299" stroke-width="2" fill="none" opacity="0.5" />
+  </g>
+  <g id="flows">
+    <path data-graph-role="edge" id="flow-1" data-source="pool" data-target="win" d="M 405 382 L 651 382" stroke="#226B64" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-teal)" />
+    <path data-graph-role="edge" id="flow-2" data-source="win" data-target="done" d="M 1011 382 L 1260 382" stroke="#654299" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-violet)" />
+    <path data-graph-role="edge" id="flow-3" data-source="win" data-target="win" d="M 742 326 L 742 256 L 926 256 L 926 326" stroke="#226B64" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-teal)" />
+    <path data-graph-role="edge" id="flow-4" data-source="win" data-target="invalid" d="M 831 437 L 831 641" stroke="#954154" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-red)" />
+    <path data-graph-role="edge" id="flow-5" data-source="pool" data-target="invalid" d="M 235 437 L 235 696 L 651 696" stroke="#954154" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-red)" />
+    <path data-graph-role="edge" id="flow-6" data-source="done" data-target="pool" d="M 1450 326 L 1450 213 L 265 213 L 265 326" stroke="#384D9D" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-blue)" stroke-dasharray="7 6" />
+    <path data-graph-role="edge" id="flow-7" data-source="done" data-target="invalid" d="M 1436 437 L 1436 698 L 1011 698" stroke="#954154" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-red)" />
+  </g>
+  <g id="steps">
+    <g id="pool" data-graph-role="node" data-node-id="pool" data-graph-bounds="65 326 405 437">
+      <title>4 · 候选池 / 已评估；当前不占位</title>
+      <rect x="66" y="327" width="338" height="109" rx="55" fill="#E7ECFF" stroke="#384D9D" stroke-width="2" />
+      <text x="235.0" y="379.5" fill="#384D9D" font-size="23" font-weight="720" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">4 · 候选池</text>
+      <text x="235.0" y="406.5" fill="#252343" font-size="17" font-weight="450" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">已评估；当前不占位</text>
+    </g>
+    <g id="win" data-graph-role="node" data-node-id="win" data-graph-bounds="651 326 1011 437">
+      <title>1 · 窗口内 / 未处理或待定；占 1 席</title>
+      <rect x="652" y="327" width="358" height="109" rx="55" fill="#E4F4F2" stroke="#226B64" stroke-width="2" />
+      <text x="831.0" y="379.5" fill="#226B64" font-size="23" font-weight="720" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">1 · 窗口内</text>
+      <text x="831.0" y="406.5" fill="#252343" font-size="17" font-weight="450" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">未处理或待定；占 1 席</text>
+    </g>
+    <g id="done" data-graph-role="node" data-node-id="done" data-graph-bounds="1260 326 1615 437">
+      <title>2 · 已释放 / 无占位；历史动作仍可读</title>
+      <rect x="1261" y="327" width="353" height="109" rx="55" fill="#F0E7FF" stroke="#654299" stroke-width="2" />
+      <text x="1437.5" y="379.5" fill="#654299" font-size="23" font-weight="720" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">2 · 已释放</text>
+      <text x="1437.5" y="406.5" fill="#252343" font-size="17" font-weight="450" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">无占位；历史动作仍可读</text>
+    </g>
+    <g id="invalid" data-graph-role="node" data-node-id="invalid" data-graph-bounds="651 641 1011 752">
+      <title>3 · 已失效 / 状态、授权或版本已失效</title>
+      <rect x="652" y="642" width="358" height="109" rx="55" fill="#FCE7EE" stroke="#954154" stroke-width="2" />
+      <text x="831.0" y="694.5" fill="#954154" font-size="23" font-weight="720" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">3 · 已失效</text>
+      <text x="831.0" y="721.5" fill="#252343" font-size="17" font-weight="450" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">状态、授权或版本已失效</text>
+    </g>
+  </g>
+  <g id="captions">
+    <g data-graph-role="label" data-graph-bounds="451.4 347.0 598.6 367">
+      <text x="525" y="363" fill="#226B64" font-size="16" font-weight="650" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">有空位且合格 · +1</text>
+    </g>
+    <g data-graph-role="label" data-graph-bounds="1057.4 346.0 1220.6 366">
+      <text x="1139" y="362" fill="#654299" font-size="16" font-weight="650" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">办结／关闭清理 · −1</text>
+    </g>
+    <g data-graph-role="label" data-graph-bounds="751.7 218.0 906.3 238">
+      <text x="829" y="234" fill="#226B64" font-size="16" font-weight="650" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">待定或撤销待定 · 0</text>
+    </g>
+    <g data-graph-role="label" data-graph-bounds="875.4 534.0 1006.6 554">
+      <text x="941" y="550" fill="#954154" font-size="16" font-weight="650" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">在窗项失效 · −1</text>
+    </g>
+    <g data-graph-role="label" data-graph-bounds="377.7 661.0 516.3 681">
+      <text x="447" y="677" fill="#954154" font-size="16" font-weight="650" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">未入窗且失效 · 0</text>
+    </g>
+    <g data-graph-role="label" data-graph-bounds="381.8 224.0 578.2 244">
+      <text x="480" y="240" fill="#384D9D" font-size="16" font-weight="650" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">有效终态撤销 · 回池 · 0</text>
+    </g>
+    <g data-graph-role="label" data-graph-bounds="1128.7 664.0 1299.3 684">
+      <text x="1214" y="680" fill="#954154" font-size="16" font-weight="650" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">撤销时输入已失效 · 0</text>
+    </g>
+    <g data-graph-role="label" data-graph-bounds="516.0 794.0 1154.0 816">
+      <text x="835" y="812" fill="#515478" font-size="18" font-weight="650" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">候选已失效仍可保留合法历史。当前合法的新结果重新评估后才能进入候选池。</text>
+    </g>
+  </g>
+</svg>

@@ -1,0 +1,105 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1747 1193" width="1747" height="1193" role="img" aria-labelledby="diagram-title diagram-description" data-diagram-type="entity-relationship" data-visual-theme="transit">
+  <title id="diagram-title">评测 E‑R · 运行记录与工件</title>
+  <desc id="diagram-description">逻辑关系与关键字段。乌鸦脚表示多端，虚线表示逻辑或派生引用。</desc>
+  <defs>
+    <marker id="arrow-blue" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#1A5884" />
+    </marker>
+    <marker id="arrow-teal" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#126D59" />
+    </marker>
+    <marker id="arrow-violet" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#663D9D" />
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#83571C" />
+    </marker>
+    <marker id="arrow-red" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#A33D4E" />
+    </marker>
+    <marker id="arrow-neutral" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#405C65" />
+    </marker>
+    <pattern id="paper-grid" width="31" height="31" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r="1" fill="#CADFD4" />
+    </pattern>
+  </defs>
+  <g data-graph-role="background">
+    <rect width="1747" height="1193" fill="#F5FAF7" />
+    <rect width="1747" height="1193" fill="url(#paper-grid)" opacity="0.52" />
+  </g>
+  <g data-graph-role="decoration">
+    <text x="48" y="46" fill="#126D59" font-size="17" font-weight="700" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">人才推荐系统</text>
+    <text x="48" y="96" fill="#142E36" font-size="43" font-weight="800" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">评测 E‑R · 运行记录与工件</text>
+    <path d="M48 112 Q210 107 374 112 T690 110" stroke="#126D59" stroke-width="4" fill="none" stroke-linecap="round" opacity="0.73" />
+    <text x="48" y="149" fill="#49616A" font-size="20" font-weight="400" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">逻辑关系与关键字段。乌鸦脚表示多端，虚线表示逻辑或派生引用。</text>
+  </g>
+  <g id="flows">
+    <path data-graph-role="edge" id="flow-1" data-source="dataset" data-target="run" d="M 241.2 402.2 L 241.2 516.65 L 562.75 516.65" stroke="#1A5884" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-blue)" stroke-dasharray="7 6" />
+    <path data-graph-role="edge" id="flow-2" data-source="config" data-target="run" d="M 1505.6 402.2 L 1505.6 516.65 L 1184.05 516.65" stroke="#1A5884" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-blue)" stroke-dasharray="7 6" />
+    <path data-graph-role="edge" id="flow-3" data-source="run" data-target="cases" d="M 562.75 587.5 L 241.2 587.5 L 241.2 805.5" stroke="#1A5884" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-blue)" stroke-dasharray="7 6" />
+    <path data-graph-role="edge" id="flow-4" data-source="run" data-target="report" d="M 1184.05 587.5 L 1505.6 587.5 L 1505.6 805.5" stroke="#1A5884" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-blue)" stroke-dasharray="7 6" />
+  </g>
+  <g id="steps">
+    <g id="node-run" data-graph-role="node" data-node-id="run" data-graph-bounds="562.75 445.80 1184.05 729.20">
+      <rect x="563.75" y="446.8" width="619.3000000000001" height="281.40000000000003" rx="8" stroke="#1A5884" stroke-width="1.8" fill="#FFFFFF" stroke-dasharray="none" />
+      <rect x="564.75" y="447.8" width="617.3000000000001" height="37" rx="6" fill="#E3F0FB" />
+      <text x="573.75" y="471.8" fill="#1A5884" font-size="20" font-weight="740" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">evaluation_run</text>
+      <text x="573.75" y="504.8" fill="#142E36" font-size="16" font-weight="620" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">PK id · scope_key · evaluation_type</text>
+      <path d="M570.75 506.79999999999995 H1176.0500000000002" stroke="#CADFD4" fill="none" stroke-width="0.65" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="573.75" y="524.8" fill="#142E36" font-size="16" font-weight="410" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">dataset_ref / dataset_sha256</text>
+      <path d="M570.75 526.8 H1176.0500000000002" stroke="#CADFD4" fill="none" stroke-width="0.65" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="573.75" y="544.8" fill="#142E36" font-size="16" font-weight="410" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">config_json · execution_json · version_no</text>
+      <path d="M570.75 546.8 H1176.0500000000002" stroke="#CADFD4" fill="none" stroke-width="0.65" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="573.75" y="564.8" fill="#142E36" font-size="16" font-weight="410" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">metric_json / report_ref · state</text>
+    </g>
+    <g id="node-dataset" data-graph-role="node" data-node-id="dataset" data-graph-bounds="45.00 206.00 437.40 402.20">
+      <rect x="46.0" y="207.0" width="390.40000000000003" height="194.20000000000002" rx="8" stroke="#405C65" stroke-width="1.8" fill="#FFFFFF" stroke-dasharray="6 5" />
+      <rect x="47.0" y="208.0" width="388.40000000000003" height="37" rx="6" fill="#E5EFEE" />
+      <text x="56.0" y="232.0" fill="#405C65" font-size="20" font-weight="740" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">冻结数据集工件</text>
+      <text x="56.0" y="265.0" fill="#142E36" font-size="16" font-weight="410" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">manifest / samples / gold</text>
+      <text x="56.0" y="285.0" fill="#142E36" font-size="16" font-weight="410" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">group / split / 授权依赖</text>
+    </g>
+    <g id="node-config" data-graph-role="node" data-node-id="config" data-graph-bounds="1309.40 206.00 1701.80 402.20">
+      <rect x="1310.4" y="207.0" width="390.40000000000003" height="194.20000000000002" rx="8" stroke="#663D9D" stroke-width="1.8" fill="#FFFFFF" stroke-dasharray="6 5" />
+      <rect x="1311.4" y="208.0" width="388.40000000000003" height="37" rx="6" fill="#EDE5FC" />
+      <text x="1320.4" y="232.0" fill="#663D9D" font-size="20" font-weight="740" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">冻结配置工件</text>
+      <text x="1320.4" y="265.0" fill="#142E36" font-size="16" font-weight="410" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">模型 / 知识 / 策略 / 评分器</text>
+      <text x="1320.4" y="285.0" fill="#142E36" font-size="16" font-weight="410" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">基线 / 候选 / rubric / gate</text>
+    </g>
+    <g id="node-cases" data-graph-role="node" data-node-id="cases" data-graph-bounds="45.00 805.50 437.40 1001.70">
+      <rect x="46.0" y="806.5" width="390.40000000000003" height="194.20000000000002" rx="8" stroke="#1A5884" stroke-width="1.8" fill="#FFFFFF" stroke-dasharray="6 5" />
+      <rect x="47.0" y="807.5" width="388.40000000000003" height="37" rx="6" fill="#E3F0FB" />
+      <text x="56.0" y="831.5" fill="#1A5884" font-size="20" font-weight="740" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">逐样本结果工件</text>
+      <text x="56.0" y="864.5" fill="#142E36" font-size="16" font-weight="410" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">attempt / case / shard清单</text>
+      <text x="56.0" y="884.5" fill="#142E36" font-size="16" font-weight="410" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">失败终态 / 差异 / checksum</text>
+    </g>
+    <g id="node-report" data-graph-role="node" data-node-id="report" data-graph-bounds="1309.40 805.50 1701.80 1001.70">
+      <rect x="1310.4" y="806.5" width="390.40000000000003" height="194.20000000000002" rx="8" stroke="#1A5884" stroke-width="1.8" fill="#FFFFFF" stroke-dasharray="6 5" />
+      <rect x="1311.4" y="807.5" width="388.40000000000003" height="37" rx="6" fill="#E3F0FB" />
+      <text x="1320.4" y="831.5" fill="#1A5884" font-size="20" font-weight="740" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">报告manifest工件</text>
+      <text x="1320.4" y="864.5" fill="#142E36" font-size="16" font-weight="410" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">总体 / 条件指标 / 切片</text>
+      <text x="1320.4" y="884.5" fill="#142E36" font-size="16" font-weight="410" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">门禁 / 逐例链接 / 指纹</text>
+    </g>
+    <g id="node-t8" data-graph-role="node" data-node-id="t8" data-graph-bounds="45.00 1056.20 1701.80 1110.70">
+      <rect x="46.0" y="1057.2" width="1654.8000000000002" height="52.50000000000001" rx="8" stroke="#405C65" stroke-width="1.8" fill="#FFFFFF" stroke-dasharray="6 5" />
+      <rect x="47.0" y="1058.2" width="1652.8000000000002" height="37" rx="6" fill="#E5EFEE" />
+      <text x="56.0" y="1082.2" fill="#405C65" font-size="20" font-weight="740" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">状态完成与效果通过分开 · 配置不可变，租约/进度放execution_json · 报告失效不在原位删除样本重算指标</text>
+    </g>
+  </g>
+  <g id="captions">
+    <g data-graph-role="label" data-graph-bounds="363.0 491.6 441.0 509.65">
+      <text x="401.975" y="505.65" fill="#405C65" font-size="14" font-weight="650" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">数据集引用</text>
+    </g>
+    <g data-graph-role="label" data-graph-bounds="1312.8 491.6 1376.8 509.65">
+      <text x="1344.8249999999998" y="505.65" fill="#405C65" font-size="14" font-weight="650" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">冻结依赖</text>
+    </g>
+    <g data-graph-role="label" data-graph-bounds="370.0 562.5 434.0 580.5">
+      <text x="401.975" y="576.5" fill="#405C65" font-size="14" font-weight="650" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">运行产物</text>
+    </g>
+    <g data-graph-role="label" data-graph-bounds="1305.8 562.5 1383.8 580.5">
+      <text x="1344.8249999999998" y="576.5" fill="#405C65" font-size="14" font-weight="650" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">完成后引用</text>
+    </g>
+  </g>
+</svg>

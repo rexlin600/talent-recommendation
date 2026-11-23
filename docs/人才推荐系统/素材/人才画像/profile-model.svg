@@ -1,0 +1,166 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1223 996" width="1223" height="996" role="img" aria-labelledby="diagram-title diagram-description" data-diagram-type="entity-relationship" data-visual-theme="transit">
+  <title id="diagram-title">人才画像 E‑R · 版本与当前指针</title>
+  <desc id="diagram-description">表内列出关键字段。圆圈表示可无，竖杠表示一，乌鸦脚表示多。</desc>
+  <defs>
+    <marker id="arrow-blue" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#1A5884" />
+    </marker>
+    <marker id="arrow-teal" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#126D59" />
+    </marker>
+    <marker id="arrow-violet" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#663D9D" />
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#83571C" />
+    </marker>
+    <marker id="arrow-red" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#A33D4E" />
+    </marker>
+    <marker id="arrow-neutral" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#405C65" />
+    </marker>
+    <pattern id="paper-grid" width="31" height="31" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r="1" fill="#CADFD4" />
+    </pattern>
+  </defs>
+  <g data-graph-role="background">
+    <rect width="1223" height="996" fill="#F5FAF7" />
+    <rect width="1223" height="996" fill="url(#paper-grid)" opacity="0.52" />
+  </g>
+  <g data-graph-role="decoration">
+    <text x="48" y="46" fill="#126D59" font-size="17" font-weight="700" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">人才推荐系统</text>
+    <text x="48" y="96" fill="#142E36" font-size="43" font-weight="800" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">人才画像 E‑R · 版本与当前指针</text>
+    <path d="M48 112 Q210 107 374 112 T690 110" stroke="#126D59" stroke-width="4" fill="none" stroke-linecap="round" opacity="0.73" />
+    <text x="48" y="149" fill="#49616A" font-size="20" font-weight="400" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">表内列出关键字段。圆圈表示可无，竖杠表示一，乌鸦脚表示多。</text>
+    <path d="M 254.50 334.00 L 266.50 334.00" stroke="#1A5884" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+    <path d="M 254.50 343.00 L 266.50 343.00" stroke="#1A5884" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+    <path d="M 260.50 467.00 L 266.50 478.00 L 260.50 467.00 L 254.50 478.00" stroke="#1A5884" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+    <circle cx="260.5" cy="460.0" r="4" fill="#F5FAF7" stroke="#1A5884" stroke-width="1.6" />
+    <path d="M 254.50 611.00 L 266.50 611.00" stroke="#1A5884" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+    <path d="M 254.50 620.00 L 266.50 620.00" stroke="#1A5884" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+    <path d="M 260.50 745.00 L 266.50 756.00 L 260.50 745.00 L 254.50 756.00" stroke="#1A5884" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+    <circle cx="260.5" cy="738.0" r="4" fill="#F5FAF7" stroke="#1A5884" stroke-width="1.6" />
+    <path d="M 480.00 265.50 L 480.00 253.50" stroke="#663D9D" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+    <path d="M 489.00 265.50 L 489.00 253.50" stroke="#663D9D" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+    <path d="M 618.00 543.75 L 629.00 537.75 L 618.00 543.75 L 629.00 549.75" stroke="#663D9D" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+    <circle cx="611.0" cy="543.75" r="4" fill="#F5FAF7" stroke="#663D9D" stroke-width="1.6" />
+    <path d="M 866.50 314.00 L 878.50 314.00" stroke="#663D9D" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+    <path d="M 866.50 323.00 L 878.50 323.00" stroke="#663D9D" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+    <path d="M 902.50 460.00 L 908.50 471.00 L 902.50 460.00 L 896.50 471.00" stroke="#663D9D" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+    <circle cx="902.5" cy="453.0" r="4" fill="#F5FAF7" stroke="#663D9D" stroke-width="1.6" />
+    <path d="M 480.00 303.00 L 480.00 291.00" stroke="#663D9D" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+    <path d="M 489.00 303.00 L 489.00 291.00" stroke="#663D9D" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+    <path d="M 618.00 877.25 L 629.00 871.25 L 618.00 877.25 L 629.00 883.25" stroke="#663D9D" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+    <circle cx="611.0" cy="877.25" r="4" fill="#F5FAF7" stroke="#663D9D" stroke-width="1.6" />
+    <path d="M 896.50 684.00 L 908.50 684.00" stroke="#663D9D" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+    <path d="M 896.50 693.00 L 908.50 693.00" stroke="#663D9D" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+    <path d="M 908.50 750.00 L 896.50 750.00" stroke="#663D9D" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+    <circle cx="902.5" cy="738.0" r="4" fill="#F5FAF7" stroke="#663D9D" stroke-width="1.6" />
+  </g>
+  <g id="flows">
+    <path data-graph-role="edge" id="flow-1" data-source="2" data-target="18" d="M 260.5 327 L 260.5 403.0 L 260.5 479" stroke="#1A5884" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+    <path data-graph-role="edge" id="flow-2" data-source="18" data-target="34" d="M 260.5 604 L 260.5 680.5 L 260.5 757" stroke="#1A5884" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+    <path data-graph-role="edge" id="flow-3" data-source="2" data-target="55" d="M 473 259.5 L 550 259.5 L 550 543.75 L 630 543.75" stroke="#663D9D" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+    <path data-graph-role="edge" id="flow-4" data-source="91" data-target="55" d="M 872.5 307 L 872.5 389.5 L 902.5 389.5 L 902.5 472" stroke="#663D9D" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+    <path data-graph-role="edge" id="flow-5" data-source="2" data-target="102" d="M 473 297.0 L 523 297.0 L 523 877.25 L 630 877.25" stroke="#663D9D" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+    <path data-graph-role="edge" id="flow-6" data-source="55" data-target="102" d="M 902.5 677 L 902.5 717.0 L 902.5 757" stroke="#663D9D" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+  </g>
+  <g id="steps">
+    <g id="node-2" data-graph-role="node" data-node-id="2" data-graph-bounds="48.00 202.00 473.00 327.00">
+      <rect x="49" y="203" width="423" height="123" rx="8" stroke="#1A5884" stroke-width="1.8" fill="#FFFFFF" stroke-dasharray="none" />
+      <rect x="50" y="204" width="421" height="37" rx="6" fill="#E3F0FB" />
+      <text x="59" y="228" fill="#1A5884" font-size="20" font-weight="740" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">talent</text>
+      <text x="59" y="261" fill="#142E36" font-size="16" font-weight="620" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">BIGINT  ·  id  ·  PK</text>
+      <path d="M56 263 H465" stroke="#CADFD4" fill="none" stroke-width="0.65" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="59" y="281" fill="#142E36" font-size="16" font-weight="410" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">BIGINT  ·  profile_input_version  ·  事实输入版</text>
+      <path d="M56 283 H465" stroke="#CADFD4" fill="none" stroke-width="0.65" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="59" y="301" fill="#142E36" font-size="16" font-weight="410" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">BIGINT  ·  identity_version  ·  身份版</text>
+    </g>
+    <g id="node-18" data-graph-role="node" data-node-id="18" data-graph-bounds="48.00 479.00 473.00 604.00">
+      <rect x="49" y="480" width="423" height="123" rx="8" stroke="#1A5884" stroke-width="1.8" fill="#FFFFFF" stroke-dasharray="none" />
+      <rect x="50" y="481" width="421" height="37" rx="6" fill="#E3F0FB" />
+      <text x="59" y="505" fill="#1A5884" font-size="20" font-weight="740" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">resume</text>
+      <text x="59" y="538" fill="#142E36" font-size="16" font-weight="620" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">BIGINT  ·  id  ·  PK</text>
+      <path d="M56 540 H465" stroke="#CADFD4" fill="none" stroke-width="0.65" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="59" y="558" fill="#142E36" font-size="16" font-weight="410" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">BIGINT  ·  talent_id  ·  人才逻辑引用</text>
+      <path d="M56 560 H465" stroke="#CADFD4" fill="none" stroke-width="0.65" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="59" y="578" fill="#142E36" font-size="16" font-weight="410" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">BIGINT  ·  current_version_id  ·  当前正式版</text>
+    </g>
+    <g id="node-34" data-graph-role="node" data-node-id="34" data-graph-bounds="48.00 757.00 473.00 902.00">
+      <rect x="49" y="758" width="423" height="143" rx="8" stroke="#1A5884" stroke-width="1.8" fill="#FFFFFF" stroke-dasharray="none" />
+      <rect x="50" y="759" width="421" height="37" rx="6" fill="#E3F0FB" />
+      <text x="59" y="783" fill="#1A5884" font-size="20" font-weight="740" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">resume_version</text>
+      <text x="59" y="816" fill="#142E36" font-size="16" font-weight="620" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">BIGINT  ·  id  ·  PK</text>
+      <path d="M56 818 H465" stroke="#CADFD4" fill="none" stroke-width="0.65" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="59" y="836" fill="#142E36" font-size="16" font-weight="410" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">BIGINT  ·  resume_id  ·  简历逻辑引用</text>
+      <path d="M56 838 H465" stroke="#CADFD4" fill="none" stroke-width="0.65" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="59" y="856" fill="#142E36" font-size="16" font-weight="410" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">BIGINT  ·  source_asset_id  ·  原始来源</text>
+      <path d="M56 858 H465" stroke="#CADFD4" fill="none" stroke-width="0.65" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="59" y="876" fill="#142E36" font-size="16" font-weight="410" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">BIGINT  ·  version_no  ·  版本序号</text>
+    </g>
+    <g id="node-91" data-graph-role="node" data-node-id="91" data-graph-bounds="630.00 202.00 1115.00 307.00">
+      <rect x="631" y="203" width="483" height="103" rx="8" stroke="#1A5884" stroke-width="1.8" fill="#FFFFFF" stroke-dasharray="none" />
+      <rect x="632" y="204" width="481" height="37" rx="6" fill="#E3F0FB" />
+      <text x="641" y="228" fill="#1A5884" font-size="20" font-weight="740" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">knowledge_release</text>
+      <text x="641" y="261" fill="#142E36" font-size="16" font-weight="620" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">BIGINT  ·  id  ·  PK</text>
+      <path d="M638 263 H1107" stroke="#CADFD4" fill="none" stroke-width="0.65" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="641" y="281" fill="#142E36" font-size="16" font-weight="410" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">VARCHAR  ·  release_key  ·  知识发布键</text>
+    </g>
+    <g id="node-55" data-graph-role="node" data-node-id="55" data-graph-bounds="630.00 472.00 1175.00 677.00">
+      <rect x="631" y="473" width="543" height="203" rx="8" stroke="#663D9D" stroke-width="1.8" fill="#FFFFFF" stroke-dasharray="none" />
+      <rect x="632" y="474" width="541" height="37" rx="6" fill="#EDE5FC" />
+      <text x="641" y="498" fill="#663D9D" font-size="20" font-weight="740" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">talent_profile</text>
+      <text x="641" y="531" fill="#142E36" font-size="16" font-weight="620" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">BIGINT  ·  id  ·  PK</text>
+      <path d="M638 533 H1167" stroke="#CADFD4" fill="none" stroke-width="0.65" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="641" y="551" fill="#142E36" font-size="16" font-weight="410" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">BIGINT  ·  talent_id  ·  人才逻辑引用</text>
+      <path d="M638 553 H1167" stroke="#CADFD4" fill="none" stroke-width="0.65" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="641" y="571" fill="#142E36" font-size="16" font-weight="410" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">VARCHAR  ·  scope_key  ·  授权域</text>
+      <path d="M638 573 H1167" stroke="#CADFD4" fill="none" stroke-width="0.65" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="641" y="591" fill="#142E36" font-size="16" font-weight="410" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">BIGINT  ·  profile_input_version  ·  构建输入版</text>
+      <path d="M638 593 H1167" stroke="#CADFD4" fill="none" stroke-width="0.65" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="641" y="611" fill="#142E36" font-size="16" font-weight="410" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">BIGINT  ·  knowledge_release_id  ·  知识逻辑引用</text>
+      <path d="M638 613 H1167" stroke="#CADFD4" fill="none" stroke-width="0.65" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="641" y="631" fill="#142E36" font-size="16" font-weight="410" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">JSON  ·  source_manifest_json  ·  贡献来源清单</text>
+      <path d="M638 633 H1167" stroke="#CADFD4" fill="none" stroke-width="0.65" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="641" y="651" fill="#142E36" font-size="16" font-weight="410" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">JSON  ·  experience_json  ·  事件簇和支持关系</text>
+    </g>
+    <g id="node-102" data-graph-role="node" data-node-id="102" data-graph-bounds="630.00 757.00 1175.00 942.00">
+      <rect x="631" y="758" width="543" height="183" rx="8" stroke="#663D9D" stroke-width="1.8" fill="#FFFFFF" stroke-dasharray="none" />
+      <rect x="632" y="759" width="541" height="37" rx="6" fill="#EDE5FC" />
+      <text x="641" y="783" fill="#663D9D" font-size="20" font-weight="740" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">talent_profile_head</text>
+      <text x="641" y="816" fill="#142E36" font-size="16" font-weight="620" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">BIGINT  ·  id  ·  PK</text>
+      <path d="M638 818 H1167" stroke="#CADFD4" fill="none" stroke-width="0.65" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="641" y="836" fill="#142E36" font-size="16" font-weight="410" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">BIGINT  ·  talent_id  ·  人才逻辑引用</text>
+      <path d="M638 838 H1167" stroke="#CADFD4" fill="none" stroke-width="0.65" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="641" y="856" fill="#142E36" font-size="16" font-weight="410" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">VARCHAR  ·  scope_key  ·  与人才组成唯一键</text>
+      <path d="M638 858 H1167" stroke="#CADFD4" fill="none" stroke-width="0.65" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="641" y="876" fill="#142E36" font-size="16" font-weight="410" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">BIGINT  ·  profile_id  ·  当前画像逻辑引用</text>
+      <path d="M638 878 H1167" stroke="#CADFD4" fill="none" stroke-width="0.65" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="641" y="896" fill="#142E36" font-size="16" font-weight="410" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">BIGINT  ·  head_version  ·  CAS版本</text>
+      <path d="M638 898 H1167" stroke="#CADFD4" fill="none" stroke-width="0.65" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="641" y="916" fill="#142E36" font-size="16" font-weight="410" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">BIGINT  ·  authorization_version  ·  授权版</text>
+    </g>
+  </g>
+  <g id="captions">
+    <g data-graph-role="label" data-graph-bounds="269.0 356.0 389.0 374.0">
+      <text x="329.0" y="370.0" fill="#405C65" font-size="14" font-weight="650" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">人才持有多份简历</text>
+    </g>
+    <g data-graph-role="label" data-graph-bounds="269.0 633.2 347.0 651.25">
+      <text x="308.0" y="647.25" fill="#405C65" font-size="14" font-weight="650" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">不可变版本</text>
+    </g>
+    <g data-graph-role="label" data-graph-bounds="558.5 392.6 650.5 410.625">
+      <text x="604.5" y="406.625" fill="#405C65" font-size="14" font-weight="650" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">按授权域构建</text>
+    </g>
+    <g data-graph-role="label" data-graph-bounds="881.0 339.2 959.0 357.25">
+      <text x="920.0" y="353.25" fill="#405C65" font-size="14" font-weight="650" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">冻结知识版</text>
+    </g>
+    <g data-graph-role="label" data-graph-bounds="531.5 682.6 651.5 700.57">
+      <text x="591.5" y="696.57" fill="#405C65" font-size="14" font-weight="650" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">每域一个当前指针</text>
+    </g>
+    <g data-graph-role="label" data-graph-bounds="911.0 688.0 1017.0 706.0">
+      <text x="964.0" y="702.0" fill="#405C65" font-size="14" font-weight="650" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">指向已发布快照</text>
+    </g>
+  </g>
+</svg>

@@ -1,0 +1,97 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1710 772" width="1710" height="772" role="img" aria-labelledby="diagram-title diagram-description" data-diagram-type="pipeline" data-visual-theme="paper">
+  <title id="diagram-title">执行管线 · 并行处理，逐页对账</title>
+  <desc id="diagram-description">同一份混合 PDF 有两页文本和一页扫描。执行可并行，后续只消费汇合后的 IR。</desc>
+  <defs>
+    <marker id="arrow-blue" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#2D5881" />
+    </marker>
+    <marker id="arrow-teal" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#116657" />
+    </marker>
+    <marker id="arrow-violet" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#644381" />
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#855511" />
+    </marker>
+    <marker id="arrow-red" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#964137" />
+    </marker>
+    <marker id="arrow-neutral" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#505B51" />
+    </marker>
+    <pattern id="paper-grid" width="31" height="31" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r="1" fill="#DECDB4" />
+    </pattern>
+  </defs>
+  <g data-graph-role="background">
+    <rect width="1710" height="772" fill="#FCF7EC" />
+    <rect width="1710" height="772" fill="url(#paper-grid)" opacity="0.52" />
+  </g>
+  <g data-graph-role="decoration">
+    <text x="48" y="46" fill="#116657" font-size="17" font-weight="700" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">人才推荐系统</text>
+    <text x="48" y="96" fill="#2A2F2C" font-size="43" font-weight="800" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">执行管线 · 并行处理，逐页对账</text>
+    <path d="M48 112 Q210 107 374 112 T690 110" stroke="#116657" stroke-width="4" fill="none" stroke-linecap="round" opacity="0.73" />
+    <text x="48" y="149" fill="#565E53" font-size="20" font-weight="400" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">同一份混合 PDF 有两页文本和一页扫描。执行可并行，后续只消费汇合后的 IR。</text>
+    <text x="46" y="197" fill="#2D5881" font-size="20" font-weight="700" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">逐页执行</text>
+    <path d="M46 206 q517.5 -5 1035 0" stroke="#2D5881" stroke-width="2" fill="none" opacity="0.5" />
+    <text x="1165" y="197" fill="#116657" font-size="20" font-weight="700" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">汇合与下游</text>
+    <path d="M1165 206 q241.0 -5 482 0" stroke="#116657" stroke-width="2" fill="none" opacity="0.5" />
+  </g>
+  <g id="flows">
+    <path data-graph-role="edge" id="flow-1" data-source="freeze" data-target="native" d="M 319 359 L 376 359 L 376 294 L 438 294" stroke="#2D5881" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-blue)" />
+    <path data-graph-role="edge" id="flow-2" data-source="freeze" data-target="ocr" d="M 319 426 L 382 426 L 382 560 L 438 560" stroke="#855511" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-amber)" />
+    <path data-graph-role="edge" id="flow-3" data-source="native" data-target="join" d="M 776 294 L 838 294 L 838 363 L 891 363" stroke="#2D5881" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-blue)" />
+    <path data-graph-role="edge" id="flow-4" data-source="ocr" data-target="join" d="M 776 560 L 839 560 L 839 426 L 891 426" stroke="#855511" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-amber)" />
+    <path data-graph-role="edge" id="flow-5" data-source="join" data-target="units" d="M 1241 386 L 1348 386" stroke="#116657" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-teal)" />
+  </g>
+  <g id="steps">
+    <g id="freeze" data-graph-role="node" data-node-id="freeze" data-graph-bounds="45 338 319 448">
+      <title>冻结 run / 格式策略 + 输入 SHA / 预检清单共 3 页</title>
+      <path d="M61 342 Q168.3 337 300 342 Q317 344 316 356 L315 431 Q315 445 301 444 Q203.92 449 63 444 Q48 443 48 430 L49 356 Q49 343 61 342Z" stroke="#644381" fill="#EEE6F5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <path d="M55 351 Q44 364 46 426 M68 447 Q217.62 444 299 447" stroke="#644381" fill="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" opacity="0.35" />
+      <text x="62" y="379.5" fill="#644381" font-size="23" font-weight="720" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">冻结 run</text>
+      <text x="62" y="406.5" fill="#2A2F2C" font-size="17" font-weight="450" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">格式策略 + 输入 SHA</text>
+      <text x="62" y="429.5" fill="#2A2F2C" font-size="17" font-weight="450" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">预检清单共 3 页</text>
+    </g>
+    <g id="native" data-graph-role="node" data-node-id="native" data-graph-bounds="438 241 776 348">
+      <title>第 1、2 页原生读取 / 文本层、版面、区域坐标</title>
+      <path d="M454 245 Q590.1 240 757 245 Q774 247 773 259 L772 331 Q772 345 758 344 Q634.04 349 456 344 Q441 343 441 330 L442 259 Q442 246 454 245Z" stroke="#2D5881" fill="#E1EBF4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <path d="M448 254 Q437 267 439 326 M461 347 Q650.94 344 756 347" stroke="#2D5881" fill="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" opacity="0.35" />
+      <text x="455" y="292.5" fill="#2D5881" font-size="23" font-weight="720" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">第 1、2 页原生读取</text>
+      <text x="455" y="319.5" fill="#2A2F2C" font-size="17" font-weight="450" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">文本层、版面、区域坐标</text>
+    </g>
+    <g id="ocr" data-graph-role="node" data-node-id="ocr" data-graph-bounds="438 507 776 614">
+      <title>第 3 页扫描读取 / 页级 OCR；超时时限次重试</title>
+      <path d="M454 511 Q590.1 506 757 511 Q774 513 773 525 L772 597 Q772 611 758 610 Q634.04 615 456 610 Q441 609 441 596 L442 525 Q442 512 454 511Z" stroke="#855511" fill="#FFF0C6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <path d="M448 520 Q437 533 439 592 M461 613 Q650.94 610 756 613" stroke="#855511" fill="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" opacity="0.35" />
+      <text x="455" y="558.5" fill="#855511" font-size="23" font-weight="720" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">第 3 页扫描读取</text>
+      <text x="455" y="585.5" fill="#2A2F2C" font-size="17" font-weight="450" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">页级 OCR；超时时限次重试</text>
+    </g>
+    <g id="join" data-graph-role="node" data-node-id="join" data-graph-bounds="891 338 1241 448">
+      <title>对账后提交 DocumentIR / 集齐 3 条 surface 结果 / 失败页保留状态与原因</title>
+      <path d="M907 342 Q1048.5 337 1222 342 Q1239 344 1238 356 L1237 431 Q1237 445 1223 444 Q1094.0 449 909 444 Q894 443 894 430 L895 356 Q895 343 907 342Z" stroke="#116657" fill="#E2F1E6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <path d="M901 351 Q890 364 892 426 M914 447 Q1111.5 444 1221 447" stroke="#116657" fill="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" opacity="0.35" />
+      <text x="908" y="379.5" fill="#116657" font-size="23" font-weight="720" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">对账后提交 DocumentIR</text>
+      <text x="908" y="406.5" fill="#2A2F2C" font-size="17" font-weight="450" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">集齐 3 条 surface 结果</text>
+      <text x="908" y="429.5" fill="#2A2F2C" font-size="17" font-weight="450" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">失败页保留状态与原因</text>
+    </g>
+    <g id="units" data-graph-role="node" data-node-id="units" data-graph-bounds="1348 338 1667 448">
+      <title>拆分与字段抽取 / IR Schema 校验 → 单人单元 / 逐字段保留原文范围</title>
+      <path d="M1364 342 Q1491.55 337 1648 342 Q1665 344 1664 356 L1663 431 Q1663 445 1649 444 Q1533.02 449 1366 444 Q1351 443 1351 430 L1352 356 Q1352 343 1364 342Z" stroke="#644381" fill="#EEE6F5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <path d="M1358 351 Q1347 364 1349 426 M1371 447 Q1548.97 444 1647 447" stroke="#644381" fill="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" opacity="0.35" />
+      <text x="1365" y="379.5" fill="#644381" font-size="23" font-weight="720" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">拆分与字段抽取</text>
+      <text x="1365" y="406.5" fill="#2A2F2C" font-size="17" font-weight="450" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">IR Schema 校验 → 单人单元</text>
+      <text x="1365" y="429.5" fill="#2A2F2C" font-size="17" font-weight="450" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">逐字段保留原文范围</text>
+    </g>
+  </g>
+  <g id="captions">
+    <g data-graph-role="label" data-graph-bounds="1261.0 349.0 1327.0 369">
+      <text x="1294" y="365" fill="#116657" font-size="16" font-weight="650" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">统一 IR</text>
+    </g>
+    <g data-graph-role="label" data-graph-bounds="42.0 679.0 701.4 700">
+      <text x="45" y="696" fill="#505B51" font-size="17" font-weight="650" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">若第 3 页耗尽重试，记录 2 页成功、1 页失败。后续质量门禁决定哪些用途可继续。</text>
+    </g>
+  </g>
+</svg>

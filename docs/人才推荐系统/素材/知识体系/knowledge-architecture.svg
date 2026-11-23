@@ -1,0 +1,75 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1830 1216" width="1830" height="1216" role="img" aria-labelledby="diagram-title diagram-description" data-diagram-type="pipeline" data-visual-theme="paper">
+  <title id="diagram-title">知识发布 · 草稿到版本化消费</title>
+  <desc id="diagram-description">按箭头跟踪步骤和产物。</desc>
+  <defs>
+    <marker id="arrow-blue" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#2D5881" />
+    </marker>
+    <marker id="arrow-teal" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#116657" />
+    </marker>
+    <marker id="arrow-violet" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#644381" />
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#855511" />
+    </marker>
+    <marker id="arrow-red" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#964137" />
+    </marker>
+    <marker id="arrow-neutral" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#505B51" />
+    </marker>
+    <pattern id="paper-grid" width="31" height="31" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r="1" fill="#DECDB4" />
+    </pattern>
+  </defs>
+  <g data-graph-role="background">
+    <rect width="1830" height="1216" fill="#FCF7EC" />
+    <rect width="1830" height="1216" fill="url(#paper-grid)" opacity="0.52" />
+  </g>
+  <g data-graph-role="decoration">
+    <text x="48" y="46" fill="#116657" font-size="17" font-weight="700" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">人才推荐系统</text>
+    <text x="48" y="96" fill="#2A2F2C" font-size="43" font-weight="800" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">知识发布 · 草稿到版本化消费</text>
+    <path d="M48 112 Q210 107 374 112 T690 110" stroke="#116657" stroke-width="4" fill="none" stroke-linecap="round" opacity="0.73" />
+    <text x="48" y="149" fill="#565E53" font-size="20" font-weight="400" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">按箭头跟踪步骤和产物。</text>
+    <text x="48.0" y="1105.6" fill="#2A2F2C" font-size="16" font-weight="600" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">发布不等于切换：新包经回归与影子索引验证后才成为默认 · 私有scope知识不能随公共包传播</text>
+  </g>
+  <g id="flows">
+    <path data-graph-role="edge" id="flow-1" data-source="l0" data-target="l1" d="M 915.0 345.2 L 915.0 385.8" stroke="#2D5881" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-blue)" />
+    <path data-graph-role="edge" id="flow-2" data-source="l1" data-target="l2" d="M 915.0 525.0 L 915.0 565.6" stroke="#644381" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-violet)" />
+    <path data-graph-role="edge" id="flow-3" data-source="l2" data-target="l3" d="M 915.0 704.8 L 915.0 745.4" stroke="#644381" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-violet)" />
+  </g>
+  <g id="steps">
+    <g id="node-l0" data-graph-role="node" data-node-id="l0" data-graph-bounds="45.00 206.00 1785.00 345.20">
+      <path d="M61.0 209.0 Q862.7999999999998 204.0 1768.9999999999998 210.0 Q1781.9999999999998 209.0 1781.9999999999998 223.0 L1782.9999999999998 329.2 Q1780.9999999999998 342.2 1768.9999999999998 341.2 Q1019.4 347.2 61.0 341.2 Q47.0 341.2 49.0 328.2 L48.0 222.0 Q49.0 210.0 61.0 209.0Z" stroke="#505B51" fill="#EEEADF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <path d="M48.0 225.0 Q44.0 261.68 46.0 326.2 M63.0 343.2 Q1088.9999999999998 339.2 1768.9999999999998 343.2" stroke="#505B51" fill="none" stroke-width="0.9" stroke-linecap="round" stroke-linejoin="round" opacity="0.45" />
+      <text x="59.0" y="270.6" fill="#505B51" font-size="17" font-weight="690" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">来源层</text>
+      <text x="59.0" y="292.6" fill="#2A2F2C" font-size="17" font-weight="430" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">公开分类 / 官方术语 / 企业业务资料 / 内部授权词表 / 专家反例</text>
+    </g>
+    <g id="node-l1" data-graph-role="node" data-node-id="l1" data-graph-bounds="45.00 385.80 1785.00 525.00">
+      <path d="M61.0 388.8 Q862.7999999999998 383.8 1768.9999999999998 389.8 Q1781.9999999999998 388.8 1781.9999999999998 402.8 L1782.9999999999998 509.0 Q1780.9999999999998 522.0 1768.9999999999998 521.0 Q1019.4 527.0 61.0 521.0 Q47.0 521.0 49.0 508.0 L48.0 401.8 Q49.0 389.8 61.0 388.8Z" stroke="#2D5881" fill="#E1EBF4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <path d="M48.0 404.8 Q44.0 441.48 46.0 506.0 M63.0 523.0 Q1088.9999999999998 519.0 1768.9999999999998 523.0" stroke="#2D5881" fill="none" stroke-width="0.9" stroke-linecap="round" stroke-linejoin="round" opacity="0.45" />
+      <text x="59.0" y="450.4" fill="#2D5881" font-size="17" font-weight="690" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">候选与审核层</text>
+      <text x="59.0" y="472.4" fill="#2A2F2C" font-size="17" font-weight="430" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">原词规范化 · 多义消歧 · 关系方向 · 来源核验 · 负例 · 双人审核</text>
+    </g>
+    <g id="node-l2" data-graph-role="node" data-node-id="l2" data-graph-bounds="45.00 565.60 1785.00 704.80">
+      <path d="M61.0 568.6 Q862.7999999999998 563.6 1768.9999999999998 569.6 Q1781.9999999999998 568.6 1781.9999999999998 582.6 L1782.9999999999998 688.8 Q1780.9999999999998 701.8 1768.9999999999998 700.8 Q1019.4 706.8 61.0 700.8 Q47.0 700.8 49.0 687.8 L48.0 581.6 Q49.0 569.6 61.0 568.6Z" stroke="#644381" fill="#EEE6F5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <path d="M48.0 584.6 Q44.0 621.28 46.0 685.8 M63.0 702.8 Q1088.9999999999998 698.8 1768.9999999999998 702.8" stroke="#644381" fill="none" stroke-width="0.9" stroke-linecap="round" stroke-linejoin="round" opacity="0.45" />
+      <text x="59.0" y="630.2" fill="#644381" font-size="17" font-weight="690" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">PolarDB · 版本化知识层</text>
+      <text x="59.0" y="652.2" fill="#2A2F2C" font-size="17" font-weight="430" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">knowledge_release 发布包　｜　knowledge_term 概念/别名　｜　knowledge_relation 类型化边</text>
+    </g>
+    <g id="node-l3" data-graph-role="node" data-node-id="l3" data-graph-bounds="45.00 745.40 1785.00 884.60">
+      <path d="M61.0 748.4 Q862.7999999999998 743.4 1768.9999999999998 749.4 Q1781.9999999999998 748.4 1781.9999999999998 762.4 L1782.9999999999998 868.5999999999999 Q1780.9999999999998 881.5999999999999 1768.9999999999998 880.5999999999999 Q1019.4 886.5999999999999 61.0 880.5999999999999 Q47.0 880.5999999999999 49.0 867.5999999999999 L48.0 761.4 Q49.0 749.4 61.0 748.4Z" stroke="#644381" fill="#EEE6F5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <path d="M48.0 764.4 Q44.0 801.0799999999999 46.0 865.5999999999999 M63.0 882.5999999999999 Q1088.9999999999998 878.5999999999999 1768.9999999999998 882.5999999999999" stroke="#644381" fill="none" stroke-width="0.9" stroke-linecap="round" stroke-linejoin="round" opacity="0.45" />
+      <text x="59.0" y="810.0" fill="#644381" font-size="17" font-weight="690" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">Python · 运行时能力层</text>
+      <text x="59.0" y="832.0" fill="#2A2F2C" font-size="17" font-weight="430" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">resolveTerms　术语解析　｜　expandConcepts　受控扩展　｜　getCompanyContext　业务背景</text>
+    </g>
+    <g id="node-consumer" data-graph-role="node" data-node-id="consumer" data-graph-bounds="45.00 960.00 1785.00 1035.40">
+      <rect x="46.0" y="961.0" width="1737.9999999999998" height="73.39999999999999" rx="37.699999999999996" fill="#EEE6F5" stroke="#644381" stroke-width="1.8" />
+      <text x="59.0" y="1004.7" fill="#644381" font-size="19" font-weight="690" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">消费方：解析候选归一 → 人才/岗位画像 → 多路召回 → 匹配解释　　全部绑定releaseId与checksum</text>
+    </g>
+  </g>
+  <g id="captions" />
+</svg>

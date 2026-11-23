@@ -1,0 +1,180 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1660 897" width="1660" height="897" role="img" aria-labelledby="diagram-title diagram-description" data-diagram-type="state-reconciliation" data-visual-theme="ledger">
+  <title id="diagram-title">推荐漏斗 · 每一层都能对账</title>
+  <desc id="diagram-description">合成示例。以同一职位、会话与 reportRevision 计数，按规范人才 ID 去重。</desc>
+  <defs>
+    <marker id="arrow-blue" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#89501B" />
+    </marker>
+    <marker id="arrow-teal" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#306A4A" />
+    </marker>
+    <marker id="arrow-violet" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#664B76" />
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#8A570B" />
+    </marker>
+    <marker id="arrow-red" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#934536" />
+    </marker>
+    <marker id="arrow-neutral" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#645344" />
+    </marker>
+    <pattern id="paper-grid" width="31" height="31" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r="1" fill="#E2CFB4" />
+    </pattern>
+  </defs>
+  <g data-graph-role="background">
+    <rect width="1660" height="897" fill="#FFF9F0" />
+    <rect width="1660" height="897" fill="url(#paper-grid)" opacity="0.52" />
+  </g>
+  <g data-graph-role="decoration">
+    <text x="48" y="46" fill="#306A4A" font-size="17" font-weight="700" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">人才推荐系统</text>
+    <text x="48" y="96" fill="#342820" font-size="43" font-weight="800" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">推荐漏斗 · 每一层都能对账</text>
+    <path d="M48 112 Q210 107 374 112 T690 110" stroke="#306A4A" stroke-width="4" fill="none" stroke-linecap="round" opacity="0.73" />
+    <text x="48" y="149" fill="#67574A" font-size="20" font-weight="400" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">合成示例。以同一职位、会话与 reportRevision 计数，按规范人才 ID 去重。</text>
+    <text x="45" y="194" fill="#89501B" font-size="20" font-weight="700" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">主路径 · 硬条件已通过的人才</text>
+    <path d="M45 203 q223.5 -5 447 0" stroke="#89501B" stroke-width="2" fill="none" opacity="0.5" />
+    <text x="578" y="194" fill="#8A570B" font-size="20" font-weight="700" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">本层分流</text>
+    <path d="M578 203 q175.0 -5 350 0" stroke="#8A570B" stroke-width="2" fill="none" opacity="0.5" />
+    <text x="1073" y="194" fill="#664B76" font-size="20" font-weight="700" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">同修订的计数与明细</text>
+    <path d="M1073 203 q268.0 -5 536 0" stroke="#664B76" stroke-width="2" fill="none" opacity="0.5" />
+  </g>
+  <g id="flows">
+    <path data-graph-role="edge" id="flow-1" data-source="eligible" data-target="branch-1" d="M 272 312 L 272 328" stroke="#306A4A" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-teal)" />
+    <path data-graph-role="edge" id="flow-2" data-source="branch-1" data-target="selected" d="M 272 338 L 272 354" stroke="#306A4A" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-teal)" />
+    <path data-graph-role="edge" id="flow-3" data-source="branch-1" data-target="unused" d="M 277 333 L 597 333" stroke="#8A570B" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-amber)" />
+    <path data-graph-role="edge" id="flow-4" data-source="selected" data-target="branch-2" d="M 272 436 L 272 452" stroke="#306A4A" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-teal)" />
+    <path data-graph-role="edge" id="flow-5" data-source="branch-2" data-target="valid" d="M 272 462 L 272 478" stroke="#306A4A" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-teal)" />
+    <path data-graph-role="edge" id="flow-6" data-source="branch-2" data-target="expired" d="M 277 457 L 597 457" stroke="#934536" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-red)" />
+    <path data-graph-role="edge" id="flow-7" data-source="valid" data-target="branch-3" d="M 272 560 L 272 576" stroke="#306A4A" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-teal)" />
+    <path data-graph-role="edge" id="flow-8" data-source="branch-3" data-target="qualified" d="M 272 586 L 272 602" stroke="#306A4A" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-teal)" />
+    <path data-graph-role="edge" id="flow-9" data-source="branch-3" data-target="unready" d="M 277 581 L 597 581" stroke="#8A570B" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-amber)" />
+    <path data-graph-role="edge" id="flow-10" data-source="qualified" data-target="branch-4" d="M 272 684 L 272 700" stroke="#306A4A" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-teal)" />
+    <path data-graph-role="edge" id="flow-11" data-source="branch-4" data-target="window" d="M 272 710 L 272 726" stroke="#306A4A" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-teal)" />
+    <path data-graph-role="edge" id="flow-12" data-source="branch-4" data-target="reserve" d="M 277 705 L 597 705" stroke="#306A4A" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-teal)" />
+    <path data-graph-role="edge" id="flow-13" data-source="eligible" data-target="scope" d="M 498 271 L 1073 271" stroke="#664B76" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-violet)" />
+    <path data-graph-role="edge" id="flow-14" data-source="scope" data-target="aggregate" d="M 1340 345 L 1340 409" stroke="#664B76" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-violet)" />
+    <path data-graph-role="edge" id="flow-15" data-source="aggregate" data-target="store" d="M 1340 522 L 1340 577" stroke="#306A4A" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-teal)" />
+    <path data-graph-role="edge" id="flow-16" data-source="store" data-target="read" d="M 1340 685 L 1340 741" stroke="#89501B" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-blue)" />
+  </g>
+  <g id="steps">
+    <g id="eligible" data-graph-role="node" data-node-id="eligible" data-graph-bounds="46 230 498 312">
+      <title>8,000 人 · 硬条件通过 / 岗位硬要求 ＋ 人才有效硬意向</title>
+      <rect x="47" y="231" width="450" height="80" rx="41" fill="#FFEBCE" stroke="#89501B" stroke-width="2" />
+      <text x="272.0" y="269.5" fill="#89501B" font-size="23" font-weight="720" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">8,000 人 · 硬条件通过</text>
+      <text x="272.0" y="296.5" fill="#342820" font-size="16" font-weight="450" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">岗位硬要求 ＋ 人才有效硬意向</text>
+    </g>
+    <g id="selected" data-graph-role="node" data-node-id="selected" data-graph-bounds="46 354 498 436">
+      <title>2,000 人 · 本轮取用 / 去重后进入本轮处理</title>
+      <rect x="47" y="355" width="450" height="80" rx="41" fill="#EFE5F3" stroke="#664B76" stroke-width="2" />
+      <text x="272.0" y="393.5" fill="#664B76" font-size="23" font-weight="720" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">2,000 人 · 本轮取用</text>
+      <text x="272.0" y="420.5" fill="#342820" font-size="16" font-weight="450" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">去重后进入本轮处理</text>
+    </g>
+    <g id="valid" data-graph-role="node" data-node-id="valid" data-graph-bounds="46 478 498 560">
+      <title>1,800 人 · 当前有效 / 重验状态、版本、授权</title>
+      <rect x="47" y="479" width="450" height="80" rx="41" fill="#E4F0DC" stroke="#306A4A" stroke-width="2" />
+      <text x="272.0" y="517.5" fill="#306A4A" font-size="23" font-weight="720" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">1,800 人 · 当前有效</text>
+      <text x="272.0" y="544.5" fill="#342820" font-size="16" font-weight="450" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">重验状态、版本、授权</text>
+    </g>
+    <g id="qualified" data-graph-role="node" data-node-id="qualified" data-graph-bounds="46 602 498 684">
+      <title>1,200 人 · 正式可推荐 / 硬判通过，评分和覆盖达标</title>
+      <rect x="47" y="603" width="450" height="80" rx="41" fill="#E4F0DC" stroke="#306A4A" stroke-width="2" />
+      <text x="272.0" y="641.5" fill="#306A4A" font-size="23" font-weight="720" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">1,200 人 · 正式可推荐</text>
+      <text x="272.0" y="668.5" fill="#342820" font-size="16" font-weight="450" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">硬判通过，评分和覆盖达标</text>
+    </g>
+    <g id="window" data-graph-role="node" data-node-id="window" data-graph-bounds="46 726 498 808">
+      <title>500 人 · 当前在窗 / 工作台按版本分页展示</title>
+      <rect x="47" y="727" width="450" height="80" rx="41" fill="#FFEBCE" stroke="#89501B" stroke-width="2" />
+      <text x="272.0" y="765.5" fill="#89501B" font-size="23" font-weight="720" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">500 人 · 当前在窗</text>
+      <text x="272.0" y="792.5" fill="#342820" font-size="16" font-weight="450" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">工作台按版本分页展示</text>
+    </g>
+    <g id="unused" data-graph-role="node" data-node-id="unused" data-graph-bounds="597 292 935 374">
+      <title>6,000 人 · 尚未取用 / 搜索未覆盖或受预算限制</title>
+      <path d="M613 296 Q749.1 291 916 296 Q933 298 932 310 L931 357 Q931 371 917 370 Q793.04 375 615 370 Q600 369 600 356 L601 310 Q601 297 613 296Z" stroke="#8A570B" fill="#FFF1C7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <path d="M607 305 Q596 318 598 352 M620 373 Q809.94 370 915 373" stroke="#8A570B" fill="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" opacity="0.35" />
+      <text x="614" y="331.5" fill="#8A570B" font-size="23" font-weight="720" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">6,000 人 · 尚未取用</text>
+      <text x="614" y="358.5" fill="#342820" font-size="16" font-weight="450" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">搜索未覆盖或受预算限制</text>
+    </g>
+    <g id="expired" data-graph-role="node" data-node-id="expired" data-graph-bounds="597 416 935 498">
+      <title>200 人 · 已失效 / 版本、状态或当前授权变化</title>
+      <path d="M613 420 Q749.1 415 916 420 Q933 422 932 434 L931 481 Q931 495 917 494 Q793.04 499 615 494 Q600 493 600 480 L601 434 Q601 421 613 420Z" stroke="#934536" fill="#FBE5DB" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <path d="M607 429 Q596 442 598 476 M620 497 Q809.94 494 915 497" stroke="#934536" fill="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" opacity="0.35" />
+      <text x="614" y="455.5" fill="#934536" font-size="23" font-weight="720" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">200 人 · 已失效</text>
+      <text x="614" y="482.5" fill="#342820" font-size="16" font-weight="450" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">版本、状态或当前授权变化</text>
+    </g>
+    <g id="unready" data-graph-role="node" data-node-id="unready" data-graph-bounds="597 540 935 622">
+      <title>600 人 · 评分未就绪 / 覆盖不足 / 计算失败 / 待算</title>
+      <path d="M613 544 Q749.1 539 916 544 Q933 546 932 558 L931 605 Q931 619 917 618 Q793.04 623 615 618 Q600 617 600 604 L601 558 Q601 545 613 544Z" stroke="#8A570B" fill="#FFF1C7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <path d="M607 553 Q596 566 598 600 M620 621 Q809.94 618 915 621" stroke="#8A570B" fill="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" opacity="0.35" />
+      <text x="614" y="579.5" fill="#8A570B" font-size="23" font-weight="720" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">600 人 · 评分未就绪</text>
+      <text x="614" y="606.5" fill="#342820" font-size="16" font-weight="450" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">覆盖不足 / 计算失败 / 待算</text>
+    </g>
+    <g id="reserve" data-graph-role="node" data-node-id="reserve" data-graph-bounds="597 664 935 746">
+      <title>200 候补 ＋ 500 已处理 / 与在窗 500 人合计 1,200 人</title>
+      <path d="M613 668 Q749.1 663 916 668 Q933 670 932 682 L931 729 Q931 743 917 742 Q793.04 747 615 742 Q600 741 600 728 L601 682 Q601 669 613 668Z" stroke="#306A4A" fill="#E4F0DC" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <path d="M607 677 Q596 690 598 724 M620 745 Q809.94 742 915 745" stroke="#306A4A" fill="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" opacity="0.35" />
+      <text x="614" y="703.5" fill="#306A4A" font-size="23" font-weight="720" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">200 候补 ＋ 500 已处理</text>
+      <text x="614" y="730.5" fill="#342820" font-size="16" font-weight="450" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">与在窗 500 人合计 1,200 人</text>
+    </g>
+    <g id="branch-1" data-graph-role="node" data-node-id="branch-1" data-graph-bounds="267 328 277 338">
+      <title />
+      <circle cx="272.0" cy="333.0" r="4.0" fill="#645344" />
+    </g>
+    <g id="branch-2" data-graph-role="node" data-node-id="branch-2" data-graph-bounds="267 452 277 462">
+      <title />
+      <circle cx="272.0" cy="457.0" r="4.0" fill="#645344" />
+    </g>
+    <g id="branch-3" data-graph-role="node" data-node-id="branch-3" data-graph-bounds="267 576 277 586">
+      <title />
+      <circle cx="272.0" cy="581.0" r="4.0" fill="#645344" />
+    </g>
+    <g id="branch-4" data-graph-role="node" data-node-id="branch-4" data-graph-bounds="267 700 277 710">
+      <title />
+      <circle cx="272.0" cy="705.0" r="4.0" fill="#645344" />
+    </g>
+    <g id="scope" data-graph-role="node" data-node-id="scope" data-graph-bounds="1073 228 1608 345">
+      <title>冻结范围与分母 / 职位版 / sessionId / scope / 规则 / 索引代 / 范围核验完整才填 hardEligibleTotal / 未完成时显示已确认数＋仍在核验</title>
+      <path d="M1089 232 Q1313.75 227 1589 232 Q1606 234 1605 246 L1604 328 Q1604 342 1590 341 Q1383.3 346 1091 341 Q1076 340 1076 327 L1077 246 Q1077 233 1089 232Z" stroke="#664B76" fill="#EFE5F3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <path d="M1083 241 Q1072 254 1074 323 M1096 344 Q1410.05 341 1588 344" stroke="#664B76" fill="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" opacity="0.35" />
+      <text x="1090" y="263.0" fill="#664B76" font-size="23" font-weight="720" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">冻结范围与分母</text>
+      <text x="1090" y="290.0" fill="#342820" font-size="16" font-weight="450" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">职位版 / sessionId / scope / 规则 / 索引代</text>
+      <text x="1090" y="312.0" fill="#342820" font-size="16" font-weight="450" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">范围核验完整才填 hardEligibleTotal</text>
+      <text x="1090" y="334.0" fill="#342820" font-size="16" font-weight="450" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">未完成时显示已确认数＋仍在核验</text>
+    </g>
+    <g id="aggregate" data-graph-role="node" data-node-id="aggregate" data-graph-bounds="1073 409 1608 522">
+      <title>按已提交的主状态归并 / 同一人才的多路命中按一次计数 / 每层分流互斥，跨通道命中仅用于解释</title>
+      <path d="M1089 413 Q1313.75 408 1589 413 Q1606 415 1605 427 L1604 505 Q1604 519 1590 518 Q1383.3 523 1091 518 Q1076 517 1076 504 L1077 427 Q1077 414 1089 413Z" stroke="#306A4A" fill="#E4F0DC" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <path d="M1083 422 Q1072 435 1074 500 M1096 521 Q1410.05 518 1588 521" stroke="#306A4A" fill="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" opacity="0.35" />
+      <text x="1090" y="453.0" fill="#306A4A" font-size="23" font-weight="720" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">按已提交的主状态归并</text>
+      <text x="1090" y="480.0" fill="#342820" font-size="16" font-weight="450" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">同一人才的多路命中按一次计数</text>
+      <text x="1090" y="502.0" fill="#342820" font-size="16" font-weight="450" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">每层分流互斥，跨通道命中仅用于解释</text>
+    </g>
+    <g id="store" data-graph-role="node" data-node-id="store" data-graph-bounds="1073 577 1608 685">
+      <title>提交报告版本 / PolarDB：计数、修订号、水位 / OSS：授权明细分片，先校验再提交引用</title>
+      <rect x="1074" y="589" width="533" height="93" rx="14" fill="#F5EBDD" stroke="#645344" stroke-width="2" />
+      <ellipse cx="1340.5" cy="589" rx="266.5" ry="10" fill="#F5EBDD" stroke="#645344" stroke-width="2" />
+      <text x="1090" y="618.5" fill="#645344" font-size="23" font-weight="720" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">提交报告版本</text>
+      <text x="1090" y="645.5" fill="#342820" font-size="16" font-weight="450" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">PolarDB：计数、修订号、水位</text>
+      <text x="1090" y="667.5" fill="#342820" font-size="16" font-weight="450" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">OSS：授权明细分片，先校验再提交引用</text>
+    </g>
+    <g id="read" data-graph-role="node" data-node-id="read" data-graph-bounds="1073 741 1608 846">
+      <title>工作台查询 / FUNNEL 查计数，TRACE 按同修订下钻 / 无精确明细时提示准备中</title>
+      <path d="M1089 745 Q1313.75 740 1589 745 Q1606 747 1605 759 L1604 829 Q1604 843 1590 842 Q1383.3 847 1091 842 Q1076 841 1076 828 L1077 759 Q1077 746 1089 745Z" stroke="#89501B" fill="#FFEBCE" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <path d="M1083 754 Q1072 767 1074 824 M1096 845 Q1410.05 842 1588 845" stroke="#89501B" fill="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" opacity="0.35" />
+      <path d="M8 5H22M8 12H22M8 19H22M2 5H3M2 12H3M2 19H3" transform="translate(1090.0 760.0) scale(.93)" stroke="#89501B" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+      <text x="1124" y="781.0" fill="#89501B" font-size="23" font-weight="720" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">工作台查询</text>
+      <text x="1090" y="808.0" fill="#342820" font-size="16" font-weight="450" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">FUNNEL 查计数，TRACE 按同修订下钻</text>
+      <text x="1090" y="830.0" fill="#342820" font-size="16" font-weight="450" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">无精确明细时提示准备中</text>
+    </g>
+  </g>
+  <g id="captions">
+    <g data-graph-role="label" data-graph-bounds="675.0 238.0 875.0 258">
+      <text x="775" y="254" fill="#664B76" font-size="16" font-weight="650" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">硬条件通过集合与范围口径</text>
+    </g>
+    <g data-graph-role="label" data-graph-bounds="44.0 844.0 409.0 865">
+      <text x="47" y="861" fill="#645344" font-size="17" font-weight="650" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">总库、活跃人数与预过滤保留量在范围区单列。</text>
+    </g>
+  </g>
+</svg>

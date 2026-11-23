@@ -1,0 +1,98 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1802 1193" width="1802" height="1193" role="img" aria-labelledby="diagram-title diagram-description" data-diagram-type="comparison" data-visual-theme="ledger">
+  <title id="diagram-title">评测算例 · 切片、分母与置信区间</title>
+  <desc id="diagram-description">合成示例或设计对照。</desc>
+  <defs>
+    <marker id="arrow-blue" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#89501B" />
+    </marker>
+    <marker id="arrow-teal" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#306A4A" />
+    </marker>
+    <marker id="arrow-violet" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#664B76" />
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#8A570B" />
+    </marker>
+    <marker id="arrow-red" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#934536" />
+    </marker>
+    <marker id="arrow-neutral" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#645344" />
+    </marker>
+    <pattern id="paper-grid" width="31" height="31" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r="1" fill="#E2CFB4" />
+    </pattern>
+  </defs>
+  <g data-graph-role="background">
+    <rect width="1802" height="1193" fill="#FFF9F0" />
+    <rect width="1802" height="1193" fill="url(#paper-grid)" opacity="0.52" />
+  </g>
+  <g data-graph-role="decoration">
+    <text x="48" y="46" fill="#306A4A" font-size="17" font-weight="700" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">人才推荐系统</text>
+    <text x="48" y="96" fill="#342820" font-size="43" font-weight="800" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">评测算例 · 切片、分母与置信区间</text>
+    <path d="M48 112 Q210 107 374 112 T690 110" stroke="#306A4A" stroke-width="4" fill="none" stroke-linecap="round" opacity="0.73" />
+    <text x="48" y="149" fill="#67574A" font-size="20" font-weight="400" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">合成示例或设计对照。</text>
+  </g>
+  <g id="flows" />
+  <g id="steps">
+    <g id="node-slice" data-graph-role="node" data-node-id="slice" data-graph-bounds="45.00 206.00 1756.30 282.30">
+      <rect x="46.0" y="207.0" width="1709.3000000000002" height="74.30000000000001" rx="9" stroke="#E2CFB4" stroke-width="1" fill="#FFEBCE" />
+      <path d="M47.0 219.0 V269.3" stroke="#89501B" fill="none" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="59.0" y="251.15" fill="#89501B" font-size="19" font-weight="690" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">01 总体提升掩盖关键切片退化</text>
+    </g>
+    <g id="node-slice0" data-graph-role="node" data-node-id="slice0" data-graph-bounds="45.00 320.45 590.00 489.40">
+      <rect x="46.0" y="321.45" width="543.0" height="166.95000000000002" rx="9" stroke="#E2CFB4" stroke-width="1" fill="#FFEBCE" />
+      <path d="M47.0 333.45 V476.4" stroke="#89501B" fill="none" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="59.0" y="388.925" fill="#89501B" font-size="17" font-weight="690" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">文本PDF · 80份</text>
+      <text x="59.0" y="410.925" fill="#342820" font-size="17" font-weight="430" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">旧 72/80 = 90%</text>
+      <text x="59.0" y="432.925" fill="#342820" font-size="17" font-weight="430" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">新 78/80 = 97.5%</text>
+    </g>
+    <g id="node-slice1" data-graph-role="node" data-node-id="slice1" data-graph-bounds="628.15 320.45 1173.15 489.40">
+      <rect x="629.15" y="321.45" width="543.0" height="166.95000000000002" rx="9" stroke="#E2CFB4" stroke-width="1" fill="#FFEBCE" />
+      <path d="M630.15 333.45 V476.4" stroke="#89501B" fill="none" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="642.15" y="388.925" fill="#89501B" font-size="17" font-weight="690" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">扫描PDF · 20份</text>
+      <text x="642.15" y="410.925" fill="#342820" font-size="17" font-weight="430" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">旧 18/20 = 90%</text>
+      <text x="642.15" y="432.925" fill="#342820" font-size="17" font-weight="430" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">新 15/20 = 75%</text>
+    </g>
+    <g id="node-slice2" data-graph-role="node" data-node-id="slice2" data-graph-bounds="1211.30 320.45 1756.30 489.40">
+      <rect x="1212.3" y="321.45" width="543.0" height="166.95000000000002" rx="9" stroke="#E2CFB4" stroke-width="1" fill="#FFEBCE" />
+      <path d="M1213.3 333.45 V476.4" stroke="#89501B" fill="none" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="1225.3" y="388.925" fill="#89501B" font-size="17" font-weight="690" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">总体 · 100份</text>
+      <text x="1225.3" y="410.925" fill="#342820" font-size="17" font-weight="430" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">旧 90% → 新 93%</text>
+      <text x="1225.3" y="432.925" fill="#342820" font-size="17" font-weight="430" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">仍需切片门禁与配对分析</text>
+    </g>
+    <g id="node-denom" data-graph-role="node" data-node-id="denom" data-graph-bounds="45.00 543.90 1756.30 614.75">
+      <rect x="46.0" y="544.9" width="1709.3000000000002" height="68.85000000000001" rx="9" stroke="#E2CFB4" stroke-width="1" fill="#FFEBCE" />
+      <path d="M47.0 556.9 V601.75" stroke="#89501B" fill="none" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="59.0" y="586.3249999999999" fill="#89501B" font-size="19" font-weight="690" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">02 失败样本不从分母中消失</text>
+    </g>
+    <g id="node-condition" data-graph-role="node" data-node-id="condition" data-graph-bounds="45.00 652.90 1756.30 772.80">
+      <rect x="46.0" y="653.9" width="1709.3000000000002" height="117.9" rx="9" stroke="#E2CFB4" stroke-width="1" fill="#FFEBCE" />
+      <path d="M47.0 665.9 V759.8" stroke="#89501B" fill="none" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="59.0" y="707.85" fill="#89501B" font-size="17" font-weight="690" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">100份计划样本，10份超时，成功90份中81份正确</text>
+      <text x="59.0" y="729.85" fill="#342820" font-size="17" font-weight="430" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">条件正确率 81/90 = 90%　｜　端到端正确率 81/100 = 81%</text>
+    </g>
+    <g id="node-bound" data-graph-role="node" data-node-id="bound" data-graph-bounds="45.00 827.30 1756.30 898.15">
+      <rect x="46.0" y="828.3" width="1709.3000000000002" height="68.85000000000001" rx="9" stroke="#E2CFB4" stroke-width="1" fill="#FFEBCE" />
+      <path d="M47.0 840.3 V885.15" stroke="#89501B" fill="none" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="59.0" y="869.7249999999999" fill="#89501B" font-size="19" font-weight="690" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">03 零误并仍要看独立样本量与上界</text>
+    </g>
+    <g id="node-n100" data-graph-role="node" data-node-id="n100" data-graph-bounds="45.00 936.30 873.40 1110.70">
+      <rect x="46.0" y="937.3" width="826.4000000000001" height="172.4" rx="9" stroke="#E2CFB4" stroke-width="1" fill="#FFEBCE" />
+      <path d="M47.0 949.3 V1097.7" stroke="#89501B" fill="none" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="59.0" y="1007.5" fill="#89501B" font-size="17" font-weight="690" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">100次独立决策，零错误</text>
+      <text x="59.0" y="1029.5" fill="#342820" font-size="17" font-weight="430" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">95%单侧上界约2.9513%</text>
+      <text x="59.0" y="1051.5" fill="#342820" font-size="17" font-weight="430" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">不能证明误并率≤0.1%</text>
+    </g>
+    <g id="node-n3000" data-graph-role="node" data-node-id="n3000" data-graph-bounds="927.90 936.30 1756.30 1110.70">
+      <rect x="928.9" y="937.3" width="826.4000000000001" height="172.4" rx="9" stroke="#E2CFB4" stroke-width="1" fill="#FFEBCE" />
+      <path d="M929.9 949.3 V1097.7" stroke="#89501B" fill="none" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="941.9" y="1007.5" fill="#89501B" font-size="17" font-weight="690" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">3000次独立决策，零错误</text>
+      <text x="941.9" y="1029.5" fill="#342820" font-size="17" font-weight="430" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">95%单侧上界约0.09981%</text>
+      <text x="941.9" y="1051.5" fill="#342820" font-size="17" font-weight="430" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">仍需困难切片与独立性检查</text>
+    </g>
+  </g>
+  <g id="captions" />
+</svg>

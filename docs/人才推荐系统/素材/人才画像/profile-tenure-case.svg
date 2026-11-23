@@ -1,0 +1,91 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1638 997" width="1638" height="997" role="img" aria-labelledby="diagram-title diagram-description" data-diagram-type="comparison" data-visual-theme="ledger">
+  <title id="diagram-title">工龄计算 · 先去重，再取区间并集</title>
+  <desc id="diagram-description">合成示例或设计对照。</desc>
+  <defs>
+    <marker id="arrow-blue" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#89501B" />
+    </marker>
+    <marker id="arrow-teal" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#306A4A" />
+    </marker>
+    <marker id="arrow-violet" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#664B76" />
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#8A570B" />
+    </marker>
+    <marker id="arrow-red" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#934536" />
+    </marker>
+    <marker id="arrow-neutral" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#645344" />
+    </marker>
+    <pattern id="paper-grid" width="31" height="31" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r="1" fill="#E2CFB4" />
+    </pattern>
+  </defs>
+  <g data-graph-role="background">
+    <rect width="1638" height="997" fill="#FFF9F0" />
+    <rect width="1638" height="997" fill="url(#paper-grid)" opacity="0.52" />
+  </g>
+  <g data-graph-role="decoration">
+    <text x="48" y="46" fill="#306A4A" font-size="17" font-weight="700" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">人才推荐系统</text>
+    <text x="48" y="96" fill="#342820" font-size="43" font-weight="800" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">工龄计算 · 先去重，再取区间并集</text>
+    <path d="M48 112 Q210 107 374 112 T690 110" stroke="#306A4A" stroke-width="4" fill="none" stroke-linecap="round" opacity="0.73" />
+    <text x="48" y="149" fill="#67574A" font-size="20" font-weight="400" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">合成示例或设计对照。</text>
+    <path d="M440.125 239.52 V734.65" stroke="#E2CFB4" fill="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" opacity="1" stroke-dasharray="4 5" />
+    <text x="391.35" y="224.0" fill="#342820" font-size="16" font-weight="600" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">2021.01</text>
+    <path d="M740.965 239.52 V734.65" stroke="#E2CFB4" fill="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" opacity="1" stroke-dasharray="4 5" />
+    <text x="692.19" y="224.0" fill="#342820" font-size="16" font-weight="600" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">2022.01</text>
+    <path d="M1041.805 239.52 V734.65" stroke="#E2CFB4" fill="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" opacity="1" stroke-dasharray="4 5" />
+    <text x="993.03" y="224.0" fill="#342820" font-size="16" font-weight="600" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">2023.01</text>
+    <path d="M1342.645 239.52 V734.65" stroke="#E2CFB4" fill="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" opacity="1" stroke-dasharray="4 5" />
+    <text x="1293.87" y="224.0" fill="#342820" font-size="16" font-weight="600" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">2024.01</text>
+    <path d="M1493.065 239.52 V734.65" stroke="#E2CFB4" fill="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" opacity="1" stroke-dasharray="4 5" />
+    <text x="1444.29" y="224.0" fill="#342820" font-size="16" font-weight="600" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">2024.07</text>
+    <text x="48.0" y="289.4" fill="#342820" font-size="16" font-weight="600" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">简历A · 任职事件 E1</text>
+    <text x="48.0" y="376.6" fill="#342820" font-size="16" font-weight="600" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">简历B · 同一事件 E1</text>
+    <text x="48.0" y="463.8" fill="#342820" font-size="16" font-weight="600" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">简历C · 并行兼职 E2</text>
+    <text x="48.0" y="551.0" fill="#342820" font-size="16" font-weight="600" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">总职业活动时间并集</text>
+    <text x="48.0" y="867.1" fill="#342820" font-size="16" font-weight="600" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">边界：若两来源是同一任职但结束日期冲突，应保留冲突和上下界，不能取最晚日期拼出更长履历</text>
+  </g>
+  <g id="flows" />
+  <g id="steps">
+    <g id="node-bar0" data-graph-role="node" data-node-id="bar0" data-graph-bounds="426.50 271.40 1329.02 323.72">
+      <rect x="427.5" y="272.4" width="900.5200000000001" height="50.32000000000001" rx="9" stroke="#E2CFB4" stroke-width="1" fill="#FFEBCE" />
+      <path d="M428.5 284.4 V310.71999999999997" stroke="#89501B" fill="none" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="440.5" y="304.56" fill="#89501B" font-size="19" font-weight="690" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">后端工程师 · 36个月</text>
+    </g>
+    <g id="node-bar1" data-graph-role="node" data-node-id="bar1" data-graph-bounds="426.50 358.60 1329.02 410.92">
+      <rect x="427.5" y="359.6" width="900.5200000000001" height="50.32000000000001" rx="9" stroke="#E2CFB4" stroke-width="1" fill="#FFEBCE" />
+      <path d="M428.5 371.6 V397.92" stroke="#89501B" fill="none" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="440.5" y="391.76000000000005" fill="#89501B" font-size="19" font-weight="690" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">措辞不同，仍只计一次</text>
+    </g>
+    <g id="node-bar2" data-graph-role="node" data-node-id="bar2" data-graph-bounds="1178.60 445.80 1479.44 498.12">
+      <rect x="1179.6" y="446.8" width="298.84000000000003" height="50.32000000000001" rx="9" stroke="#E2CFB4" stroke-width="1" fill="#FFEBCE" />
+      <path d="M1180.6 458.8 V485.12" stroke="#89501B" fill="none" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="1192.6" y="478.96000000000004" fill="#89501B" font-size="19" font-weight="690" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">12个月</text>
+    </g>
+    <g id="node-bar3" data-graph-role="node" data-node-id="bar3" data-graph-bounds="426.50 533.00 1479.44 585.32">
+      <rect x="427.5" y="534.0" width="1050.94" height="50.32000000000001" rx="9" stroke="#E2CFB4" stroke-width="1" fill="#FFEBCE" />
+      <path d="M428.5 546.0 V572.32" stroke="#89501B" fill="none" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="440.5" y="566.16" fill="#89501B" font-size="19" font-weight="690" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">42个月 · 全职与兼职仍分别统计</text>
+    </g>
+    <g id="node-wrong" data-graph-role="node" data-node-id="wrong" data-graph-bounds="45.00 658.35 786.20 800.05">
+      <rect x="46.0" y="659.35" width="739.2" height="139.70000000000002" rx="9" stroke="#E2CFB4" stroke-width="1" fill="#FFEBCE" />
+      <path d="M47.0 671.35 V787.0500000000001" stroke="#89501B" fill="none" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="59.0" y="713.2" fill="#89501B" font-size="17" font-weight="690" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">错误做法</text>
+      <text x="59.0" y="735.2" fill="#342820" font-size="17" font-weight="430" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">逐简历累加：36 + 36 + 12 = 84个月</text>
+      <text x="59.0" y="757.2" fill="#342820" font-size="17" font-weight="430" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">即使去重复述后再相加48个月，仍重复计并行月份</text>
+    </g>
+    <g id="node-right" data-graph-role="node" data-node-id="right" data-graph-bounds="824.35 658.35 1592.80 800.05">
+      <rect x="825.35" y="659.35" width="766.45" height="139.70000000000002" rx="9" stroke="#E2CFB4" stroke-width="1" fill="#FFEBCE" />
+      <path d="M826.35 671.35 V787.0500000000001" stroke="#89501B" fill="none" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
+      <text x="838.35" y="713.2" fill="#89501B" font-size="17" font-weight="690" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">正确结果</text>
+      <text x="838.35" y="735.2" fill="#342820" font-size="17" font-weight="430" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">E1支持来源两份，但事实一次 · E2独立保留</text>
+      <text x="838.35" y="757.2" fill="#342820" font-size="17" font-weight="430" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">全职36个月 / 兼职12个月 / 日历并集42个月</text>
+    </g>
+  </g>
+  <g id="captions" />
+</svg>
