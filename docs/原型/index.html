@@ -105,9 +105,10 @@ body.resume-compact-active .topbar{height:52px;padding:0 16px}body.resume-compac
 .resume-import-one-step{display:flex;flex-direction:column;gap:12px}.resume-import-extra-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.resume-import-automation{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}.resume-import-automation-item{display:flex;gap:8px;align-items:flex-start;border:1px solid #dce8f5;border-radius:7px;background:#f7fbff;padding:10px;color:#40566f;font-size:var(--type-body);line-height:1.55}.resume-import-automation-item svg{width:16px;height:16px;flex:0 0 auto;margin-top:1px;fill:none;stroke:var(--blue);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.resume-import-authorization{margin-top:12px}.resume-import-selected-count{color:var(--blue);font-weight:800}@media(max-width:900px){.resume-import-extra-grid,.resume-import-automation{grid-template-columns:1fr}}
 </style>
 <style>
-body.resume-compact-active .resume-content-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px 12px;align-items:end}
-body.resume-compact-active .resume-content-filters input{width:100%;min-width:0}
-.contact-visibility:focus-visible,.resume-content-filters input:focus-visible{outline:2px solid #4f63c9;outline-offset:2px}
+.resume-content-filters{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(150px,100%),1fr));gap:12px;align-items:end}
+.resume-content-filters .field{min-width:0}
+.resume-content-filters .field :is(input,select){width:100%;min-width:0;height:36px;padding:0 10px;font-size:var(--type-body)}
+.contact-visibility:focus-visible,.resume-content-filters :is(input,select):focus-visible{outline:2px solid #4f63c9;outline-offset:2px}
 </style>
 <style>
 .parse-task-rule{display:flex;align-items:flex-start;gap:10px;margin-bottom:12px;padding:11px 13px;border:1px solid #bfd7f5;border-radius:8px;background:#f3f8ff;color:#284c78;font-size:var(--type-body);line-height:var(--line-body)}
@@ -119,6 +120,42 @@ body.resume-compact-active .resume-content-filters input{width:100%;min-width:0}
 .parse-progress{display:grid;grid-template-columns:minmax(70px,1fr) auto;gap:7px;align-items:center}.parse-progress-track{height:6px;overflow:hidden;border-radius:999px;background:#e8edf3}.parse-progress-track i{display:block;height:100%;border-radius:inherit;background:var(--blue)}.parse-progress span{font-size:var(--type-caption);font-variant-numeric:tabular-nums;color:#52657a}.parse-queue-position{font-size:var(--type-caption);color:#52657a;white-space:nowrap}.parse-queue-position strong{display:block;color:#34465a;font-size:var(--type-body)}
 .parse-item-file{min-width:0}.parse-item-file b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.parse-item-file span{display:block;color:var(--muted);font-size:var(--type-caption)}.parse-empty-link{color:#8997a8;font-size:var(--type-caption)}
 @media(max-width:900px){.parse-task-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.parse-task-table,.parse-item-table{min-width:860px}.parse-task-table-wrap,.parse-item-table-wrap{overflow:auto}}
+.resume-experience-record{display:grid;grid-template-columns:128px minmax(0,1fr);gap:16px}
+.resume-experience-time{padding:14px 10px 0 0}
+.resume-experience-time .resume-experience-period{display:block;color:var(--ink);white-space:normal;overflow-wrap:anywhere}
+.resume-experience-entry{min-width:0;padding:5px 0 12px}
+.resume-experience-record+.resume-experience-record .resume-experience-entry{border-top:1px solid var(--line)}
+.resume-experience-entry .structured-facts{grid-template-columns:repeat(2,minmax(0,1fr))}
+.resume-experience-record dl{margin:0}
+.resume-experience-record .structured-fact{font-size:var(--type-body);line-height:var(--line-body);overflow-wrap:anywhere}
+.resume-experience-details .structured-fact{border-top:1px dashed var(--line)}
+.resume-experience-details .structured-fact dd{font-weight:400}
+.resume-experience-context{display:block;margin-top:2px;color:var(--muted);font-size:var(--type-caption);font-weight:400}
+.resume-experience-detail-points{margin:0;padding-inline-start:1.2em}
+.resume-experience-detail-points li+li{margin-top:4px}
+.resume-list-table .resume-row-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.resume-row-actions .link{justify-self:start}
+.resume-row-actions .resume-action-detail{grid-column:1}
+.resume-row-actions .resume-action-edit{grid-column:2}
+.resume-row-actions .resume-action-process{grid-column:3}
+.resume-overview-layout{display:grid;grid-template-columns:minmax(0,1fr) 132px;gap:16px;align-items:start}
+.resume-overview-main{grid-area:1/1;min-width:0}
+.resume-directory{grid-area:1/2;position:sticky;top:56px;z-index:1;padding:8px;background:#fff;border:1px solid var(--line);border-radius:9px;max-height:calc(100dvh - 140px);overflow:auto}
+.resume-directory-title{display:block;padding:4px 8px;color:var(--muted);font-size:var(--type-caption)}
+.resume-directory a{display:block;padding:7px 8px;border-radius:6px;color:var(--ink);text-decoration:none;white-space:nowrap}
+.resume-directory a:hover,.resume-directory a[aria-current="location"]{background:var(--blue50);color:var(--blue)}
+.resume-directory a[aria-current="location"]{font-weight:700}
+.resume-directory a:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+@media(max-width:950px){
+  .resume-overview-layout{display:block}
+  .resume-directory{display:flex;align-items:center;gap:4px;top:44px;margin-bottom:12px;padding:4px;overflow-x:auto}
+  .resume-directory-title,.resume-directory a{flex:none}
+}
+@media(max-width:650px){
+  .resume-experience-record{grid-template-columns:80px minmax(0,1fr);gap:10px}
+  .resume-experience-entry .structured-facts{grid-template-columns:1fr}
+  .resume-experience-record .structured-fact{grid-template-columns:minmax(0,60px) minmax(0,1fr);gap:6px}
+}
 </style>
 </head>
 <body>
@@ -416,30 +453,155 @@ function resumeStructuredFacts(r){const education=resumeEducation(r),emailMap={'
 'R-202611-0795':{cities:'南京 / 上海',salary:'25–32K',arrival:'两周内',nature:'全职'}
 },workMap={
 'R-202611-0831':[
- ['2021.07–至今','云数科技','数据产品经理','上海 · 企业服务 / 数据智能',['负责企业数据平台、指标体系与数据资产目录的产品规划','协调研发、数据和业务团队交付，核心指标使用率提升32%']],
- ['2018.03–2021.06','矩阵科技','产品经理','上海 · B2B SaaS',['负责企业级产品需求分析、产品设计与版本迭代','完成3个核心业务模块上线并推进客户侧落地']]
+ ['2021.07–至今','云数科技','数据产品经理','上海 · 企业服务 / 数据智能',[
+  '负责企业数据平台、指标体系和数据资产目录的规划与交付，协调研发、数据及业务团队确定迭代优先级。',
+  '核心指标使用率提升32%。',
+  '访谈经营、财务和运营团队，梳理指标定义、数据来源、更新频率和维护责任人。',
+  '设计指标检索、口径变更审批及数据资产权限申请流程，输出产品原型和验收标准。',
+  '组织业务团队试用与验收，持续跟踪指标使用率、口径冲突和报表重复建设情况。'
+ ]],
+ ['2018.03–2021.06','矩阵科技','产品经理','上海 · B2B SaaS',[
+  '负责企业级 SaaS 产品的需求分析、业务流程设计和版本迭代。',
+  '完成3个核心业务模块上线并推进客户落地。',
+  '跟访客户实施团队，整理组织权限、业务审批和报表导出的共性需求。',
+  '绘制角色权限矩阵和审批流程原型，梳理异常场景并与测试团队共同制定验收用例。',
+  '参与试点客户上线和使用培训，根据工单与访谈反馈安排后续版本。'
+ ]]
 ],
 'R-202611-0826':[
- ['2022.03–至今','灵犀网络','推荐算法工程师','杭州 · 互联网 / 推荐系统',['负责召回、排序模型迭代与线上效果分析','优化多路召回策略，核心场景点击率提升8.4%']],
- ['2020.07–2022.02','星云智能','算法工程师','杭州 · 人工智能',['参与特征工程平台和模型训练流水线建设','支持3条业务线完成推荐模型上线']]
+ ['2022.03–至今','灵犀网络','推荐算法工程师','杭州 · 互联网 / 推荐系统',[
+  '负责首页推荐的召回、排序模型迭代及线上效果分析。',
+  '核心场景点击率提升8.4%。',
+  '分析召回覆盖率与重复候选，调整向量、热门和规则召回的配额与去重逻辑。',
+  '维护用户行为与内容特征，按新老用户和内容类目评估排序模型。',
+  '设计分流实验与发布监控，跟踪点击率、停留时长和服务延迟，定位实验波动。'
+ ]],
+ ['2020.07–2022.02','星云智能','算法工程师','杭州 · 人工智能',[
+  '参与特征工程平台和模型训练流水线建设，负责部分推荐模型的训练与部署。',
+  '支持3条业务线完成推荐模型上线。',
+  '编写样本生成与特征聚合任务，校验缺失值、特征时效和训练与线上取值的一致性。',
+  '维护训练配置和模型版本，整理离线评估与部署验收步骤。',
+  '协助业务团队联调在线推理和监控，排查特征延迟与模型加载异常。'
+ ]]
 ],
 'R-202611-0819':[
- ['2021.01–至今','智联云','平台产品经理','苏州 · 云计算 / 开放平台',['负责开放API平台规划、商业化方案与合作伙伴接入','带领8人跨职能小组，年度API调用量增长65%']],
- ['2016.04–2020.12','开放互联','高级产品经理','上海 · 企业软件',['负责开发者平台、账号权限和计费产品','推动平台从内部工具升级为对外商业化产品']]
+ ['2021.01–至今','智联云','平台产品经理','苏州 · 云计算 / 开放平台',[
+  '负责开放 API 平台规划、商业化和合作伙伴接入，带领8人跨职能小组推进交付。',
+  '年度 API 调用量增长65%。',
+  '按合作伙伴场景梳理 API 分类、鉴权方式、数据权限和调用配额。',
+  '设计开发者申请、沙箱调试、接入审核及正式上线流程，并制定套餐与账单查询方案。',
+  '跟踪伙伴接入漏斗、接口错误率和调用量，组织研发与运营处理接入问题。'
+ ]],
+ ['2016.04–2020.12','开放互联','高级产品经理','上海 · 企业软件',[
+  '负责开发者平台、账号权限和计费产品的需求管理与版本交付。',
+  '推动平台从内部工具升级为对外商业化产品。',
+  '梳理租户、组织和应用之间的权限关系，设计角色授权、操作审计和计费规则。',
+  '与研发、财务及实施团队对齐账单、用量明细和试用方案。',
+  '组织首批企业客户试用，跟踪开户、权限设置和账单对账问题并迭代。'
+ ]]
 ],
 'R-202611-0807':[
- ['2023.05–至今','象限咨询','用户研究员','上海 · 咨询服务',['负责消费与互联网客户的定性研究、访谈和洞察报告','独立完成6个研究项目并参与产品策略讨论']],
- ['2021.06–2022.03','青禾消费','用户研究','上海 · 消费品',['负责用户招募、访谈执行和研究资料整理','支持新品概念测试与目标人群细分']]
+ ['2023.05–至今','象限咨询','用户研究员','上海 · 咨询服务',[
+  '负责消费与互联网客户的定性研究，从研究问题拆解到洞察交付。',
+  '独立完成6个研究项目并参与产品策略讨论。',
+  '与客户确定研究目标、样本分组和筛选标准，制定访谈提纲并开展深度访谈。',
+  '对访谈记录进行编码，整理典型使用场景、需求差异与支持证据。',
+  '向产品及运营团队汇报结论，协助将洞察转化为可验证的产品假设。'
+ ]],
+ ['2021.06–2022.03','青禾消费','用户研究','上海 · 消费品',[
+  '负责用户招募、访谈执行和研究资料整理。',
+  '完成新品概念测试与目标人群细分所需的一线研究。',
+  '根据消费频次和购买渠道设计招募配额，安排焦点小组及访谈日程。',
+  '记录受访者对产品定位、包装和价格的反馈，并整理可复核的原话。',
+  '按人群归纳购买动机和试用阻碍，向研究负责人提交分析材料。'
+ ]]
 ],
 'R-202611-0795':[
- ['2023.01–至今','象限零售','数据分析师','南京 · 新零售',['负责经营分析、用户分群与A/B测试评估','搭建周度经营看板，常规分析耗时降低40%']],
- ['2021.03–2022.12','星河零售','增长分析师','南京 · 零售电商',['负责活动复盘、渠道分析与增长实验','参与会员运营策略优化，复购率提升6.2%']]
+ ['2023.01–至今','象限零售','数据分析师','南京 · 新零售',[
+  '负责经营分析、会员分群与 A/B 测试评估。',
+  '周度经营看板上线后，常规分析耗时降低40%。',
+  '定义门店、商品和渠道指标口径，通过 SQL 校验不同数据源的订单及会员统计。',
+  '建立周度经营看板，定位客流、转化和客单价波动来源。',
+  '与运营团队制定实验分组、主指标和护栏指标，评估会员运营策略的增量。'
+ ]],
+ ['2021.03–2022.12','星河零售','增长分析师','南京 · 零售电商',[
+  '负责活动复盘、渠道分析与增长实验，支持会员运营决策。',
+  '参与会员运营策略优化，复购率提升6.2%。',
+  '拆解各渠道的访问、领券、下单和复购漏斗，定位流失环节。',
+  '按购买频次、品类偏好和最近下单时间对会员分组，协助设计触达方案。',
+  '对比实验组与对照组的复购变化和优惠成本，整理活动复盘和后续验证计划。'
+ ]]
 ]},projectMap={
-'R-202611-0831':[['企业指标平台2.0','产品负责人','2023.04–2024.12','定义指标口径、血缘关系和权限体系，协调研发与数据团队','覆盖12条业务线，重复报表减少41%'],['客户数据资产中心','核心产品','2022.01–2023.03','负责用户研究、方案设计、上线运营与迭代','客户续费率提升8.6%']],
-'R-202611-0826':[['首页推荐排序升级','算法负责人','2024.02–2025.06','重构排序特征与多目标训练策略，组织离线和在线实验','点击率提升8.4%，人均停留时长提升5.1%'],['多路召回平台','核心开发','2022.08–2023.12','建设向量召回、热门召回和规则召回统一编排能力','召回策略配置周期由3天缩短至半天']],
-'R-202611-0819':[['开放API商业化平台','产品负责人','2022.06–2024.10','设计API目录、套餐计费、配额和开发者运营体系','接入合作伙伴120家，年度收入增长38%'],['统一账号与权限中心','项目负责人','2021.03–2022.05','梳理多产品账号体系并推进权限模型统一','账号问题工单下降46%']],
-'R-202611-0807':[['年轻用户消费洞察','研究负责人','2024.03–2024.08','完成研究设计、深度访谈、资料编码和洞察汇报','输出5类核心人群及12条产品机会点'],['新品概念测试','研究执行','2023.07–2023.10','组织焦点小组和概念卡测试，分析购买动机','支持客户确定首发概念和传播方向']],
-'R-202611-0795':[['会员增长实验体系','数据分析负责人','2024.01–2024.11','设计实验指标、样本分层和效果评估流程','全年支持18次实验，会员转化率提升7.3%'],['零售经营分析看板','核心分析师','2023.03–2023.12','统一门店、商品和渠道指标口径并建设看板','常规分析耗时降低40%']]
+'R-202611-0831':[
+ ['企业指标平台2.0','产品负责人','2023.04–2024.12',
+  '负责指标管理方案、版本排期和跨部门验收，协调数据团队确认统一口径。',
+  '覆盖12条业务线，重复报表减少41%。',[
+  '针对部门间同名指标口径不一致的问题，建立包含定义、数据来源、计算规则和维护责任人的指标目录。',
+  '上线血缘查看、版本审批、分级授权和变更提醒，先迁移高频经营指标，再分批推广到其他团队。'
+ ]],
+ ['客户数据资产中心','核心产品','2022.01–2023.03',
+  '负责客户调研、业务流程设计和试点上线，跟进使用反馈。',
+  '客户续费率提升8.6%。',[
+  '将分散在报表、数据表和接口中的资产按业务主题统一登记，支持关键词检索与使用说明。',
+  '串联资产申请、负责人审批及到期回收，配套试点客户的权限配置和操作指引。'
+ ]]
+],
+'R-202611-0826':[
+ ['首页推荐排序升级','算法负责人','2024.02–2025.06',
+  '负责排序方案、特征重构与实验设计，协同平台团队完成灰度发布。',
+  '点击率提升8.4%，人均停留时长提升5.1%。',[
+  '将点击与有效停留纳入多目标模型，按流量来源和用户活跃度评估各目标的权重组合。',
+  '用离线回放筛选候选版本，再通过分流实验验证业务指标及线上延迟。'
+ ]],
+ ['多路召回平台','核心开发','2022.08–2023.12',
+  '负责召回接入协议、策略编排及实验监控的实现。',
+  '召回策略配置周期由3天缩短至半天。',[
+  '统一向量、热门和规则召回的调用协议，支持按场景配置配额、超时和降级规则。',
+  '增加召回覆盖率、候选重叠度和服务延迟的看板，供策略切换与回滚时核对。'
+ ]]
+],
+'R-202611-0819':[
+ ['开放API商业化平台','产品负责人','2022.06–2024.10',
+  '负责商业化方案、合作伙伴需求和跨团队交付，组织分批接入。',
+  '接入合作伙伴120家，平台年度收入增长38%。',[
+  '建设 API 目录、开发者申请、沙箱调试和上线审核，统一密钥有效期及权限说明。',
+  '设计套餐计费、调用配额、用量账单和超限提醒，验证常见合作伙伴的购买与续订流程。'
+ ]],
+ ['统一账号与权限中心','项目负责人','2021.03–2022.05',
+  '负责权限模型设计、迁移计划和业务团队验收。',
+  '账号相关工单下降46%。',[
+  '盘点各产品的账号、组织、角色与授权差异，定义统一登录、角色映射和权限审计流程。',
+  '设计存量租户的迁移核对清单，通过试点验证权限一致性与切换回退。'
+ ]]
+],
+'R-202611-0807':[
+ ['年轻用户消费洞察','研究负责人','2024.03–2024.08',
+  '负责研究设计、访谈质量、资料编码和客户汇报。',
+  '提炼5类核心人群及12条产品机会点。',[
+  '按消费频次和购买渠道招募年轻用户，结合深度访谈与购买日记，梳理从触达到复购的行为。',
+  '交叉核对各人群的动机、阻碍和高频场景，为机会点标注访谈证据与验证建议。'
+ ]],
+ ['新品概念测试','研究执行','2023.07–2023.10',
+  '负责焦点小组执行、材料整理和购买动机分析。',
+  '为客户确定首发概念和传播方向提供依据。',[
+  '对比不同卖点、定价及包装方案，记录受访者对概念卡的理解、选择和疑虑。',
+  '按目标人群分析购买意愿差异，汇总需要二次验证的卖点和表述。'
+ ]]
+],
+'R-202611-0795':[
+ ['会员增长实验体系','数据分析负责人','2024.01–2024.11',
+  '负责指标定义、样本分层、实验效果评估和复盘。',
+  '全年支持18次实验，会员转化率提升7.3%。',[
+  '按会员生命周期设置分流规则，统一入会转化、复购和优惠成本等指标的统计窗口。',
+  '建设实验看板和复盘模板，记录分组异常、效果区间与策略上线条件。'
+ ]],
+ ['零售经营分析看板','核心分析师','2023.03–2023.12',
+  '负责经营指标对齐、数据核验和看板交付。',
+  '看板上线后，常规分析耗时降低40%。',[
+  '将门店、商品及渠道数据汇入同一分析视图，支持按日比较销售、毛利和库存周转。',
+  '设置经营波动提醒与下钻明细，逐项对账并记录异常数据的处理口径。'
+ ]]
+]
 },selfMap={'R-202611-0831':'8年企业服务与数据产品经验，擅长把复杂的数据治理问题转化为可落地的产品方案。具备跨团队协作和从规划到运营的完整经验。','R-202611-0826':'持续从事推荐系统方向，熟悉召回、排序、特征工程及线上实验。重视工程效率与业务效果的平衡。','R-202611-0819':'长期负责平台型和商业化产品，熟悉开放API、权限、计费及开发者生态。具备团队管理和复杂项目推进经验。','R-202611-0795':'具备零售业务理解与数据分析能力，能够独立完成问题拆解、数据验证、实验评估和结论沟通。'};return{email:emailMap[r.id]||'待补充',education:{school:education.school,degree:education.degree,major:majorMap[r.id]||'专业待确认',period:educationPeriodMap[r.id]||'时间待确认'},intention:intentionMap[r.id]||{cities:r.city,salary:r.salary,arrival:'需沟通',nature:'全职'},work:workMap[r.id]||resumeWorkHistory(r).map(x=>[x[2],x[0],x[1],r.city,[]]),projects:projectMap[r.id]||[],self:selfMap[r.id]||''}}
 function resumeProfileSummary(r){const facts=resumeStructuredFacts(r),skills=normalizedResumeSkills(r),features=resumeFeatures(r);return`<section class="resume-profile-card" aria-labelledby="resume-profile-${r.id}"><div class="resume-profile-main"><span class="person-avatar">${esc(r.name)[0]}</span><div><div class="resume-profile-heading"><h2 id="resume-profile-${r.id}">${esc(r.name)}</h2><span class="resume-profile-current">${esc(r.company)} · ${esc(r.role)} · ${esc(r.exp)}年经验</span></div><div class="resume-profile-facts">${genderMark(r)}<span class="profile-age">${resumeAgeLabel(r)}</span>${cityMark(r.city)}${educationMark(facts.education.degree)}<span class="profile-school">${esc(facts.education.school)}</span></div><div class="resume-profile-contact"><div><span>手机</span><b>${esc(r.phone)}</b></div><div><span>邮箱</span><b>${esc(facts.email)}</b></div></div></div></div><div class="resume-profile-groups"><div class="resume-profile-group"><strong>履历特征</strong><div class="resume-profile-tags">${features.length?features.map(featureTag).join(''):'<span class="muted">暂无履历特征标签</span>'}</div></div><div class="resume-profile-group"><strong>技能</strong><div class="resume-profile-tags">${skills.map(x=>`<span class="tag skill">${esc(x.canonical)} · ${esc(x.level)}</span>`).join('')}</div></div></div></section>`}
 function structuredFact(label,value){return`<div class="structured-fact"><dt>${esc(label)}</dt><dd>${value}</dd></div>`}
@@ -473,7 +635,40 @@ const resumeStructuredFactsBeforeCertificateValidity=resumeStructuredFacts;resum
 };return{...f,credentials:{...f.credentials,certificates:validityMap[r.id]||[]}}}
 function certificateValidityTag(certificate){const valid=certificate.status==='有效';return`<span class="certificate-item"><span class="certificate-name">${esc(certificate.name)}</span><span class="certificate-status ${valid?'valid':'expired'}">${esc(certificate.status)}</span><span class="certificate-expiry">${esc(certificate.validUntil)}</span></span>`}
 resumeProfileSummary=function(r){const facts=resumeStructuredFacts(r),primaryEducation=facts.education[0],features=resumeFeatures(r);return`<section class="resume-profile-card" aria-labelledby="resume-profile-${r.id}"><div class="resume-profile-main"><span class="person-avatar">${esc(r.name)[0]}</span><div><div class="resume-profile-heading"><h2 id="resume-profile-${r.id}">${esc(r.name)}</h2><span class="resume-profile-experience">${esc(r.exp)}年工作经验</span></div><div class="resume-profile-facts">${genderMark(r)}<span class="profile-age">${resumeAgeLabel(r)}</span>${cityMark(r.city)}${educationMark(primaryEducation[2].split(' · ')[0])}<span class="profile-school">${esc(primaryEducation[1])}</span></div><div class="resume-profile-contact">${contactRevealField('手机号',facts.contacts.phone)}${contactRevealField('邮箱',facts.contacts.email)}${contactRevealField('微信号',facts.contacts.wechat)}</div></div></div><div class="resume-profile-groups"><div class="resume-profile-group"><strong>履历特征</strong><div class="resume-profile-tags">${features.length?features.map(featureTag).join(''):'<span class="muted">暂无履历特征标签</span>'}</div></div></div></section>`}
-resumeStructuredOverview=function(r){const f=resumeStructuredFacts(r),job=resumeJobStatusMeta(r),skills=normalizedResumeSkills(r),intention=[['期望职位',`<span class="intent-emphasis intent-role">${esc(r.role)}</span>`],['期望城市',`<span class="intent-emphasis intent-city">${esc(f.intention.cities)}</span>`],['期望薪资',`<span class="intent-emphasis intent-salary">${esc(f.intention.salary)}</span>`],['求职状态',`<span class="intent-emphasis intent-status ${job.tone}">${esc(job.label)}</span>`],['到岗时间',esc(f.intention.arrival)],['工作性质',esc(f.intention.nature)]],selfSection=f.self?`<section class="structured-section"><h3>自我评价</h3><p class="resume-self-evaluation">${esc(f.self)}</p></section>`:'';return`<div class="resume-section-stack"><section class="structured-section"><h3>求职意向</h3><dl class="structured-facts">${intention.map(x=>structuredFact(x[0],x[1])).join('')}</dl></section><section class="structured-section"><h3>教育经历</h3><table class="structured-education-table"><thead><tr><th>时间</th><th>学校</th><th>学历</th><th>专业</th></tr></thead><tbody>${f.education.map(x=>{const parts=x[2].split(' · ');return`<tr><td>${esc(x[0])}</td><td>${esc(x[1])}</td><td>${esc(parts[0]||'待确认')}</td><td>${esc(parts[1]||'专业待确认')}</td></tr>`}).join('')}</tbody></table></section><section class="structured-section"><h3>证书与技能</h3><div class="credential-grid"><div class="credential-label">专业技能</div><div class="credential-values">${skills.map(skillProficiencyTag).join('')}</div><div class="credential-label">证书 / 成果</div><div class="credential-values">${f.credentials.certificates.map(certificateValidityTag).join('')||'<span class="muted">未填写</span>'}</div><div class="credential-label">工具</div><div class="credential-values">${f.credentials.tools.map(x=>`<span class="credential-token">${esc(x)}</span>`).join('')||'<span class="muted">未填写</span>'}</div><div class="credential-label">语言</div><div class="credential-values">${f.credentials.languages.map(x=>`<span class="credential-token">${esc(x)}</span>`).join('')||'<span class="muted">未填写</span>'}</div></div></section><section class="structured-section"><h3>工作经历</h3><div class="resume-experience-list">${f.work.map(x=>`<article class="resume-experience"><div class="resume-experience-period">${esc(x[0])}</div><div><div class="resume-experience-title">${esc(x[1])} · ${esc(x[2])}</div><div class="resume-experience-meta">${esc(x[3])}</div>${x[4].length?`<ul class="resume-experience-points">${x[4].map(point=>`<li>${esc(point)}</li>`).join('')}</ul>`:''}</div></article>`).join('')}</div></section><section class="structured-section"><h3>项目经历</h3><table class="structured-project-table"><thead><tr><th>项目</th><th>角色</th><th>周期</th><th>主要职责</th><th>项目成果</th></tr></thead><tbody>${f.projects.map(x=>`<tr>${x.map(y=>`<td>${esc(y)}</td>`).join('')}</tr>`).join('')||'<tr><td colspan="5" class="muted">简历中未单独填写项目经历</td></tr>'}</tbody></table></section>${selfSection}</div>`}
+resumeStructuredOverview=function(r){const f=resumeStructuredFacts(r),job=resumeJobStatusMeta(r),skills=normalizedResumeSkills(r),intention=[['期望职位',`<span class="intent-emphasis intent-role">${esc(r.role)}</span>`],['期望城市',`<span class="intent-emphasis intent-city">${esc(f.intention.cities)}</span>`],['期望薪资',`<span class="intent-emphasis intent-salary">${esc(f.intention.salary)}</span>`],['求职状态',`<span class="intent-emphasis intent-status ${job.tone}">${esc(job.label)}</span>`],['到岗时间',esc(f.intention.arrival)],['工作性质',esc(f.intention.nature)]],selfSection=f.self?`<section class="structured-section"><h3>自我评价</h3><p class="resume-self-evaluation">${esc(f.self)}</p></section>`:'';return`<div class="resume-section-stack"><section class="structured-section"><h3>求职意向</h3><dl class="structured-facts">${intention.map(x=>structuredFact(x[0],x[1])).join('')}</dl></section><section class="structured-section"><h3>教育经历</h3><table class="structured-education-table"><thead><tr><th>时间</th><th>学校</th><th>学历</th><th>专业</th></tr></thead><tbody>${f.education.map(x=>{const parts=x[2].split(' · ');return`<tr><td>${esc(x[0])}</td><td>${esc(x[1])}</td><td>${esc(parts[0]||'待确认')}</td><td>${esc(parts[1]||'专业待确认')}</td></tr>`}).join('')}</tbody></table></section><section class="structured-section"><h3>证书与技能</h3><div class="credential-grid"><div class="credential-label">专业技能</div><div class="credential-values">${skills.map(skillProficiencyTag).join('')}</div><div class="credential-label">证书 / 成果</div><div class="credential-values">${f.credentials.certificates.map(certificateValidityTag).join('')||'<span class="muted">未填写</span>'}</div><div class="credential-label">工具</div><div class="credential-values">${f.credentials.tools.map(x=>`<span class="credential-token">${esc(x)}</span>`).join('')||'<span class="muted">未填写</span>'}</div><div class="credential-label">语言</div><div class="credential-values">${f.credentials.languages.map(x=>`<span class="credential-token">${esc(x)}</span>`).join('')||'<span class="muted">未填写</span>'}</div></div></section><section class="structured-section"><h3>工作经历</h3><div class="resume-experience-list">${resumeExperiencesByStart(f.work,0).map(resumeWorkExperience).join('')||'<p class="muted">简历中未填写工作经历</p>'}</div></section><section class="structured-section"><h3>项目经历</h3><div class="resume-experience-list">${resumeExperiencesByStart(f.projects,2).map(resumeProjectExperience).join('')||'<p class="muted">简历中未单独填写项目经历</p>'}</div></section>${selfSection}</div>`}
+function resumeExperienceRecord(period,metadata,details){
+  const facts=fields=>fields.map(([label,value,context])=>{
+    const content=Array.isArray(value)
+      ? (value.length?`<ul class="resume-experience-detail-points">${value.map(point=>`<li>${esc(point)}</li>`).join('')}</ul>`:'')
+      : esc(value || '');
+    const caption=context?`<span class="resume-experience-context">${esc(context)}</span>`:'';
+    return structuredFact(label,(content || '<span class="muted">未填写</span>')+caption);
+  }).join('');
+  const periodText=esc(period || '时间待确认').replace('–','–<wbr>');
+  return `<article class="resume-experience-record">
+    <div class="resume-experience-time"><span class="resume-experience-period">${periodText}</span></div>
+    <div class="resume-experience-entry"><dl class="structured-facts">${facts(metadata)}</dl><dl class="resume-experience-details">${facts(details)}</dl></div>
+  </article>`;
+}
+function resumeWorkExperience([period,company,role,context,points=[]]){
+  const [responsibility,achievement,...content]=points;
+  const details=[['职责',responsibility],['工作内容',content]];
+  if (achievement) details.push(['工作成果',achievement]);
+  return resumeExperienceRecord(period,[['公司',company,context],['职位',role]],details);
+}
+function resumeProjectExperience([name,role,period,responsibility,result,content]){
+  return resumeExperienceRecord(
+    period,[['项目名称',name],['角色',role]],
+    [['职责',responsibility],['项目内容',content],['项目成果',result]]
+  );
+}
+function resumeExperiencesByStart(records,periodIndex){
+  const startMonth=row=>{
+    const start=String(row[periodIndex] ?? '').match(/^\s*(\d{4})(?!\d)(?:[./年-](0?[1-9]|1[0-2])(?!\d))?/);
+    return start ? Number(start[1])*12+Number(start[2] || 0) : 0;
+  };
+  return [...records].sort((a,b)=>startMonth(b)-startMonth(a));
+}
 function resumeCapabilityDetails(r){const map={
 'R-202611-0831':{tools:[['Axure','熟练'],['Tableau','具备项目经验'],['Jira','熟练']],languages:[['英语 CET-6','工作熟练']]},
 'R-202611-0826':{tools:[['Python','熟练'],['PyTorch','精通'],['Spark','具备项目经验']],languages:[['英语 CET-6','技术文档熟练']]},
@@ -505,7 +700,11 @@ const resumeDrawerContentBeforeMappingList=resumeDrawerContent;resumeDrawerConte
 const resumeEvidenceGroups=[{id:'basic',label:'基本信息',editable:true},{id:'intent',label:'求职意向',editable:true},{id:'education',label:'教育经历',editable:true},{id:'work',label:'工作经历',editable:true},{id:'project',label:'项目经历',editable:true},{id:'capability',label:'能力与证书',editable:true},{id:'analysis',label:'履历结论',editable:false}];
 Object.assign(state,{resumeEvidenceView:{},resumeEvidenceOverrides:{}});
 function resumeEvidenceState(id){return state.resumeEvidenceView[id]||(state.resumeEvidenceView[id]={tab:'basic',page:1,size:5})}
-function resumeEvidenceRows(r){const facts=resumeStructuredFacts(r),skills=normalizedResumeSkills(r),capabilities=resumeCapabilityDetails(r),features=resumeFeatures(r),rows=[],add=(group,key,field,snippet,transform,value,status='已确认',editable=true)=>rows.push({group,key,field,snippet,transform,value,status,editable});add('basic','name','姓名',r.name,'直接提取',r.name);add('basic','phone','手机号',r.phone==='待提取'?'联系方式区域未识别出手机号':`联系电话：${r.phone}`,r.phone==='待提取'?'OCR识别':'格式归一',r.phone==='待提取'?'未识别':r.phone,r.phone==='待提取'?'未识别':'已确认');add('basic','gender','性别',`个人信息：${resumeGender(r)}，${resumeAgeLabel(r)}`,'枚举值映射',resumeGender(r),resumeGender(r)==='未声明'?'待确认':'已确认');add('basic','age','年龄',`个人信息：${resumeGender(r)}，${resumeAgeLabel(r)}`,'年龄标准化',resumeAgeLabel(r),r.age==='—'?'待确认':'已确认');add('basic','city','当前城市',`现居${r.city}`,'城市标准化',r.city);add('intent','target_role','期望职位',`求职目标：${r.role}`,'职位标准化',r.role);add('intent','target_city','期望城市',`期望工作地：${facts.intention.cities}`,'城市标准化',facts.intention.cities);add('intent','target_salary','期望薪资',`期望薪资：${facts.intention.salary}`,'薪资区间标准化',facts.intention.salary);add('intent','job_status','求职状态',`当前求职状态：${resumeJobStatusMeta(r).label}`,'枚举值映射',resumeJobStatusMeta(r).label,resumeJobStatusMeta(r).label==='未知'?'待确认':'已确认');add('intent','arrival','到岗时间',`可到岗时间：${facts.intention.arrival}`,'时间表达标准化',facts.intention.arrival,facts.intention.arrival==='需沟通'?'待确认':'已确认');add('intent','work_nature','工作性质',`工作性质：${facts.intention.nature}`,'枚举值映射',facts.intention.nature);facts.education.forEach((x,i)=>{const parts=x[2].split(' · '),raw=`${x[0]} ${x[1]} ${x[2]}`,n=i+1;add('education',`edu_${i}_period`,`教育经历${n} / 时间`,raw,'时间区间解析',x[0],'可复算');add('education',`edu_${i}_school`,`教育经历${n} / 学校`,raw,'院校实体归一',x[1],x[1].includes('待确认')?'待确认':'已确认');add('education',`edu_${i}_degree`,`教育经历${n} / 学历`,raw,'学历枚举映射',parts[0]||'待确认');add('education',`edu_${i}_major`,`教育经历${n} / 专业`,raw,'专业名称标准化',parts[1]||'专业待确认',parts[1]?'已确认':'待确认')});facts.work.forEach((x,i)=>{const raw=`${x[0]} ${x[1]} ${x[2]} ${x[3]}`,n=i+1;add('work',`work_${i}_period`,`工作经历${n} / 时间`,raw,'时间区间解析',x[0],'可复算');add('work',`work_${i}_company`,`工作经历${n} / 公司`,raw,'公司实体归一',x[1]);add('work',`work_${i}_role`,`工作经历${n} / 职位`,raw,'职位标准化',x[2]);add('work',`work_${i}_responsibility`,`工作经历${n} / 职责`,x[4][0]||raw,'事实条目提取',x[4][0]||'未单独描述',x[4][0]?'已确认':'待确认');add('work',`work_${i}_achievement`,`工作经历${n} / 业绩`,x[4][1]||raw,'数值与结果提取',x[4][1]||'未单独描述',x[4][1]?'已确认':'待确认')});facts.projects.forEach((x,i)=>{const raw=x.join(' '),n=i+1;[['name','项目',0,'项目名称提取'],['role','角色',1,'角色标准化'],['period','周期',2,'时间区间解析'],['duty','主要职责',3,'事实条目提取'],['result','项目成果',4,'数值与结果提取']].forEach(([key,label,index,transform])=>add('project',`project_${i}_${key}`,`项目经历${n} / ${label}`,raw,transform,x[index],key==='period'?'可复算':'已确认'))});skills.forEach((x,i)=>{add('capability',`skill_${i}_name`,`技能${i+1} / 技能名称`,`技能清单：${r.skills[i]}`,'技能别名归一',x.canonical,x.status==='待核'?'待确认':'已确认');add('capability',`skill_${i}_level`,`技能${i+1} / 熟练度`,x.levelSource,'职责与项目判断',x.level,x.level==='待判断'?'待确认':'已确认')});facts.credentials.certificates.forEach((x,i)=>add('capability',`certificate_${i}`,`证书${i+1}`,`${x.name} ${x.validUntil}`,'证书名称与有效期拆分',`${x.name} · ${x.status} · ${x.validUntil}`));capabilities.tools.forEach((x,i)=>add('capability',`tool_${i}`,`工具${i+1}`,`工具：${x.name}，${x.level}`,'工具名称与等级拆分',`${x.name} · ${x.level}`));capabilities.languages.forEach((x,i)=>add('capability',`language_${i}`,`语言${i+1}`,`${x.name}，${x.level}`,'语言等级标准化',`${x.name} · ${x.level}`));features.forEach((x,i)=>add('analysis',`feature_${i}`,`履历特征${i+1}`,facts.work.map(y=>`${y[0]} ${y[1]} ${y[2]}`).join('；'),'履历规则判断',`${x.label} · ${x.meaning}`,x.color==='red'?'需关注':'已确认',false));return rows.map(x=>{const override=state.resumeEvidenceOverrides[`${r.id}:${x.key}`];return override?{...x,value:override,status:'已修订'}:x})}
+function resumeEvidenceRows(r){const facts=resumeStructuredFacts(r),skills=normalizedResumeSkills(r),capabilities=resumeCapabilityDetails(r),features=resumeFeatures(r),rows=[],add=(group,key,field,snippet,transform,value,status='已确认',editable=true)=>rows.push({group,key,field,snippet,transform,value,status,editable});add('basic','name','姓名',r.name,'直接提取',r.name);add('basic','phone','手机号',r.phone==='待提取'?'联系方式区域未识别出手机号':`联系电话：${r.phone}`,r.phone==='待提取'?'OCR识别':'格式归一',r.phone==='待提取'?'未识别':r.phone,r.phone==='待提取'?'未识别':'已确认');add('basic','gender','性别',`个人信息：${resumeGender(r)}，${resumeAgeLabel(r)}`,'枚举值映射',resumeGender(r),resumeGender(r)==='未声明'?'待确认':'已确认');add('basic','age','年龄',`个人信息：${resumeGender(r)}，${resumeAgeLabel(r)}`,'年龄标准化',resumeAgeLabel(r),r.age==='—'?'待确认':'已确认');add('basic','city','当前城市',`现居${r.city}`,'城市标准化',r.city);add('intent','target_role','期望职位',`求职目标：${r.role}`,'职位标准化',r.role);add('intent','target_city','期望城市',`期望工作地：${facts.intention.cities}`,'城市标准化',facts.intention.cities);add('intent','target_salary','期望薪资',`期望薪资：${facts.intention.salary}`,'薪资区间标准化',facts.intention.salary);add('intent','job_status','求职状态',`当前求职状态：${resumeJobStatusMeta(r).label}`,'枚举值映射',resumeJobStatusMeta(r).label,resumeJobStatusMeta(r).label==='未知'?'待确认':'已确认');add('intent','arrival','到岗时间',`可到岗时间：${facts.intention.arrival}`,'时间表达标准化',facts.intention.arrival,facts.intention.arrival==='需沟通'?'待确认':'已确认');add('intent','work_nature','工作性质',`工作性质：${facts.intention.nature}`,'枚举值映射',facts.intention.nature);facts.education.forEach((x,i)=>{const parts=x[2].split(' · '),raw=`${x[0]} ${x[1]} ${x[2]}`,n=i+1;add('education',`edu_${i}_period`,`教育经历${n} / 时间`,raw,'时间区间解析',x[0],'可复算');add('education',`edu_${i}_school`,`教育经历${n} / 学校`,raw,'院校实体归一',x[1],x[1].includes('待确认')?'待确认':'已确认');add('education',`edu_${i}_degree`,`教育经历${n} / 学历`,raw,'学历枚举映射',parts[0]||'待确认');add('education',`edu_${i}_major`,`教育经历${n} / 专业`,raw,'专业名称标准化',parts[1]||'专业待确认',parts[1]?'已确认':'待确认')});facts.work.forEach((x,i)=>{const raw=`${x[0]} ${x[1]} ${x[2]} ${x[3]}`,n=i+1;add('work',`work_${i}_period`,`工作经历${n} / 时间`,raw,'时间区间解析',x[0],'可复算');add('work',`work_${i}_company`,`工作经历${n} / 公司`,raw,'公司实体归一',x[1]);add('work',`work_${i}_role`,`工作经历${n} / 职位`,raw,'职位标准化',x[2]);add('work',`work_${i}_responsibility`,`工作经历${n} / 职责`,x[4][0]||raw,'事实条目提取',x[4][0]||'未单独描述',x[4][0]?'已确认':'待确认');const content=x[4].slice(2).join('；');add('work',`work_${i}_content`,`工作经历${n} / 工作内容`,content||raw,'事实条目提取',content||'未单独描述',content?'已确认':'待确认');add('work',`work_${i}_achievement`,`工作经历${n} / 业绩`,x[4][1]||raw,'数值与结果提取',x[4][1]||'未单独描述',x[4][1]?'已确认':'待确认')});facts.projects.forEach((x,i)=>{
+  const [name,role,period,duty,result,content=[]]=x,n=i+1,raw=x.flat().join(' ');
+  const fields=[['name','项目名称','项目名称提取',name],['role','角色','角色标准化',role],['period','周期','时间区间解析',period],['duty','职责','事实条目提取',duty],['content','项目内容','事实条目提取',content.join('；')],['result','项目成果','数值与结果提取',result]];
+  for (const [key,label,transform,value] of fields) add('project',`project_${i}_${key}`,`项目经历${n} / ${label}`,raw,transform,value||'未单独描述',key==='period'?'可复算':value?'已确认':'待确认');
+});skills.forEach((x,i)=>{add('capability',`skill_${i}_name`,`技能${i+1} / 技能名称`,`技能清单：${r.skills[i]}`,'技能别名归一',x.canonical,x.status==='待核'?'待确认':'已确认');add('capability',`skill_${i}_level`,`技能${i+1} / 熟练度`,x.levelSource,'职责与项目判断',x.level,x.level==='待判断'?'待确认':'已确认')});facts.credentials.certificates.forEach((x,i)=>add('capability',`certificate_${i}`,`证书${i+1}`,`${x.name} ${x.validUntil}`,'证书名称与有效期拆分',`${x.name} · ${x.status} · ${x.validUntil}`));capabilities.tools.forEach((x,i)=>add('capability',`tool_${i}`,`工具${i+1}`,`工具：${x.name}，${x.level}`,'工具名称与等级拆分',`${x.name} · ${x.level}`));capabilities.languages.forEach((x,i)=>add('capability',`language_${i}`,`语言${i+1}`,`${x.name}，${x.level}`,'语言等级标准化',`${x.name} · ${x.level}`));features.forEach((x,i)=>add('analysis',`feature_${i}`,`履历特征${i+1}`,facts.work.map(y=>`${y[0]} ${y[1]} ${y[2]}`).join('；'),'履历规则判断',`${x.label} · ${x.meaning}`,x.color==='red'?'需关注':'已确认',false));return rows.map(x=>{const override=state.resumeEvidenceOverrides[`${r.id}:${x.key}`];return override?{...x,value:override,status:'已修订'}:x})}
 function setResumeEvidenceTab(id,tab){const view=resumeEvidenceState(id);view.tab=resumeEvidenceGroups.some(x=>x.id===tab)?tab:'basic';view.page=1;openResume(id,'source')}
 function setResumeEvidencePage(id,page){const view=resumeEvidenceState(id);view.page=Math.max(1,Number(page)||1);openResume(id,'source')}
 function setResumeEvidenceSize(id,size){const view=resumeEvidenceState(id);view.size=[5,10,20].includes(Number(size))?Number(size):5;view.page=1;openResume(id,'source')}
@@ -733,7 +932,70 @@ normalizedResumeSkills=function(r){return normalizedResumeSkillsBeforeExplicitFa
 const resumeStructuredOverviewBeforeExplicitFacts=resumeStructuredOverview;
 resumeStructuredOverview=function(r){const skills=normalizedResumeSkills(r),markup=skills.map(skillProficiencyTag).join('')||'<span class="muted">简历原文未明确填写</span>';return resumeStructuredOverviewBeforeExplicitFacts(r).replace(/<div class="credential-label">专业技能<\/div><div class="credential-values">[\s\S]*?<\/div><div class="credential-label">证书 \/ 成果<\/div>/,`<div class="credential-label">专业技能</div><div class="credential-values">${markup}</div><div class="credential-label">证书 / 成果</div>`).replace('<section class="structured-section"><h3>证书与技能</h3>','<section class="structured-section"><h3>证书与技能</h3><p class="resume-fact-note">仅展示简历原文明确列出的证书、技能、工具和语言，不包含人才画像推断。</p>')};
 const resumeStructuredOverviewBeforeSectionOrder=resumeStructuredOverview;
-resumeStructuredOverview=function(r){const html=resumeStructuredOverviewBeforeSectionOrder(r),section=label=>{const marker=`<section class="structured-section"><h3>${label}</h3>`,start=html.indexOf(marker);if(start<0)return'';const end=html.indexOf('</section>',start);return end<0?'':html.slice(start,end+10)};return`<div class="resume-section-stack">${['求职意向','教育经历','工作经历','项目经历','证书与技能','自我评价'].map(section).join('')}</div>`};
+const resumeOverviewSections=[
+  ['basic','基本信息'],['intention','求职意向'],['education','教育经历'],['work','工作经历'],
+  ['projects','项目经历'],['credentials','证书与技能'],['self','自我评价']
+];
+resumeStructuredOverview=function(r){
+  const html=resumeStructuredOverviewBeforeSectionOrder(r);
+  const sections=resumeOverviewSections.slice(1).map(([key,label])=>{
+    const heading=`<h3>${label}</h3>`, marker=`<section class="structured-section">${heading}`;
+    const start=html.indexOf(marker);
+    const end=html.indexOf('</section>',start);
+    const contents=start>=0 && end>=0
+      ? html.slice(start+marker.length,end)
+      : `<p class="muted">简历中未填写${label}</p>`;
+    return `<section class="structured-section" id="resume-section-${key}" aria-labelledby="resume-heading-${key}" tabindex="-1"><h3 id="resume-heading-${key}">${label}</h3>${contents}</section>`;
+  }).join('');
+  return `<div class="resume-section-stack">${sections}</div>`;
+};
+
+function resumeOverviewWithDirectory(summary,details){
+  const links=resumeOverviewSections.map(([key,label],index)=>
+    `<a href="#resume-section-${key}"${index===0?' aria-current="location"':''}>${label}</a>`
+  ).join('');
+  return `<div class="resume-overview-layout">
+    <nav class="resume-directory" aria-label="简历目录"><b class="resume-directory-title">目录</b>${links}</nav>
+    <div class="resume-overview-main"><div id="resume-section-basic" tabindex="-1" role="region" aria-label="基本信息">${summary}</div>${details}</div>
+  </div>`;
+}
+function resumeDirectoryScrollLine(body,directory){
+  const bodyTop=body.getBoundingClientRect().top;
+  const tabsHeight=body.querySelector('.drawer-tabs').offsetHeight;
+  const directoryOverlaysContent=directory.getBoundingClientRect().left<=directory.nextElementSibling.getBoundingClientRect().left;
+  const coveredHeight=directoryOverlaysContent ? parseFloat(getComputedStyle(directory).top)+directory.offsetHeight : tabsHeight;
+  return bodyTop+coveredHeight+10;
+}
+function setCurrentResumeSection(directory,activeLink){
+  const previous=directory.querySelector('[aria-current]');
+  if (previous===activeLink) return;
+  previous?.removeAttribute('aria-current');
+  activeLink.setAttribute('aria-current','location');
+}
+function connectResumeDirectory(body){
+  body.addEventListener('click',event=>{
+    const link=event.target.closest('.resume-directory a');
+    if (!link) return;
+    event.preventDefault();
+    const directory=link.closest('.resume-directory');
+    const section=document.getElementById(link.hash.slice(1));
+    section.focus({preventScroll:true});
+    body.scrollTop+=section.getBoundingClientRect().top-resumeDirectoryScrollLine(body,directory);
+    setCurrentResumeSection(directory,link);
+    requestAnimationFrame(()=>{
+      if (directory.isConnected) setCurrentResumeSection(directory,link);
+    });
+  });
+  body.addEventListener('scroll',()=>{
+    const directory=body.querySelector('.resume-directory');
+    if (!directory) return;
+    const links=[...directory.querySelectorAll('a')];
+    const line=resumeDirectoryScrollLine(body,directory)+1;
+    const atBottom=body.scrollTop>0 && body.scrollHeight-body.clientHeight-body.scrollTop<=1;
+    const active=atBottom ? links.at(-1) : links.findLast(link=>document.getElementById(link.hash.slice(1)).getBoundingClientRect().top<=line);
+    setCurrentResumeSection(directory,active || links[0]);
+  });
+}
 
 /* Resume table layout: draggable order, resizable widths and local persistence. */
 const resumeColumnDefinitions={
@@ -744,7 +1006,7 @@ const resumeColumnDefinitions={
  lifecycle:{label:'处理状态',width:140,min:120,max:280},
  received:{label:'接入时间',width:126,min:116,max:220},
  parsed:{label:'解析时间',width:126,min:116,max:220},
- actions:{label:'操作',width:90,min:84,max:160}
+ actions:{label:'操作',width:126,min:112,max:160}
 };
 const resumeDefaultColumnOrder=Object.keys(resumeColumnDefinitions),resumeTableLayoutStorageKey='talent-resume-table-layout-v5';
 function defaultResumeTableLayout(){return{order:[...resumeDefaultColumnOrder],widths:Object.fromEntries(resumeDefaultColumnOrder.map(id=>[id,resumeColumnDefinitions[id].width]))}}
@@ -842,13 +1104,10 @@ compactResumeActiveFilters=function(){const timeValue=state.resumeReceivedFrom||
  state.source!=='all'&&{key:'source',label:'来源',value:state.source},
  state.resumeJobStatus!=='all'&&{key:'resumeJobStatus',label:'求职状态',value:state.resumeJobStatus},
  state.resumeTab==='all'&&state.status!=='all'&&{key:'status',label:'状态',value:state.status},
- timeValue&&{key:'resumeTimeRange',label:'接入时间',value:timeValue},
- state.resumeExp!=='all'&&{key:'resumeExp',label:'经验',value:mapFilterValue(state.resumeExp,{'0-5':'0–5年','5-10':'5–10年','10+':'10年以上'})},
- state.resumeEdu!=='all'&&{key:'resumeEdu',label:'学历',value:state.resumeEdu},
- state.resumeCity!=='all'&&{key:'resumeCity',label:'城市',value:state.resumeCity}
+ timeValue&&{key:'resumeTimeRange',label:'接入时间',value:timeValue}
 ].filter(Boolean)};
 clearCompactResumeFilter=function(key){if(key==='resumeTimeRange'){state.resumeReceivedFrom='';state.resumeReceivedTo='';render();return}if(key==='resumeTab'){setResumeStatusTab('all');return}clearUnifiedFilter('resume',key)};
-compactResumeFilters=function(){const open=state.filterOpen.resume,statusFilter=state.resumeTab==='all'?`<select class="select" aria-label="处理状态" onchange="state.status=this.value;render()">${option('all','全部状态',state.status)}${resumeVisibleStatuses.map(x=>option(x,x,state.status)).join('')}</select>`:'';return`<div class="filter-bar compact-resume-filter"><div class="filter-row quick"><input class="input" data-key="resumeQuery" value="${esc(state.resumeQuery)}" placeholder="姓名 / 手机 / 简历ID / 公司 / 职位" oninput="liveSearch(this,'resumeQuery')"><select class="select" aria-label="来源" onchange="state.source=this.value;render()">${option('all','全部来源',state.source)}${['猎聘','Boss直聘','员工内推','邮箱导入','官网投递'].map(x=>option(x,x,state.source)).join('')}</select><select class="select" aria-label="求职状态" onchange="state.resumeJobStatus=this.value;render()">${option('all','全部求职状态',state.resumeJobStatus)}${['求职中','在看机会','在职中','已离职可到岗','暂不考虑','未知'].map(x=>option(x,x,state.resumeJobStatus)).join('')}</select>${statusFilter}<div class="resume-time-range"><span class="resume-time-range-label">接入时间</span><input class="datetime-input" type="datetime-local" step="1" aria-label="接入开始时间" value="${esc(state.resumeReceivedFrom)}" onchange="state.resumeReceivedFrom=this.value"><span class="datetime-separator">至</span><input class="datetime-input" type="datetime-local" step="1" aria-label="接入结束时间" value="${esc(state.resumeReceivedTo)}" onchange="state.resumeReceivedTo=this.value"></div><span class="spacer"></span>${compactResumeFilterActions()}</div>${open?`<div class="filter-row advanced"><span class="filter-label">经验</span><select class="select" onchange="state.resumeExp=this.value;render()">${option('all','不限经验',state.resumeExp)}${option('0-5','0–5年',state.resumeExp)}${option('5-10','5–10年',state.resumeExp)}${option('10+','10年以上',state.resumeExp)}</select><span class="filter-label">学历</span><select class="select" onchange="state.resumeEdu=this.value;render()">${option('all','不限学历',state.resumeEdu)}${option('本科','本科',state.resumeEdu)}${option('硕士','硕士及以上',state.resumeEdu)}</select><span class="filter-label">当前城市</span><select class="select" onchange="state.resumeCity=this.value;render()">${option('all','全部城市',state.resumeCity)}${['上海','杭州','苏州','南京'].map(x=>option(x,x,state.resumeCity)).join('')}</select></div>`:''}${compactResumeActiveStrip()}</div>`};
+compactResumeFilters=function(){const open=state.filterOpen.resume,statusFilter=state.resumeTab==='all'?`<select class="select" aria-label="处理状态" onchange="state.status=this.value;render()">${option('all','全部状态',state.status)}${resumeVisibleStatuses.map(x=>option(x,x,state.status)).join('')}</select>`:'';return`<div class="filter-bar compact-resume-filter"><div class="filter-row quick"><input class="input" data-key="resumeQuery" value="${esc(state.resumeQuery)}" placeholder="姓名 / 完整手机号 / 简历 ID / 任职" oninput="liveSearch(this,'resumeQuery')"><select class="select" aria-label="来源" onchange="state.source=this.value;render()">${option('all','全部来源',state.source)}${['猎聘','Boss直聘','员工内推','邮箱导入','官网投递'].map(x=>option(x,x,state.source)).join('')}</select><select class="select" aria-label="求职状态" onchange="state.resumeJobStatus=this.value;render()">${option('all','全部求职状态',state.resumeJobStatus)}${['求职中','在看机会','在职中','已离职可到岗','暂不考虑','未知'].map(x=>option(x,x,state.resumeJobStatus)).join('')}</select>${statusFilter}<div class="resume-time-range"><span class="resume-time-range-label">接入时间</span><input class="datetime-input" type="datetime-local" step="1" aria-label="接入开始时间" value="${esc(state.resumeReceivedFrom)}" onchange="state.resumeReceivedFrom=this.value"><span class="datetime-separator">至</span><input class="datetime-input" type="datetime-local" step="1" aria-label="接入结束时间" value="${esc(state.resumeReceivedTo)}" onchange="state.resumeReceivedTo=this.value"></div><span class="spacer"></span>${compactResumeFilterActions()}</div>${open?compactResumeAdvancedFilters():''}${compactResumeActiveStrip()}</div>`};
 resumesPage=function(){const rows=resumeRows();return`<section class="compact-resume-workspace" aria-label="简历管理工作台"><header class="compact-page-head"><h1>简历管理</h1><div class="actions">${btn('解析任务','openResumeParseTasks()')}${btn('接入简历','beginResumeImport()','primary')}</div></header><section class="compact-resume-page"><div class="compact-resume-status-tabs">${resumeStatusTabs()}</div>${compactResumeFilters()}${resumeTable(rows)}</section></section>`};
 const renderBeforeCompactResume=render;
 render=function(){renderBeforeCompactResume();document.body.classList.toggle('resume-compact-active',state.page==='resumes')};
@@ -859,7 +1118,32 @@ function resumeParsedDateTime(r){if(lifecycleMeta(r).label==='解析中')return'
 function resumeListTimeCell(value,emptyLabel='尚未完成'){if(!value)return`<div class="resume-list-time pending"><b>—</b><span>${esc(emptyLabel)}</span></div>`;const[date,time='00:00:00']=value.split('T'),displayDate=date.replaceAll('-','/');return`<div class="resume-list-time" title="${esc(date+' '+time)}"><b>${esc(displayDate)}</b><span>${esc(time)}</span></div>`}
 function setModalHeadActions(markup){document.getElementById('modal-head-actions').innerHTML=markup||''}
 function resumeDetailHeaderActions(r,tab){const meta=resumeStorageMeta(r),parsing=meta.label==='解析中',storeTitle=meta.canStore?'确认当前结构化版本并入库':meta.detail;return`<button type="button" class="btn" title="${parsing?'解析进行中，暂不可重复提交':'重新解析原始简历'}" ${parsing?'disabled aria-disabled="true"':''} onclick="startResumeReparse('${r.id}','${tab}')">重新解析</button><button type="button" class="btn primary" title="${esc(storeTitle)}" ${meta.canStore?`onclick="confirmResumeStorage('${r.id}','${tab}')"`:'disabled aria-disabled="true"'}>确认入库</button>`}
-openResume=function(id,tab='overview'){const r=resumes.find(x=>x.id===id)||resumes[0],editing=tab==='edit';if(tab==='skills'){const view=resumeEvidenceState(r.id);view.tab='capability';view.page=1;tab='source'}if(tab==='quality')tab='overview';const tabs=[['overview','结构化档案'],['source','原文与证据'],['versions',`版本记录 ${demoVersionHistory(r).length}`],['logs','处理日志']],tabBar=editing?`<div class="drawer-tabs" role="tablist"><button class="active" type="button" aria-selected="true">结构化档案 · 编辑中</button></div>`:drawerTabs(tabs,tab,`openResume.bind(null,'${r.id}')`),content=editing?resumeStructuredEditContent(r):`${resumeProfileSummary(r)}${resumeDrawerContent(r,tab)}`,bottomActions=editing?`<div class="modal-actions">${btn('取消',`cancelResumeStructuredEdit('${r.id}')`)}${btn('保存待确认版',`saveResumeStructuredEdit('${r.id}')`,'primary')}</div>`:'';modal(r.name+' · 简历详情',editing?`${r.id} · 编辑结构化字段，原始文件不可修改`:`${r.id} · ${r.file} · ${r.source}`,`<div class="drawer-shell ${editing?'':'resume-view-shell'}">${tabBar}<div class="drawer-content">${content}</div>${bottomActions}</div>`);if(!editing)setModalHeadActions(resumeDetailHeaderActions(r,tab))};
+openResume=function(id,tab='overview'){
+  const r=resumes.find(x=>x.id===id)||resumes[0],editing=tab==='edit';
+  if (tab==='skills'){
+    const view=resumeEvidenceState(r.id);
+    view.tab='capability';
+    view.page=1;
+    tab='source';
+  }
+  if (tab==='quality') tab='overview';
+  const tabs=[['overview','结构化档案'],['source','原文与证据'],['versions',`版本记录 ${demoVersionHistory(r).length}`],['logs','处理日志']];
+  const tabBar=editing
+    ? '<div class="drawer-tabs" role="tablist"><button class="active" type="button" aria-selected="true">结构化档案 · 编辑中</button></div>'
+    : drawerTabs(tabs,tab,`openResume.bind(null,'${r.id}')`);
+  let content;
+  if (editing) content=resumeStructuredEditContent(r);
+  else {
+    const summary=resumeProfileSummary(r),details=resumeDrawerContent(r,tab);
+    content=tab==='overview' && !r.demoPending ? resumeOverviewWithDirectory(summary,details) : summary+details;
+  }
+  const bottomActions=editing
+    ? `<div class="modal-actions">${btn('取消',`cancelResumeStructuredEdit('${r.id}')`)}${btn('保存待确认版',`saveResumeStructuredEdit('${r.id}')`,'primary')}</div>`
+    : '';
+  modal(r.name+' · 简历详情',editing?`${r.id} · 编辑结构化字段，原始文件不可修改`:`${r.id} · ${r.file} · ${r.source}`,
+    `<div class="drawer-shell ${editing?'':'resume-view-shell'}">${tabBar}<div class="drawer-content">${content}</div>${bottomActions}</div>`);
+  if (!editing) setModalHeadActions(resumeDetailHeaderActions(r,tab));
+};
 openCandidateAvatar=function(id){const r=resumes.find(x=>x.id===id)||resumes[0],education=resumeEducation(r);modal(`${r.name} · 头像`,`${r.role} · ${r.city}`,`<div class="candidate-avatar-preview"><div class="candidate-avatar-large" aria-hidden="true">${esc(r.name)[0]}</div><h3>${esc(r.name)}</h3><p>${esc(resumeGender(r))} · ${esc(resumeAgeLabel(r))} · ${esc(r.city)}<br>${esc(education.degree)} · ${esc(education.school)}</p></div>`,true);document.getElementById('overlay').classList.add('avatar-preview-backdrop');document.getElementById('modal').classList.add('avatar-preview-modal')};
 function resumeArrivalTone(value){const text=String(value||'').trim();if(/随时|立即|已离职|一周内|两周内|7天内|14天内/.test(text))return'near';if(/一个月|1个月|30天内/.test(text))return'medium';return'far'}
 resumeIntentCell=function(r){const facts=resumeStructuredFacts(r),job=resumeJobStatusMeta(r),arrival=facts.intention.arrival,tone=resumeArrivalTone(arrival);return`<div class="job-intent-cell"><div class="job-intent-head">${jobStatusBadge(r)}<span class="job-intent-role" title="${esc(r.role)}">${esc(r.role)}</span></div><div class="job-intent-details"><div class="job-intent-detail"><span>期望城市</span><b title="${esc(facts.intention.cities)}">${esc(facts.intention.cities)}</b></div><div class="job-intent-detail"><span>期望薪资</span><b title="${esc(facts.intention.salary)}">${esc(facts.intention.salary)}</b></div><div class="job-intent-detail"><span>到岗时间</span><b class="arrival-time ${tone}" title="${esc(arrival)}">${esc(arrival)}</b></div></div></div>`};
@@ -886,7 +1170,23 @@ function storeReviewedResume(id){const r=resumes.find(x=>x.id===id);if(!r)return
 submitResumeProcessingDecision=function(id,status){const reason=processingReason(),decision=document.querySelector('input[name="processing-decision"]:checked')?.value;if(!reason){toast('请先填写处理说明');document.getElementById('processing-reason')?.focus();return}if(decision==='invalid'){markResumeInvalid(id);return}if(status==='待复核'&&decision==='store'){storeReviewedResume(id);return}if(status==='异常'&&decision==='reparse'){startResumeReparse(id);return}};
 lifecycleBadge=function(r){const x=lifecycleMeta(r),processable=['待复核','异常'].includes(x.label),prompt=processable?statusPromptMeta(r,'lifecycle'):null;if(!processable)return`<div class="status-with-hint"><span class="lifecycle-status ${x.tone}">${x.label}</span></div>`;return`<div class="status-with-hint"><button type="button" class="lifecycle-status ${x.tone} actionable" title="直接处理${esc(x.label)}简历" onclick="openResumeProcessing('${r.id}')">${esc(x.label)}</button><button type="button" class="status-hint-button ${x.label==='异常'?'bad':''}" title="${esc(prompt.reason)}" onclick="openResumeProcessing('${r.id}')">${infoIcon()}${esc(prompt.brief)}</button></div>`};
 resumeDetailHeaderActions=function(r,tab){const meta=resumeStorageMeta(r),parsing=meta.label==='解析中',reviewing=meta.label==='待复核',storeTitle=reviewing?'进入处理页核验事实并确认入库':meta.detail;return`<button type="button" class="btn" title="${parsing?'解析进行中，暂不可重复提交':'重新解析原始简历'}" ${parsing?'disabled aria-disabled="true"':''} onclick="startResumeReparse('${r.id}','${tab}')">重新解析</button><button type="button" class="btn primary" title="${esc(storeTitle)}" ${reviewing?`onclick="openResumeProcessing('${r.id}')"`:'disabled aria-disabled="true"'}>确认入库</button>`};
-resumeTableCells=function(r){const processable=['待复核','异常'].includes(lifecycleMeta(r).label),actions=processable?`<div class="row-actions"><button class="link" onclick="openResumeProcessing('${r.id}')">处理</button><button class="link" onclick="openResume('${r.id}')">详情</button></div>`:`<div class="row-actions"><button class="link" onclick="openResume('${r.id}')">详情</button><button class="link" onclick="openResumeEdit('${r.id}')">编辑</button></div>`;return{candidate:resumeCandidateCell(r),source:sourceAccessCell(r),intent:resumeIntentCell(r),work:resumeListWorkHistory(r),lifecycle:lifecycleBadge(r),received:resumeListTimeCell(resumeReceivedDateTime(r)),parsed:resumeListTimeCell(resumeParsedDateTime(r)),actions}};
+function resumeStatusAllowsEdit(status){
+  return !['解析中','异常','标记无效'].includes(status);
+}
+function resumeRowActions(r,status){
+  const detail=`<button type="button" class="link resume-action-detail" onclick="openResume('${r.id}')">详情</button>`;
+  const edit=resumeStatusAllowsEdit(status) ? `<button type="button" class="link resume-action-edit" onclick="openResumeEdit('${r.id}')">编辑</button>` : '';
+  const process=['待复核','异常'].includes(status) ? `<button type="button" class="link resume-action-process" onclick="openResumeProcessing('${r.id}')">处理</button>` : '';
+  return `<div class="row-actions resume-row-actions">${detail}${edit}${process}</div>`;
+}
+resumeTableCells=function(r){
+  return {
+    candidate:resumeCandidateCell(r),source:sourceAccessCell(r),intent:resumeIntentCell(r),
+    work:resumeListWorkHistory(r),lifecycle:lifecycleBadge(r),
+    received:resumeListTimeCell(resumeReceivedDateTime(r)),parsed:resumeListTimeCell(resumeParsedDateTime(r)),
+    actions:resumeRowActions(r,lifecycleMeta(r).label)
+  };
+};
 
 /* Drawer stack: different drawers layer from the right while preserving the previous drawer. */
 const modalBeforeDrawerStack=modal,closeModalBeforeDrawerStack=closeModal;
@@ -960,24 +1260,45 @@ function resumeParseMetrics(){const running=resumeParseBatches.filter(x=>x.statu
 function resumeParseTaskTable(){const rows=[...resumeParseBatches].sort((a,b)=>b.createdAt.localeCompare(a.createdAt));return`<div class="card parse-task-table-wrap"><table class="parse-task-table"><colgroup><col style="width:172px"><col style="width:150px"><col style="width:100px"><col style="width:170px"><col style="width:95px"><col style="width:160px"><col style="width:66px"></colgroup><thead><tr><th>批次 ID</th><th>上传时间</th><th>来源渠道</th><th>文件进度</th><th>状态</th><th>队列位置</th><th>操作</th></tr></thead><tbody>${rows.map(batch=>{const queue=resumeParseQueueInfo(batch);return`<tr><td><span class="batch-id">${esc(batch.id)}</span></td><td class="batch-time">${esc(batch.createdAt)}</td><td>${esc(batch.source)}</td><td>${resumeParseProgress(batch)}</td><td>${resumeParseStatusMarkup(batch.status)}</td><td><span class="parse-queue-position"><strong>${esc(queue.title)}</strong>${esc(queue.detail)}</span></td><td><button type="button" class="link" onclick="openResumeParseBatch('${batch.id}')">详情</button></td></tr>`}).join('')}</tbody></table></div>`}
 function openResumeParseTasks(){modal('简历解析任务','由 resume_parse_batch 管理批次，resume_parse_item 管理批次内文件。',`<div class="drawer-shell"><div class="drawer-content"><div class="parse-task-rule"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"></path></svg><div><b>单批次串行执行</b><br>同一时间最多执行 1 个批次；其他批次按上传时间 FIFO 排队。排队文件不会进入简历列表，只有 <code>resume_parse_item</code> 开始解析后才创建“解析中”简历。</div></div>${resumeParseMetrics()}${resumeParseTaskTable()}</div><div class="modal-actions">${btn('关闭','closeModal()')}</div></div>`)}
 function openResumeParseBatch(id){const batch=resumeParseBatches.find(x=>x.id===id);if(!batch)return;const queue=resumeParseQueueInfo(batch);modal(`解析批次 · ${batch.id}`,`${batch.createdAt} · ${batch.source} · ${queue.title}`,`<div class="drawer-shell"><div class="drawer-content"><div class="parse-task-rule"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18"></path></svg><div><b>${esc(queue.title)}</b><br>${batch.status==='排队中'?'本批次尚未占用执行槽，文件均不会出现在简历管理列表。':batch.status==='执行中'?'批次内文件按顺序处理；已开始解析的文件已进入简历管理。':'批次已处理完毕，可通过简历 ID 查看结果。'}</div></div><div class="detail-card"><h3>批次信息</h3><div class="record-detail-list"><div class="kv"><b>批次状态</b><span>${resumeParseStatusMarkup(batch.status)}</span></div><div class="kv"><b>来源渠道</b><span>${esc(batch.source)}</span></div><div class="kv"><b>期望城市</b><span>${esc(batch.desiredCity||'未补充')}</span></div><div class="kv"><b>期望岗位</b><span>${esc(batch.desiredRole||'未补充')}</span></div></div></div><div class="card parse-item-table-wrap"><table class="parse-item-table"><colgroup><col style="width:165px"><col><col style="width:95px"><col style="width:145px"><col style="width:145px"><col style="width:125px"></colgroup><thead><tr><th>任务 ID</th><th>文件</th><th>状态</th><th>开始时间</th><th>完成时间</th><th>简历记录</th></tr></thead><tbody>${batch.items.map(item=>`<tr><td class="batch-id">${esc(item.id)}</td><td><div class="parse-item-file"><b title="${esc(item.file)}">${esc(item.file)}</b><span>${resumeImportFileSize(item.size)}</span></div></td><td>${resumeParseStatusMarkup(item.status)}</td><td class="item-time">${esc(item.startedAt||'—')}</td><td class="item-time">${esc(item.finishedAt||'—')}</td><td>${item.resumeId?`<button type="button" class="link" onclick="openResume('${item.resumeId}')">${esc(item.resumeId)}</button>`:'<span class="parse-empty-link">开始解析后生成</span>'}</td></tr>`).join('')}</tbody></table></div></div><div class="modal-actions">${btn('关闭','closeModal()')}</div></div>`)}
+const resumeSalaryBands = [
+  ['under-10','10K/月以下',0,10],['10-20','10–20K/月',10,20],['20-30','20–30K/月',20,30],
+  ['30-40','30–40K/月',30,40],['40-50','40–50K/月',40,50],['50-plus','50K/月及以上',50,Infinity],
+  ['negotiable','面议']
+];
 const resumeFilters = [
   ['resumeWorkCompany','任职公司'],['resumeWorkTitle','任职职位'],['resumeExpectedTitle','期望职位'],
-  ['resumeExpectedCity','期望城市'],['resumeExpectedSalary','期望薪资'],['resumeProject','项目名称'],
+  ['resumeExpectedCity','期望城市'],['resumeExpectedSalary','期望薪资',resumeSalaryBands],['resumeProject','项目名称'],
   ['resumeProjectRole','项目角色'],['resumeSchool','院校'],['resumeMajor','专业'],['resumeSkill','技能'],['resumeCertificate','证书']
+];
+const resumeAdvancedFilters = [
+  ['resumeExp','工作年限',[['0-5','0–5年'],['5-10','5–10年'],['10+','10年以上']]],
+  ['resumeEdu','学历',[['本科','本科'],['硕士','硕士及以上']]],
+  ['resumeCity','当前城市',['上海','杭州','苏州','南京'].map(city=>[city,city])],
+  ...resumeFilters
 ];
 for (const [key] of resumeFilters) filterDefaults.resume[key] = state[key] = '';
 const originalResumeRows = resumeRows;
 function resumeIncludes(value, query) {
   return String(value ?? '').normalize('NFKC').toLowerCase().includes(String(query ?? '').normalize('NFKC').trim().toLowerCase());
 }
-function resumeDemoProjects(r) {
-  const projects={
-    'R-202611-0831':[['企业数据平台','产品负责人','指标体系 / 数据治理']],
-    'R-202611-0826':[['推荐策略改造','算法工程师','多路召回 / 排序']],
-    'R-202611-0819':[['开放接口平台','项目经理','开放 API / 权限']]
-  };
-  return projects[r.id] || [];
+function resumeSalaryMatches(salary,selected){
+  if (!selected) return true;
+  const value=String(salary ?? '').normalize('NFKC').toLowerCase().replace(/\s+/g,'').replace(/(?:\/月|每月)$/,'');
+  if (selected==='negotiable') return value.includes('面议');
+  const band=resumeSalaryBands.find(([key])=>key===selected);
+  const range=value.match(/^(\d+(?:\.\d+)?)(k|千元?|万元?|元)?(?:[-~–—至](\d+(?:\.\d+)?)(k|千元?|万元?|元)?)?$/);
+  if (!band || !range) return false;
+  const [,from,fromUnit,to=from,toUnit]=range;
+  if (!fromUnit && !toUnit) return false;
+  const scale={k:1,千:1,千元:1,万:10,万元:10,元:0.001};
+  const lower=Number(from)*scale[fromUnit || toUnit], upper=Number(to)*scale[toUnit || fromUnit];
+  return lower<=upper && upper>=band[2] && lower<band[3];
 }
+const resumeProjectSearchAliases = {
+  'R-202611-0831':[['企业数据平台','产品负责人']],
+  'R-202611-0826':[['推荐策略改造','算法工程师']],
+  'R-202611-0819':[['开放接口平台','项目经理']]
+};
 function fullResumePhone(value) {
   const normalized = String(value ?? '').normalize('NFKC').replace(/[\s()\-]/g, '');
   const domestic = normalized.replace(/^(\+86|0086)(?=1\d{10}$)/, '');
@@ -993,7 +1314,7 @@ resumeRows = function () {
     const facts = resumeStructuredFacts(r);
     const explicit = !r.demoPending && !r.demoUnreadable;
     const work = explicit ? (facts.work || []) : [];
-    const projects = explicit ? resumeDemoProjects(r) : [];
+    const projects = explicit ? [...facts.projects,...(resumeProjectSearchAliases[r.id] || [])] : [];
     const skillNames = explicit ? normalizedResumeSkills(r).flatMap(s => [s.canonical,s.raw].flat()) : [];
     const certificates = explicit ? (facts.credentials?.certificates || []) : [];
     if (query) {
@@ -1013,22 +1334,27 @@ resumeRows = function () {
     if (requiresEducation && !(facts.education || []).some(row => resumeIncludes(row[1],state.resumeSchool) && resumeIncludes(row[2],state.resumeMajor))) return false;
     return resumeIncludes(r.role, state.resumeExpectedTitle)
       && resumeIncludes(facts.intention.cities, state.resumeExpectedCity)
-      && resumeIncludes(facts.intention.salary || r.salary, state.resumeExpectedSalary)
+      && resumeSalaryMatches(facts.intention.salary || r.salary,state.resumeExpectedSalary)
       && (!state.resumeSkill.trim() || skillNames.some(name => resumeIncludes(name,state.resumeSkill)))
       && (!state.resumeCertificate.trim() || certificates.some(item => resumeIncludes(Array.isArray(item) ? item[0] : item.name || item, state.resumeCertificate)));
   });
 };
-const calibratedFilters = compactResumeFilters;
-compactResumeFilters = function () {
-  const markup = calibratedFilters().replace('姓名 / 手机 / 简历ID / 公司 / 职位','姓名 / 完整手机号 / 简历 ID / 任职');
-  if (!state.filterOpen.resume) return markup;
-  const fields = resumeFilters.map(([key,label]) => '<label class="field">'+label+
-    '<input class="input" data-key="'+key+'" value="'+esc(state[key])+'" oninput="liveSearch(this,\''+key+'\')"></label>').join('');
-  const filterStrip = compactResumeActiveStrip();
-  return markup.slice(0,markup.length-filterStrip.length-6) + '<div class="filter-row advanced resume-content-filters">'+fields+'</div>'+filterStrip+'</div>';
-};
+function compactResumeAdvancedFilters(){
+  const fields=resumeAdvancedFilters.map(([key,label,options])=>{
+    const control=options
+      ? `<select class="select" data-key="${key}" onchange="state['${key}']=this.value;paginationState('resume').page=1;render()">${option(filterDefaults.resume[key],'不限',state[key])}${options.map(([value,text])=>option(value,text,state[key])).join('')}</select>`
+      : `<input class="input" data-key="${key}" value="${esc(state[key])}" placeholder="不限" oninput="liveSearch(this,'${key}')">`;
+    return `<label class="field"><span>${label}</span>${control}</label>`;
+  }).join('');
+  return `<div class="filter-row advanced resume-content-filters" role="group" aria-label="高级筛选">${fields}</div>`;
+}
 const calibratedActiveFilters = compactResumeActiveFilters;
-compactResumeActiveFilters = () => [...calibratedActiveFilters(), ...resumeFilters.filter(([key]) => state[key].trim()).map(([key,label]) => ({key,label,value:state[key]}))];
+compactResumeActiveFilters = () => [
+  ...calibratedActiveFilters(),
+  ...resumeAdvancedFilters.filter(([key])=>state[key].trim() && state[key]!==filterDefaults.resume[key]).map(([key,label,options])=>({
+    key,label,value:options?.find(([value])=>value===state[key])?.[1] ?? state[key]
+  }))
+];
 const calibratedStatusTabs = resumeStatusTabs;
 resumeStatusTabs = function () {
   const oldTab = state.resumeTab, oldStatus = state.status;
@@ -1431,30 +1757,18 @@ resumeProfileSummary=function(r){
 const calibratedResumeEditor=openResumeEdit;
 openResumeEdit=function(id){
   const row=resumes.find(x=>x.id===id);
-  if (row && !['解析中','异常','标记无效'].includes(lifecycleMeta(row).label)) return calibratedResumeEditor(id);
+  if (row && resumeStatusAllowsEdit(lifecycleMeta(row).label)) return calibratedResumeEditor(id);
 };
 const calibratedEvidenceEditor=openEvidenceFieldRevision;
 openEvidenceFieldRevision=function(id,key){
   const row=resumes.find(x=>x.id===id);
-  if (row && !['解析中','异常','标记无效'].includes(lifecycleMeta(row).label)) return calibratedEvidenceEditor(id,key);
-};
-const calibratedResumeCells=resumeTableCells;
-resumeTableCells=function(r){
-  const cells=calibratedResumeCells(r);
-  if (['解析中','异常','标记无效'].includes(lifecycleMeta(r).label))
-    cells.actions=cells.actions.replace(/<button[^>]*>编辑<\/button>/g,'');
-  return cells;
+  if (row && resumeStatusAllowsEdit(lifecycleMeta(row).label)) return calibratedEvidenceEditor(id,key);
 };
 const calibratedResumeDetails=resumeDrawerContent;
 resumeDrawerContent=function(r,tab){
   if (r.demoPending && ['overview','source'].includes(tab))
     return '<div class="detail-card"><h3>解析中</h3><p>已获取原件，结构化内容将在抽取后显示。</p></div>';
-  const html=calibratedResumeDetails(r,tab);
-  if (tab!=='overview') return html;
-  const projects=resumeDemoProjects(r);
-  if (!projects.length) return html;
-  return html+'<section class="structured-section"><h3>项目经历</h3><div class="record-detail-list">'+
-    projects.map(row=>'<div class="kv"><b>'+esc(row[0])+'</b><span>'+esc(row[1])+' · '+esc(row[2])+'</span></div>').join('')+'</div></section>';
+  return calibratedResumeDetails(r,tab);
 };
 const calibratedResumeTable=resumeTable;
 resumeTable=function(rows){
@@ -1464,6 +1778,7 @@ const calibratedResumePage=resumesPage;
 resumesPage=function(){ return calibratedResumePage(); };
 
 let toastTimer;function toast(s){const e=document.getElementById('toast');e.textContent=s;e.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>e.classList.remove('show'),2400)}
+connectResumeDirectory(document.getElementById('modal-body'));
 document.getElementById('overlay').addEventListener('click',e=>{if(e.target.id==='overlay')closeModal()});document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal()});window.addEventListener('hashchange',()=>{state.page=location.hash.slice(1)||'resumes';render()});render();
 </script>
 </body></html>
