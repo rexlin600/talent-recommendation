@@ -76,11 +76,11 @@
       <text x="781" y="577.0" fill="#2A2F2C" font-size="16" font-weight="450" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">保留待核单元，不发布可确认事实</text>
     </g>
     <g id="out" data-graph-role="node" data-node-id="out" data-graph-bounds="1239 334 1615 452">
-      <title>交给 08 / 独立确认后才有岗位画像规则和招聘状态</title>
+      <title>交给岗位画像 / 画像确认后显式开岗，才参与推荐</title>
       <path d="M1255 338 Q1408.2 333 1596 338 Q1613 340 1612 352 L1611 435 Q1611 449 1597 448 Q1457.08 453 1257 448 Q1242 447 1242 434 L1243 352 Q1243 339 1255 338Z" stroke="#644381" fill="#EEE6F5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
       <path d="M1249 347 Q1238 360 1240 430 M1262 451 Q1475.88 448 1595 451" stroke="#644381" fill="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" opacity="0.35" />
-      <text x="1256" y="391.5" fill="#644381" font-size="23" font-weight="720" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">交给 08</text>
-      <text x="1256" y="418.5" fill="#2A2F2C" font-size="16" font-weight="450" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">独立确认后才有岗位画像规则和招聘状态</text>
+      <text x="1256" y="391.5" fill="#644381" font-size="23" font-weight="720" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">交给岗位画像</text>
+      <text x="1256" y="418.5" fill="#2A2F2C" font-size="16" font-weight="450" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">画像确认后显式开岗，才参与推荐</text>
     </g>
   </g>
   <g id="captions">

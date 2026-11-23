@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1638 1166" width="1638" height="1166" role="img" aria-labelledby="diagram-title diagram-description" data-diagram-type="comparison" data-visual-theme="ledger">
   <title id="diagram-title">撤权算例 · 多来源保留与画像重建</title>
-  <desc id="diagram-description">合成示例或设计对照。</desc>
+  <desc id="diagram-description">合成示例：A、B 是同一人才的独立简历来源，均曾贡献给 P7。</desc>
   <defs>
     <marker id="arrow-blue" viewBox="0 0 11 10" refX="9" refY="5" markerWidth="11" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
       <path d="M0 0 L10 5 L0 10 Q2 5 0 0Z" fill="#89501B" />
@@ -33,7 +33,7 @@
     <text x="48" y="46" fill="#306A4A" font-size="17" font-weight="700" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">人才推荐系统</text>
     <text x="48" y="96" fill="#342820" font-size="43" font-weight="800" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">撤权算例 · 多来源保留与画像重建</text>
     <path d="M48 112 Q210 107 374 112 T690 110" stroke="#306A4A" stroke-width="4" fill="none" stroke-linecap="round" opacity="0.73" />
-    <text x="48" y="149" fill="#67574A" font-size="20" font-weight="400" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">合成示例或设计对照。</text>
+    <text x="48" y="149" fill="#67574A" font-size="20" font-weight="400" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">合成示例：A、B 是同一人才的独立简历来源，均曾贡献给 P7。</text>
     <text x="69.8" y="224.0" fill="#342820" font-size="16" font-weight="600" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">01 撤回前</text>
     <text x="609.35" y="224.0" fill="#342820" font-size="16" font-weight="600" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">02 阻断提交后</text>
     <text x="1148.9" y="224.0" fill="#342820" font-size="16" font-weight="600" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">03 重建核验后</text>
@@ -55,8 +55,8 @@
     <g id="node-box402" data-graph-role="node" data-node-id="box402" data-graph-bounds="66.80 598.40 491.90 729.20">
       <rect x="67.8" y="599.4" width="423.1" height="128.8" rx="9" stroke="#E2CFB4" stroke-width="1" fill="#EFE5F3" />
       <path d="M68.8 611.4 V716.2" stroke="#664B76" fill="none" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
-      <text x="80.8" y="658.8" fill="#664B76" font-size="17" font-weight="690" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">内容V2 / 画像P7</text>
-      <text x="80.8" y="680.8" fill="#342820" font-size="17" font-weight="430" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">P7引用A的原文坐标</text>
+      <text x="80.8" y="658.8" fill="#664B76" font-size="17" font-weight="690" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">画像 P7</text>
+      <text x="80.8" y="680.8" fill="#342820" font-size="17" font-weight="430" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">P7 包含 A 和 B 的有效事实</text>
     </g>
     <g id="node-box403" data-graph-role="node" data-node-id="box403" data-graph-bounds="66.80 756.45 491.90 887.25">
       <rect x="67.8" y="757.45" width="423.1" height="128.8" rx="9" stroke="#E2CFB4" stroke-width="1" fill="#FFEBCE" />
@@ -79,8 +79,8 @@
     <g id="node-box5352" data-graph-role="node" data-node-id="box5352" data-graph-bounds="606.35 598.40 1031.45 729.20">
       <rect x="607.35" y="599.4" width="423.1" height="128.8" rx="9" stroke="#E2CFB4" stroke-width="1" fill="#EFE5F3" />
       <path d="M608.35 611.4 V716.2" stroke="#664B76" fill="none" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
-      <text x="620.35" y="658.8" fill="#664B76" font-size="17" font-weight="690" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">内容V2 / 画像P7</text>
-      <text x="620.35" y="680.8" fill="#342820" font-size="17" font-weight="430" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">V2有B支持，P7暂不可用</text>
+      <text x="620.35" y="658.8" fill="#664B76" font-size="17" font-weight="690" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">画像 P7</text>
+      <text x="620.35" y="680.8" fill="#342820" font-size="17" font-weight="430" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">P7 含已撤来源，暂不可用</text>
     </g>
     <g id="node-box5353" data-graph-role="node" data-node-id="box5353" data-graph-bounds="606.35 756.45 1031.45 887.25">
       <rect x="607.35" y="757.45" width="423.1" height="128.8" rx="9" stroke="#E2CFB4" stroke-width="1" fill="#FFEBCE" />
@@ -103,7 +103,7 @@
     <g id="node-box10302" data-graph-role="node" data-node-id="box10302" data-graph-bounds="1145.90 598.40 1571.00 729.20">
       <rect x="1146.9" y="599.4" width="423.1" height="128.8" rx="9" stroke="#E2CFB4" stroke-width="1" fill="#EFE5F3" />
       <path d="M1147.9 611.4 V716.2" stroke="#664B76" fill="none" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
-      <text x="1159.9" y="658.8" fill="#664B76" font-size="17" font-weight="690" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">内容V2 / 新画像P8</text>
+      <text x="1159.9" y="658.8" fill="#664B76" font-size="17" font-weight="690" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">新画像 P8</text>
       <text x="1159.9" y="680.8" fill="#342820" font-size="17" font-weight="430" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">重新计算推断，发布前校验B</text>
     </g>
     <g id="node-box10303" data-graph-role="node" data-node-id="box10303" data-graph-bounds="1145.90 756.45 1571.00 887.25">
@@ -115,7 +115,7 @@
     <g id="node-rule" data-graph-role="node" data-node-id="rule" data-graph-bounds="45.00 1007.15 1592.80 1083.45">
       <rect x="46.0" y="1008.15" width="1545.8000000000002" height="74.30000000000001" rx="9" stroke="#E2CFB4" stroke-width="1" fill="#EFE5F3" />
       <path d="M47.0 1020.15 V1070.45" stroke="#664B76" fill="none" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
-      <text x="59.0" y="1052.3" fill="#664B76" font-size="19" font-weight="690" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">边界：B只保留部分事实时，P8覆盖率可以降低 · 不能仅删除P7里的A引用，就继续沿用P7的能力结论</text>
+      <text x="59.0" y="1052.3" fill="#664B76" font-size="19" font-weight="690" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">P8 的覆盖率可能降低。仅由 A 支撑的事实标未知，依赖这些事实的能力结论重新计算。</text>
     </g>
   </g>
   <g id="captions" />

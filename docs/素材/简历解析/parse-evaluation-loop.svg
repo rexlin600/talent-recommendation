@@ -50,25 +50,25 @@
   </g>
   <g id="steps">
     <g id="snapshot" data-graph-role="node" data-node-id="snapshot" data-graph-bounds="45 279 372 385">
-      <title>当前解析快照 / run 版号 + 输出摘要</title>
+      <title>当前解析快照 / 解析项版号 + 输出摘要</title>
       <path d="M61 283 Q192.15 278 353 283 Q370 285 369 297 L368 368 Q368 382 354 381 Q234.66 386 63 381 Q48 380 48 367 L49 297 Q49 284 61 283Z" stroke="#644381" fill="#EEE6F5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
       <path d="M55 292 Q44 305 46 363 M68 384 Q251.01 381 352 384" stroke="#644381" fill="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" opacity="0.35" />
       <text x="62" y="330.0" fill="#644381" font-size="23" font-weight="720" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">当前解析快照</text>
-      <text x="62" y="357.0" fill="#2A2F2C" font-size="17" font-weight="450" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">run 版号 + 输出摘要</text>
+      <text x="62" y="357.0" fill="#2A2F2C" font-size="17" font-weight="450" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">解析项版号 + 输出摘要</text>
     </g>
     <g id="report" data-graph-role="node" data-node-id="report" data-graph-bounds="462 279 793 385">
-      <title>02 生成质量报告 / 整件 / 单元分别计算报告摘要 / 分开判断身份用途</title>
+      <title>生成单件质量报告 / 整件 / 单元分别计算报告摘要 / 分开判断身份用途</title>
       <path d="M478 283 Q610.95 278 774 283 Q791 285 790 297 L789 368 Q789 382 775 381 Q653.98 386 480 381 Q465 380 465 367 L466 297 Q466 284 478 283Z" stroke="#2D5881" fill="#E1EBF4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
       <path d="M472 292 Q461 305 463 363 M485 384 Q670.53 381 773 384" stroke="#2D5881" fill="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" opacity="0.35" />
-      <text x="479" y="318.5" fill="#2D5881" font-size="23" font-weight="720" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">02 生成质量报告</text>
+      <text x="479" y="318.5" fill="#2D5881" font-size="23" font-weight="720" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">生成单件质量报告</text>
       <text x="479" y="345.5" fill="#2A2F2C" font-size="17" font-weight="450" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">整件 / 单元分别计算报告摘要</text>
       <text x="479" y="368.5" fill="#2A2F2C" font-size="17" font-weight="450" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">分开判断身份用途</text>
     </g>
     <g id="allow" data-graph-role="node" data-node-id="allow" data-graph-bounds="927 228 1560 339">
-      <title>身份用途通过 → 03 / 已确认单元且 identityReady=true</title>
+      <title>可进入归人判断 / 已确认单元且 identityReady=true</title>
       <path d="M943 232 Q1211.85 227 1541 232 Q1558 234 1557 246 L1556 322 Q1556 336 1542 335 Q1294.1399999999999 340 945 335 Q930 334 930 321 L931 246 Q931 233 943 232Z" stroke="#116657" fill="#E2F1E6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
       <path d="M937 241 Q926 254 928 317 M950 338 Q1325.79 335 1540 338" stroke="#116657" fill="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" opacity="0.35" />
-      <text x="944" y="281.5" fill="#116657" font-size="23" font-weight="720" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">身份用途通过 → 03</text>
+      <text x="944" y="281.5" fill="#116657" font-size="23" font-weight="720" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">可进入归人判断</text>
       <text x="944" y="308.5" fill="#2A2F2C" font-size="17" font-weight="450" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">已确认单元且 identityReady=true</text>
     </g>
     <g id="fix" data-graph-role="node" data-node-id="fix" data-graph-bounds="928 413 1560 521">
@@ -87,10 +87,10 @@
       <text x="62" y="790.0" fill="#2A2F2C" font-size="17" font-weight="450" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">缺页 / 串人 / 错字 / 位置错</text>
     </g>
     <g id="run" data-graph-role="node" data-node-id="run" data-graph-bounds="445 710 780 820">
-      <title>12 新旧策略对跑 / 按格式、页数和来源切片</title>
+      <title>冻结集上对跑策略 / 按格式、页数和来源切片</title>
       <path d="M461 714 Q595.75 709 761 714 Q778 716 777 728 L776 803 Q776 817 762 816 Q639.3 821 463 816 Q448 815 448 802 L449 728 Q449 715 461 714Z" stroke="#644381" fill="#EEE6F5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
       <path d="M455 723 Q444 736 446 798 M468 819 Q656.05 816 760 819" stroke="#644381" fill="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" opacity="0.35" />
-      <text x="462" y="763.0" fill="#644381" font-size="23" font-weight="720" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">12 新旧策略对跑</text>
+      <text x="462" y="763.0" fill="#644381" font-size="23" font-weight="720" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">冻结集上对跑策略</text>
       <text x="462" y="790.0" fill="#2A2F2C" font-size="17" font-weight="450" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">按格式、页数和来源切片</text>
     </g>
     <g id="review" data-graph-role="node" data-node-id="review" data-graph-bounds="845 710 1180 820">
@@ -113,7 +113,7 @@
       <text x="611" y="556" fill="#855511" font-size="16" font-weight="650" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">修订后按新快照重评</text>
     </g>
     <g data-graph-role="label" data-graph-bounds="44.0 872.0 632.7 893">
-      <text x="47" y="889" fill="#505B51" font-size="17" font-weight="650" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">发布门禁未通过时保留当前绑定。历史资料修正另建 run，不改已发布简历。</text>
+      <text x="47" y="889" fill="#505B51" font-size="17" font-weight="650" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">发布门禁未通过时继续用当前策略。单件修订追加工作版，仍需确认发布。</text>
     </g>
   </g>
 </svg>

@@ -101,7 +101,7 @@
       <rect x="1255.9" y="441.35" width="335.90000000000003" height="112.45" rx="9" stroke="#E2CFB4" stroke-width="1" fill="#FFEBCE" />
       <path d="M1256.9 453.35 V541.8000000000001" stroke="#89501B" fill="none" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
       <text x="1268.9" y="492.57500000000005" fill="#89501B" font-size="17" font-weight="690" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">合格事实可贡献</text>
-      <text x="1268.9" y="514.575" fill="#342820" font-size="17" font-weight="430" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">仍需03归人</text>
+      <text x="1268.9" y="514.575" fill="#342820" font-size="17" font-weight="430" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">仍需先确认人才归属</text>
     </g>
     <g id="node-r2c0" data-graph-role="node" data-node-id="r2c0" data-graph-bounds="45.00 576.60 622.70 691.05">
       <rect x="46.0" y="577.6" width="575.7" height="112.45" rx="9" stroke="#E2CFB4" stroke-width="1" fill="#FFEBCE" />

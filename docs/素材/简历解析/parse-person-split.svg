@@ -90,7 +90,7 @@
   </g>
   <g id="captions">
     <g data-graph-role="label" data-graph-bounds="44.0 713.0 702.4 734">
-      <text x="47" y="730" fill="#645344" font-size="17" font-weight="650" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">行组边界不明时标 SPLIT_REQUIRED，由专员框选。归到人才库哪一个人由 03 判断。</text>
+      <text x="47" y="730" fill="#645344" font-size="17" font-weight="650" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">行组边界不明时标 SPLIT_REQUIRED，由专员核对原文片段。人才库中是否已有此人，交给归人模块判断。</text>
     </g>
   </g>
 </svg>

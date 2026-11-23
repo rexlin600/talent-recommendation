@@ -48,10 +48,10 @@
   </g>
   <g id="steps">
     <g id="freeze" data-graph-role="node" data-node-id="freeze" data-graph-bounds="45 338 319 448">
-      <title>冻结 run / 格式策略 + 输入 SHA / 预检清单共 3 页</title>
+      <title>冻结文件解析尝试 / 格式策略 + 输入 SHA / 预检清单共 3 页</title>
       <path d="M61 342 Q168.3 337 300 342 Q317 344 316 356 L315 431 Q315 445 301 444 Q203.92 449 63 444 Q48 443 48 430 L49 356 Q49 343 61 342Z" stroke="#644381" fill="#EEE6F5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="1" />
       <path d="M55 351 Q44 364 46 426 M68 447 Q217.62 444 299 447" stroke="#644381" fill="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" opacity="0.35" />
-      <text x="62" y="379.5" fill="#644381" font-size="23" font-weight="720" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">冻结 run</text>
+      <text x="62" y="379.5" fill="#644381" font-size="23" font-weight="720" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">冻结文件解析尝试</text>
       <text x="62" y="406.5" fill="#2A2F2C" font-size="17" font-weight="450" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">格式策略 + 输入 SHA</text>
       <text x="62" y="429.5" fill="#2A2F2C" font-size="17" font-weight="450" text-anchor="start" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">预检清单共 3 页</text>
     </g>

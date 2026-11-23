@@ -65,9 +65,9 @@
       <text x="120.0" y="227.5" fill="#384D9D" font-size="23" font-weight="720" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">招聘负责人</text>
     </g>
     <g id="3" data-graph-role="node" data-node-id="3" data-graph-bounds="394 188 616 248">
-      <title>接入解析07</title>
+      <title>接入与解析</title>
       <rect x="395" y="189" width="220" height="58" rx="30" fill="#F0E7FF" stroke="#654299" stroke-width="2" />
-      <text x="505.0" y="227.5" fill="#654299" font-size="23" font-weight="720" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">接入解析07</text>
+      <text x="505.0" y="227.5" fill="#654299" font-size="23" font-weight="720" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">接入与解析</text>
     </g>
     <g id="4" data-graph-role="node" data-node-id="4" data-graph-bounds="779 188 1001 248">
       <title>PolarDB</title>
@@ -75,9 +75,9 @@
       <text x="890.0" y="227.5" fill="#226B64" font-size="23" font-weight="720" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">PolarDB</text>
     </g>
     <g id="5" data-graph-role="node" data-node-id="5" data-graph-bounds="1164 188 1386 248">
-      <title>岗位画像08</title>
+      <title>岗位画像</title>
       <rect x="1165" y="189" width="220" height="58" rx="30" fill="#FFF0D2" stroke="#83571C" stroke-width="2" />
-      <text x="1275.0" y="227.5" fill="#83571C" font-size="23" font-weight="720" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">岗位画像08</text>
+      <text x="1275.0" y="227.5" fill="#83571C" font-size="23" font-weight="720" text-anchor="middle" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Arial Unicode MS, sans-serif">岗位画像</text>
     </g>
   </g>
   <g id="captions">
