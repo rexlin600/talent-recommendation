@@ -4,12 +4,13 @@ const workbench = (() => {
 
   const keys = {
     people: { tab:'all', query:'', city:'', education:'', company:'', role:'', expectedRole:'', expectedCity:'', skill:'', years:'', mode:'MANAGEMENT', page:0, advanced:false },
-    jobs: { tab:'all', query:'', owner:'', page:0 },
-    knowledge: { tab:'terms', query:'', kind:'' },
-    evaluation: { tab:'all', type:'', page:0 },
+    jobs: { tab:'all', query:'', owner:'', city:'', portrait:'', source:'', page:0, advanced:false },
+    knowledge: { tab:'terms', query:'', kind:'', state:'', advanced:false },
+    evaluation: { tab:'all', query:'', type:'', gate:'', review:'', page:0, advanced:false },
     j2p: { job:'J-240318', mode:'precise', tab:'window', group:'ELIGIBLE' }
   };
   const personChanges = new Map();
+  const selectedPeople = new Set();
   const weights = [15,20,30,15,5,10,5];
   const matchAxes = ['行业','职能','技能','经历','地点','意向','新近性'];
   const changedAt = () => new Date().toLocaleString('zh-CN',{hour12:false});
@@ -23,17 +24,61 @@ const workbench = (() => {
   const pill = (value, tone='info') => '<span class="wb-status">'+badge(value,tone)+'</span>';
   const note = (message, kind='') => '<div class="wb-message '+kind+'">'+esc(message)+'</div>';
   const empty = (heading, body='') => '<div class="wb-empty"><strong>'+esc(heading)+'</strong>'+esc(body)+'</div>';
-  const shell = body => '<div class="wb">'+body+'</div>';
+  const shell = body => '<div class="wb compact-workbench">'+body+'</div>';
   const sheet = body => '<section class="wb-sheet">'+body+'</section>';
   const section = (heading, body) => '<section class="wb-section">'+(heading?'<h3>'+esc(heading)+'</h3>':'')+body+'</section>';
-  const page = (heading, buttons, content) => shell(pageHead(heading,'',buttons)+content);
+  const page = (heading, buttons, content) => shell('<header class="compact-page-head wb-page-head"><h1>'+esc(heading)+
+    '</h1>'+(buttons?'<div class="actions">'+buttons+'</div>':'')+'</header>'+content);
   const tags = values => values.length ? '<div class="wb-tag-row">'+values.map(x=>tag(x)).join('')+'</div>' : plain(null);
   const facts = values => '<dl class="wb-facts">'+values.map(([k,v])=>'<div><dt>'+esc(k)+'</dt><dd>'+v+'</dd></div>').join('')+'</dl>';
   const heading = (name, actions='') => '<div class="wb-subhead"><h3>'+esc(name)+'</h3><div class="wb-row">'+actions+'</div></div>';
-  const table = (headers, rows, message='暂无记录') => rows.length
-    ? '<div class="wb-table-scroll"><table class="wb-table"><thead><tr>'+headers.map(h=>'<th scope="col">'+esc(h)+'</th>').join('')+
-      '</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'
-    : empty(message);
+  const tableWidths = {
+    people:[240,220,230,350,170,220,112], jobs:[230,120,120,190,110,130,150,160],
+    j2p:[230,210,110,140,200,230], knowledgeTerms:[180,220,130,250,120,100],
+    knowledgeRelations:[170,170,110,260,190,120], knowledgeSources:[240,180,120,150],
+    knowledgeReleases:[230,120,180,120,150,120], evaluation:[190,230,150,120,110,120,150,100]
+  };
+  const tableColumnBounds = (tableId,column) => {
+    const base=Number(tableWidths[tableId]?.[column])||160;
+    return {base,min:Math.max(72,Math.min(120,Math.round(base*.55))),max:Math.max(360,Math.round(base*2))};
+  };
+  const tableStorageKey = 'talent-workbench-table-layout-v3';
+  const readTableLayouts = () => { try { return JSON.parse(localStorage.getItem(tableStorageKey)||localStorage.getItem('talent-workbench-table-layout-v2')||'{}')||{}; } catch(error) { return {}; } };
+  const tableLayouts = readTableLayouts();
+  const tableLayout = (id,count) => {
+    const saved=tableLayouts[id],savedOrder=Array.isArray(saved)?saved:(Array.isArray(saved?.order)?saved.order:[]);
+    const order=[...new Set([...savedOrder.map(Number).filter(x=>Number.isInteger(x)&&x>=0&&x<count),...Array.from({length:count},(_,i)=>i)])].slice(0,count);
+    const defaults=tableWidths[id]||Array.from({length:count},()=>160),widths={};
+    for(let index=0;index<count;index++){
+      const base=Number(defaults[index])||160,min=Math.max(72,Math.min(120,Math.round(base*.55))),max=Math.max(360,Math.round(base*2));
+      const raw=Number(saved?.widths?.[index]);widths[index]=Number.isFinite(raw)?Math.min(max,Math.max(min,raw)):base;
+    }
+    return {order,widths};
+  };
+  const tableOrder = (id,count) => {
+    return tableLayout(id,count).order;
+  };
+  const saveTableLayouts = () => { try { localStorage.setItem(tableStorageKey,JSON.stringify(tableLayouts)); } catch(error) {} };
+  const saveTableOrder = (id,order) => { const layout=tableLayout(id,tableWidths[id]?.length||order.length);tableLayouts[id]={order,widths:layout.widths};saveTableLayouts(); };
+  const tableColumnWidth = (id,index) => tableLayout(id,tableWidths[id]?.length||0).widths[index];
+  const saveTableColumnWidth = (id,index,width) => { const layout=tableLayout(id,tableWidths[id]?.length||0);layout.widths[index]=Math.round(width);tableLayouts[id]=layout;saveTableLayouts(); };
+  const tableConfig = id => '<div class="wb-table-config"><span>拖动表头调整顺序，拖动表头右侧分隔线调整列宽</span>'+press('恢复默认','resetColumns',[id],'wb-table-reset')+'</div>';
+  const table = (headers, rows, message='暂无记录', className='', tableId='', options={}) => {
+    if(!rows.length)return empty(message);
+    const order=tableId?tableOrder(tableId,headers.length):headers.map((_,i)=>i);
+    const widths=tableId?tableLayout(tableId,headers.length).widths:(tableWidths[tableId]||headers.map(()=>160));
+    const selection=options.selection,selected=selection?.selected,rowIds=selection?.rowIds||[],allSelected=!!rowIds.length&&rowIds.every(id=>selected?.has(id));
+    const selectionWidth=selection?38:0,minWidth=selectionWidth+order.reduce((sum,index)=>sum+widths[index],0);
+    const header=order.map(index=>tableId
+      ? '<th scope="col" class="wb-column-head" data-wb-table="'+esc(tableId)+'" data-wb-column="'+index+'" draggable="true" tabindex="0" aria-label="'+esc(headers[index])+'，拖动或使用左右方向键调整顺序"><span class="wb-column-title"><i class="wb-column-grip" aria-hidden="true"></i>'+esc(headers[index])+'</span><span class="wb-column-resizer" role="separator" aria-label="调整'+esc(headers[index])+'列宽" aria-orientation="vertical" aria-valuemin="'+tableColumnBounds(tableId,index).min+'" aria-valuemax="'+tableColumnBounds(tableId,index).max+'" aria-valuenow="'+widths[index]+'" aria-valuetext="'+widths[index]+' 像素" tabindex="0" data-wb-table="'+esc(tableId)+'" data-wb-column="'+index+'"></span></th>'
+      : '<th scope="col">'+esc(headers[index])+'</th>').join('');
+    const selectHead=selection?'<th class="wb-check" scope="col"><input type="checkbox" aria-label="全选当前页人才" data-wb-select="people-page"'+(allSelected?' checked':'')+'></th>':'';
+    const body=rows.map((row,rowIndex)=>'<tr>'+(selection?'<td class="wb-check"><input type="checkbox" aria-label="选择'+esc(selection.rowLabels?.[rowIndex]||'当前人才')+'" data-wb-select="people-row" data-wb-id="'+esc(rowIds[rowIndex])+'"'+(selected?.has(rowIds[rowIndex])?' checked':'')+'></td>':'')+order.map(index=>'<td data-wb-cell="'+index+'">'+row[index]+'</td>').join('')+'</tr>').join('');
+    const cols=tableId?'<colgroup>'+(selection?'<col style="width:'+selectionWidth+'px">':'')+order.map(index=>'<col data-wb-col="'+index+'" style="width:'+widths[index]+'px">').join('')+'</colgroup>':'';
+    return (tableId?tableConfig(tableId):'')+'<div class="wb-table-scroll"><table class="wb-table '+esc(className)+(tableId?' wb-sortable-table':'')+'"'+
+      (tableId?' data-wb-table="'+esc(tableId)+'" style="width:'+minWidth+'px;min-width:100%;table-layout:fixed"':'')+'>'+cols+'<thead><tr>'+selectHead+header+
+      '</tr></thead><tbody>'+body+'</tbody></table></div>';
+  };
   const has = (value, query) => !query || String(value ?? '').toLocaleLowerCase().includes(String(query).trim().toLocaleLowerCase());
   const read = (form,name) => String(new FormData(form).get(name) ?? '').trim();
   const input = (name,label,value='',kind='text',attrs='') =>
@@ -45,6 +90,19 @@ const workbench = (() => {
   const form = (name,args,body,cta) => '<form class="wb-form" data-wb-form="'+name+'" data-args="'+esc(JSON.stringify(args))+'">'+body+
     '<div class="wb-form-actions">'+press('取消','close')+submit(cta)+'</div></form>';
   const filters = (name, values) => '<form data-wb-form="filter" data-args="'+esc(JSON.stringify([name]))+'">'+values+'</form>';
+  const filterIcon = open => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+(open?'m6 14 6-6 6 6':'m6 10 6 6 6-6')+'"></path></svg>';
+  const filterActions = name => '<div class="filter-inline-actions"><button type="submit" class="btn small primary">查询</button>'+press('重置','reset',[name],'small')+
+    '<button type="button" class="filter-icon-btn" data-wb="toggleAdvanced" data-args="'+esc(JSON.stringify([name]))+'" aria-label="'+
+    (keys[name].advanced?'收起高级筛选':'展开高级筛选')+'" aria-expanded="'+keys[name].advanced+'" title="'+
+    (keys[name].advanced?'收起高级筛选':'展开高级筛选')+'">'+filterIcon(keys[name].advanced)+'</button></div>';
+  const filterBar = (name,quick,advanced='',chips=[]) => '<div class="filter-bar wb-filter-bar"><div class="filter-row quick">'+quick+
+    '<span class="spacer"></span>'+filterActions(name)+'</div>'+(keys[name].advanced&&advanced?'<div class="filter-row advanced wb-filter-advanced">'+advanced+'</div>':'')+
+    (chips.length?'<div class="active-filter-strip"><span class="active-filter-label">已选条件</span>'+chips.map(({key,label,value})=>
+      '<span class="active-filter-chip">'+esc(label)+'：'+esc(value)+'<button type="button" data-wb="clearFilter" data-args="'+esc(JSON.stringify([name,key]))+'" aria-label="移除'+esc(label)+'筛选" title="移除">×</button></span>').join('')+'</div>':'')+'</div>';
+  const compactFilterForm = (name,quick,advanced='',chips=[]) => filterBar(name,quick,advanced,chips)
+    .replace('<div class="filter-bar wb-filter-bar">','<form class="filter-bar wb-filter-bar" data-wb-form="filter" data-args="'+esc(JSON.stringify([name]))+'">')
+    .replace(/<\/div>$/,'</form>');
+  const dataMark = (value,tone='blue') => '<span class="wb-data-mark '+tone+'"><i aria-hidden="true"></i>'+plain(value)+'</span>';
   const tabRow = (name,key,opts,current) => '<div class="wb-tabs" aria-label="列表视图">'+opts.map(([id,label,count])=>
     '<button type="button" data-wb="filterValue" data-args="'+esc(JSON.stringify([name,key,id]))+'" aria-pressed="'+(id===current)+'">'+esc(label)+
     (count===undefined?'':'<span class="wb-tab-count">'+count+'</span>')+'</button>').join('')+'</div>';
@@ -56,13 +114,6 @@ const workbench = (() => {
   };
   const redraw = () => render();
   const replaceDrawer = renderDrawer => replaceCurrentDrawer(renderDrawer);
-  const pageSize = 8;
-  const paging = (name,total) => {
-    const p = Math.min(keys[name].page,Math.max(0,Math.ceil(total/pageSize)-1));
-    keys[name].page=p;
-    return { p, footer:'<div class="wb-footer"><span>共 '+total+' 条'+(total?'，当前 '+(p*pageSize+1)+'–'+Math.min(total,(p+1)*pageSize)+' 条':'')+
-      '</span><div class="wb-row">'+press('上一页','page',[name,p-1],'small',p===0)+press('下一页','page',[name,p+1],'small',(p+1)*pageSize>=total)+'</div></div>' };
-  };
 
   const layouts = [
     ['客观事实',['基础与位置','教育与资质','职业时间线','项目与交付']],
@@ -73,22 +124,32 @@ const workbench = (() => {
   const personStatus = {ACTIVE:['活跃','ok'],FROZEN:['冻结','warn']};
   const profileStatus = {READY:['已就绪','ok'],PENDING:['待构建','warn'],STALE:['重建中','warn'],UNAVAILABLE:['不可用','bad']};
   const profileTag = state => pill(...profileStatus[state]);
+  const sourceReceivedAt = source => Date.parse(resumeReceivedDateTime(source))||0;
   const linked = id => resumes.filter(r=>r.personId===id && r.identity==='已确认' &&
-    (lifecycleMeta(r).label==='已入库'||(lifecycleMeta(r).label==='解析中'&&r.versions>0)));
+    (lifecycleMeta(r).label==='已入库'||(lifecycleMeta(r).label==='解析中'&&r.versions>0)))
+    .sort((a,b)=>sourceReceivedAt(b)-sourceReceivedAt(a));
   function peopleRecords(){
     const ids = new Set([...people.map(p=>p.id),...resumes.filter(r=>r.identity==='已确认'&&r.personId).map(r=>r.personId)]);
     return Array.from(ids,id=>{
       const sources=linked(id);
       const raw=people.find(x=>x.id===id);
-      const primary=sources[0];
+      const record=personChanges.get(id)||{};
+      const primary=sources.find(source=>source.id===record.sourceId)||sources[0];
       const registered=raw||primary;
       if(!registered)return null;
-      const record=personChanges.get(id)||{};
       const data=sources.map(r=>({r, facts:resumeStructuredFacts(r)}));
       const work = [];
       const projects = [];
+      const educationHistory = [];
       const seen = new Set();
+      const seenEducation = new Set();
       for(const {r,facts:detail} of data){
+        for(const item of detail.education || []){
+          const fingerprint=JSON.stringify(item);
+          if(seenEducation.has(fingerprint))continue;
+          seenEducation.add(fingerprint);
+          educationHistory.push({item,source:r});
+        }
         for(const item of detail.work || []){
           const fingerprint=JSON.stringify(item.slice(0,3));
           if(seen.has(fingerprint))continue;
@@ -102,73 +163,190 @@ const workbench = (() => {
           projects.push({item,source:r});
         }
       }
-      const base=data[0]?.facts;
+      const base=data.find(entry=>entry.r.id===primary?.id)?.facts;
       const current=work[0]?.item;
-      const skills=[...new Set(sources.flatMap(r=>r.skills||[]))];
+      const skills=[...new Set([...sources.flatMap(r=>r.skills||[]),...(raw?.skills||[])])];
+      const fallbackIntent=typeof raw?.intent==='string'?(()=>{const parts=raw.intent.split(' · ');return{title:raw.role,city:parts[0]||'',salary:parts[1]||'',arrival:parts[2]||''};})():null;
+      const education=primary?resumeEducation(primary):(raw?.edu?{degree:raw.edu,school:'院校待确认'}:null);
+      if(!educationHistory.length&&education)educationHistory.push({item:['时间待确认',education.school,education.degree],source:null});
+      const industries=[...new Set(work.flatMap(({item})=>String(item[3]||'').split(' · ').slice(1).join(' · ').split(/[\/、]/).map(x=>x.trim()).filter(Boolean)))];
       return {
         id, name:registered.name, state:record.state || (id==='T-100366'?'FROZEN':'ACTIVE'),
         profile:record.profile || (sources.length?'READY':'PENDING'), version:record.version ?? (sources.length?1:0),
-        city:record.city ?? primary?.city ?? '', years:primary?.exp ?? null, education:primary ? resumeEducation(primary) : null,
-        intent:record.intent || (base?{title:primary.role,city:base.intention.cities,salary:base.intention.salary,arrival:base.intention.arrival}:null),
-        primary, data, sources, work, projects, skills, company:current?.[1], role:current?.[2],
-        reason:record.reason
+        city:record.city ?? primary?.city ?? raw?.city ?? '', years:primary?.exp ?? raw?.exp ?? null, education,
+        gender:primary?resumeGender(primary):'未声明', age:primary?.age ?? null,
+        intent:record.intent || (base?{title:primary.role,city:base.intention.cities,salary:base.intention.salary,arrival:base.intention.arrival,nature:base.intention.nature}:fallbackIntent),
+        primary, data, sources, work, projects, educationHistory, industries, skills,
+        company:current?.[1]||raw?.company, role:current?.[2]||raw?.role, currentPeriod:current?.[0]||'时间待确认',
+        reason:record.reason, sourceId:record.sourceId
       };
     }).filter(Boolean);
   }
   const person = id => peopleRecords().find(item=>item.id===id);
   const sourceLink = r => !!r && link(r.file,'resume',[r.id]);
-  const nameCell = p => '<div class="wb-person"><span class="person-avatar" aria-hidden="true">'+esc(p.name.charAt(0))+
-    '</span><div>'+link(p.name,'person',[p.id])+small(p.id)+'</div></div>';
+  const profileGenderMark = gender => {
+    const value=plain(gender||'未声明'),tone=gender==='女'?'female':gender==='男'?'male':'unknown';
+    const icon=gender==='女'?'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="5"></circle><path d="M12 13v8M8.5 18h7"></path></svg>':
+      gender==='男'?'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="15" r="5"></circle><path d="m12.5 11.5 6-6M14 5h5v5"></path></svg>':
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"></circle><path d="M10 9a2 2 0 1 1 3 1.7c-.7.4-1 1-1 1.8M12 16h.01"></path></svg>';
+    return '<span class="gender-mark '+tone+'" aria-label="性别：'+value+'">'+icon+value+'</span>';
+  };
+  const profileCityMark = city => '<span class="city-mark '+(city?'current':'unknown')+'">'+plain(city)+'</span>';
+  const profileEducationMark = degree => {
+    const value=plain(degree),tone=/博士|博士后/.test(degree)?'doctor':/硕士/.test(degree)?'master':/本科/.test(degree)?'bachelor':/大专|专科/.test(degree)?'college':/高中|中专|技校/.test(degree)?'high-school':/初中|小学|初中及以下/.test(degree)?'junior':'unknown';
+    return '<span class="education-mark '+tone+'">'+value+'</span>';
+  };
+  const nameCell = p => '<div class="wb-person wb-talent-person"><button type="button" class="person-avatar candidate-avatar-button wb-talent-avatar-button" data-wb="personAvatar" data-args="'+
+    esc(JSON.stringify([p.id]))+'" aria-label="放大查看'+esc(p.name)+'的头像" title="点击放大头像">'+esc(p.name.charAt(0))+
+    '</button><div>'+link(p.name,'person',[p.id])+'<div class="wb-talent-profile">'+profileGenderMark(p.gender)+'<span>'+
+    (p.age===null?'年龄待确认':plain(p.age+'岁'))+'</span>'+profileCityMark(p.city)+'</div><div class="wb-talent-profile">'+profileEducationMark(p.education?.degree)+
+    '<span class="wb-talent-school" title="'+plain(p.education?.school)+'">'+plain(p.education?.school)+'</span></div></div></div>';
+  const latestRoleCell = p => '<div class="wb-talent-latest"><span class="wb-talent-latest-role">'+plain(p.role||'—')+'</span><div class="wb-talent-latest-meta">'+
+    dataMark(p.company,'indigo')+'<span class="wb-talent-latest-period">'+plain(p.currentPeriod)+'</span></div></div>';
+  const intentCell = p => p.intent?'<div class="wb-talent-intent">'+title(p.intent.title||'—')+
+    '<div class="wb-talent-meta">'+dataMark(p.intent.city,'cyan')+dataMark(p.intent.salary,'orange')+dataMark(p.intent.arrival,'green')+'</div></div>':plain(null);
+  const educationCell = p => '<div class="wb-talent-history">'+p.educationHistory.slice(0,2).map(({item})=>
+    '<div class="wb-talent-history-row"><span>'+plain(item[0])+'</span><b title="'+plain(item[1])+'">'+plain(item[1])+'</b><em title="'+plain(item[2])+'">'+plain(item[2])+'</em></div>').join('')+
+    (p.educationHistory.length>2?small('另有 '+(p.educationHistory.length-2)+' 段'):'')+'</div>';
+  const workCell = p => p.work.length?'<div class="wb-talent-history">'+p.work.slice(0,2).map(({item})=>
+    '<div class="wb-talent-history-row"><span>'+plain(item[0])+'</span><b title="'+plain(item[1])+'">'+plain(item[1])+'</b><em title="'+plain(item[2])+'">'+plain(item[2])+'</em></div>').join('')+
+    (p.work.length>2?small('另有 '+(p.work.length-2)+' 段'):'')+'</div>':plain(null);
+  const industryCell = p => p.industries.length?tags(p.industries.slice(0,4)):plain(null);
+  const skillCell = p => p.skills.length?'<div class="wb-tag-row">'+p.skills.slice(0,5).map(x=>tag(x,'skill')).join('')+
+    (p.skills.length>5?'<span class="wb-tag-more">+'+(p.skills.length-5)+'</span>':'')+'</div>':plain(null);
+  const personActionsCell = p => '<div class="wb-talent-row-actions">'+link('详情','person',[p.id])+link('编辑','editPerson',[p.id])+'</div>';
   const peopleTabs = [['all','全部人才'],['ACTIVE','活跃'],['PENDING','待构建画像'],['STALE','重建中'],['FROZEN','冻结']];
+  const peopleStatusTabs = (rows,current) => '<div class="compact-resume-status-tabs talent-status-tabs"><div class="card"><div class="tabs" role="tablist" aria-label="按人才状态查看">'+
+    peopleTabs.map(([id,label])=>'<button type="button" role="tab" class="'+(id===current?'active':'')+'" aria-selected="'+(id===current)+'" data-wb="filterValue" data-args="'+
+      esc(JSON.stringify(['people','tab',id]))+'">'+esc(label)+'<span class="count">'+rows.filter(item=>id==='all'||item.state===id||item.profile===id).length+'</span></button>').join('')+
+    '</div></div></div>';
   function peoplePage(){
     const current=keys.people;
     let rows=peopleRecords().filter(p=> (current.mode!=='SEMANTIC'||(p.state==='ACTIVE'&&p.profile==='READY')) &&
       (has(p.name,current.query)||has(p.id,current.query)||has(p.role,current.query)||has(p.company,current.query)||p.skills.some(s=>has(s,current.query))) &&
       has(p.city,current.city)&&has(p.education?.degree,current.education)&&
-      (!current.company&&!current.role||p.work.some(({item})=>has(item[1],current.company)&&has(item[2],current.role)))&&
+      (!current.company&&!current.role||p.work.some(({item})=>has(item[1],current.company)&&has(item[2],current.role))||
+        has(p.company,current.company)&&has(p.role,current.role))&&
       has(p.intent?.title,current.expectedRole)&&has(p.intent?.city,current.expectedCity)&&
       (!current.skill||p.skills.some(s=>has(s,current.skill)))&& (!current.years||(p.years!==null && Number(p.years)>=Number(current.years))));
     const selectTab=(item,tab)=>tab==='all'||item.state===tab||item.profile===tab;
-    const tabs=tabRow('people','tab',peopleTabs.map(([id,label])=>[id,label,rows.filter(p=>selectTab(p,id)).length]),current.tab);
+    const tabs=peopleStatusTabs(rows,current.tab);
     rows=rows.filter(p=>selectTab(p,current.tab));
-    const {p,footer}=paging('people',rows.length);
-    const body=rows.slice(p*pageSize,(p+1)*pageSize).map(p=>[
-      nameCell(p),title(p.role||'—',p.company),title(p.city||'—',p.education?.degree),
-      p.years===null?plain(null):plain(p.years+' 年'),
-      p.intent?title(p.intent.title,p.intent.city):plain(null),
-      link(p.sources.length+' 份','person',[p.id,'resumes']),
-      pill(...personStatus[p.state])+profileTag(p.profile),link('查看详情','person',[p.id])
+    const pageRows=paginateList('people',rows).rows;
+    const body=pageRows.map(p=>[
+      nameCell(p),latestRoleCell(p),intentCell(p),workCell(p),industryCell(p),skillCell(p),personActionsCell(p)
     ]);
-    const advanced='<details class="wb-filter-details" data-wb-advanced '+(current.advanced?'open':'')+'><summary>高级筛选</summary><div class="wb-form-grid">'+
+    const advanced='<div class="wb-filter-grid">'+
       input('company','任职公司',current.company)+input('role','实际任职职位',current.role)+input('expectedRole','期望职位',current.expectedRole)+
       input('expectedCity','期望城市',current.expectedCity)+input('skill','技能',current.skill)+input('years','最低工作年限',current.years,'number','min="0"')+
-      '</div></details>';
-    const controls=filters('people','<div class="wb-toolbar">'+
+      '</div>';
+    const quick=
       '<input class="input wb-search" name="query" aria-label="搜索人才" placeholder="姓名 / 人才 ID / 公司 / 技能" value="'+esc(current.query)+'">'+
       '<input class="input" name="city" aria-label="当前城市" placeholder="当前城市" value="'+esc(current.city)+'">'+
       '<select class="select" name="education" aria-label="最高学历">'+
       [['','全部学历'],['大专','大专'],['本科','本科'],['硕士','硕士'],['博士','博士']].map(([key,label])=>option(key,label,current.education)).join('')+'</select>'+
       '<select class="select" name="mode" aria-label="查询方式">'+[['MANAGEMENT','人才管理'],['SEMANTIC','语义发现']].map(([key,label])=>option(key,label,current.mode)).join('')+
-      '</select>'+submit('查询')+press('重置','reset',['people'])+'</div>'+advanced);
-    return page('人才管理',press('处理简历归属','resumeReview'),sheet(tabs+controls+
-      (current.mode==='SEMANTIC'?section('',note('语义发现仅查询画像已就绪的活跃人才。原型以本地样例展示返回。')):'')+
-      table(['人才','最近任职','城市 / 学历','工作年限','求职意向','关联简历','状态 / 画像','操作'],body,'没有符合筛选条件的人才')+footer));
+      '</select>';
+    const chips=[["query","关键词",current.query],["city","当前城市",current.city],["education","学历",current.education],
+      ["company","任职公司",current.company],["role","实际职位",current.role],["expectedRole","期望职位",current.expectedRole],
+      ["expectedCity","期望城市",current.expectedCity],["skill","技能",current.skill],["years","最低年限",current.years]].filter(x=>x[2]).map(([key,label,value])=>({key,label,value}));
+    const controls=compactFilterForm('people',quick,advanced,chips);
+    const modeNote=current.mode==='SEMANTIC'?note('语义发现仅查询画像已就绪的活跃人才。原型以本地样例展示返回。'):'';
+    const bulk=selectedPeople.size?'<div class="bulk-bar talent-bulk-bar"><span>已选择 <b>'+selectedPeople.size+'</b> 位人才</span><div class="actions">'+
+      press('导出清单','exportPeople',[],'small')+press('取消选择','clearPeopleSelection',[],'small')+'</div></div>':'';
+    const list=bulk+'<div class="card talent-list-card">'+modeNote+
+      table(['基本信息','最近任职','求职意向','工作经历','行业经验','技能','操作'],body,'没有符合筛选条件的人才','talent-list-table','people',{
+        selection:{rowIds:pageRows.map(p=>p.id),rowLabels:pageRows.map(p=>p.name),selected:selectedPeople}
+      })+
+      paginationComponent('people',rows.length)+'</div>';
+    return '<section class="compact-resume-workspace wb compact-workbench talent-compact-workspace" aria-label="人才管理工作台">'+
+      '<header class="compact-page-head"><h1>人才管理</h1><div class="actions">'+press('处理简历归属','resumeReview')+'</div></header>'+
+      '<section class="compact-resume-page talent-compact-page">'+tabs+controls+list+'</section></section>';
   }
-  const career = (records,titleIndex=1) => records.length ? '<ol class="wb-timeline">'+records.map(({item,source})=>
-    '<li>'+plain(item[0])+'<div>'+title(item[titleIndex],item[2])+small(item[3])+(Array.isArray(item[4])?item[4].slice(0,2).map(s=>'<p>'+esc(s)+'</p>').join(''):'')+
-    sourceLink(source)+'</div></li>').join('')+'</ol>' : empty('暂无可用的经历');
+  const personDetailSections = [
+    ['basic','基本信息'],['intention','求职意向'],['education','教育经历'],['work','工作经历'],
+    ['projects','项目经历'],['credentials','证书与技能'],['self','自我评价']
+  ];
+  const personDetailFact = (label,value) => '<div class="structured-fact"><dt>'+esc(label)+'</dt><dd>'+value+'</dd></div>';
+  const personEmptyDetail = label => '<p class="muted">暂无可确认的'+esc(label)+'</p>';
+  const uniqueValues = values => [...new Map(values.filter(Boolean).map(value=>[
+    typeof value==='string'?value:JSON.stringify(value),value
+  ])).values()];
+  const personSourceReference = source => source
+    ? '<span class="person-section-source"><span class="person-section-source-label">来源：</span>'+link(source.id,'resume',[source.id])+'</span>'
+    : '<span class="person-section-source unavailable"><span class="person-section-source-label">来源：</span><em>暂无关联简历</em></span>';
+  const personAggregateReference = sources => sources.length
+    ? '<span class="person-section-source aggregate"><span class="person-section-source-label">来源：</span>'+sources.map((source,index)=>(index?'<span class="person-section-source-separator">、</span>':'')+link(source.id,'resume',[source.id])).join('')+'</span>'
+    : '<span class="person-section-source unavailable"><span class="person-section-source-label">来源：</span><em>暂无关联简历</em></span>';
+  const personResumeSection = (key,label,body,idPrefix,sourceMarkup='') => '<section class="structured-section" id="'+idPrefix+'-'+key+'" aria-labelledby="'+
+    idPrefix+'-'+key+'-heading" tabindex="-1"><div class="person-section-heading"><h3 id="'+idPrefix+'-'+key+'-heading">'+esc(label)+'</h3>'+sourceMarkup+'</div>'+body+'</section>';
+  function personProfileSummary(p,idPrefix,source,base,showSource=true){
+    const gender=source?resumeGender(source):p.gender,ageValue=source?.age ?? p.age,age=ageValue===null||ageValue==='—'?'年龄待确认':ageValue+'岁';
+    const city=source?.city ?? p.city,education=source?resumeEducation(source):p.education,years=source?.exp ?? p.years;
+    const contact=(label,value)=>'<div><span>'+esc(label)+'</span><b>'+plain(value)+'</b></div>';
+    const currentWork=base?.work?.[0],current=currentWork?[currentWork[1],currentWork[2],currentWork[0]].filter(Boolean).join(' · '):
+      [source?.company||p.company,source?.role||p.role,p.currentPeriod].filter(Boolean).join(' · ');
+    return '<section class="resume-profile-card person-profile-card" id="'+idPrefix+'-basic" tabindex="-1" role="region" aria-labelledby="'+idPrefix+'-name">'+
+      (showSource?'<div class="person-profile-source-row">'+personSourceReference(source)+'</div>':'')+
+      '<div class="resume-profile-main"><span class="person-avatar" aria-hidden="true">'+esc(p.name.charAt(0))+'</span><div><div class="resume-profile-heading"><h2 id="'+
+      idPrefix+'-name">'+esc(source?.name||p.name)+'</h2><span class="resume-profile-experience">'+(years===null?'工作年限待确认':plain(years+'年工作经验'))+'</span></div><div class="resume-profile-facts">'+
+      profileGenderMark(gender)+'<span class="profile-age">'+plain(age)+'</span>'+profileCityMark(city)+profileEducationMark(education?.degree)+
+      '<span class="profile-school">'+plain(education?.school)+'</span></div><div class="resume-profile-contact">'+
+      contact('手机号',base?.contacts?.phone?.masked ?? source?.phone)+contact('邮箱',base?.contacts?.email?.masked)+contact('微信号',base?.contacts?.wechat?.masked)+'</div></div></div>'+
+      '<div class="resume-profile-groups"><div class="resume-profile-group"><strong>当前任职</strong><div class="resume-profile-tags"><span class="person-current-role">'+plain(current)+'</span></div></div>'+
+      '<div class="resume-profile-group"><strong>档案状态</strong><div class="resume-profile-tags">'+pill(...personStatus[p.state])+profileTag(p.profile)+
+      '<span class="credential-token">画像 v'+esc(p.version||0)+'</span></div></div></div></section>';
+  }
   function personOverview(p){
-    const base=p.data[0]?.facts;
-    return sheet(section('',facts([
-      ['当前城市',plain(p.city)],['工作年限',p.years===null?plain(null):plain(p.years+' 年')],
-      ['最高学历',plain(p.education?.degree)],['院校',plain(p.education?.school)],
-      ['手机号',plain(base?.contacts?.phone?.masked ?? p.primary?.phone)],
-      ['邮箱',plain(base?.contacts?.email?.masked)]
-    ])))+
-    sheet(section('求职意向',p.intent?facts([['期望职位',plain(p.intent.title)],['期望城市',plain(p.intent.city)],['期望薪酬',plain(p.intent.salary)],['到岗时间',plain(p.intent.arrival)]])
-    :note('暂无可确认的求职意向。')))+sheet(section('工作经历',career(p.work)))+
-    sheet(section('项目经历',table(['项目','角色','周期','职责','成果','来源'],p.projects.map(({item,source})=>
-      [...item.slice(0,5).map(plain),sourceLink(source)]),'暂无可用的项目经历')));
+    const idPrefix='person-section-'+String(p.id).replace(/[^a-zA-Z0-9_-]/g,'-');
+    const source=p.sources.find(item=>item.id===p.sourceId)||p.sources[0],sourceFacts=p.data.find(item=>item.r.id===source?.id)?.facts;
+    const job=source?resumeJobStatusMeta(source):{label:'未知',tone:'unknown'},arrival=p.intent?.arrival;
+    const intention=p.intent?'<dl class="structured-facts">'+[
+      ['期望职位','<span class="intent-emphasis intent-role">'+plain(p.intent.title)+'</span>'],
+      ['期望城市','<span class="intent-emphasis intent-city">'+plain(p.intent.city)+'</span>'],
+      ['期望薪资','<span class="intent-emphasis intent-salary">'+plain(p.intent.salary)+'</span>'],
+      ['求职状态','<span class="intent-emphasis intent-status '+esc(job.tone)+'">'+plain(job.label)+'</span>'],
+      ['到岗时间','<span class="arrival-time '+esc(resumeArrivalTone(arrival))+'">'+plain(arrival)+'</span>'],['工作性质',plain(p.intent.nature||'全职')]
+    ].map(([label,value])=>personDetailFact(label,value)).join('')+'</dl>':personEmptyDetail('求职意向');
+    const educationRows=sourceFacts?.education||(!source?p.educationHistory.map(row=>row.item):[]);
+    const education=educationRows.length?'<table class="structured-education-table"><thead><tr><th>时间</th><th>学校</th><th>学历</th><th>专业</th></tr></thead><tbody>'+educationRows.map(item=>{
+      const detail=String(item[2]||'').split(' · ');
+      return '<tr><td>'+plain(item[0])+'</td><td>'+plain(item[1])+'</td><td>'+plain(detail[0])+'</td><td>'+plain(detail.slice(1).join(' · ')||'专业待确认')+'</td></tr>';
+    }).join('')+'</tbody></table>':personEmptyDetail('教育经历');
+    const work=p.work.length?'<div class="resume-experience-list">'+p.work.map(({item,source:itemSource})=>'<article class="resume-experience"><div class="resume-experience-period">'+plain(item[0])+
+      '</div><div><div class="person-experience-heading"><div class="resume-experience-title">'+plain(item[1])+' · '+plain(item[2])+'</div>'+personSourceReference(itemSource)+'</div><div class="resume-experience-meta">'+plain(item[3])+
+      '</div>'+(Array.isArray(item[4])&&item[4].length?'<ul class="resume-experience-points">'+item[4].map(point=>'<li>'+plain(point)+'</li>').join('')+'</ul>':'')+'</div></article>').join('')+
+      '</div>':personEmptyDetail('工作经历');
+    const projects=p.projects.length?'<div class="resume-experience-list">'+p.projects.map(({item,source:itemSource})=>'<article class="resume-experience"><div class="resume-experience-period">'+plain(item[2])+
+      '</div><div><div class="person-experience-heading"><div class="resume-experience-title">'+plain(item[0])+' · '+plain(item[1])+'</div>'+personSourceReference(itemSource)+'</div><div class="resume-experience-meta">'+plain(item[3])+
+      '</div><ul class="resume-experience-points"><li>'+plain(item[4])+'</li>'+(Array.isArray(item[5])?item[5].map(point=>'<li>'+plain(point)+'</li>').join(''):'')+'</ul></div></article>').join('')+
+      '</div>':personEmptyDetail('项目经历');
+    const credentials=uniqueValues(p.data.flatMap(({facts:detail})=>detail.credentials?.certificates||[]));
+    const tools=uniqueValues(p.data.flatMap(({facts:detail})=>detail.credentials?.tools||[]));
+    const languages=uniqueValues(p.data.flatMap(({facts:detail})=>detail.credentials?.languages||[]));
+    const specialties=uniqueValues(p.data.flatMap(({facts:detail})=>detail.specialties||[]).concat(p.sources.flatMap(item=>item.specialties||item.strengths||[])));
+    const mentionCorpus=p.data.map(({facts:detail})=>JSON.stringify([detail.work,detail.projects,detail.credentials,detail.specialties,detail.self])).join(' ').toLocaleLowerCase();
+    const globalSkillVocabulary=[...new Set(resumes.flatMap(item=>item.skills||[]))];
+    const mentionedSkills=globalSkillVocabulary.filter(skill=>mentionCorpus.includes(String(skill).toLocaleLowerCase()));
+    const skillProfiles=[...new Map(p.sources.flatMap(item=>normalizedResumeSkills(item)).map(skill=>[skill.canonical,skill])).values()];
+    const knownSkills=new Set(skillProfiles.map(skill=>skill.canonical));
+    uniqueValues([...p.skills,...tools,...specialties,...mentionedSkills]).forEach(skill=>{if(!knownSkills.has(skill)){skillProfiles.push({canonical:skill,level:'待判断'});knownSkills.add(skill);}});
+    const skillMarkup=skillProfiles.map(skillProficiencyTag).join('')||'<span class="muted">未填写</span>';
+    const certificateMarkup=credentials.map(item=>typeof item==='string'?'<span class="credential-token">'+plain(item)+'</span>':
+      '<span class="certificate-item"><span class="certificate-name">'+plain(item.name)+'</span><span class="certificate-status '+(item.status==='有效'?'valid':'expired')+'">'+plain(item.status)+'</span><span class="certificate-expiry">'+plain(item.validUntil)+'</span></span>').join('');
+    const tokenList=values=>values.map(value=>'<span class="credential-token">'+plain(value)+'</span>').join('')||'<span class="muted">未填写</span>';
+    const credentialSection='<p class="resume-fact-note">汇总所有关联简历的工作经历、项目经历、证书、技能、特长与自我评价中明确出现的证书和技能。</p><div class="credential-grid"><div class="credential-label">专业技能</div><div class="credential-values">'+
+      skillMarkup+'</div><div class="credential-label">证书 / 成果</div><div class="credential-values">'+(certificateMarkup||'<span class="muted">未填写</span>')+
+      '</div><div class="credential-label">工具</div><div class="credential-values">'+tokenList(tools)+'</div><div class="credential-label">语言</div><div class="credential-values">'+tokenList(languages)+'</div></div>';
+    const self=sourceFacts?.self;
+    const blockSource=personSourceReference(source);
+    const aggregateSource=personAggregateReference(p.sources);
+    const sections=personResumeSection('intention','求职意向',intention,idPrefix,blockSource)+personResumeSection('education','教育经历',education,idPrefix,blockSource)+
+      personResumeSection('work','工作经历',work,idPrefix)+personResumeSection('projects','项目经历',projects,idPrefix)+
+      personResumeSection('credentials','证书与技能',credentialSection,idPrefix,aggregateSource)+personResumeSection('self','自我评价',self?'<p class="resume-self-evaluation">'+plain(self)+'</p>':personEmptyDetail('自我评价'),idPrefix,blockSource);
+    const links=personDetailSections.map(([key,label],index)=>'<a href="#'+idPrefix+'-'+key+'"'+(index===0?' aria-current="location"':'')+'>'+esc(label)+'</a>').join('');
+    return '<div class="resume-overview-layout person-overview-layout"><nav class="resume-directory" aria-label="人才档案目录"><b class="resume-directory-title">目录</b>'+links+
+      '</nav><div class="resume-overview-main">'+personProfileSummary(p,idPrefix,source,sourceFacts)+'<div class="resume-section-stack">'+sections+'</div></div></div>';
   }
   function profileDimensions(p){
     const detail=[
@@ -195,6 +373,35 @@ const workbench = (() => {
       table(['能力维度','等级','依据','来源'],items.map(([name,level,detail])=>[plain(name),plain(level),plain(detail),
         level.startsWith('2')&&example?sourceLink(example.source):plain(null)]))));
   }
+  const personResumeName = resume => [resume.name,resume.role].filter(Boolean).join(' · ');
+  const personResumeUpdateMeta = resume => {
+    const version=typeof resumeVersionRows==='function'?resumeVersionRows(resume)[0]:null;
+    return {
+      operator:resume.updatedBy||version?.operator||(resume.versions>1?'林晓':'系统'),
+      label:resume.updatedAt||resume.received||'时间待确认',
+      value:Date.parse(resume.updatedAt||resumeReceivedDateTime(resume))||0
+    };
+  };
+  const personResumeSource = resume => '<span class="person-resume-source"><b>'+plain(resume.source)+'</b><span>'+plain(resume.sourceType)+'</span></span>';
+  const personResumeFact = (label,value) => '<div class="person-resume-fact"><dt>'+esc(label)+'</dt><dd>'+value+'</dd></div>';
+  function personResumesPanel(p){
+    const history=[...p.sources].sort((a,b)=>personResumeUpdateMeta(b).value-personResumeUpdateMeta(a).value),latest=history[0];
+    const idPrefix='person-resumes-'+String(p.id).replace(/[^a-zA-Z0-9_-]/g,'-');
+    const latestFacts=p.data.find(item=>item.r.id===latest?.id)?.facts;
+    const basic=personProfileSummary(p,idPrefix,latest,latestFacts,false);
+    if(!latest)return '<div class="person-resumes-layout">'+basic+'<section class="person-resume-card"><div class="person-resume-card-head"><h3>最新简历</h3></div>'+personEmptyDetail('关联简历')+'</section></div>';
+    const latestMeta=personResumeUpdateMeta(latest);
+    const latestCard='<section class="person-resume-card person-latest-resume" aria-labelledby="'+idPrefix+'-latest-heading"><div class="person-resume-card-head"><div><h3 id="'+idPrefix+
+      '-latest-heading">最新简历</h3><p>按更新时间确定的当前最新简历</p></div>'+pill('最新','info')+'</div><dl class="person-resume-facts">'+
+      personResumeFact('简历编号','<span class="mono">'+plain(latest.id)+'</span>')+personResumeFact('简历名称',plain(personResumeName(latest)))+
+      personResumeFact('简历原件',sourceLink(latest))+personResumeFact('来源',personResumeSource(latest))+personResumeFact('更新人',plain(latestMeta.operator))+
+      personResumeFact('更新时间','<time datetime="'+esc(resumeReceivedDateTime(latest))+'">'+plain(latestMeta.label)+'</time>')+'</dl></section>';
+    const historyRows=history.map(resume=>{const meta=personResumeUpdateMeta(resume);return '<tr><td><span class="mono">'+plain(resume.id)+'</span></td><td>'+plain(personResumeName(resume))+
+      '</td><td>'+sourceLink(resume)+'</td><td>'+personResumeSource(resume)+'</td><td>'+plain(meta.operator)+'</td><td><time datetime="'+esc(resumeReceivedDateTime(resume))+'">'+plain(meta.label)+'</time></td></tr>';}).join('');
+    const historyCard='<section class="person-resume-card" aria-labelledby="'+idPrefix+'-history-heading"><div class="person-resume-card-head"><div><h3 id="'+idPrefix+
+      '-history-heading">历史简历</h3><p>全部关联简历，按更新时间倒序排列</p></div><span class="wb-count-caption">共 '+history.length+' 份</span></div><div class="person-resume-table-wrap"><table class="person-resume-history-table"><thead><tr><th>简历编号</th><th>简历名称</th><th>简历原件</th><th>来源（渠道、方式）</th><th>更新人</th><th>更新时间</th></tr></thead><tbody>'+historyRows+'</tbody></table></div></section>';
+    return '<div class="person-resumes-layout">'+basic+latestCard+historyCard+'</div>';
+  }
   function personView(id,tab='overview'){
     const p=person(id);
     if(!p){toast('人才记录暂不可查看');return;}
@@ -206,22 +413,36 @@ const workbench = (() => {
     const panels={
       overview:()=>personOverview(p),
       profile:()=>p.profile==='READY'?profileDimensions(p):sheet(section('画像状态',note('当前暂无可用于匹配的就绪画像。','warn'))),
-      resumes:()=>sheet(section('关联简历',table(['简历','来源','当前版本','录入时间','操作'],p.sources.map(r=>[
-        title(r.file,r.id),plain(r.source),plain('v'+r.versions),plain(r.received),sourceLink(r)
-      ]),'暂无已确认归属的简历'))),
+      resumes:()=>personResumesPanel(p),
       ability:()=>capabilityPanel(p)
     };
     drawer(p.name+' · 人才详情',p.id,[['overview','完整档案'],['profile','人才画像'],['resumes','关联简历 '+p.sources.length],['ability','职能族能力卡']],
-      tab,'person',[id],stats+(panels[tab]||panels.overview)(),
-      (p.sources.length&&p.state==='ACTIVE'?press('更正事实或意向','editPerson',[id]):'')+
+      tab,'person',[id],(['overview','resumes'].includes(tab)?'':stats)+(panels[tab]||panels.overview)(),
+      press('编辑人才档案','editPerson',[id])+
       press(p.state==='FROZEN'?'恢复人才':'冻结人才','personState',[id]));
+    if(tab==='overview')requestAnimationFrame(()=>{
+      const body=document.getElementById('modal-body');
+      if(body?.querySelector('.person-overview-layout'))body.scrollTop=0;
+    });
+  }
+  function personAvatarPreview(id){
+    const p=person(id);
+    if(!p){toast('人才头像暂不可查看');return;}
+    const age=p.age===null?'年龄待确认':p.age+'岁';
+    modal(p.name+' · 头像',[p.role,p.city].filter(Boolean).join(' · '),'<div class="candidate-avatar-preview"><div class="candidate-avatar-large" aria-hidden="true">'+
+      esc(p.name.charAt(0))+'</div><h3>'+esc(p.name)+'</h3><p>'+plain(p.gender||'未声明')+' · '+plain(age)+' · '+plain(p.city)+'<br>'+plain(p.education?.degree)+' · '+
+      plain(p.education?.school)+'</p></div>',true);
+    document.getElementById('overlay')?.classList.add('avatar-preview-backdrop');
+    document.getElementById('modal')?.classList.add('avatar-preview-modal');
   }
   function editPerson(id){
     const p=person(id);
-    if(!p||!p.sources.length||p.state!=='ACTIVE')return;
+    if(!p){toast('人才记录暂不可编辑');return;}
+    const sourceField=p.sources.length?choices('source','依据简历',p.sources.map(r=>[r.id,r.file]),p.primary?.id):
+      '<div class="wb-wide">'+note('暂无关联简历，本次更正将作为人工维护信息记录。')+'</div>';
     replaceDrawer(()=>drawer('更正人才事实或意向',p.name+' / '+id,[],'','',[],sheet(form('savePerson',[id,p.version],
       '<div class="wb-form-grid">'+input('city','当前城市',p.city)+input('title','期望职位',p.intent?.title)+input('expectedCity','期望城市',p.intent?.city)+
-      input('validUntil','意向有效截止日','','date')+choices('source','依据简历',p.sources.map(r=>[r.id,r.file]),p.primary.id)+
+      input('validUntil','意向有效截止日','','date')+sourceField+
       input('reason','更正理由','','text','required')+'</div>','提交更正'))));
   }
   function personState(id){
@@ -234,14 +455,15 @@ const workbench = (() => {
   }
   function savePerson(data,id,version){
     const p=person(id);
-    if(!p||p.version!==version||!p.sources.some(r=>r.id===read(data,'source'))){toast('资料已更新，请重新核对');return;}
+    const sourceValid=!p?.sources.length||p.sources.some(r=>r.id===read(data,'source'));
+    if(!p||p.version!==version||!sourceValid){toast('资料已更新，请重新核对');return;}
     const intent={...p.intent,title:read(data,'title'),city:read(data,'expectedCity'),validUntil:read(data,'validUntil')};
     const intentChanged=intent.title!==(p.intent?.title||'')||intent.city!==(p.intent?.city||'');
     if(intentChanged&&!intent.validUntil){toast('更正意向时请填写有效截止日');return;}
     if(intentChanged&&Date.parse(intent.validUntil+'T23:59:59')<Date.now()){toast('意向有效期不能早于当前日期');return;}
     const city=read(data,'city');
     if(!intentChanged&&city===p.city){toast('请填写要更正的内容');return;}
-    personChanges.set(id,{...personChanges.get(id),city,intent,reason:read(data,'reason'),profile:'STALE',version});
+    personChanges.set(id,{...personChanges.get(id),city,intent,sourceId:read(data,'source')||p.sourceId||p.primary?.id,reason:read(data,'reason'),profile:'STALE',version});
     refreshPersonAvailability(id);replaceDrawer(()=>personView(id,'profile'));redraw();toast('更正已受理，画像重建中');
     queueProfileRebuild(id);
   }
@@ -298,23 +520,31 @@ const workbench = (() => {
   const confirmedLabel = j=>j.current?pill('确认版 v'+j.current.version,'ok'):pill('未确认','warn');
   function jobsPage(){
     const f=keys.jobs;
-    const all=jobData.filter(j=>(has(j.title,f.query)||has(j.id,f.query))&&(!f.owner||j.owner===f.owner));
+    const all=jobData.filter(j=>{const v=locateJobVersion(j);return (has(j.title,f.query)||has(j.id,f.query)||has(v?.company,f.query))&&
+      (!f.owner||j.owner===f.owner)&&has(v?.city,f.city)&&(!f.portrait||(f.portrait==='confirmed'?!!j.current:!!j.draft))&&has(v?.source,f.source)});
     const rows=all.filter(j=>f.tab==='all'||j.status===f.tab);
-    const {p,footer}=paging('jobs',rows.length);
+    const pageRows=paginateList('jobs',rows).rows;
     const tabs=tabRow('jobs','tab',[['all','全部职位'],...Object.entries(jobStates).map(([id,v])=>[id,v[0]])]
       .map(([id,label])=>[id,label,all.filter(j=>id==='all'||j.status===id).length]),f.tab);
-    const controls=filters('jobs','<div class="wb-toolbar"><input class="input wb-search" name="query" aria-label="搜索职位" placeholder="职位名称 / 职位 ID" value="'+
-      esc(f.query)+'"><select class="select" name="owner" aria-label="负责人">'+[['','全部负责人'],...[...new Set(jobData.map(j=>j.owner))].map(x=>[x,x])]
-        .map(([id,label])=>option(id,label,f.owner)).join('')+'</select>'+submit('查询')+press('重置','reset',['jobs'])+'</div>');
+    const quick='<input class="input wb-search" name="query" aria-label="搜索职位" placeholder="职位名称 / 职位 ID / 企业" value="'+esc(f.query)+'">'+
+      '<select class="select" name="owner" aria-label="负责人">'+[['','全部负责人'],...[...new Set(jobData.map(j=>j.owner))].map(x=>[x,x])]
+        .map(([id,label])=>option(id,label,f.owner)).join('')+'</select>';
+    const advanced='<div class="wb-filter-grid"><label>办公城市<select class="select" name="city">'+[['','全部城市'],...[...new Set(jobData.map(j=>locateJobVersion(j)?.city).filter(Boolean))].map(x=>[x,x])].map(([id,label])=>option(id,label,f.city)).join('')+'</select></label>'+
+      '<label>岗位画像<select class="select" name="portrait">'+[['','全部画像'],['confirmed','已有确认版'],['draft','存在工作稿']].map(([id,label])=>option(id,label,f.portrait)).join('')+'</select></label>'+
+      '<label>职位来源<select class="select" name="source">'+[['','全部来源'],...[...new Set(jobData.map(j=>locateJobVersion(j)?.source).filter(Boolean))].map(x=>[x,x])].map(([id,label])=>option(id,label,f.source)).join('')+'</select></label></div>';
+    const chips=[["query","关键词",f.query],["owner","负责人",f.owner],["city","办公城市",f.city],
+      ["portrait","岗位画像",f.portrait==='confirmed'?'已有确认版':f.portrait==='draft'?'存在工作稿':''],["source","职位来源",f.source]]
+      .filter(x=>x[2]).map(([key,label,value])=>({key,label,value}));
+    const controls=filters('jobs',filterBar('jobs',quick,advanced,chips));
     return page('职位管理',press('岗位解析任务','jobTasks')+press('上传岗位文件','jobIngest',['UPLOAD'])+press('录入职位','jobIngest',['MANUAL'],'primary'),
       sheet(tabs+controls+table(['职位','办公城市','招聘状态','岗位画像 / 版本','负责人','来源','更新时间','操作'],
-        rows.slice(p*pageSize,(p+1)*pageSize).map(j=>{
+        pageRows.map(j=>{
           const v=locateJobVersion(j);
           return [link(j.title,'job',[j.id])+small([j.id,v?.company].filter(Boolean).join(' / ')),
-            plain(v?.city),pill(...jobStates[j.status]),confirmedLabel(j)+(j.draft?small('待确认草稿 v'+j.draft.version):''),
-            plain(j.owner),plain(v?.source),plain((j.draft||j.current)?.at),
+            dataMark(v?.city,'cyan'),pill(...jobStates[j.status]),confirmedLabel(j)+(j.draft?small('待确认草稿 v'+j.draft.version):''),
+            dataMark(j.owner,'purple'),dataMark(v?.source,'blue'),dataMark((j.draft||j.current)?.at,'neutral'),
             link('查看详情','job',[j.id])+(j.status==='OPEN'&&j.current?' / '+link('以岗找人','matchJob',[j.id]):'')];
-        }),'没有符合筛选条件的职位')+footer));
+        }),'没有符合筛选条件的职位','','jobs')+paginationComponent('jobs',rows.length)));
   }
   function extractedRules(text){
     const rules=[];
@@ -795,12 +1025,12 @@ const workbench = (() => {
         table(['人才','最近任职','资格','排序分 / 覆盖','命中通道','操作'],rows.map(c=>{
           const p=person(c.personId);
           const allowed=tab==='window'&&candidateReady(s,c);
-          return [nameCell(p),title(p.role||'—',p.company),pill(...qualification[c.group]),plain(c.score)+small('覆盖 '+Math.round(c.coverage*100)+'%'),
+          return [nameCell(p),latestRoleCell(p),pill(...qualification[c.group]),dataMark(c.score,'indigo')+small('覆盖 '+Math.round(c.coverage*100)+'%'),
             tags(c.routes),link('匹配详情','candidate',[s.id,c.id])+(allowed?'<div class="wb-row" style="margin-top:5px">'+
             (c.latest?.kind==='PENDING'?pill('待定','warn'):link('待定','candidateAction',[s.id,c.id,'PENDING']))+
             link('排除','candidateAction',[s.id,c.id,'REJECT'])+
             (c.group==='ELIGIBLE'&&c.rankable?link('入选','candidateAction',[s.id,c.id,'SHORTLIST']):'')+'</div>':'')];
-        }),tab==='window'?'当前窗口暂无该组候选':'暂无该组复查记录');
+        }),tab==='window'?'当前窗口暂无该组候选':'暂无该组复查记录','','j2p');
     }
     const controls=sheet(section('会话状态',pill(...recommendationStates[s.state])+ (stale?pill('输入已变化','bad'):'')+
       small('确认版 v'+s.jobVersion+' / '+(s.recall==='BROAD'?'加宽召回':'精准匹配'))+
@@ -877,22 +1107,28 @@ const workbench = (() => {
   function knowledgePage(){
     const k=keys.knowledge;
     const tabs=tabRow('knowledge','tab',[['terms','概念与别名'],['relations','关系审核'],['sources','知识来源'],['releases','发布包']],k.tab);
-    const toolbar=filters('knowledge','<div class="wb-toolbar"><input name="query" class="input wb-search" aria-label="查找知识" placeholder="按术语、关系或来源查找" value="'+esc(k.query)+'">'+
-      (k.tab==='terms'?'<select class="select" name="kind" aria-label="知识分类">'+['','企业与行业','职位与职能','技能'].map(s=>option(s,s||'全部分类',k.kind)).join('')+'</select>':'')+
-      submit('查询')+press('重置','reset',['knowledge'])+'</div>');
+    const stateOptions=k.tab==='terms'?[...new Set(termData.map(x=>x.state))]:k.tab==='relations'?[...new Set(relationData.map(x=>x.at(-1)))]:
+      k.tab==='sources'?[...new Set(knowledgeSources.map(x=>x[2]))]:[...new Set(releaseCases.map(x=>statuses[x.state][0]))];
+    const quick='<input name="query" class="input wb-search" aria-label="查找知识" placeholder="按术语、关系或来源查找" value="'+esc(k.query)+'">';
+    const advanced='<div class="wb-filter-grid">'+(k.tab==='terms'?'<label>知识分类<select class="select" name="kind">'+
+      ['','企业与行业','职位与职能','技能'].map(s=>option(s,s||'全部分类',k.kind)).join('')+'</select></label>':'')+
+      '<label>数据状态<select class="select" name="state">'+['',...stateOptions].map(s=>option(s,s||'全部状态',k.state)).join('')+'</select></label></div>';
+    const chips=[["query","关键词",k.query],["kind","知识分类",k.tab==='terms'?k.kind:""],["state","数据状态",k.state]]
+      .filter(x=>x[2]).map(([key,label,value])=>({key,label,value}));
+    const toolbar=filters('knowledge',filterBar('knowledge',quick,advanced,chips));
     let result;
     if(k.tab==='terms')result=table(['术语 / 别名','标准概念','分类','适用语境','状态','操作'],termData.filter(x=>(!k.kind||x.kind===k.kind)&&
-      has([x.alias,x.concept,x.source].join(' '),k.query)).map(x=>[title(x.alias),plain(x.concept),plain(x.kind),plain(x.context),
-        pill(x.state,x.state.startsWith('待')?'warn':'ok'),link('查看','term',[termData.indexOf(x)])]),'没有符合条件的术语');
-    else if(k.tab==='relations')result=table(['起点','终点','关系','适用语境','来源','审核状态'],relationData.filter(x=>has(x.join(' '),k.query)).map(row=>
-      [...row.slice(0,-1).map(plain),pill(row.at(-1),row.at(-1)==='已审核'?'ok':'warn')]),'没有符合条件的关系');
-    else if(k.tab==='sources')result=table(['来源','使用方向','状态','最后复查'],knowledgeSources.filter(x=>has(x.join(' '),k.query)).map(x=>
-      [title(x[0]),plain(x[1]),pill(x[2],x[2]==='有效'?'ok':'warn'),plain(x[3])]),'没有符合条件的来源');
-    else result=table(['发布包','状态','回归报告','更新人','更新时间','操作'],releaseCases.filter(r=>has(r.name+' '+r.id,k.query)).map(r=>{
+      has([x.alias,x.concept,x.source].join(' '),k.query)&&has(x.state,k.state)).map(x=>[title(x.alias),plain(x.concept),dataMark(x.kind,'purple'),plain(x.context),
+        pill(x.state,x.state.startsWith('待')?'warn':'ok'),link('查看','term',[termData.indexOf(x)])]),'没有符合条件的术语','','knowledgeTerms');
+    else if(k.tab==='relations')result=table(['起点','终点','关系','适用语境','来源','审核状态'],relationData.filter(x=>has(x.join(' '),k.query)&&has(x.at(-1),k.state)).map(row=>
+      [plain(row[0]),plain(row[1]),dataMark(row[2],'indigo'),plain(row[3]),dataMark(row[4],'blue'),pill(row.at(-1),row.at(-1)==='已审核'?'ok':'warn')]),'没有符合条件的关系','','knowledgeRelations');
+    else if(k.tab==='sources')result=table(['来源','使用方向','状态','最后复查'],knowledgeSources.filter(x=>has(x.join(' '),k.query)&&has(x[2],k.state)).map(x=>
+      [title(x[0]),dataMark(x[1],'purple'),pill(x[2],x[2]==='有效'?'ok':'warn'),dataMark(x[3],'neutral')]),'没有符合条件的来源','','knowledgeSources');
+    else result=table(['发布包','状态','回归报告','更新人','更新时间','操作'],releaseCases.filter(r=>has(r.name+' '+r.id,k.query)&&has(statuses[r.state][0],k.state)).map(r=>{
       const report=linkedEvaluations(r.id).find(approved)||linkedEvaluations(r.id)[0];
       return [link(r.name,'release',[r.id])+small(r.id),pill(...statuses[r.state]),report?link(report.id,'eval',[report.id])+small(evalGate[report.gate]?.[0]||'待完成'):plain(null),
-        plain(r.owner),plain(r.at),link('查看详情','release',[r.id])];
-    }),'没有符合条件的发布包');
+        dataMark(r.owner,'purple'),dataMark(r.at,'neutral'),link('查看详情','release',[r.id])];
+    }),'没有符合条件的发布包','','knowledgeReleases');
     return page('知识库运营',k.tab==='releases'?press('创建知识草稿','newRelease',[],'primary'):'',
       sheet(tabs+toolbar+result));
   }
@@ -916,20 +1152,27 @@ const workbench = (() => {
   }
   function evaluationPage(){
     const f=keys.evaluation;
-    const rows=demoEvaluations.filter(e=>!f.type||e.type===Number(f.type));
+    const rows=demoEvaluations.filter(e=>(!f.type||e.type===Number(f.type))&&
+      (!f.query||has([e.id,evalTypes[e.type],e.dataset.name,e.target.version].join(' '),f.query))&&
+      (!f.gate||e.gate===f.gate)&&(!f.review||e.review===f.review));
     const display=rows.filter(e=>f.tab==='all'||f.tab===e.state);
-    const {p,footer}=paging('evaluation',display.length);
+    const pageRows=paginateList('evaluation',display).rows;
     const tabs=tabRow('evaluation','tab',[['all','全部运行'],...Object.entries(evalState).map(([id,v])=>[id,v[0]])].map(([id,label])=>
       [id,label,rows.filter(r=>id==='all'||id===r.state).length]),f.tab);
-    const bar=filters('evaluation','<div class="wb-toolbar"><select class="select" name="type" aria-label="评测类型">'+
-      [['','全部评测类型'],...Object.entries(evalTypes)].map(([id,label])=>option(id,label,f.type)).join('')+'</select>'+submit('查询')+press('重置','reset',['evaluation'])+'</div>');
+    const quick='<input class="input wb-search" name="query" aria-label="搜索评测" placeholder="运行 ID / 数据集 / 目标版本" value="'+esc(f.query)+'">'+
+      '<select class="select" name="type" aria-label="评测类型">'+[['','全部评测类型'],...Object.entries(evalTypes)].map(([id,label])=>option(id,label,f.type)).join('')+'</select>';
+    const advanced='<div class="wb-filter-grid"><label>门禁结论<select class="select" name="gate">'+[['','全部门禁'],...Object.entries(evalGate).map(([id,value])=>[id,value[0]])].map(([id,label])=>option(id,label,f.gate)).join('')+'</select></label>'+
+      '<label>审查状态<select class="select" name="review">'+[['','全部审查'],...Object.entries(evalReview).map(([id,value])=>[id,value[0]])].map(([id,label])=>option(id,label,f.review)).join('')+'</select></label></div>';
+    const chips=[["query","关键词",f.query],["type","评测类型",f.type?evalTypes[f.type]:""],["gate","门禁",f.gate?evalGate[f.gate]?.[0]:""],["review","审查",f.review?evalReview[f.review]?.[0]:""]]
+      .filter(x=>x[2]).map(([key,label,value])=>({key,label,value}));
+    const bar=filters('evaluation',filterBar('evaluation',quick,advanced,chips));
     return page('评测中心',press('创建评测运行','newEvaluation',[],'primary'),sheet(tabs+bar+table(
       ['评测运行','冻结数据集','目标版本','执行状态','门禁','审查','创建时间','操作'],
-      display.slice(p*pageSize,(p+1)*pageSize).map(e=>[
+      pageRows.map(e=>[
         link(evalTypes[e.type],'eval',[e.id])+small(e.id),title(e.dataset.name,'v'+e.dataset.version+' / '+e.target.split),
-        plain(e.target.version),pill(...evalState[e.state])+small(e.done+' / '+e.target.maxCases+' 例'),
-        evalGateBadge(e),pill(...evalReview[e.review]),plain(e.at),link('查看','eval',[e.id])
-      ]),'暂无符合条件的评测运行')+footer));
+        dataMark(e.target.version,'indigo'),pill(...evalState[e.state])+small(e.done+' / '+e.target.maxCases+' 例'),
+        evalGateBadge(e),pill(...evalReview[e.review]),dataMark(e.at,'neutral'),link('查看','eval',[e.id])
+      ]),'暂无符合条件的评测运行','','evaluation')+paginationComponent('evaluation',display.length)));
   }
   function newEvaluation(type=1,version=''){
     const pick=type?datasetCatalog.filter(d=>d.type===type):datasetCatalog;
@@ -1051,17 +1294,31 @@ const workbench = (() => {
     redraw();replaceDrawer(()=>releaseView(id));
   }
 
+  const moveTableColumn = (tableId,column,direction) => {
+    const count=tableWidths[tableId]?.length||0,order=tableOrder(tableId,count),from=order.indexOf(Number(column));
+    if(from<0)return;
+    const to=Math.max(0,Math.min(order.length-1,from+direction));
+    if(to===from)return;
+    order.splice(to,0,order.splice(from,1)[0]);saveTableOrder(tableId,order);redraw();
+    setTimeout(()=>document.querySelector('.wb-column-head[data-wb-table="'+tableId+'"][data-wb-column="'+column+'"]')?.focus(),0);
+  };
+  const resetTableColumns = tableId => { delete tableLayouts[tableId];saveTableLayouts();redraw();toast('字段顺序与列宽已恢复默认'); };
   const viewActions={
     close:()=>closeModal(),
     resumeReview:()=>{setResumeStatusTab('待复核');navigate('resumes');},
     page:(key,p)=>{keys[key].page=p;redraw();},
-    filterValue:(view,key,value)=>{keys[view][key]=value;keys[view].page=0;redraw();},
+    filterValue:(view,key,value)=>{keys[view][key]=value;if(view==='knowledge'&&key==='tab'){keys.knowledge.kind='';keys.knowledge.state='';}keys[view].page=0;if(['people','jobs','evaluation'].includes(view))paginationState(view).page=1;redraw();},
+    toggleAdvanced:view=>{keys[view].advanced=!keys[view].advanced;redraw();},
+    clearFilter:(view,key)=>{if(key in keys[view])keys[view][key]='';keys[view].page=0;if(['people','jobs','evaluation'].includes(view))paginationState(view).page=1;redraw();},
+    clearPeopleSelection:()=>{selectedPeople.clear();redraw();},
+    exportPeople:()=>toast('已创建人才清单导出任务'),
+    resetColumns:resetTableColumns,
     reset:view=>{
       const f=keys[view];
       for(const key of Object.keys(f))if(!['tab','mode','page'].includes(key))f[key]=key==='advanced'?false:'';
-      f.page=0;redraw();
+      f.page=0;if(['people','jobs','evaluation'].includes(view))paginationState(view).page=1;redraw();
     },
-    person:personView, editPerson, personState, resume:id=>openResume(id),
+    person:personView, personAvatar:personAvatarPreview, editPerson, personState, resume:id=>openResume(id),
     job:jobView, jobIngest, jobTasks, jobTask, editJob, confirmJob, jobState:changeJobState,
     matchJob:id=>{
       while(document.getElementById('overlay').classList.contains('show'))closeModal();
@@ -1083,8 +1340,7 @@ const workbench = (() => {
     filter:(element,name)=>{
       const f=keys[name];
       for(const key of new FormData(element).keys())if(key in f)f[key]=read(element,key);
-      if(name==='people')f.advanced=element.querySelector('[data-wb-advanced]')?.open||false;
-      f.page=0;redraw();
+      f.page=0;if(['people','jobs','evaluation'].includes(name))paginationState(name).page=1;redraw();
     },
     savePerson,
     setPersonState:(element,id,target)=>{
@@ -1142,6 +1398,16 @@ const workbench = (() => {
     formActions[name]?.(e.target,...JSON.parse(e.target.getAttribute('data-args')||'[]'));
   });
   document.addEventListener('change',e=>{
+    if(e.target.dataset.wbSelect==='people-row'){
+      if(e.target.checked)selectedPeople.add(e.target.dataset.wbId);else selectedPeople.delete(e.target.dataset.wbId);
+      redraw();return;
+    }
+    if(e.target.dataset.wbSelect==='people-page'){
+      e.target.closest('table')?.querySelectorAll('[data-wb-select="people-row"]').forEach(input=>{
+        if(e.target.checked)selectedPeople.add(input.dataset.wbId);else selectedPeople.delete(input.dataset.wbId);
+      });
+      redraw();return;
+    }
     const key=e.target.dataset.wbChange;
     if(key==='selectJob'){
       keys.j2p.job=e.target.value;activeSessionId=forJob(e.target.value)[0]?.id||'';
@@ -1150,6 +1416,54 @@ const workbench = (() => {
     if(key==='selectSession'){
       activeSessionId=e.target.value;keys.j2p.tab='window';keys.j2p.group='ELIGIBLE';redraw();
     }
+  });
+  let draggedTable='',draggedColumn='',tableResizeState=null;
+  const updateTableColumnWidth = (tableId,column,width) => {
+    const bounds=tableColumnBounds(tableId,column),next=Math.min(bounds.max,Math.max(bounds.min,Math.round(width)));
+    const layout=tableLayout(tableId,tableWidths[tableId]?.length||0);layout.widths[column]=next;tableLayouts[tableId]=layout;
+    const table=document.querySelector('.wb-table[data-wb-table="'+tableId+'"]'),col=table?.querySelector('col[data-wb-col="'+column+'"]');
+    if(col)col.style.width=next+'px';
+    if(table)table.style.width=((table.querySelector('.wb-check')?38:0)+layout.order.reduce((sum,index)=>sum+layout.widths[index],0))+'px';
+    const resizer=table?.querySelector('.wb-column-resizer[data-wb-column="'+column+'"]');
+    resizer?.setAttribute('aria-valuenow',String(next));resizer?.setAttribute('aria-valuetext',next+' 像素');
+    return next;
+  };
+  document.addEventListener('pointerdown',e=>{
+    const resizer=e.target.closest('.wb-column-resizer');if(!resizer||e.button!==0)return;
+    e.preventDefault();e.stopPropagation();const tableId=resizer.dataset.wbTable,column=Number(resizer.dataset.wbColumn);
+    tableResizeState={tableId,column,startX:e.clientX,startWidth:tableColumnWidth(tableId,column)};
+    document.body.classList.add('is-resizing-wb-column');
+  });
+  window.addEventListener('pointermove',e=>{if(tableResizeState)updateTableColumnWidth(tableResizeState.tableId,tableResizeState.column,tableResizeState.startWidth+e.clientX-tableResizeState.startX);});
+  window.addEventListener('pointerup',()=>{if(!tableResizeState)return;saveTableLayouts();tableResizeState=null;document.body.classList.remove('is-resizing-wb-column');toast('列宽已保存');});
+  document.addEventListener('dragstart',e=>{
+    const header=e.target.closest('.wb-column-head');if(!header)return;
+    if(e.target.closest('.wb-column-resizer')){e.preventDefault();return;}
+    draggedTable=header.dataset.wbTable;draggedColumn=header.dataset.wbColumn;header.classList.add('dragging');
+    if(e.dataTransfer){e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',draggedTable+':'+draggedColumn);}
+  });
+  document.addEventListener('dragover',e=>{
+    const header=e.target.closest('.wb-column-head');if(!header||header.dataset.wbTable!==draggedTable||header.dataset.wbColumn===draggedColumn)return;
+    e.preventDefault();document.querySelectorAll('.wb-column-head.column-drop-target').forEach(x=>x.classList.remove('column-drop-target'));
+    header.classList.add('column-drop-target');if(e.dataTransfer)e.dataTransfer.dropEffect='move';
+  });
+  document.addEventListener('drop',e=>{
+    const header=e.target.closest('.wb-column-head');if(!header||header.dataset.wbTable!==draggedTable)return;
+    e.preventDefault();const count=tableWidths[draggedTable]?.length||0,order=tableOrder(draggedTable,count),from=order.indexOf(Number(draggedColumn)),to=order.indexOf(Number(header.dataset.wbColumn));
+    if(from>=0&&to>=0&&from!==to){order.splice(to,0,order.splice(from,1)[0]);saveTableOrder(draggedTable,order);redraw();toast('字段顺序已保存');}
+  });
+  document.addEventListener('dragend',()=>{draggedTable=draggedColumn='';document.querySelectorAll('.wb-column-head.dragging,.wb-column-head.column-drop-target').forEach(x=>x.classList.remove('dragging','column-drop-target'));});
+  document.addEventListener('keydown',e=>{
+    const resizer=e.target.closest('.wb-column-resizer');
+    if(resizer&&['ArrowLeft','ArrowRight','Home'].includes(e.key)){
+      e.preventDefault();e.stopPropagation();const tableId=resizer.dataset.wbTable,column=Number(resizer.dataset.wbColumn),bounds=tableColumnBounds(tableId,column);
+      const next=e.key==='Home'?bounds.base:tableColumnWidth(tableId,column)+(e.key==='ArrowLeft'?-12:12);
+      saveTableColumnWidth(tableId,column,updateTableColumnWidth(tableId,column,next));redraw();
+      setTimeout(()=>document.querySelector('.wb-column-resizer[data-wb-table="'+tableId+'"][data-wb-column="'+column+'"]')?.focus(),0);return;
+    }
+    const header=e.target.closest('.wb-column-head');if(!header)return;
+    if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();moveTableColumn(header.dataset.wbTable,header.dataset.wbColumn,e.key==='ArrowLeft'?-1:1);}
+    if(e.key==='Home'){e.preventDefault();resetTableColumns(header.dataset.wbTable);}
   });
   return {views:{people:peoplePage,jobs:jobsPage,j2p:matchPage,knowledge:knowledgePage,evaluation:evaluationPage},person:personView};
 })();
