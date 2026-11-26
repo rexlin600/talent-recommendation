@@ -1,0 +1,38 @@
+[project]
+name = "talent-recommendation-backend"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "aiohttp>=3.11,<4",
+    "alibabacloud-oss-v2>=1.2,<2",
+    "alembic>=1.16,<2",
+    "boto3>=1.38,<2",
+    "elasticsearch>=8.17,<9",
+    "fastapi>=0.115,<1",
+    "httpx>=0.28,<1",
+    "pydantic>=2.10,<3",
+    "pydantic-settings>=2.8,<3",
+    "pymysql[rsa]>=1.1,<2",
+    "pyxxl==0.4.8",
+    "redis>=7,<8",
+    "sqlalchemy>=2.0,<2.1",
+    "uvicorn[standard]>=0.34,<1",
+]
+
+[project.scripts]
+talent-recommendation-web = "app.entrypoints:serve_web"
+talent-recommendation-rpc = "app.entrypoints:serve_rpc"
+talent-recommendation-task = "app.entrypoints:serve_task"
+
+[build-system]
+requires = ["uv_build>=0.12.20,<0.13"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "app"
+module-root = ""
+
+[[tool.uv.index]]
+name = "pypi"
+url = "https://pypi.org/simple"
+default = true

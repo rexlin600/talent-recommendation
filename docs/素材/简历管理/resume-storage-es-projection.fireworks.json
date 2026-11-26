@@ -1,0 +1,60 @@
+{
+  "schema_version":1,
+  "mode":"architecture",
+  "template_type":"architecture",
+  "style":1,
+  "quality_profile":"showcase",
+  "text_policy":"strict",
+  "width":1200,
+  "height":1080,
+  "title":"简历入库事务、ES 投影与查询路径",
+  "subtitle":"PolarDB 保存权威事实；outbox 提交后异步投影 ES；列表走 ES 并回库核验，详情直接读权威库",
+  "containers":[
+    {"id":"tx","x":40,"y":105,"width":1120,"height":205,"label":"01 · POLARDB 权威事务","stroke":"#c4b5fd","fill":"#faf5ff"},
+    {"id":"projection","x":40,"y":350,"width":1120,"height":205,"label":"02 · 异步 ES 投影","stroke":"#c4b5fd","fill":"#faf5ff"},
+    {"id":"reads","x":40,"y":595,"width":1120,"height":310,"label":"03 · 读取路径","stroke":"#bfdbfe","fill":"#eff6ff"}
+  ],
+  "nodes":[
+    {"id":"validate","kind":"rect","x":75,"y":169,"width":210,"height":72,"type_label":"校验","label":"来源、授权、租约、幂等","sublabel":"全部通过才进入事务","fill":"#ffffff","stroke":"#c4b5fd","flat":true},
+    {"id":"facts","kind":"cylinder","x":335,"y":160,"width":210,"height":90,"label":"简历版本事实","sublabel":"resume + version 明细","fill":"#faf5ff","stroke":"#a78bfa","flat":true},
+    {"id":"pointer","kind":"rect","x":595,"y":169,"width":210,"height":72,"type_label":"CAS","label":"更新版本指针","sublabel":"递增 searchRevision","fill":"#ffffff","stroke":"#c4b5fd","flat":true},
+    {"id":"outbox","kind":"rect","x":855,"y":169,"width":230,"height":72,"type_label":"OUTBOX","label":"RESUME_SEARCH_CHANGED","sublabel":"审计与 outbox 同事务提交","fill":"#fff7ed","stroke":"#fdba74","flat":true},
+    {"id":"worker","kind":"double_rect","x":855,"y":415,"width":230,"height":76,"type_label":"WORKER","label":"消费并合并事件","sublabel":"按 resumeId 取最高修订","fill":"#eff6ff","stroke":"#93c5fd","flat":true},
+    {"id":"snapshot","kind":"rect","x":595,"y":419,"width":210,"height":68,"type_label":"权威快照","label":"选择可检索版本","sublabel":"current 优先，否则 working","fill":"#ffffff","stroke":"#93c5fd","flat":true},
+    {"id":"assemble","kind":"rect","x":335,"y":419,"width":210,"height":68,"type_label":"投影组装","label":"脱敏摘要与 nested 明细","sublabel":"严格字段白名单","fill":"#ffffff","stroke":"#93c5fd","flat":true},
+    {"id":"es-index","kind":"cylinder","x":75,"y":408,"width":210,"height":90,"label":"ES 简历索引 READY","sublabel":"searchRevision 外部版本控制","fill":"#f0fdf4","stroke":"#86efac","flat":true},
+    {"id":"list-request","kind":"rect","x":75,"y":650,"width":210,"height":68,"type_label":"请求 A","label":"列表 / 筛选 / 关键词","sublabel":"正常路径必须查询 ES","fill":"#ffffff","stroke":"#93c5fd","flat":true},
+    {"id":"es-query","kind":"rect","x":335,"y":650,"width":210,"height":68,"type_label":"ES 查询","label":"候选 ID 与安全摘要","sublabel":"分页、排序、状态桶","fill":"#ffffff","stroke":"#86efac","flat":true},
+    {"id":"verify","kind":"rect","x":595,"y":650,"width":210,"height":68,"type_label":"POLARDB 核验","label":"批量核验当前页","sublabel":"scope、修订、版本、授权、归属","fill":"#ffffff","stroke":"#c4b5fd","flat":true},
+    {"id":"page","kind":"rect","x":855,"y":650,"width":230,"height":68,"type_label":"返回","label":"剔除失效项并补页","sublabel":"不沿用旧摘要与命中原因","fill":"#f0fdf4","stroke":"#86efac","flat":true},
+    {"id":"detail-request","kind":"rect","x":205,"y":775,"width":250,"height":62,"type_label":"请求 B","label":"按 resumeId 查看详情","sublabel":"版本、差异、质量或实时进度","fill":"#ffffff","stroke":"#cbd5e1","flat":true},
+    {"id":"detail-db","kind":"cylinder","x":505,"y":762,"width":210,"height":88,"label":"直接读取 PolarDB","sublabel":"立即反映已提交事实","fill":"#faf5ff","stroke":"#a78bfa","flat":true},
+    {"id":"detail-response","kind":"rect","x":765,"y":775,"width":230,"height":62,"type_label":"返回","label":"不等待 ES","sublabel":"ES 不是完整简历事实源","fill":"#f0fdf4","stroke":"#86efac","flat":true}
+  ],
+  "arrows":[
+    {"id":"b01","source":"validate","target":"facts","source_port":"right","target_port":"left","flow":"write"},
+    {"id":"b02","source":"facts","target":"pointer","source_port":"right","target_port":"left","flow":"write"},
+    {"id":"b03","source":"pointer","target":"outbox","source_port":"right","target_port":"left","flow":"write"},
+    {"id":"b04","source":"outbox","target":"worker","source_port":"bottom","target_port":"top","flow":"async","dashed":true,"label":"提交后异步","label_style":"offset"},
+    {"id":"b05","source":"worker","target":"snapshot","source_port":"left","target_port":"right","flow":"async","dashed":true},
+    {"id":"b06","source":"snapshot","target":"assemble","source_port":"left","target_port":"right","flow":"async","dashed":true},
+    {"id":"b07","source":"assemble","target":"es-index","source_port":"left","target_port":"right","flow":"async","dashed":true},
+    {"id":"b08","source":"list-request","target":"es-query","source_port":"right","target_port":"left","flow":"read"},
+    {"id":"b09","source":"es-query","target":"verify","source_port":"right","target_port":"left","flow":"read"},
+    {"id":"b10","source":"verify","target":"page","source_port":"right","target_port":"left","flow":"read"},
+    {"id":"b11","source":"detail-request","target":"detail-db","source_port":"right","target_port":"left","flow":"read"},
+    {"id":"b12","source":"detail-db","target":"detail-response","source_port":"right","target_port":"left","flow":"read"}
+  ],
+  "legend_orientation":"horizontal",
+  "legend_x":70,
+  "legend_y":975,
+  "legend_locked":false,
+  "legend":[
+    {"flow":"write","label":"PolarDB 权威写入"},
+    {"flow":"async","label":"outbox 异步投影"},
+    {"flow":"read","label":"查询与回库核验"}
+  ],
+  "footer":"入库事务成功 ≠ ES 已可搜索；详情即时一致，列表最终一致",
+  "footer_x":70,
+  "footer_y":1060
+}

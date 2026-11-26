@@ -1,0 +1,35 @@
+{
+  "name": "talent-recommendation-frontend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.5.1",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "vue-tsc --noEmit",
+    "api:generate": "pnpm run api:export && openapi-typescript .generated/openapi.json -o src/api/schema.d.ts",
+    "api:check": "pnpm run api:export && openapi-typescript .generated/openapi.json -o src/api/schema.d.ts --check",
+    "api:export": "mkdir -p .generated && uv run --directory ../backend --locked python -m app.apps.web.api.export_openapi > .generated/openapi.json"
+  },
+  "dependencies": {
+    "@element-plus/icons-vue": "^2.3.0",
+    "echarts": "^6.0.0",
+    "element-plus": "^2.13.0",
+    "pinia": "^3.0.4",
+    "vue": "^3.5.0",
+    "vue-router": "^4.6.3"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@vitejs/plugin-vue": "^6.0.0",
+    "openapi-typescript": "^7.13.0",
+    "typescript": "~5.9.3",
+    "vite": "^8.0.0",
+    "vue-tsc": "^3.1.0"
+  }
+}

@@ -1,0 +1,182 @@
+name: talent-recommendation
+
+services:
+  mysql:
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM mysql:8.0.46
+        COPY --chmod=0644 scripts/init-xxl-job.sh /docker-entrypoint-initdb.d/40-xxl-job.sh
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --default-time-zone=+08:00
+      - --innodb-buffer-pool-size=64M
+      - --performance-schema=OFF
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE:?设置 MYSQL_DATABASE}
+      MYSQL_USER: ${MYSQL_USER:?设置 MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?设置 MYSQL_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?设置 MYSQL_ROOT_PASSWORD}
+      XXL_JOB_ADMIN_PASSWORD: ${XXL_JOB_ADMIN_PASSWORD:?设置 XXL_JOB_ADMIN_PASSWORD}
+      XXL_JOB_APP_NAME: ${XXL_JOB_APP_NAME:-talent-recommendation}
+    ports:
+      - '127.0.0.1:${MYSQL_PORT:-13306}:3306'
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./scripts/xxl-job/xxl-job-3.4.2.sql:/docker-entrypoint-initdb.d/30-xxl-job.sql:ro
+    healthcheck:
+      test: [CMD-SHELL, 'MYSQL_PWD="$$MYSQL_PASSWORD" mysql --protocol=TCP -h127.0.0.1 -u"$$MYSQL_USER" "$$MYSQL_DATABASE" --execute="SELECT 1"']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
+  redis:
+    image: redis:7.4.9-alpine
+    command:
+      - sh
+      - -ec
+      - |
+        exec redis-server --appendonly yes --user default off \
+          --user "$$REDIS_USER" on ">$$REDIS_PASSWORD" '~*' '&*' '+@all'
+    environment:
+      REDIS_USER: ${REDIS_USER:?设置 REDIS_USER}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?设置 REDIS_PASSWORD}
+    ports:
+      - '127.0.0.1:${REDIS_PORT:-16379}:6379'
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: [CMD-SHELL, 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli --user "$$REDIS_USER" ping | grep -qx PONG']
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+  elasticsearch:
+    build:
+      context: ..
+      dockerfile_inline: |
+        FROM docker.elastic.co/elasticsearch/elasticsearch:8.17.10
+        RUN bin/elasticsearch-plugin install --batch analysis-smartcn
+    command:
+      - bash
+      - -ec
+      - |
+        if ! cut -d: -f1 config/users | grep -Fxq -- "$$ELASTICSEARCH_USERNAME"; then
+          bin/elasticsearch-users useradd "$$ELASTICSEARCH_USERNAME" -p "$$ELASTICSEARCH_PASSWORD" -r superuser
+        fi
+        exec /usr/local/bin/docker-entrypoint.sh eswrapper
+    environment:
+      discovery.type: single-node
+      node.store.allow_mmap: 'false'
+      xpack.security.enabled: 'true'
+      xpack.security.http.ssl.enabled: 'false'
+      xpack.security.transport.ssl.enabled: 'false'
+      xpack.ml.enabled: 'false'
+      ELASTICSEARCH_USERNAME: ${ELASTICSEARCH_LOCAL_USERNAME:?设置 ELASTICSEARCH_LOCAL_USERNAME}
+      ELASTICSEARCH_PASSWORD: ${ELASTICSEARCH_LOCAL_PASSWORD:?设置 ELASTICSEARCH_LOCAL_PASSWORD}
+      ES_JAVA_OPTS: '-Xms384m -Xmx384m -XX:ActiveProcessorCount=2'
+    ports:
+      - '127.0.0.1:${ELASTICSEARCH_PORT:-19200}:9200'
+    volumes:
+      - elasticsearch-data:/usr/share/elasticsearch/data
+    healthcheck:
+      test: [CMD-SHELL, 'curl -fsS -u "$$ELASTICSEARCH_USERNAME:$$ELASTICSEARCH_PASSWORD" "http://127.0.0.1:9200/_cluster/health?wait_for_status=yellow&timeout=3s" >/dev/null']
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 40s
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:8.17.10
+    profiles: [tools]
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    environment:
+      ELASTICSEARCH_HOSTS: '["http://elasticsearch:9200"]'
+      ELASTICSEARCH_SERVICEACCOUNTTOKEN: ${KIBANA_SERVICE_ACCOUNT_TOKEN:-}
+    ports:
+      - '127.0.0.1:${KIBANA_PORT:-15601}:5601'
+    healthcheck:
+      test: [CMD-SHELL, 'curl -fsS http://127.0.0.1:5601/api/status >/dev/null']
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 40s
+
+  minio:
+    image: &minio_image quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z
+    command: [server, /data, --console-address, ':9001']
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?设置 MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?设置 MINIO_ROOT_PASSWORD}
+    ports:
+      - '127.0.0.1:${MINIO_PORT:-19000}:9000'
+      - '127.0.0.1:${MINIO_CONSOLE_PORT:-19001}:9001'
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: [CMD-SHELL, 'curl -fsS http://127.0.0.1:9000/minio/health/ready >/dev/null']
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+  minio-init:
+    image: *minio_image
+    profiles: [init]
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?设置 MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?设置 MINIO_ROOT_PASSWORD}
+      OBJECT_STORE_BUCKET: ${OBJECT_STORE_BUCKET:-talent-recommendation}
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD"
+        mc mb --ignore-existing "local/$$OBJECT_STORE_BUCKET"
+
+  xxl-job-admin:
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM xuxueli/xxl-job-admin:3.4.2 AS upstream
+        FROM --platform=$$BUILDPLATFORM python:3.12.13-slim-bookworm AS template
+
+        COPY --from=upstream /app.jar /tmp/xxl-job-admin.jar
+        COPY scripts/patch_xxl_job_templates.py /tmp/patch_xxl_job_templates.py
+        RUN python /tmp/patch_xxl_job_templates.py /tmp/xxl-job-admin.jar /templates
+
+        FROM upstream
+        COPY --from=template /templates /opt/xxl-job/templates
+        ENV SPRING_FREEMARKER_TEMPLATE_LOADER_PATH=file:/opt/xxl-job/templates/,classpath:/templates/
+    platform: linux/amd64
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/xxl_job?characterEncoding=UTF-8&serverTimezone=UTC&allowPublicKeyRetrieval=true&sslMode=DISABLED
+      SPRING_DATASOURCE_USERNAME: ${MYSQL_USER:?设置 MYSQL_USER}
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD:?设置 MYSQL_PASSWORD}
+      XXL_JOB_ACCESSTOKEN: ${XXL_JOB_ACCESS_TOKEN:?设置 XXL_JOB_ACCESS_TOKEN}
+      JAVA_OPTS: '-Xms64m -Xmx192m -XX:ActiveProcessorCount=2'
+    ports:
+      - '127.0.0.1:${XXL_JOB_ADMIN_PORT:-18080}:8080'
+    healthcheck:
+      test: [CMD-SHELL, 'curl -fsS http://127.0.0.1:8080/auth/login >/dev/null']
+      interval: 5s
+      timeout: 3s
+      retries: 24
+      start_period: 30s
+
+volumes:
+  mysql-data:
+  redis-data:
+  elasticsearch-data:
+  minio-data:

@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" aria-labelledby="diagram-title diagram-desc" data-diagram-type="sequence" data-template="fireworks-tech-graph/sequence" data-quality-profile="showcase" width="1080" height="582" viewBox="0 0 1080 582" role="img">
+  <title id="diagram-title">草稿保存、恢复与发布时序</title>
+  <desc id="diagram-desc">POST /v1/resumes/{id}/revisions</desc>
+  <defs>
+    <marker id="arrowBlue" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#6d28d9" />
+    </marker>
+    <marker id="arrowReturn" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#64748b" />
+    </marker>
+  </defs>
+  <style>
+    text { font-family: 'Helvetica Neue', Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif; }
+    .title { font-size: 30px; font-weight: 700; fill: #111827; }
+    .endpoint { font-size: 16px; font-weight: 600; fill: #475569; }
+    .participant { font-size: 17px; font-weight: 650; fill: #172033; }
+    .message { font-size: 15px; font-weight: 500; fill: #26354b; }
+    .note, .footer { font-size: 14px; font-weight: 500; fill: #475569; }
+    .lifeline { stroke: #bec9da; stroke-width: 1.5; stroke-dasharray: 6 5; }
+    .request { fill: none; stroke: #6d28d9; stroke-width: 2; }
+    .response { fill: none; stroke: #64748b; stroke-width: 2; stroke-dasharray: 6 4; }
+  </style>
+  <rect width="1080" height="582" fill="#ffffff" data-graph-role="background" />
+  <text x="540" y="59" text-anchor="middle" class="title">草稿保存、恢复与发布时序</text>
+  <text x="540" y="88" text-anchor="middle" class="endpoint">POST /v1/resumes/{id}/revisions</text>
+  <rect id="actor-0" data-graph-role="node" data-node-id="actor-0" x="41" y="126" width="208" height="51" rx="9" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.5" />
+  <text x="145" y="158" text-anchor="middle" class="participant">页面／调用方</text>
+  <line x1="145" y1="177" x2="145" y2="421" class="lifeline" />
+  <rect id="actor-1" data-graph-role="node" data-node-id="actor-1" x="436" y="126" width="208" height="51" rx="9" fill="#f5f3ff" stroke="#c4b5fd" stroke-width="1.5" />
+  <text x="540" y="158" text-anchor="middle" class="participant">简历版本服务</text>
+  <line x1="540" y1="177" x2="540" y2="421" class="lifeline" />
+  <rect id="actor-2" data-graph-role="node" data-node-id="actor-2" x="831" y="126" width="208" height="51" rx="9" fill="#f0fdf4" stroke="#86efac" stroke-width="1.5" />
+  <text x="935" y="158" text-anchor="middle" class="participant">PolarDB</text>
+  <line x1="935" y1="177" x2="935" y2="421" class="lifeline" />
+  <rect x="536" y="216" width="8" height="171" rx="3" fill="#ede9fe" stroke="#a78bfa" />
+  <rect x="931" y="273" width="8" height="57" rx="3" fill="#ede9fe" stroke="#a78bfa" />
+  <path id="message-1" data-graph-role="edge" data-edge-id="message-1" data-source="actor-0" data-target="actor-1" d="M 145 216 H 536" class="request" marker-end="url(#arrowBlue)" />
+  <text data-graph-role="label" data-owner="message-1" x="342.5" y="206" text-anchor="middle" class="message">动作、请求 ID、预期版本及变更理由</text>
+  <path id="message-2" data-graph-role="edge" data-edge-id="message-2" data-source="actor-1" data-target="actor-2" d="M 544 273 H 931" class="request" marker-end="url(#arrowBlue)" />
+  <text data-graph-role="label" data-owner="message-2" x="737.5" y="263" text-anchor="middle" class="message">验权与 CAS 校验，保存版本及审计</text>
+  <path id="message-3" data-graph-role="edge" data-edge-id="message-3" data-source="actor-2" data-target="actor-1" d="M 931 330 H 544" class="response" marker-end="url(#arrowReturn)" />
+  <text data-graph-role="label" data-owner="message-3" x="737.5" y="320" text-anchor="middle" class="message">提交结果和目标修订，或版本冲突</text>
+  <path id="message-4" data-graph-role="edge" data-edge-id="message-4" data-source="actor-1" data-target="actor-0" d="M 536 387 H 145" class="response" marker-end="url(#arrowReturn)" />
+  <text data-graph-role="label" data-owner="message-4" x="342.5" y="377" text-anchor="middle" class="message">成功结果或 HTTP 409 版本冲突</text>
+  <rect x="45" y="452" width="990" height="58" rx="10" fill="#f8fafc" stroke="#dbe4ef" />
+  <text x="68" y="484" class="footer">版本操作与 outbox 同事务提交。搜索投影在提交后异步追平。</text>
+  <g id="legend" transform="translate(0 -114)">
+    <path d="M 48 654 H 78" class="request" marker-end="url(#arrowBlue)" />
+    <text x="94" y="659" class="footer">请求／写入</text>
+    <path d="M 221 654 H 251" class="response" marker-end="url(#arrowReturn)" />
+    <text x="267" y="659" class="footer">返回</text>
+  </g>
+</svg>

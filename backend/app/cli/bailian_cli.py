@@ -1,0 +1,81 @@
+from typing import Any, Literal
+
+import httpx
+
+from app.core.config import Settings
+from app.exception.errors import MissingSetting
+
+
+class BailianClient:
+    def __init__(self, settings: Settings, http: httpx.Client) -> None:
+        if settings.dashscope_api_key is None:
+            raise MissingSetting("DASHSCOPE_API_KEY")
+        self.settings = settings
+        self.http = http
+        self.headers = {"Authorization": f"Bearer {settings.dashscope_api_key.get_secret_value()}"}
+
+    def chat(self, messages: list[dict[str, Any]], *, max_tokens: int, vision: bool = False) -> str:
+        model = (
+            self.settings.dashscope_vision_model if vision else self.settings.dashscope_chat_model
+        )
+        result = self._post(
+            self.settings.dashscope_compatible_base_url,
+            "chat/completions",
+            {"model": model, "messages": messages, "max_tokens": max_tokens},
+        )
+        return result["choices"][0]["message"]["content"]
+
+    def chat_json(
+        self, messages: list[dict[str, Any]], *, model: str, max_tokens: int
+    ) -> tuple[str | None, str | None]:
+        result = self._post(
+            self.settings.dashscope_compatible_base_url,
+            "chat/completions",
+            {
+                "model": model,
+                "messages": messages,
+                "max_tokens": max_tokens,
+                "response_format": {"type": "json_object"},
+                "temperature": 0,
+                "enable_thinking": False,
+            },
+        )
+        choice = result["choices"][0]
+        return choice["message"].get("content"), choice.get("finish_reason")
+
+    def embed(self, text: str, *, text_type: Literal["query", "document"]) -> list[float]:
+        result = self._post(
+            self.settings.dashscope_http_base_url,
+            "services/embeddings/text-embedding/text-embedding",
+            {
+                "model": self.settings.dashscope_embedding_model,
+                "input": {"texts": [text]},
+                "parameters": {
+                    "dimension": self.settings.dashscope_embedding_dimension,
+                    "text_type": text_type,
+                },
+            },
+        )
+        return result["output"]["embeddings"][0]["embedding"]
+
+    def rerank(self, query: str, documents: list[str], *, top_n: int) -> list[dict[str, Any]]:
+        result = self._post(
+            self.settings.dashscope_http_base_url,
+            "services/rerank/text-rerank/text-rerank",
+            {
+                "model": self.settings.dashscope_rerank_model,
+                "input": {"query": query, "documents": documents},
+                "parameters": {"top_n": top_n, "return_documents": False},
+            },
+        )
+        return result["output"]["results"]
+
+    def _post(self, base_url: str, path: str, payload: dict[str, Any]) -> dict[str, Any]:
+        response = self.http.post(
+            f"{base_url.rstrip('/')}/{path}",
+            headers=self.headers,
+            json=payload,
+            timeout=self.settings.dashscope_timeout_seconds,
+        )
+        response.raise_for_status()
+        return response.json()

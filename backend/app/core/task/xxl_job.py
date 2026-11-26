@@ -1,0 +1,49 @@
+import logging
+from hmac import compare_digest
+from pathlib import Path
+
+from aiohttp import web
+from pyxxl import ExecutorConfig, PyxxlRunner
+from pyxxl.executor import JobHandler
+
+from app.core.config import Settings
+from app.exception.errors import MissingSetting
+
+
+def run_executor(settings: Settings, log_dir: Path, *, handler: JobHandler) -> None:
+    if settings.xxl_job_access_token is None:
+        raise MissingSetting("XXL_JOB_ACCESS_TOKEN")
+    token = settings.xxl_job_access_token.get_secret_value()
+    if not settings.xxl_job_admin_url:
+        raise MissingSetting("XXL_JOB_ADMIN_URL")
+
+    # pyxxl logs its full configuration at debug level, including the token.
+    logging.getLogger("pyxxl.setting").disabled = True
+    runner = PyxxlRunner(
+        ExecutorConfig(
+            xxl_admin_baseurl=f"{settings.xxl_job_admin_url.rstrip('/')}/api/",
+            executor_app_name=settings.xxl_job_app_name,
+            access_token=token,
+            executor_url=settings.xxl_job_advertise_url or "",
+            executor_listen_host=settings.xxl_job_listen_host,
+            executor_listen_port=settings.xxl_job_listen_port,
+            executor_log_path=str(log_dir / "executor.log"),
+            log_local_dir=str(log_dir / "tasks"),
+            http_timeout=5,
+            dotenv_try=False,
+        ),
+        handler=handler,
+    )
+
+    @web.middleware
+    async def verify_scheduler(request: web.Request, handler):
+        supplied = request.headers.get("XXL-JOB-ACCESS-TOKEN") or request.headers.get(
+            "XXL-RPC-ACCESS-TOKEN", ""
+        )
+        if not compare_digest(supplied.encode(), token.encode()):
+            return web.json_response({"code": 500, "msg": "Invalid executor token"}, status=401)
+        return await handler(request)
+
+    app = runner.create_server_app()
+    app.middlewares.append(verify_scheduler)
+    web.run_app(app, host=settings.xxl_job_listen_host, port=settings.xxl_job_listen_port)

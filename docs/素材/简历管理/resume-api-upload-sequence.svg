@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="892" viewBox="0 0 1200 892" role="img" aria-labelledby="diagram-title diagram-desc" data-diagram-type="sequence" data-template="fireworks-tech-graph/sequence" data-quality-profile="showcase">
+  <title id="diagram-title">上传简历接口时序图</title>
+  <desc id="diagram-desc">POST /v1/resume-sources/uploads</desc>
+  <defs>
+    <marker id="arrowBlue" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#6d28d9"/>
+    </marker>
+    <marker id="arrowReturn" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#64748b"/>
+    </marker>
+  </defs>
+  <style>
+    text { font-family: 'Helvetica Neue', Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif; }
+    .title { font-size: 30px; font-weight: 700; fill: #111827; }
+    .endpoint { font-size: 16px; font-weight: 600; fill: #475569; }
+    .participant { font-size: 17px; font-weight: 650; fill: #172033; }
+    .message { font-size: 15px; font-weight: 500; fill: #26354b; stroke: #fff; stroke-width: 4px; paint-order: stroke fill; }
+    .note, .footer { font-size: 14px; font-weight: 500; fill: #475569; }
+    .lifeline { stroke: #bec9da; stroke-width: 1.5; stroke-dasharray: 6 5; }
+    .request { fill: none; stroke: #6d28d9; stroke-width: 2; }
+    .response { fill: none; stroke: #64748b; stroke-width: 2; stroke-dasharray: 6 4; }
+  </style>
+  <rect width="1200" height="892" fill="#ffffff" data-graph-role="background"/>
+  <text x="600" y="59" text-anchor="middle" class="title">上传简历接口时序图</text>
+  <text x="600" y="88" text-anchor="middle" class="endpoint">POST /v1/resume-sources/uploads</text>
+  <rect id="actor-0" data-graph-role="node" data-node-id="actor-0" x="41" y="126" width="208" height="51" rx="9" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.5"/>
+  <text x="145" y="158" text-anchor="middle" class="participant">页面／调用方</text>
+  <rect id="actor-1" data-graph-role="node" data-node-id="actor-1" x="344.3333333333333" y="126" width="208" height="51" rx="9" fill="#f5f3ff" stroke="#c4b5fd" stroke-width="1.5"/>
+  <text x="448.3333333333333" y="158" text-anchor="middle" class="participant">接入服务</text>
+  <rect id="actor-2" data-graph-role="node" data-node-id="actor-2" x="647.6666666666666" y="126" width="208" height="51" rx="9" fill="#f0fdf4" stroke="#86efac" stroke-width="1.5"/>
+  <text x="751.6666666666666" y="158" text-anchor="middle" class="participant">受控对象存储</text>
+  <rect id="actor-3" data-graph-role="node" data-node-id="actor-3" x="951" y="126" width="208" height="51" rx="9" fill="#f0fdfa" stroke="#5eead4" stroke-width="1.5"/>
+  <text x="1055" y="158" text-anchor="middle" class="participant">PolarDB</text>
+  <line class="lifeline" x1="145" y1="177" x2="145" y2="707"/>
+  <line class="lifeline" x1="448.3333333333333" y1="177" x2="448.3333333333333" y2="707"/>
+  <line class="lifeline" x1="751.6666666666666" y1="177" x2="751.6666666666666" y2="707"/>
+  <line class="lifeline" x1="1055" y1="177" x2="1055" y2="707"/>
+  <rect x="423" y="404" width="657" height="228" rx="8" fill="none" stroke="#cbd5e1"/>
+  <text x="461" y="409" class="note" style="stroke:#fff;stroke-width:5px;paint-order:stroke fill">opt · 新请求且有可受理项</text>
+  <rect x="444.3333333333333" y="216" width="8" height="457" rx="3" fill="#ede9fe" stroke="#a78bfa"/>
+  <path id="message-1" data-graph-role="edge" data-edge-id="message-1" data-source="actor-0" data-target="actor-1" d="M 145 216 H 444.3333333333333" class="request" marker-end="url(#arrowBlue)"/>
+  <text data-graph-role="label" data-owner="message-1" x="294.66666666666663" y="206" text-anchor="middle" class="message">multipart files[] + Idempotency-Key</text>
+  <rect id="step-2" data-graph-role="reserved" x="467.3333333333333" y="259" width="263" height="30" rx="6" fill="#faf5ff" stroke="#ddd6fe"/>
+  <text x="479.3333333333333" y="279" class="note">逐件检查上传流并计算请求摘要</text>
+  <path id="message-3" data-graph-role="edge" data-edge-id="message-3" data-source="actor-1" data-target="actor-3" d="M 452.3333333333333 331 H 1055" class="request" marker-end="url(#arrowBlue)"/>
+  <text data-graph-role="label" data-owner="message-3" x="753.6666666666666" y="321" text-anchor="middle" class="message">查询请求幂等记录</text>
+  <path id="message-4" data-graph-role="edge" data-edge-id="message-4" data-source="actor-3" data-target="actor-1" d="M 1055 388 H 452.3333333333333" class="response" marker-end="url(#arrowReturn)"/>
+  <text data-graph-role="label" data-owner="message-4" x="753.6666666666666" y="378" text-anchor="middle" class="message">原回执或未登记结果</text>
+  <path id="message-5" data-graph-role="edge" data-edge-id="message-5" data-source="actor-1" data-target="actor-2" d="M 452.3333333333333 445 H 751.6666666666666" class="request" marker-end="url(#arrowBlue)"/>
+  <text data-graph-role="label" data-owner="message-5" x="602" y="435" text-anchor="middle" class="message">暂存上传字节</text>
+  <path id="message-6" data-graph-role="edge" data-edge-id="message-6" data-source="actor-2" data-target="actor-1" d="M 751.6666666666666 502 H 452.3333333333333" class="response" marker-end="url(#arrowReturn)"/>
+  <text data-graph-role="label" data-owner="message-6" x="602" y="492" text-anchor="middle" class="message">返回校验通过的对象引用</text>
+  <path id="message-7" data-graph-role="edge" data-edge-id="message-7" data-source="actor-1" data-target="actor-3" d="M 452.3333333333333 559 H 1055" class="request" marker-end="url(#arrowBlue)"/>
+  <text data-graph-role="label" data-owner="message-7" x="753.6666666666666" y="549" text-anchor="middle" class="message">提交幂等结果、批次和根任务</text>
+  <path id="message-8" data-graph-role="edge" data-edge-id="message-8" data-source="actor-3" data-target="actor-1" d="M 1055 616 H 452.3333333333333" class="response" marker-end="url(#arrowReturn)"/>
+  <text data-graph-role="label" data-owner="message-8" x="753.6666666666666" y="606" text-anchor="middle" class="message">提交确认与逐件结果</text>
+  <path id="message-9" data-graph-role="edge" data-edge-id="message-9" data-source="actor-1" data-target="actor-0" d="M 444.3333333333333 673 H 145" class="response" marker-end="url(#arrowReturn)"/>
+  <text data-graph-role="label" data-owner="message-9" x="294.66666666666663" y="663" text-anchor="middle" class="message">HTTP 202 · batchId + items[]</text>
+  <g>
+  <rect x="45" y="738" width="1110" height="82" rx="10" fill="#f8fafc" stroke="#dbe4ef"/>
+  <text x="68" y="770" class="footer">同键同摘要时回放原回执。同键异体返回 409。</text>
+  <text x="68" y="794" class="footer">有受理项时返回 202。格式判断、判重及后续结果通过任务查询。</text>
+  </g>
+  <g id="legend">
+    <path d="M 48 850 H 78" class="request" marker-end="url(#arrowBlue)"/><text x="94" y="855" class="footer">请求／写入</text>
+    <path d="M 221 850 H 251" class="response" marker-end="url(#arrowReturn)"/><text x="267" y="855" class="footer">返回</text>
+  </g>
+</svg>

@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "mode": "flowchart",
+  "template_type": "flowchart",
+  "style": 1,
+  "quality_profile": "showcase",
+  "text_policy": "strict",
+  "width": 1360,
+  "height": 660,
+  "title": "简历原件判重",
+  "subtitle": "复用同源原件后，继续核对授权、任务状态与导入选项",
+  "nodes": [
+    {"id": "idem", "kind": "hexagon", "x": 520, "y": 110, "width": 320, "height": 84, "label": "请求幂等判定", "sublabel": "比较同键请求的摘要", "fill": "#fff7ed", "stroke": "#fdba74", "flat": true},
+    {"id": "idem-conflict", "kind": "rect", "x": 65, "y": 110, "width": 310, "height": 84, "label": "HTTP 409", "sublabel": "同键请求摘要不同", "fill": "#fef2f2", "stroke": "#fca5a5", "flat": true},
+    {"id": "idem-replay", "kind": "rect", "x": 970, "y": 110, "width": 310, "height": 84, "label": "回放原回执", "sublabel": "同键同摘要且仍获授权", "fill": "#f8fafc", "stroke": "#cbd5e1", "flat": true},
+    {"id": "source", "kind": "hexagon", "x": 520, "y": 275, "width": 320, "height": 84, "label": "在事务锁内查原件", "sublabel": "外部按版本 · 上传按同源摘要", "fill": "#fff7ed", "stroke": "#fdba74", "flat": true},
+    {"id": "source-conflict", "kind": "rect", "x": 65, "y": 275, "width": 310, "height": 84, "label": "拒收当前文件", "sublabel": "外部同版本字节冲突或不可访问", "fill": "#fef2f2", "stroke": "#fca5a5", "flat": true},
+    {"id": "source-new", "kind": "rect", "x": 970, "y": 275, "width": 310, "height": 84, "label": "创建原件，绑定当前根项", "sublabel": "分配尝试号并继续", "fill": "#f0fdf4", "stroke": "#86efac", "flat": true},
+    {"id": "task", "kind": "hexagon", "x": 520, "y": 440, "width": 320, "height": 84, "label": "既有导入任务可复用？", "sublabel": "授权版本 · 选项 · 任务状态", "fill": "#fff7ed", "stroke": "#fdba74", "flat": true},
+    {"id": "task-new", "kind": "rect", "x": 65, "y": 440, "width": 310, "height": 84, "label": "沿用原件，绑定当前根项", "sublabel": "分配尝试号并继续", "fill": "#f0fdf4", "stroke": "#86efac", "flat": true},
+    {"id": "task-reuse", "kind": "rect", "x": 970, "y": 440, "width": 310, "height": 84, "label": "复用原件和任务", "sublabel": "当前项记录 REUSED 和目标 ID", "fill": "#f8fafc", "stroke": "#cbd5e1", "flat": true}
+  ],
+  "arrows": [
+    {"id": "d01", "source": "idem", "target": "idem-conflict", "source_port": "left", "target_port": "right", "flow": "feedback", "label": "同键异体", "label_style": "offset"},
+    {"id": "d02", "source": "idem", "target": "idem-replay", "source_port": "right", "target_port": "left", "flow": "neutral", "label": "可回放", "label_style": "offset"},
+    {"id": "d03", "source": "idem", "target": "source", "source_port": "bottom", "target_port": "top", "flow": "control", "label": "首次请求", "label_style": "offset"},
+    {"id": "d04", "source": "source", "target": "source-conflict", "source_port": "left", "target_port": "right", "flow": "feedback", "label": "来源冲突", "label_style": "offset"},
+    {"id": "d05", "source": "source", "target": "source-new", "source_port": "right", "target_port": "left", "flow": "write", "label": "原件未命中", "label_style": "offset"},
+    {"id": "d06", "source": "source", "target": "task", "source_port": "bottom", "target_port": "top", "flow": "control", "label": "原件可用", "label_style": "offset"},
+    {"id": "d07", "source": "task", "target": "task-new", "source_port": "left", "target_port": "right", "flow": "write", "label": "否", "label_style": "offset"},
+    {"id": "d08", "source": "task", "target": "task-reuse", "source_port": "right", "target_port": "left", "flow": "neutral", "label": "是", "label_style": "offset"}
+  ],
+  "legend_orientation": "horizontal",
+  "legend_x": 65,
+  "legend_y": 605,
+  "legend": [
+    {"flow": "control", "label": "继续判定"},
+    {"flow": "write", "label": "绑定尝试"},
+    {"flow": "neutral", "label": "回放或复用"},
+    {"flow": "feedback", "label": "拒收"}
+  ]
+}

@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "mode": "er-diagram",
+  "template_type": "er-diagram",
+  "style": 1,
+  "quality_profile": "showcase",
+  "text_policy": "strict",
+  "width": 1500,
+  "height": 820,
+  "title": "简历接入 E-R 图",
+  "subtitle": "接口先创建根任务。Worker 在判重事务中绑定受控原件",
+  "nodes": [
+    {"id": "request", "kind": "rect", "x": 55, "y": 259, "width": 280, "height": 150, "type_label": "实体", "label": "request_dedup", "sublabel": "幂等键 · 请求摘要 · 结果引用", "fill": "#faf5ff", "stroke": "#c4b5fd", "flat": true},
+    {"id": "batch", "kind": "rect", "x": 410, "y": 259, "width": 280, "height": 150, "type_label": "实体 · request 0..1", "label": "resume_parse_batch", "sublabel": "scope + batchKey · 状态 · 文件回执", "fill": "#eff6ff", "stroke": "#93c5fd", "flat": true},
+    {"id": "source", "kind": "rect", "x": 765, "y": 100, "width": 300, "height": 168, "type_label": "实体", "label": "resume_source", "sublabel": "来源键 · scope/version · SHA\n对象引用 · 授权", "fill": "#f0fdf4", "stroke": "#86efac", "flat": true},
+    {"id": "item", "kind": "rect", "x": 1120, "y": 250, "width": 300, "height": 168, "type_label": "实体 · batch 1:N", "label": "resume_parse_item", "sublabel": "batchId · @file 根项\n来源绑定 · 状态", "fill": "#fff7ed", "stroke": "#fdba74", "flat": true},
+    {"id": "outbox", "kind": "rect", "x": 765, "y": 520, "width": 300, "height": 150, "type_label": "实体", "label": "outbox", "sublabel": "搜索变更 · 简历 ID\n搜索修订 · 确认状态", "fill": "#fefce8", "stroke": "#fde047", "flat": true},
+    {"id": "guard", "kind": "rect", "x": 55, "y": 520, "width": 280, "height": 150, "type_label": "事务锁", "label": "resume_intake_guard", "sublabel": "PK scope_key + sha256", "fill": "#faf5ff", "stroke": "#c4b5fd", "flat": true}
+  ],
+  "arrows": [
+    {"id": "e01", "source": "request", "target": "batch", "source_port": "right", "target_port": "left", "flow": "control"},
+    {"id": "e02", "source": "batch", "target": "item", "source_port": "right", "target_port": "left", "flow": "control"},
+    {"id": "e03", "source": "source", "target": "item", "source_port": "right", "target_port": "top", "flow": "read", "label": "绑定后 1 : N", "label_style": "offset"},
+    {"id": "e04", "source": "item", "target": "outbox", "source_port": "bottom", "target_port": "right", "flow": "async", "label": "写入版本后", "label_style": "offset"}
+  ],
+  "legend_orientation": "horizontal",
+  "legend_x": 55,
+  "legend_y": 760,
+  "legend": [
+    {"flow": "control", "label": "幂等／批次归属"},
+    {"flow": "read", "label": "原件输入"},
+    {"flow": "async", "label": "搜索变更记录"}
+  ]
+}

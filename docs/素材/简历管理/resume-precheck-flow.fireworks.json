@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "mode": "flowchart",
+  "template_type": "flowchart",
+  "style": 1,
+  "quality_profile": "showcase",
+  "text_policy": "strict",
+  "width": 1040,
+  "height": 690,
+  "title": "简历轻量预检流程",
+  "subtitle": "上传和外部取件共用同一套逐件检查",
+  "nodes": [
+    {"id": "input", "kind": "rect", "x": 180, "y": 110, "width": 310, "height": 72, "label": "取得文件字节流", "sublabel": "来自上传或外部取件", "fill": "#eff6ff", "stroke": "#93c5fd", "flat": true},
+    {"id": "stream", "kind": "hexagon", "x": 180, "y": 232, "width": 310, "height": 82, "label": "流式检查通过？", "sublabel": "非空 · 单文件 50 MB · 传输完整", "fill": "#fff7ed", "stroke": "#fdba74", "flat": true},
+    {"id": "stream-reject", "kind": "rect", "x": 628, "y": 232, "width": 332, "height": 82, "label": "拒收当前文件", "sublabel": "空文件、超限或传输中断", "fill": "#fef2f2", "stroke": "#fca5a5", "flat": true},
+    {"id": "format", "kind": "hexagon", "x": 180, "y": 381, "width": 310, "height": 82, "label": "文件格式受支持？", "sublabel": "按文件头和格式元数据识别", "fill": "#fff7ed", "stroke": "#fdba74", "flat": true},
+    {"id": "format-reject", "kind": "rect", "x": 628, "y": 381, "width": 332, "height": 82, "label": "拒收不支持的格式", "sublabel": "普通 ZIP 压缩包属于此类", "fill": "#fef2f2", "stroke": "#fca5a5", "flat": true},
+    {"id": "pass", "kind": "rect", "x": 180, "y": 530, "width": 310, "height": 82, "label": "进入原件与任务判定", "sublabel": "使用流式计算的 SHA-256", "fill": "#f0fdf4", "stroke": "#86efac", "flat": true}
+  ],
+  "arrows": [
+    {"id": "p01", "source": "input", "target": "stream", "source_port": "bottom", "target_port": "top", "flow": "control"},
+    {"id": "p02", "source": "stream", "target": "stream-reject", "source_port": "right", "target_port": "left", "flow": "feedback", "label": "否", "label_style": "offset"},
+    {"id": "p03", "source": "stream", "target": "format", "source_port": "bottom", "target_port": "top", "flow": "control", "label": "是", "label_style": "offset"},
+    {"id": "p04", "source": "format", "target": "format-reject", "source_port": "right", "target_port": "left", "flow": "feedback", "label": "否", "label_style": "offset"},
+    {"id": "p05", "source": "format", "target": "pass", "source_port": "bottom", "target_port": "top", "flow": "control", "label": "是", "label_style": "offset"}
+  ],
+  "legend_orientation": "horizontal",
+  "legend_x": 65,
+  "legend_y": 646,
+  "legend": [
+    {"flow": "control", "label": "继续处理"},
+    {"flow": "feedback", "label": "单件拒收"}
+  ]
+}

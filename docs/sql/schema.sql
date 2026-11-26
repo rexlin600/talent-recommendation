@@ -9,35 +9,51 @@ SET time_zone = '+00:00';
 
 CREATE TABLE resume_source (
   id BIGINT NOT NULL AUTO_INCREMENT COMMENT '自增主键',
-  source_category_code TINYINT NOT NULL COMMENT '枚举：1-手动导入；2-招聘平台；3-新媒体；4-社交私域；5-合作渠道；6-内部及人才库；7-外部系统；8-校园与公共就业；9-其他',
-  source_channel_code SMALLINT NOT NULL COMMENT '枚举：101-本地文件；102-手工录入；103-批量文件；199-其他手动；201-BOSS直聘；202-智联招聘；203-前程无忧；204-58同城；205-鱼泡；206-猎聘；207-拉勾；208-脉脉；209-赶集直招；210-店长直聘；211-实习僧；212-应届生求职；299-其他招聘平台；301-小红书；302-抖音；303-快手；304-微信视频号；305-哔哩哔哩；306-微博；307-知乎；308-微信公众号；399-其他新媒体；401-微信个人；402-微信群；403-QQ个人；404-QQ群；405-企业微信；406-电子邮件；499-其他私域；501-渠道客户；502-猎头；503-劳务中介；504-合作伙伴；599-其他合作渠道；601-员工内推；602-历史人才库；603-主动搜索；604-线下活动；699-其他内部来源；701-原招聘系统；702-其他ATS；703-开放API；799-其他外部系统；801-国家就业平台；802-地方公共就业；803-高校就业网；804-校园双选会；899-其他校园公共就业；901-其他',
-  source_channel_name VARCHAR(128) NULL COMMENT '其他或未列渠道的原始名称',
-  intake_mode TINYINT NOT NULL COMMENT '枚举：1-直接上传；2-手工文本；3-外部资源ID；4-开放接口；5-批量导入',
-  source_system VARCHAR(64) COLLATE utf8mb4_bin NOT NULL COMMENT '来源系统；直接上传为NEW_SYSTEM',
-  external_key VARCHAR(128) COLLATE utf8mb4_bin NOT NULL COMMENT '来源稳定键；直接上传生成内部UUID',
+  source_category_code TINYINT NOT NULL COMMENT '枚举：1-本地文件；2-招聘平台；3-新媒体',
+  source_channel_code SMALLINT NOT NULL COMMENT '枚举：100-本地文件；201-BOSS直聘；202-智联招聘；203-58同城；204-鱼泡网；205-拉勾网；206-猎聘；207-前程无忧；208-赶集网；209-其他；300-小红书；301-快手；302-抖音；303-微信公众号；304-微博；305-知乎；306-其他',
+  source_channel_name VARCHAR(128) NOT NULL COMMENT '渠道编码对应的标准枚举名称',
+  external_key CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '来源稳定键；统一使用带连字符的大写UUID',
   source_version VARCHAR(128) COLLATE utf8mb4_bin NOT NULL COMMENT '来源版本或内容摘要',
-  scope_key VARCHAR(128) COLLATE utf8mb4_bin NOT NULL COMMENT '来源授权隔离域',
-  authorization_version BIGINT NOT NULL COMMENT '来源授权版本',
-  object_ref VARCHAR(512) NOT NULL COMMENT '新受控对象引用；文件字节',
   sha256 CHAR(64) NOT NULL COMMENT '原始字节SHA256',
+  file_id VARCHAR(128) COLLATE utf8mb4_bin NOT NULL COMMENT '文件管理系统中的原始文件ID',
   file_name VARCHAR(256) NULL COMMENT '原始文件名',
-  parent_source_id BIGINT NULL COMMENT 'ZIP成员所属原包来源ID；普通文件为空',
-  member_path VARCHAR(768) NULL COMMENT 'ZIP成员安全路径；普通文件为空',
-  mime_type VARCHAR(128) NULL COMMENT '实测MIME；手工文本为text/plain',
+  mime_type VARCHAR(128) NULL COMMENT '原始文件的实测MIME类型',
   size_bytes BIGINT NOT NULL COMMENT '原件字节数',
-  source_observed_at DATETIME(3) NOT NULL COMMENT '来源观察时间UTC',
-  state TINYINT NOT NULL COMMENT '枚举：1-已接收；2-可处理；3-不可用；4-已撤权；5-已删除',
   created_by VARCHAR(64) NOT NULL COMMENT '创建人或系统主体',
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间UTC',
   updated_by VARCHAR(64) NOT NULL COMMENT '更新人或系统主体',
   updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间UTC',
   is_deleted TINYINT NOT NULL DEFAULT 0 COMMENT '逻辑删除标记：0-未删除；1-已删除',
   PRIMARY KEY (id),
-  UNIQUE KEY uk_resume_source (source_system,external_key,scope_key,source_version),
-  KEY idx_resume_source_scope (scope_key,state,id),
-  KEY idx_resume_source_sha (scope_key,sha256,id),
-  CONSTRAINT ck_asset_source_code CHECK (source_channel_code DIV 100 = source_category_code)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='受控简历原件；同一来源的更新追加原件记录';
+  UNIQUE KEY uk_resume_source (external_key,source_version),
+  KEY idx_resume_source_file (file_id),
+  KEY idx_resume_source_sha (sha256,id),
+  CONSTRAINT ck_asset_source_code CHECK (source_channel_code DIV 100 = source_category_code AND source_channel_code IN (100,201,202,203,204,205,206,207,208,209,300,301,302,303,304,305,306)),
+  CONSTRAINT ck_resume_source_channel_name CHECK (
+    CAST(source_channel_name AS BINARY) = CAST(CASE source_channel_code
+      WHEN 100 THEN '本地文件'
+      WHEN 201 THEN 'BOSS直聘'
+      WHEN 202 THEN '智联招聘'
+      WHEN 203 THEN '58同城'
+      WHEN 204 THEN '鱼泡网'
+      WHEN 205 THEN '拉勾网'
+      WHEN 206 THEN '猎聘'
+      WHEN 207 THEN '前程无忧'
+      WHEN 208 THEN '赶集网'
+      WHEN 209 THEN '其他'
+      WHEN 300 THEN '小红书'
+      WHEN 301 THEN '快手'
+      WHEN 302 THEN '抖音'
+      WHEN 303 THEN '微信公众号'
+      WHEN 304 THEN '微博'
+      WHEN 305 THEN '知乎'
+      WHEN 306 THEN '其他'
+    END AS BINARY)
+  ),
+  CONSTRAINT ck_resume_source_external_key CHECK (
+    REGEXP_LIKE(external_key, '^[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}$', 'c')
+  )
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='简历来源及原始文件；同一来源的更新追加版本记录';
 
 -- resume
 CREATE TABLE resume (
@@ -45,8 +61,8 @@ CREATE TABLE resume (
   scope_key VARCHAR(128) COLLATE utf8mb4_bin NOT NULL COMMENT '授权隔离域',
   origin_source_id BIGINT NOT NULL COMMENT '初次建档的来源原件ID；当前原件从版本读取',
   lineage_key CHAR(64) COLLATE utf8mb4_bin NOT NULL COMMENT '授权域内独立简历谱系键；换解析器或改归属不变',
-  source_category_code TINYINT NOT NULL COMMENT '来源大类，完整枚举：1-手动导入；2-招聘平台；3-新媒体；4-社交私域；5-合作渠道；6-内部及人才库；7-外部系统；8-校园与公共就业；9-其他',
-  source_channel_code SMALLINT NOT NULL COMMENT '枚举：101-本地文件；102-手工录入；103-批量文件；199-其他手动；201-BOSS直聘；202-智联招聘；203-前程无忧；204-58同城；205-鱼泡；206-猎聘；207-拉勾；208-脉脉；209-赶集直招；210-店长直聘；211-实习僧；212-应届生求职；299-其他招聘平台；301-小红书；302-抖音；303-快手；304-微信视频号；305-哔哩哔哩；306-微博；307-知乎；308-微信公众号；399-其他新媒体；401-微信个人；402-微信群；403-QQ个人；404-QQ群；405-企业微信；406-电子邮件；499-其他私域；501-渠道客户；502-猎头；503-劳务中介；504-合作伙伴；599-其他合作渠道；601-员工内推；602-历史人才库；603-主动搜索；604-线下活动；699-其他内部来源；701-原招聘系统；702-其他ATS；703-开放API；799-其他外部系统；801-国家就业平台；802-地方公共就业；803-高校就业网；804-校园双选会；899-其他校园公共就业；901-其他',
+  source_category_code TINYINT NOT NULL COMMENT '枚举：1-本地文件；2-招聘平台；3-新媒体',
+  source_channel_code SMALLINT NOT NULL COMMENT '枚举：100-本地文件；201-BOSS直聘；202-智联招聘；203-58同城；204-鱼泡网；205-拉勾网；206-猎聘；207-前程无忧；208-赶集网；209-其他；300-小红书；301-快手；302-抖音；303-微信公众号；304-微博；305-知乎；306-其他',
   current_version_id BIGINT NULL COMMENT '当前已确认简历版本；首次确认前为空',
   working_version_id BIGINT NULL COMMENT '最近可复核版本；草稿供查看及发布',
   record_state TINYINT NOT NULL DEFAULT 1 COMMENT '枚举：1-有效；2-标记无效；3-归档；4-已撤权',
@@ -66,7 +82,7 @@ CREATE TABLE resume (
   KEY idx_resume_identity (scope_key,identity_state,record_state,id),
   KEY idx_resume_channel (scope_key,source_category_code,source_channel_code,id),
   KEY idx_resume_origin (origin_source_id,id),
-  CONSTRAINT ck_resume_channel CHECK (source_channel_code DIV 100 = source_category_code)
+  CONSTRAINT ck_resume_channel CHECK (source_channel_code DIV 100 = source_category_code AND source_channel_code IN (100,201,202,203,204,205,206,207,208,209,300,301,302,303,304,305,306))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='独立简历主档；绑定人才前后保持同一ID';
 
 -- resume_version
@@ -317,22 +333,22 @@ CREATE TABLE resume_parse_item (
   id BIGINT NOT NULL AUTO_INCREMENT COMMENT '自增主键',
   scope_key VARCHAR(128) COLLATE utf8mb4_bin NOT NULL COMMENT '授权隔离域',
   batch_id BIGINT NOT NULL COMMENT '所属resume_parse_batch.id',
-  source_id BIGINT NOT NULL COMMENT '对应resume_source.id',
+  source_id BIGINT NULL COMMENT '对应resume_source.id；接入未绑定时为空',
   parent_item_id BIGINT NULL COMMENT '人员项所属的文件尝试ID；文件项为空',
   item_type TINYINT NOT NULL COMMENT '枚举：1-文件尝试；2-人员单元',
-  attempt_no INT UNSIGNED NOT NULL COMMENT '原件下递增尝试；人员项继承父项编号',
+  attempt_no INT UNSIGNED NULL COMMENT '绑定原件时分配；人员项继承父项编号',
   unit_key VARCHAR(128) COLLATE utf8mb4_bin NOT NULL COMMENT '文件项固定@file；人员项为本次尝试内唯一边界键',
   resume_id BIGINT NULL COMMENT '已确定对应简历主体ID；未知或边界待定时为空',
   pipeline_version VARCHAR(64) COLLATE utf8mb4_bin NOT NULL COMMENT '冻结路由、解析器和模型配置的版本',
   document_ir_ref VARCHAR(512) NULL COMMENT '受控文档IR引用；文件层生成',
   output_ref VARCHAR(512) NULL COMMENT '受控不可变抽取输出引用；人员项仅对应自己的内容',
-  input_hash CHAR(64) COLLATE utf8mb4_bin NOT NULL COMMENT '本次冻结的输入摘要',
+  input_hash CHAR(64) COLLATE utf8mb4_bin NULL COMMENT '绑定原件时冻结的输入摘要',
   output_hash CHAR(64) COLLATE utf8mb4_bin NULL COMMENT '抽取输出或单元确认快照摘要',
   state TINYINT NOT NULL COMMENT '枚举：1-待处理；2-运行中；3-待复核；4-成功；5-失败；6-已拒绝；7-取消；8-复用已接入原件',
   error_code VARCHAR(64) NULL COMMENT '当前失败或待复核原因码',
-  progress_json JSON NULL COMMENT '阶段、页级进度、失败范围等摘要',
-  lease_token BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '文件worker租约代次',
-  lease_until DATETIME(3) NULL COMMENT '文件任务租约到期UTC',
+  progress_json JSON NULL COMMENT '受理输入、阶段检查点、页级进度及失败范围',
+  lease_token BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '文件Worker租约代次',
+  lease_until DATETIME(3) NULL COMMENT '待处理时为下次可领时间；运行时为租约到期UTC',
   version_no BIGINT NOT NULL DEFAULT 1 COMMENT '状态与边界提交CAS版本',
   created_by VARCHAR(64) NOT NULL COMMENT '创建人或系统主体',
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间UTC',
@@ -345,7 +361,12 @@ CREATE TABLE resume_parse_item (
   KEY idx_resume_parse_parent (parent_item_id,id),
   KEY idx_resume_parse_work (item_type,state,lease_until,id),
   KEY idx_resume_parse_resume (resume_id,id),
-  CONSTRAINT ck_resume_parse_parent CHECK ((item_type=1 AND parent_item_id IS NULL AND unit_key='@file') OR (item_type=2 AND parent_item_id IS NOT NULL AND unit_key<>'@file'))
+  CONSTRAINT ck_resume_parse_parent CHECK ((item_type=1 AND parent_item_id IS NULL AND unit_key='@file') OR (item_type=2 AND parent_item_id IS NOT NULL AND unit_key<>'@file')),
+  CONSTRAINT ck_resume_parse_input CHECK (
+    (source_id IS NOT NULL AND attempt_no IS NOT NULL AND input_hash IS NOT NULL)
+    OR (item_type=1 AND state IN (1,2,5,6,7,8)
+        AND source_id IS NULL AND attempt_no IS NULL AND input_hash IS NULL)
+  )
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='文件尝试与该尝试下的人员单元；两层采用不同状态口径';
 
 -- resume_parse_quality_report
@@ -924,7 +945,7 @@ CREATE TABLE deletion_job (
   id BIGINT NOT NULL AUTO_INCREMENT COMMENT '自增主键',
   resource_type TINYINT NOT NULL COMMENT '枚举：1-简历原件；2-人才；3-职位；4-岗位原文',
   resource_id BIGINT NOT NULL COMMENT '来源或主体ID',
-  authorization_version BIGINT NOT NULL COMMENT '阻断提交版本：来源取授权版；人才或职位取资源更新版',
+  authorization_version BIGINT NOT NULL COMMENT '阻断提交版本；岗位原文取来源授权版，人才或职位取资源更新版，简历原件按文件相关的阻断修订口径确定',
   state TINYINT NOT NULL COMMENT '枚举：1-阻断读取；2-清理中；3-核验中；4-完成；5-失败',
   manifest_ref VARCHAR(512) NULL COMMENT '冻结清理清单引用；阻断事务提交后异步生成，生成前为空',
   progress_json JSON NOT NULL COMMENT '阶段状态、租约代次、回执、保留限制和核验结果',
