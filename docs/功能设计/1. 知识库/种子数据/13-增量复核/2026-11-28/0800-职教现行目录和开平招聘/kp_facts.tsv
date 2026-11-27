@@ -1,0 +1,29 @@
+issue	html_row	posted_role	evidence_kind	factual_note
+kp100	5	保洁员	knowledge_requirement	熟悉公共区域标准化保洁作业流程；同公司旧期相同条目不重复计证据
+kp100	5	保洁员	experience_preferred	旅游景区保洁工作经历优先
+kp100	7	客服主管	skill_requirement	掌握客诉标准化闭环处理流程
+kp100	7	客服主管	skill_requirement	跨部门协调及大型客流活动现场保障
+kp100	7	客服主管	experience_preferred	文旅景区客服管理经验优先
+kp100	16	拣货员	duty	从快拣仓为线上零售订单拣货、打包；原表未单列技能门槛
+kp100	19	排钻工	skill_requirement	操作手动排钻机和六面钻
+kp100	19	排钻工	skill_requirement	识读图纸和料单，独立调机
+kp100	19	排钻工	skill_requirement	排孔及锁槽加工
+kp100	20	报价员	skill_requirement	操作办公软件和处理数据；未指定 Excel 品牌
+kp100	20	报价员	duty	按客户需求编制核对报价单并维护报价台账
+kp100	20	报价员	duty	跟进报价反馈并解答报价疑问
+kp100	52	大堂保洁员	duty	清洁大堂、电梯、楼层公共区等，不与客房布草工作合并
+kp100	54	小区保洁	duty	小区楼内公共区清洁和垃圾收集清运
+kp100	63	品管员	skill_requirement	识读图纸并使用卡尺检验产品外观和尺寸
+kp99	29	转料工	skill_requirement	会用电动叉车；本条没写证件要求
+kp99	33	清洁工	duty	家庭保洁与开荒清洁
+kp97	49	CNC操作工	skill_requirement	独立操作加工中心；法兰克或西门子等常见系统至少一种
+kp97	49	CNC操作工	skill_requirement	看机械图纸，用卡尺和千分尺开展自检
+kp97	58	CNC学徒	training_outcome	可无经验，由企业提供数控操作相关培训
+kp97	58	CNC学徒	duty	按图加工、维护机床并报告设备异常
+kp97	113	品质工程师	skill_requirement	熟练使用 8D 报告方法
+kp97	113	品质工程师	duty	评估接收的质量客诉，并组织跟踪及验证改进
+kp97	134	质检员	skill_requirement	操作卡尺、二次元、高度尺、推拉力计等检测设备
+kp97	134	质检员	duty	记录产品检验、追溯不良并标识、反馈
+kp97	170	仓管员 叉车司机	skill_requirement	熟练驾驶操作叉车
+kp97	170	仓管员 叉车司机	credential_required	该岗位要求有效叉车操作证，勿扩展到所有仓储岗位
+kp97	170	仓管员 叉车司机	duty	货物装卸、搬运、堆垛和叉车例行检查
