@@ -201,12 +201,13 @@ CREATE TABLE talent_profile (
 
 -- 同一人才的同一项能力由应用规范化并汇总。技能标签从本表生成，历史证据仅支持曾经使用。
 -- 当前熟练度由主简历的有效证据给出，仅有补充证据时保留未知。
+-- capability_type 1、2、3 指向 kb_skill，分别核对 SKILL、TOOL、METHOD，类型 4 指向 kb_language。
 CREATE TABLE talent_profile_capability (
   id BIGINT NOT NULL AUTO_INCREMENT COMMENT '画像能力主键',
   talent_id BIGINT NOT NULL COMMENT '关联 talent_profile.talent_id',
   capability_type TINYINT UNSIGNED NOT NULL COMMENT '能力类型，1 专业技能，2 工具，3 方法，4 语言',
   capability_name VARCHAR(192) NOT NULL COMMENT '规整后的能力名称',
-  concept_code VARCHAR(64) COLLATE utf8mb4_bin NULL COMMENT '已匹配的标准概念编码',
+  concept_code VARCHAR(64) COLLATE utf8mb4_bin NULL COMMENT '由能力类型定位词典后匹配的 concept_code，未匹配时为空',
   proficiency_code TINYINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '熟练度，0 未知，1 了解，2 掌握，3 熟练，4 精通，5 专家',
   proficiency_text VARCHAR(64) NULL COMMENT '有明确来源的等级或分数，例如 B2',
   is_historical TINYINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '1 表示仅有历史证据，展示时标明历史',
@@ -248,6 +249,8 @@ CREATE TABLE talent_profile_qualification (
   CONSTRAINT ck_talent_qualification_certificate CHECK (certificate_id IS NULL OR qualification_type IN (1, 2, 3))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='人才画像资质与荣誉明细';
 
+-- 按 tag_type 定位词典。2、3 用 kb_position，4、5 用 kb_industry，6 用 kb_function。
+-- 类型 7 用 kb_skill 的 EXPERIENCE 子类。兴趣爱好类型 1 保留名称，概念编码为空。
 CREATE TABLE talent_profile_tag (
   id BIGINT NOT NULL AUTO_INCREMENT COMMENT '画像标签主键',
   talent_id BIGINT NOT NULL COMMENT '关联 talent_profile.talent_id',

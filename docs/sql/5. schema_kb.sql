@@ -4,15 +4,14 @@
 SET NAMES utf8mb4;
 SET time_zone = '+08:00';
 
--- 概念共用新词审核、别名归一和关系校验。parent_code 记录同类型层级，概念编码永久唯一，停用和逻辑删除后仍供历史业务引用。
-CREATE TABLE kb_concept (
+-- 六类词典分别存储。同一词典内编码永久唯一，parent_code 引用本表 concept_code。停用或删除后的编码供历史业务引用。
+CREATE TABLE kb_skill (
   id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
   concept_code VARCHAR(64) COLLATE utf8mb4_bin NOT NULL COMMENT '标准概念编码',
-  concept_type TINYINT UNSIGNED NOT NULL COMMENT '1 技能（含工具、方法、经验），4 语言，5 职位，6 行业，7 职能，9 院校专业',
   concept_name VARCHAR(192) NOT NULL COMMENT '标准名称',
   aliases_json JSON NULL COMMENT '别名对象数组，含 alias_name 和可选 sources_json',
   definition TEXT NULL COMMENT '经核对的概念定义和适用范围',
-  metadata_json JSON NULL COMMENT '技能细分 skill_kind 取 SKILL、TOOL、METHOD、EXPERIENCE，也可记录实践证据要求、语种类别等属性',
+  metadata_json JSON NULL COMMENT '技能子类 skill_kind 取 SKILL、TOOL、METHOD、EXPERIENCE，亦可保存实践证据规则',
   parent_code VARCHAR(64) COLLATE utf8mb4_bin NULL COMMENT '上级概念编码，顶级为空',
   level_no TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '层级，顶级为 1',
   state TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '1 启用，2 停用',
@@ -24,23 +23,148 @@ CREATE TABLE kb_concept (
     ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间 UTC+08:00',
   is_deleted BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '0 未删除，正整数表示已删除，取该行 ID',
   PRIMARY KEY (id),
-  UNIQUE KEY uk_kb_concept_code (concept_code),
-  KEY idx_kb_concept_type_name (concept_type, concept_name, is_deleted),
-  KEY idx_kb_concept_parent (parent_code, is_deleted),
-  CONSTRAINT ck_kb_concept_type CHECK (concept_type IN (1, 4, 5, 6, 7, 9)),
-  CONSTRAINT ck_kb_concept_skill_kind CHECK (
-    concept_type <> 1
-    OR COALESCE(JSON_UNQUOTE(JSON_EXTRACT(metadata_json, '$.skill_kind')) IN ('SKILL', 'TOOL', 'METHOD', 'EXPERIENCE'), FALSE)
+  UNIQUE KEY uk_kb_skill_code (concept_code),
+  KEY idx_kb_skill_name (concept_name, is_deleted),
+  KEY idx_kb_skill_parent (parent_code, is_deleted),
+  CONSTRAINT ck_kb_skill_kind CHECK (
+    COALESCE(JSON_UNQUOTE(JSON_EXTRACT(metadata_json, '$.skill_kind')), '') IN ('SKILL', 'TOOL', 'METHOD', 'EXPERIENCE')
   ),
-  CONSTRAINT ck_kb_concept_aliases CHECK (aliases_json IS NULL OR JSON_TYPE(aliases_json) = 'ARRAY'),
-  CONSTRAINT ck_kb_concept_sources CHECK (sources_json IS NULL OR JSON_TYPE(sources_json) = 'ARRAY')
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='分层标准概念词典';
+  CONSTRAINT ck_kb_skill_aliases CHECK (aliases_json IS NULL OR JSON_TYPE(aliases_json) = 'ARRAY'),
+  CONSTRAINT ck_kb_skill_sources CHECK (sources_json IS NULL OR JSON_TYPE(sources_json) = 'ARRAY')
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='技能知识库';
 
--- 每行表示一条有向关系，允许跨概念类型。应用按 relation_type 校验两端的概念类型。
+CREATE TABLE kb_language (
+  id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
+  concept_code VARCHAR(64) COLLATE utf8mb4_bin NOT NULL COMMENT '标准概念编码',
+  concept_name VARCHAR(192) NOT NULL COMMENT '标准名称',
+  aliases_json JSON NULL COMMENT '别名对象数组，含 alias_name 和可选 sources_json',
+  definition TEXT NULL COMMENT '经核对的概念定义和适用范围',
+  metadata_json JSON NULL COMMENT '语种类别、地区语境和语种标识等属性',
+  parent_code VARCHAR(64) COLLATE utf8mb4_bin NULL COMMENT '上级概念编码，顶级为空',
+  level_no TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '层级，顶级为 1',
+  state TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '1 启用，2 停用',
+  sources_json JSON NULL COMMENT '来源数组，含字典编码、原条目键及可定位出处',
+  created_by VARCHAR(64) NOT NULL COMMENT '创建人或系统账号',
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间 UTC+08:00',
+  updated_by VARCHAR(64) NOT NULL COMMENT '更新人或系统账号',
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+    ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间 UTC+08:00',
+  is_deleted BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '0 未删除，正整数表示已删除，取该行 ID',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_kb_language_code (concept_code),
+  KEY idx_kb_language_name (concept_name, is_deleted),
+  KEY idx_kb_language_parent (parent_code, is_deleted),
+  CONSTRAINT ck_kb_language_aliases CHECK (aliases_json IS NULL OR JSON_TYPE(aliases_json) = 'ARRAY'),
+  CONSTRAINT ck_kb_language_sources CHECK (sources_json IS NULL OR JSON_TYPE(sources_json) = 'ARRAY')
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='语言知识库';
+
+CREATE TABLE kb_position (
+  id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
+  concept_code VARCHAR(64) COLLATE utf8mb4_bin NOT NULL COMMENT '标准概念编码',
+  concept_name VARCHAR(192) NOT NULL COMMENT '标准名称',
+  aliases_json JSON NULL COMMENT '别名对象数组，含 alias_name 和可选 sources_json',
+  definition TEXT NULL COMMENT '经核对的概念定义和适用范围',
+  metadata_json JSON NULL COMMENT '职业、工种、平台目录和待审职位的补充属性',
+  parent_code VARCHAR(64) COLLATE utf8mb4_bin NULL COMMENT '上级概念编码，顶级为空',
+  level_no TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '层级，顶级为 1',
+  state TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '1 启用，2 停用',
+  sources_json JSON NULL COMMENT '来源数组，含字典编码、原条目键及可定位出处',
+  created_by VARCHAR(64) NOT NULL COMMENT '创建人或系统账号',
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间 UTC+08:00',
+  updated_by VARCHAR(64) NOT NULL COMMENT '更新人或系统账号',
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+    ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间 UTC+08:00',
+  is_deleted BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '0 未删除，正整数表示已删除，取该行 ID',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_kb_position_code (concept_code),
+  KEY idx_kb_position_name (concept_name, is_deleted),
+  KEY idx_kb_position_parent (parent_code, is_deleted),
+  CONSTRAINT ck_kb_position_aliases CHECK (aliases_json IS NULL OR JSON_TYPE(aliases_json) = 'ARRAY'),
+  CONSTRAINT ck_kb_position_sources CHECK (sources_json IS NULL OR JSON_TYPE(sources_json) = 'ARRAY')
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='职位知识库';
+
+CREATE TABLE kb_industry (
+  id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
+  concept_code VARCHAR(64) COLLATE utf8mb4_bin NOT NULL COMMENT '标准概念编码',
+  concept_name VARCHAR(192) NOT NULL COMMENT '标准名称',
+  aliases_json JSON NULL COMMENT '别名对象数组，含 alias_name 和可选 sources_json',
+  definition TEXT NULL COMMENT '经核对的概念定义和适用范围',
+  metadata_json JSON NULL COMMENT '行业分类范围、目录属性和核对说明',
+  parent_code VARCHAR(64) COLLATE utf8mb4_bin NULL COMMENT '上级概念编码，顶级为空',
+  level_no TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '层级，顶级为 1',
+  state TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '1 启用，2 停用',
+  sources_json JSON NULL COMMENT '来源数组，含字典编码、原条目键及可定位出处',
+  created_by VARCHAR(64) NOT NULL COMMENT '创建人或系统账号',
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间 UTC+08:00',
+  updated_by VARCHAR(64) NOT NULL COMMENT '更新人或系统账号',
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+    ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间 UTC+08:00',
+  is_deleted BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '0 未删除，正整数表示已删除，取该行 ID',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_kb_industry_code (concept_code),
+  KEY idx_kb_industry_name (concept_name, is_deleted),
+  KEY idx_kb_industry_parent (parent_code, is_deleted),
+  CONSTRAINT ck_kb_industry_aliases CHECK (aliases_json IS NULL OR JSON_TYPE(aliases_json) = 'ARRAY'),
+  CONSTRAINT ck_kb_industry_sources CHECK (sources_json IS NULL OR JSON_TYPE(sources_json) = 'ARRAY')
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='行业知识库';
+
+CREATE TABLE kb_function (
+  id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
+  concept_code VARCHAR(64) COLLATE utf8mb4_bin NOT NULL COMMENT '标准概念编码',
+  concept_name VARCHAR(192) NOT NULL COMMENT '标准名称',
+  aliases_json JSON NULL COMMENT '别名对象数组，含 alias_name 和可选 sources_json',
+  definition TEXT NULL COMMENT '经核对的概念定义和适用范围',
+  metadata_json JSON NULL COMMENT '职能分类范围、业务场景和职能审核属性',
+  parent_code VARCHAR(64) COLLATE utf8mb4_bin NULL COMMENT '上级概念编码，顶级为空',
+  level_no TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '层级，顶级为 1',
+  state TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '1 启用，2 停用',
+  sources_json JSON NULL COMMENT '来源数组，含字典编码、原条目键及可定位出处',
+  created_by VARCHAR(64) NOT NULL COMMENT '创建人或系统账号',
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间 UTC+08:00',
+  updated_by VARCHAR(64) NOT NULL COMMENT '更新人或系统账号',
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+    ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间 UTC+08:00',
+  is_deleted BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '0 未删除，正整数表示已删除，取该行 ID',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_kb_function_code (concept_code),
+  KEY idx_kb_function_name (concept_name, is_deleted),
+  KEY idx_kb_function_parent (parent_code, is_deleted),
+  CONSTRAINT ck_kb_function_aliases CHECK (aliases_json IS NULL OR JSON_TYPE(aliases_json) = 'ARRAY'),
+  CONSTRAINT ck_kb_function_sources CHECK (sources_json IS NULL OR JSON_TYPE(sources_json) = 'ARRAY')
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='职能知识库';
+
+CREATE TABLE kb_major (
+  id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
+  concept_code VARCHAR(64) COLLATE utf8mb4_bin NOT NULL COMMENT '标准概念编码',
+  concept_name VARCHAR(192) NOT NULL COMMENT '标准名称',
+  aliases_json JSON NULL COMMENT '别名对象数组，含 alias_name 和可选 sources_json',
+  definition TEXT NULL COMMENT '经核对的概念定义和适用范围',
+  metadata_json JSON NULL COMMENT '专业目录层次、节点类型及旧编码等属性',
+  parent_code VARCHAR(64) COLLATE utf8mb4_bin NULL COMMENT '上级概念编码，顶级为空',
+  level_no TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '层级，顶级为 1',
+  state TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '1 启用，2 停用',
+  sources_json JSON NULL COMMENT '来源数组，含字典编码、原条目键及可定位出处',
+  created_by VARCHAR(64) NOT NULL COMMENT '创建人或系统账号',
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间 UTC+08:00',
+  updated_by VARCHAR(64) NOT NULL COMMENT '更新人或系统账号',
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+    ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间 UTC+08:00',
+  is_deleted BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '0 未删除，正整数表示已删除，取该行 ID',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_kb_major_code (concept_code),
+  KEY idx_kb_major_name (concept_name, is_deleted),
+  KEY idx_kb_major_parent (parent_code, is_deleted),
+  CONSTRAINT ck_kb_major_aliases CHECK (aliases_json IS NULL OR JSON_TYPE(aliases_json) = 'ARRAY'),
+  CONSTRAINT ck_kb_major_sources CHECK (sources_json IS NULL OR JSON_TYPE(sources_json) = 'ARRAY')
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='院校专业知识库';
+
+-- 每行表示一条有向关系。端点类型决定查询的知识表，应用按 relation_type 校验端点存在、方向和类型组合。
 CREATE TABLE kb_concept_relation (
   id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
-  source_concept_code VARCHAR(64) COLLATE utf8mb4_bin NOT NULL COMMENT '起点 kb_concept.concept_code',
-  target_concept_code VARCHAR(64) COLLATE utf8mb4_bin NOT NULL COMMENT '终点 kb_concept.concept_code',
+  source_concept_type TINYINT UNSIGNED NOT NULL COMMENT '起点类型，1 技能，4 语言，5 职位，6 行业，7 职能，9 院校专业',
+  source_concept_code VARCHAR(64) COLLATE utf8mb4_bin NOT NULL COMMENT '起点类型对应知识表的 concept_code',
+  target_concept_type TINYINT UNSIGNED NOT NULL COMMENT '终点类型，沿用起点类型的编码规则',
+  target_concept_code VARCHAR(64) COLLATE utf8mb4_bin NOT NULL COMMENT '终点类型对应知识表的 concept_code',
   relation_type VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL
     COMMENT '受控关系，如职位或职能关联行业，同源目录映射，方言调查点，所需技能与相关技能',
   state TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '1 启用，2 停用',
@@ -52,10 +176,17 @@ CREATE TABLE kb_concept_relation (
     ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间 UTC+08:00',
   is_deleted BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '0 未删除，正整数表示已删除，取该行 ID',
   PRIMARY KEY (id),
-  UNIQUE KEY uk_kb_concept_relation (source_concept_code, relation_type, target_concept_code, is_deleted),
-  KEY idx_kb_concept_relation_source (source_concept_code, is_deleted, state, relation_type),
-  KEY idx_kb_concept_relation_target (target_concept_code, is_deleted, state, relation_type),
-  CONSTRAINT ck_kb_concept_relation_distinct CHECK (source_concept_code <> target_concept_code),
+  UNIQUE KEY uk_kb_concept_relation (
+    source_concept_type, source_concept_code, relation_type, target_concept_type, target_concept_code, is_deleted
+  ),
+  KEY idx_kb_concept_relation_source (source_concept_type, source_concept_code, is_deleted, state, relation_type),
+  KEY idx_kb_concept_relation_target (target_concept_type, target_concept_code, is_deleted, state, relation_type),
+  CONSTRAINT ck_kb_concept_relation_types CHECK (
+    source_concept_type IN (1, 4, 5, 6, 7, 9) AND target_concept_type IN (1, 4, 5, 6, 7, 9)
+  ),
+  CONSTRAINT ck_kb_concept_relation_distinct CHECK (
+    source_concept_type <> target_concept_type OR source_concept_code <> target_concept_code
+  ),
   CONSTRAINT ck_kb_concept_relation_sources CHECK (sources_json IS NULL OR JSON_TYPE(sources_json) = 'ARRAY')
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='标准概念关系';
 
@@ -72,8 +203,8 @@ CREATE TABLE kb_company (
   established_on DATE NULL COMMENT '登记成立日期',
   business_scope TEXT NULL COMMENT '工商登记经营范围原文或可定位摘要',
   main_business TEXT NULL COMMENT '正式披露的主营业务描述，出处保存在 sources_json',
-  industry_concept_code VARCHAR(64) COLLATE utf8mb4_bin NULL COMMENT '经核对的主行业，引用类型为行业的 kb_concept.concept_code',
-  business_industry_codes JSON NULL COMMENT '经核对的业务线行业概念编码数组，用于候选召回',
+  industry_concept_code VARCHAR(64) COLLATE utf8mb4_bin NULL COMMENT '经核对的主行业，引用 kb_industry.concept_code',
+  business_industry_codes JSON NULL COMMENT '经核对的 kb_industry.concept_code 数组，用于候选召回',
   state TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '主数据状态，1 启用，2 停用',
   sources_json JSON NULL COMMENT '来源数组，含字典编码、原条目键及可定位出处',
   created_by VARCHAR(64) NOT NULL COMMENT '创建人或系统账号',
@@ -109,7 +240,7 @@ CREATE TABLE kb_school (
   is_double_first_class TINYINT UNSIGNED NULL COMMENT '是否双一流建设高校，0 否，1 是，NULL 未知或不适用',
   qs_world_rank_edition SMALLINT UNSIGNED NULL COMMENT 'QS 世界大学排名版次年份，如 2027，NULL 未核实',
   qs_world_rank VARCHAR(16) NULL COMMENT '该版 QS 世界大学排名原始显示名次，保留并列标记和区间',
-  major_filings JSON NULL COMMENT '专业设置事件数组，含专业概念码、备案年度、记录类型及 source 出处对象',
+  major_filings JSON NULL COMMENT '专业设置事件数组，含 kb_major.concept_code、备案年度、记录类型及 source 出处对象',
   state TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '1 启用，2 停用',
   sources_json JSON NULL COMMENT '来源数组，含字典编码、原条目键及可定位出处',
   created_by VARCHAR(64) NOT NULL COMMENT '创建人或系统账号',
@@ -139,7 +270,7 @@ CREATE TABLE kb_certificate (
   catalog_code VARCHAR(64) COLLATE utf8mb4_bin NULL COMMENT '颁发机构范围内的稳定项目编码，无官方编码时可分配并持久保留内部编码',
   validity_months SMALLINT UNSIGNED NULL COMMENT '标准有效期月数，0 长期有效，NULL 未知或因发证批次而异',
   usage_scope TINYINT UNSIGNED NULL COMMENT '推荐适用范围，1 通用，2 特定行业，NULL 待核',
-  related_industry_codes JSON NULL COMMENT '适用行业的标准概念编码数组',
+  related_industry_codes JSON NULL COMMENT '适用行业的 kb_industry.concept_code 数组',
   state TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '1 启用，2 停用',
   sources_json JSON NULL COMMENT '来源数组，含字典编码、原条目键及可定位出处',
   created_by VARCHAR(64) NOT NULL COMMENT '创建人或系统账号',

@@ -114,7 +114,7 @@ CREATE TABLE job_profile (
   parse_snapshot_id BIGINT NOT NULL COMMENT '原始依据 job_parse_snapshot.id，经解析任务追溯到对应岗位的来源版本',
   state TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '1 草稿，2 已确认，3 已驳回',
   title VARCHAR(192) NULL COMMENT '职位名称，待复核草稿可暂缺',
-  title_concept_code VARCHAR(64) COLLATE utf8mb4_bin NULL COMMENT '标准职位概念编码',
+  title_concept_code VARCHAR(64) COLLATE utf8mb4_bin NULL COMMENT '标准职位的 kb_position.concept_code',
   company_id BIGINT NULL COMMENT '已归一的用人单位 kb_company.id，未确认时为空',
   company_name VARCHAR(192) NULL COMMENT '画像采用的用人单位名称',
   work_city VARCHAR(128) NULL COMMENT '工作城市',
@@ -126,7 +126,7 @@ CREATE TABLE job_profile (
   education_level_min TINYINT UNSIGNED NULL COMMENT '最低学历层次，使用 resume_education.education_level 的 1 至 5 档',
   work_years_min DECIMAL(4,1) NULL COMMENT '最低工作年限',
   work_years_max DECIMAL(4,1) NULL COMMENT '最高工作年限',
-  industry_concept_code VARCHAR(64) COLLATE utf8mb4_bin NULL COMMENT '岗位涉及的标准行业概念编码',
+  industry_concept_code VARCHAR(64) COLLATE utf8mb4_bin NULL COMMENT '岗位涉及的 kb_industry.concept_code',
   summary_text TEXT NULL COMMENT '岗位定位及主要职责摘要',
   responsibilities TEXT NULL COMMENT '工作职责与任务',
   work_context JSON NULL COMMENT '工作场景、协作对象、班次、出差和工作方式',
@@ -150,11 +150,13 @@ CREATE TABLE job_profile (
   )
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='岗位画像版本，确认后冻结';
 
+-- 按 requirement_type 定位词典。1、2、3、8 查 kb_skill，分别核对 SKILL、TOOL、METHOD、EXPERIENCE。
+-- 4 查 kb_language，6 查 kb_industry，7 查 kb_function，9 查 kb_major。类型 5 通过 certificate_id 引用 kb_certificate.id。
 CREATE TABLE job_requirement (
   id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
   job_profile_id BIGINT NOT NULL COMMENT '所属岗位画像版本 job_profile.id，随该版本确认并冻结',
   requirement_type TINYINT UNSIGNED NOT NULL COMMENT '1 专业技能，2 工具，3 方法，4 语言，5 证书，6 行业，7 职能，8 经验标签，9 专业',
-  concept_code VARCHAR(64) COLLATE utf8mb4_bin NULL COMMENT '标准概念编码，证书要求或未匹配时为空',
+  concept_code VARCHAR(64) COLLATE utf8mb4_bin NULL COMMENT '由要求类型定位词典后匹配的 concept_code，证书要求或未匹配时为空',
   certificate_id BIGINT NULL COMMENT '证书要求匹配的 kb_certificate.id，未确认时为空',
   requirement_name VARCHAR(192) NOT NULL COMMENT '要求名称',
   evidence_origin TINYINT UNSIGNED NOT NULL COMMENT '1 JD 明示，2 招聘方补充或确认，3 模型建议',

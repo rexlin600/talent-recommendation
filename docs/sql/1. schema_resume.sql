@@ -161,7 +161,7 @@ CREATE TABLE resume_education (
   school_id BIGINT NULL COMMENT '已归一的 kb_school.id，未确认时为空',
   school_name VARCHAR(192) NULL COMMENT '简历中的院校名称',
   major_name VARCHAR(192) NULL COMMENT '专业名称',
-  major_concept_code VARCHAR(64) COLLATE utf8mb4_bin NULL COMMENT '已归一的专业概念编码，未确认时为空',
+  major_concept_code VARCHAR(64) COLLATE utf8mb4_bin NULL COMMENT '已归一的 kb_major.concept_code，未确认时为空',
   degree_name VARCHAR(80) NULL COMMENT '学位名称',
   education_level TINYINT UNSIGNED NULL COMMENT '学历层次，1 高中及以下，2 大专，3 本科，4 硕士，5 博士，6 其他',
   is_full_time TINYINT UNSIGNED NULL COMMENT '是否全日制，0 否，1 是，NULL 未披露',
@@ -325,7 +325,7 @@ CREATE TABLE resume_language (
   resume_id BIGINT NOT NULL COMMENT '所属简历文档 ID',
   sort_no INT UNSIGNED NOT NULL DEFAULT 0 COMMENT '在该文档中的展示顺序',
   language_name VARCHAR(96) NOT NULL COMMENT '语言名称',
-  concept_code VARCHAR(64) COLLATE utf8mb4_bin NULL COMMENT '引用类型为语言的 kb_concept.concept_code，未匹配时为空',
+  concept_code VARCHAR(64) COLLATE utf8mb4_bin NULL COMMENT '已匹配的 kb_language.concept_code，未匹配时为空',
   proficiency_code TINYINT UNSIGNED NOT NULL DEFAULT 0
     COMMENT '熟练度，0 未知，1 了解，2 掌握，3 熟练，4 精通，5 专家',
   proficiency_text VARCHAR(64) NULL COMMENT '原简历填写的语言等级，例如 B2',
@@ -341,13 +341,14 @@ CREATE TABLE resume_language (
   KEY idx_resume_language_name (language_name, is_deleted, resume_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='简历语言能力';
 
+-- skill_type 为简历技能和工具的分类。两类都从 kb_skill 查编码，分别核对技能子类 SKILL 和 TOOL。
 CREATE TABLE resume_skill (
   id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
   resume_id BIGINT NOT NULL COMMENT '所属简历文档 ID',
   sort_no INT UNSIGNED NOT NULL DEFAULT 0 COMMENT '在该文档中的展示顺序',
   skill_type TINYINT UNSIGNED NOT NULL COMMENT '类型，1 专业技能，2 工具',
   skill_name VARCHAR(192) NOT NULL COMMENT '技能或工具名称',
-  concept_code VARCHAR(64) COLLATE utf8mb4_bin NULL COMMENT '已匹配的 kb_concept.concept_code',
+  concept_code VARCHAR(64) COLLATE utf8mb4_bin NULL COMMENT '已匹配的 kb_skill.concept_code，未匹配时为空',
   proficiency_code TINYINT UNSIGNED NOT NULL DEFAULT 0
     COMMENT '熟练度，0 未知，1 了解，2 掌握，3 熟练，4 精通，5 专家',
   years_of_experience DECIMAL(4,1) NULL COMMENT '使用年限，简历明示或由经历推算',

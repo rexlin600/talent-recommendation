@@ -182,7 +182,7 @@ test -f frontend/.env || (umask 077; cp frontend/.env.example frontend/.env)
 2. [`2. schema_talent.sql`](docs/sql/2.%20schema_talent.sql) 建立人才、简历归属、身份线索、疑似匹配和画像。
 3. [`3. schema_job.sql`](docs/sql/3.%20schema_job.sql) 建立岗位、来源版本、解析任务、解析结果、岗位画像和结构化要求。
 4. [`4. schema_recommend.sql`](docs/sql/4.%20schema_recommend.sql) 保存岗位与人才的版本化匹配结果、首次推荐时间和人工匹配评价。
-5. [`5. schema_kb.sql`](docs/sql/5.%20schema_kb.sql) 建立知识库的标准概念、概念关系、公司、院校、证书及其别名，以及来源字典。
+5. [`5. schema_kb.sql`](docs/sql/5.%20schema_kb.sql) 建立技能、语言、职位、行业、职能、院校专业六张词典表，以及知识关联、企业、院校、证书与来源字典。
 
 #### 简历文档与人才归属
 
@@ -218,7 +218,7 @@ test -f frontend/.env || (umask 077; cp frontend/.env.example frontend/.env)
 | --- | --- |
 | 渠道、来源平台 | 简历 DDL 定义稳定数值和允许的组合，应用枚举按相同数值展示名称。具名渠道与平台同码，自动化渠道按所属平台填写，例如 402（58同城自动化）对应 203（58同城）。平台未知时留空。新增编码时同步更新 DDL 和枚举。 |
 | 解析状态、岗位招聘状态、匹配评价、接入方式、日期精度、学历层次、熟练度、计薪周期 | 应用定义稳定枚举，DDL 注明取值。跨流程共用的学历层次、熟练度等复用同一套代码定义。 |
-| 技能、语言、职位、职能、行业、院校专业 | 知识库使用 `kb_concept` 和 `kb_concept_relation`。工具、方法和经验归入技能。概念别名存于 `aliases_json`，同类层级用 `parent_code`，跨类型关系用有向关系记录。 |
+| 技能、语言、职位、行业、职能、院校专业 | 词典表依次为 `kb_skill`、`kb_language`、`kb_position`、`kb_industry`、`kb_function`、`kb_major`。工具、方法和经验归入技能。别名存于 `aliases_json`，同表层级用 `parent_code`。`kb_concept_relation` 用两端的类型和概念码表示有向关系。 |
 | 公司、院校、证书 | 知识库在 `kb_company`、`kb_school`、`kb_certificate` 维护标准实体和 `aliases_json` 中的别名。简历、人才和职位保留采集到的名称，确认匹配后填写主数据 ID。985、211、双一流从院校主表读取，个人取得证书的日期和到期日保存在简历证书明细。 |
 
 概念编码永久保留，供历史简历和岗位继续引用。国标、政府目录和招聘平台通过 `kb_source` 区分，业务行的 `sources_json` 保存对应出处。各库的建设范围见[知识库体系](docs/功能设计/1.%20知识库/1-知识体系总览.md)，按专题分类、按表导入的种子 SQL 见[种子数据清单](docs/功能设计/1.%20知识库/种子数据清单.md)。
