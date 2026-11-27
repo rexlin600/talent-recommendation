@@ -161,6 +161,7 @@ CREATE TABLE resume_education (
   school_id BIGINT NULL COMMENT '已归一的 kb_school.id，未确认时为空',
   school_name VARCHAR(192) NULL COMMENT '简历中的院校名称',
   major_name VARCHAR(192) NULL COMMENT '专业名称',
+  major_concept_code VARCHAR(64) COLLATE utf8mb4_bin NULL COMMENT '已归一的专业概念编码，未确认时为空',
   degree_name VARCHAR(80) NULL COMMENT '学位名称',
   education_level TINYINT UNSIGNED NULL COMMENT '学历层次，1 高中及以下，2 大专，3 本科，4 硕士，5 博士，6 其他',
   is_full_time TINYINT UNSIGNED NULL COMMENT '是否全日制，0 否，1 是，NULL 未披露',
@@ -175,6 +176,7 @@ CREATE TABLE resume_education (
   KEY idx_resume_education_school (school_name, is_deleted, resume_id),
   KEY idx_resume_education_school_id (school_id, is_deleted, resume_id),
   KEY idx_resume_education_major (major_name, is_deleted, resume_id),
+  KEY idx_resume_education_major_concept (major_concept_code, is_deleted, resume_id),
   KEY idx_resume_education_degree (degree_name, is_deleted, resume_id),
   KEY idx_resume_education_level (education_level, is_deleted, resume_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='简历教育经历';

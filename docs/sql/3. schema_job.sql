@@ -153,7 +153,7 @@ CREATE TABLE job_profile (
 CREATE TABLE job_requirement (
   id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
   job_profile_id BIGINT NOT NULL COMMENT '所属岗位画像版本 job_profile.id，随该版本确认并冻结',
-  requirement_type TINYINT UNSIGNED NOT NULL COMMENT '1 专业技能，2 工具，3 方法，4 语言，5 证书，6 行业，7 职能',
+  requirement_type TINYINT UNSIGNED NOT NULL COMMENT '1 专业技能，2 工具，3 方法，4 语言，5 证书，6 行业，7 职能，8 经验标签，9 专业',
   concept_code VARCHAR(64) COLLATE utf8mb4_bin NULL COMMENT '标准概念编码，证书要求或未匹配时为空',
   certificate_id BIGINT NULL COMMENT '证书要求匹配的 kb_certificate.id，未确认时为空',
   requirement_name VARCHAR(192) NOT NULL COMMENT '要求名称',

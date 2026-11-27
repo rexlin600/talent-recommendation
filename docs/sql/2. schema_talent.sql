@@ -170,7 +170,8 @@ CREATE TABLE talent_match_candidate (
 -- 主简历切换或有效输入变化时重新生成。发布前复查主简历、有效归属及采纳证据内容，旧结果不得覆盖新输入。
 -- 受来源变化影响的画像先撤下或转待生成，没有有效主简历时撤下画像。
 CREATE TABLE talent_profile (
-  talent_id BIGINT NOT NULL COMMENT '主键，关联 talent.id',
+  id BIGINT NOT NULL AUTO_INCREMENT COMMENT '画像主键',
+  talent_id BIGINT NOT NULL COMMENT '关联 talent.id，每个人才对应一条画像主记录',
   resume_primary_id BIGINT NULL COMMENT '本次画像生成实际采用的主简历 resume.id，首次生成前为空',
   profile_version INT UNSIGNED NOT NULL DEFAULT 0 COMMENT '画像版本，每次成功发布加 1',
   input_digest BINARY(32) NULL COMMENT '已发布画像所依据输入的规范化摘要，用于判断是否过期',
@@ -191,8 +192,9 @@ CREATE TABLE talent_profile (
   updated_by VARCHAR(64) NOT NULL COMMENT '更新人或系统账号',
   updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
     ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间 UTC+08:00',
-  is_deleted BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '0 未删除，正整数表示误建画像已移除，取 talent_id；撤下用 state=3',
-  PRIMARY KEY (talent_id),
+  is_deleted BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '0 未删除，正整数表示误建画像已移除，取该行 ID，撤下用 state=3',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_talent_profile_talent (talent_id),
   KEY idx_talent_profile_state (is_deleted, state, talent_id),
   KEY idx_talent_profile_filter (is_deleted, state, total_work_years, seniority_level)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='人才当前画像主表';
@@ -249,7 +251,7 @@ CREATE TABLE talent_profile_qualification (
 CREATE TABLE talent_profile_tag (
   id BIGINT NOT NULL AUTO_INCREMENT COMMENT '画像标签主键',
   talent_id BIGINT NOT NULL COMMENT '关联 talent_profile.talent_id',
-  tag_type TINYINT UNSIGNED NOT NULL COMMENT '标签类型，1 兴趣爱好，2 职业名称，3 职位类型，4 工作或项目经历涉及的行业，5 任职公司的所属行业，6 职能',
+  tag_type TINYINT UNSIGNED NOT NULL COMMENT '标签类型，1 兴趣爱好，2 职业名称，3 职位类型，4 工作或项目经历涉及的行业，5 任职公司的所属行业，6 职能，7 经验标签',
   tag_name VARCHAR(192) NOT NULL COMMENT '显示名称',
   concept_code VARCHAR(64) COLLATE utf8mb4_bin NULL COMMENT '已匹配的标准概念编码，层级从对应词典读取',
   created_by VARCHAR(64) NOT NULL COMMENT '创建人或系统账号',
@@ -309,6 +311,8 @@ CREATE TABLE talent_profile_supplement (
   revoked_at DATETIME(3) NULL COMMENT '撤销时间 UTC+08:00',
   revoked_by VARCHAR(64) NULL COMMENT '撤销操作人或系统账号',
   revoke_reason VARCHAR(500) NULL COMMENT '撤销原因，如来源撤回、内容变更、人工撤销',
+  created_by VARCHAR(64) NOT NULL COMMENT '创建人或系统账号',
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间 UTC+08:00',
   updated_by VARCHAR(64) NOT NULL COMMENT '最近更新操作人或系统账号，撤销时记录实际操作人',
   updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
     ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间 UTC+08:00',
@@ -327,7 +331,7 @@ CREATE TABLE talent_profile_evidence (
   id BIGINT NOT NULL AUTO_INCREMENT COMMENT '画像证据关系主键',
   talent_id BIGINT NOT NULL COMMENT '关联 talent_profile.talent_id，和画像明细中的人才一致',
   item_type VARCHAR(40) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '证据目标表，talent_profile、talent_profile_capability、talent_profile_qualification、talent_profile_tag 或 talent_profile_finding',
-  item_id BIGINT NOT NULL COMMENT '目标表主键，画像摘要证据使用 talent_profile.talent_id',
+  item_id BIGINT NOT NULL COMMENT '画像摘要使用 talent_profile.talent_id，其他画像明细使用对应表的 id',
   evidence_origin TINYINT UNSIGNED NOT NULL COMMENT '证据类别，1 主简历证据，2 其他简历的补充证据',
   supplement_id BIGINT NULL COMMENT '补充证据关联 talent_profile_supplement.id，主简历证据为空',
   source_type VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '证据所在的简历明细实际表名',

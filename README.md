@@ -182,7 +182,7 @@ test -f frontend/.env || (umask 077; cp frontend/.env.example frontend/.env)
 2. [`2. schema_talent.sql`](docs/sql/2.%20schema_talent.sql) 建立人才、简历归属、身份线索、疑似匹配和画像。
 3. [`3. schema_job.sql`](docs/sql/3.%20schema_job.sql) 建立岗位、来源版本、解析任务、解析结果、岗位画像和结构化要求。
 4. [`4. schema_recommend.sql`](docs/sql/4.%20schema_recommend.sql) 保存岗位与人才的版本化匹配结果、首次推荐时间和人工匹配评价。
-5. [`5. schema_kb.sql`](docs/sql/5.%20schema_kb.sql) 建立知识库的标准概念、概念关系、公司、院校、证书及其别名。
+5. [`5. schema_kb.sql`](docs/sql/5.%20schema_kb.sql) 建立知识库的标准概念、概念关系、公司、院校、证书及其别名，以及来源字典。
 
 #### 简历文档与人才归属
 
@@ -218,13 +218,13 @@ test -f frontend/.env || (umask 077; cp frontend/.env.example frontend/.env)
 | --- | --- |
 | 渠道、来源平台 | 简历 DDL 定义稳定数值和允许的组合，应用枚举按相同数值展示名称。具名渠道与平台同码，自动化渠道按所属平台填写，例如 402（58同城自动化）对应 203（58同城）。平台未知时留空。新增编码时同步更新 DDL 和枚举。 |
 | 解析状态、岗位招聘状态、匹配评价、接入方式、日期精度、学历层次、熟练度、计薪周期 | 应用定义稳定枚举，DDL 注明取值。跨流程共用的学历层次、熟练度等复用同一套代码定义。 |
-| 技能、工具、方法、语言、职位、职能、行业 | 知识库使用 `kb_concept`、`kb_concept_alias`、`kb_concept_relation`。同类层级用 `parent_code`，跨类型关系用有向关系记录，七类共用新词审核与别名归一流程。 |
-| 公司、院校、证书 | 知识库在 `kb_company`、`kb_school`、`kb_certificate` 及各自的别名表维护标准实体。简历、人才和职位保留采集到的名称，确认匹配后填写主数据 ID。985、211、双一流从院校主表读取，个人取得证书的日期和到期日保存在简历证书明细。 |
+| 技能、语言、职位、职能、行业、院校专业 | 知识库使用 `kb_concept` 和 `kb_concept_relation`。工具、方法和经验归入技能。概念别名存于 `aliases_json`，同类层级用 `parent_code`，跨类型关系用有向关系记录。 |
+| 公司、院校、证书 | 知识库在 `kb_company`、`kb_school`、`kb_certificate` 维护标准实体和 `aliases_json` 中的别名。简历、人才和职位保留采集到的名称，确认匹配后填写主数据 ID。985、211、双一流从院校主表读取，个人取得证书的日期和到期日保存在简历证书明细。 |
 
-概念编码永久保留，供历史简历和岗位继续引用。知识库只保存已确认的结果，例如标准名称、常用别名、职位所需技能，以及公司的登记状态和上市证券。外部目录供整理资料时查阅。[知识来源与导入](docs/功能设计/1.%20知识库/5-知识来源与导入.md)
+概念编码永久保留，供历史简历和岗位继续引用。国标、政府目录和招聘平台通过 `kb_source` 区分，业务行的 `sources_json` 保存对应出处。各库的建设范围见[知识库体系](docs/功能设计/1.%20知识库/1-知识体系总览.md)，按专题分类、按表导入的种子 SQL 见[种子数据清单](docs/功能设计/1.%20知识库/种子数据清单.md)。
 
 公司归一优先查本地公司和别名。接入企业查询 MCP 后，可按需核验企业登记信息，确认后关联本地 `kb_company.id`。同名且无法消歧时保留原始名称，公司 ID 留空。
 
-业务连接使用 UTC+08:00。各业务表沿用 `is_deleted` 记录删除令牌。
+业务连接使用 UTC+08:00。业务表统一使用 `id` 主键，保存 `created_by`、`created_at`、`updated_by`、`updated_at` 和 `is_deleted`。`is_deleted=0` 表示未删除，逻辑删除时写入本行 `id`。人才画像的 `talent_id` 保持唯一，供已有业务引用。
 
 已有业务数据的库需要单独准备迁移。Compose 的自动导入仅包含 XXL-JOB 初始化文件。Alembic 迁移框架位于 `backend/app/core/database/alembic/`，迁移入口复用 `DATABASE_URL`，`versions/` 目前为空。
