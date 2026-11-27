@@ -221,7 +221,7 @@ test -f frontend/.env || (umask 077; cp frontend/.env.example frontend/.env)
 | 技能、语言、职位、行业、职能、院校专业 | 词典表依次为 `kb_skill`、`kb_language`、`kb_position`、`kb_industry`、`kb_function`、`kb_major`。工具、方法和经验归入技能。别名存于 `aliases_json`，同表层级用 `parent_code`。`kb_concept_relation` 用两端的类型和概念码表示有向关系。 |
 | 公司、院校、证书 | 知识库在 `kb_company`、`kb_school`、`kb_certificate` 维护标准实体和 `aliases_json` 中的别名。简历、人才和职位保留采集到的名称，确认匹配后填写主数据 ID。985、211、双一流从院校主表读取，个人取得证书的日期和到期日保存在简历证书明细。 |
 
-概念编码永久保留，供历史简历和岗位继续引用。国标、政府目录和招聘平台通过 `kb_source` 区分，业务行的 `sources_json` 保存对应出处。各库的建设范围见[知识库体系](docs/功能设计/1.%20知识库/1-知识体系总览.md)，按专题分类、按表导入的种子 SQL 见[种子数据清单](docs/功能设计/1.%20知识库/种子数据清单.md)。
+概念编码永久保留，供历史简历和岗位继续引用。业务行的 `source_ids` 保存去重后的来源 ID，通过 `kb_source` 区分国标、政府目录和招聘平台等来源。各库的建设范围和专题导航见[知识库体系](docs/功能设计/1.%20知识库/01-知识库体系.md)，种子 SQL 见体系文档中的[种子数据清单](docs/功能设计/1.%20知识库/01-知识库体系.md#种子数据清单)。
 
 公司归一优先查本地公司和别名。接入企业查询 MCP 后，可按需核验企业登记信息，确认后关联本地 `kb_company.id`。同名且无法消歧时保留原始名称，公司 ID 留空。
 
