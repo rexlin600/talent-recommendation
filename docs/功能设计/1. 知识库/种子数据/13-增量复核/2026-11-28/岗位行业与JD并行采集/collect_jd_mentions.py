@@ -13,11 +13,11 @@ SOURCE = "https://data.gov.tw/dataset/44062"
 DOWNLOAD = "https://apiservice.mol.gov.tw/OdService/download/A17000000J-030144-MKw"
 LICENSE = "https://data.gov.tw/licenses"
 # Keep exact matched spelling only; do not collapse variants or count duties as requirements.
-CUES = re.compile(r"具備|具(?:有)?|擅長|熟(?:悉|練|諳)|精通|會(?:使用|操作|開|計算)|能(?:夠)?(?:使用|操作|獨立|掌握)|掌握|了解|擁有|proficien\w*|(?:preferred|required)\b", re.I)
-SPLIT = re.compile(r"[。；;！!?！？\s\n\r]{2,}|[。；;！!?！？\n\r]")
-TERMS = re.compile(r"(?<![A-Za-z0-9])(?:Microsoft\s+Excel|Excel|Power\s*BI|AutoCAD|SolidWorks|Python|JavaScript|SQL|SAP|ERP|MES|WMS|CRM|CNC|PLC|CAD|Git|HTML|CSS|Figma|Photoshop|Illustrator|Word|PowerPoint)(?![A-Za-z0-9])|堆高機操作|堆高機|機械識圖|電氣圖紙|機械圖紙|氬弧焊|氬焊|電弧焊|氣體保護焊|數控車床|數控編程|數控加工|銑床操作|千分尺|游標卡尺|游標萬用表|萬用電表|庫存管理|進貨驗收|客訴處理|客戶關係管理|成本估算|月末關帳|成本控制|電氣配線|配電盤裝配|機電保養|設備維護|設備故障排除|無塵室作業|刀具管理|機械加工|立式加工中心|需求訪談|軟體測試|資料分析|英文口說|英文書寫|中式烹調|食品安全衛生|基礎照護|活動設計|照顧服務", re.I)
+CUES = re.compile(r"具(?:備|有|基礎|相關)|擅長|熟(?:悉|練|諳)|精通|會(?:使用|操作|開|計算)|能(?:夠)?(?:使用|操作|獨立|掌握)|掌握|了解|擁有|proficien\w*|(?:preferred|required)\b|必備|技能要求|使用(?:過)?(?:專案管理工具|繪圖工具)", re.I)
+SPLIT = re.compile(r"[。；;！!?！？\s\n\r]{2,}|[。；;！!?！？\n\r]|(?<![A-Za-z0-9])(?:[1-9]\d?)[.、]\s*")
+TERMS = re.compile(r"(?<![A-Za-z0-9])(?:Microsoft\s+Excel|VLOOKUP|Stored\s+Procedures?|Excel|Power\s*BI|Auto\s*CAD|SolidWorks|Python|JavaScript|SQL|SAP|ERP|MES|WMS|CRM|CNC|PLC|CAD|Git|HTML|CSS|Figma|Tableau|Canva|Outlook|Photoshop|Illustrator|Word|PowerPoint)(?![A-Za-z0-9])|堆高機操作|堆高機|樞紐分析表|樞紐分析|機械識圖|電氣圖紙|機械圖紙|氬弧焊|氬焊|電弧焊|氣體保護焊|數控車床|數控編程|數控加工|銑床操作|千分尺|游標卡尺|游標萬用表|萬用電表|庫存管理|進貨驗收|客訴處理|客戶關係管理|成本估算|月末關帳|成本控制|電氣配線|配電盤裝配|機電保養|設備維護|設備故障排除|無塵室作業|刀具管理|機械加工|立式加工中心|需求訪談|軟體測試|資料分析|英文口說|英文書寫|中式烹調|食品安全衛生|基礎照護|活動設計|照顧服務(?!員|計畫)", re.I)
 NONSKILL = re.compile(r"不需(?:要)?|無需|無須|不拘|不必|免費培訓|新手可|新手亦可|職前培訓|提供.{0,6}訓練|受訓|公司.{0,12}(?:使用|提供)|聯絡|應徵方式|洽詢|報名|薪資|待遇|日班|晚班|輪班|相關科系|本科|專科|大專|學歷|畢業|人數|求才|福利|投遞|電話|LINE\s*(?:ID|:|：)|\bE-?mail\b", re.I)
-CREDENTIAL = re.compile(r"持有|證照|證書|執照|資格證|合格證|上崗證|操作證|檢定合格")
+CREDENTIAL = re.compile(r"持有|證照|證書|執照|資格|合格證|上崗證|操作證|檢定合格")
 
 def main():
  p=argparse.ArgumentParser(description=__doc__)
@@ -40,8 +40,8 @@ def main():
    for seg_idx,clause in enumerate(SPLIT.split(row["JOB_DETAIL"]),1):
     if NONSKILL.search(clause) or CREDENTIAL.search(clause):continue
     for m in TERMS.finditer(clause):
-     # A cue must be close and to the left. Exact substrings only, no long JD quotes.
-     left=clause[max(0,m.start()-24):m.start()]
+     # Avoid crossing punctuation-delimited statements; cue must be close and to the left. Exact substrings only, no long JD quotes.
+     left=clause[max(0,m.start()-32):m.start()]
      if not CUES.search(left):continue
      mention=m.group()
      item={"source_dataset":SOURCE,"source_record":index,"source_job_url":source_url,
