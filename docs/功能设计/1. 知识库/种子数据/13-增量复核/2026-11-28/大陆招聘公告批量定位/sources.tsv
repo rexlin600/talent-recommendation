@@ -1,0 +1,6 @@
+id	published	source_url	sha256	handling
+ak7	2026-08-31	https://rsj.ankang.gov.cn/Content-2942059.html	1d92817045089ff8dc884875d4fefc86e9a5aa8833913b441150a68b5ce127c4	public_reference_only
+ak2	2026-02-09	https://rsj.ankang.gov.cn/Content-2895851.html	a517ca7f4657730f1aad59d33a6f762a1d2cd99f713df1474e1887eb42fa18bf	public_reference_only
+jixi	2026-10-12	https://www.cnjx.gov.cn/Jczwgk/show/3832223.html	9ea0836dcca6984809ff7ea1954a0c5109359908cd883e1dd5ef8bf48bfbf279	public_reference_only
+jixi_mirror	2026-10-12	https://www.cnjx.gov.cn/OpennessContent/show/3833047.html	719fb7ac68c7517a600bd421103fd2c51d1a81ccf25dfb38833cb860c886c8da	excluded_same_five_hotel_roles
+huaibei	2026-11-04	https://gxq.huaibei.gov.cn/qyfw/qyzp/58060245.html	0977e3a519357f131456474f79144bc89f2d69f95def1a9740031743247dbbe2	public_reference_only

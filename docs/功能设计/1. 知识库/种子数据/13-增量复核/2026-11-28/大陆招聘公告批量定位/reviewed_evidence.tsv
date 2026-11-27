@@ -1,0 +1,32 @@
+source	section_locator	region	posting_title	evidence_type	factual_note
+ak7	html_row:3;employer_no:1	广东惠州	工艺技术员	duty	SMT 和 LED 产线巡检
+ak7	html_row:3;employer_no:1	广东惠州	工艺技术员	duty	排查产线机械、电气与气动故障
+ak7	html_row:3;employer_no:1	广东惠州	工艺技术员	duty	设备预防性保养
+ak7	html_row:4;employer_no:1	广东惠州	质量技术员	duty	生产过程质量检验
+ak7	html_row:4;employer_no:1	广东惠州	质量技术员	duty	排查品质异常并跟踪整改
+ak7	html_row:4;employer_no:1	广东惠州	质量技术员	duty	原材料来料检验与成品出厂检测
+ak7	html_row:5;employer_no:1	广东惠州	实验室测试技术员	duty	LED 产品可靠性测试
+ak7	html_row:5;employer_no:1	广东惠州	实验室测试技术员	duty	测试仪器检查、维护和校准
+ak2	html_row:4;employer_no:2	陕西安康	快递员	requirement	使用手机
+ak2	html_row:4;employer_no:2	陕西安康	快递员	requirement	驾驶电动三轮车
+ak2	html_row:4;employer_no:2	陕西安康	快递员	credential_mention	公告提及三轮车驾照，未列正式证件代码
+ak2	html_row:409;employer_no:119	江苏常州溧阳	折弯工	requirement	判断钣金折弯回弹与角度偏差
+ak2	html_row:409;employer_no:119	江苏常州溧阳	折弯工	requirement	识读机械图纸
+ak2	html_row:409;employer_no:119	江苏常州溧阳	折弯工	requirement	编制折弯工艺、调试参数
+ak2	html_row:412;employer_no:119	江苏常州溧阳	制程检验员	requirement	使用检验仪器
+ak2	html_row:412;employer_no:119	江苏常州溧阳	制程检验员	requirement	熟悉钣金工艺流程
+ak2	html_row:412;employer_no:119	江苏常州溧阳	制程检验员	requirement	Office
+ak2	html_row:412;employer_no:119	江苏常州溧阳	制程检验员	requirement	识读产品图纸
+jixi	四十一/1	安徽绩溪	餐饮服务员	duty	餐中服务与餐后整理
+jixi	四十一/2	安徽绩溪	客房服务员	duty	更换客房布草、补齐客用品
+jixi	四十一/2	安徽绩溪	客房服务员	duty	清洁整理退房客房
+jixi	四十一/3	安徽绩溪	营销客户经理	duty	开发维护客户和跟进合作订单
+jixi	四十一/3	安徽绩溪	营销客户经理	duty	营销活动推广
+jixi	四十一/4	安徽绩溪	营销客服	duty	处理客户投诉与回访
+jixi	四十一/5	安徽绩溪	前台接待	duty	办理入住、离店登记
+huaibei	安徽青泽新材料科技有限公司/岗位四	安徽淮北	数控车床	duty	操作并编程西门子系统数控车床
+huaibei	安徽青泽新材料科技有限公司/岗位四	安徽淮北	数控车床	duty	日常检查和保养机床
+huaibei	安徽青泽新材料科技有限公司/岗位四	安徽淮北	数控车床	requirement	具备数控编程与加工实操经验
+huaibei	安徽先合智造科技有限公司/锻压工程师	安徽淮北	锻压工程师	requirement	CAD/UG
+huaibei	安徽先合智造科技有限公司/锻压工程师	安徽淮北	锻压工程师	requirement	铝合金热处理工艺
+huaibei	安徽先合智造科技有限公司/锻压工程师	安徽淮北	锻压工程师	preferred	军工标准
