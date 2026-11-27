@@ -1,0 +1,15 @@
+source_code	evidence_market	dataset	url	reuse_status
+TRS-20261127-MS_EXCEL	GLOBAL	Microsoft Support / Excel 数据透视表	https://support.microsoft.com/zh-cn/excel/get-started/create-a-pivottable-to-analyze-worksheet-data	术语与原创标准化短词；不复制说明全文
+TRS-20261127-MS_PQ	GLOBAL	Microsoft Support / Excel Power Query	https://support.microsoft.com/zh-cn/excel/create-load-or-edit-a-query-in-excel-power-query	术语与原创标准化短词；不复制说明全文
+TRS-20261127-PY_DOC	GLOBAL	Python 3.13 官方中文教程	https://docs.python.org/zh-cn/3.13/tutorial/index.html	术语与原创标准化短词；不复制说明全文
+TRS-20261127-CN_FOOD	CN	人社部职业培训：餐厅服务员四级；上海人社 2020 正式标准	https://jc.mohrss.gov.cn/lesson/993	仅整理短技能；正式标准 https://rsj.sh.gov.cn/cmsres/b8/b84ff2051e0c4e4f96fe081be8e76d1e/fba306671ab74a4f81eca3d9665c71bf.pdf；批量全文另核
+TRS-20261127-CN_WELD	CN	人社部初级焊工课程；湖南政府转载国赛技术文件；全国标准平台	https://jc.mohrss.gov.cn/lesson/703	术语及代码参考 https://www.hunan.gov.cn/zqt/zcsd/202604/33950787/files/c55cb07e1d9a4f63971839753198a921.pdf 和 https://std.samr.gov.cn/hb/search/stdHBDetailedCNF?id=461E291C928BAB7EE06397BE0A0A7DFF；非能力认证
+TRS-20261127-CN_ELECT	CN	人社部电子专用设备装调工国家职业技能标准（2021）	https://www.mohrss.gov.cn/xxgk2020/fdzdgknr/rcrs_4225/jnrc/202112/W020211227626977050769.pdf	仅原创标准化技能短词，保留等级＋条号；批量全文另核
+TRS-20261127-SG_RETAIL	SG	SkillsFuture Singapore / Skills Framework for Retail	https://www.skillsfuture.gov.sg/docs/default-source/skills-framework/sf_retail_full_web.pdf	仅少量原创中文短词；原文全文和批量再发布权尚待核验
+TRS-20261127-SG_LOGISTICS	SG	SkillsFuture Singapore / Skills Framework for Logistics	https://www.skillsfuture.gov.sg/docs/default-source/skills-framework/skillsframework_logistics-collateral-final.pdf	仅少量原创中文短词；原文全文和批量再发布权尚待核验
+TRS-20261127-AU_STOCK	AU	National Training Register / SITXINV006	https://training.gov.au/Training/Details/e60bf753-5eb8-45e3-a857-8fa8928f3c44	仅原创中文短词；不使用已被替代的 SITXINV001
+TRS-20261127-AU_COMPLAINT	AU	National Training Register / BSBOPS305	https://training.gov.au/Training/Details/BSBOPS305/unitdetails	仅原创中文短词；批量商用条款按发布单位确认
+JP_JILPT_N700	JP	JILPT 職業情報データベース 簡易版数値系 ver.7.00	https://shigoto.mhlw.go.jp/User/download	https://shigoto.mhlw.go.jp/User/tos 第9条；进行了原子技能拆分与中文改写
+JP_JILPT_D701	JP	JILPT 職業情報データベース 解説系 ver.7.01	https://shigoto.mhlw.go.jp/User/download	https://shigoto.mhlw.go.jp/User/tos 第9条；筛选核对角色记录号
+TRS-20261127-HK_COMPLAINT	HK	香港资历架构 零售业能力标准 111333L3	https://hkqf.gov.hk/files/record/retail-scs/3/EN/111333L3.pdf	只提交短技能及来源坐标
+TRS-20261127-CN_CNC	CN	多工序数控机床操作调整工 2021	https://www.mohrss.gov.cn/xxgk2020/fdzdgknr/rcrs_4225/jnrc/202112/W020211227626977046703.pdf	只提交短技能及来源坐标

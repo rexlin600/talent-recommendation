@@ -1,0 +1,81 @@
+local_code	candidate_target	locale	label	source_code	status
+TRS-excel	SKC-498eab0435cc0dc2967b56a9	zh-CN	微软Excel	TRS-20261127-MS_EXCEL	pending_bilingual_review
+TRS-excel	SKC-498eab0435cc0dc2967b56a9	en	Microsoft Excel	TRS-20261127-MS_EXCEL	pending_bilingual_review
+TRS-excel-pivot	TRS-excel-pivot	en	PivotTable	TRS-20261127-MS_EXCEL	pending_bilingual_review
+TRS-excel-pivot	TRS-excel-pivot	en	pivot table	TRS-20261127-MS_EXCEL	pending_bilingual_review
+TRS-excel-pivot	TRS-excel-pivot	zh-TW	樞紐分析表	TRS-20261127-MS_EXCEL	pending_bilingual_review
+TRS-excel-pivot-refresh	TRS-excel-pivot-refresh	en	refresh a PivotTable	TRS-20261127-MS_EXCEL	pending_bilingual_review
+TRS-excel-pivot-field	TRS-excel-pivot-field	en	configure PivotTable fields	TRS-20261127-MS_EXCEL	pending_bilingual_review
+TRS-power-query	TRS-power-query	zh-CN	Excel Power Query	TRS-20261127-MS_PQ	pending_bilingual_review
+TRS-power-query-import	TRS-power-query-import	en	import data with Power Query	TRS-20261127-MS_PQ	pending_bilingual_review
+TRS-power-query-edit	TRS-power-query-edit	en	edit Power Query queries	TRS-20261127-MS_PQ	pending_bilingual_review
+TRS-python	TOOL_PYTHON	zh-CN	Python语言	TRS-20261127-PY_DOC	pending_bilingual_review
+TRS-python-list	TRS-python-list	en	Python list comprehension	TRS-20261127-PY_DOC	pending_bilingual_review
+TRS-python-dict	TRS-python-dict	en	Python dictionary operations	TRS-20261127-PY_DOC	pending_bilingual_review
+TRS-python-exception	TRS-python-exception	en	Python exception handling	TRS-20261127-PY_DOC	pending_bilingual_review
+TRS-python-class	TRS-python-class	en	define Python classes	TRS-20261127-PY_DOC	pending_bilingual_review
+TRS-python-module	TRS-python-module	en	import Python modules	TRS-20261127-PY_DOC	pending_bilingual_review
+TRS-python-file	TRS-python-file	en	Python file I/O	TRS-20261127-PY_DOC	pending_bilingual_review
+TRS-python-json	TRS-python-json	en	Python JSON serialization	TRS-20261127-PY_DOC	pending_bilingual_review
+TRS-restaurant-table	TRS-restaurant-table	zh-CN	餐桌布台	TRS-20261127-CN_FOOD	pending_bilingual_review
+TRS-restaurant-table	TRS-restaurant-table	zh-TW	餐桌擺台	TRS-20261127-CN_FOOD	pending_bilingual_review
+TRS-chinese-table	TRS-chinese-table	zh-CN	中式餐台布置	TRS-20261127-CN_FOOD	pending_bilingual_review
+TRS-napkin-fold	TRS-napkin-fold	en	napkin folding	TRS-20261127-CN_FOOD	pending_bilingual_review
+TRS-tray-handling	TRS-tray-handling	en	restaurant tray handling	TRS-20261127-CN_FOOD	pending_bilingual_review
+TRS-guest-reception	TRS-guest-reception	zh-CN	餐厅迎客	TRS-20261127-CN_FOOD	pending_bilingual_review
+TRS-guest-seating	TRS-guest-seating	zh-CN	餐厅带位	TRS-20261127-CN_FOOD	pending_bilingual_review
+TRS-guest-seating	TRS-guest-seating	en	restaurant guest seating	TRS-20261127-CN_FOOD	pending_bilingual_review
+TRS-take-order	TRS-take-order	zh-CN	餐厅点单	TRS-20261127-CN_FOOD	pending_bilingual_review
+TRS-take-order	TRS-take-order	en	take restaurant orders	TRS-20261127-CN_FOOD	pending_bilingual_review
+TRS-menu-intro	TRS-menu-intro	zh-CN	菜品讲解	TRS-20261127-CN_FOOD	pending_bilingual_review
+TRS-banquet-layout	TRS-banquet-layout	en	banquet table setup	TRS-20261127-CN_FOOD	pending_bilingual_review
+TRS-complaints	TRS-complaints	zh-CN	客诉处理	TRS-20261127-AU_COMPLAINT	pending_bilingual_review
+TRS-complaints	TRS-complaints	en	customer complaint handling	TRS-20261127-AU_COMPLAINT	pending_bilingual_review
+TRS-complaint-assess	TRS-complaint-assess	en	assess complaints against policy	TRS-20261127-AU_COMPLAINT	pending_bilingual_review
+TRS-complaint-impact	TRS-complaint-impact	en	assess complaint impacts	TRS-20261127-AU_COMPLAINT	pending_bilingual_review
+TRS-stock-receipt-check	TRS-stock-receipt-check	zh-CN	来货单据核对	TRS-20261127-AU_STOCK	pending_bilingual_review
+TRS-stock-damage	TRS-stock-damage	en	check incoming stock for damage	TRS-20261127-AU_STOCK	pending_bilingual_review
+TRS-stock-expiry	TRS-stock-expiry	en	check incoming stock use-by dates	TRS-20261127-AU_STOCK	pending_bilingual_review
+TRS-stock-temperature	TRS-stock-temperature	en	check perishable stock temperature	TRS-20261127-AU_STOCK	pending_bilingual_review
+TRS-stock-temp-log	TRS-stock-temp-log	en	log perishable stock temperature	TRS-20261127-AU_STOCK	pending_bilingual_review
+TRS-stock-discrepancy	TRS-stock-discrepancy	en	identify stock delivery discrepancies	TRS-20261127-AU_STOCK	pending_bilingual_review
+TRS-stock-reject	TRS-stock-reject	en	reject nonconforming delivered stock	TRS-20261127-AU_STOCK	pending_bilingual_review
+TRS-stock-rotation	TRS-stock-rotation	en	stock rotation	TRS-20261127-AU_STOCK	pending_bilingual_review
+TRS-stock-audit	TRS-stock-audit	zh-CN	仓库盘点	TRS-20261127-SG_LOGISTICS	pending_bilingual_review
+TRS-stock-audit	TRS-stock-audit	en	warehouse stocktaking	TRS-20261127-SG_LOGISTICS	pending_bilingual_review
+TRS-wms	TRS-wms	zh-CN	仓储管理系统	TRS-20261127-SG_LOGISTICS	pending_bilingual_review
+TRS-wms	TRS-wms	en	warehouse management system	TRS-20261127-SG_LOGISTICS	pending_bilingual_review
+TRS-wms	TRS-wms	en	WMS	TRS-20261127-SG_LOGISTICS	pending_bilingual_review
+TRS-wms-admin	TRS-wms-admin	en	WMS administration	TRS-20261127-SG_LOGISTICS	pending_bilingual_review
+TRS-cargo-receipt	TRS-cargo-receipt	en	cargo receiving	TRS-20261127-SG_LOGISTICS	pending_bilingual_review
+TRS-cargo-inspection	TRS-cargo-inspection	en	cargo receipt inspection	TRS-20261127-SG_LOGISTICS	pending_bilingual_review
+TRS-cargo-dispatch	TRS-cargo-dispatch	en	cargo dispatch	TRS-20261127-SG_LOGISTICS	pending_bilingual_review
+TRS-cargo-tracking	TRS-cargo-tracking	en	cargo tracking	TRS-20261127-SG_LOGISTICS	pending_bilingual_review
+TRS-cold-pack	TRS-cold-pack	en	cold-chain cargo packaging	TRS-20261127-SG_LOGISTICS	pending_bilingual_review
+TRS-import-export-docs	TRS-import-export-docs	en	import export shipping documentation administration	TRS-20261127-SG_LOGISTICS	pending_bilingual_review
+TRS-freight-insurance-docs	TRS-freight-insurance-docs	en	freight insurance documentation	TRS-20261127-SG_LOGISTICS	pending_bilingual_review
+TRS-freight-claims	TRS-freight-claims	en	file freight claims	TRS-20261127-SG_LOGISTICS	pending_bilingual_review
+TRS-cargo-rigging	TRS-cargo-rigging	en	cargo rigging	TRS-20261127-SG_LOGISTICS	pending_bilingual_review
+TRS-safety-report	TRS-safety-report	en	report workplace safety incidents	TRS-20261127-SG_LOGISTICS	pending_bilingual_review
+TRS-retail-fulfillment	TRS-retail-fulfillment	en	retail order fulfillment	TRS-20261127-SG_RETAIL	pending_bilingual_review
+TRS-retail-returns	TRS-retail-returns	en	retail returns processing	TRS-20261127-SG_RETAIL	pending_bilingual_review
+TRS-customer-feedback	TRS-customer-feedback	en	collect customer feedback	TRS-20261127-SG_RETAIL	pending_bilingual_review
+TRS-service-recovery-design	TRS-service-recovery-design	en	design a service recovery framework	TRS-20261127-SG_RETAIL	pending_bilingual_review
+TRS-loyalty-ops	TRS-loyalty-ops	en	manage customer loyalty programmes	TRS-20261127-SG_RETAIL	pending_bilingual_review
+TRS-supplier-metrics	TRS-supplier-metrics	en	design supplier performance metrics	TRS-20261127-SG_RETAIL	pending_bilingual_review
+TRS-welding	TRS-welding	en	welding	TRS-20261127-CN_WELD	pending_bilingual_review
+TRS-smaw	TRS-smaw	en	SMAW	TRS-20261127-CN_WELD	pending_bilingual_review
+TRS-smaw	TRS-smaw	en	shielded metal arc welding	TRS-20261127-CN_WELD	pending_bilingual_review
+TRS-gmaw	TRS-gmaw	en	GMAW	TRS-20261127-CN_WELD	pending_bilingual_review
+TRS-gmaw	TRS-gmaw	en	gas metal arc welding	TRS-20261127-CN_WELD	pending_bilingual_review
+TRS-fcaw	TRS-fcaw	en	FCAW	TRS-20261127-CN_WELD	pending_bilingual_review
+TRS-fcaw	TRS-fcaw	en	flux-cored arc welding	TRS-20261127-CN_WELD	pending_bilingual_review
+TRS-tig	TRS-tig	en	GTAW	TRS-20261127-CN_WELD	pending_bilingual_review
+TRS-tig	TRS-tig	en	TIG welding	TRS-20261127-CN_WELD	pending_bilingual_review
+TRS-multimeter	SKC-8a86c0bc90182bd2df44d5c3	zh-CN	多用电表	TRS-20261127-CN_ELECT	pending_bilingual_review
+TRS-multimeter	SKC-8a86c0bc90182bd2df44d5c3	en	multimeter	TRS-20261127-CN_ELECT	pending_bilingual_review
+TRS-multimeter	SKC-8a86c0bc90182bd2df44d5c3	zh-TW	三用電表	TRS-20261127-CN_ELECT	pending_bilingual_review
+TRS-wire-check	TRS-wire-check	en	check wiring with a multimeter	TRS-20261127-CN_ELECT	pending_bilingual_review
+TRS-cold-crimp-inspect	TRS-cold-crimp-inspect	en	inspect crimped connections	TRS-20261127-CN_ELECT	pending_bilingual_review
+TRS-solder-joint-inspect	TRS-solder-joint-inspect	en	inspect electronic solder joints	TRS-20261127-CN_ELECT	pending_bilingual_review
+TRS-machine-assembly	TRS-machine-assembly	en	complete machine assembly	TRS-20261127-CN_ELECT	pending_bilingual_review
