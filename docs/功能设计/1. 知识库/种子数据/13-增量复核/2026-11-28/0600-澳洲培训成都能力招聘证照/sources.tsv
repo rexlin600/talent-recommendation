@@ -1,0 +1,15 @@
+source_id	type	region_or_scope	url	sha256_if_downloaded	rights_or_use
+sir7	vocational_training_package	Australia SIR retail Release 7.0	https://training.gov.au/TrainingComponentFiles/SIR/SIR_R7.0.pdf	268c69e8f476230283ceae988f2bfe4b0cff820c790aa920bdabcf568b53790b	CC BY 4.0 with exceptions page 13; attribution in README
+sir_unit	vocational_training_unit	Australia SIRXSLS002 Release 1	https://training.gov.au/TrainingComponentFiles/SIR/SIRXSLS002_R1.pdf	270443d592a97bf9fc0b56c6c780a5157b81f456001ba7c188c4d1647107b1e8	Duplicate unit and criteria in SIR R7.0; standalone validation only
+sit_unit	vocational_training_unit	Australia SITHACS011 Release 1	https://training.gov.au/TrainingComponentFiles/SIT/SITHACS011_R1.pdf	0a4450094e6ad16f241e3adf536f303e8330be864bd640e3cb316adc4f460353	Locator only; confirm applicable standalone licence before redistribution
+chc_unit	vocational_training_unit	Australia CHCCCS031 Release 1	https://training.gov.au/TrainingComponentFiles/CHC/CHCCCS031_R1.pdf	8c49fe85f0feb7edf8efbf7598c7873fb360a7bdad0bdde01b946f7018ed42c2	Locator only; confirm applicable standalone licence before redistribution
+chengdu	official_industry_role_guide	Chengdu chapter pp 12–126, 17 series	https://cdhrss.chengdu.gov.cn/cdrsj/c151955/2026-11/24/c4b02ff430eb44f59c5c6b944773ebd5/files/c95a896202f94cdaac5995c5df8056f3.pdf	22ddddaa9e7a69e43308642d67252956e5ed6650cd2762673e7f001e23ae5e3b	Public evidence only; no redistribution of the PDF or copied cells assumed
+mile19	employer_posting_via_public_bulletin	Yunnan Mile #19	https://www.hhml.gov.cn/info/35871/922992.htm		Factual notes only
+mile29	employer_posting_via_public_bulletin	Yunnan Mile #29	https://www.hhml.gov.cn/info/35871/932042.htm		Factual notes only; #6 public publisher indexed excerpt
+hailar3	employer_posting_via_public_bulletin	Inner Mongolia Hailar 2026-02-05	https://hailar.gov.cn/OpennessContent/show/554390.html		Factual note only; publisher indexed excerpt, direct document timed out
+yantian	employer_posting_via_public_bulletin	Shenzhen Yantian 2026-01-24 through 01-30	https://www.yantian.gov.cn/cn/service/ldjy/jyzpxx/content/post_12623114.html		Factual notes only
+taian9	employer_posting_via_public_bulletin	Shandong Tai'an #9	https://rsj.taian.gov.cn/art/2026/3/13/art_214534_10320734.html		Factual notes only
+yichun81	employer_posting_via_public_bulletin	Heilongjiang Yichun	https://ycjycs.yc.gov.cn/article/395.html		Factual notes only
+care_rule	official_joint_regulation	China joint instrument dated 2026-06-04	https://chinajob.mohrss.gov.cn/c/2026-11-18/644751.shtml		Official regulation, independently paraphrased
+care_exam	official_joint_exam_rules	China implementing instrument dated 2026-09-15	https://chinajob.mohrss.gov.cn/c/2026-11-18/644753.shtml		Official rules, independently paraphrased
+care_briefing	official_joint_briefing_as_republished	China as of 2026-11-05	https://mzj.sh.gov.cn/2026bsmz/20261105/adef0fdf2ecd4f90a6e428d7392f2a24.html		Shanghai Civil Affairs official republication, factual notes only
