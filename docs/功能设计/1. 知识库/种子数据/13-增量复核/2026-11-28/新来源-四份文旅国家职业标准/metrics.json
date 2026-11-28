@@ -1,0 +1,64 @@
+{
+  "actual_extracted": {
+    "by_source": {
+      "advice": 25,
+      "scenic": 32,
+      "stay": 29,
+      "study": 34
+    },
+    "exact_distinct": 120,
+    "total": 120
+  },
+  "by_source": {
+    "advice": {
+      "edition": 2024,
+      "locators_by_grade": {
+        "1": 19,
+        "2": 35,
+        "3": 29,
+        "4": 28
+      },
+      "pdf_pages": 25,
+      "repeated_printed_numbers": {},
+      "sha256": "d7e3616e2c7ec77b4b97e394829d92aa1774f90fad801495206e5d17e24eeea5"
+    },
+    "scenic": {
+      "edition": 2026,
+      "locators_by_grade": {
+        "1": 47,
+        "2": 51,
+        "3": 43,
+        "4": 43
+      },
+      "pdf_pages": 36,
+      "repeated_printed_numbers": {},
+      "sha256": "b5c6ecf323659ff06bc4a1fd535430411d4c35747f0bc0b7d4a96e65fbe4dec5"
+    },
+    "stay": {
+      "edition": 2024,
+      "locators_by_grade": {
+        "1": 23,
+        "2": 27,
+        "3": 30,
+        "4": 30,
+        "5": 28
+      },
+      "pdf_pages": 28,
+      "repeated_printed_numbers": {},
+      "sha256": "33fde67b313c3406ce71e9a0253602ea2374e0cf48f298aa5687e0a32f4a65da"
+    },
+    "study": {
+      "edition": 2026,
+      "locators_by_grade": {
+        "1": 30,
+        "2": 45,
+        "3": 33,
+        "4": 26
+      },
+      "pdf_pages": 30,
+      "repeated_printed_numbers": {},
+      "sha256": "c009704234845d15ff24602e47250207cb88b3bf65ae2df6b0737269c7a24b12"
+    }
+  },
+  "indexed_locs": 567
+}
