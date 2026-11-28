@@ -220,8 +220,8 @@ test -f frontend/.env || (umask 077; cp frontend/.env.example frontend/.env)
 | --- | --- |
 | 渠道、来源平台 | 简历 DDL 定义稳定数值和允许的组合，应用枚举按相同数值展示名称。具名渠道与平台同码，自动化渠道按所属平台填写，例如 402（58同城自动化）对应 203（58同城）。平台未知时留空。新增编码时同步更新 DDL 和枚举。 |
 | 解析状态、岗位招聘状态、匹配评价、接入方式、日期精度、学历层次、熟练度、计薪周期 | 应用定义稳定枚举，DDL 注明取值。跨流程共用的学历层次、熟练度等复用同一套代码定义。 |
-| 技能、语言、职位、行业、职能、院校专业 | 词典表依次为 `kb_skill`、`kb_language`、`kb_position`、`kb_industry`、`kb_function`、`kb_major`。工具、方法和经验归入技能。别名存于 `aliases_json`，同表层级用 `parent_code`。`kb_concept_relation` 用两端的类型和概念码表示有向关系。 |
-| 公司、院校、证书 | 知识库在 `kb_company`、`kb_school`、`kb_certificate` 维护标准实体和 `aliases_json` 中的别名。简历、人才和职位保留采集到的名称，确认匹配后填写主数据 ID。985、211、双一流从院校主表读取，个人取得证书的日期和到期日保存在简历证书明细。 |
+| 技能、语言、职位、行业、职能、院校专业 | 词典表依次为 `kb_skill`、`kb_language`、`kb_position`、`kb_industry`、`kb_function`、`kb_major`。工具、方法和经验归入技能。别名以字符串数组存于 `aliases`，同表层级用 `parent_code`。`kb_concept_relation` 用两端的类型和概念码表示有向关系。 |
+| 公司、院校、证书 | 知识库在 `kb_company`、`kb_school`、`kb_certificate` 维护标准实体和 `aliases` 中的别名。简历、人才和职位保留采集到的名称，确认匹配后填写主数据 ID。985、211、双一流从院校主表读取，个人取得证书的日期和到期日保存在简历证书明细。 |
 
 概念编码永久保留，供历史简历和岗位继续引用。业务行的 `source_ids` 保存去重后的来源 ID，通过 `kb_source` 区分国标、政府目录和招聘平台等来源。各库的建设范围和专题导航见[知识库体系](docs/知识库/01-知识库体系.md)，种子 SQL 见体系文档中的[种子数据清单](docs/知识库/01-知识库体系.md#种子数据清单)。
 
@@ -229,4 +229,4 @@ test -f frontend/.env || (umask 077; cp frontend/.env.example frontend/.env)
 
 业务连接使用 UTC+08:00。业务表统一使用 `id` 主键，保存 `created_by`、`created_at`、`updated_by`、`updated_at` 和 `is_deleted`。创建人和更新人默认均为 `9527`。`is_deleted=0` 表示未删除，逻辑删除时写入本行 `id`。人才画像的 `talent_id` 保持唯一，供已有业务引用。
 
-已按上述五份脚本建表的业务库，可在 `backend/` 运行 `uv run alembic upgrade head` 更新审计字段默认值。Alembic 使用 `DATABASE_URL` 连接业务库。Compose 自动导入 XXL-JOB 初始化文件。
+已按上述五份脚本建表的业务库，可在 `backend/` 运行 `uv run alembic upgrade head` 更新审计字段默认值和知识库表结构。Alembic 使用 `DATABASE_URL` 连接业务库。Compose 自动导入 XXL-JOB 初始化文件。
