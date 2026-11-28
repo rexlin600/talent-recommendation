@@ -1,0 +1,23 @@
+{
+  "reviewed_evidence_rows": 250,
+  "exact_distinct_literals": 248,
+  "by_source": {
+    "domestic": 87,
+    "infant": 18,
+    "cnc": 16,
+    "property": 34,
+    "lodging": 50,
+    "restaurant": 30,
+    "grain": 15
+  },
+  "manually_reviewed_source_pages": 85,
+  "input_pdf_sha256": {
+    "domestic": "6c128bb3e83c94d7ae3097db8ff7660ccac27e4dde87cd097896a205234b4ad7",
+    "infant": "7327eb4799e0647e4a7bbe50a7dbef75fe3cd391e008a2bba2985a88172b1213",
+    "cnc": "8f85ac15e336fc77c97c889c410ff4c60c0d09fd65e1f138b2c0cb1fd3ea201f",
+    "property": "66ae35e028ac7815de452989b1e09562f24c9e1744ef6665e465ba189cc5e988",
+    "lodging": "9c49addaa181bc995dbebfafe15c5a93e42b00b83c319a87b7347dc781543119",
+    "restaurant": "181d8e4a6254b656beff42808047e74130695c7182370aa61cb89b6d99ca3dda",
+    "grain": "c48766e4bcb5a2f919714aabfedd0e5013628e008692a3dd65956e92aa162547"
+  }
+}
