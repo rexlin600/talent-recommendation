@@ -25,9 +25,9 @@ CREATE TABLE talent_job_match (
   feedback_reason VARCHAR(500) NULL COMMENT '评价依据，如缺少岗位要求的项目经验',
   reviewed_by VARCHAR(64) NULL COMMENT '最近一次评价的操作人',
   reviewed_at DATETIME(3) NULL COMMENT '最近一次评价时间 UTC+08:00',
-  created_by VARCHAR(64) NOT NULL COMMENT '创建人或系统账号',
+  created_by VARCHAR(64) NOT NULL DEFAULT '9527' COMMENT '创建人或系统账号',
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间 UTC+08:00',
-  updated_by VARCHAR(64) NOT NULL COMMENT '更新人或系统账号',
+  updated_by VARCHAR(64) NOT NULL DEFAULT '9527' COMMENT '更新人或系统账号',
   updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
     ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间 UTC+08:00',
   is_deleted BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '0 未删除，正整数表示已删除，取该行 ID',
