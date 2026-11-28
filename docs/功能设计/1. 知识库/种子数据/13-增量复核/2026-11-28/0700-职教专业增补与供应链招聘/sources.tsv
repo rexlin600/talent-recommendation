@@ -1,0 +1,11 @@
+source_id	source_type	url	sha256_if_downloaded
+moe_add_notice	MOE official notice	https://www.moe.gov.cn/srcsite/A07/moe_737/s3876_qt/202601/t20260105_1425685.html	aa4ae3f2493933502dc07d2afba84f432c61b4e2f8c7652fa58e7f7da5fe7704
+moe_add_attachment	MOE official DOC attachment 1	https://www.moe.gov.cn/srcsite/A07/moe_737/s3876_qt/202601/W020260106393908779349.doc	aae85786f812dc8c52d5d6f5dd3fa7d4948e07a5504f80bcce3bbb9dd846415f
+790303	MOE official PDF section 7	https://www.moe.gov.cn/s78/A07/zcs_ztzl/2017_zt06/17zt06_bznr/bznr_zyjyzyjxbz/zyjyzyjxbz_zz/zz_ggglyfwdl/ggglyfwdl_ggfwl/202502/P020250207463088029877.pdf	
+590302	MOE official PDF section 7	https://www.moe.gov.cn/s78/A07/zcs_ztzl/2017_zt06/17zt06_bznr/bznr_zyjyzyjxbz/gdzyjy_zk/zk_ggglyfwdl/ggglyfwdl_ggfwl/202502/P020250207558594318394.pdf	
+530802	MOE official PDF section 7	https://hudong.moe.gov.cn/s78/A07/zcs_ztzl/2017_zt06/17zt06_bznr/bznr_zyjyzyjxbz/gdzyjy_zk/zk_cjsmdl/cjsmdl_wll/202502/P020250207543564416038.pdf	
+330802	MOE official PDF section 7	https://hudong.moe.gov.cn/s78/A07/zcs_ztzl/2017_zt06/17zt06_bznr/bznr_zyjyzyjxbz/gdzyjy_bk/bk_cjsmdl/cjsmdl_wll/202502/P020250207567196666115.pdf	
+730701	MOE official PDF section 7	https://www.moe.gov.cn/s78/A07/zcs_ztzl/2017_zt06/17zt06_bznr/bznr_zyjyzyjxbz/zyjyzyjxbz_zz/zz_cjsmdl/cjsmdl_dzswl/202502/P020250207457714575190.pdf	
+zhaoyuan	employer posting in public employment notice	https://www.zhaoyuan.gov.cn/col/col102041/art/2026/art_409c0855628d47b29d67888f3280bc48.html	20a888c4eef76643213155ab415ad21074db2da522ade507fb721c7d6621415a
+weihai	employer recruitment notice	https://zhbsq.weihai.gov.cn/art/2026/9/30/art_67841_6653065.html	058b539a67091d0e58adb8c8c00d8601f2354edc67eca748f44d4ebae12b021c
+shunfeng	employer posting in public employment notice	https://www.huangpi.gov.cn/fbjd_33/xxgkml/gysyjs/jy_mh/jyfwxx/202608/t20260812_2832933.html	4538e10629729d0909919c45f818bf075111a88a5362c962c78d2dc5265cf6ba

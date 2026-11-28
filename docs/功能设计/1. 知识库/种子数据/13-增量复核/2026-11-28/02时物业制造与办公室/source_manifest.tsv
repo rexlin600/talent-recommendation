@@ -1,0 +1,8 @@
+id	type	market	source_url	notice_or_listing	source_sha256	scope
+property	standard	CN	https://www.mohrss.gov.cn/xxgk2020/fdzdgknr/rcrs_4225/jnrc/zyyjnpj/202304/W020230414729511733303.pdf	https://app.www.gov.cn/govdata/gov/202304/29/500378/article.html	66ae35e028ac7815de452989b1e09562f24c9e1744ef6665e465ba189cc5e988	official locator only
+cnc	standard	CN	https://www.mohrss.gov.cn/xxgk2020/fdzdgknr/rcrs_4225/jnrc/202112/W020211227626977046703.pdf	https://chinajob.mohrss.gov.cn/c/2021-11-26/332468.shtml	8f85ac15e336fc77c97c889c410ff4c60c0d09fd65e1f138b2c0cb1fd3ea201f	official locator only
+sh-mh-20261117	jd_notice	CN-SH	https://www.shanghai.gov.cn/nw17239/20261117/4434f6eea834412d9b9863ad64a6c36e.html	2026-11-17		links and independent factual notes only
+bj-fs-20260629	jd_notice	CN-BJ	https://www.bjfsh.gov.cn/zwgk/qrlsbj/zdly_999/fshcyjy/rlzyscgqxx/202606/t20260629_40115047.shtml	2026-06-29		links and independent factual notes only
+sn-tc-33	jd_notice	CN-SN	https://rs.tongchuan.gov.cn/10/17802.jhtml	2026 posting series 33		links and independent factual notes only
+moe-ordinary-2026	school_catalog	CN	https://www.moe.gov.cn/jyb_xxgk/s5743/s5744/A03/202606/W020260618416094865984.xls	https://www.moe.gov.cn/jyb_xxgk/s5743/s5744/A03/202606/t20260618_1441074.html	29c40f083b639888e429cf40b68f9a75782d1ce81131c99aabca65b65b36eaea	official workbook verified by bytes; code comparison pending
+moe-adult-2026	school_catalog	CN	https://www.moe.gov.cn/jyb_xxgk/s5743/s5744/A03/202606/W020260618307096079727.xls	https://www.moe.gov.cn/jyb_xxgk/s5743/s5744/A03/202606/t20260618_1441074.html	34765edba0ceda935ca7d4455bc2eb105b94eee8d8d4d7c9150fba327cf11bbf	official workbook verified by bytes; code comparison pending

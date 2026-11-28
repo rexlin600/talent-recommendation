@@ -1,0 +1,41 @@
+{
+  "attribution": {
+    "jilpt": "Source: Japan Institute for Labour Policy and Training (JILPT), Occupational Information Database / 職業情報データベース, simplified numeric v7.00 and description v7.01, downloaded 2026-11-27 UTC from https://shigoto.mhlw.go.jp/User/download and processed by selecting structured fields. Terms: https://shigoto.mhlw.go.jp/User/tos",
+    "onet": "Source: O*NET 31.0 Database, U.S. Department of Labor, Employment and Training Administration. CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). O*NET® is a trademark of USDOL/ETA. Fields selected and re-serialized; neither approval nor endorsement is implied. https://www.onetcenter.org/license_db.html"
+  },
+  "inputs": {
+    "jilpt_7_00_numeric": {
+      "bytes": 1514940,
+      "kind": "occupation_task_evidence",
+      "output_sha256": "80ab47a3e39d3b69b0ec80a6ddc68f44ee206c9f9fb3e28381bb1218d93f0ab2",
+      "rows": 7501,
+      "sha256": "0284e82309b70fa7f7597e849c175099ab9e1ef7717e8f81d547400ec34c4e23",
+      "url": "https://sgteprdstaplog01.blob.core.windows.net/web-app-contents/downloads/ver13/IPD_DL_numeric_7_00.csv"
+    },
+    "jilpt_7_01_descriptive": {
+      "bytes": 2078158,
+      "kind": "related_credential_mention",
+      "output_sha256": "ca62cca1ce8c0f56ba54f9374256defa53870050f822c2c0a9ad46aeaad4e90f",
+      "rows": 1282,
+      "sha256": "4742f29909fc611243ce6c7a21be1e71e4045d90cbd14b89e81e6034cb0a4574",
+      "url": "https://sgteprdstaplog01.blob.core.windows.net/web-app-contents/downloads/ver14/IPD_DL_description_7_01.csv"
+    },
+    "onet_31_0_dwa": {
+      "bytes": 351780,
+      "kind": "work_activity_evidence",
+      "output_sha256": "dde09bf47c56687206fcdff36fe4e99af0dfd3f22ec900f742a7afe69ba20e00",
+      "rows": 2087,
+      "sha256": "ae4e9f166187bfe8e6328a21470689ed188e7ed831090ace2a21c66cebb31a49",
+      "url": "https://www.onetcenter.org/dl_files/database/db_31_0_csv/gwas_to_iwas_to_dwas.csv"
+    },
+    "onet_31_0_software": {
+      "bytes": 3557545,
+      "kind": "software_workplace_evidence",
+      "output_sha256": "e6626f5b6bb42b0a3d10361a4db41189341ac1a5ebfe5c2e37007c95383f695e",
+      "rows": 31821,
+      "sha256": "6aabb96b464288db849580e6510530efff3f80e25dde2bb23f1fc36bb526b016",
+      "url": "https://www.onetcenter.org/dl_files/database/db_31_0_csv/software_skills.csv"
+    }
+  },
+  "normalized_labels": 0
+}

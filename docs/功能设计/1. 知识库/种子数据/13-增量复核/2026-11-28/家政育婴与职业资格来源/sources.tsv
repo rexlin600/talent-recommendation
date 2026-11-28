@@ -1,0 +1,4 @@
+id	type	edition	source_url	sha256	usage
+domestic	national_skill_standard	2019	https://www.mohrss.gov.cn/xxgk2020/fdzdgknr/rcrs_4225/jnrc/202112/W020241025514984863375.pdf	6c128bb3e83c94d7ae3097db8ff7660ccac27e4dde87cd097896a205234b4ad7	official_locator_only
+infant	national_skill_standard	2019	https://www.mohrss.gov.cn/xxgk2020/fdzdgknr/rcrs_4225/jnrc/202112/W020211227626908683535.pdf	7327eb4799e0647e4a7bbe50a7dbef75fe3cd391e008a2bba2985a88172b1213	official_locator_only
+catalog	national_qualification_catalog	2021	https://www.gov.cn/zhengce/zhengceku/2021-12/03/5655553/files/86876724c6ee4cdcb3d0be524aee036f.pdf	c59e5d29bd83241a40d071dd2a9344ba23d037c3ded23c4e4bb09a84b55b25a9	versioned_official_catalog_locator_only

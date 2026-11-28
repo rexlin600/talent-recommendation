@@ -1,0 +1,26 @@
+source_sheet_row	literal_query	decision	factual_note
+2	Python	learning_outcome	Python 编程用于整理数据。
+211	pivot table	learning_outcome	Excel 查询结果输出为透视表。
+211	Power Query	learning_outcome	使用 Power Query 清理数据。
+224	Power BI	course_listing_only	课程列表出现 Power BI 产品名，没有本条可核验的独立学习目标。
+475	SQL	learning_outcome	用 SQL 和 Python 探索和分析数据。
+3916	SAS	wrong_entity	指课程提供方学院，不是 SAS 统计软件。
+5180	VLOOKUP	learning_topic	课纲直接列 VLOOKUP 函数。
+13008	XLOOKUP	learning_outcome	应用 XLOOKUP 等函数解决业务问题。
+173	Revit	learning_outcome	用 Revit 绘制二维及三维技术图。
+1799	CNC	learning_outcome	通过数控加工生产精密零件。
+2604	PLC	learning_outcome	PLC 系统编程。
+2668	ladder diagram programming	learning_topic	梯形图编程为明确课程主题。
+8443	SolidWorks	learning_outcome	用 SolidWorks 制作结构仿真 CAD 模型。
+35	customer service	job_title_only	词出现在列举的目标岗位称谓，不等同客服技能项目。
+44	food safety	learning_outcome	执行食品安全和卫生流程。
+148	food hygiene	course_listing_only	以历史课程名称出现。
+293	HACCP	learning_outcome	用 HACCP 原理制订和维护食品安全管理体系。
+836	latte art	learning_outcome	拉花属于操作与考核目标。
+2297	forklift operation	related_topic_only	此处是适用于操作的法规培训；不是该命中的独立实操能力。
+2538	warehouse management system	learning_outcome	通过仓库管理系统等软件进行实操。
+8859	order picking	learning_topic	仓储操作课程包含拣货及打包。
+10976	manual handling	related_topic_only	提到搬运风险，不代表实际学习搬运操作。
+2778	SAP ERP	learning_outcome	SAP ERP 销售与分销模块的订单到回款流程。
+3221	bank reconciliation	learning_topic	课程列有银行对账。
+18090	QuickBooks	learning_outcome	使用 QuickBooks 处理交易账务。

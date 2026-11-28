@@ -1,0 +1,54 @@
+bucket	literal_query	course_refs	evidence_rows	literal_occurrences
+office_analytics	Microsoft Excel	53	53	66
+office_analytics	pivot table	7	7	7
+office_analytics	pivot chart	2	2	3
+office_analytics	VLOOKUP	5	5	7
+office_analytics	XLOOKUP	4	4	5
+office_analytics	Power Query	25	25	41
+office_analytics	Power BI	115	119	323
+office_analytics	Tableau	83	83	123
+office_analytics	Python	377	384	755
+office_analytics	SQL	127	129	188
+office_analytics	SPSS	9	9	11
+office_analytics	SAS	2	2	6
+office_analytics	Microsoft Word	9	9	9
+office_analytics	Microsoft PowerPoint	8	8	8
+manufacturing_and_design	AutoCAD	10	10	33
+manufacturing_and_design	SolidWorks	7	7	8
+manufacturing_and_design	Revit	25	25	61
+manufacturing_and_design	BIM	103	107	274
+manufacturing_and_design	CAD	80	83	121
+manufacturing_and_design	CAM	24	25	40
+manufacturing_and_design	CNC	33	35	68
+manufacturing_and_design	PLC	36	36	69
+manufacturing_and_design	ladder diagram programming	4	4	4
+manufacturing_and_design	welding inspection	1	1	1
+manufacturing_and_design	TIG welding	0	0	0
+manufacturing_and_design	GTAW	1	1	1
+retail_and_service	point of sale	2	2	2
+retail_and_service	customer complaint	0	0	0
+retail_and_service	customer service	220	231	328
+retail_and_service	cash handling	0	0	0
+retail_and_service	stock replenishment	0	0	0
+retail_and_service	inventory management	80	82	99
+retail_and_service	beverage preparation	14	16	16
+retail_and_service	latte art	4	4	4
+retail_and_service	food safety	213	218	424
+retail_and_service	food hygiene	49	58	79
+retail_and_service	HACCP	73	74	116
+care_and_logistics	forklift operation	17	17	20
+care_and_logistics	warehouse management system	5	5	5
+care_and_logistics	order picking	3	3	3
+care_and_logistics	manual handling	2	2	3
+care_and_logistics	first aid	190	194	363
+care_and_logistics	basic life support	0	0	0
+care_and_logistics	infant care	4	4	4
+care_and_logistics	early childhood education	34	34	87
+accounting_and_administration	accounts payable	0	0	0
+accounting_and_administration	accounts receivable	0	0	0
+accounting_and_administration	payroll processing	0	0	0
+accounting_and_administration	double-entry bookkeeping	0	0	0
+accounting_and_administration	bank reconciliation	4	4	5
+accounting_and_administration	Xero	5	5	15
+accounting_and_administration	QuickBooks	4	4	11
+accounting_and_administration	SAP ERP	1	1	3

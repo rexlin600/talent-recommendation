@@ -1,0 +1,31 @@
+{
+  "distinct_literals_all_categories": 117,
+  "input_sha256": {
+    "1.pdf": "067dae2e7ac3c9b61285ea017e361805950e084623a6e62183b9c4ab190fff85",
+    "2.pdf": "c751c0e769d6ce2b624a827e356ce31ee46abe212f1b3347a31286c0079debf6",
+    "3.pdf": "42d396d15c75943df6e9063a6be901e1557a327b57d8650ef83964ab13ce4238",
+    "chengdu.pdf": "22ddddaa9e7a69e43308642d67252956e5ed6650cd2762673e7f001e23ae5e3b",
+    "kp100.html": "1b9c32f716232d089989d0325c6e216c7b41128ba661a34635a9dd7d4ed72387",
+    "kp97.html": "244ae6fd1c59d951d5889f79d5d1a4a0c8579b318928a696a69bbe409c02dbdc",
+    "kp99.html": "5939dc3299d14c5c8fca5c78547041e7243cedba7d9ebc5365bb5e9ac80176f9"
+  },
+  "reviewed_rows": {
+    "BJ": {
+      "industry_capability": 16,
+      "industry_capability_examples": 5,
+      "occupation_duty": 16
+    },
+    "CD": {
+      "industry_capability": 31,
+      "industry_capability_knowledge": 2
+    },
+    "KP": {
+      "duty": 20,
+      "required_category_any_of_examples": 2,
+      "required_credential": 1,
+      "required_skill": 18,
+      "required_skill_examples": 7
+    }
+  },
+  "total_rows": 118
+}

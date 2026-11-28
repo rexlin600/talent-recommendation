@@ -1,0 +1,43 @@
+{
+  "official_by_level": {
+    "VS": 368,
+    "VC": 811,
+    "VU": 339
+  },
+  "december_by_level": {
+    "VS": 368,
+    "VC": 802,
+    "VU": 321
+  },
+  "july_new_code_keys": {
+    "VC": 9,
+    "VU": 18
+  },
+  "december_only_code_keys": {},
+  "edition_change_on_same_code": {},
+  "seed_by_level": {
+    "VC": 744,
+    "VS": 358,
+    "VU": 247
+  },
+  "staged_2025_by_level": {
+    "VC": 31,
+    "VS": 3,
+    "VU": 23
+  },
+  "staged_2025_exact_matches": 56,
+  "july_no_existing_or_staged": {
+    "VC": 36,
+    "VS": 7,
+    "VU": 69
+  },
+  "all_missing_from_seed": {
+    "VC": 67,
+    "VS": 10,
+    "VU": 92
+  },
+  "baseline_only": {},
+  "matched_code_name_or_parent_change": {
+    "VU": 1
+  }
+}

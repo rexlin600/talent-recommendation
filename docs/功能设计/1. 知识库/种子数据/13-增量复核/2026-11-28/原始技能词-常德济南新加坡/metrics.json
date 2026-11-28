@@ -1,0 +1,44 @@
+{
+  "by_type": {
+    "duty": 15,
+    "learning_outcome": 17,
+    "learning_topic": 4,
+    "preferred_experience": 3,
+    "preferred_skill": 7,
+    "required_credential": 4,
+    "required_knowledge": 3,
+    "required_language": 1,
+    "required_skill": 44,
+    "required_skill_any_of": 2
+  },
+  "evidence_rows": 100,
+  "exact_different_per_type": {
+    "duty": 15,
+    "learning_outcome": 17,
+    "learning_topic": 4,
+    "preferred_experience": 3,
+    "preferred_skill": 7,
+    "required_credential": 4,
+    "required_knowledge": 3,
+    "required_language": 1,
+    "required_skill": 40,
+    "required_skill_any_of": 2
+  },
+  "exact_distinct_expressions": 96,
+  "source_sha256": {
+    "CD-APR": "9a520b7b0d6f9debd36a17fd809fa6757b9c462cef92715c28f077492ac05491",
+    "CD-DEC": "6a3db433bc1e5301c1bfcad532f2f0fa8e12be8779449ff2efa6760cef65344f",
+    "CD-JAN": "09351c8dc2962f87097031bdbc3f46ec99b93d062de0a6f5d5ff71688c895450",
+    "JN-MAY": "9922e116db64452a847cad1acf11035526b9760062d7915097744e56bd25630c",
+    "JN-SEP": "e7381e8ab152f5c764fc7daca4cdebc371be7ddc4b87785a69739d76951c25ba",
+    "SG-COURSE": "f5855b2ec3c4af8f35434aad452c5edda9bac138d627fc0c086965a142c117f5"
+  },
+  "sources": {
+    "CD-APR": 13,
+    "CD-DEC": 3,
+    "CD-JAN": 23,
+    "JN-MAY": 5,
+    "JN-SEP": 35,
+    "SG-COURSE": 21
+  }
+}
