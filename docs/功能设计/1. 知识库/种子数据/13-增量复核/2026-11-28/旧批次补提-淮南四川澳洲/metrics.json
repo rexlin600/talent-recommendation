@@ -1,0 +1,32 @@
+{
+  "counts": {
+    "AU": {
+      "vocational_criterion": 36
+    },
+    "HN": {
+      "duty": 2,
+      "on_the_job_training": 3,
+      "preferred_skill": 1,
+      "required_skill": 35,
+      "required_skill_any_of": 8,
+      "required_skill_examples": 9,
+      "slash_logic_unclear": 2
+    },
+    "SC": {
+      "provincial_standard": 42
+    }
+  },
+  "exact_literals": {
+    "AU": 36,
+    "HN": 50,
+    "SC": 42
+  },
+  "input_sha256": {
+    "SIR_R7.0.pdf": "268c69e8f476230283ceae988f2bfe4b0cff820c790aa920bdabcf568b53790b",
+    "q1.html": "f439145ce992deb02ab25c703bc37b409e6abce181a8199f792554e768c65b25",
+    "q2.html": "e1fc49721a102f515a2b7eed7aea4ccba0484158c153fbac30f631f95c871b71",
+    "q3.html": "6a48b089737549de4924e8a93f5dab5d56d7d9d35bf43bc41025cdd0925bc487",
+    "sichuan.pdf": "17571ee8e5b3d360d94fbb5ef430912471180eb570d111b962b2568770052b4b"
+  },
+  "unique_all": 128
+}
