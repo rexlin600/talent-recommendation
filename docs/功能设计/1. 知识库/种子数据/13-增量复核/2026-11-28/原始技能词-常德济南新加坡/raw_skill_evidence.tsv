@@ -1,0 +1,101 @@
+source	role_locator	evidence_locator	role_or_course_scope	modality	raw_expression	alternative_group	offset_in_source_field
+CD-JAN	3	7	打单员	required_skill	电脑操作		3
+CD-JAN	3	7	打单员	preferred_experience	快递打单		19
+CD-JAN	10	7	会计	required_skill	办公软件		55
+CD-JAN	10	7	会计	preferred_skill	金蝶		61
+CD-JAN	16	7	QE工程师	required_skill	QE七大手法		13
+CD-JAN	16	7	QE工程师	required_skill	8D报告		20
+CD-JAN	16	7	QE工程师	required_knowledge	IATF16949		34
+CD-JAN	16	7	QE工程师	required_knowledge	ISO9001		44
+CD-JAN	16	7	QE工程师	duty	客诉的分析和处理		124
+CD-JAN	16	7	QE工程师	duty	产品可靠性验证		167
+CD-JAN	18	7	保洁	duty	卫生间的清洁与消毒		30
+CD-JAN	19	7	数控车工	required_skill	操作数控车床		132
+CD-JAN	19	7	数控车工	required_skill	看懂机械图纸		142
+CD-JAN	19	7	数控车工	required_skill	编制简单加工程序		149
+CD-JAN	20	7	厨师	duty	食品留样		20
+CD-JAN	20	7	厨师	required_skill	食材处理		208
+CD-JAN	20	7	厨师	required_skill	烹饪火候把控		213
+CD-JAN	21	7	焊工	required_skill	平焊		41
+CD-JAN	21	7	焊工	required_skill	立焊		44
+CD-JAN	21	7	焊工	required_skill	横焊		47
+CD-JAN	21	7	焊工	required_skill	仰焊		50
+CD-JAN	21	7	焊工	required_skill	氩弧焊		82
+CD-JAN	21	7	焊工	required_credential	焊工特种作业操作证		10
+CD-DEC	2	7	综合部文员	duty	员工薪资、社保核算		7
+CD-DEC	2	7	综合部文员	duty	车间仓库管理		19
+CD-DEC	53	7	数控车工	required_skill	优化刀路		56
+CD-APR	4:139	requirement	会计	required_skill	金蝶财务软件		9
+CD-APR	4:213	requirement	会计	required_skill	Office办公软件		90
+CD-APR	4:213	requirement	会计	preferred_skill	用友财务系统		102
+CD-APR	6:102	requirement	注塑技术员	required_skill	独立操作机械手		14
+CD-APR	7:243	requirement	电商运营	duty	定价		16
+CD-APR	7:243	requirement	电商运营	duty	上架		19
+CD-APR	7:243	requirement	电商运营	duty	库存管理		22
+CD-APR	7:243	requirement	电商运营	duty	客户服务		56
+CD-APR	13:132	requirement	运营专员	duty	1688平台的运营推广		34
+CD-APR	13:132	requirement	运营专员	preferred_experience	阿里巴巴平台运营		56
+CD-APR	15:176	requirement	外贸业务员	required_skill_any_of	阿里巴巴	CD-APR:15:176@requirement	29
+CD-APR	15:176	requirement	外贸业务员	required_skill_any_of	亚马逊	CD-APR:15:176@requirement	204
+CD-APR	15:176	requirement	外贸业务员	required_language	英语熟练能自由交流		149
+JN-SEP	10	14	电工和水工	required_skill	水电		7
+JN-SEP	10	14	电工和水工	required_skill	木工		10
+JN-SEP	10	14	电工和水工	required_skill	泥瓦		13
+JN-SEP	10	19	电工和水工	required_credential	电工证		5
+JN-SEP	88	93	叉车工	required_credential	叉车证		25
+JN-SEP	88	93	叉车工	duty	收发货		38
+JN-SEP	103	107	QC主管	required_knowledge	食品安全体系		43
+JN-SEP	170	176	数控车工	required_skill	独立上机加工		26
+JN-SEP	170	177	数控车工	required_skill	对刀		12
+JN-SEP	170	177	数控车工	required_skill	调刀补		15
+JN-SEP	170	177	数控车工	required_skill	首件自检		21
+JN-SEP	170	177	数控车工	required_skill	精密量具		32
+JN-SEP	170	179	数控车工	duty	点检		14
+JN-SEP	170	181	数控车工	preferred_skill	西门子机床		13
+JN-SEP	170	181	数控车工	preferred_skill	独立调机		6
+JN-SEP	182	189	加工中心	required_skill	对刀		14
+JN-SEP	182	189	加工中心	required_skill	首件自检		22
+JN-SEP	182	189	加工中心	required_skill	精密量具		33
+JN-SEP	182	194	加工中心	preferred_skill	五轴设备		15
+JN-SEP	182	194	加工中心	preferred_skill	马扎克机床		23
+JN-SEP	195	202	车间工艺	required_skill	数控加工		13
+JN-SEP	195	202	车间工艺	required_skill	零部件装配工艺		18
+JN-SEP	195	202	车间工艺	required_skill	编写 SOP		29
+JN-SEP	195	202	车间工艺	required_skill	工艺卡		36
+JN-SEP	195	203	车间工艺	duty	不良分析改善		13
+JN-SEP	195	205	车间工艺	required_skill	三维（CAD）		6
+JN-SEP	195	205	车间工艺	required_skill	Office 办公软件		16
+JN-SEP	207	214	射频电缆组件生产工艺/技术员	required_skill	调试工艺参数		36
+JN-SEP	218	224	微波线缆（品控）	preferred_skill	矢量网络分析仪		19
+JN-SEP	229	236	尺寸检验员	required_skill	长度、角度量仪		36
+JN-SEP	238	245	定额与造价	required_skill	测算加工工时		14
+JN-SEP	238	245	定额与造价	required_skill	核算零部件制造成本		21
+JN-SEP	238	247	定额与造价	required_skill	现场测时		3
+JN-SEP	238	247	定额与造价	required_skill	修订工时定额		14
+JN-SEP	238	247	定额与造价	required_skill	成本报表制作		22
+JN-MAY	399	405	焊工	required_skill	氩弧焊		21
+JN-MAY	399	405	焊工	required_skill	异种金属的焊接		38
+JN-MAY	399	405	焊工	required_credential	焊工上岗证		6
+JN-MAY	138	140	肉食分割员	preferred_experience	肉食分割		15
+JN-MAY	160	166	旅行社销售/OTA销售	duty	阶梯式团队报价		22
+SG-COURSE	2	R	TGS-2021002414	learning_outcome	python		327
+SG-COURSE	211	R	TGS-2023019361	learning_outcome	Pivot Table		890
+SG-COURSE	211	R	TGS-2023019361	learning_outcome	Pivot Chart		903
+SG-COURSE	211	R	TGS-2023019361	learning_outcome	Power Query		478
+SG-COURSE	475	R	TGS-2024042836	learning_outcome	SQL		39
+SG-COURSE	5180	R	TGS-2023018777	learning_topic	vlookup		1059
+SG-COURSE	13008	R	TGS-2025061100	learning_outcome	XLOOKUP		203
+SG-COURSE	173	R	TGS-2021004287	learning_outcome	Revit		108
+SG-COURSE	1799	R	TGS-2015502173	learning_outcome	CNC machining		113
+SG-COURSE	2604	R	TGS-2020500569	learning_outcome	program PLC system		160
+SG-COURSE	2668	R	TGS-2023018484	learning_topic	ladder diagram programming		159
+SG-COURSE	8443	R	TGS-2023030641	learning_outcome	Solidworks CAD models		67
+SG-COURSE	44	R	TGS-2022017428	learning_outcome	food safety and hygiene procedures		125
+SG-COURSE	293	R	TGS-2026064726	learning_outcome	Hazard Analysis and Critical Control Point		116
+SG-COURSE	836	R	TGS-2025061109	learning_outcome	latte art		508
+SG-COURSE	836	R	TGS-2025061109	learning_outcome	milk steaming techniques		522
+SG-COURSE	2538	R	TGS-2024044792	learning_outcome	Warehouse Management System		651
+SG-COURSE	8859	R	TGS-2023025973	learning_topic	order picking		335
+SG-COURSE	2778	R	TGS-2024044795	learning_outcome	Order-to-Cash		508
+SG-COURSE	3221	R	TGS-2023020565	learning_topic	Bank reconciliation		551
+SG-COURSE	18090	R	TGS-2024044271	learning_outcome	Quickbooks		210
