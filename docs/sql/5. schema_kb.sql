@@ -13,6 +13,8 @@ CREATE TABLE kb_skill (
   definition TEXT NULL COMMENT '经核对的概念定义和适用范围',
   skill_kind VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '技能子类，SKILL、TOOL、METHOD 或 EXPERIENCE',
   evidence_rules_json JSON NULL COMMENT '实践标签的适用范围、证据判定和自动应用规则',
+  job_families_json JSON NULL COMMENT '适用职能序列名称数组，为空表示通用',
+  origin VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'MANUAL' COMMENT '词条来源：STANDARD 公开标准, LLM_GEN 模型生成, MINED 数据抽取, MANUAL 人工',
   parent_code VARCHAR(64) COLLATE utf8mb4_bin NULL COMMENT '上级概念编码，顶级为空',
   level_no TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '层级，顶级为 1',
   state TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '1 启用，2 停用',
@@ -29,6 +31,7 @@ CREATE TABLE kb_skill (
   KEY idx_kb_skill_parent (parent_code, is_deleted),
   CONSTRAINT ck_kb_skill_kind CHECK (skill_kind IN ('SKILL', 'TOOL', 'METHOD', 'EXPERIENCE')),
   CONSTRAINT ck_kb_skill_evidence_rules CHECK (evidence_rules_json IS NULL OR JSON_TYPE(evidence_rules_json) = 'OBJECT'),
+  CONSTRAINT ck_kb_skill_job_families CHECK (job_families_json IS NULL OR JSON_TYPE(job_families_json) = 'ARRAY'),
   CONSTRAINT ck_kb_skill_aliases CHECK (aliases_json IS NULL OR JSON_TYPE(aliases_json) = 'ARRAY'),
   CONSTRAINT ck_kb_skill_source_ids CHECK (source_ids IS NULL OR JSON_TYPE(source_ids) = 'ARRAY')
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='技能知识库';
