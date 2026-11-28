@@ -38,6 +38,8 @@ backend/app/
 
 工作台提供简历管理、人才管理和职位管理，并保留其他模块入口。中间件连接由独立命令校验。
 
+前端页面沿用[排版契约](frontend/AGENTS.md)，字体层级由共享样式定义，构建时会检查。
+
 ## 初始化本地中间件
 
 准备 Docker Engine 和 Docker Compose 2.23.1 或更新版本。Compose 和宿主机后端共用 [`backend/.env.example`](backend/.env.example) 对应的 `backend/.env`。从仓库根目录执行以下命令完成首次初始化。本文的 Docker Compose 命令均在 `backend/` 执行。

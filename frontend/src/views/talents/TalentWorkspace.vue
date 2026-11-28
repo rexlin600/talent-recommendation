@@ -34,10 +34,14 @@ const advanced: FilterField[] = [
   { key: 'skill', label: '技能' }, { key: 'years', label: '最低工作年限', type: 'number' },
 ]
 const columns = [
-  { key: 'person', label: '基本信息', width: 242 }, { key: 'role', label: '最近任职', width: 143 },
-  { key: 'intent', label: '求职意向', width: 145 }, { key: 'work', label: '工作经历', width: 182 },
-  { key: 'industry', label: '行业经验', width: 91 }, { key: 'skills', label: '技能', width: 144 },
-  { key: 'state', label: '档案 / 画像', width: 97 }, { key: 'actions', label: '操作', width: 88 },
+  { key: 'person', label: '基本信息', width: 210, minWidth: 176, grow: true },
+  { key: 'role', label: '最近任职', width: 144, minWidth: 106, grow: true },
+  { key: 'intent', label: '求职意向', width: 142, minWidth: 110, grow: true },
+  { key: 'work', label: '工作经历', width: 200, minWidth: 144, grow: true },
+  { key: 'industry', label: '行业经验', width: 92, minWidth: 88 },
+  { key: 'skills', label: '技能', width: 140, minWidth: 104, grow: true },
+  { key: 'state', label: '档案 / 画像', width: 100, minWidth: 94 },
+  { key: 'actions', label: '操作', width: 86, minWidth: 76 },
 ]
 
 function filtered() {
@@ -123,19 +127,19 @@ function created(id: string) {
         <div v-else-if="column === 'role'" class="cell-block">
           <strong>{{ row.data.role || '—' }}</strong>
           <div v-if="row.data.company || row.data.years" class="cell-meta">
-            <span v-if="row.data.company" class="employment-company">{{ row.data.company }}</span>
+            <span v-if="row.data.company">{{ row.data.company }}</span>
             <span v-if="row.data.years">{{ row.data.years }} 年</span>
           </div>
           <small v-if="/^\d{4}/.test(row.data.work) && row.data.work.includes('|')">{{ lines(row.data.work)[0]?.split('|')[0]?.trim() }}</small>
         </div>
         <div v-else-if="column === 'intent'" class="cell-block">
           <strong>{{ row.data.intent || '—' }}</strong>
-          <div class="intent-values">
-            <span v-if="row.data.expectedCity" data-field="expectedCity">{{ row.data.expectedCity }}</span>
-            <span v-if="row.data.salary" data-field="salary">{{ row.data.salary }}</span>
-            <span v-if="row.data.arrival" data-field="arrival">{{ row.data.arrival }}</span>
+          <div v-if="row.data.expectedCity || row.data.salary || row.data.arrival" class="cell-meta">
+            <span v-if="row.data.expectedCity">{{ row.data.expectedCity }}</span>
+            <span v-if="row.data.salary">{{ row.data.salary }}</span>
+            <span v-if="row.data.arrival">{{ row.data.arrival }}</span>
           </div>
-          <small v-if="row.data.availability" class="availability-value">{{ row.data.availability }}</small>
+          <small v-if="row.data.availability">{{ row.data.availability }}</small>
         </div>
         <HistoryEntries v-else-if="column === 'work'" :value="row.data.work" empty="暂无工作经历" compact />
         <div v-else-if="column === 'industry'" class="record-tags">

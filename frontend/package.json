@@ -9,9 +9,10 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "vue-tsc --noEmit && vite build",
+    "build": "pnpm run typecheck && vite build",
     "preview": "vite preview",
-    "typecheck": "vue-tsc --noEmit",
+    "typecheck": "pnpm run check:typography && vue-tsc --noEmit",
+    "check:typography": "node scripts/check-typography.mjs",
     "api:generate": "pnpm run api:export && openapi-typescript .generated/openapi.json -o src/api/schema.d.ts",
     "api:check": "pnpm run api:export && openapi-typescript .generated/openapi.json -o src/api/schema.d.ts --check",
     "api:export": "mkdir -p .generated && uv run --directory ../backend --locked python -m app.apps.web.api.export_openapi > .generated/openapi.json"
@@ -28,6 +29,7 @@
     "@types/node": "^24.0.0",
     "@vitejs/plugin-vue": "^6.0.0",
     "openapi-typescript": "^7.13.0",
+    "postcss": "^8.5.33",
     "typescript": "~5.9.3",
     "vite": "^8.0.0",
     "vue-tsc": "^3.1.0"

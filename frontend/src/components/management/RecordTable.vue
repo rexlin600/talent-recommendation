@@ -2,12 +2,12 @@
 import { computed, onBeforeUnmount, onMounted, ref, useId } from 'vue'
 import { ArrowLeft, ArrowRight, Files } from '@element-plus/icons-vue'
 
-type Column = { key: string; label: string; width: number }
+type Column = { key: string; label: string; width: number; minWidth?: number; grow?: boolean }
 interface Layout { order: string[]; widths: Record<string, number> }
 type DropSide = 'before' | 'after'
-const minWidth = 76
-const maxWidth = 560
-const checkboxWidth = 42
+const minColumnWidth = 76
+const maxColumnWidth = 2400
+const checkboxWidth = 32
 const props = defineProps<{
   tableId: string
   columns: Column[]
@@ -35,20 +35,25 @@ const pageCount = computed(() => Math.max(1, Math.ceil(props.total / pageSize.va
 const columns = computed(() => layout.value.order.flatMap(key => props.columns.find(column => column.key === key) ?? []))
 const renderedWidths = computed(() => {
   const space = viewportWidth.value - (selected.value ? checkboxWidth : 0)
-  const total = columns.value.reduce((sum, column) => sum + preferredWidth(column), 0)
-  const flexible = columns.value.filter(column => layout.value.widths[column.key] === undefined)
-  const flexibleWidth = flexible.reduce((sum, column) => sum + column.width, 0)
-  const surplus = Math.max(0, space - total)
+  const savedWidths = layout.value.widths
+  const total = columns.value.reduce((sum, column) => sum + (savedWidths[column.key] ?? column.width), 0)
+  const automatic = columns.value.filter(column => savedWidths[column.key] === undefined)
+  const growing = automatic.filter(column => column.grow)
+  const growColumns = growing.length ? growing : automatic
+  const growWidth = growColumns.reduce((sum, column) => sum + column.width, 0)
+  const shrinkRoom = (column: Column) => column.width - (column.minWidth ?? column.width)
+  const shrinkWidth = automatic.reduce((sum, column) => sum + shrinkRoom(column), 0)
+  const shrink = shrinkWidth ? Math.min(1, Math.max(0, total - space) / shrinkWidth) : 0
+  const excess = growWidth ? Math.max(0, space - total) / growWidth : 0
+
   return Object.fromEntries(columns.value.map(column => {
-    const saved = layout.value.widths[column.key]
-    const width = saved ?? column.width + (flexibleWidth ? column.width / flexibleWidth * surplus : 0)
-    return [column.key, width]
+    const growth = growColumns.includes(column) ? column.width * excess : 0
+    return [column.key, savedWidths[column.key] ?? column.width - shrinkRoom(column) * shrink + growth]
   }))
 })
 const tableWidth = computed(() => (selected.value ? checkboxWidth : 0) + columns.value.reduce((sum, column) => sum + width(column), 0))
 const selectedCount = computed(() => props.rows.filter(row => selected.value?.includes(row.id)).length)
 const allSelected = computed(() => props.rows.length > 0 && selectedCount.value === props.rows.length)
-const preferredWidth = (column: Column) => layout.value.widths[column.key] ?? column.width
 const width = (column: Column) => renderedWidths.value[column.key] ?? column.width
 
 onMounted(() => {
@@ -74,7 +79,7 @@ try {
     layout.value.order = order
     for (const key of keys) {
       const size = saved.widths?.[key]
-      if (typeof size === 'number' && size >= minWidth && size <= maxWidth) layout.value.widths[key] = size
+      if (typeof size === 'number' && size >= minColumnWidth && size <= maxColumnWidth) layout.value.widths[key] = size
     }
   }
 } catch { /* Use default columns when layout preferences are unavailable. */ }
@@ -138,7 +143,7 @@ function endDrag() {
 }
 
 function setWidth(column: Column, value: number) {
-  layout.value.widths[column.key] = Math.round(Math.max(minWidth, Math.min(value, maxWidth)))
+  layout.value.widths[column.key] = Math.round(Math.max(minColumnWidth, Math.min(value, maxColumnWidth)))
 }
 
 function resize(event: PointerEvent, column: Column) {
@@ -181,14 +186,13 @@ function toggleRows(ids: string[], checked: boolean) {
   <div class="register-caption">
     <div class="result-count"><slot name="summary">查询结果</slot> <b>{{ total }}</b> 条</div>
     <div class="column-tools">
-      <span class="column-layout-hint">拖动表头调整顺序，拖动分隔线调整列宽</span>
       <button class="text-button" type="button" @click="reset">恢复默认</button>
       <button class="text-button column-settings" type="button" :aria-expanded="settingsOpen" :aria-controls="settingsId" @click="settingsOpen = !settingsOpen">列设置</button>
     </div>
   </div>
 
   <div v-show="settingsOpen" :id="settingsId" class="column-panel">
-    <p>使用左右箭头移动列。桌面端也可以在表头直接拖动。</p>
+    <p>使用左右箭头移动列。桌面端可拖动表头调序，拖动分隔线调整列宽。</p>
     <div v-for="(column, index) in columns" :key="column.key" class="column-option">
       <span>{{ column.label }}</span>
       <button type="button" :disabled="index === 0" :aria-label="column.label + '左移'" @click="move(column.key, columns[index - 1]!.key, 'before')">‹</button>
@@ -217,6 +221,7 @@ function toggleRows(ids: string[], checked: boolean) {
           </th>
           <th v-for="column in columns" :key="column.key" scope="col" role="columnheader" draggable="true"
             :class="{ 'column-dragging': dragKey === column.key }"
+            :data-column="column.key"
             :data-drop-side="dropTarget?.key === column.key ? dropTarget.side : undefined"
             @dragstart="startDrag($event, column.key)" @dragover="dragOver($event, column.key)"
             @drop="drop($event, column.key)" @dragend="endDrag">
@@ -225,8 +230,8 @@ function toggleRows(ids: string[], checked: boolean) {
               <span>{{ column.label }}</span>
             </span>
             <span class="column-resizer" :class="{ resizing: resizing === column.key }" tabindex="0" role="separator" aria-orientation="vertical"
-              :aria-label="'调整' + column.label + '列宽'" :aria-valuemin="minWidth"
-              :aria-valuemax="Math.max(maxWidth, Math.round(width(column)))" :aria-valuenow="Math.round(width(column))"
+              :aria-label="'调整' + column.label + '列宽'" :aria-valuemin="minColumnWidth"
+              :aria-valuemax="Math.max(maxColumnWidth, Math.round(width(column)))" :aria-valuenow="Math.round(width(column))"
               title="拖动调整列宽，左右方向键微调" @pointerdown.stop="resize($event, column)" @keydown="resizeKey($event, column)" />
           </th>
         </tr>

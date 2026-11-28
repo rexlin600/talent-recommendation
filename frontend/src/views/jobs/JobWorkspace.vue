@@ -28,11 +28,15 @@ const advanced: FilterField[] = [
   { key: 'draft', label: '版本进度', options: ['有待确认版本', '已有确认版本'] },
 ]
 const columns = [
-  { key: 'title', label: '职位信息', width: 180 }, { key: 'requirements', label: '招聘要求', width: 208 },
+  { key: 'title', label: '职位信息', width: 174, minWidth: 132, grow: true },
+  { key: 'requirements', label: '招聘要求', width: 248, minWidth: 146, grow: true },
   { key: 'city', label: '工作城市', width: 88 },
-  { key: 'state', label: '招聘状态', width: 99 }, { key: 'versions', label: '职位版本', width: 121 },
-  { key: 'owner', label: '负责人', width: 94 }, { key: 'source', label: '来源', width: 112 },
-  { key: 'update', label: '最近更新', width: 113 }, { key: 'actions', label: '操作', width: 90 },
+  { key: 'state', label: '招聘状态', width: 90, minWidth: 88 },
+  { key: 'versions', label: '职位版本', width: 104, minWidth: 88 },
+  { key: 'owner', label: '负责人', width: 78, minWidth: 76 },
+  { key: 'source', label: '来源', width: 88, minWidth: 76 },
+  { key: 'update', label: '最近更新', width: 96, minWidth: 88 },
+  { key: 'actions', label: '操作', width: 80, minWidth: 76 },
 ]
 const published = (job: Job) => job.versions.find(version => version.number === job.confirmed) ?? current(job)
 

@@ -1,0 +1,78 @@
+:root {
+  --font-family-ui: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', system-ui, sans-serif;
+  --font-size-title: 1.25rem;
+  --font-size-emphasis: 1rem;
+  --font-size-section: 0.9375rem;
+  --font-size-subheading: 0.875rem;
+  --font-size-body: 0.8125rem;
+  --font-size-meta: 0.75rem;
+  --font-size-caption: 0.6875rem;
+  --font-size-avatar: 3rem;
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-strong: 650;
+  --font-weight-bold: 700;
+  --line-height-title: 1.3;
+  --line-height-body: 1.5;
+  --line-height-compact: 1.35;
+  --line-height-symbol: 1;
+  font-family: var(--font-family-ui);
+}
+
+:is(:root, .workspace-main, .record-drawer, .avatar-preview-dialog, .register-filter-popper) {
+  --el-font-size-base: var(--font-size-body);
+  --el-font-size-small: var(--font-size-meta);
+  --el-font-size-extra-small: var(--font-size-caption);
+}
+
+@media (width > 880px) {
+  :is(.workspace-main, .record-drawer, .avatar-preview-dialog, .register-filter-popper) {
+    --font-size-title: 1.1875rem;
+    --font-size-emphasis: 0.9375rem;
+    --font-size-section: 0.875rem;
+    --font-size-subheading: 0.8125rem;
+    --font-size-body: 0.75rem;
+    --font-size-meta: 0.6875rem;
+    --font-size-caption: 0.65625rem;
+    font-size: var(--font-size-body);
+  }
+}
+
+@media (max-width: 880px) {
+  :root { --font-size-caption: var(--font-size-meta); }
+}
+
+body {
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-body);
+}
+
+:where(button, input, select, textarea) {
+  font: inherit;
+}
+
+:where(h1), .type-title {
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-bold);
+  line-height: var(--line-height-title);
+}
+
+:where(h2, h3) {
+  font-size: var(--font-size-section);
+  font-weight: var(--font-weight-bold);
+  line-height: var(--line-height-compact);
+}
+
+:where(h4, h5, h6) {
+  font-size: var(--font-size-subheading);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-compact);
+}
+
+.type-subtitle {
+  font-size: var(--font-size-meta);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-body);
+}

@@ -43,7 +43,7 @@ onBeforeUnmount(() => {
           <Close aria-hidden="true" />
         </button>
         <div class="avatar-preview-initial" aria-hidden="true">{{ initial }}</div>
-        <h2 :id="headingId">{{ label }}的头像</h2>
+        <h2 :id="headingId" class="type-title">{{ label }}的头像</h2>
         <p v-if="profile.role">{{ profile.role }}</p>
         <ProfileMetadata :profile="profile" inline />
       </div>

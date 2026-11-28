@@ -11,7 +11,7 @@ defineProps<{
 <template>
   <header class="page-header">
     <h1>{{ title }}</h1>
-    <p>{{ description }}</p>
+    <p class="type-subtitle">{{ description }}</p>
   </header>
 
   <section class="empty-state" aria-label="模块状态">

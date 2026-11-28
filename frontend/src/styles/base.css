@@ -1,14 +1,12 @@
 :root {
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
   color: #172333;
   background: #f4f6f9;
-  font-size: 14px;
-  line-height: 1.5;
   --sidebar: #142337;
   --blue: #1769e0;
   --surface: #fff;
   --line: #dfe6ee;
   --muted: #536378;
+  --workspace-gutter: clamp(10px, 1vw, 24px);
   --el-color-primary: var(--blue);
 }
 
@@ -31,66 +29,75 @@ a {
 
 .workbench {
   display: grid;
-  grid-template-columns: 208px minmax(0, 1fr);
+  grid-template-columns: clamp(144px, 10vw, 184px) minmax(0, 1fr);
+  max-width: 3000px;
   min-height: 100vh;
+  margin-inline: auto;
 }
 
 .sidebar {
+  position: sticky;
+  top: 0;
+  align-self: start;
+  min-height: 100vh;
+  max-height: 100vh;
+  overflow-y: auto;
   background: var(--sidebar);
-  padding: 20px 12px;
+  padding: 14px 10px;
 }
 
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  margin: 0 8px 30px;
+  gap: 8px;
+  margin: 0 6px 20px;
   color: var(--surface);
   text-decoration: none;
-  font-size: 17px;
-  font-weight: 700;
+  font-size: var(--font-size-emphasis);
+  font-weight: var(--font-weight-bold);
 }
 
 .brand-mark {
   display: grid;
   place-items: center;
-  min-width: 34px;
-  height: 34px;
+  min-width: 30px;
+  height: 30px;
   border-radius: 7px;
   background: var(--blue);
-  font-size: 14px;
-  letter-spacing: 0.04em;
+  font-size: var(--font-size-body);
 }
 
 .workspace-nav {
   display: grid;
-  gap: 24px;
+  gap: 16px;
 }
 
 .nav-group {
   display: grid;
-  gap: 3px;
+  gap: 2px;
 }
 
 .nav-group h2 {
-  margin: 0 0 5px;
-  padding: 0 10px;
+  margin: 0 0 3px;
+  padding: 0 8px;
   color: #adbed3;
-  font-size: 12px;
-  font-weight: 500;
+  font-size: var(--font-size-meta);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-compact);
 }
 
 .nav-link {
   display: flex;
   align-items: center;
-  gap: 9px;
-  min-height: 40px;
-  padding: 7px 10px;
+  gap: 8px;
+  min-height: 34px;
+  padding: 5px 8px;
   border-inline-start: 2px solid transparent;
   border-radius: 4px;
   color: #d9e4f2;
   text-decoration: none;
   white-space: nowrap;
+  font-size: var(--font-size-body);
 }
 
 .nav-link:hover {
@@ -101,6 +108,7 @@ a {
   border-inline-start-color: #78adff;
   background: #244b78;
   color: var(--surface);
+  font-weight: var(--font-weight-strong);
 }
 
 .nav-icon {
@@ -115,11 +123,11 @@ a {
   justify-content: space-between;
   align-items: center;
   gap: 8px;
-  min-height: 52px;
-  padding: 8px 20px;
+  min-height: 40px;
+  padding: 5px var(--workspace-gutter);
   border-bottom: 1px solid var(--line);
   background: var(--surface);
-  font-size: 13px;
+  font-size: var(--font-size-meta);
 }
 
 .breadcrumb, .connection, .connection-status {
@@ -149,7 +157,7 @@ a {
 }
 
 .workspace-main {
-  padding: 20px;
+  padding: 8px var(--workspace-gutter) 18px;
 }
 
 .workspace-main:focus {
@@ -157,17 +165,15 @@ a {
 }
 
 .page-header {
-  margin-bottom: 16px;
+  margin-bottom: 10px;
 }
 
 .page-header h1 {
   margin: 0;
-  font-size: 22px;
-  line-height: 1.35;
 }
 
 .page-header p {
-  margin: 6px 0 0;
+  margin: 4px 0 0;
   color: var(--muted);
 }
 
@@ -175,8 +181,8 @@ a {
   display: grid;
   place-content: center;
   justify-items: center;
-  min-height: 260px;
-  padding: 20px;
+  min-height: 160px;
+  padding: 12px;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--surface);
@@ -185,46 +191,51 @@ a {
 }
 
 .empty-icon {
-  width: 40px;
-  height: 40px;
+  width: 30px;
+  height: 30px;
   color: #6f849e;
 }
 
 .empty-state p {
-  margin: 12px 0 0;
+  margin: 8px 0 0;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 880px) {
   .workbench {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto 1fr;
   }
 
   .sidebar {
-    padding: 12px;
+    position: static;
+    min-height: 0;
+    max-height: none;
+    padding: 8px 10px 0;
   }
 
   .brand {
-    margin-bottom: 12px;
+    margin: 0 0 4px;
   }
 
   .workspace-nav {
     display: flex;
-    flex-wrap: wrap;
-    gap: 8px 14px;
+    gap: 6px;
+    overflow-x: auto;
+    padding: 3px 3px 6px;
   }
 
   .nav-group {
     display: flex;
-    flex-wrap: wrap;
+    flex: none;
   }
 
   .nav-group h2 {
-    flex-basis: 100%;
-    margin-bottom: 0;
+    display: none;
   }
 
-  .topbar, .workspace-main {
-    padding-inline: 12px;
-  }
+  .nav-icon { width: 14px; height: 14px; }
+}
+
+@media (pointer: coarse) {
+  .nav-link { min-height: 40px; }
 }

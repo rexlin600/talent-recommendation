@@ -44,8 +44,8 @@ onBeforeUnmount(() => {
       <section v-if="open" class="drawer-sheet">
         <header class="drawer-header">
           <div>
-            <h2 :id="headingId" ref="heading" tabindex="-1">{{ title }}</h2>
-            <p v-if="subtitle">{{ subtitle }}</p>
+            <h2 :id="headingId" ref="heading" class="type-title" tabindex="-1">{{ title }}</h2>
+            <p v-if="subtitle" class="type-subtitle">{{ subtitle }}</p>
           </div>
           <div class="drawer-controls">
             <slot name="heading-actions" />

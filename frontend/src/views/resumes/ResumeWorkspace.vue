@@ -33,9 +33,9 @@ const detail = computed(() => store.ready ? store.data.resumes.find(row => row.i
 const missing = computed(() => Boolean(route.query.id) && store.ready && !detail.value && !store.storageError)
 
 const quick: FilterField[] = [
-  { key: 'query', label: '搜索简历', type: 'search', placeholder: '姓名 / 手机号 / 简历 ID / 公司 / 职位' },
+  { key: 'query', label: '搜索简历', type: 'search', placeholder: '姓名、手机、ID、公司、职位' },
   { key: 'source', label: '来源', options: channels },
-  { key: 'availability', label: '求职状态', options: availability },
+  { key: 'availability', label: '求职状态', placeholder: '求职状态', options: availability },
 ]
 const advanced: FilterField[] = [
   { key: 'city', label: '当前城市' }, { key: 'degree', label: '最高学历', options: degrees },
@@ -47,10 +47,14 @@ const advanced: FilterField[] = [
   { key: 'major', label: '专业' },
 ]
 const columns = [
-  { key: 'candidate', label: '基本信息', width: 242 }, { key: 'source', label: '来源', width: 135 },
-  { key: 'education', label: '教育经历', width: 178 }, { key: 'work', label: '工作经历', width: 188 },
-  { key: 'status', label: '处理状态', width: 126 }, { key: 'parsed', label: '解析时间', width: 100 },
-  { key: 'duration', label: '解析耗时', width: 100 }, { key: 'actions', label: '操作', width: 111 },
+  { key: 'candidate', label: '基本信息', width: 214, minWidth: 176, grow: true },
+  { key: 'source', label: '来源', width: 152, minWidth: 108, grow: true },
+  { key: 'education', label: '教育经历', width: 176, minWidth: 140, grow: true },
+  { key: 'work', label: '工作经历', width: 204, minWidth: 144, grow: true },
+  { key: 'status', label: '处理状态', width: 116, minWidth: 96 },
+  { key: 'parsed', label: '解析时间', width: 92, minWidth: 88 },
+  { key: 'duration', label: '解析耗时', width: 92, minWidth: 88 },
+  { key: 'actions', label: '操作', width: 108, minWidth: 86 },
 ]
 
 const secondMs = 1_000
@@ -172,7 +176,7 @@ function imported(id: string) {
           </div>
         </div>
         <div v-else-if="column === 'source'" class="cell-block">
-          <strong class="record-source" :data-channel="row.source">{{ row.source }}</strong>
+          <strong class="record-source">{{ row.source }}</strong>
           <small class="file-name">{{ row.fileName }}</small><small>{{ row.id }}</small>
         </div>
         <HistoryEntries v-else-if="column === 'education'" :value="current(row).data.education" :primary="current(row).data.school"
@@ -181,7 +185,7 @@ function imported(id: string) {
           :secondary="current(row).data.role" empty="暂无工作经历" compact />
         <div v-else-if="column === 'status'" class="cell-block">
           <RecordStatus :status="row.status" />
-          <button v-if="actionable(row)" class="text-button issue-link" :data-state="row.status" type="button" @click="openDetail(row, 'review')">{{ statusReason(row) }}</button>
+          <button v-if="actionable(row)" class="text-button issue-link" type="button" @click="openDetail(row, 'review')">{{ statusReason(row) }}</button>
         </div>
         <RecordTime v-else-if="column === 'parsed'" :value="row.parsedAt" empty="尚未完成" />
         <span v-else-if="column === 'duration'" class="record-time" :class="{ secondary: !durationLabel(row.parseDurationMs) }">

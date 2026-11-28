@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 export function useRegister<T>(filtered: () => T[], belongs: (row: T, state: string) => boolean) {
   const tab = ref('')
   const page = ref(1)
-  const pageSize = ref(10)
+  const pageSize = ref(window.matchMedia('(width > 880px) and (min-height: 1000px)').matches ? 20 : 10)
   const candidates = computed(filtered)
   const rows = computed(() => tab.value ? candidates.value.filter(row => belongs(row, tab.value)) : candidates.value)
   const count = (state: string) => state ? candidates.value.filter(row => belongs(row, state)).length : candidates.value.length

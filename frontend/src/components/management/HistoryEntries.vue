@@ -13,6 +13,7 @@ const props = defineProps<{
 }>()
 
 const entries = computed(() => historyEntries(props.value, props))
+const preview = computed(() => props.compact ? entries.value.slice(0, 2) : entries.value)
 </script>
 
 <template>
@@ -26,12 +27,13 @@ const entries = computed(() => historyEntries(props.value, props))
     </table>
   </div>
   <ul v-else-if="entries.length" class="history-entries" :class="{ 'history-compact': compact }">
-    <li v-for="(entry, index) in entries" :key="index">
+    <li v-for="(entry, index) in preview" :key="index">
       <time v-if="entry.period" :data-current="!education && /至今|目前/.test(entry.period)">{{ entry.period }}</time>
       <strong v-if="entry.primary">{{ entry.primary }}</strong>
       <p v-if="entry.secondary">{{ entry.secondary }}</p>
       <p v-for="(detail, detailIndex) in compact && !education ? [] : entry.details" :key="detailIndex">{{ detail }}</p>
     </li>
+    <li v-if="entries.length > preview.length" class="history-more">另 {{ entries.length - preview.length }} 段</li>
   </ul>
   <span v-else class="secondary">{{ empty }}</span>
 </template>
