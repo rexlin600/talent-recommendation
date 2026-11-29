@@ -14,8 +14,6 @@ SET time_zone = '+08:00';
 START TRANSACTION;
 INSERT INTO `kb_source` (`id`, `scope_key`, `source_code`, `source_name`, `publisher_name`, `source_type`, `created_by`, `updated_by`) VALUES
 -- 通用来源及各专题已核实来源
-(94442595765543, 'GLOBAL', 'NBS-GB4754-2017-AM1', '国民经济行业分类', '国家统计局', 1, '9527', '9527'),
-(174498761623834, 'GLOBAL', 'OSTA-CURRENT', '国家现行职业分类', '技能人才评价工作网', 3, '9527', '9527'),
 (9913589652560, 'GLOBAL', 'PROJECT-FUNCTION', '项目职能草案', '项目组', 6, '9527', '9527'),
 (137555677357027, 'GLOBAL', 'PROJECT-SKILL', '技能工具方法概念来源', '项目组', 6, '9527', '9527'),
 (72007925889680, 'GLOBAL', 'BOSS_JOB_CATEGORY', '招聘平台职位目录', 'BOSS 直聘', 2, '9527', '9527'),
@@ -40,10 +38,6 @@ INSERT INTO `kb_source` (`id`, `scope_key`, `source_code`, `source_name`, `publi
 (211465739103361, 'GLOBAL', 'NBS_MODERN_SERVICES_2023', '专项统计行业分类', '国家统计局', 3, '9527', '9527'),
 (88425833441497, 'GLOBAL', 'NBS_THREE_NEW_2018', '专项统计行业分类', '国家统计局', 3, '9527', '9527'),
 (76025130112890, 'GLOBAL', 'NBS_STRATEGIC_EMERGING_2018', '专项统计行业分类', '国家统计局', 3, '9527', '9527'),
-(124437439110565, 'GLOBAL', 'OSTA-HISTORY-bd5d008133b8', '国家职业历史来源', '人力资源社会保障部', 3, '9527', '9527'),
-(84593920049460, 'GLOBAL', 'OSTA-HISTORY-a048f2fc6fb0', '国家职业历史来源', '人力资源社会保障部', 3, '9527', '9527'),
-(227453663193671, 'GLOBAL', 'OSTA-HISTORY-fa55ed1655c3', '国家职业历史来源', '人力资源社会保障部', 3, '9527', '9527'),
-(235284448239870, 'GLOBAL', 'OSTA-HISTORY-03b1dc9160d5', '国家职业历史来源', '人力资源社会保障部', 3, '9527', '9527'),
 (268515736514689, 'GLOBAL', 'PUBLIC-JOBS-a7c7e1ec6804', '政府招聘职位名称', '深圳市人社局', 7, '9527', '9527'),
 (278083578124027, 'GLOBAL', 'PUBLIC-JOBS-c2fe62fdbf2d', '政府招聘职位名称', '铜川市人社局', 7, '9527', '9527'),
 (27182820023801, 'GLOBAL', 'SKILL_STD_CLOUD', '云计算工程技术人员国家职业技术技能标准', '人力资源社会保障部、工业和信息化部', 3, '9527', '9527'),
@@ -55,7 +49,6 @@ INSERT INTO `kb_source` (`id`, `scope_key`, `source_code`, `source_name`, `publi
 (21253327001258, 'GLOBAL', 'K8S_OVERVIEW', 'Kubernetes 中文概览', 'Kubernetes 项目', 7, '9527', '9527'),
 (85419858698372, 'GLOBAL', 'PROJECT-SKILL-ALIAS', '技能工具方法别名来源', '项目组', 6, '9527', '9527'),
 (68499760087451, 'GLOBAL', 'PROJECT-PRACTICE', '生产实践证据规则', '项目组', 6, '9527', '9527'),
-(167662325923838, 'GLOBAL', 'OSTA_CAREER_WORK_TYPES', '国家现行职业工种', '技能人才评价工作网', 3, '9527', '9527'),
 (8421608306431, 'GLOBAL', 'WUBA_MOBILE_POSTINGS_20261127', '五八同城公开招聘岗位样本', '58 同城', 2, '9527', '9527'),
 (172233060991010, 'GLOBAL', 'JOB_RADAR_20261127', '国内招聘岗位标题归一候选', 'Job Radar', 7, '9527', '9527'),
 (112360354735080, 'GLOBAL', 'JOB_RESEARCH_HUB_20260825', '国内招聘岗位标题归一候选', 'JobResearchHub', 7, '9527', '9527'),
@@ -66,7 +59,6 @@ INSERT INTO `kb_source` (`id`, `scope_key`, `source_code`, `source_name`, `publi
 (79628462260373, 'GLOBAL', 'MYNAVI_JOB_CLASSIFICATION', '国际招聘平台职位职能分类', 'MYNAVI', 2, '9527', '9527'),
 (28916507946361, 'GLOBAL', 'DAIJOB_JOB_TYPE', '国际招聘平台职位职能分类', 'DAIJOB', 2, '9527', '9527'),
 (276531057202407, 'GLOBAL', 'CHINESE-INDUSTRY-NAME-REVIEW', '招聘行业中文名称核对', '国家药品监督管理局医疗器械技术审评中心', 7, '9527', '9527'),
-(149663987117198, 'GLOBAL', 'JOB-INDUSTRY-CROSSWALK', '招聘行业国标核对关系', '项目组，依据公开平台分类与国标', 6, '9527', '9527'),
 (30944320104743, 'GLOBAL', 'CN_JOB_FUNCTION_INDUSTRY_EVIDENCE', '职位职能行业关联证据', '见关系证据原发布页', 7, '9527', '9527'),
 (61227851442213, 'GLOBAL', 'JS-OCCUPATION-STANDARD', '国家职业标准目录（江苏转载）', '江苏省人力资源和社会保障厅', 3, '9527', '9527'),
 (112225456160902, 'GLOBAL', 'SKILL_STD_ELDER_CARE', '跨行业国家职业标准任务', '人力资源社会保障部等', 3, '9527', '9527'),
