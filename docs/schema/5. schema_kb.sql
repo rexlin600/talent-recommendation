@@ -9,17 +9,18 @@ SET time_zone = '+08:00';
 -- 同一词典内编码永久唯一，停用或删除后仍可供历史业务引用。
 CREATE TABLE kb_skill (
   id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
-  concept_code VARCHAR(64) COLLATE utf8mb4_bin NOT NULL COMMENT '标准概念编码',
-  concept_name VARCHAR(192) NOT NULL COMMENT '标准名称',
-  aliases JSON NULL COMMENT '别名字符串数组',
-  skill_kind VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '技能子类 SKILL、TOOL、METHOD 或 EXPERIENCE',
-  industry_json JSON NULL COMMENT '适用行业的 kb_industry.concept_code 数组 为空表示通用',
-  position_json JSON NULL COMMENT '适用职位的 kb_position.concept_code 数组 为空表示通用',
-  function_json JSON NULL COMMENT '适用职能的 kb_function.concept_code 数组 为空表示通用',
+  concept_code VARCHAR(64) COLLATE utf8mb4_bin NOT NULL COMMENT '标准概念编码 一经分配永不改变',
+  concept_name VARCHAR(192) NOT NULL COMMENT '标准名称 名词短语 不带熟练 优先 经验等修饰词',
+  description VARCHAR(512) NULL COMMENT '一句话释义及与相近概念的区分 供链接判定和人工审核使用',
+  aliases JSON NULL COMMENT '别名字符串数组 如 ["excel","Excel表格"] 含简称 英文 写法变体 行业黑话 常见错写 不含标准名称本身 仅 state=1 的概念参与匹配'
+  skill_kind VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '技能子类 SKILL、TOOL、METHOD、EXPERIENCE 或 CONDITION',
+  implies_json JSON NULL COMMENT '跨分支蕴含 拥有本概念即视为满足这些概念 skill 编码数组 同分支的上下位用 parent_code 不要重复写',
+  related_json JSON NULL COMMENT '相关概念 软匹配 也用于隐含推断 skill 编码数组 单向填写 加载时自动对称',
   origin TINYINT UNSIGNED NOT NULL DEFAULT 4 COMMENT '词条来源 1-公开标准 2-模型生成 3-数据抽取 4-人工',
-  parent_code VARCHAR(64) COLLATE utf8mb4_bin NULL COMMENT '上级概念编码 顶级为空',
+  popularity TINYINT UNSIGNED NULL COMMENT '常见度 0-100 综合多次生成频次与真实文档命中 用于审核排序',
+  parent_code VARCHAR(64) COLLATE utf8mb4_bin NULL COMMENT '上级概念编码 顶级为空 父子必须同 skill_kind 最多 3 层',
   level_no TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '层级 顶级为 1',
-  state TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '1 启用 2 停用',
+  state TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '1 启用 2 停用 3 待审核 匹配只读取 1',
   created_by VARCHAR(64) NOT NULL DEFAULT '9527' COMMENT '创建人或系统账号',
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间 UTC+08:00',
   updated_by VARCHAR(64) NOT NULL DEFAULT '9527' COMMENT '更新人或系统账号',
@@ -28,8 +29,9 @@ CREATE TABLE kb_skill (
   is_deleted BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '0 未删除 正整数表示已删除 取该行 ID',
   PRIMARY KEY (id),
   UNIQUE KEY uk_kb_skill_code (concept_code),
-  KEY idx_kb_skill_name (concept_name, is_deleted),
-  KEY idx_kb_skill_parent (parent_code, is_deleted)
+  UNIQUE KEY uk_kb_skill_name (concept_name, is_deleted),
+  KEY idx_kb_skill_parent (parent_code, is_deleted),
+  KEY idx_kb_skill_state (state, origin, is_deleted)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='技能知识库';
 
 CREATE TABLE kb_language (

@@ -1,0 +1,349 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="diagram-title diagram-desc" data-style-id="1" data-diagram-type="er" data-quality-profile="standard" data-min-node-gap="40" data-min-segment-length="16" data-max-bridged-crossings="0" viewBox="0 0 1456 1362" width="1456" height="1362">
+  <title id="diagram-title">知识库ER图</title>
+  <desc id="diagram-desc">标准概念、主数据与编码数组之间的关联。资料来源 docs/schema/5. schema_kb.sql。虚线表示应用层逻辑关联。</desc>
+  <style>
+    text { font-family: "Helvetica Neue", Helvetica, Arial, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; }
+    .title, .table, .column { fill: #111827; }
+    .title { font-size: 34px; font-weight: 700; }
+    .subtitle { font-size: 15px; fill: #475569; }
+    .table, .column, .type, .unique, .cardinality, .source { font-family: "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace; }
+    .table { font-size: 15px; font-weight: 700; }
+    .caption { font-size: 12px; font-weight: 600; }
+    .column, .type, .unique { font-size: 12px; }
+    .type, .source { fill: #475569; }
+    .pk { font-weight: 700; text-decoration: underline; }
+    .ref, .cardinality { fill: #1e40af; }
+    .cardinality { font-size: 12px; font-weight: 600; }
+    .note, .edge-label { font-size: 12px; fill: #334155; }
+    .pk-tag, .uk-tag { font-size: 10px; font-weight: 700; fill: #1e40af; }
+    .section { font-size: 14px; font-weight: 600; fill: #334155; }
+    .body, .source { font-size: 13px; }
+    .logic { fill: none; stroke: #2563eb; stroke-width: 1.5; stroke-dasharray: 5 4; }
+    .json { stroke: #15803d; }
+</style>
+  <rect x="0" y="0" width="1456" height="1362" fill="#ffffff" data-graph-role="background" />
+  <g id="heading" data-graph-role="reserved" data-graph-bounds="48 29 1408 98">
+    <text x="48" y="62" class="title">知识库ER图</text>
+    <text x="49" y="91" class="subtitle">标准概念、主数据与编码数组之间的关联</text>
+  </g>
+  <line x1="48" y1="110" x2="1408" y2="110" stroke="#e2e8f0" />
+  <g id="relationships">
+    <path id="kb_skill--kb_function--function_json" d="M 545 264 L 414 264" class="logic json" data-graph-role="edge" data-source="kb_skill" data-target="kb_function" data-relation-field="function_json" data-source-cardinality="0..*" data-target-cardinality="0..*" />
+    <path id="kb_skill--kb_position--position_json" d="M 911 264 L 1042 264" class="logic json" data-graph-role="edge" data-source="kb_skill" data-target="kb_position" data-relation-field="position_json" data-source-cardinality="0..*" data-target-cardinality="0..*" />
+    <path id="kb_skill--kb_industry--industry_json" d="M 693 443 L 693 564" class="logic json" data-graph-role="edge" data-source="kb_skill" data-target="kb_industry" data-relation-field="industry_json" data-source-cardinality="0..*" data-target-cardinality="0..*" />
+    <path id="kb_position--kb_industry--industry_json" d="M 1110 443 L 1110 494 L 832 494 L 832 564" class="logic json" data-graph-role="edge" data-source="kb_position" data-target="kb_industry" data-relation-field="industry_json" data-source-cardinality="0..*" data-target-cardinality="1..*" />
+    <path id="kb_company--kb_industry--industry_json" d="M 414 683 L 545 683" class="logic json" data-graph-role="edge" data-source="kb_company" data-target="kb_industry" data-relation-field="industry_json" data-source-cardinality="0..*" data-target-cardinality="0..*" />
+    <path id="kb_certificate--kb_industry--industry_json" d="M 1042 683 L 911 683" class="logic json" data-graph-role="edge" data-source="kb_certificate" data-target="kb_industry" data-relation-field="industry_json" data-source-cardinality="0..*" data-target-cardinality="0..*" />
+    <path id="kb_major--kb_school--school_json" d="M 911 1093 L 1042 1093" class="logic json" data-graph-role="edge" data-source="kb_major" data-target="kb_school" data-relation-field="school_json" data-source-cardinality="0..*" data-target-cardinality="0..*" />
+  </g>
+  <g id="entities">
+    <g id="kb_function" data-graph-role="node" data-node-id="kb_function" data-graph-bounds="48 146 414 426" data-schema="5. schema_kb.sql" data-domain="local">
+      <title>kb_function · 职能词典</title>
+      <rect x="48" y="146" width="366" height="280" fill="#ffffff" rx="8" />
+      <path d="M 48 194 V 154 Q 48 146 56 146 H 406 Q 414 146 414 154 V 194 Z" fill="#eff6ff" />
+      <rect x="48" y="146" width="366" height="280" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
+      <line x1="49" y1="194" x2="413" y2="194" stroke="#e2e8f0" />
+      <text x="63" y="167" class="table">kb_function</text>
+      <text x="63" y="185" class="caption" fill="#1e40af">职能词典</text>
+      <text x="63" y="213" class="pk-tag">PK</text>
+      <text x="90" y="213" class="column pk" data-column="id" data-nullable="false">id</text>
+      <text x="399" y="213" class="type" text-anchor="end">BIGINT</text>
+      <text x="90" y="230" class="column" data-column="concept_code" data-nullable="false">concept_code</text>
+      <text x="399" y="230" class="type" text-anchor="end">CHAR(8)</text>
+      <text x="90" y="247" class="column" data-column="concept_name" data-nullable="false">concept_name</text>
+      <text x="399" y="247" class="type" text-anchor="end">VARCHAR(192)</text>
+      <text x="90" y="264" class="column" data-column="aliases" data-nullable="true">aliases</text>
+      <text x="399" y="264" class="type" text-anchor="end">JSON ?</text>
+      <text x="90" y="281" class="column ref" data-column="parent_code" data-nullable="true">parent_code</text>
+      <text x="399" y="281" class="type" text-anchor="end">CHAR(8) ?</text>
+      <text x="90" y="298" class="column ref" data-column="standard_code" data-nullable="true">standard_code</text>
+      <text x="399" y="298" class="type" text-anchor="end">CHAR(8) ?</text>
+      <text x="90" y="315" class="column" data-column="level_no" data-nullable="false">level_no</text>
+      <text x="399" y="315" class="type" text-anchor="end">TINYINT UNSIGNED</text>
+      <text x="90" y="332" class="column" data-column="state" data-nullable="false">state</text>
+      <text x="399" y="332" class="type" text-anchor="end">TINYINT UNSIGNED</text>
+      <line x1="63" y1="343" x2="399" y2="343" stroke="#e2e8f0" />
+      <text x="63" y="359" class="uk-tag">UK</text>
+      <text x="90" y="359" class="unique">concept_code</text>
+      <line x1="63" y1="377" x2="399" y2="377" stroke="#e2e8f0" />
+      <text x="63" y="389" class="note">parent_code → 本表 concept_code</text>
+      <text x="63" y="406" class="note">standard_code → 本表 concept_code</text>
+    </g>
+    <g id="kb_skill" data-graph-role="node" data-node-id="kb_skill" data-graph-bounds="545 146 911 443" data-schema="5. schema_kb.sql" data-domain="local">
+      <title>kb_skill · 技能、工具、方法与经验标签</title>
+      <rect x="545" y="146" width="366" height="297" fill="#ffffff" rx="8" />
+      <path d="M 545 194 V 154 Q 545 146 553 146 H 903 Q 911 146 911 154 V 194 Z" fill="#eff6ff" />
+      <rect x="545" y="146" width="366" height="297" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
+      <line x1="546" y1="194" x2="910" y2="194" stroke="#e2e8f0" />
+      <text x="560" y="167" class="table">kb_skill</text>
+      <text x="560" y="185" class="caption" fill="#1e40af">技能、工具、方法与经验标签</text>
+      <text x="560" y="213" class="pk-tag">PK</text>
+      <text x="587" y="213" class="column pk" data-column="id" data-nullable="false">id</text>
+      <text x="896" y="213" class="type" text-anchor="end">BIGINT</text>
+      <text x="587" y="230" class="column" data-column="concept_code" data-nullable="false">concept_code</text>
+      <text x="896" y="230" class="type" text-anchor="end">VARCHAR(64)</text>
+      <text x="587" y="247" class="column" data-column="concept_name" data-nullable="false">concept_name</text>
+      <text x="896" y="247" class="type" text-anchor="end">VARCHAR(192)</text>
+      <text x="587" y="264" class="column" data-column="skill_kind" data-nullable="false">skill_kind</text>
+      <text x="896" y="264" class="type" text-anchor="end">VARCHAR(16)</text>
+      <text x="587" y="281" class="column ref" data-column="industry_json" data-nullable="true">industry_json</text>
+      <text x="896" y="281" class="type" text-anchor="end">JSON ?</text>
+      <text x="587" y="298" class="column ref" data-column="position_json" data-nullable="true">position_json</text>
+      <text x="896" y="298" class="type" text-anchor="end">JSON ?</text>
+      <text x="587" y="315" class="column ref" data-column="function_json" data-nullable="true">function_json</text>
+      <text x="896" y="315" class="type" text-anchor="end">JSON ?</text>
+      <text x="587" y="332" class="column ref" data-column="parent_code" data-nullable="true">parent_code</text>
+      <text x="896" y="332" class="type" text-anchor="end">VARCHAR(64) ?</text>
+      <text x="587" y="349" class="column" data-column="level_no" data-nullable="false">level_no</text>
+      <text x="896" y="349" class="type" text-anchor="end">TINYINT UNSIGNED</text>
+      <text x="587" y="366" class="column" data-column="state" data-nullable="false">state</text>
+      <text x="896" y="366" class="type" text-anchor="end">TINYINT UNSIGNED</text>
+      <line x1="560" y1="377" x2="896" y2="377" stroke="#e2e8f0" />
+      <text x="560" y="393" class="uk-tag">UK</text>
+      <text x="587" y="393" class="unique">concept_code</text>
+      <line x1="560" y1="411" x2="896" y2="411" stroke="#e2e8f0" />
+      <text x="560" y="423" class="note">parent_code → 本表 concept_code</text>
+    </g>
+    <g id="kb_position" data-graph-role="node" data-node-id="kb_position" data-graph-bounds="1042 146 1408 443" data-schema="5. schema_kb.sql" data-domain="local">
+      <title>kb_position · 职位族与具体职位</title>
+      <rect x="1042" y="146" width="366" height="297" fill="#ffffff" rx="8" />
+      <path d="M 1042 194 V 154 Q 1042 146 1050 146 H 1400 Q 1408 146 1408 154 V 194 Z" fill="#eff6ff" />
+      <rect x="1042" y="146" width="366" height="297" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
+      <line x1="1043" y1="194" x2="1407" y2="194" stroke="#e2e8f0" />
+      <text x="1057" y="167" class="table">kb_position</text>
+      <text x="1057" y="185" class="caption" fill="#1e40af">职位族与具体职位</text>
+      <text x="1057" y="213" class="pk-tag">PK</text>
+      <text x="1084" y="213" class="column pk" data-column="id" data-nullable="false">id</text>
+      <text x="1393" y="213" class="type" text-anchor="end">BIGINT</text>
+      <text x="1084" y="230" class="column" data-column="concept_code" data-nullable="false">concept_code</text>
+      <text x="1393" y="230" class="type" text-anchor="end">CHAR(8)</text>
+      <text x="1084" y="247" class="column" data-column="concept_name" data-nullable="false">concept_name</text>
+      <text x="1393" y="247" class="type" text-anchor="end">VARCHAR(192)</text>
+      <text x="1084" y="264" class="column" data-column="aliases" data-nullable="true">aliases</text>
+      <text x="1393" y="264" class="type" text-anchor="end">JSON ?</text>
+      <text x="1084" y="281" class="column ref" data-column="industry_json" data-nullable="false">industry_json</text>
+      <text x="1393" y="281" class="type" text-anchor="end">JSON</text>
+      <text x="1084" y="298" class="column ref" data-column="parent_code" data-nullable="true">parent_code</text>
+      <text x="1393" y="298" class="type" text-anchor="end">CHAR(8) ?</text>
+      <text x="1084" y="315" class="column ref" data-column="standard_code" data-nullable="true">standard_code</text>
+      <text x="1393" y="315" class="type" text-anchor="end">CHAR(8) ?</text>
+      <text x="1084" y="332" class="column" data-column="level_no" data-nullable="false">level_no</text>
+      <text x="1393" y="332" class="type" text-anchor="end">TINYINT UNSIGNED</text>
+      <text x="1084" y="349" class="column" data-column="state" data-nullable="false">state</text>
+      <text x="1393" y="349" class="type" text-anchor="end">TINYINT UNSIGNED</text>
+      <line x1="1057" y1="360" x2="1393" y2="360" stroke="#e2e8f0" />
+      <text x="1057" y="376" class="uk-tag">UK</text>
+      <text x="1084" y="376" class="unique">concept_code</text>
+      <line x1="1057" y1="394" x2="1393" y2="394" stroke="#e2e8f0" />
+      <text x="1057" y="406" class="note">parent_code → 本表 concept_code</text>
+      <text x="1057" y="423" class="note">standard_code → 本表 concept_code</text>
+    </g>
+    <g id="kb_company" data-graph-role="node" data-node-id="kb_company" data-graph-bounds="48 564 414 773" data-schema="5. schema_kb.sql" data-domain="local">
+      <title>kb_company · 公司主数据</title>
+      <rect x="48" y="564" width="366" height="209" fill="#ffffff" rx="8" />
+      <path d="M 48 612 V 572 Q 48 564 56 564 H 406 Q 414 564 414 572 V 612 Z" fill="#f0fdf4" />
+      <rect x="48" y="564" width="366" height="209" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
+      <line x1="49" y1="612" x2="413" y2="612" stroke="#e2e8f0" />
+      <text x="63" y="585" class="table">kb_company</text>
+      <text x="63" y="603" class="caption" fill="#166534">公司主数据</text>
+      <text x="63" y="631" class="pk-tag">PK</text>
+      <text x="90" y="631" class="column pk" data-column="id" data-nullable="false">id</text>
+      <text x="399" y="631" class="type" text-anchor="end">BIGINT</text>
+      <text x="90" y="648" class="column" data-column="company_code" data-nullable="true">company_code</text>
+      <text x="399" y="648" class="type" text-anchor="end">CHAR(18) ?</text>
+      <text x="90" y="665" class="column" data-column="company_name" data-nullable="false">company_name</text>
+      <text x="399" y="665" class="type" text-anchor="end">VARCHAR(192)</text>
+      <text x="90" y="682" class="column" data-column="unified_code" data-nullable="true">unified_code</text>
+      <text x="399" y="682" class="type" text-anchor="end">CHAR(18) ?</text>
+      <text x="90" y="699" class="column ref" data-column="industry_json" data-nullable="true">industry_json</text>
+      <text x="399" y="699" class="type" text-anchor="end">JSON ?</text>
+      <text x="90" y="716" class="column" data-column="state" data-nullable="false">state</text>
+      <text x="399" y="716" class="type" text-anchor="end">TINYINT UNSIGNED</text>
+      <text x="90" y="733" class="column" data-column="is_deleted" data-nullable="false">is_deleted</text>
+      <text x="399" y="733" class="type" text-anchor="end">BIGINT UNSIGNED</text>
+      <line x1="63" y1="744" x2="399" y2="744" stroke="#e2e8f0" />
+      <text x="63" y="760" class="uk-tag">UK</text>
+      <text x="90" y="760" class="unique">company_code, is_deleted</text>
+    </g>
+    <g id="kb_industry" data-graph-role="node" data-node-id="kb_industry" data-graph-bounds="545 564 911 827" data-schema="5. schema_kb.sql" data-domain="local">
+      <title>kb_industry · 行业门类与行业</title>
+      <rect x="545" y="564" width="366" height="263" fill="#ffffff" rx="8" />
+      <path d="M 545 612 V 572 Q 545 564 553 564 H 903 Q 911 564 911 572 V 612 Z" fill="#eff6ff" />
+      <rect x="545" y="564" width="366" height="263" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
+      <line x1="546" y1="612" x2="910" y2="612" stroke="#e2e8f0" />
+      <text x="560" y="585" class="table">kb_industry</text>
+      <text x="560" y="603" class="caption" fill="#1e40af">行业门类与行业</text>
+      <text x="560" y="631" class="pk-tag">PK</text>
+      <text x="587" y="631" class="column pk" data-column="id" data-nullable="false">id</text>
+      <text x="896" y="631" class="type" text-anchor="end">BIGINT</text>
+      <text x="587" y="648" class="column" data-column="concept_code" data-nullable="false">concept_code</text>
+      <text x="896" y="648" class="type" text-anchor="end">CHAR(8)</text>
+      <text x="587" y="665" class="column" data-column="concept_name" data-nullable="false">concept_name</text>
+      <text x="896" y="665" class="type" text-anchor="end">VARCHAR(192)</text>
+      <text x="587" y="682" class="column" data-column="aliases" data-nullable="true">aliases</text>
+      <text x="896" y="682" class="type" text-anchor="end">JSON ?</text>
+      <text x="587" y="699" class="column ref" data-column="parent_code" data-nullable="true">parent_code</text>
+      <text x="896" y="699" class="type" text-anchor="end">CHAR(8) ?</text>
+      <text x="587" y="716" class="column" data-column="level_no" data-nullable="false">level_no</text>
+      <text x="896" y="716" class="type" text-anchor="end">TINYINT UNSIGNED</text>
+      <text x="587" y="733" class="column" data-column="state" data-nullable="false">state</text>
+      <text x="896" y="733" class="type" text-anchor="end">TINYINT UNSIGNED</text>
+      <text x="587" y="750" class="column" data-column="review_status" data-nullable="false">review_status</text>
+      <text x="896" y="750" class="type" text-anchor="end">TINYINT UNSIGNED</text>
+      <line x1="560" y1="761" x2="896" y2="761" stroke="#e2e8f0" />
+      <text x="560" y="777" class="uk-tag">UK</text>
+      <text x="587" y="777" class="unique">concept_code</text>
+      <line x1="560" y1="795" x2="896" y2="795" stroke="#e2e8f0" />
+      <text x="560" y="807" class="note">parent_code → 本表 concept_code</text>
+    </g>
+    <g id="kb_certificate" data-graph-role="node" data-node-id="kb_certificate" data-graph-bounds="1042 564 1408 760" data-schema="5. schema_kb.sql" data-domain="local">
+      <title>kb_certificate · 证书主数据</title>
+      <rect x="1042" y="564" width="366" height="196" fill="#ffffff" rx="8" />
+      <path d="M 1042 612 V 572 Q 1042 564 1050 564 H 1400 Q 1408 564 1408 572 V 612 Z" fill="#f0fdf4" />
+      <rect x="1042" y="564" width="366" height="196" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
+      <line x1="1043" y1="612" x2="1407" y2="612" stroke="#e2e8f0" />
+      <text x="1057" y="585" class="table">kb_certificate</text>
+      <text x="1057" y="603" class="caption" fill="#166534">证书主数据</text>
+      <text x="1057" y="631" class="pk-tag">PK</text>
+      <text x="1084" y="631" class="column pk" data-column="id" data-nullable="false">id</text>
+      <text x="1393" y="631" class="type" text-anchor="end">BIGINT</text>
+      <text x="1084" y="648" class="column" data-column="certificate_name" data-nullable="false">certificate_name</text>
+      <text x="1393" y="648" class="type" text-anchor="end">VARCHAR(192)</text>
+      <text x="1084" y="665" class="column" data-column="certificate_type" data-nullable="false">certificate_type</text>
+      <text x="1393" y="665" class="type" text-anchor="end">TINYINT UNSIGNED</text>
+      <text x="1084" y="682" class="column" data-column="issuer_name" data-nullable="false">issuer_name</text>
+      <text x="1393" y="682" class="type" text-anchor="end">VARCHAR(192)</text>
+      <text x="1084" y="699" class="column" data-column="validity_months" data-nullable="true">validity_months</text>
+      <text x="1393" y="699" class="type" text-anchor="end">SMALLINT UNSIGNED ?</text>
+      <text x="1084" y="716" class="column" data-column="usage_scope" data-nullable="true">usage_scope</text>
+      <text x="1393" y="716" class="type" text-anchor="end">TINYINT UNSIGNED ?</text>
+      <text x="1084" y="733" class="column ref" data-column="industry_json" data-nullable="true">industry_json</text>
+      <text x="1393" y="733" class="type" text-anchor="end">JSON ?</text>
+      <text x="1084" y="750" class="column" data-column="state" data-nullable="false">state</text>
+      <text x="1393" y="750" class="type" text-anchor="end">TINYINT UNSIGNED</text>
+    </g>
+    <g id="kb_language" data-graph-role="node" data-node-id="kb_language" data-graph-bounds="48 975 414 1238" data-schema="5. schema_kb.sql" data-domain="local">
+      <title>kb_language · 语种与方言</title>
+      <rect x="48" y="975" width="366" height="263" fill="#ffffff" rx="8" />
+      <path d="M 48 1023 V 983 Q 48 975 56 975 H 406 Q 414 975 414 983 V 1023 Z" fill="#eff6ff" />
+      <rect x="48" y="975" width="366" height="263" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
+      <line x1="49" y1="1023" x2="413" y2="1023" stroke="#e2e8f0" />
+      <text x="63" y="996" class="table">kb_language</text>
+      <text x="63" y="1014" class="caption" fill="#1e40af">语种与方言</text>
+      <text x="63" y="1042" class="pk-tag">PK</text>
+      <text x="90" y="1042" class="column pk" data-column="id" data-nullable="false">id</text>
+      <text x="399" y="1042" class="type" text-anchor="end">BIGINT</text>
+      <text x="90" y="1059" class="column" data-column="concept_code" data-nullable="false">concept_code</text>
+      <text x="399" y="1059" class="type" text-anchor="end">VARCHAR(64)</text>
+      <text x="90" y="1076" class="column" data-column="concept_name" data-nullable="false">concept_name</text>
+      <text x="399" y="1076" class="type" text-anchor="end">VARCHAR(192)</text>
+      <text x="90" y="1093" class="column" data-column="aliases" data-nullable="true">aliases</text>
+      <text x="399" y="1093" class="type" text-anchor="end">JSON ?</text>
+      <text x="90" y="1110" class="column" data-column="language_kind" data-nullable="true">language_kind</text>
+      <text x="399" y="1110" class="type" text-anchor="end">VARCHAR(32) ?</text>
+      <text x="90" y="1127" class="column ref" data-column="parent_code" data-nullable="true">parent_code</text>
+      <text x="399" y="1127" class="type" text-anchor="end">VARCHAR(64) ?</text>
+      <text x="90" y="1144" class="column" data-column="level_no" data-nullable="false">level_no</text>
+      <text x="399" y="1144" class="type" text-anchor="end">TINYINT UNSIGNED</text>
+      <text x="90" y="1161" class="column" data-column="state" data-nullable="false">state</text>
+      <text x="399" y="1161" class="type" text-anchor="end">TINYINT UNSIGNED</text>
+      <line x1="63" y1="1172" x2="399" y2="1172" stroke="#e2e8f0" />
+      <text x="63" y="1188" class="uk-tag">UK</text>
+      <text x="90" y="1188" class="unique">concept_code</text>
+      <line x1="63" y1="1206" x2="399" y2="1206" stroke="#e2e8f0" />
+      <text x="63" y="1218" class="note">parent_code → 本表 concept_code</text>
+    </g>
+    <g id="kb_major" data-graph-role="node" data-node-id="kb_major" data-graph-bounds="545 975 911 1238" data-schema="5. schema_kb.sql" data-domain="local">
+      <title>kb_major · 专业目录</title>
+      <rect x="545" y="975" width="366" height="263" fill="#ffffff" rx="8" />
+      <path d="M 545 1023 V 983 Q 545 975 553 975 H 903 Q 911 975 911 983 V 1023 Z" fill="#eff6ff" />
+      <rect x="545" y="975" width="366" height="263" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
+      <line x1="546" y1="1023" x2="910" y2="1023" stroke="#e2e8f0" />
+      <text x="560" y="996" class="table">kb_major</text>
+      <text x="560" y="1014" class="caption" fill="#1e40af">专业目录</text>
+      <text x="560" y="1042" class="pk-tag">PK</text>
+      <text x="587" y="1042" class="column pk" data-column="id" data-nullable="false">id</text>
+      <text x="896" y="1042" class="type" text-anchor="end">BIGINT</text>
+      <text x="587" y="1059" class="column" data-column="major_code" data-nullable="false">major_code</text>
+      <text x="896" y="1059" class="type" text-anchor="end">CHAR(8)</text>
+      <text x="587" y="1076" class="column" data-column="major_name" data-nullable="false">major_name</text>
+      <text x="896" y="1076" class="type" text-anchor="end">VARCHAR(192)</text>
+      <text x="587" y="1093" class="column ref" data-column="school_json" data-nullable="true">school_json</text>
+      <text x="896" y="1093" class="type" text-anchor="end">JSON ?</text>
+      <text x="587" y="1110" class="column" data-column="catalog_kind" data-nullable="true">catalog_kind</text>
+      <text x="896" y="1110" class="type" text-anchor="end">VARCHAR(32) ?</text>
+      <text x="587" y="1127" class="column ref" data-column="parent_code" data-nullable="true">parent_code</text>
+      <text x="896" y="1127" class="type" text-anchor="end">CHAR(8) ?</text>
+      <text x="587" y="1144" class="column" data-column="level_no" data-nullable="false">level_no</text>
+      <text x="896" y="1144" class="type" text-anchor="end">TINYINT UNSIGNED</text>
+      <text x="587" y="1161" class="column" data-column="state" data-nullable="false">state</text>
+      <text x="896" y="1161" class="type" text-anchor="end">TINYINT UNSIGNED</text>
+      <line x1="560" y1="1172" x2="896" y2="1172" stroke="#e2e8f0" />
+      <text x="560" y="1188" class="uk-tag">UK</text>
+      <text x="587" y="1188" class="unique">major_code</text>
+      <line x1="560" y1="1206" x2="896" y2="1206" stroke="#e2e8f0" />
+      <text x="560" y="1218" class="note">parent_code → 本表 major_code</text>
+    </g>
+    <g id="kb_school" data-graph-role="node" data-node-id="kb_school" data-graph-bounds="1042 975 1408 1201" data-schema="5. schema_kb.sql" data-domain="local">
+      <title>kb_school · 院校主数据</title>
+      <rect x="1042" y="975" width="366" height="226" fill="#ffffff" rx="8" />
+      <path d="M 1042 1023 V 983 Q 1042 975 1050 975 H 1400 Q 1408 975 1408 983 V 1023 Z" fill="#f0fdf4" />
+      <rect x="1042" y="975" width="366" height="226" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
+      <line x1="1043" y1="1023" x2="1407" y2="1023" stroke="#e2e8f0" />
+      <text x="1057" y="996" class="table">kb_school</text>
+      <text x="1057" y="1014" class="caption" fill="#166534">院校主数据</text>
+      <text x="1057" y="1042" class="pk-tag">PK</text>
+      <text x="1084" y="1042" class="column pk" data-column="id" data-nullable="false">id</text>
+      <text x="1393" y="1042" class="type" text-anchor="end">BIGINT</text>
+      <text x="1084" y="1059" class="column" data-column="school_code" data-nullable="false">school_code</text>
+      <text x="1393" y="1059" class="type" text-anchor="end">VARCHAR(64)</text>
+      <text x="1084" y="1076" class="column" data-column="school_name" data-nullable="false">school_name</text>
+      <text x="1393" y="1076" class="type" text-anchor="end">VARCHAR(192)</text>
+      <text x="1084" y="1093" class="column" data-column="aliases" data-nullable="true">aliases</text>
+      <text x="1393" y="1093" class="type" text-anchor="end">JSON ?</text>
+      <text x="1084" y="1110" class="column" data-column="school_category" data-nullable="true">school_category</text>
+      <text x="1393" y="1110" class="type" text-anchor="end">VARCHAR(32) ?</text>
+      <text x="1084" y="1127" class="column" data-column="school_level" data-nullable="true">school_level</text>
+      <text x="1393" y="1127" class="type" text-anchor="end">VARCHAR(32) ?</text>
+      <text x="1084" y="1144" class="column" data-column="state" data-nullable="false">state</text>
+      <text x="1393" y="1144" class="type" text-anchor="end">TINYINT UNSIGNED</text>
+      <text x="1084" y="1161" class="column" data-column="is_deleted" data-nullable="false">is_deleted</text>
+      <text x="1393" y="1161" class="type" text-anchor="end">BIGINT UNSIGNED</text>
+      <line x1="1057" y1="1172" x2="1393" y2="1172" stroke="#e2e8f0" />
+      <text x="1057" y="1188" class="uk-tag">UK</text>
+      <text x="1084" y="1188" class="unique">school_code, is_deleted</text>
+    </g>
+  </g>
+  <g id="annotations">
+    <text x="536" y="257" class="cardinality" text-anchor="end" font-size="12" data-graph-role="label" data-owner="kb_skill--kb_function--function_json">0..*</text>
+    <text x="423" y="257" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="kb_skill--kb_function--function_json">0..*</text>
+    <text x="479" y="285" class="edge-label" text-anchor="middle" font-size="12" data-graph-role="label" data-owner="kb_skill--kb_function--function_json">职能编码</text>
+    <text x="920" y="257" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="kb_skill--kb_position--position_json">0..*</text>
+    <text x="1033" y="257" class="cardinality" text-anchor="end" font-size="12" data-graph-role="label" data-owner="kb_skill--kb_position--position_json">0..*</text>
+    <text x="976" y="285" class="edge-label" text-anchor="middle" font-size="12" data-graph-role="label" data-owner="kb_skill--kb_position--position_json">职位编码</text>
+    <text x="700" y="462" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="kb_skill--kb_industry--industry_json">0..*</text>
+    <text x="700" y="553" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="kb_skill--kb_industry--industry_json">0..*</text>
+    <text x="1117" y="462" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="kb_position--kb_industry--industry_json">0..*</text>
+    <text x="839" y="553" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="kb_position--kb_industry--industry_json">1..*</text>
+    <text x="970" y="482" class="edge-label" text-anchor="middle" font-size="12" data-graph-role="label" data-owner="kb_position--kb_industry--industry_json">行业编码</text>
+    <text x="423" y="676" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="kb_company--kb_industry--industry_json">0..*</text>
+    <text x="536" y="676" class="cardinality" text-anchor="end" font-size="12" data-graph-role="label" data-owner="kb_company--kb_industry--industry_json">0..*</text>
+    <text x="479" y="704" class="edge-label" text-anchor="middle" font-size="12" data-graph-role="label" data-owner="kb_company--kb_industry--industry_json">行业编码</text>
+    <text x="1033" y="676" class="cardinality" text-anchor="end" font-size="12" data-graph-role="label" data-owner="kb_certificate--kb_industry--industry_json">0..*</text>
+    <text x="920" y="676" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="kb_certificate--kb_industry--industry_json">0..*</text>
+    <text x="976" y="704" class="edge-label" text-anchor="middle" font-size="12" data-graph-role="label" data-owner="kb_certificate--kb_industry--industry_json">行业编码</text>
+    <text x="920" y="1086" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="kb_major--kb_school--school_json">0..*</text>
+    <text x="1033" y="1086" class="cardinality" text-anchor="end" font-size="12" data-graph-role="label" data-owner="kb_major--kb_school--school_json">0..*</text>
+    <text x="976" y="1114" class="edge-label" text-anchor="middle" font-size="12" data-graph-role="label" data-owner="kb_major--kb_school--school_json">院校编码</text>
+  </g>
+  <g id="legend" data-graph-role="reserved" data-graph-bounds="48 1272 1408 1344">
+    <line x1="48" y1="1272" x2="1408" y2="1272" stroke="#e2e8f0" />
+    <line x1="48" y1="1295" x2="79" y2="1295" class="logic" />
+    <text x="89" y="1300" class="body">应用层逻辑关联，DDL 未声明外键</text>
+    <line x1="376" y1="1295" x2="407" y2="1295" class="logic json" />
+    <text x="417" y="1300" class="body">JSON 数组关联</text>
+    <text x="1408" y="1300" class="body" text-anchor="end">PK 主键  ·  UK 唯一键  ·  ? 可空  ·  * 多条</text>
+    <text x="48" y="1329" class="source">来源  docs/schema/5. schema_kb.sql</text>
+    <text x="1408" y="1329" class="body" text-anchor="end">9 张本域表  ·  展示关键字段</text>
+  </g>
+</svg>

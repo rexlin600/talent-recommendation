@@ -1,0 +1,263 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="diagram-title diagram-desc" data-style-id="1" data-diagram-type="er" data-quality-profile="standard" data-min-node-gap="40" data-min-segment-length="16" data-max-bridged-crossings="0" viewBox="0 0 1650 1037" width="1650" height="1037">
+  <title id="diagram-title">职位ER图</title>
+  <desc id="diagram-desc">岗位原文、解析快照、已确认画像与结构化要求。资料来源 docs/schema/3. schema_job.sql。虚线表示应用层逻辑关联。</desc>
+  <style>
+    text { font-family: "Helvetica Neue", Helvetica, Arial, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; }
+    .title, .table, .column { fill: #111827; }
+    .title { font-size: 34px; font-weight: 700; }
+    .subtitle { font-size: 15px; fill: #475569; }
+    .table, .column, .type, .unique, .cardinality, .source { font-family: "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace; }
+    .table { font-size: 15px; font-weight: 700; }
+    .caption { font-size: 12px; font-weight: 600; }
+    .column, .type, .unique { font-size: 12px; }
+    .type, .source { fill: #475569; }
+    .pk { font-weight: 700; text-decoration: underline; }
+    .ref, .cardinality { fill: #1e40af; }
+    .cardinality { font-size: 12px; font-weight: 600; }
+    .note, .edge-label { font-size: 12px; fill: #334155; }
+    .pk-tag, .uk-tag { font-size: 10px; font-weight: 700; fill: #1e40af; }
+    .section { font-size: 14px; font-weight: 600; fill: #334155; }
+    .body, .source { font-size: 13px; }
+    .logic { fill: none; stroke: #2563eb; stroke-width: 1.5; stroke-dasharray: 5 4; }
+    .json { stroke: #15803d; }
+</style>
+  <rect x="0" y="0" width="1650" height="1037" fill="#ffffff" data-graph-role="background" />
+  <g id="heading" data-graph-role="reserved" data-graph-bounds="48 29 1602 98">
+    <text x="48" y="62" class="title">职位ER图</text>
+    <text x="49" y="91" class="subtitle">岗位原文、解析快照、已确认画像与结构化要求</text>
+  </g>
+  <line x1="48" y1="110" x2="1602" y2="110" stroke="#e2e8f0" />
+  <g id="relationships">
+    <path id="job--job_source--job_id" d="M 494 226 L 602 226" class="logic" data-graph-role="edge" data-source="job" data-target="job_source" data-relation-field="job_id" data-source-cardinality="1" data-target-cardinality="0..*" />
+    <path id="job--job_source--latest_source_id" d="M 494 289 L 602 289" class="logic" data-graph-role="edge" data-source="job" data-target="job_source" data-relation-field="latest_source_id" data-source-cardinality="0..1" data-target-cardinality="0..1" />
+    <path id="job_source--job_parse_task--job_source_id" d="M 1048 225 L 1156 225" class="logic" data-graph-role="edge" data-source="job_source" data-target="job_parse_task" data-relation-field="job_source_id" data-source-cardinality="1" data-target-cardinality="0..*" />
+    <path id="job_parse_task--job_parse_snapshot--parse_task_id" d="M 1379 355 L 1379 548" class="logic" data-graph-role="edge" data-source="job_parse_task" data-target="job_parse_snapshot" data-relation-field="parse_task_id" data-source-cardinality="1" data-target-cardinality="0..1" />
+    <path id="job_parse_snapshot--job_profile--parse_snapshot_id" d="M 1156 663 L 1048 663" class="logic" data-graph-role="edge" data-source="job_parse_snapshot" data-target="job_profile" data-relation-field="parse_snapshot_id" data-source-cardinality="1" data-target-cardinality="0..*" />
+    <path id="job_profile--job_requirement--job_profile_id" d="M 602 663 L 494 663" class="logic" data-graph-role="edge" data-source="job_profile" data-target="job_requirement" data-relation-field="job_profile_id" data-source-cardinality="1" data-target-cardinality="0..*" />
+    <path id="job--job_profile--job_id" d="M 235 372 L 235 445 L 725 445 L 725 548" class="logic" data-graph-role="edge" data-source="job" data-target="job_profile" data-relation-field="job_id" data-source-cardinality="1" data-target-cardinality="0..*" />
+    <path id="job--job_profile--current_profile_version" d="M 355 372 L 355 412 L 910 412 L 910 548" class="logic" data-graph-role="edge" data-source="job" data-target="job_profile" data-relation-field="current_profile_version" data-source-cardinality="0..1" data-target-cardinality="0..1" />
+  </g>
+  <g id="entities">
+    <g id="job" data-graph-role="node" data-node-id="job" data-graph-bounds="48 146 494 372" data-schema="3. schema_job.sql" data-domain="local">
+      <title>job · 岗位及当前生效指针</title>
+      <rect x="48" y="146" width="446" height="226" fill="#ffffff" rx="8" />
+      <path d="M 48 194 V 154 Q 48 146 56 146 H 486 Q 494 146 494 154 V 194 Z" fill="#eff6ff" />
+      <rect x="48" y="146" width="446" height="226" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
+      <line x1="49" y1="194" x2="493" y2="194" stroke="#e2e8f0" />
+      <text x="63" y="167" class="table">job</text>
+      <text x="63" y="185" class="caption" fill="#1e40af">岗位及当前生效指针</text>
+      <text x="63" y="213" class="pk-tag">PK</text>
+      <text x="90" y="213" class="column pk" data-column="id" data-nullable="false">id</text>
+      <text x="479" y="213" class="type" text-anchor="end">BIGINT</text>
+      <text x="90" y="230" class="column" data-column="tenant_id" data-nullable="false">tenant_id</text>
+      <text x="479" y="230" class="type" text-anchor="end">BIGINT UNSIGNED</text>
+      <text x="90" y="247" class="column" data-column="source_system" data-nullable="false">source_system</text>
+      <text x="479" y="247" class="type" text-anchor="end">VARCHAR(128)</text>
+      <text x="90" y="264" class="column" data-column="source_job_key" data-nullable="false">source_job_key</text>
+      <text x="479" y="264" class="type" text-anchor="end">VARCHAR(256)</text>
+      <text x="90" y="281" class="column ref" data-column="latest_source_id" data-nullable="true">latest_source_id</text>
+      <text x="479" y="281" class="type" text-anchor="end">BIGINT ?</text>
+      <text x="90" y="298" class="column ref" data-column="current_profile_version" data-nullable="true">current_profile_version</text>
+      <text x="479" y="298" class="type" text-anchor="end">INT UNSIGNED ?</text>
+      <text x="90" y="315" class="column" data-column="status" data-nullable="false">status</text>
+      <text x="479" y="315" class="type" text-anchor="end">TINYINT UNSIGNED</text>
+      <text x="90" y="332" class="column" data-column="version" data-nullable="false">version</text>
+      <text x="479" y="332" class="type" text-anchor="end">INT UNSIGNED</text>
+      <line x1="63" y1="343" x2="479" y2="343" stroke="#e2e8f0" />
+      <text x="63" y="359" class="uk-tag">UK</text>
+      <text x="90" y="359" class="unique">tenant_id, source_system, source_job_key</text>
+    </g>
+    <g id="job_source" data-graph-role="node" data-node-id="job_source" data-graph-bounds="602 146 1048 372" data-schema="3. schema_job.sql" data-domain="local">
+      <title>job_source · 岗位来源 · 一版原文一行</title>
+      <rect x="602" y="146" width="446" height="226" fill="#ffffff" rx="8" />
+      <path d="M 602 194 V 154 Q 602 146 610 146 H 1040 Q 1048 146 1048 154 V 194 Z" fill="#eff6ff" />
+      <rect x="602" y="146" width="446" height="226" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
+      <line x1="603" y1="194" x2="1047" y2="194" stroke="#e2e8f0" />
+      <text x="617" y="167" class="table">job_source</text>
+      <text x="617" y="185" class="caption" fill="#1e40af">岗位来源 · 一版原文一行</text>
+      <text x="617" y="213" class="pk-tag">PK</text>
+      <text x="644" y="213" class="column pk" data-column="id" data-nullable="false">id</text>
+      <text x="1033" y="213" class="type" text-anchor="end">BIGINT</text>
+      <text x="644" y="230" class="column ref" data-column="job_id" data-nullable="false">job_id</text>
+      <text x="1033" y="230" class="type" text-anchor="end">BIGINT</text>
+      <text x="644" y="247" class="column" data-column="source_version" data-nullable="false">source_version</text>
+      <text x="1033" y="247" class="type" text-anchor="end">VARCHAR(128)</text>
+      <text x="644" y="264" class="column" data-column="source_sequence" data-nullable="true">source_sequence</text>
+      <text x="1033" y="264" class="type" text-anchor="end">BIGINT UNSIGNED ?</text>
+      <text x="644" y="281" class="column" data-column="jd_text" data-nullable="true">jd_text</text>
+      <text x="1033" y="281" class="type" text-anchor="end">MEDIUMTEXT ?</text>
+      <text x="644" y="298" class="column" data-column="file_id" data-nullable="true">file_id</text>
+      <text x="1033" y="298" class="type" text-anchor="end">VARCHAR(128) ?</text>
+      <text x="644" y="315" class="column" data-column="structured_content" data-nullable="true">structured_content</text>
+      <text x="1033" y="315" class="type" text-anchor="end">JSON ?</text>
+      <text x="644" y="332" class="column" data-column="sha256" data-nullable="false">sha256</text>
+      <text x="1033" y="332" class="type" text-anchor="end">CHAR(64)</text>
+      <line x1="617" y1="343" x2="1033" y2="343" stroke="#e2e8f0" />
+      <text x="617" y="359" class="uk-tag">UK</text>
+      <text x="644" y="359" class="unique">job_id, source_version</text>
+    </g>
+    <g id="job_parse_task" data-graph-role="node" data-node-id="job_parse_task" data-graph-bounds="1156 146 1602 355" data-schema="3. schema_job.sql" data-domain="local">
+      <title>job_parse_task · 解析尝试</title>
+      <rect x="1156" y="146" width="446" height="209" fill="#ffffff" rx="8" />
+      <path d="M 1156 194 V 154 Q 1156 146 1164 146 H 1594 Q 1602 146 1602 154 V 194 Z" fill="#eff6ff" />
+      <rect x="1156" y="146" width="446" height="209" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
+      <line x1="1157" y1="194" x2="1601" y2="194" stroke="#e2e8f0" />
+      <text x="1171" y="167" class="table">job_parse_task</text>
+      <text x="1171" y="185" class="caption" fill="#1e40af">解析尝试</text>
+      <text x="1171" y="213" class="pk-tag">PK</text>
+      <text x="1198" y="213" class="column pk" data-column="id" data-nullable="false">id</text>
+      <text x="1587" y="213" class="type" text-anchor="end">BIGINT</text>
+      <text x="1198" y="230" class="column ref" data-column="job_source_id" data-nullable="false">job_source_id</text>
+      <text x="1587" y="230" class="type" text-anchor="end">BIGINT</text>
+      <text x="1198" y="247" class="column" data-column="attempt_no" data-nullable="false">attempt_no</text>
+      <text x="1587" y="247" class="type" text-anchor="end">SMALLINT UNSIGNED</text>
+      <text x="1198" y="264" class="column" data-column="status" data-nullable="false">status</text>
+      <text x="1587" y="264" class="type" text-anchor="end">TINYINT UNSIGNED</text>
+      <text x="1198" y="281" class="column" data-column="parser_version" data-nullable="false">parser_version</text>
+      <text x="1587" y="281" class="type" text-anchor="end">VARCHAR(64)</text>
+      <text x="1198" y="298" class="column" data-column="model_version" data-nullable="true">model_version</text>
+      <text x="1587" y="298" class="type" text-anchor="end">VARCHAR(64) ?</text>
+      <text x="1198" y="315" class="column" data-column="lease_expire_at" data-nullable="true">lease_expire_at</text>
+      <text x="1587" y="315" class="type" text-anchor="end">DATETIME(3) ?</text>
+      <line x1="1171" y1="326" x2="1587" y2="326" stroke="#e2e8f0" />
+      <text x="1171" y="342" class="uk-tag">UK</text>
+      <text x="1198" y="342" class="unique">job_source_id, attempt_no</text>
+    </g>
+    <g id="job_requirement" data-graph-role="node" data-node-id="job_requirement" data-graph-bounds="48 548 494 890" data-schema="3. schema_job.sql" data-domain="local">
+      <title>job_requirement · 岗位画像的结构化要求</title>
+      <rect x="48" y="548" width="446" height="342" fill="#ffffff" rx="8" />
+      <path d="M 48 596 V 556 Q 48 548 56 548 H 486 Q 494 548 494 556 V 596 Z" fill="#f0fdf4" />
+      <rect x="48" y="548" width="446" height="342" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
+      <line x1="49" y1="596" x2="493" y2="596" stroke="#e2e8f0" />
+      <text x="63" y="569" class="table">job_requirement</text>
+      <text x="63" y="587" class="caption" fill="#166534">岗位画像的结构化要求</text>
+      <text x="63" y="615" class="pk-tag">PK</text>
+      <text x="90" y="615" class="column pk" data-column="id" data-nullable="false">id</text>
+      <text x="479" y="615" class="type" text-anchor="end">BIGINT</text>
+      <text x="90" y="632" class="column ref" data-column="job_profile_id" data-nullable="false">job_profile_id</text>
+      <text x="479" y="632" class="type" text-anchor="end">BIGINT</text>
+      <text x="90" y="649" class="column" data-column="requirement_type" data-nullable="false">requirement_type</text>
+      <text x="479" y="649" class="type" text-anchor="end">TINYINT UNSIGNED</text>
+      <text x="90" y="666" class="column ref" data-column="concept_code" data-nullable="true">concept_code</text>
+      <text x="479" y="666" class="type" text-anchor="end">VARCHAR(64) ?</text>
+      <text x="90" y="683" class="column ref" data-column="certificate_id" data-nullable="true">certificate_id</text>
+      <text x="479" y="683" class="type" text-anchor="end">BIGINT ?</text>
+      <text x="90" y="700" class="column" data-column="requirement_name" data-nullable="false">requirement_name</text>
+      <text x="479" y="700" class="type" text-anchor="end">VARCHAR(192)</text>
+      <text x="90" y="717" class="column" data-column="evidence_origin" data-nullable="false">evidence_origin</text>
+      <text x="479" y="717" class="type" text-anchor="end">TINYINT UNSIGNED</text>
+      <text x="90" y="734" class="column" data-column="evidence_text" data-nullable="true">evidence_text</text>
+      <text x="479" y="734" class="type" text-anchor="end">VARCHAR(1000) ?</text>
+      <text x="90" y="751" class="column" data-column="is_must_have" data-nullable="false">is_must_have</text>
+      <text x="479" y="751" class="type" text-anchor="end">TINYINT UNSIGNED</text>
+      <text x="90" y="768" class="column" data-column="min_proficiency_code" data-nullable="false">min_proficiency_code</text>
+      <text x="479" y="768" class="type" text-anchor="end">TINYINT UNSIGNED</text>
+      <text x="90" y="785" class="column" data-column="min_years" data-nullable="true">min_years</text>
+      <text x="479" y="785" class="type" text-anchor="end">DECIMAL(4,1) ?</text>
+      <text x="90" y="802" class="column" data-column="weight" data-nullable="false">weight</text>
+      <text x="479" y="802" class="type" text-anchor="end">TINYINT UNSIGNED</text>
+      <line x1="63" y1="813" x2="479" y2="813" stroke="#e2e8f0" />
+      <text x="63" y="829" class="note">concept_code 按 requirement_type 选词典。</text>
+      <text x="63" y="846" class="note">1/2/3/8 → kb_skill，4 → kb_language</text>
+      <text x="63" y="863" class="note">6 → kb_industry，7 → kb_function，9 → kb_major.major_code</text>
+      <text x="63" y="880" class="note">5 通过 certificate_id → kb_certificate.id</text>
+    </g>
+    <g id="job_profile" data-graph-role="node" data-node-id="job_profile" data-graph-bounds="602 548 1048 913" data-schema="3. schema_job.sql" data-domain="local">
+      <title>job_profile · 岗位画像 · 确认后冻结</title>
+      <rect x="602" y="548" width="446" height="365" fill="#ffffff" rx="8" />
+      <path d="M 602 596 V 556 Q 602 548 610 548 H 1040 Q 1048 548 1048 556 V 596 Z" fill="#faf5ff" />
+      <rect x="602" y="548" width="446" height="365" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
+      <line x1="603" y1="596" x2="1047" y2="596" stroke="#e2e8f0" />
+      <text x="617" y="569" class="table">job_profile</text>
+      <text x="617" y="587" class="caption" fill="#6b21a8">岗位画像 · 确认后冻结</text>
+      <text x="617" y="615" class="pk-tag">PK</text>
+      <text x="644" y="615" class="column pk" data-column="id" data-nullable="false">id</text>
+      <text x="1033" y="615" class="type" text-anchor="end">BIGINT</text>
+      <text x="644" y="632" class="column ref" data-column="job_id" data-nullable="false">job_id</text>
+      <text x="1033" y="632" class="type" text-anchor="end">BIGINT</text>
+      <text x="644" y="649" class="column" data-column="profile_version" data-nullable="false">profile_version</text>
+      <text x="1033" y="649" class="type" text-anchor="end">INT UNSIGNED</text>
+      <text x="644" y="666" class="column ref" data-column="base_profile_version" data-nullable="true">base_profile_version</text>
+      <text x="1033" y="666" class="type" text-anchor="end">INT UNSIGNED ?</text>
+      <text x="644" y="683" class="column ref" data-column="parse_snapshot_id" data-nullable="false">parse_snapshot_id</text>
+      <text x="1033" y="683" class="type" text-anchor="end">BIGINT</text>
+      <text x="644" y="700" class="column" data-column="state" data-nullable="false">state</text>
+      <text x="1033" y="700" class="type" text-anchor="end">TINYINT UNSIGNED</text>
+      <text x="644" y="717" class="column" data-column="title" data-nullable="true">title</text>
+      <text x="1033" y="717" class="type" text-anchor="end">VARCHAR(192) ?</text>
+      <text x="644" y="734" class="column ref" data-column="title_concept_code" data-nullable="true">title_concept_code</text>
+      <text x="1033" y="734" class="type" text-anchor="end">CHAR(8) ?</text>
+      <text x="644" y="751" class="column ref" data-column="company_id" data-nullable="true">company_id</text>
+      <text x="1033" y="751" class="type" text-anchor="end">BIGINT ?</text>
+      <text x="644" y="768" class="column ref" data-column="industry_concept_code" data-nullable="true">industry_concept_code</text>
+      <text x="1033" y="768" class="type" text-anchor="end">CHAR(8) ?</text>
+      <text x="644" y="785" class="column" data-column="confirmed_at" data-nullable="true">confirmed_at</text>
+      <text x="1033" y="785" class="type" text-anchor="end">DATETIME(3) ?</text>
+      <line x1="617" y1="796" x2="1033" y2="796" stroke="#e2e8f0" />
+      <text x="617" y="812" class="uk-tag">UK</text>
+      <text x="644" y="812" class="unique">job_id, profile_version</text>
+      <line x1="617" y1="830" x2="1033" y2="830" stroke="#e2e8f0" />
+      <text x="617" y="842" class="note">base_profile_version 与 job_id 定位本表起草基版。</text>
+      <text x="617" y="859" class="note">title_concept_code → kb_position.concept_code</text>
+      <text x="617" y="876" class="note">company_id → kb_company.id</text>
+      <text x="617" y="893" class="note">industry_concept_code → kb_industry.concept_code</text>
+    </g>
+    <g id="job_parse_snapshot" data-graph-role="node" data-node-id="job_parse_snapshot" data-graph-bounds="1156 548 1602 757" data-schema="3. schema_job.sql" data-domain="local">
+      <title>job_parse_snapshot · 原始解析产出与质量快照</title>
+      <rect x="1156" y="548" width="446" height="209" fill="#ffffff" rx="8" />
+      <path d="M 1156 596 V 556 Q 1156 548 1164 548 H 1594 Q 1602 548 1602 556 V 596 Z" fill="#faf5ff" />
+      <rect x="1156" y="548" width="446" height="209" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
+      <line x1="1157" y1="596" x2="1601" y2="596" stroke="#e2e8f0" />
+      <text x="1171" y="569" class="table">job_parse_snapshot</text>
+      <text x="1171" y="587" class="caption" fill="#6b21a8">原始解析产出与质量快照</text>
+      <text x="1171" y="615" class="pk-tag">PK</text>
+      <text x="1198" y="615" class="column pk" data-column="id" data-nullable="false">id</text>
+      <text x="1587" y="615" class="type" text-anchor="end">BIGINT</text>
+      <text x="1198" y="632" class="column ref" data-column="parse_task_id" data-nullable="false">parse_task_id</text>
+      <text x="1587" y="632" class="type" text-anchor="end">BIGINT</text>
+      <text x="1198" y="649" class="column" data-column="raw_text" data-nullable="true">raw_text</text>
+      <text x="1587" y="649" class="type" text-anchor="end">MEDIUMTEXT ?</text>
+      <text x="1198" y="666" class="column" data-column="parsed_json" data-nullable="false">parsed_json</text>
+      <text x="1587" y="666" class="type" text-anchor="end">JSON</text>
+      <text x="1198" y="683" class="column" data-column="field_confidence" data-nullable="true">field_confidence</text>
+      <text x="1587" y="683" class="type" text-anchor="end">JSON ?</text>
+      <text x="1198" y="700" class="column" data-column="quality_status" data-nullable="false">quality_status</text>
+      <text x="1587" y="700" class="type" text-anchor="end">TINYINT UNSIGNED</text>
+      <text x="1198" y="717" class="column" data-column="quality_findings" data-nullable="true">quality_findings</text>
+      <text x="1587" y="717" class="type" text-anchor="end">JSON ?</text>
+      <line x1="1171" y1="728" x2="1587" y2="728" stroke="#e2e8f0" />
+      <text x="1171" y="744" class="uk-tag">UK</text>
+      <text x="1198" y="744" class="unique">parse_task_id</text>
+    </g>
+  </g>
+  <g id="annotations">
+    <text x="503" y="219" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="job--job_source--job_id">1</text>
+    <text x="593" y="219" class="cardinality" text-anchor="end" font-size="12" data-graph-role="label" data-owner="job--job_source--job_id">0..*</text>
+    <text x="548" y="245" class="edge-label" text-anchor="middle" font-size="12" data-graph-role="label" data-owner="job--job_source--job_id">全部来源</text>
+    <text x="503" y="282" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="job--job_source--latest_source_id">0..1</text>
+    <text x="593" y="282" class="cardinality" text-anchor="end" font-size="12" data-graph-role="label" data-owner="job--job_source--latest_source_id">0..1</text>
+    <text x="548" y="308" class="edge-label" text-anchor="middle" font-size="12" data-graph-role="label" data-owner="job--job_source--latest_source_id">当前输入</text>
+    <text x="1057" y="218" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="job_source--job_parse_task--job_source_id">1</text>
+    <text x="1147" y="218" class="cardinality" text-anchor="end" font-size="12" data-graph-role="label" data-owner="job_source--job_parse_task--job_source_id">0..*</text>
+    <text x="1386" y="374" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="job_parse_task--job_parse_snapshot--parse_task_id">1</text>
+    <text x="1386" y="537" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="job_parse_task--job_parse_snapshot--parse_task_id">0..1</text>
+    <text x="1147" y="656" class="cardinality" text-anchor="end" font-size="12" data-graph-role="label" data-owner="job_parse_snapshot--job_profile--parse_snapshot_id">1</text>
+    <text x="1057" y="656" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="job_parse_snapshot--job_profile--parse_snapshot_id">0..*</text>
+    <text x="593" y="656" class="cardinality" text-anchor="end" font-size="12" data-graph-role="label" data-owner="job_profile--job_requirement--job_profile_id">1</text>
+    <text x="503" y="656" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="job_profile--job_requirement--job_profile_id">0..*</text>
+    <text x="242" y="391" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="job--job_profile--job_id">1</text>
+    <text x="732" y="537" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="job--job_profile--job_id">0..*</text>
+    <text x="461" y="433" class="edge-label" text-anchor="middle" font-size="12" data-graph-role="label" data-owner="job--job_profile--job_id">全部画像版本</text>
+    <text x="362" y="391" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="job--job_profile--current_profile_version">0..1</text>
+    <text x="917" y="537" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="job--job_profile--current_profile_version">0..1</text>
+    <text x="595" y="400" class="edge-label" text-anchor="middle" font-size="12" data-graph-role="label" data-owner="job--job_profile--current_profile_version">当前已确认画像（job_id + 版本号）</text>
+  </g>
+  <g id="legend" data-graph-role="reserved" data-graph-bounds="48 947 1602 1019">
+    <line x1="48" y1="947" x2="1602" y2="947" stroke="#e2e8f0" />
+    <line x1="48" y1="970" x2="79" y2="970" class="logic" />
+    <text x="89" y="975" class="body">应用层逻辑关联，DDL 未声明外键</text>
+    <text x="1602" y="975" class="body" text-anchor="end">PK 主键  ·  UK 唯一键  ·  ? 可空  ·  * 多条</text>
+    <text x="48" y="1004" class="source">来源  docs/schema/3. schema_job.sql</text>
+    <text x="1602" y="1004" class="body" text-anchor="end">6 张本域表  ·  展示关键字段</text>
+  </g>
+</svg>

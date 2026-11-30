@@ -1,0 +1,449 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="diagram-title diagram-desc" data-style-id="1" data-diagram-type="er" data-quality-profile="standard" data-min-node-gap="40" data-min-segment-length="16" data-max-bridged-crossings="0" viewBox="0 0 1832 2031" width="1832" height="2031">
+  <title id="diagram-title">人才ER图</title>
+  <desc id="diagram-desc">简历归属、身份去重与当前人才画像的证据链。资料来源 docs/schema/2. schema_talent.sql。虚线表示应用层逻辑关联。</desc>
+  <style>
+    text { font-family: "Helvetica Neue", Helvetica, Arial, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; }
+    .title, .table, .column { fill: #111827; }
+    .title { font-size: 34px; font-weight: 700; }
+    .subtitle { font-size: 15px; fill: #475569; }
+    .table, .column, .type, .unique, .cardinality, .source { font-family: "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace; }
+    .table { font-size: 15px; font-weight: 700; }
+    .caption { font-size: 12px; font-weight: 600; }
+    .column, .type, .unique { font-size: 12px; }
+    .type, .source { fill: #475569; }
+    .pk { font-weight: 700; text-decoration: underline; }
+    .ref, .cardinality { fill: #1e40af; }
+    .cardinality { font-size: 12px; font-weight: 600; }
+    .note, .edge-label { font-size: 12px; fill: #334155; }
+    .pk-tag, .uk-tag { font-size: 10px; font-weight: 700; fill: #1e40af; }
+    .section { font-size: 14px; font-weight: 600; fill: #334155; }
+    .body, .source { font-size: 13px; }
+    .logic { fill: none; stroke: #2563eb; stroke-width: 1.5; stroke-dasharray: 5 4; }
+    .json { stroke: #15803d; }
+</style>
+  <rect x="0" y="0" width="1832" height="2031" fill="#ffffff" data-graph-role="background" />
+  <g id="heading" data-graph-role="reserved" data-graph-bounds="48 29 1784 98">
+    <text x="48" y="62" class="title">人才ER图</text>
+    <text x="49" y="91" class="subtitle">简历归属、身份去重与当前人才画像的证据链</text>
+  </g>
+  <line x1="48" y1="110" x2="1784" y2="110" stroke="#e2e8f0" />
+  <g id="relationships">
+    <path id="resume--talent_resume--resume_id" d="M 454 251 L 454 280 L 247 280 L 247 330" class="logic" data-graph-role="edge" data-source="resume" data-target="talent_resume" data-relation-field="resume_id" data-source-cardinality="1" data-target-cardinality="0..1" />
+    <path id="resume--talent_match_candidate--resume_id" d="M 530 251 L 530 280 L 693 280 L 693 330" class="logic" data-graph-role="edge" data-source="resume" data-target="talent_match_candidate" data-relation-field="resume_id" data-source-cardinality="1" data-target-cardinality="0..*" />
+    <path id="talent--talent_resume--talent_id" d="M 847 832 L 847 791 L 247 791 L 247 559" class="logic" data-graph-role="edge" data-source="talent" data-target="talent_resume" data-relation-field="talent_id" data-source-cardinality="1" data-target-cardinality="0..*" />
+    <path id="talent--talent_match_candidate--talent_id" d="M 893 832 L 893 765 L 693 765 L 693 556" class="logic" data-graph-role="edge" data-source="talent" data-target="talent_match_candidate" data-relation-field="talent_id" data-source-cardinality="1" data-target-cardinality="0..*" />
+    <path id="talent--talent_identity--talent_id" d="M 939 832 L 939 765 L 1139 765 L 1139 676" class="logic" data-graph-role="edge" data-source="talent" data-target="talent_identity" data-relation-field="talent_id" data-source-cardinality="1" data-target-cardinality="0..*" />
+    <path id="talent--talent_profile_supplement--talent_id" d="M 985 832 L 985 791 L 1585 791 L 1585 677" class="logic" data-graph-role="edge" data-source="talent" data-target="talent_profile_supplement" data-relation-field="talent_id" data-source-cardinality="1" data-target-cardinality="0..*" />
+    <path id="talent--talent_profile--talent_id" d="M 916 1191 L 916 1256" class="logic" data-graph-role="edge" data-source="talent" data-target="talent_profile" data-relation-field="talent_id" data-source-cardinality="1" data-target-cardinality="0..1" />
+    <path id="talent_profile_supplement--talent_profile_evidence--supplement_id" d="M 1722 677 L 1722 832" class="logic" data-graph-role="edge" data-source="talent_profile_supplement" data-target="talent_profile_evidence" data-relation-field="supplement_id" data-source-cardinality="0..1" data-target-cardinality="0..*" />
+    <path id="talent_profile--talent_profile_evidence--talent_id" d="M 1136 1368 L 1260 1368 L 1260 1159 L 1386 1159" class="logic" data-graph-role="edge" data-source="talent_profile" data-target="talent_profile_evidence" data-relation-field="talent_id" data-source-cardinality="1" data-target-cardinality="0..*" />
+    <path id="talent_profile--talent_profile_capability--talent_id" d="M 847 1519 L 847 1560 L 247 1560 L 247 1684" class="logic" data-graph-role="edge" data-source="talent_profile" data-target="talent_profile_capability" data-relation-field="talent_id" data-source-cardinality="1" data-target-cardinality="0..*" />
+    <path id="talent_profile--talent_profile_qualification--talent_id" d="M 893 1519 L 893 1586 L 693 1586 L 693 1684" class="logic" data-graph-role="edge" data-source="talent_profile" data-target="talent_profile_qualification" data-relation-field="talent_id" data-source-cardinality="1" data-target-cardinality="0..*" />
+    <path id="talent_profile--talent_profile_tag--talent_id" d="M 939 1519 L 939 1586 L 1139 1586 L 1139 1684" class="logic" data-graph-role="edge" data-source="talent_profile" data-target="talent_profile_tag" data-relation-field="talent_id" data-source-cardinality="1" data-target-cardinality="0..*" />
+    <path id="talent_profile--talent_profile_finding--talent_id" d="M 985 1519 L 985 1560 L 1585 1560 L 1585 1684" class="logic" data-graph-role="edge" data-source="talent_profile" data-target="talent_profile_finding" data-relation-field="talent_id" data-source-cardinality="1" data-target-cardinality="0..*" />
+  </g>
+  <g id="entities">
+    <g id="resume" data-graph-role="node" data-node-id="resume" data-graph-bounds="282 140 702 251" data-schema="1. schema_resume.sql" data-domain="external">
+      <title>resume · 简历文档 · 简历域</title>
+      <rect x="282" y="140" width="420" height="111" fill="#ffffff" rx="8" />
+      <path d="M 282 188 V 148 Q 282 140 290 140 H 694 Q 702 140 702 148 V 188 Z" fill="#f8fafc" />
+      <rect x="282" y="140" width="420" height="111" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
+      <line x1="283" y1="188" x2="701" y2="188" stroke="#e2e8f0" />
+      <text x="297" y="161" class="table">resume</text>
+      <text x="297" y="179" class="caption" fill="#475569">简历文档 · 简历域</text>
+      <text x="297" y="207" class="pk-tag">PK</text>
+      <text x="324" y="207" class="column pk" data-column="id" data-nullable="false">id</text>
+      <text x="687" y="207" class="type" text-anchor="end">BIGINT</text>
+      <text x="324" y="224" class="column" data-column="channel_code" data-nullable="false">channel_code</text>
+      <text x="687" y="224" class="type" text-anchor="end">SMALLINT UNSIGNED</text>
+      <text x="324" y="241" class="column" data-column="source_key" data-nullable="false">source_key</text>
+      <text x="687" y="241" class="type" text-anchor="end">VARCHAR(256)</text>
+    </g>
+    <g id="talent_resume" data-graph-role="node" data-node-id="talent_resume" data-graph-bounds="48 330 446 559" data-schema="2. schema_talent.sql" data-domain="local">
+      <title>talent_resume · 人才与简历的归属记录</title>
+      <rect x="48" y="330" width="398" height="229" fill="#ffffff" rx="8" />
+      <path d="M 48 378 V 338 Q 48 330 56 330 H 438 Q 446 330 446 338 V 378 Z" fill="#eff6ff" />
+      <rect x="48" y="330" width="398" height="229" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
+      <line x1="49" y1="378" x2="445" y2="378" stroke="#e2e8f0" />
+      <text x="63" y="351" class="table">talent_resume</text>
+      <text x="63" y="369" class="caption" fill="#1e40af">人才与简历的归属记录</text>
+      <text x="63" y="397" class="pk-tag">PK</text>
+      <text x="90" y="397" class="column pk" data-column="id" data-nullable="false">id</text>
+      <text x="431" y="397" class="type" text-anchor="end">BIGINT</text>
+      <text x="90" y="414" class="column ref" data-column="talent_id" data-nullable="false">talent_id</text>
+      <text x="431" y="414" class="type" text-anchor="end">BIGINT</text>
+      <text x="90" y="431" class="column ref" data-column="resume_id" data-nullable="false">resume_id</text>
+      <text x="431" y="431" class="type" text-anchor="end">BIGINT</text>
+      <text x="90" y="448" class="column" data-column="bind_method" data-nullable="false">bind_method</text>
+      <text x="431" y="448" class="type" text-anchor="end">TINYINT UNSIGNED</text>
+      <text x="90" y="465" class="column" data-column="bind_reason" data-nullable="false">bind_reason</text>
+      <text x="431" y="465" class="type" text-anchor="end">JSON</text>
+      <text x="90" y="482" class="column" data-column="is_deleted" data-nullable="false">is_deleted</text>
+      <text x="431" y="482" class="type" text-anchor="end">BIGINT UNSIGNED</text>
+      <line x1="63" y1="493" x2="431" y2="493" stroke="#e2e8f0" />
+      <text x="63" y="509" class="uk-tag">UK</text>
+      <text x="90" y="509" class="unique">resume_id, is_deleted</text>
+      <line x1="63" y1="527" x2="431" y2="527" stroke="#e2e8f0" />
+      <text x="63" y="539" class="note">同一简历最多一条有效归属，解绑后可重新绑定。</text>
+    </g>
+    <g id="talent_match_candidate" data-graph-role="node" data-node-id="talent_match_candidate" data-graph-bounds="494 330 892 556" data-schema="2. schema_talent.sql" data-domain="local">
+      <title>talent_match_candidate · 疑似同一人的待审记录</title>
+      <rect x="494" y="330" width="398" height="226" fill="#ffffff" rx="8" />
+      <path d="M 494 378 V 338 Q 494 330 502 330 H 884 Q 892 330 892 338 V 378 Z" fill="#eff6ff" />
+      <rect x="494" y="330" width="398" height="226" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
+      <line x1="495" y1="378" x2="891" y2="378" stroke="#e2e8f0" />
+      <text x="509" y="351" class="table">talent_match_candidate</text>
+      <text x="509" y="369" class="caption" fill="#1e40af">疑似同一人的待审记录</text>
+      <text x="509" y="397" class="pk-tag">PK</text>
+      <text x="536" y="397" class="column pk" data-column="id" data-nullable="false">id</text>
+      <text x="877" y="397" class="type" text-anchor="end">BIGINT</text>
+      <text x="536" y="414" class="column ref" data-column="resume_id" data-nullable="false">resume_id</text>
+      <text x="877" y="414" class="type" text-anchor="end">BIGINT</text>
+      <text x="536" y="431" class="column ref" data-column="talent_id" data-nullable="false">talent_id</text>
+      <text x="877" y="431" class="type" text-anchor="end">BIGINT</text>
+      <text x="536" y="448" class="column" data-column="score" data-nullable="false">score</text>
+      <text x="877" y="448" class="type" text-anchor="end">DECIMAL(5,2)</text>
+      <text x="536" y="465" class="column" data-column="matched_evidence" data-nullable="false">matched_evidence</text>
+      <text x="877" y="465" class="type" text-anchor="end">JSON</text>
+      <text x="536" y="482" class="column" data-column="rule_version" data-nullable="false">rule_version</text>
+      <text x="877" y="482" class="type" text-anchor="end">VARCHAR(32)</text>
+      <text x="536" y="499" class="column" data-column="status" data-nullable="false">status</text>
+      <text x="877" y="499" class="type" text-anchor="end">TINYINT UNSIGNED</text>
+      <text x="536" y="516" class="column" data-column="is_deleted" data-nullable="false">is_deleted</text>
+      <text x="877" y="516" class="type" text-anchor="end">BIGINT UNSIGNED</text>
+      <line x1="509" y1="527" x2="877" y2="527" stroke="#e2e8f0" />
+      <text x="509" y="543" class="uk-tag">UK</text>
+      <text x="536" y="543" class="unique">resume_id, talent_id, is_deleted</text>
+    </g>
+    <g id="talent_identity" data-graph-role="node" data-node-id="talent_identity" data-graph-bounds="940 330 1338 676" data-schema="2. schema_talent.sql" data-domain="local">
+      <title>talent_identity · 已归属人才的身份指纹</title>
+      <rect x="940" y="330" width="398" height="346" fill="#ffffff" rx="8" />
+      <path d="M 940 378 V 338 Q 940 330 948 330 H 1330 Q 1338 330 1338 338 V 378 Z" fill="#eff6ff" />
+      <rect x="940" y="330" width="398" height="346" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
+      <line x1="941" y1="378" x2="1337" y2="378" stroke="#e2e8f0" />
+      <text x="955" y="351" class="table">talent_identity</text>
+      <text x="955" y="369" class="caption" fill="#1e40af">已归属人才的身份指纹</text>
+      <text x="955" y="397" class="pk-tag">PK</text>
+      <text x="982" y="397" class="column pk" data-column="id" data-nullable="false">id</text>
+      <text x="1323" y="397" class="type" text-anchor="end">BIGINT</text>
+      <text x="982" y="414" class="column ref" data-column="talent_id" data-nullable="false">talent_id</text>
+      <text x="1323" y="414" class="type" text-anchor="end">BIGINT</text>
+      <text x="982" y="431" class="column" data-column="key_type" data-nullable="false">key_type</text>
+      <text x="1323" y="431" class="type" text-anchor="end">VARCHAR(32)</text>
+      <text x="982" y="448" class="column" data-column="key_variant" data-nullable="false">key_variant</text>
+      <text x="1323" y="448" class="type" text-anchor="end">VARCHAR(16)</text>
+      <text x="982" y="465" class="column" data-column="key_version" data-nullable="false">key_version</text>
+      <text x="1323" y="465" class="type" text-anchor="end">SMALLINT UNSIGNED</text>
+      <text x="982" y="482" class="column" data-column="key_hash" data-nullable="false">key_hash</text>
+      <text x="1323" y="482" class="type" text-anchor="end">BINARY(32)</text>
+      <text x="982" y="499" class="column ref" data-column="source_type" data-nullable="false">source_type</text>
+      <text x="1323" y="499" class="type" text-anchor="end">VARCHAR(32)</text>
+      <text x="982" y="516" class="column ref" data-column="source_record_id" data-nullable="false">source_record_id</text>
+      <text x="1323" y="516" class="type" text-anchor="end">BIGINT</text>
+      <text x="982" y="533" class="column ref" data-column="source_resume_id" data-nullable="false">source_resume_id</text>
+      <text x="1323" y="533" class="type" text-anchor="end">BIGINT</text>
+      <text x="982" y="550" class="column" data-column="is_deleted" data-nullable="false">is_deleted</text>
+      <text x="1323" y="550" class="type" text-anchor="end">BIGINT UNSIGNED</text>
+      <line x1="955" y1="561" x2="1323" y2="561" stroke="#e2e8f0" />
+      <text x="955" y="577" class="uk-tag">UK</text>
+      <text x="982" y="577" class="unique">talent_id, key_type, key_variant, key_version,</text>
+      <text x="982" y="593" class="unique">key_hash, source_type, source_record_id,</text>
+      <text x="982" y="609" class="unique">is_deleted</text>
+      <line x1="955" y1="627" x2="1323" y2="627" stroke="#e2e8f0" />
+      <text x="955" y="639" class="note">source_resume_id → resume.id</text>
+      <text x="955" y="656" class="note">来源明细按 source_type + source_record_id 定位。</text>
+    </g>
+    <g id="talent_profile_supplement" data-graph-role="node" data-node-id="talent_profile_supplement" data-graph-bounds="1386 330 1784 677" data-schema="2. schema_talent.sql" data-domain="local">
+      <title>talent_profile_supplement · 其他简历中已采纳的补充事实</title>
+      <rect x="1386" y="330" width="398" height="347" fill="#ffffff" rx="8" />
+      <path d="M 1386 378 V 338 Q 1386 330 1394 330 H 1776 Q 1784 330 1784 338 V 378 Z" fill="#faf5ff" />
+      <rect x="1386" y="330" width="398" height="347" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
+      <line x1="1387" y1="378" x2="1783" y2="378" stroke="#e2e8f0" />
+      <text x="1401" y="351" class="table">talent_profile_supplement</text>
+      <text x="1401" y="369" class="caption" fill="#6b21a8">其他简历中已采纳的补充事实</text>
+      <text x="1401" y="397" class="pk-tag">PK</text>
+      <text x="1428" y="397" class="column pk" data-column="id" data-nullable="false">id</text>
+      <text x="1769" y="397" class="type" text-anchor="end">BIGINT</text>
+      <text x="1428" y="414" class="column ref" data-column="talent_id" data-nullable="false">talent_id</text>
+      <text x="1769" y="414" class="type" text-anchor="end">BIGINT</text>
+      <text x="1428" y="431" class="column" data-column="supplement_type" data-nullable="false">supplement_type</text>
+      <text x="1769" y="431" class="type" text-anchor="end">TINYINT UNSIGNED</text>
+      <text x="1428" y="448" class="column" data-column="fact_key" data-nullable="false">fact_key</text>
+      <text x="1769" y="448" class="type" text-anchor="end">VARCHAR(192)</text>
+      <text x="1428" y="465" class="column ref" data-column="source_type" data-nullable="false">source_type</text>
+      <text x="1769" y="465" class="type" text-anchor="end">VARCHAR(32)</text>
+      <text x="1428" y="482" class="column ref" data-column="source_record_id" data-nullable="false">source_record_id</text>
+      <text x="1769" y="482" class="type" text-anchor="end">BIGINT</text>
+      <text x="1428" y="499" class="column ref" data-column="source_resume_id" data-nullable="false">source_resume_id</text>
+      <text x="1769" y="499" class="type" text-anchor="end">BIGINT</text>
+      <text x="1428" y="516" class="column" data-column="source_content_hash" data-nullable="false">source_content_hash</text>
+      <text x="1769" y="516" class="type" text-anchor="end">BINARY(32)</text>
+      <text x="1428" y="533" class="column" data-column="adopted_at" data-nullable="false">adopted_at</text>
+      <text x="1769" y="533" class="type" text-anchor="end">DATETIME(3)</text>
+      <text x="1428" y="550" class="column" data-column="revoked_at" data-nullable="true">revoked_at</text>
+      <text x="1769" y="550" class="type" text-anchor="end">DATETIME(3) ?</text>
+      <text x="1428" y="567" class="column" data-column="is_deleted" data-nullable="false">is_deleted</text>
+      <text x="1769" y="567" class="type" text-anchor="end">BIGINT UNSIGNED</text>
+      <line x1="1401" y1="578" x2="1769" y2="578" stroke="#e2e8f0" />
+      <text x="1401" y="594" class="uk-tag">UK</text>
+      <text x="1428" y="594" class="unique">talent_id, supplement_type, source_type,</text>
+      <text x="1428" y="610" class="unique">source_record_id, fact_key, is_deleted</text>
+      <line x1="1401" y1="628" x2="1769" y2="628" stroke="#e2e8f0" />
+      <text x="1401" y="640" class="note">source_resume_id → resume.id</text>
+      <text x="1401" y="657" class="note">来源明细按 source_type + source_record_id 定位。</text>
+    </g>
+    <g id="talent" data-graph-role="node" data-node-id="talent" data-graph-bounds="673 832 1159 1191" data-schema="2. schema_talent.sql" data-domain="local">
+      <title>talent · 人才检索宽表</title>
+      <rect x="673" y="832" width="486" height="359" fill="#ffffff" rx="8" />
+      <path d="M 673 880 V 840 Q 673 832 681 832 H 1151 Q 1159 832 1159 840 V 880 Z" fill="#eff6ff" />
+      <rect x="673" y="832" width="486" height="359" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
+      <line x1="674" y1="880" x2="1158" y2="880" stroke="#e2e8f0" />
+      <text x="688" y="853" class="table">talent</text>
+      <text x="688" y="871" class="caption" fill="#1e40af">人才检索宽表</text>
+      <text x="688" y="899" class="pk-tag">PK</text>
+      <text x="715" y="899" class="column pk" data-column="id" data-nullable="false">id</text>
+      <text x="1144" y="899" class="type" text-anchor="end">BIGINT</text>
+      <text x="715" y="916" class="column" data-column="tenant_id" data-nullable="false">tenant_id</text>
+      <text x="1144" y="916" class="type" text-anchor="end">BIGINT UNSIGNED</text>
+      <text x="715" y="933" class="column ref" data-column="resume_primary_id" data-nullable="true">resume_primary_id</text>
+      <text x="1144" y="933" class="type" text-anchor="end">BIGINT ?</text>
+      <text x="715" y="950" class="column ref" data-column="resume_contact_phone_id" data-nullable="true">resume_contact_phone_id</text>
+      <text x="1144" y="950" class="type" text-anchor="end">BIGINT ?</text>
+      <text x="715" y="967" class="column ref" data-column="resume_contact_email_id" data-nullable="true">resume_contact_email_id</text>
+      <text x="1144" y="967" class="type" text-anchor="end">BIGINT ?</text>
+      <text x="715" y="984" class="column ref" data-column="resume_contact_wechat_id" data-nullable="true">resume_contact_wechat_id</text>
+      <text x="1144" y="984" class="type" text-anchor="end">BIGINT ?</text>
+      <text x="715" y="1001" class="column ref" data-column="graduated_school_id" data-nullable="true">graduated_school_id</text>
+      <text x="1144" y="1001" class="type" text-anchor="end">BIGINT ?</text>
+      <text x="715" y="1018" class="column ref" data-column="latest_company_id" data-nullable="true">latest_company_id</text>
+      <text x="1144" y="1018" class="type" text-anchor="end">BIGINT ?</text>
+      <text x="715" y="1035" class="column ref" data-column="merged_into_talent_id" data-nullable="true">merged_into_talent_id</text>
+      <text x="1144" y="1035" class="type" text-anchor="end">BIGINT ?</text>
+      <text x="715" y="1052" class="column" data-column="name" data-nullable="true">name</text>
+      <text x="1144" y="1052" class="type" text-anchor="end">VARCHAR(128) ?</text>
+      <text x="715" y="1069" class="column" data-column="state" data-nullable="false">state</text>
+      <text x="1144" y="1069" class="type" text-anchor="end">TINYINT UNSIGNED</text>
+      <text x="715" y="1086" class="column" data-column="job_search_status" data-nullable="false">job_search_status</text>
+      <text x="1144" y="1086" class="type" text-anchor="end">TINYINT UNSIGNED</text>
+      <line x1="688" y1="1097" x2="1144" y2="1097" stroke="#e2e8f0" />
+      <text x="688" y="1113" class="note">resume_primary_id → resume.id</text>
+      <text x="688" y="1130" class="note">三项联系方式来源 → resume_contact.id</text>
+      <text x="688" y="1147" class="note">graduated_school_id → kb_school.id</text>
+      <text x="688" y="1164" class="note">latest_company_id → kb_company.id</text>
+      <text x="688" y="1181" class="note">merged_into_talent_id → 本表 id（合并保留的人才）</text>
+    </g>
+    <g id="talent_profile" data-graph-role="node" data-node-id="talent_profile" data-graph-bounds="696 1256 1136 1519" data-schema="2. schema_talent.sql" data-domain="local">
+      <title>talent_profile · 每位人才一条当前画像</title>
+      <rect x="696" y="1256" width="440" height="263" fill="#ffffff" rx="8" />
+      <path d="M 696 1304 V 1264 Q 696 1256 704 1256 H 1128 Q 1136 1256 1136 1264 V 1304 Z" fill="#faf5ff" />
+      <rect x="696" y="1256" width="440" height="263" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
+      <line x1="697" y1="1304" x2="1135" y2="1304" stroke="#e2e8f0" />
+      <text x="711" y="1277" class="table">talent_profile</text>
+      <text x="711" y="1295" class="caption" fill="#6b21a8">每位人才一条当前画像</text>
+      <text x="711" y="1323" class="pk-tag">PK</text>
+      <text x="738" y="1323" class="column pk" data-column="id" data-nullable="false">id</text>
+      <text x="1121" y="1323" class="type" text-anchor="end">BIGINT</text>
+      <text x="738" y="1340" class="column ref" data-column="talent_id" data-nullable="false">talent_id</text>
+      <text x="1121" y="1340" class="type" text-anchor="end">BIGINT</text>
+      <text x="738" y="1357" class="column ref" data-column="resume_primary_id" data-nullable="true">resume_primary_id</text>
+      <text x="1121" y="1357" class="type" text-anchor="end">BIGINT ?</text>
+      <text x="738" y="1374" class="column" data-column="profile_version" data-nullable="false">profile_version</text>
+      <text x="1121" y="1374" class="type" text-anchor="end">INT UNSIGNED</text>
+      <text x="738" y="1391" class="column" data-column="input_digest" data-nullable="true">input_digest</text>
+      <text x="1121" y="1391" class="type" text-anchor="end">BINARY(32) ?</text>
+      <text x="738" y="1408" class="column" data-column="state" data-nullable="false">state</text>
+      <text x="1121" y="1408" class="type" text-anchor="end">TINYINT UNSIGNED</text>
+      <text x="738" y="1425" class="column" data-column="summary_text" data-nullable="true">summary_text</text>
+      <text x="1121" y="1425" class="type" text-anchor="end">TEXT ?</text>
+      <text x="738" y="1442" class="column" data-column="total_work_years" data-nullable="true">total_work_years</text>
+      <text x="1121" y="1442" class="type" text-anchor="end">DECIMAL(4,1) ?</text>
+      <line x1="711" y1="1453" x2="1121" y2="1453" stroke="#e2e8f0" />
+      <text x="711" y="1469" class="uk-tag">UK</text>
+      <text x="738" y="1469" class="unique">talent_id</text>
+      <line x1="711" y1="1487" x2="1121" y2="1487" stroke="#e2e8f0" />
+      <text x="711" y="1499" class="note">resume_primary_id → resume.id（本次生成实际采用）</text>
+    </g>
+    <g id="talent_profile_evidence" data-graph-role="node" data-node-id="talent_profile_evidence" data-graph-bounds="1386 832 1784 1213" data-schema="2. schema_talent.sql" data-domain="local">
+      <title>talent_profile_evidence · 画像条目与原始简历证据</title>
+      <rect x="1386" y="832" width="398" height="381" fill="#ffffff" rx="8" />
+      <path d="M 1386 880 V 840 Q 1386 832 1394 832 H 1776 Q 1784 832 1784 840 V 880 Z" fill="#faf5ff" />
+      <rect x="1386" y="832" width="398" height="381" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
+      <line x1="1387" y1="880" x2="1783" y2="880" stroke="#e2e8f0" />
+      <text x="1401" y="853" class="table">talent_profile_evidence</text>
+      <text x="1401" y="871" class="caption" fill="#6b21a8">画像条目与原始简历证据</text>
+      <text x="1401" y="899" class="pk-tag">PK</text>
+      <text x="1428" y="899" class="column pk" data-column="id" data-nullable="false">id</text>
+      <text x="1769" y="899" class="type" text-anchor="end">BIGINT</text>
+      <text x="1428" y="916" class="column ref" data-column="talent_id" data-nullable="false">talent_id</text>
+      <text x="1769" y="916" class="type" text-anchor="end">BIGINT</text>
+      <text x="1428" y="933" class="column ref" data-column="item_type" data-nullable="false">item_type</text>
+      <text x="1769" y="933" class="type" text-anchor="end">VARCHAR(40)</text>
+      <text x="1428" y="950" class="column ref" data-column="item_id" data-nullable="false">item_id</text>
+      <text x="1769" y="950" class="type" text-anchor="end">BIGINT</text>
+      <text x="1428" y="967" class="column ref" data-column="source_type" data-nullable="false">source_type</text>
+      <text x="1769" y="967" class="type" text-anchor="end">VARCHAR(32)</text>
+      <text x="1428" y="984" class="column ref" data-column="source_record_id" data-nullable="false">source_record_id</text>
+      <text x="1769" y="984" class="type" text-anchor="end">BIGINT</text>
+      <text x="1428" y="1001" class="column ref" data-column="source_resume_id" data-nullable="false">source_resume_id</text>
+      <text x="1769" y="1001" class="type" text-anchor="end">BIGINT</text>
+      <text x="1428" y="1018" class="column" data-column="evidence_origin" data-nullable="false">evidence_origin</text>
+      <text x="1769" y="1018" class="type" text-anchor="end">TINYINT UNSIGNED</text>
+      <text x="1428" y="1035" class="column ref" data-column="supplement_id" data-nullable="true">supplement_id</text>
+      <text x="1769" y="1035" class="type" text-anchor="end">BIGINT ?</text>
+      <text x="1428" y="1052" class="column" data-column="is_deleted" data-nullable="false">is_deleted</text>
+      <text x="1769" y="1052" class="type" text-anchor="end">BIGINT UNSIGNED</text>
+      <line x1="1401" y1="1063" x2="1769" y2="1063" stroke="#e2e8f0" />
+      <text x="1401" y="1079" class="uk-tag">UK</text>
+      <text x="1428" y="1079" class="unique">item_type, item_id, source_type,</text>
+      <text x="1428" y="1095" class="unique">source_record_id, is_deleted</text>
+      <line x1="1401" y1="1113" x2="1769" y2="1113" stroke="#e2e8f0" />
+      <text x="1401" y="1125" class="note">source_resume_id → resume.id</text>
+      <text x="1401" y="1142" class="note">来源明细按 source_type + source_record_id 定位。</text>
+      <text x="1401" y="1159" class="note">item_type 区分画像摘要、能力、资质、标签、发现。</text>
+      <text x="1401" y="1176" class="note">摘要的 item_id 取 talent_id，其余取明细表 id。</text>
+      <text x="1401" y="1193" class="note">主简历证据的 supplement_id 为空。</text>
+    </g>
+    <g id="talent_profile_capability" data-graph-role="node" data-node-id="talent_profile_capability" data-graph-bounds="48 1684 446 1907" data-schema="2. schema_talent.sql" data-domain="local">
+      <title>talent_profile_capability · 能力</title>
+      <rect x="48" y="1684" width="398" height="223" fill="#ffffff" rx="8" />
+      <path d="M 48 1732 V 1692 Q 48 1684 56 1684 H 438 Q 446 1684 446 1692 V 1732 Z" fill="#f0fdf4" />
+      <rect x="48" y="1684" width="398" height="223" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
+      <line x1="49" y1="1732" x2="445" y2="1732" stroke="#e2e8f0" />
+      <text x="63" y="1705" class="table">talent_profile_capability</text>
+      <text x="63" y="1723" class="caption" fill="#166534">能力</text>
+      <text x="63" y="1751" class="pk-tag">PK</text>
+      <text x="90" y="1751" class="column pk" data-column="id" data-nullable="false">id</text>
+      <text x="431" y="1751" class="type" text-anchor="end">BIGINT</text>
+      <text x="90" y="1768" class="column ref" data-column="talent_id" data-nullable="false">talent_id</text>
+      <text x="431" y="1768" class="type" text-anchor="end">BIGINT</text>
+      <text x="90" y="1785" class="column" data-column="capability_type" data-nullable="false">capability_type</text>
+      <text x="431" y="1785" class="type" text-anchor="end">TINYINT UNSIGNED</text>
+      <text x="90" y="1802" class="column ref" data-column="concept_code" data-nullable="true">concept_code</text>
+      <text x="431" y="1802" class="type" text-anchor="end">VARCHAR(64) ?</text>
+      <text x="90" y="1819" class="column" data-column="capability_name" data-nullable="false">capability_name</text>
+      <text x="431" y="1819" class="type" text-anchor="end">VARCHAR(192)</text>
+      <text x="90" y="1836" class="column" data-column="proficiency_code" data-nullable="false">proficiency_code</text>
+      <text x="431" y="1836" class="type" text-anchor="end">TINYINT UNSIGNED</text>
+      <text x="90" y="1853" class="column" data-column="is_historical" data-nullable="false">is_historical</text>
+      <text x="431" y="1853" class="type" text-anchor="end">TINYINT UNSIGNED</text>
+      <line x1="63" y1="1864" x2="431" y2="1864" stroke="#e2e8f0" />
+      <text x="63" y="1880" class="note">concept_code 按 capability_type 选词典。</text>
+      <text x="63" y="1897" class="note">1–3 → kb_skill，4 → kb_language</text>
+    </g>
+    <g id="talent_profile_qualification" data-graph-role="node" data-node-id="talent_profile_qualification" data-graph-bounds="494 1684 892 1873" data-schema="2. schema_talent.sql" data-domain="local">
+      <title>talent_profile_qualification · 资质与荣誉</title>
+      <rect x="494" y="1684" width="398" height="189" fill="#ffffff" rx="8" />
+      <path d="M 494 1732 V 1692 Q 494 1684 502 1684 H 884 Q 892 1684 892 1692 V 1732 Z" fill="#f0fdf4" />
+      <rect x="494" y="1684" width="398" height="189" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
+      <line x1="495" y1="1732" x2="891" y2="1732" stroke="#e2e8f0" />
+      <text x="509" y="1705" class="table">talent_profile_qualification</text>
+      <text x="509" y="1723" class="caption" fill="#166534">资质与荣誉</text>
+      <text x="509" y="1751" class="pk-tag">PK</text>
+      <text x="536" y="1751" class="column pk" data-column="id" data-nullable="false">id</text>
+      <text x="877" y="1751" class="type" text-anchor="end">BIGINT</text>
+      <text x="536" y="1768" class="column ref" data-column="talent_id" data-nullable="false">talent_id</text>
+      <text x="877" y="1768" class="type" text-anchor="end">BIGINT</text>
+      <text x="536" y="1785" class="column" data-column="qualification_type" data-nullable="false">qualification_type</text>
+      <text x="877" y="1785" class="type" text-anchor="end">TINYINT UNSIGNED</text>
+      <text x="536" y="1802" class="column ref" data-column="certificate_id" data-nullable="true">certificate_id</text>
+      <text x="877" y="1802" class="type" text-anchor="end">BIGINT ?</text>
+      <text x="536" y="1819" class="column" data-column="qualification_name" data-nullable="false">qualification_name</text>
+      <text x="877" y="1819" class="type" text-anchor="end">VARCHAR(192)</text>
+      <text x="536" y="1836" class="column" data-column="valid_until" data-nullable="true">valid_until</text>
+      <text x="877" y="1836" class="type" text-anchor="end">DATE ?</text>
+      <line x1="509" y1="1847" x2="877" y2="1847" stroke="#e2e8f0" />
+      <text x="509" y="1863" class="note">certificate_id → kb_certificate.id</text>
+    </g>
+    <g id="talent_profile_tag" data-graph-role="node" data-node-id="talent_profile_tag" data-graph-bounds="940 1684 1338 1890" data-schema="2. schema_talent.sql" data-domain="local">
+      <title>talent_profile_tag · 兴趣与职业标签</title>
+      <rect x="940" y="1684" width="398" height="206" fill="#ffffff" rx="8" />
+      <path d="M 940 1732 V 1692 Q 940 1684 948 1684 H 1330 Q 1338 1684 1338 1692 V 1732 Z" fill="#f0fdf4" />
+      <rect x="940" y="1684" width="398" height="206" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
+      <line x1="941" y1="1732" x2="1337" y2="1732" stroke="#e2e8f0" />
+      <text x="955" y="1705" class="table">talent_profile_tag</text>
+      <text x="955" y="1723" class="caption" fill="#166534">兴趣与职业标签</text>
+      <text x="955" y="1751" class="pk-tag">PK</text>
+      <text x="982" y="1751" class="column pk" data-column="id" data-nullable="false">id</text>
+      <text x="1323" y="1751" class="type" text-anchor="end">BIGINT</text>
+      <text x="982" y="1768" class="column ref" data-column="talent_id" data-nullable="false">talent_id</text>
+      <text x="1323" y="1768" class="type" text-anchor="end">BIGINT</text>
+      <text x="982" y="1785" class="column" data-column="tag_type" data-nullable="false">tag_type</text>
+      <text x="1323" y="1785" class="type" text-anchor="end">TINYINT UNSIGNED</text>
+      <text x="982" y="1802" class="column" data-column="tag_name" data-nullable="false">tag_name</text>
+      <text x="1323" y="1802" class="type" text-anchor="end">VARCHAR(192)</text>
+      <text x="982" y="1819" class="column ref" data-column="concept_code" data-nullable="true">concept_code</text>
+      <text x="1323" y="1819" class="type" text-anchor="end">VARCHAR(64) ?</text>
+      <line x1="955" y1="1830" x2="1323" y2="1830" stroke="#e2e8f0" />
+      <text x="955" y="1846" class="note">concept_code 按 tag_type 选词典。</text>
+      <text x="955" y="1863" class="note">2/3 → kb_position，4/5 → kb_industry</text>
+      <text x="955" y="1880" class="note">6 → kb_function，7 → kb_skill（EXPERIENCE）</text>
+    </g>
+    <g id="talent_profile_finding" data-graph-role="node" data-node-id="talent_profile_finding" data-graph-bounds="1386 1684 1784 1863" data-schema="2. schema_talent.sql" data-domain="local">
+      <title>talent_profile_finding · 亮点与待核实项</title>
+      <rect x="1386" y="1684" width="398" height="179" fill="#ffffff" rx="8" />
+      <path d="M 1386 1732 V 1692 Q 1386 1684 1394 1684 H 1776 Q 1784 1684 1784 1692 V 1732 Z" fill="#f0fdf4" />
+      <rect x="1386" y="1684" width="398" height="179" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
+      <line x1="1387" y1="1732" x2="1783" y2="1732" stroke="#e2e8f0" />
+      <text x="1401" y="1705" class="table">talent_profile_finding</text>
+      <text x="1401" y="1723" class="caption" fill="#166534">亮点与待核实项</text>
+      <text x="1401" y="1751" class="pk-tag">PK</text>
+      <text x="1428" y="1751" class="column pk" data-column="id" data-nullable="false">id</text>
+      <text x="1769" y="1751" class="type" text-anchor="end">BIGINT</text>
+      <text x="1428" y="1768" class="column ref" data-column="talent_id" data-nullable="false">talent_id</text>
+      <text x="1769" y="1768" class="type" text-anchor="end">BIGINT</text>
+      <text x="1428" y="1785" class="column" data-column="finding_type" data-nullable="false">finding_type</text>
+      <text x="1769" y="1785" class="type" text-anchor="end">TINYINT UNSIGNED</text>
+      <text x="1428" y="1802" class="column" data-column="finding_code" data-nullable="false">finding_code</text>
+      <text x="1769" y="1802" class="type" text-anchor="end">VARCHAR(64)</text>
+      <text x="1428" y="1819" class="column" data-column="severity" data-nullable="false">severity</text>
+      <text x="1769" y="1819" class="type" text-anchor="end">TINYINT UNSIGNED</text>
+      <text x="1428" y="1836" class="column" data-column="title" data-nullable="false">title</text>
+      <text x="1769" y="1836" class="type" text-anchor="end">VARCHAR(192)</text>
+      <text x="1428" y="1853" class="column" data-column="review_status" data-nullable="false">review_status</text>
+      <text x="1769" y="1853" class="type" text-anchor="end">TINYINT UNSIGNED</text>
+    </g>
+  </g>
+  <g id="annotations">
+    <text x="461" y="270" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume--talent_resume--resume_id">1</text>
+    <text x="254" y="319" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume--talent_resume--resume_id">0..1</text>
+    <text x="537" y="270" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume--talent_match_candidate--resume_id">1</text>
+    <text x="700" y="319" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume--talent_match_candidate--resume_id">0..*</text>
+    <text x="854" y="821" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="talent--talent_resume--talent_id">1</text>
+    <text x="254" y="578" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="talent--talent_resume--talent_id">0..*</text>
+    <text x="900" y="821" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="talent--talent_match_candidate--talent_id">1</text>
+    <text x="700" y="575" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="talent--talent_match_candidate--talent_id">0..*</text>
+    <text x="946" y="821" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="talent--talent_identity--talent_id">1</text>
+    <text x="1146" y="695" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="talent--talent_identity--talent_id">0..*</text>
+    <text x="992" y="821" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="talent--talent_profile_supplement--talent_id">1</text>
+    <text x="1592" y="696" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="talent--talent_profile_supplement--talent_id">0..*</text>
+    <text x="923" y="1210" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="talent--talent_profile--talent_id">1</text>
+    <text x="923" y="1245" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="talent--talent_profile--talent_id">0..1</text>
+    <text x="1729" y="696" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="talent_profile_supplement--talent_profile_evidence--supplement_id">0..1</text>
+    <text x="1729" y="821" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="talent_profile_supplement--talent_profile_evidence--supplement_id">0..*</text>
+    <text x="1145" y="1361" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="talent_profile--talent_profile_evidence--talent_id">1</text>
+    <text x="1377" y="1152" class="cardinality" text-anchor="end" font-size="12" data-graph-role="label" data-owner="talent_profile--talent_profile_evidence--talent_id">0..*</text>
+    <text x="854" y="1538" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="talent_profile--talent_profile_capability--talent_id">1</text>
+    <text x="254" y="1673" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="talent_profile--talent_profile_capability--talent_id">0..*</text>
+    <text x="900" y="1538" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="talent_profile--talent_profile_qualification--talent_id">1</text>
+    <text x="700" y="1673" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="talent_profile--talent_profile_qualification--talent_id">0..*</text>
+    <text x="946" y="1538" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="talent_profile--talent_profile_tag--talent_id">1</text>
+    <text x="1146" y="1673" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="talent_profile--talent_profile_tag--talent_id">0..*</text>
+    <text x="992" y="1538" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="talent_profile--talent_profile_finding--talent_id">1</text>
+    <text x="1592" y="1673" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="talent_profile--talent_profile_finding--talent_id">0..*</text>
+    <g data-graph-role="reserved" data-graph-bounds="48 1256 593 1368">
+      <rect x="48" y="1256" width="545" height="112" fill="#f8fafc" stroke="#e2e8f0" rx="8" />
+      <text x="65" y="1281" class="section">证据来源</text>
+      <text x="65" y="1305" class="body">身份指纹回查联系方式、教育、任职或项目对应的简历明细。</text>
+      <text x="65" y="1327" class="body">补充事实可在画像重建时复用。解绑、撤回或证据变化时撤销采纳。</text>
+      <text x="65" y="1349" class="body">画像及其能力、资质、标签、发现和证据以 talent_id 关联。</text>
+    </g>
+  </g>
+  <g id="legend" data-graph-role="reserved" data-graph-bounds="48 1941 1784 2013">
+    <line x1="48" y1="1941" x2="1784" y2="1941" stroke="#e2e8f0" />
+    <line x1="48" y1="1964" x2="79" y2="1964" class="logic" />
+    <text x="89" y="1969" class="body">应用层逻辑关联，DDL 未声明外键</text>
+    <text x="1784" y="1969" class="body" text-anchor="end">PK 主键  ·  UK 唯一键  ·  ? 可空  ·  * 多条</text>
+    <text x="48" y="1998" class="source">来源  docs/schema/2. schema_talent.sql</text>
+    <text x="1784" y="1998" class="body" text-anchor="end">11 张本域表  ·  展示关键字段</text>
+  </g>
+</svg>
