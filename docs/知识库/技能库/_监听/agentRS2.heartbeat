@@ -1,0 +1,17 @@
+RS2 | BOSS-009 重放完成|主干+R2回填|02 241行 11 476行(去重0)|verify FAIL|relcheck FAIL|FAIL
+RS2 | BOSS-009 前缀映射缺口，未落盘改动已中止 | 前缀映射缺口: 02 ['060000'] 11 []
+RS2 | BOSS-009 重放完成|主干+R2回填|02 241行 11 476行(去重0)|verify PASS|relcheck PASS|OK
+RS2 | BOSS-010 重放完成|主干+R2回填|02 423行 11 713行(去重0)|verify PASS|relcheck FAIL|FAIL
+RS2 | BOSS-012 重放完成|主干+R2回填|02 306行 11 504行(去重0)|verify PASS|relcheck FAIL|FAIL
+RS2 | BOSS-013 重放完成|主干+R2回填|02 282行 11 680行(去重0)|verify PASS|relcheck FAIL|FAIL
+RS2 | BOSS-014 前缀映射缺口，未落盘改动已中止 | 前缀映射缺口: 11 ['SK015385'] | 02未映射(仅注释可容忍) []
+RS2 | BOSS-015 重放完成|主干+R2回填|02 317行 11 598行(去重0)|verify PASS|relcheck FAIL|FAIL
+RS2 | BOSS-014 重放完成|主干+R2回填|02 243行 11 430行(去重0)|verify PASS|relcheck FAIL|FAIL
+RS2 | BOSS-019 重放完成|主干+R2回填|02 290行 11 403行(去重0)|verify PASS|relcheck PASS|OK
+RS2 | BOSS-020 重放完成|主干+R2回填|02 322行 11 508行(去重0)|verify PASS|relcheck PASS|OK
+RS2 | BOSS-021 重放完成|主干+R2回填|02 285行 11 439行(去重0)|verify PASS|relcheck PASS|OK
+RS2 | BOSS-022 重放完成|主干+R2回填|02 311行 11 419行(去重0)|verify PASS|relcheck FAIL|FAIL
+RS2 | BOSS-023 重放完成|主干+R2回填|02 280行 11 390行(去重0)|verify PASS|relcheck PASS|OK
+RS2 | BOSS-024 重放完成|主干+R2回填|02 276行 11 386行(去重0)|verify PASS|relcheck FAIL|FAIL
+RS2 | BOSS-025 重放完成|主干+R2回填|02 273行 11 389行(去重0)|verify PASS|relcheck FAIL|FAIL
+2026-11-30 02:10 | RS2 | 收尾 | BOSS-009/010/012/013/014/015(n3)+019/020/021/022/023/024/025(n5) 共13树重放完成 | 技能文件 verify_batch 全 PASS(13/13) | 码确定性: n3 用至SK047260/n5 用至SK091922 与原波一致(next_code 47261/91923 未动) | 02/11 行集经受损备份子集审计 0 缺失(含复原被误删行) | 关联全集 relcheck: 残差目标全部为 RS1 所辖 BOSS-001/002 时代 015xxx 码(RS1 重放进行中, 001 文件暂缺), RS1 完成后全集校验应消解; 清单见 /tmp/kb_coverage_r2/_restore/rs2_residuals.tsv | master索引追加8911条(仅增) | 受损原件26个留存 _恢复备份_20261130/BOSS_damaged | 无生成器残树(008/011 归 RS1, 其生成器 n3_data_boss008/011 亦在位可代跑)

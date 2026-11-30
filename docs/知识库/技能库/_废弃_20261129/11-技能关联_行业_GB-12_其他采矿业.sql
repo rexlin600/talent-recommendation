@@ -1,0 +1,100 @@
+-- kb_concept_relation 岗位/行业与技能关联增量，由词表构建 Agent 追加
+SET NAMES utf8mb4;
+-- ============================================================
+-- 行业 GB-12 其他采矿业 行业关联（国标大类阶段） | 2026-11-29 | Agent G10
+-- 行业码: GB-12 | 继承源: 02-技能_批次B_实体产业.sql/SK203161露天矿山树、02-技能_行业_BOSS-132/SK210852采矿生产 | 关联来源: [940000046],[940000052]
+-- 覆盖: 继承行业关联 25 行 + 新词行业关联 11 行 + 职位关联 39 行 | 职位数 1
+-- ============================================================
+START TRANSACTION;
+-- BATCH: 行业 GB-12 其他采矿业 × 继承 等价文件技能 | 2026-11-29 | 行业码: GB-12（继承自 02-技能_批次B_实体产业.sql/SK203161露天矿山树、02-技能_行业_BOSS-132/SK210852采矿生产）| 编码区间 既有码 | 来源: 既有码复用无需来源 | 覆盖: 25 行 | 缺口: 无
+INSERT INTO kb_concept_relation
+  (source_concept_type, source_concept_code, target_concept_type, target_concept_code, relation_type, state, source_ids)
+VALUES
+  (6, 'GB-12', 1, 'SK203160', 'INDUSTRY_RELATED_SKILL', 2, NULL),
+  (6, 'GB-12', 1, 'SK203161', 'INDUSTRY_RELATED_SKILL', 2, NULL),
+  (6, 'GB-12', 1, 'SK203162', 'INDUSTRY_RELATED_SKILL', 2, NULL),
+  (6, 'GB-12', 1, 'SK203163', 'INDUSTRY_RELATED_SKILL', 2, NULL),
+  (6, 'GB-12', 1, 'SK203164', 'INDUSTRY_RELATED_SKILL', 2, NULL),
+  (6, 'GB-12', 1, 'SK203165', 'INDUSTRY_RELATED_SKILL', 2, NULL),
+  (6, 'GB-12', 1, 'SK203166', 'INDUSTRY_RELATED_SKILL', 2, NULL),
+  (6, 'GB-12', 1, 'SK203167', 'INDUSTRY_RELATED_SKILL', 2, NULL),
+  (6, 'GB-12', 1, 'SK203168', 'INDUSTRY_RELATED_SKILL', 2, NULL),
+  (6, 'GB-12', 1, 'SK203169', 'INDUSTRY_RELATED_SKILL', 2, NULL),
+  (6, 'GB-12', 1, 'SK203170', 'INDUSTRY_RELATED_SKILL', 2, NULL),
+  (6, 'GB-12', 1, 'SK203171', 'INDUSTRY_RELATED_SKILL', 2, NULL),
+  (6, 'GB-12', 1, 'SK203172', 'INDUSTRY_RELATED_SKILL', 2, NULL),
+  (6, 'GB-12', 1, 'SK203173', 'INDUSTRY_RELATED_SKILL', 2, NULL),
+  (6, 'GB-12', 1, 'SK203174', 'INDUSTRY_RELATED_SKILL', 2, NULL),
+  (6, 'GB-12', 1, 'SK203175', 'INDUSTRY_RELATED_SKILL', 2, NULL),
+  (6, 'GB-12', 1, 'SK203176', 'INDUSTRY_RELATED_SKILL', 2, NULL),
+  (6, 'GB-12', 1, 'SK210852', 'INDUSTRY_RELATED_SKILL', 2, NULL),
+  (6, 'GB-12', 1, 'SK210853', 'INDUSTRY_RELATED_SKILL', 2, NULL),
+  (6, 'GB-12', 1, 'SK210854', 'INDUSTRY_RELATED_SKILL', 2, NULL),
+  (6, 'GB-12', 1, 'SK210855', 'INDUSTRY_RELATED_SKILL', 2, NULL),
+  (6, 'GB-12', 1, 'SK210856', 'INDUSTRY_RELATED_SKILL', 2, NULL),
+  (6, 'GB-12', 1, 'SK210857', 'INDUSTRY_RELATED_SKILL', 2, NULL),
+  (6, 'GB-12', 1, 'SK210858', 'INDUSTRY_RELATED_SKILL', 2, NULL),
+  (6, 'GB-12', 1, 'SK210859', 'INDUSTRY_RELATED_SKILL', 2, NULL);
+
+-- BATCH: 行业 GB-12 其他采矿业 × 行业挂接 本批新词 | 2026-11-29 | 行业码: GB-12（G10 新建）| 编码区间 SK601133-SK601143 | 来源: [940000046],[940000052] | 覆盖: 11 行 | 缺口: 无
+INSERT INTO kb_concept_relation
+  (source_concept_type, source_concept_code, target_concept_type, target_concept_code, relation_type, state, source_ids)
+VALUES
+  (6, 'GB-12', 1, 'SK601133', 'INDUSTRY_RELATED_SKILL', 2, '[940000046]'),
+  (6, 'GB-12', 1, 'SK601134', 'INDUSTRY_RELATED_SKILL', 2, '[940000046]'),
+  (6, 'GB-12', 1, 'SK601135', 'INDUSTRY_RELATED_SKILL', 2, '[940000046]'),
+  (6, 'GB-12', 1, 'SK601136', 'INDUSTRY_RELATED_SKILL', 2, '[940000046]'),
+  (6, 'GB-12', 1, 'SK601137', 'INDUSTRY_RELATED_SKILL', 2, '[940000046]'),
+  (6, 'GB-12', 1, 'SK601138', 'INDUSTRY_RELATED_SKILL', 2, '[940000046]'),
+  (6, 'GB-12', 1, 'SK601139', 'INDUSTRY_RELATED_SKILL', 2, '[940000046]'),
+  (6, 'GB-12', 1, 'SK601140', 'INDUSTRY_RELATED_SKILL', 2, '[940000046]'),
+  (6, 'GB-12', 1, 'SK601141', 'INDUSTRY_RELATED_SKILL', 2, '[940000046]'),
+  (6, 'GB-12', 1, 'SK601142', 'INDUSTRY_RELATED_SKILL', 2, '[940000046]'),
+  (6, 'GB-12', 1, 'SK601143', 'INDUSTRY_RELATED_SKILL', 2, '[940000046]');
+
+-- BATCH: 行业 GB-12 其他采矿业 × 职位 CN-6-16-01-02 露天矿物开采辅助工 | 2026-11-29 | 行业码: GB-12 | 编码区间 新词+继承词+主索引相关词 | 来源: [940000046] | 覆盖: 39 行 | 缺口: 长尾职位后续补充
+INSERT INTO kb_concept_relation
+  (source_concept_type, source_concept_code, target_concept_type, target_concept_code, relation_type, state, source_ids)
+VALUES
+  (5, 'CN-6-16-01-02', 1, 'SK601133', 'JOB_RELATED_SKILL', 2, '[940000046]'),
+  (5, 'CN-6-16-01-02', 1, 'SK601134', 'JOB_RELATED_SKILL', 2, '[940000046]'),
+  (5, 'CN-6-16-01-02', 1, 'SK601135', 'JOB_RELATED_SKILL', 2, '[940000046]'),
+  (5, 'CN-6-16-01-02', 1, 'SK601136', 'JOB_RELATED_SKILL', 2, '[940000046]'),
+  (5, 'CN-6-16-01-02', 1, 'SK601137', 'JOB_RELATED_SKILL', 2, '[940000046]'),
+  (5, 'CN-6-16-01-02', 1, 'SK601138', 'JOB_RELATED_SKILL', 2, '[940000046]'),
+  (5, 'CN-6-16-01-02', 1, 'SK601139', 'JOB_RELATED_SKILL', 2, '[940000046]'),
+  (5, 'CN-6-16-01-02', 1, 'SK601140', 'JOB_RELATED_SKILL', 2, '[940000046]'),
+  (5, 'CN-6-16-01-02', 1, 'SK601141', 'JOB_RELATED_SKILL', 2, '[940000046]'),
+  (5, 'CN-6-16-01-02', 1, 'SK601142', 'JOB_RELATED_SKILL', 2, '[940000046]'),
+  (5, 'CN-6-16-01-02', 1, 'SK601143', 'JOB_RELATED_SKILL', 2, '[940000046]'),
+  (5, 'CN-6-16-01-02', 1, 'SK203161', 'JOB_RELATED_SKILL', 2, '[940000046]'),
+  (5, 'CN-6-16-01-02', 1, 'SK210852', 'JOB_RELATED_SKILL', 2, '[940000046]'),
+  (5, 'CN-6-16-01-02', 1, 'SK210853', 'JOB_RELATED_SKILL', 2, '[940000046]'),
+  (5, 'CN-6-16-01-02', 1, 'SK210854', 'JOB_RELATED_SKILL', 2, '[940000046]'),
+  (5, 'CN-6-16-01-02', 1, 'SK210855', 'JOB_RELATED_SKILL', 2, '[940000046]'),
+  (5, 'CN-6-16-01-02', 1, 'SK210856', 'JOB_RELATED_SKILL', 2, '[940000046]'),
+  (5, 'CN-6-16-01-02', 1, 'SK210857', 'JOB_RELATED_SKILL', 2, '[940000046]'),
+  (5, 'CN-6-16-01-02', 1, 'SK210858', 'JOB_RELATED_SKILL', 2, '[940000046]'),
+  (5, 'CN-6-16-01-02', 1, 'SK210859', 'JOB_RELATED_SKILL', 2, '[940000046]'),
+  (5, 'CN-6-16-01-02', 1, 'SK200024', 'JOB_RELATED_SKILL', 2, '[940000046]'),
+  (5, 'CN-6-16-01-02', 1, 'SK200295', 'JOB_RELATED_SKILL', 2, '[940000046]'),
+  (5, 'CN-6-16-01-02', 1, 'SK200297', 'JOB_RELATED_SKILL', 2, '[940000046]'),
+  (5, 'CN-6-16-01-02', 1, 'SK200324', 'JOB_RELATED_SKILL', 2, '[940000046]'),
+  (5, 'CN-6-16-01-02', 1, 'SK200493', 'JOB_RELATED_SKILL', 2, '[940000046]'),
+  (5, 'CN-6-16-01-02', 1, 'SK201542', 'JOB_RELATED_SKILL', 2, '[940000046]'),
+  (5, 'CN-6-16-01-02', 1, 'SK201980', 'JOB_RELATED_SKILL', 2, '[940000046]'),
+  (5, 'CN-6-16-01-02', 1, 'SK202809', 'JOB_RELATED_SKILL', 2, '[940000046]'),
+  (5, 'CN-6-16-01-02', 1, 'SK203222', 'JOB_RELATED_SKILL', 2, '[940000046]'),
+  (5, 'CN-6-16-01-02', 1, 'SK203480', 'JOB_RELATED_SKILL', 2, '[940000046]'),
+  (5, 'CN-6-16-01-02', 1, 'SK203482', 'JOB_RELATED_SKILL', 2, '[940000046]'),
+  (5, 'CN-6-16-01-02', 1, 'SK203915', 'JOB_RELATED_SKILL', 2, '[940000046]'),
+  (5, 'CN-6-16-01-02', 1, 'SK206153', 'JOB_RELATED_SKILL', 2, '[940000046]'),
+  (5, 'CN-6-16-01-02', 1, 'SK206154', 'JOB_RELATED_SKILL', 2, '[940000046]'),
+  (5, 'CN-6-16-01-02', 1, 'SK206155', 'JOB_RELATED_SKILL', 2, '[940000046]'),
+  (5, 'CN-6-16-01-02', 1, 'SK206563', 'JOB_RELATED_SKILL', 2, '[940000046]'),
+  (5, 'CN-6-16-01-02', 1, 'SK207245', 'JOB_RELATED_SKILL', 2, '[940000046]'),
+  (5, 'CN-6-16-01-02', 1, 'SK208617', 'JOB_RELATED_SKILL', 2, '[940000046]'),
+  (5, 'CN-6-16-01-02', 1, 'SK209209', 'JOB_RELATED_SKILL', 2, '[940000046]');
+
+COMMIT;
+
