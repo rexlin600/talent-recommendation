@@ -1,23 +1,25 @@
 -- 知识库建表脚本 适用于 MySQL 8.0 / PolarDB MySQL 8.0 兼容库。
--- 知识库保存标准概念、语义关系和实体。业务行通过 source_ids 关联来源字典。
--- 应用校验概念层级、关系方向与别名归属。逻辑删除时将 is_deleted 更新为该行 ID。
+-- 知识库保存标准概念和实体。职位、技能和证书以 industry_json 关联行业词典。
+-- 应用校验概念层级、行业编码存在与别名归属。逻辑删除时将 is_deleted 更新为该行 ID。
+use talent_recommendation;
+
 SET NAMES utf8mb4;
 SET time_zone = '+08:00';
 
--- 六类词典分别存储。同一词典内编码永久唯一 parent_code 引用本表 concept_code。停用或删除后的编码供历史业务引用。
+-- 同一词典内编码永久唯一，停用或删除后仍可供历史业务引用。
 CREATE TABLE kb_skill (
   id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
   concept_code VARCHAR(64) COLLATE utf8mb4_bin NOT NULL COMMENT '标准概念编码',
   concept_name VARCHAR(192) NOT NULL COMMENT '标准名称',
   aliases JSON NULL COMMENT '别名字符串数组',
   skill_kind VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '技能子类 SKILL、TOOL、METHOD 或 EXPERIENCE',
-  evidence_rules_json JSON NULL COMMENT '实践标签的适用范围、证据判定和自动应用规则',
-  job_families_json JSON NULL COMMENT '适用职能序列名称数组 为空表示通用',
-  origin VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'MANUAL' COMMENT '词条来源 STANDARD 公开标准, LLM_GEN 模型生成, MINED 数据抽取, MANUAL 人工',
+  industry_json JSON NULL COMMENT '适用行业的 kb_industry.concept_code 数组 为空表示通用',
+  position_json JSON NULL COMMENT '适用职位的 kb_position.concept_code 数组 为空表示通用',
+  function_json JSON NULL COMMENT '适用职能的 kb_function.concept_code 数组 为空表示通用',
+  origin TINYINT UNSIGNED NOT NULL DEFAULT 4 COMMENT '词条来源 1-公开标准 2-模型生成 3-数据抽取 4-人工',
   parent_code VARCHAR(64) COLLATE utf8mb4_bin NULL COMMENT '上级概念编码 顶级为空',
   level_no TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '层级 顶级为 1',
   state TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '1 启用 2 停用',
-  source_ids JSON NULL COMMENT '去重的来源 ID 数组 引用 kb_source.id',
   created_by VARCHAR(64) NOT NULL DEFAULT '9527' COMMENT '创建人或系统账号',
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间 UTC+08:00',
   updated_by VARCHAR(64) NOT NULL DEFAULT '9527' COMMENT '更新人或系统账号',
@@ -27,12 +29,7 @@ CREATE TABLE kb_skill (
   PRIMARY KEY (id),
   UNIQUE KEY uk_kb_skill_code (concept_code),
   KEY idx_kb_skill_name (concept_name, is_deleted),
-  KEY idx_kb_skill_parent (parent_code, is_deleted),
-  CONSTRAINT ck_kb_skill_kind CHECK (skill_kind IN ('SKILL', 'TOOL', 'METHOD', 'EXPERIENCE')),
-  CONSTRAINT ck_kb_skill_evidence_rules CHECK (evidence_rules_json IS NULL OR JSON_TYPE(evidence_rules_json) = 'OBJECT'),
-  CONSTRAINT ck_kb_skill_job_families CHECK (job_families_json IS NULL OR JSON_TYPE(job_families_json) = 'ARRAY'),
-  CONSTRAINT ck_kb_skill_aliases CHECK (aliases IS NULL OR JSON_TYPE(aliases) = 'ARRAY'),
-  CONSTRAINT ck_kb_skill_source_ids CHECK (source_ids IS NULL OR JSON_TYPE(source_ids) = 'ARRAY')
+  KEY idx_kb_skill_parent (parent_code, is_deleted)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='技能知识库';
 
 CREATE TABLE kb_language (
@@ -41,10 +38,10 @@ CREATE TABLE kb_language (
   concept_name VARCHAR(192) NOT NULL COMMENT '标准名称',
   aliases JSON NULL COMMENT '别名字符串数组',
   language_kind VARCHAR(32) NULL COMMENT '语种或方言类别 如语种、方言区、地方方言',
+  origin TINYINT UNSIGNED NOT NULL DEFAULT 4 COMMENT '词条来源 1-公开标准 2-模型生成 3-数据抽取 4-人工',
   parent_code VARCHAR(64) COLLATE utf8mb4_bin NULL COMMENT '上级概念编码 顶级为空',
   level_no TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '层级 顶级为 1',
   state TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '1 启用 2 停用',
-  source_ids JSON NULL COMMENT '去重的来源 ID 数组 引用 kb_source.id',
   created_by VARCHAR(64) NOT NULL DEFAULT '9527' COMMENT '创建人或系统账号',
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间 UTC+08:00',
   updated_by VARCHAR(64) NOT NULL DEFAULT '9527' COMMENT '更新人或系统账号',
@@ -55,19 +52,31 @@ CREATE TABLE kb_language (
   UNIQUE KEY uk_kb_language_code (concept_code),
   KEY idx_kb_language_name (concept_name, is_deleted),
   KEY idx_kb_language_parent (parent_code, is_deleted),
-  CONSTRAINT ck_kb_language_aliases CHECK (aliases IS NULL OR JSON_TYPE(aliases) = 'ARRAY'),
-  CONSTRAINT ck_kb_language_source_ids CHECK (source_ids IS NULL OR JSON_TYPE(source_ids) = 'ARRAY')
+  CONSTRAINT ck_kb_language_concept_code
+    CHECK (REGEXP_LIKE(CONCAT(concept_code, '-'), '^(lang-[a-z]{2,3}|([a-z0-9]+-){0,2}[0-9]+)-$', 'c'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='语言知识库';
 
 CREATE TABLE kb_position (
   id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
-  concept_code VARCHAR(64) COLLATE utf8mb4_bin NOT NULL COMMENT '标准概念编码',
+  concept_code CHAR(8) COLLATE utf8mb4_bin NOT NULL COMMENT '标准职位编码 ZW 加六位数字',
+  source TINYINT UNSIGNED NULL COMMENT '招聘渠道编号 10 至 99 NULL 表示非招聘渠道或未知
+    10-BOSS 直聘 | 11-58 同城 | 12-智联招聘 | 13-鱼泡直聘
+    14-拉勾网 | 15-猎聘 | 16-前程无忧 | 17-赶集网
+    18-Job Radar | 19-JobResearchHub | 20-中华英才网 | 21-中智招聘网
+    22-DAIJOB | 23-店长直聘 | 24-597 直聘 | 25-中国公共招聘网
+    26-国聘 | 27-高校人才网 | 28-汇博招聘 | 29-Indeed
+    30-卓博人才网 | 31-兼职猫 | 32-就业在线 | 33-LinkedIn
+    34-脉脉 | 35-MYNAVI | 36-南方人才网 | 37-牛客
+    38-国家大学生就业服务平台 | 39-齐鲁人才网 | 40-SEEK | 41-实习僧
+    42-应届生求职网 | 43-一览英才网 | 44-智通直聘',
   concept_name VARCHAR(192) NOT NULL COMMENT '标准名称',
   aliases JSON NULL COMMENT '别名字符串数组',
-  parent_code VARCHAR(64) COLLATE utf8mb4_bin NULL COMMENT '上级概念编码 顶级为空',
-  level_no TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '层级 顶级为 1',
+  industry_json JSON NOT NULL COMMENT '适用行业的 kb_industry.concept_code 非空数组',
+  origin TINYINT UNSIGNED NOT NULL DEFAULT 4 COMMENT '词条来源 1-公开标准 2-模型生成 3-数据抽取 4-人工',
+  parent_code CHAR(8) COLLATE utf8mb4_bin NULL COMMENT '上级职位编码 引用本表 concept_code 顶级为空',
+  standard_code CHAR(8) COLLATE utf8mb4_bin NULL COMMENT '归一到的标准职位编码 引用本表 concept_code 为空表示标准词条或尚未归一',
+  level_no TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '1 职位族 2 具体职位',
   state TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '1 启用 2 停用',
-  source_ids JSON NULL COMMENT '去重的来源 ID 数组 引用 kb_source.id',
   created_by VARCHAR(64) NOT NULL DEFAULT '9527' COMMENT '创建人或系统账号',
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间 UTC+08:00',
   updated_by VARCHAR(64) NOT NULL DEFAULT '9527' COMMENT '更新人或系统账号',
@@ -78,21 +87,26 @@ CREATE TABLE kb_position (
   UNIQUE KEY uk_kb_position_code (concept_code),
   KEY idx_kb_position_name (concept_name, is_deleted),
   KEY idx_kb_position_parent (parent_code, is_deleted),
-  CONSTRAINT ck_kb_position_aliases CHECK (aliases IS NULL OR JSON_TYPE(aliases) = 'ARRAY'),
-  CONSTRAINT ck_kb_position_source_ids CHECK (source_ids IS NULL OR JSON_TYPE(source_ids) = 'ARRAY')
+  KEY idx_kb_position_standard (standard_code, is_deleted),
+  CONSTRAINT ck_kb_position_code_format CHECK (REGEXP_LIKE(concept_code, '^ZW[0-9]{6}$', 'c')),
+  CONSTRAINT ck_kb_position_level CHECK (
+    (level_no = 1 AND parent_code IS NULL) OR
+    (level_no = 2 AND parent_code IS NOT NULL AND parent_code <> concept_code)
+  ),
+  CONSTRAINT ck_kb_position_industries CHECK (JSON_TYPE(industry_json) = 'ARRAY' AND JSON_LENGTH(industry_json) > 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='职位知识库';
 
 CREATE TABLE kb_industry (
   id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
-  concept_code VARCHAR(64) COLLATE utf8mb4_bin NOT NULL COMMENT '标准概念编码',
+  concept_code CHAR(8) COLLATE utf8mb4_bin NOT NULL COMMENT '标准行业编码 HY 加六位数字',
+  source TINYINT UNSIGNED NULL COMMENT '唯一可归属的招聘渠道编号 10 至 99 多渠道或未知为空',
   concept_name VARCHAR(192) NOT NULL COMMENT '标准名称',
   aliases JSON NULL COMMENT '别名字符串数组',
-  origin VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'MANUAL' COMMENT '词条来源 公开标准-STANDARD AI生成-LLM_GEN 数据提取-MINED 人工-MANUAL',
-  parent_code VARCHAR(64) COLLATE utf8mb4_bin NULL COMMENT '上级概念编码 顶级为空',
-  level_no TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '层级 顶级为 1',
+  origin TINYINT UNSIGNED NOT NULL DEFAULT 4 COMMENT '词条来源 1-公开标准 2-模型生成 3-数据抽取 4-人工',
+  parent_code CHAR(8) COLLATE utf8mb4_bin NULL COMMENT '上级概念编码 顶级为空',
+  level_no TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '1 行业门类 2 门类下的行业',
   state TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '1 启用 2 停用',
   review_status TINYINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '0 待审 1 通过 2 驳回',
-  source_ids JSON NULL COMMENT '去重的来源 ID 数组 引用 kb_source.id',
   created_by VARCHAR(64) NOT NULL DEFAULT '9527' COMMENT '创建人或系统账号',
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间 UTC+08:00',
   updated_by VARCHAR(64) NOT NULL DEFAULT '9527' COMMENT '更新人或系统账号',
@@ -103,19 +117,24 @@ CREATE TABLE kb_industry (
   UNIQUE KEY uk_kb_industry_code (concept_code),
   KEY idx_kb_industry_name (concept_name, is_deleted),
   KEY idx_kb_industry_parent (parent_code, is_deleted),
-  CONSTRAINT ck_kb_industry_aliases CHECK (aliases IS NULL OR JSON_TYPE(aliases) = 'ARRAY'),
-  CONSTRAINT ck_kb_industry_source_ids CHECK (source_ids IS NULL OR JSON_TYPE(source_ids) = 'ARRAY')
+  CONSTRAINT ck_kb_industry_code_format CHECK (REGEXP_LIKE(concept_code, '^HY[0-9]{6}$', 'c')),
+  CONSTRAINT ck_kb_industry_source CHECK (source BETWEEN 10 AND 99),
+  CONSTRAINT ck_kb_industry_level CHECK (
+    (level_no = 1 AND parent_code IS NULL) OR
+    (level_no = 2 AND parent_code IS NOT NULL AND parent_code <> concept_code)
+  )
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='行业知识库';
 
 CREATE TABLE kb_function (
   id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
-  concept_code VARCHAR(64) COLLATE utf8mb4_bin NOT NULL COMMENT '标准概念编码',
+  concept_code CHAR(8) COLLATE utf8mb4_bin NOT NULL COMMENT '8 位职能编码 仅允许数字 0-9 和大写字母 A-Z',
   concept_name VARCHAR(192) NOT NULL COMMENT '标准名称',
   aliases JSON NULL COMMENT '别名字符串数组',
-  parent_code VARCHAR(64) COLLATE utf8mb4_bin NULL COMMENT '上级概念编码 顶级为空',
+  origin TINYINT UNSIGNED NOT NULL DEFAULT 4 COMMENT '词条来源 1-公开标准 2-模型生成 3-数据抽取 4-人工',
+  parent_code CHAR(8) COLLATE utf8mb4_bin NULL COMMENT '上级概念编码 顶级为空',
+  standard_code CHAR(8) COLLATE utf8mb4_bin NULL COMMENT '归一到的标准职能编码 引用本表 concept_code 为空表示标准词条或尚未归一',
   level_no TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '层级 顶级为 1',
   state TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '1 启用 2 停用',
-  source_ids JSON NULL COMMENT '去重的来源 ID 数组 引用 kb_source.id',
   created_by VARCHAR(64) NOT NULL DEFAULT '9527' COMMENT '创建人或系统账号',
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间 UTC+08:00',
   updated_by VARCHAR(64) NOT NULL DEFAULT '9527' COMMENT '更新人或系统账号',
@@ -126,21 +145,25 @@ CREATE TABLE kb_function (
   UNIQUE KEY uk_kb_function_code (concept_code),
   KEY idx_kb_function_name (concept_name, is_deleted),
   KEY idx_kb_function_parent (parent_code, is_deleted),
-  CONSTRAINT ck_kb_function_aliases CHECK (aliases IS NULL OR JSON_TYPE(aliases) = 'ARRAY'),
-  CONSTRAINT ck_kb_function_source_ids CHECK (source_ids IS NULL OR JSON_TYPE(source_ids) = 'ARRAY')
+  KEY idx_kb_function_standard (standard_code, is_deleted),
+  CONSTRAINT ck_kb_function_code_format CHECK (
+    (CHAR_LENGTH(concept_code) = 8 AND NOT REGEXP_LIKE(concept_code, '[^0-9A-Z]', 'c'))
+    AND (parent_code IS NULL OR (CHAR_LENGTH(parent_code) = 8 AND NOT REGEXP_LIKE(parent_code, '[^0-9A-Z]', 'c')))
+    AND (standard_code IS NULL OR (CHAR_LENGTH(standard_code) = 8 AND NOT REGEXP_LIKE(standard_code, '[^0-9A-Z]', 'c')))
+  )
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='职能知识库';
 
--- 应用校验实体及别名归属。同名实体和别名可以并存 归一时结合登记标识、地区或颁发机构消歧。
+-- 应用校验实体及别名归属。同名实体和别名可以并存 归一时结合企业编码或颁发机构消歧。
 CREATE TABLE kb_company (
   id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
-  company_key VARCHAR(64) COLLATE utf8mb4_bin NULL COMMENT '登记标识缺失时可维护的稳定主体键 名称变化沿用主体键',
+  company_code CHAR(18) CHARACTER SET ascii COLLATE ascii_bin NULL COMMENT '企业编码 取统一社会信用代码 不加前缀 在用记录必填',
   company_name VARCHAR(192) NOT NULL COMMENT '公司标准名称 有登记信息时使用登记名称',
   aliases JSON NULL COMMENT '别名字符串数组',
-  unified_social_credit_code CHAR(18) CHARACTER SET ascii COLLATE ascii_bin NULL COMMENT '中国统一社会信用代码 采用大写形式',
-  registered_city_code VARCHAR(12) CHARACTER SET ascii COLLATE ascii_bin NULL COMMENT '登记城市行政区划代码',
+  origin TINYINT UNSIGNED NOT NULL DEFAULT 4 COMMENT '词条来源 1-公开标准 2-模型生成 3-数据抽取 4-人工',
+  unified_code CHAR(18) CHARACTER SET ascii COLLATE ascii_bin NULL COMMENT '中国统一社会信用代码 采用大写形式 与企业编码一致',
+  industry_json JSON NULL COMMENT '所属行业的 kb_industry.concept_code 数组 为空表示尚未关联',
   main_business TEXT NULL COMMENT '正式披露的主营业务描述',
   state TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '主数据状态 1 启用 2 停用',
-  source_ids JSON NULL COMMENT '去重的来源 ID 数组 引用 kb_source.id',
   created_by VARCHAR(64) NOT NULL DEFAULT '9527' COMMENT '创建人或系统账号',
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间 UTC+08:00',
   updated_by VARCHAR(64) NOT NULL DEFAULT '9527' COMMENT '更新人或系统账号',
@@ -148,33 +171,26 @@ CREATE TABLE kb_company (
     ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间 UTC+08:00',
   is_deleted BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '0 未删除 正整数表示已删除 取该行 ID',
   PRIMARY KEY (id),
-  UNIQUE KEY uk_kb_company_key (company_key, is_deleted),
-  UNIQUE KEY uk_kb_company_credit_code (unified_social_credit_code, is_deleted),
-  KEY idx_kb_company_name (company_name, is_deleted, state, id),
-  CONSTRAINT ck_kb_company_aliases CHECK (aliases IS NULL OR JSON_TYPE(aliases) = 'ARRAY'),
-  CONSTRAINT ck_kb_company_source_ids CHECK (source_ids IS NULL OR JSON_TYPE(source_ids) = 'ARRAY')
+  UNIQUE KEY uk_kb_company_code (company_code, is_deleted),
+  KEY idx_kb_company_name (company_name, is_deleted, state, id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='公司主数据';
 
 CREATE TABLE kb_school (
   id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
+  school_code VARCHAR(64) COLLATE utf8mb4_bin NOT NULL COMMENT '学校标识码 无标识码时使用内部编号',
   school_name VARCHAR(192) NOT NULL COMMENT '院校标准名称',
   aliases JSON NULL COMMENT '别名字符串数组',
+  origin TINYINT UNSIGNED NOT NULL DEFAULT 4 COMMENT '词条来源 1-公开标准 2-模型生成 3-数据抽取 4-人工',
   country_code CHAR(2) CHARACTER SET ascii COLLATE ascii_bin NULL COMMENT '院校所在国家或地区的两位代码',
   province_code VARCHAR(12) CHARACTER SET ascii COLLATE ascii_bin NULL COMMENT '院校所在省级行政区代码 由名单省份分组规范化',
   city_code VARCHAR(12) CHARACTER SET ascii COLLATE ascii_bin NULL COMMENT '院校所在城市行政区划代码',
-  official_code VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NULL COMMENT '教育主管部门公布的院校标识码 中国内地取教育部名单的学校标识码',
   school_category VARCHAR(32) NULL COMMENT '院校类别 如普通高校、成人高校',
   school_level VARCHAR(32) NULL COMMENT '院校办学层次 如本科、专科 来源未披露时为空',
-  supervising_authority VARCHAR(192) NULL COMMENT '主管部门名称',
-  ownership_type VARCHAR(64) NULL COMMENT '有明确依据的办学性质 如公办、民办、中外合作办学',
   is_985 TINYINT UNSIGNED NULL COMMENT '是否 985 院校 0 否 1 是 NULL 未知或不适用',
   is_211 TINYINT UNSIGNED NULL COMMENT '是否 211 院校 0 否 1 是 NULL 未知或不适用',
-  is_double_first_class TINYINT UNSIGNED NULL COMMENT '是否双一流建设高校 0 否 1 是 NULL 未知或不适用',
-  qs_world_rank_edition SMALLINT UNSIGNED NULL COMMENT 'QS 世界大学排名版次年份 如 2027 NULL 未核实',
-  qs_world_rank VARCHAR(16) NULL COMMENT '该版 QS 世界大学排名原始显示名次 保留并列标记和区间',
-  major_filings JSON NULL COMMENT '专业设置事件数组 含 kb_major.concept_code、备案年度、记录类型及 source_ids',
+  is_double TINYINT UNSIGNED NULL COMMENT '是否双一流建设高校 0 否 1 是 NULL 未知或不适用',
+  qs_rank VARCHAR(16) NULL COMMENT 'QS 世界大学排名原始显示名次 保留并列标记和区间 种子取 2027 版',
   state TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '1 启用 2 停用',
-  source_ids JSON NULL COMMENT '去重的来源 ID 数组 引用 kb_source.id',
   created_by VARCHAR(64) NOT NULL DEFAULT '9527' COMMENT '创建人或系统账号',
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间 UTC+08:00',
   updated_by VARCHAR(64) NOT NULL DEFAULT '9527' COMMENT '更新人或系统账号',
@@ -182,30 +198,22 @@ CREATE TABLE kb_school (
     ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间 UTC+08:00',
   is_deleted BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '0 未删除 正整数表示已删除 取该行 ID',
   PRIMARY KEY (id),
-  UNIQUE KEY uk_kb_school_official_code (country_code, official_code, is_deleted),
+  UNIQUE KEY uk_kb_school_code (school_code, is_deleted),
   KEY idx_kb_school_name (school_name, is_deleted, state, id),
-  KEY idx_kb_school_filter (province_code, school_level, ownership_type, is_deleted),
-  CONSTRAINT ck_kb_school_code_country CHECK (official_code IS NULL OR country_code IS NOT NULL),
-  CONSTRAINT ck_kb_school_major_filings CHECK (major_filings IS NULL OR JSON_TYPE(major_filings) = 'ARRAY'),
-  CONSTRAINT ck_kb_school_qs_rank CHECK ((qs_world_rank_edition IS NULL AND qs_world_rank IS NULL)
-    OR (qs_world_rank_edition IS NOT NULL AND qs_world_rank IS NOT NULL)),
-  CONSTRAINT ck_kb_school_aliases CHECK (aliases IS NULL OR JSON_TYPE(aliases) = 'ARRAY'),
-  CONSTRAINT ck_kb_school_source_ids CHECK (source_ids IS NULL OR JSON_TYPE(source_ids) = 'ARRAY')
+  KEY idx_kb_school_filter (province_code, school_level, is_deleted)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='院校主数据';
 
 CREATE TABLE kb_major (
   id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
-  concept_code VARCHAR(64) COLLATE utf8mb4_bin NOT NULL COMMENT '标准概念编码',
-  concept_name VARCHAR(192) NOT NULL COMMENT '标准名称',
+  major_code CHAR(8) COLLATE utf8mb4_bin NOT NULL COMMENT '8 位专业编码 仅允许数字 0-9 和大写字母 A-Z',
+  major_name VARCHAR(192) NOT NULL COMMENT '标准名称',
   aliases JSON NULL COMMENT '别名字符串数组',
+  school_json JSON NULL COMMENT '有该专业备案审批记录的院校编码数组 引用 kb_school.school_code 无记录时为空',
   catalog_kind VARCHAR(32) NULL COMMENT '所属教育目录 如本科、研究生学术学位',
-  node_kind VARCHAR(32) NULL COMMENT '目录节点类型 如专业、专业类或一级学科',
-  catalog_note VARCHAR(128) NULL COMMENT '目录标注的授予学位或专业口径说明',
-  former_codes JSON NULL COMMENT '经核对的曾用专业编码数组',
-  parent_code VARCHAR(64) COLLATE utf8mb4_bin NULL COMMENT '上级概念编码 顶级为空',
+  origin TINYINT UNSIGNED NOT NULL DEFAULT 4 COMMENT '词条来源 1-公开标准 2-模型生成 3-数据抽取 4-人工',
+  parent_code CHAR(8) COLLATE utf8mb4_bin NULL COMMENT '上级概念编码 顶级为空',
   level_no TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '层级 顶级为 1',
   state TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '1 启用 2 停用',
-  source_ids JSON NULL COMMENT '去重的来源 ID 数组 引用 kb_source.id',
   created_by VARCHAR(64) NOT NULL DEFAULT '9527' COMMENT '创建人或系统账号',
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间 UTC+08:00',
   updated_by VARCHAR(64) NOT NULL DEFAULT '9527' COMMENT '更新人或系统账号',
@@ -213,26 +221,23 @@ CREATE TABLE kb_major (
     ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间 UTC+08:00',
   is_deleted BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '0 未删除 正整数表示已删除 取该行 ID',
   PRIMARY KEY (id),
-  UNIQUE KEY uk_kb_major_code (concept_code),
-  KEY idx_kb_major_name (concept_name, is_deleted),
+  UNIQUE KEY uk_kb_major_code (major_code),
+  KEY idx_kb_major_name (major_name, is_deleted),
   KEY idx_kb_major_parent (parent_code, is_deleted),
-  CONSTRAINT ck_kb_major_former_codes CHECK (former_codes IS NULL OR JSON_TYPE(former_codes) = 'ARRAY'),
-  CONSTRAINT ck_kb_major_aliases CHECK (aliases IS NULL OR JSON_TYPE(aliases) = 'ARRAY'),
-  CONSTRAINT ck_kb_major_source_ids CHECK (source_ids IS NULL OR JSON_TYPE(source_ids) = 'ARRAY')
+  CONSTRAINT ck_kb_major_code_format CHECK (REGEXP_LIKE(major_code, '^[0-9A-Z]{8}$', 'c'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='院校专业知识库';
 
 CREATE TABLE kb_certificate (
   id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
   certificate_name VARCHAR(192) NOT NULL COMMENT '证书标准名称',
   aliases JSON NULL COMMENT '别名字符串数组',
+  origin TINYINT UNSIGNED NOT NULL DEFAULT 4 COMMENT '词条来源 1-公开标准 2-模型生成 3-数据抽取 4-人工',
   certificate_type TINYINT UNSIGNED NOT NULL COMMENT '1 职业资格 2 专业认证 3 其他证书 与画像资质类型对应',
   issuer_name VARCHAR(192) NOT NULL COMMENT '颁发机构标准名称',
-  catalog_code VARCHAR(64) COLLATE utf8mb4_bin NULL COMMENT '颁发机构范围内的稳定项目编码 无官方编码时可分配并持久保留内部编码',
   validity_months SMALLINT UNSIGNED NULL COMMENT '标准有效期月数 0 长期有效 NULL 未知或因发证批次而异',
   usage_scope TINYINT UNSIGNED NULL COMMENT '推荐适用范围 1 通用 2 特定行业 NULL 待核',
-  related_industry_codes JSON NULL COMMENT '适用行业的 kb_industry.concept_code 数组',
+  industry_json JSON NULL COMMENT '适用行业的 kb_industry.concept_code 数组',
   state TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '1 启用 2 停用',
-  source_ids JSON NULL COMMENT '去重的来源 ID 数组 引用 kb_source.id',
   created_by VARCHAR(64) NOT NULL DEFAULT '9527' COMMENT '创建人或系统账号',
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间 UTC+08:00',
   updated_by VARCHAR(64) NOT NULL DEFAULT '9527' COMMENT '更新人或系统账号',
@@ -240,65 +245,5 @@ CREATE TABLE kb_certificate (
     ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间 UTC+08:00',
   is_deleted BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '0 未删除 正整数表示已删除 取该行 ID',
   PRIMARY KEY (id),
-  UNIQUE KEY uk_kb_certificate_catalog (issuer_name, catalog_code, is_deleted),
-  KEY idx_kb_certificate_name (certificate_name, is_deleted, issuer_name),
-  CONSTRAINT ck_kb_certificate_type CHECK (certificate_type BETWEEN 1 AND 3),
-  CONSTRAINT ck_kb_certificate_scope CHECK (usage_scope IS NULL OR usage_scope IN (1, 2)),
-  CONSTRAINT ck_kb_certificate_scope_industries CHECK (
-    ((usage_scope IS NULL OR usage_scope = 1) AND related_industry_codes IS NULL)
-    OR (usage_scope = 2 AND related_industry_codes IS NOT NULL
-        AND JSON_TYPE(related_industry_codes) = 'ARRAY' AND JSON_LENGTH(related_industry_codes) > 0)
-  ),
-  CONSTRAINT ck_kb_certificate_aliases CHECK (aliases IS NULL OR JSON_TYPE(aliases) = 'ARRAY'),
-  CONSTRAINT ck_kb_certificate_source_ids CHECK (source_ids IS NULL OR JSON_TYPE(source_ids) = 'ARRAY')
+  KEY idx_kb_certificate_name (certificate_name, is_deleted, issuer_name)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='证书主数据';
-
--- 每行表示一条有向关系。端点类型决定查询的知识表 应用按 relation_type 校验端点存在、方向和类型组合。
-CREATE TABLE kb_concept_relation (
-  id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
-  source_concept_type TINYINT UNSIGNED NOT NULL COMMENT '起点类型 1 技能 4 语言 5 职位 6 行业 7 职能 9 院校专业',
-  source_concept_code VARCHAR(64) COLLATE utf8mb4_bin NOT NULL COMMENT '起点类型对应知识表的 concept_code',
-  target_concept_type TINYINT UNSIGNED NOT NULL COMMENT '终点类型 沿用起点类型的编码规则',
-  target_concept_code VARCHAR(64) COLLATE utf8mb4_bin NOT NULL COMMENT '终点类型对应知识表的 concept_code',
-  relation_type VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL
-    COMMENT '受控关系 如职位或职能关联行业 同源目录映射 方言调查点 所需技能与相关技能',
-  state TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '1 启用 2 停用',
-  source_ids JSON NULL COMMENT '去重的来源 ID 数组 引用 kb_source.id',
-  created_by VARCHAR(64) NOT NULL DEFAULT '9527' COMMENT '创建人或系统账号',
-  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间 UTC+08:00',
-  updated_by VARCHAR(64) NOT NULL DEFAULT '9527' COMMENT '更新人或系统账号',
-  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
-    ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间 UTC+08:00',
-  is_deleted BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '0 未删除 正整数表示已删除 取该行 ID',
-  PRIMARY KEY (id),
-  UNIQUE KEY uk_kb_concept_relation (
-    source_concept_type, source_concept_code, relation_type, target_concept_type, target_concept_code, is_deleted
-  ),
-  KEY idx_kb_concept_relation_source (source_concept_type, source_concept_code, is_deleted, state, relation_type),
-  KEY idx_kb_concept_relation_target (target_concept_type, target_concept_code, is_deleted, state, relation_type),
-  CONSTRAINT ck_kb_concept_relation_types CHECK (
-    source_concept_type IN (1, 4, 5, 6, 7, 9) AND target_concept_type IN (1, 4, 5, 6, 7, 9)
-  ),
-  CONSTRAINT ck_kb_concept_relation_distinct CHECK (
-    source_concept_type <> target_concept_type OR source_concept_code <> target_concept_code
-  ),
-  CONSTRAINT ck_kb_concept_relation_source_ids CHECK (source_ids IS NULL OR JSON_TYPE(source_ids) = 'ARRAY')
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='标准概念关系';
-
-CREATE TABLE kb_source (
-  id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
-  scope_key VARCHAR(128) COLLATE utf8mb4_bin NOT NULL DEFAULT 'GLOBAL' COMMENT '共享范围或已授权的组织范围',
-  source_code VARCHAR(64) COLLATE utf8mb4_bin NOT NULL COMMENT '稳定来源编码 如 GB4754 或 BOSS_JOB_CATEGORY',
-  source_name VARCHAR(192) NOT NULL COMMENT '数据集名称 如国民经济行业分类或 BOSS 直聘职位分类',
-  publisher_name VARCHAR(192) NOT NULL COMMENT '发布方或维护方',
-  source_type TINYINT UNSIGNED NOT NULL COMMENT '1 国标 2 招聘平台 3 其他政府目录 4 主体公开披露 5 授权业务资料 6 项目自建 7 其他公开资料',
-  created_by VARCHAR(64) NOT NULL DEFAULT '9527' COMMENT '创建人或系统账号',
-  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间 UTC+08:00',
-  updated_by VARCHAR(64) NOT NULL DEFAULT '9527' COMMENT '更新人或系统账号',
-  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
-    ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间 UTC+08:00',
-  is_deleted BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '0 未删除 正整数表示已删除 取该行 ID',
-  PRIMARY KEY (id),
-  UNIQUE KEY uk_kb_source_code (scope_key, source_code),
-  CONSTRAINT ck_kb_source_type CHECK (source_type BETWEEN 1 AND 7)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='知识数据来源';

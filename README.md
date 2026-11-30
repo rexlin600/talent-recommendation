@@ -178,13 +178,13 @@ test -f frontend/.env || (umask 077; cp frontend/.env.example frontend/.env)
 
 ### 业务表 DDL
 
-评审后的建表脚本适用于 MySQL 8.0 和 PolarDB MySQL 8.0。先选定空库，再按以下顺序各执行一次。
+当前基线适用于 MySQL 8.0 和 PolarDB MySQL 8.0。创建空业务库后，在 `backend/` 配置 `DATABASE_URL` 并执行 `uv run --locked alembic upgrade head`，即可一次建齐业务表。基线取自下列 DDL，手工建库时可按编号依次执行这些脚本。[Alembic 基线](backend/app/core/database/alembic/versions/20261130_schema_baseline.py) · [基线 DDL](backend/app/core/database/alembic/versions/20261130_schema_baseline.sql)
 
-1. [`1. schema_resume.sql`](docs/sql/1.%20schema_resume.sql) 定义简历渠道和平台编码，建立简历文档、解析任务、快照和简历明细。
-2. [`2. schema_talent.sql`](docs/sql/2.%20schema_talent.sql) 建立人才、简历归属、身份线索、疑似匹配和画像。
-3. [`3. schema_job.sql`](docs/sql/3.%20schema_job.sql) 建立岗位、来源版本、解析任务、解析结果、岗位画像和结构化要求。
-4. [`4. schema_recommend.sql`](docs/sql/4.%20schema_recommend.sql) 保存岗位与人才的版本化匹配结果、首次推荐时间和人工匹配评价。
-5. [`5. schema_kb.sql`](docs/sql/5.%20schema_kb.sql) 建立技能、语言、职位、行业、职能、院校专业六张词典表，以及知识关联、企业、院校、证书与来源字典。
+1. [`1. schema_resume.sql`](docs/schema/1.%20schema_resume.sql) 定义简历渠道和平台编码，建立简历文档、解析任务、快照和简历明细。
+2. [`2. schema_talent.sql`](docs/schema/2.%20schema_talent.sql) 建立人才、简历归属、身份线索、疑似匹配和画像。
+3. [`3. schema_job.sql`](docs/schema/3.%20schema_job.sql) 建立岗位、来源版本、解析任务、解析结果、岗位画像和结构化要求。
+4. [`4. schema_recommend.sql`](docs/schema/4.%20schema_recommend.sql) 保存岗位与人才的版本化匹配结果、首次推荐时间和人工匹配评价。
+5. [`5. schema_kb.sql`](docs/schema/5.%20schema_kb.sql) 建立技能、语言、职位、行业、职能、院校专业六张词典表，以及企业、院校、证书。
 
 #### 简历文档与人才归属
 
@@ -220,13 +220,19 @@ test -f frontend/.env || (umask 077; cp frontend/.env.example frontend/.env)
 | --- | --- |
 | 渠道、来源平台 | 简历 DDL 定义稳定数值和允许的组合，应用枚举按相同数值展示名称。具名渠道与平台同码，自动化渠道按所属平台填写，例如 402（58同城自动化）对应 203（58同城）。平台未知时留空。新增编码时同步更新 DDL 和枚举。 |
 | 解析状态、岗位招聘状态、匹配评价、接入方式、日期精度、学历层次、熟练度、计薪周期 | 应用定义稳定枚举，DDL 注明取值。跨流程共用的学历层次、熟练度等复用同一套代码定义。 |
-| 技能、语言、职位、行业、职能、院校专业 | 词典表依次为 `kb_skill`、`kb_language`、`kb_position`、`kb_industry`、`kb_function`、`kb_major`。工具、方法和经验归入技能。别名以字符串数组存于 `aliases`，同表层级用 `parent_code`。`kb_concept_relation` 用两端的类型和概念码表示有向关系。 |
+| 技能、语言、职位、行业、职能、院校专业 | 词典表依次为 `kb_skill`、`kb_language`、`kb_position`、`kb_industry`、`kb_function`、`kb_major`。工具、方法和经验归入技能。别名以字符串数组存于 `aliases`，同表层级用 `parent_code`，目录词条用 `standard_code` 归一到同表标准词条。职位的关联行业以 `kb_position.industry_json` 保存 `kb_industry.concept_code` 数组。 |
 | 公司、院校、证书 | 知识库在 `kb_company`、`kb_school`、`kb_certificate` 维护标准实体和 `aliases` 中的别名。简历、人才和职位保留采集到的名称，确认匹配后填写主数据 ID。985、211、双一流从院校主表读取，个人取得证书的日期和到期日保存在简历证书明细。 |
 
-概念编码永久保留，供历史简历和岗位继续引用。业务行的 `source_ids` 保存去重后的来源 ID，通过 `kb_source` 区分国标、政府目录和招聘平台等来源。各库的建设范围和专题导航见[知识库体系](docs/知识库/01-知识库体系.md)，种子 SQL 见体系文档中的[种子数据清单](docs/知识库/01-知识库体系.md#种子数据清单)。
+标准职位使用 `ZW` 加六位数字流水号，标准行业使用 `HY` 加六位数字流水号。编码分配后固定。职位、行业只归属一个招聘渠道时填写 `source`，多渠道或未知时留空。渠道编号 `10` 对应 BOSS 直聘，`11` 对应 58 同城。职能和院校专业编码为 8 位，每位可用 `0–9` 或 `A–Z`。
+
+职位一级为职位族，二级为具体职位。每个职位的 `industry_json` 至少包含一个启用的行业编码，表示该职位可适用的行业。一级职位族的行业集合取二级职位的并集。雇主实际所属行业仍按主营业务单独匹配。已确认同义的职位名和别名归到同一个职位编码。行业筛选可选择一级及其直接二级。[职位种子](docs/种子数据/04-职位_kb_position.sql) · [行业种子](docs/种子数据/05-行业_kb_industry.sql)
+
+表结构就绪后，可导入所需的初始化种子。行业先于职位导入，院校先于院校专业导入。种子脚本默认选择 `talent_recommendation` 库。[种子数据](docs/种子数据/)
+
+`kb_language.concept_code` 由连字符分隔成最多三段，每段仅允许 ASCII 小写字母和数字。标准语种保留 `lang-<ISO 639 小写码>`（如 `lang-zh`、`lang-en`、`lang-yue`）。其余编码的末段仅允许数字，优先用区划码（如广州话 `lang-zh-440100`），无单一区划时使用 `0`。语言层级由 `parent_code` 指定。
 
 公司归一优先查本地公司和别名。接入企业查询 MCP 后，可按需核验企业登记信息，确认后关联本地 `kb_company.id`。同名且无法消歧时保留原始名称，公司 ID 留空。
 
 业务连接使用 UTC+08:00。业务表统一使用 `id` 主键，保存 `created_by`、`created_at`、`updated_by`、`updated_at` 和 `is_deleted`。创建人和更新人默认均为 `9527`。`is_deleted=0` 表示未删除，逻辑删除时写入本行 `id`。人才画像的 `talent_id` 保持唯一，供已有业务引用。
 
-已按上述五份脚本建表的业务库，可在 `backend/` 运行 `uv run alembic upgrade head` 更新审计字段默认值和知识库表结构。Alembic 使用 `DATABASE_URL` 连接业务库。Compose 自动导入 XXL-JOB 初始化文件。
+已有业务库须先比对实际表结构与当前基线。确认完整一致后，可在 `backend/` 运行 `uv run --locked alembic stamp --purge 20261130_schema_baseline`，只重置 Alembic 版本记录。旧结构需先完成数据和表结构转换。Compose 初始化的 XXL-JOB 使用独立库。

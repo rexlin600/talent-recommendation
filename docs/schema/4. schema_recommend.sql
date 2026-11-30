@@ -2,6 +2,8 @@
 -- 在同一新库按文件编号执行建表脚本。
 -- 审计时间和应用连接统一使用东八区（UTC+08:00）。逻辑删除时将 is_deleted 更新为该行 ID。
 -- 首期 tenant_id 固定为 0。应用在写入事务中校验职位、人才、匹配结果的归属及数据范围。
+use talent_recommendation;
+
 SET NAMES utf8mb4;
 SET time_zone = '+08:00';
 
@@ -35,15 +37,5 @@ CREATE TABLE talent_job_match (
   UNIQUE KEY uk_talent_job_match (job_id, talent_id, job_version, profile_version, model_version, is_deleted),
   KEY idx_talent_job_match_rank (job_id, is_deleted, job_version, status, score, id),
   KEY idx_talent_job_match_talent (talent_id, is_deleted, status),
-  KEY idx_talent_job_match_recommended (first_recommended_at, is_deleted),
-  CONSTRAINT ck_talent_job_match_status CHECK (
-    status IN (1, 5) OR (status IN (2, 3, 4) AND first_recommended_at IS NOT NULL)
-  ),
-  CONSTRAINT ck_talent_job_match_feedback CHECK (
-    (fit_verdict IS NULL AND feedback_reason IS NULL AND reviewed_by IS NULL AND reviewed_at IS NULL)
-    OR (fit_verdict IS NOT NULL AND fit_verdict IN (1, 2, 3)
-        AND first_recommended_at IS NOT NULL
-        AND reviewed_by IS NOT NULL AND CHAR_LENGTH(TRIM(reviewed_by)) > 0
-        AND reviewed_at IS NOT NULL AND reviewed_at >= first_recommended_at)
-  )
+  KEY idx_talent_job_match_recommended (first_recommended_at, is_deleted)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='职位与人才的推荐匹配结果';

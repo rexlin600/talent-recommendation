@@ -1,6 +1,8 @@
 -- 岗位域建表脚本 适用于 MySQL 8.0 / PolarDB MySQL 8.0 兼容库。
 -- 在同一新库按文件编号执行建表脚本。审计时间和应用连接统一使用 UTC+08:00。
 -- 应用在事务内校验来源、解析任务、画像和要求的岗位归属及有效状态。
+use talent_recommendation;
+
 SET NAMES utf8mb4;
 SET time_zone = '+08:00';
 
@@ -22,9 +24,7 @@ CREATE TABLE job (
   is_deleted BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '0 未删除 正整数表示已删除 取该行 ID',
   PRIMARY KEY (id),
   UNIQUE KEY uk_job_source_identity (tenant_id, source_system, source_job_key),
-  KEY idx_job_status (tenant_id, is_deleted, status, id),
-  CONSTRAINT ck_job_source_identity CHECK (CHAR_LENGTH(TRIM(source_system)) > 0 AND CHAR_LENGTH(TRIM(source_job_key)) > 0),
-  CONSTRAINT ck_job_open_profile CHECK (status <> 2 OR current_profile_version IS NOT NULL)
+  KEY idx_job_status (tenant_id, is_deleted, status, id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='岗位及当前生效画像指针';
 
 -- 同一来源版本重放先比对摘要。一致时复用回执 不一致时报告冲突。原文在接入时冻结。
@@ -51,15 +51,7 @@ CREATE TABLE job_source (
   is_deleted BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '0 未删除 正整数表示已删除 取该行 ID',
   PRIMARY KEY (id),
   UNIQUE KEY uk_job_source_version (job_id, source_version),
-  KEY idx_job_source_sequence (job_id, is_deleted, source_sequence),
-  CONSTRAINT ck_job_source_version CHECK (CHAR_LENGTH(TRIM(source_version)) > 0),
-  CONSTRAINT ck_job_source_sha256 CHECK (REGEXP_LIKE(sha256, '^[0-9a-f]{64}$', 'c')),
-  CONSTRAINT ck_job_source_input CHECK (
-    (jd_text IS NOT NULL) + (file_id IS NOT NULL) + (structured_content IS NOT NULL) = 1
-    AND (jd_text IS NULL OR CHAR_LENGTH(TRIM(jd_text)) > 0)
-    AND (file_id IS NULL OR CHAR_LENGTH(TRIM(file_id)) > 0)
-    AND (structured_content IS NULL OR JSON_TYPE(structured_content) = 'OBJECT')
-  )
+  KEY idx_job_source_sequence (job_id, is_deleted, source_sequence)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='岗位接入原文 一版一行';
 
 -- 每次重试或重新解析创建一条尝试。工作节点完成时 需持有该任务的有效租约。
@@ -114,7 +106,7 @@ CREATE TABLE job_profile (
   parse_snapshot_id BIGINT NOT NULL COMMENT '原始依据 job_parse_snapshot.id 经解析任务追溯到对应岗位的来源版本',
   state TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '1 草稿 2 已确认 3 已驳回',
   title VARCHAR(192) NULL COMMENT '职位名称 待复核草稿可暂缺',
-  title_concept_code VARCHAR(64) COLLATE utf8mb4_bin NULL COMMENT '标准职位的 kb_position.concept_code',
+  title_concept_code CHAR(8) COLLATE utf8mb4_bin NULL COMMENT '标准职位的 kb_position.concept_code',
   company_id BIGINT NULL COMMENT '已归一的用人单位 kb_company.id 未确认时为空',
   company_name VARCHAR(192) NULL COMMENT '画像采用的用人单位名称',
   work_city VARCHAR(128) NULL COMMENT '工作城市',
@@ -126,7 +118,7 @@ CREATE TABLE job_profile (
   education_level_min TINYINT UNSIGNED NULL COMMENT '最低学历层次 使用 resume_education.education_level 的 1 至 5 档',
   work_years_min DECIMAL(4,1) NULL COMMENT '最低工作年限',
   work_years_max DECIMAL(4,1) NULL COMMENT '最高工作年限',
-  industry_concept_code VARCHAR(64) COLLATE utf8mb4_bin NULL COMMENT '岗位涉及的 kb_industry.concept_code',
+  industry_concept_code CHAR(8) COLLATE utf8mb4_bin NULL COMMENT '岗位涉及的 kb_industry.concept_code',
   summary_text TEXT NULL COMMENT '岗位定位及主要职责摘要',
   responsibilities TEXT NULL COMMENT '工作职责与任务',
   work_context JSON NULL COMMENT '工作场景、协作对象、班次、出差和工作方式',
@@ -143,20 +135,16 @@ CREATE TABLE job_profile (
   PRIMARY KEY (id),
   UNIQUE KEY uk_job_profile_version (job_id, profile_version),
   KEY idx_job_profile_snapshot (parse_snapshot_id, is_deleted),
-  KEY idx_job_profile_city_title (work_city_code, title, is_deleted, state),
-  CONSTRAINT ck_job_profile_version CHECK (profile_version > 0),
-  CONSTRAINT ck_job_profile_confirmed CHECK (
-    state <> 2 OR (title IS NOT NULL AND CHAR_LENGTH(TRIM(title)) > 0 AND confirmed_by IS NOT NULL AND confirmed_at IS NOT NULL)
-  )
+  KEY idx_job_profile_city_title (work_city_code, title, is_deleted, state)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='岗位画像版本 确认后冻结';
 
 -- 按 requirement_type 定位词典。1、2、3、8 查 kb_skill 分别核对 SKILL、TOOL、METHOD、EXPERIENCE。
--- 4 查 kb_language 6 查 kb_industry 7 查 kb_function 9 查 kb_major。类型 5 通过 certificate_id 引用 kb_certificate.id。
+-- 4 查 kb_language 6 查 kb_industry 7 查 kb_function 9 查 kb_major.major_code。类型 5 通过 certificate_id 引用 kb_certificate.id。
 CREATE TABLE job_requirement (
   id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
   job_profile_id BIGINT NOT NULL COMMENT '所属岗位画像版本 job_profile.id 随该版本确认并冻结',
   requirement_type TINYINT UNSIGNED NOT NULL COMMENT '1 专业技能 2 工具 3 方法 4 语言 5 证书 6 行业 7 职能 8 经验标签 9 专业',
-  concept_code VARCHAR(64) COLLATE utf8mb4_bin NULL COMMENT '由要求类型定位词典后匹配的 concept_code 证书要求或未匹配时为空',
+  concept_code VARCHAR(64) COLLATE utf8mb4_bin NULL COMMENT '由要求类型定位词典后匹配的编码 类型 9 引用 kb_major.major_code 证书要求或未匹配时为空',
   certificate_id BIGINT NULL COMMENT '证书要求匹配的 kb_certificate.id 未确认时为空',
   requirement_name VARCHAR(192) NOT NULL COMMENT '要求名称',
   evidence_origin TINYINT UNSIGNED NOT NULL COMMENT '1 JD 明示 2 招聘方补充或确认 3 模型建议',
@@ -175,10 +163,5 @@ CREATE TABLE job_requirement (
   PRIMARY KEY (id),
   KEY idx_job_requirement_owner (job_profile_id, is_deleted, requirement_type, id),
   KEY idx_job_requirement_concept (requirement_type, concept_code, is_deleted, job_profile_id),
-  KEY idx_job_requirement_certificate (certificate_id, is_deleted, job_profile_id),
-  CONSTRAINT ck_job_requirement_evidence CHECK (evidence_origin IN (1, 2, 3) AND (evidence_origin <> 3 OR is_must_have = 0)),
-  CONSTRAINT ck_job_requirement_reference CHECK (
-    (requirement_type = 5 AND concept_code IS NULL)
-    OR (requirement_type <> 5 AND certificate_id IS NULL)
-  )
+  KEY idx_job_requirement_certificate (certificate_id, is_deleted, job_profile_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='职位结构化要求';

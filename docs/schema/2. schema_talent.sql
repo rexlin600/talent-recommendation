@@ -4,6 +4,8 @@
 -- 首期按单一数据范围设计 tenant_id 固定为 0。应用负责数据范围、枚举、状态流转、时间区间和 JSON 结构校验。
 -- 应用在事务内校验人才、简历与证据明细的归属和有效状态。
 -- 逻辑删除时将 is_deleted 更新为该行 ID。解绑或撤回线索通过 state 表示。
+use talent_recommendation;
+
 SET NAMES utf8mb4;
 SET time_zone = '+08:00';
 
@@ -245,8 +247,7 @@ CREATE TABLE talent_profile_qualification (
   PRIMARY KEY (id),
   KEY idx_talent_profile_qualification_owner (talent_id, is_deleted, qualification_type, id),
   KEY idx_talent_profile_qualification_name (qualification_type, qualification_name, is_deleted, valid_until, talent_id),
-  KEY idx_talent_profile_qualification_cert (certificate_id, is_deleted, valid_until, talent_id),
-  CONSTRAINT ck_talent_qualification_certificate CHECK (certificate_id IS NULL OR qualification_type IN (1, 2, 3))
+  KEY idx_talent_profile_qualification_cert (certificate_id, is_deleted, valid_until, talent_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='人才画像资质与荣誉明细';
 
 -- 按 tag_type 定位词典。2、3 用 kb_position 4、5 用 kb_industry 6 用 kb_function。

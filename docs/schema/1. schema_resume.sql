@@ -8,6 +8,8 @@
 -- 经历日期与精度成对填写。年精度存 1 月 1 日 月精度存当月 1 日 日精度存实际日期。
 -- 比较经历区间时 开始端取所示期间的首日 结束端取末日。至今的结束日期和精度均留空。
 -- 院校、公司和证书保留原文名称 确认归一后再填写对应主数据 ID。
+use talent_recommendation;
+
 SET NAMES utf8mb4;
 SET time_zone = '+08:00';
 
@@ -42,25 +44,7 @@ CREATE TABLE resume (
   UNIQUE KEY uk_resume_document (channel_code, source_key, sha256),
   KEY idx_resume_status (is_deleted, status, created_at, id),
   KEY idx_resume_file (file_id),
-  KEY idx_resume_channel (channel_code, is_deleted, id),
-  CONSTRAINT ck_resume_channel CHECK (channel_code IN (
-    100, 201, 202, 203, 204, 205, 206, 207, 208, 209,
-    300, 301, 302, 303, 304, 305, 306, 401, 402, 403, 500
-  )),
-  CONSTRAINT ck_resume_channel_platform CHECK (
-    platform_code IS NULL
-    OR (channel_code IN (201, 202, 203, 204, 205, 206, 207, 208, 300, 301, 302, 303, 304, 305)
-        AND platform_code = channel_code)
-    OR (channel_code = 401 AND platform_code = 201)
-    OR (channel_code = 402 AND platform_code = 203)
-    OR (channel_code = 403 AND platform_code = 202)
-  ),
-  CONSTRAINT ck_resume_input CHECK (
-    (file_id IS NOT NULL AND CHAR_LENGTH(TRIM(file_id)) > 0 AND structured_content IS NULL)
-    OR (file_id IS NULL AND structured_content IS NOT NULL AND JSON_TYPE(structured_content) IN ('OBJECT', 'ARRAY'))
-  ),
-  CONSTRAINT ck_resume_source_key CHECK (CHAR_LENGTH(TRIM(source_key)) > 0),
-  CONSTRAINT ck_resume_sha256 CHECK (REGEXP_LIKE(sha256, '^[0-9a-f]{64}$', 'c'))
+  KEY idx_resume_channel (channel_code, is_deleted, id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='简历文档及其接入来源 一版输入一行';
 
 -- 调度只领取未删除的待执行任务 或关闭租约过期的执行中尝试。重试使用下一尝试序号。
@@ -161,7 +145,7 @@ CREATE TABLE resume_education (
   school_id BIGINT NULL COMMENT '已归一的 kb_school.id 未确认时为空',
   school_name VARCHAR(192) NULL COMMENT '简历中的院校名称',
   major_name VARCHAR(192) NULL COMMENT '专业名称',
-  major_concept_code VARCHAR(64) COLLATE utf8mb4_bin NULL COMMENT '已归一的 kb_major.concept_code 未确认时为空',
+  major_concept_code CHAR(8) COLLATE utf8mb4_bin NULL COMMENT '已归一的 kb_major.major_code 未确认时为空',
   degree_name VARCHAR(80) NULL COMMENT '学位名称',
   education_level TINYINT UNSIGNED NULL COMMENT '学历层次 1 高中及以下 2 大专 3 本科 4 硕士 5 博士 6 其他',
   is_full_time TINYINT UNSIGNED NULL COMMENT '是否全日制 0 否 1 是 NULL 未披露',
