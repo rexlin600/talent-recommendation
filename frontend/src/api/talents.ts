@@ -5,6 +5,12 @@ import { statusTone } from '../domain/recruitment'
 export type TalentSummary = components['schemas']['TalentSummary']
 export type TalentDetail = components['schemas']['TalentDetail']
 export type TalentList = components['schemas']['TalentList']
+export type TalentPortrait = components['schemas']['TalentPortrait']
+export type ProfileDimension = components['schemas']['ProfileDimension']
+export type ProfileItem = components['schemas']['ProfileItem']
+export type ProfileFinding = components['schemas']['ProfileFinding']
+export type ProfileEvidence = components['schemas']['ProfileEvidence']
+export type RebuildPortrait = components['schemas']['RebuildPortrait']
 export type TalentSearch = NonNullable<operations['listTalents']['parameters']['query']>
 
 const base = '/v1/talents'
@@ -14,6 +20,15 @@ export const talentApi = {
     request<TalentList>(withQuery('', params), { signal }, base),
   detail: (id: string, signal?: AbortSignal) =>
     request<TalentDetail>('/' + encodeURIComponent(id), { signal }, base),
+  profile: (id: string, signal?: AbortSignal) =>
+    request<TalentPortrait>('/' + encodeURIComponent(id) + '/profile', { signal }, base),
+  rebuild: (id: string, body: RebuildPortrait, signal?: AbortSignal) =>
+    request<TalentPortrait>('/' + encodeURIComponent(id) + '/profile/rebuild', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal,
+    }, base),
 }
 
 export const talentStateLabels = { 1: '正常', 2: '停用', 3: '已归档', 4: '已合并' } as const

@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | 简历管理 | [简历管理域架构](<docs/01 架构设计/简历管理域架构.svg>) | [简历管理](<docs/02 功能设计/简历管理/README.md>) |
 | 职位管理 | [职位管理域架构](<docs/01 架构设计/职位管理域架构.svg>) | — |
-| 人才管理 | [人才管理域架构](<docs/01 架构设计/人才管理域架构.svg>) | [人才构建](<docs/02 功能设计/人才构建/README.md>) |
+| 人才管理 | [人才管理域架构](<docs/01 架构设计/人才管理域架构.svg>) | [人才构建](<docs/02 功能设计/人才构建/README.md>) · [人才画像](<docs/02 功能设计/人才画像/README.md>) |
 | 人才推荐管理 | [人才推荐管理域架构](<docs/01 架构设计/人才推荐管理域架构.svg>) | — |
 
 简历解析和确认已支持对提取字段做知识库查找。目标设计让各词库共用缺词搜索和决策流程，归属核验后从确认简历并行提取七维画像，并以硬条件基础池与优先增强召回交付推荐窗口。跨域数据流、版本与撤权规则见[招聘工作台跨域架构](<docs/01 架构设计/招聘工作台跨域架构.svg>)。分域建表脚本和执行顺序见[业务表 DDL](#业务表-ddl)。
@@ -87,13 +87,13 @@ docker compose exec -T elasticsearch sh -ec 'curl -fsS -u "$ELASTICSEARCH_USERNA
 
 ## 使用招聘工作台
 
-简历工作区通过 Web API 批量接入，查询解析进度，修订和确认当前档案，归属到人才，并异步导出确认档案 XLSX 或原件 ZIP。MySQL 保存来源、解析尝试和快照、当前简历明细及归属。系统表按业务域保存导出清单和操作记录，MinIO 或 OSS 保存原件及导出产物。人才、职位工作区使用浏览器 IndexedDB 中的演示数据，人才推荐工作区提供入口占位。
+简历工作区通过 Web API 批量接入，查询解析进度，修订和确认当前档案，归属到人才，并异步导出确认档案 XLSX 或原件 ZIP。MySQL 保存来源、解析尝试和快照、当前简历明细及归属。系统表按业务域保存导出清单和操作记录，MinIO 或 OSS 保存原件及导出产物。人才工作区从 MySQL 读取真实档案、画像和关联简历；“本地示例”入口与职位演示使用浏览器 IndexedDB。
 
 启用简历管理时，在 `backend/.env` 配置对象存储和 `RESUME_DATA_KEY`。Web 与 Task 使用同一把长期密钥。可在 `backend/` 执行 `uv run --locked python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())'` 生成密钥，并保存在本地配置中。文本、HTML、MHT/MHTML 与 XML 的正文由本地提取。图片、PDF 和其他文档的正文提取需要 `RESUME_PARSER_CLOUD_ENABLED=true` 及百炼配置。
 
 新业务库执行 `uv --directory backend run --locked alembic upgrade head`。已有库升级前先清理遗留云端临时文件和未登记原件，停用旧业务写入，备份数据库和原件并配置原来的 `RESUME_DATA_KEY`。已有确认简历保留确认数据，仅有未确认资料时写入当前明细。旧档案版次从迁移前备份恢复。[迁移与运维步骤](<docs/02 功能设计/简历管理/design/03-并发与故障恢复.md#从旧简历表迁移>)
 
-启动 Web 和 Task 后，执行 `uv --directory backend run --locked python -m app.apps.task.install_resume_jobs`。命令会补齐五个简历相关任务中的缺失项，新建记录默认暂停，可在 XXL-JOB Admin 验证后按需启用。命令会同步所选执行器下已有的五个简历相关任务和连通性检查的名称，保留调度配置和启停状态。
+启动 Web 和 Task 后，执行 `uv --directory backend run --locked python -m app.apps.task.install_resume_jobs`。命令会补齐五个简历任务和三个画像任务，并同步所选执行器的任务名称。新建任务默认暂停，重复执行会保留已有调度配置及启停状态。画像全流程需要在 XXL-JOB Admin 启用【人才】调度画像构建、【人才】恢复画像构建及【人才】发布画像。
 
 ## 连接云端服务
 

@@ -1,0 +1,244 @@
+"""Read PDF text with page locators; recover a missing identity from a painted header."""
+
+import re
+from collections.abc import Callable
+from io import BytesIO
+
+from pypdf import PdfReader
+from pypdf.errors import PyPdfError
+
+from app.common.constants.resume_parser_constants import (
+    MAX_PIXELS,
+    MAX_TEXT,
+    MAX_VISION_IMAGE,
+    PDF_WATERMARK,
+)
+from app.common.constants.validation_constants import EMAIL_RE, MOBILE_RE
+from app.common.util.resume_file_util import SourceText, source_text, vision_image
+from app.common.util.resume_layout_mapping import enrich_document_identity
+from app.exception.resume_errors import CloudError, ParseFailure
+
+TranscribeImage = Callable[[bytes], tuple[str, bool]]
+_THIRD_PARTY = re.compile(
+    r"推荐人|介绍人|证明人|紧急联系人|招聘顾问|猎头顾问|简历模板|示例简历|模板作者|recruiter|reference contact|emergency contact",
+    re.IGNORECASE,
+)
+_APPLICANT = re.compile(
+    r"求职意向|意向岗位|应聘|出生|籍贯|个人简历|个人信息|出生年月|应聘者|候选人|个人履历|个人资料|姓\s*名"
+)
+
+
+def _page_source(pages: list[str], warnings: list[str]) -> SourceText:
+    parts = []
+    spans = []
+    offset = 0
+    for number, page in enumerate(pages, 1):
+        if not page:
+            continue
+        start = offset + int(bool(parts))
+        parts.append(page)
+        offset = start + len(page)
+        spans.append((start, offset, number))
+    result = source_text("\n".join(parts), warnings)
+    result.pages = [
+        (start, min(end, len(result.value)), number)
+        for start, end, number in spans
+        if start < len(result.value)
+    ]
+    return result
+
+
+def _header_name(source: SourceText) -> str | None:
+    data = {}
+    enrich_document_identity(data, source, [])
+    return data.get("basic", {}).get("name")
+
+
+def _contacts(value):
+    return {
+        kind: {match.group() for match in pattern.finditer(value)}
+        for kind, pattern in (("phone", MOBILE_RE), ("email", EMAIL_RE))
+    }
+
+
+def _header_object(first, paints):
+    """Select only a wide image actually painted across the top of the first page."""
+    if first.rotation:
+        return None
+    box = first.cropbox
+    page_width, page_height = float(box.width), float(box.height)
+    if min(page_width, page_height) <= 0:
+        return None
+    resources = first.get("/Resources")
+    if not resources:
+        return None
+    objects = resources.get_object().get("/XObject")
+    if not objects:
+        return None
+    objects = objects.get_object()
+    candidates = []
+    for name, (a, b, c, d, x, y) in paints:
+        if name not in objects or abs(b) > 0.01 or abs(c) > 0.01:
+            continue
+        image = objects[name].get_object()
+        width, height = abs(a), abs(d)
+        top = max(y, y + d)
+        left = min(x, x + a)
+        if (
+            image.get("/Subtype") == "/Image"
+            and page_width * 0.4 <= width <= page_width * 1.02
+            and page_height * 0.055 <= height <= page_height * 0.42
+            and width >= 1.65 * height
+            and float(box.top) - page_height * 0.27 <= top <= float(box.top) + 1
+            and left >= float(box.left) - 1
+            and left + width <= float(box.right) + 1
+            and 0 < image.get("/Width", 0) * image.get("/Height", 0) <= MAX_PIXELS
+        ):
+            candidates.append((top, width, name))
+    return max(candidates)[2] if candidates else None
+
+
+def _join_name_label(header):
+    # Widely spaced 姓　名 is sometimes transcribed as two cells, separated by
+    # another row's tiny icon. Rejoin only the literal label and its adjacent value.
+    lines = header.splitlines()
+    for index, line in enumerate(lines[:5]):
+        if not re.fullmatch(r".{0,4}姓\s*", line.strip()):
+            continue
+        for following in range(index + 1, min(index + 4, len(lines))):
+            part = lines[following].strip()
+            if re.fullmatch(r"名\s*[:：]\s*[\u3400-\u9fff·•\s]{2,16}", part):
+                lines[index] = "姓" + part
+                del lines[following]
+                return "\n".join(lines)
+            if len(part) > 1:
+                break
+    return header
+
+
+def _merge_header(native, header):
+    # Keep the actual transcript. Only accept applicant-context evidence with a new
+    # identity field. Conflicting existing values cannot be superseded by an image.
+    if not header or len(header) > 3000 or _THIRD_PARTY.search(header):
+        return native
+    header = _join_name_label(header)
+    contact = _contacts(header)
+    explicit = re.search(r"(?:姓\s*名|候选人)\s*[:：]", header)
+    if not _APPLICANT.search(header) or not (any(contact.values()) or explicit):
+        return native
+    native_source = _page_source([native], [])
+    own_name = _header_name(native_source)
+    visual_name = _header_name(_page_source([header], []))
+    native_contacts = _contacts(native)
+    if own_name and visual_name and own_name != visual_name:
+        return native
+    if any(
+        native_contacts[kind] and contact[kind] - native_contacts[kind]
+        for kind in contact
+    ):
+        return native
+    if len(contact["phone"]) > 1 or len(contact["email"]) > 1:
+        return native
+    if not (
+        (not own_name and (visual_name or explicit or any(contact.values())))
+        or any(contact[key] - native_contacts[key] for key in contact)
+    ):
+        return native
+    return header + "\n" + native
+
+
+def pdf_source(
+    blob: bytes, transcribe_image: TranscribeImage | None = None
+) -> SourceText | None:
+    """Return usable native text, or None for the full-document extraction path."""
+    try:
+        pdf = PdfReader(BytesIO(blob), strict=False)
+        if pdf.is_encrypted:
+            raise ParseFailure("FILE_ENCRYPTED")
+    except (PyPdfError, OSError, ValueError, RecursionError):
+        raise ParseFailure("FILE_DAMAGED") from None
+
+    try:
+        if not pdf.pages or len(pdf.pages) > 80:
+            return None
+        first = pdf.pages[0]
+        paints = []
+
+        def painted(operator, args, matrix, _text_matrix):
+            if operator == b"Do" and len(args) == 1:
+                paints.append((args[0], tuple(matrix)))
+
+        pages = []
+        length = 0
+        for number, page in enumerate(pdf.pages):
+            raw = page.extract_text(
+                visitor_operand_before=painted if number == 0 else None
+            )
+            text = source_text(raw or "").value
+            visible = "\n".join(
+                line
+                for line in text.splitlines()
+                if not PDF_WATERMARK.fullmatch(line.strip())
+            )
+            if len(re.sub(r"\W", "", visible)) < 12:
+                resources = page.get("/Resources")
+                if resources and resources.get_object().get("/XObject"):
+                    # An image-only page may carry a full second page of experience.
+                    return None
+            pages.append(text)
+            length += len(text) + 1
+            if length >= MAX_TEXT:
+                break
+        if len(re.findall(r"\w", "\n".join(pages))) < 40:
+            return None
+    except (
+        PyPdfError,
+        OSError,
+        ValueError,
+        TypeError,
+        IndexError,
+        KeyError,
+        RecursionError,
+    ):
+        return None
+
+    first_text = pages[0]
+    enough_identity = _header_name(_page_source([first_text], [])) and any(
+        _contacts(first_text).values()
+    )
+    warnings = []
+    if transcribe_image and paints and not enough_identity:
+        try:
+            object_name = _header_object(first, paints)
+            if object_name:
+                original = first.images[object_name]
+                if (
+                    original.data.startswith(b"\xff\xd8")
+                    and len(original.data) <= MAX_VISION_IMAGE
+                    and max(original.image.size) <= 4096
+                ):
+                    # Avoid a second lossy JPEG pass over fine strokes in names and numbers.
+                    vision_image(original.data, encode=False)
+                    image = original.data
+                else:
+                    image = vision_image(original.data, encode=True)
+                header, truncated = transcribe_image(image)
+                if not truncated:
+                    pages[0] = _merge_header(first_text, source_text(header).value)
+        except CloudError as exc:
+            if exc.code == "CLOUD_LEASE_ENDED":
+                raise
+            warnings.append("PDF 首页图片文字暂未读取，可对照首页原件核对身份。")
+        except (
+            PyPdfError,
+            OSError,
+            ValueError,
+            TypeError,
+            IndexError,
+            KeyError,
+            ParseFailure,
+        ):
+            warnings.append("PDF 首页图片文字暂未读取，可对照首页原件核对身份。")
+    if len(pages) < len(pdf.pages):
+        warnings.append("提取原文超过解析上限，仅保留开头内容。")
+    return _page_source(pages, warnings)

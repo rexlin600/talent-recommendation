@@ -9,6 +9,7 @@ from datetime import date, timedelta
 from pydantic.alias_generators import to_snake
 
 from app.common.constants.resume_parser_constants import (
+    IMAGE_ENCODING_NOTICE,
     REVIEW_INVALID_CONTACT,
     REVIEW_PROOF,
     REVIEW_UNSUPPORTED_FIELDS,
@@ -22,7 +23,7 @@ from app.schemas.resume.profile import Contact, ResumeProfile
 from app.schemas.resume.response import EvidenceItem
 
 _IDENTITY_CLEANUP_WARNINGS = frozenset(
-    {REVIEW_INVALID_CONTACT, REVIEW_PROOF, REVIEW_UNSUPPORTED_FIELDS}
+    {REVIEW_INVALID_CONTACT, REVIEW_PROOF, REVIEW_UNSUPPORTED_FIELDS, IMAGE_ENCODING_NOTICE}
 )
 
 

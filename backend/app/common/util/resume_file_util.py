@@ -34,6 +34,7 @@ class SourceText:
     pages: list[tuple[int, int, int]] = field(default_factory=list)
     layout_lines: list[str] = field(default_factory=list)
     html_observations: tuple[HtmlObservation, ...] = ()
+    visual_header: bool = False
 
     def evidence(self, key: str, quote: str, offset: int | None = None) -> EvidenceItem:
         position = self.value.find(quote) if offset is None else offset

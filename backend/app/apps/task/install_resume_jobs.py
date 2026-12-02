@@ -1,10 +1,11 @@
-"""Install missing resume schedules and sync task titles in the selected XXL-JOB group."""
+"""Install missing résumé and talent schedules and sync task titles in the selected XXL-JOB group."""
 
 from argparse import ArgumentParser
 
 from sqlalchemy import text
 
 from app.apps.task.jobs.resume_jobs import RESUME_JOBS
+from app.apps.task.jobs.talent_jobs import TALENT_JOBS
 from app.common.util.database_util import database_lock
 from app.core.config import Settings
 from app.core.database.engine import database_engine
@@ -35,13 +36,14 @@ UPDATE_JOB_TITLE = text("""
       AND CAST(job_desc AS BINARY) <> :title
 """)
 
+
 def install(engine, app_name: str) -> dict[str, int]:
     added = existing = 0
     # The smoke check is seeded by MySQL initialization.
     existing_titles = {"talentRecommendationSmoke": "【手动】检查执行器连通性"}
     with database_lock(engine, "resume-xxl-install") as acquired:
         if not acquired:
-            raise RuntimeError("另一安装程序正在维护简历调度项，请稍后重试")
+            raise RuntimeError("另一安装程序正在维护调度项，请稍后重试")
         with engine.begin() as connection:
             groups = list(
                 connection.scalars(
@@ -60,7 +62,7 @@ def install(engine, app_name: str) -> dict[str, int]:
                     INSERT_GROUP, {"app_name": app_name, "title": "人才推荐执行器"}
                 ).lastrowid
             )
-            for job in RESUME_JOBS:
+            for job in (*RESUME_JOBS, *TALENT_JOBS):
                 query = text("""
                     SELECT id FROM xxl_job_info
                     WHERE job_group = :group_id AND executor_handler = :handler
@@ -116,8 +118,8 @@ def main() -> None:
     try:
         result = install(engine, args.app_name or settings.xxl_job_app_name)
         print(
-            f"安装 {result['added']} 条暂停的简历任务，"
-            f"保留 {result['existing']} 条简历任务的调度配置，"
+            f"安装 {result['added']} 条暂停的业务任务，"
+            f"保留 {result['existing']} 条业务任务的调度配置，"
             f"更新 {result['renamed']} 条任务名称。"
         )
     finally:

@@ -9,6 +9,8 @@ PDF_WATERMARK = re.compile(r"(?=.*[A-Za-z])(?=.*\d)[A-Za-z0-9_-]{32,}~{0,2}")
 MAX_PIXELS = 28_000_000
 MAX_VISION_IMAGE = 6 * 1024 * 1024
 LOCAL_VERSION = "resume-local-v13"
+IMAGE_SUFFIXES = {"jpg", "jpeg", "png", "gif", "bmp"}
+IMAGE_ENCODING_NOTICE = "图片扩展名与实际编码不同，已按照识别到的图片格式解析。"
 WORK_SECTION_HEADINGS = {
     "工作经历": "work",
     "工作经验": "work",

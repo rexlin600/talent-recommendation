@@ -46,6 +46,8 @@ PUBLIC_TALENT_FIELDS = {
     "state",
     "profileState",
     "profileVersion",
+    "profileHighlights",
+    "profileSkills",
     "educationLevel",
     "workStartYear",
     "latestJobStartDate",

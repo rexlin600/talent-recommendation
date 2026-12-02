@@ -664,6 +664,7 @@ onUnmounted(() => {
 <template>
   <RecordDrawer class="resume-detail" open wide :title="title" @close="!busy && emit('close')">
     <template v-if="row && !mode" #heading-actions>
+      <RouterLink v-if="row.talentId" class="register-button" :to="{ name: 'talents', query: { id: row.talentId } }">查看人才画像</RouterLink>
       <button v-if="hasActiveTask" class="register-button" type="button" :disabled="busy" @click="open('cancel')">取消解析</button>
       <button v-else-if="canEdit" class="register-button" type="button" :disabled="busy" @click="open('retry')">重新解析</button>
     </template>

@@ -50,6 +50,8 @@ class TalentSummary(ResumeData):
     state: TalentState
     profile_state: ProfileState | None
     profile_version: int | None
+    profile_highlights: list[str] = Field(default_factory=list, max_length=2)
+    profile_skills: list[str] = Field(default_factory=list, max_length=3)
     education_level: Literal[1, 2, 3, 4, 5, 6] | None = None
     work_start_year: int | None = None
     latest_job_start_date: date | None = None

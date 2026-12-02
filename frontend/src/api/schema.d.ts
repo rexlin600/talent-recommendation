@@ -472,6 +472,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/talents/{talent_id}/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查看当前人才画像与来源证据 */
+        get: operations["getTalentProfile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/talents/{talent_id}/profile/rebuild": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 请求重新生成人才画像 */
+        post: operations["rebuildTalentProfile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/knowledge/mappings/groups": {
         parameters: {
             query?: never;
@@ -748,6 +782,18 @@ export interface components {
             /** Requestid */
             requestId: string;
         };
+        /** ApiResponse[TalentPortrait] */
+        ApiResponse_TalentPortrait_: {
+            status: components["schemas"]["ResponseStatus"];
+            /** Msg */
+            msg: string;
+            data: components["schemas"]["TalentPortrait"] | null;
+            errorCode: components["schemas"]["ErrorCode"] | null;
+            /** Errormsg */
+            errorMsg: string | null;
+            /** Requestid */
+            requestId: string;
+        };
         /** ApiResponse[list[ParseAttempt]] */
         ApiResponse_list_ParseAttempt__: {
             status: components["schemas"]["ResponseStatus"];
@@ -1003,7 +1049,7 @@ export interface components {
          * @description Stable numeric code, public description, and default HTTP status.
          * @enum {integer}
          */
-        ErrorCode: 10000001 | 10000002 | 10000003 | 10000004 | 10000005 | 10000006 | 10000007 | 10000008 | 10000009 | 10000010 | 10000011 | 20000001 | 20000002 | 20000003 | 20000004;
+        ErrorCode: 10000001 | 10000002 | 10000003 | 10000004 | 10000005 | 10000006 | 10000007 | 10000008 | 10000009 | 10000010 | 10000011 | 20000001 | 20000002 | 20000003 | 20000004 | 21000001;
         /** ErrorDetails */
         ErrorDetails: {
             /** Retryable */
@@ -1603,6 +1649,75 @@ export interface components {
          * @enum {integer}
          */
         ParseStatus: 1 | 2 | 3 | 4 | 5;
+        /** ProfileDimension */
+        ProfileDimension: {
+            /**
+             * Key
+             * @enum {string}
+             */
+            key: "position_function" | "industry_company" | "skill_method" | "experience" | "education" | "credential_language" | "intent";
+            /** Label */
+            label: string;
+            /**
+             * Score
+             * @description 本维证据覆盖等级；无可用证据时为空。
+             */
+            score: number | null;
+            /** Basis */
+            basis: string;
+            /** Items */
+            items: components["schemas"]["ProfileItem"][];
+        };
+        /** ProfileEvidence */
+        ProfileEvidence: {
+            /** Resumeid */
+            resumeId: string;
+            /** Revision */
+            revision: number;
+            /**
+             * Sourcetype
+             * @enum {string}
+             */
+            sourceType: "resume_basic" | "resume_work_experience" | "resume_project_experience" | "resume_skill" | "resume_language" | "resume_award" | "resume_certificate" | "resume_education" | "resume_intent" | "resume_self_evaluation";
+            /** Recordid */
+            recordId: string;
+            /** Snippet */
+            snippet: string;
+        };
+        /** ProfileFinding */
+        ProfileFinding: {
+            /** Code */
+            code: string;
+            /** Title */
+            title: string;
+            /** Detail */
+            detail: string;
+            /** Evidence */
+            evidence: components["schemas"]["ProfileEvidence"][];
+        };
+        /** ProfileItem */
+        ProfileItem: {
+            /** Label */
+            label: string;
+            /** Detail */
+            detail: string;
+            /** Conceptcode */
+            conceptCode?: string | null;
+            /**
+             * Historical
+             * @default false
+             */
+            historical: boolean;
+            /**
+             * Disclosedlevel
+             * @description 主简历明确披露的技能或语言熟练度
+             */
+            disclosedLevel?: number | null;
+            /** Disclosedleveltext */
+            disclosedLevelText?: string | null;
+            /** Evidence */
+            evidence: components["schemas"]["ProfileEvidence"][];
+        };
         /**
          * ProfileState
          * @enum {integer}
@@ -1650,6 +1765,15 @@ export interface components {
             projectAchievements?: string | null;
             /** Techstack */
             techStack?: string | null;
+        };
+        /** RebuildPortrait */
+        RebuildPortrait: {
+            /** Expectedtalentversion */
+            expectedTalentVersion: number;
+            /** Expectedprofileversion */
+            expectedProfileVersion: number;
+            /** Reason */
+            reason: string;
         };
         /**
          * ResponseStatus
@@ -2116,6 +2240,10 @@ export interface components {
             profileState: components["schemas"]["ProfileState"] | null;
             /** Profileversion */
             profileVersion: number | null;
+            /** Profilehighlights */
+            profileHighlights?: string[];
+            /** Profileskills */
+            profileSkills?: string[];
             /** Educationlevel */
             educationLevel?: (1 | 2 | 3 | 4 | 5 | 6) | null;
             /** Workstartyear */
@@ -2167,6 +2295,32 @@ export interface components {
             /** Currentlocation */
             currentLocation?: string | null;
         };
+        /** TalentPortrait */
+        TalentPortrait: {
+            /** Talentid */
+            talentId: string;
+            /** Talentversion */
+            talentVersion: number;
+            state: components["schemas"]["ProfileState"];
+            /** Profileversion */
+            profileVersion: number;
+            /** Primaryresumeid */
+            primaryResumeId: string | null;
+            /** Generatedat */
+            generatedAt?: string | null;
+            /** Assessedat */
+            assessedAt?: string | null;
+            /** Summarytext */
+            summaryText?: string | null;
+            /** Dimensions */
+            dimensions?: components["schemas"]["ProfileDimension"][];
+            /** Strengths */
+            strengths?: components["schemas"]["ProfileFinding"][];
+            /** Risks */
+            risks?: components["schemas"]["ProfileFinding"][];
+            /** Message */
+            message?: string | null;
+        };
         /** TalentSource */
         TalentSource: {
             /** Resumeid */
@@ -2210,6 +2364,10 @@ export interface components {
             profileState: components["schemas"]["ProfileState"] | null;
             /** Profileversion */
             profileVersion: number | null;
+            /** Profilehighlights */
+            profileHighlights?: string[];
+            /** Profileskills */
+            profileSkills?: string[];
             /** Educationlevel */
             educationLevel?: (1 | 2 | 3 | 4 | 5 | 6) | null;
             /** Workstartyear */
@@ -4897,6 +5055,180 @@ export interface operations {
                 };
             };
             /** @description 人才档案不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+        };
+    };
+    getTalentProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                talent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_TalentPortrait_"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+        };
+    };
+    rebuildTalentProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                talent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RebuildPortrait"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_TalentPortrait_"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Not Found */
             404: {
                 headers: {
                     [name: string]: unknown;

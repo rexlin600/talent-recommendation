@@ -32,7 +32,7 @@ from app.exception.resume_errors import resume_conflict, resume_not_found
 from app.schemas.common.request import PageRequest
 from app.schemas.common.response import Page
 from app.schemas.resume.mapping import NewTerm, StandardTerm
-from app.services.resume.dictionary import CATALOGS
+from app.models.knowledge import CATALOGS
 
 Qualifiers = Sequence[set[str] | None]
 

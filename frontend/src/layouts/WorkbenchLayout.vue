@@ -8,7 +8,7 @@ import { useConnectionStore } from '../stores/connection'
 const route = useRoute()
 const connection = useConnectionStore()
 const main = ref<HTMLElement | null>(null)
-const collapsed = ref(false)
+const collapsed = ref(window.matchMedia('(max-width: 600px)').matches)
 const navigationKey = 'workbench-navigation-collapsed'
 const connectionLabels = { idle: '等待检查服务', checking: '正在检查服务', online: '服务已连接', offline: '服务连接失败' }
 const localRecords = computed(() => route.name === 'jobs' || (route.name === 'talents' && isTalentExampleView(route.query)))
@@ -19,7 +19,10 @@ function toggleNavigation() {
 }
 
 onMounted(() => {
-  try { collapsed.value = localStorage.getItem(navigationKey) === 'true' } catch { /* Use the expanded default. */ }
+  try {
+    const preference = localStorage.getItem(navigationKey)
+    if (preference !== null) collapsed.value = preference === 'true'
+  } catch { /* Keep the viewport default when storage is unavailable. */ }
   void connection.check()
 })
 watch(() => route.name, () => main.value?.focus({ preventScroll: Boolean(route.meta.management) }), { flush: 'post' })

@@ -1,7 +1,7 @@
 from sqlalchemy import Engine, and_, func, or_, select
 
 from app.common.enums.resume_enums import ResumeStatus
-from app.common.enums.talent_enums import TalentState
+from app.common.enums.talent_enums import ProfileState, TalentState
 from app.common.util.database_util import one
 from app.common.util.datetime_util import api_time, database_time
 from app.common.util.resume_contact_mask import ResumeContactMask
@@ -9,6 +9,7 @@ from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError
 from app.models.resume import resume
 from app.models.talent import talent, talent_profile, talent_resume
+from app.services.talent.profile_visibility import current_editions
 from app.schemas.talent import (
     TalentDetail,
     TalentDirectorySearch,
@@ -82,12 +83,24 @@ def _visible_talents():
     )
 
 
-def _summary(row):
+def _summary(row, edition=None):
+    published = edition["summary"] if edition else {}
     primary = row["primary_resume_id"]
     return TalentSummary.model_validate(
         dict(row)
         | {
             "id": str(row["id"]),
+            "profile_state": (
+                ProfileState.UPDATE_PENDING
+                if row["state"] == TalentState.ACTIVE and primary
+                else ProfileState.WITHDRAWN
+            )
+            if row["profile_state"] == ProfileState.AVAILABLE and not edition
+            else row["profile_state"],
+            "profile_highlights": [
+                item["title"] for item in published.get("strengths", [])[:2]
+            ],
+            "profile_skills": published.get("skills", [])[:3],
             "primary_resume_id": str(primary) if primary is not None else None,
             "updated_at": api_time(row["updated_at"]),
             "created_at": api_time(row["created_at"]),
@@ -150,11 +163,18 @@ def list_talents(engine: Engine, params: TalentDirectorySearch) -> TalentList:
         state_counts = {
             str(state.value): counts.get(state.value, 0) for state in TalentState
         }
-        rows = connection.execute(
-            visible.order_by(t.id.desc()).offset(params.offset).limit(params.page_size)
+        rows = (
+            connection.execute(
+                visible.order_by(t.id.desc())
+                .offset(params.offset)
+                .limit(params.page_size)
+            )
+            .mappings()
+            .all()
         )
+        editions = current_editions(connection, rows)
         return TalentList(
-            items=[_summary(row) for row in rows.mappings()],
+            items=[_summary(row, editions.get(row["id"])) for row in rows],
             total=counts.get(params.state, 0)
             if params.state is not None
             else sum(state_counts.values()),
@@ -180,7 +200,9 @@ def get_talent(engine: Engine, talent_id: int) -> TalentDetail:
             .order_by((r.id == primary).desc(), r.id.desc())
         )
         return TalentDetail(
-            **_summary(row).model_dump(),
+            **_summary(
+                row, current_editions(connection, [row]).get(talent_id)
+            ).model_dump(),
             sources=[
                 TalentSource(
                     resume_id=str(source.id),

@@ -3,17 +3,14 @@ import unittest
 from dataclasses import replace
 from unittest.mock import AsyncMock, Mock, patch
 
-from app.apps.task.jobs.resume_jobs import (
-    RESUME_JOBS,
-    bind_resume_job,
-    parse_job_params,
-)
+from app.apps.task.jobs.resume_jobs import RESUME_JOBS
 from app.apps.task.jobs.talent_jobs import (
     PROFILE_DISPATCH,
     PROFILE_PUBLISH,
     PROFILE_RECOVERY,
     TALENT_JOBS,
 )
+from app.core.task.job_contract import bind_job, parse_job_params
 from pyxxl.ctx import g
 from pyxxl.executor import JobHandler
 from pyxxl.schema import RunData
@@ -121,7 +118,7 @@ class TalentJobBindingTests(unittest.IsolatedAsyncioTestCase):
         for job, _defaults, bounds in JOB_PARAMS:
             with self.subTest(job=job.name):
                 worker = AsyncMock(return_value={"skipped": 0, "claimed": 2})
-                bind_resume_job(handler, job, worker)
+                bind_job(handler, job, worker)
                 entry = handler.get(job.name)
                 self.assertTrue(entry.is_async)
                 params = {key: maximum for key, (_minimum, maximum) in bounds.items()}
@@ -149,3 +146,4 @@ class TalentJobBindingTests(unittest.IsolatedAsyncioTestCase):
                     await entry.start(5)
                 worker.assert_not_awaited()
                 self.assertNotIn("test-only-private-value", str(raised.exception))
+                self.assertIn("画像任务参数", str(raised.exception))

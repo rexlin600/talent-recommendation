@@ -1,0 +1,207 @@
+import unittest
+from datetime import datetime
+
+from app.models.talent.profile_versioning import DIMENSION_TABLES
+from app.services.talent.profile_findings import summarize
+
+
+def ref(table, record=1, resume=11, snippet="原料溯源"):
+    return {
+        "source_type": table,
+        "source_record_id": record,
+        "source_resume_id": resume,
+        "snippet": snippet,
+    }
+
+
+def item(label, *refs, **extra):
+    return {
+        "label": label,
+        "detail": label,
+        "historical": False,
+        "evidence": list(refs),
+    } | extra
+
+
+def generate(*, dims=None, facts=None):
+    dimensions = {key: [] for key in DIMENSION_TABLES} | (dims or {})
+    return summarize(
+        {"primary_resume_id": 11, "facts": facts or {}, "knowledge": {}},
+        dimensions,
+        datetime(2026, 12, 2, 15),
+    )
+
+
+class ProfileFindingsTests(unittest.TestCase):
+    def test_counts_distinct_rows_and_keeps_unknown_separate(self):
+        single = item(
+            "一条记录重复引用",
+            ref("resume_work_experience"),
+            ref("resume_work_experience"),
+        )
+        multiple = item("多个来源", *(ref("resume_education", i) for i in range(6)))
+        result = generate(
+            dims={"experience": [single, single], "education": [multiple]}
+        )
+        self.assertEqual(result["dimensions"]["experience"]["score"], 1)
+        self.assertEqual(result["dimensions"]["education"]["score"], 5)
+        self.assertIn("6 条", result["dimensions"]["education"]["basis"])
+        self.assertIsNone(result["dimensions"]["intent"]["score"])
+        self.assertIn("主意向", result["dimensions"]["intent"]["basis"])
+        self.assertEqual(result["risks"], [])
+
+    def test_achievement_preserves_scope_and_supplement_is_explicit(self):
+        row = {
+            "id": 3,
+            "resume_id": 11,
+            "position_title": "质检员",
+            "work_achievements": "将返工率从 4% 降到 2%",
+        }
+        result = generate(
+            facts={
+                "resume_work_experience": [
+                    row,
+                    row
+                    | {"id": 4, "resume_id": 12, "work_achievements": "未采纳的成果"},
+                    row | {"id": 5, "resume_id": 12, "supplement_id": 9},
+                ]
+            }
+        )
+        first, other = result["strengths"]
+        self.assertIn("4% 降到 2%", first["title"])
+        self.assertEqual(
+            first["evidence"],
+            [ref("resume_work_experience", 3, snippet=row["work_achievements"])],
+        )
+        self.assertIn("历史", other["title"])
+        self.assertNotIn("未采纳", str(result))
+
+    def test_skill_without_usage_and_current_vs_historical_levels(self):
+        current = item(
+            "批次追溯",
+            ref("resume_skill"),
+            facts={"proficiency_code": 3},
+            concept_code="SK1",
+        )
+        historical = item(
+            "只在过去使用",
+            ref("resume_skill", 2, 12),
+            historical=True,
+            facts={"proficiency_code": 5},
+        )
+        practice = item(
+            "批次追溯",
+            ref("resume_project_experience", 6, snippet="实施批次追溯"),
+            concept_code="SK1",
+        )
+        alone = generate(dims={"skill_method": [current, current, historical]})
+        self.assertEqual(
+            [r["code"] for r in alone["risks"]], ["SKILL_PRACTICE_TO_VERIFY"]
+        )
+        self.assertEqual(len(alone["risks"][0]["evidence"]), 1)
+        used = generate(dims={"skill_method": [current, practice]})
+        self.assertFalse(used["risks"])
+        self.assertIn("熟练", used["strengths"][0]["detail"])
+        self.assertEqual(len(used["strengths"][0]["evidence"]), 2)
+        self.assertEqual(used["skills"], ["批次追溯"])
+
+    def test_certificates_expiry_on_assessment_day_and_undisclosed_term(self):
+        base = {"resume_id": 11, "certificate_name": "设备操作证"}
+        result = generate(
+            facts={
+                "resume_certificate": [
+                    base | {"id": 1, "valid_until": "2026-12-01"},
+                    base
+                    | {
+                        "id": 2,
+                        "certificate_name": "技术认证",
+                        "valid_until": "2026-12-02",
+                    },
+                    base | {"id": 3},
+                    base | {"id": 4, "certificate_name": "课程结业证书"},
+                ]
+            }
+        )
+        self.assertEqual(
+            [r["code"] for r in result["risks"]],
+            ["CERTIFICATE_EXPIRED", "CERTIFICATE_VALIDITY_TO_VERIFY"],
+        )
+        self.assertEqual(
+            [r["evidence"][0]["source_record_id"] for r in result["risks"]], [1, 3]
+        )
+        self.assertEqual(
+            {r["evidence"][0]["source_record_id"] for r in result["strengths"]},
+            {2, 3, 4},
+        )
+
+    def test_duration_only_is_not_a_demonstrated_strength(self):
+        result = generate(
+            facts={
+                "resume_work_experience": [
+                    {
+                        "id": 3,
+                        "resume_id": 11,
+                        "position_title": "操作员",
+                        "work_content": "工作1个月",
+                    }
+                ]
+            }
+        )
+        self.assertEqual(result["strengths"], [])
+
+    def test_partial_dates_prevent_spurious_chronology_conflicts(self):
+        row = {
+            "id": 1,
+            "resume_id": 11,
+            "position_title": "生产专员",
+            "start_date": "2025-08-01",
+            "start_precision": 2,
+            "end_date": "2025-01-01",
+            "end_precision": 1,
+        }
+        result = generate(
+            facts={
+                "resume_work_experience": [
+                    row,
+                    row | {"id": 2, "end_date": "2024-01-01"},
+                    row | {"id": 3, "end_precision": None},
+                ]
+            }
+        )
+        self.assertEqual(len(result["risks"]), 1)
+        self.assertEqual(result["risks"][0]["evidence"][0]["source_record_id"], 2)
+
+    def test_private_demographics_and_language_dimension_are_not_ability_facts(self):
+        result = generate(
+            facts={
+                "resume_basic": [
+                    {"id": 1, "resume_id": 11, "gender_code": 2, "birth_year": 1980}
+                ],
+                "resume_language": [
+                    {
+                        "id": 2,
+                        "resume_id": 11,
+                        "language_name": "英语",
+                        "ability_name": "听力",
+                    },
+                    {
+                        "id": 3,
+                        "resume_id": 12,
+                        "supplement_id": 9,
+                        "language_name": "法语",
+                        "proficiency_text": "C1",
+                    },
+                ],
+                "resume_work_experience": [
+                    {
+                        "id": 4,
+                        "resume_id": 11,
+                        "work_content": "调试设备 联系电话 13800138000",
+                    }
+                ],
+            }
+        )
+        self.assertEqual(len(result["strengths"]), 1)
+        self.assertNotIn("13800138000", str(result))
+        self.assertNotIn("1980", str(result))
+        self.assertFalse(result["risks"])

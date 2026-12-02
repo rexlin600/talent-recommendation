@@ -23,28 +23,10 @@ from sqlalchemy.dialects.mysql import JSON as MySQLJSON
 from sqlalchemy.engine import Connection
 
 from app.common.util.resume_text_util import resume_lookup_key, resume_text
+from app.models.knowledge import CATALOGS, Catalog
 from app.schemas.resume.profile import ResumeProfile
 
 
-@dataclass(frozen=True)
-class Catalog:
-    name: str
-    reference: str
-    label: str
-    qualifier: str | None = None
-
-
-CATALOGS = {
-    "school": Catalog("kb_school", "id", "school_name"),
-    "major": Catalog("kb_major", "major_code", "major_name", "catalog_kind"),
-    "company": Catalog("kb_company", "id", "company_name"),
-    "position": Catalog("kb_position", "concept_code", "concept_name"),
-    "industry": Catalog("kb_industry", "concept_code", "concept_name"),
-    "function": Catalog("kb_function", "concept_code", "concept_name"),
-    "skill": Catalog("kb_skill", "concept_code", "concept_name", "skill_kind"),
-    "language": Catalog("kb_language", "concept_code", "concept_name"),
-    "certificate": Catalog("kb_certificate", "id", "certificate_name", "issuer_name"),
-}
 _REGION_CATALOG = Catalog("kb_region", "region_code", "region_name")
 _ETHNICITY_CATALOG = Catalog("kb_ethnicity", "ethnicity_name", "ethnicity_name")
 _OPTIONAL_CATALOGS = (_REGION_CATALOG, _ETHNICITY_CATALOG)
@@ -334,9 +316,11 @@ def _region_dictionary_labels(
     for _ in range(3):
         if not pending:
             break
-        entries = connection.execute(
-            select(kb).where(kb.c.region_code.in_(sorted(pending)))
-        ).mappings().all()
+        entries = (
+            connection.execute(select(kb).where(kb.c.region_code.in_(sorted(pending))))
+            .mappings()
+            .all()
+        )
         regions.update((entry["region_code"], entry) for entry in entries)
         queried.update(pending)
         pending = {

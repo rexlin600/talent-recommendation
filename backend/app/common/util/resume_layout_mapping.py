@@ -483,7 +483,7 @@ def enrich_document_identity(data, source, evidence) -> None:
     for header in (raw_header, visual_header):
         names = {}
         for name, line, demographics, match, explicit in _identity_names(
-            header, page_layout=bool(source.pages), source=source
+            header, page_layout=bool(source.pages) or source.visual_header, source=source
         ):
             if name not in names or explicit:
                 names[name] = (line, demographics, match, explicit)

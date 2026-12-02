@@ -1,0 +1,193 @@
+"""Read the current visible edition and request a rebuild under the talent lock."""
+
+from sqlalchemy import Engine
+
+from app.common.enums.talent_enums import ProfileState, TalentState
+from app.common.util.database_util import one
+from app.common.util.datetime_util import api_time
+from app.common.util.resume_contact_mask import ResumeContactMask
+from app.dao.system import write_operation_log
+from app.dao.talent_construction import lock_talents, mark_profile_pending
+from app.dao.talent_profile import read_version
+from app.exception.error_codes import ErrorCode
+from app.exception.errors import BusinessError
+from app.models.talent import talent
+from app.schemas.talent_profile import (
+    ProfileDimension,
+    ProfileEvidence,
+    ProfileFinding,
+    ProfileItem,
+    RebuildPortrait,
+    TalentPortrait,
+)
+from app.services.talent.directory import _select_summary, _visible_talents
+from app.services.talent.profile_visibility import current_editions
+
+DIMENSION_LABELS = {
+    "position_function": "岗位与职能",
+    "industry_company": "行业与企业",
+    "skill_method": "技能与方法",
+    "experience": "经历与项目",
+    "education": "教育与专业",
+    "credential_language": "证书与语言",
+    "intent": "求职意向",
+}
+_MESSAGES = {
+    ProfileState.PENDING: "已进入画像生成队列",
+    ProfileState.RUNNING: "正在生成七维画像",
+    ProfileState.WITHDRAWN: "当前缺少可用于画像的有效主简历",
+    ProfileState.UPDATE_PENDING: "画像来源已更新，正在等待重新生成",
+    ProfileState.FAILED: "最近一次画像生成失败，可请求重新生成",
+}
+_MASK = ResumeContactMask([])
+
+
+def _row(connection, talent_id):
+    row = one(
+        connection,
+        _select_summary().where(*_visible_talents(), talent.c.id == talent_id),
+    )
+    if row is None:
+        raise BusinessError(ErrorCode.NOT_FOUND, "人才档案不存在")
+    return row
+
+
+def _base(row) -> TalentPortrait:
+    primary = row["primary_resume_id"]
+    state = row["profile_state"] or ProfileState.PENDING
+    if not primary or row["state"] != TalentState.ACTIVE:
+        state = ProfileState.WITHDRAWN
+    return TalentPortrait(
+        talent_id=str(row["id"]),
+        talent_version=row["version"],
+        state=state,
+        profile_version=row["profile_version"] or 0,
+        primary_resume_id=str(primary) if primary else None,
+        message="当前人才档案已停用"
+        if row["state"] != TalentState.ACTIVE
+        else _MESSAGES.get(state),
+    )
+
+
+def _disclosed_proficiency(dimension, item):
+    if item.get("historical") or dimension not in {
+        "skill_method",
+        "credential_language",
+    }:
+        return {}
+    values = item.get("facts", {})
+    return {
+        "disclosed_level": values.get("proficiency_code") or None,
+        "disclosed_level_text": _MASK.text(values.get("proficiency_text")),
+    }
+
+
+def _edition_contents(edition: dict) -> dict:
+    revisions = {
+        row["resume_id"]: row["revision"]
+        for row in edition["source_manifest"]["sources"]
+    }
+
+    def evidence(refs):
+        return [
+            ProfileEvidence(
+                resume_id=str(ref["source_resume_id"]),
+                revision=revisions[ref["source_resume_id"]],
+                source_type=ref["source_type"],
+                record_id=str(ref["source_record_id"]),
+                snippet=_MASK.text(ref["snippet"]),
+            )
+            for ref in refs
+        ]
+
+    def findings(values):
+        return [
+            ProfileFinding(
+                code=row["code"],
+                title=_MASK.text(row["title"]),
+                detail=_MASK.text(row["detail"]),
+                evidence=evidence(row["evidence"]),
+            )
+            for row in values
+        ]
+
+    summary = edition["summary"]
+    dimensions = []
+    for key, label in DIMENSION_LABELS.items():
+        items = [
+            ProfileItem(
+                label=_MASK.text(item["label"]),
+                detail=_MASK.text(item["detail"]),
+                concept_code=item.get("concept_code"),
+                historical=item.get("historical", False),
+                **_disclosed_proficiency(key, item),
+                evidence=evidence(item["evidence"]),
+            )
+            for item in edition["dimensions"][key]
+        ]
+        metric = summary["dimensions"][key]
+        dimensions.append(
+            ProfileDimension(
+                key=key,
+                label=label,
+                items=items,
+                basis=_MASK.text(metric["basis"]),
+                score=metric["score"] if items else None,
+            )
+        )
+    return {
+        "assessed_at": api_time(edition["assessed_at"]),
+        "generated_at": api_time(edition["created_at"]),
+        "summary_text": _MASK.text(summary["summary_text"]),
+        "dimensions": dimensions,
+        "strengths": findings(summary["strengths"]),
+        "risks": findings(summary["risks"]),
+    }
+
+
+def get_profile(engine: Engine, talent_id: int) -> TalentPortrait:
+    with engine.connect() as connection:
+        row = _row(connection, talent_id)
+        response = _base(row)
+        if response.state != ProfileState.AVAILABLE:
+            return response
+        if talent_id not in current_editions(connection, [row]):
+            response.state = ProfileState.UPDATE_PENDING
+            response.message = _MESSAGES[response.state]
+            return response
+        edition = read_version(connection, talent_id, response.profile_version)
+        return response.model_copy(update=_edition_contents(edition))
+
+
+def rebuild_profile(
+    engine: Engine, talent_id: int, request: RebuildPortrait, actor: str
+) -> TalentPortrait:
+    with engine.begin() as connection:
+        lock_talents(connection, [talent_id])
+        row = _row(connection, talent_id)
+        response = _base(row)
+        if (response.talent_version, response.profile_version) != (
+            request.expected_talent_version,
+            request.expected_profile_version,
+        ):
+            raise BusinessError(
+                ErrorCode.VERSION_CONFLICT, "人才档案或画像版本已更新，请刷新后再试"
+            )
+        if not response.primary_resume_id or row["state"] != TalentState.ACTIVE:
+            raise BusinessError(ErrorCode.TALENT_PROFILE_INELIGIBLE)
+        if row["profile_state"] in (
+            ProfileState.PENDING,
+            ProfileState.UPDATE_PENDING,
+            ProfileState.RUNNING,
+        ):
+            return response
+        mark_profile_pending(connection, talent_id, actor)
+        write_operation_log(
+            connection,
+            "talent",
+            talent_id,
+            action="请求重新生成人才画像",
+            reason=_MASK.text(request.reason),
+            actor=actor,
+        )
+        return _base(_row(connection, talent_id))

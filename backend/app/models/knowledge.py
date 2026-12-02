@@ -1,5 +1,7 @@
 """Knowledge mapping fields and decisions shared by business domains."""
 
+from dataclasses import dataclass
+
 from sqlalchemy import Column, Computed, Index, MetaData, Table, text
 from sqlalchemy.dialects import mysql
 
@@ -10,6 +12,27 @@ from app.models.table_columns import (
     primary_id,
     state_column,
 )
+
+
+@dataclass(frozen=True)
+class Catalog:
+    name: str
+    reference: str
+    label: str
+    qualifier: str | None = None
+
+
+CATALOGS = {
+    "school": Catalog("kb_school", "id", "school_name"),
+    "major": Catalog("kb_major", "major_code", "major_name", "catalog_kind"),
+    "company": Catalog("kb_company", "id", "company_name"),
+    "position": Catalog("kb_position", "concept_code", "concept_name"),
+    "industry": Catalog("kb_industry", "concept_code", "concept_name"),
+    "function": Catalog("kb_function", "concept_code", "concept_name"),
+    "skill": Catalog("kb_skill", "concept_code", "concept_name", "skill_kind"),
+    "language": Catalog("kb_language", "concept_code", "concept_name"),
+    "certificate": Catalog("kb_certificate", "id", "certificate_name", "issuer_name"),
+}
 
 metadata = MetaData()
 RESUME_MAPPING_SUBJECT = "resume"

@@ -1,25 +1,25 @@
-"""Scheduling contracts for standalone talent profile generation.
-
-Install TALENT_JOBS once durable build records, per-dimension leases and atomic
-publication are implemented.
-"""
+"""Schedules and validated batch parameters for talent portrait jobs."""
 
 from pydantic import Field
 
-from app.apps.task.jobs.resume_jobs import JobParams, JobSchedule
+from app.core.task.job_contract import JobParams, JobSchedule
 
 
-class ProfileDispatch(JobParams):
+class ProfileParams(JobParams):
+    domain = "画像"
+
+
+class ProfileDispatch(ProfileParams):
     limit: int = Field(default=5, ge=1, le=20)
     lease_seconds: int = Field(default=120, ge=30, le=150)
 
 
-class ProfileRecovery(JobParams):
+class ProfileRecovery(ProfileParams):
     limit: int = Field(default=50, ge=1, le=500)
     max_attempts: int = Field(default=3, ge=1, le=10)
 
 
-class ProfilePublish(JobParams):
+class ProfilePublish(ProfileParams):
     limit: int = Field(default=10, ge=1, le=100)
 
 

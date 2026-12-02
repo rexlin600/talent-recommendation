@@ -9,6 +9,8 @@ from pydantic import ValidationError
 from sqlalchemy import Engine
 
 from app.common.constants.resume_parser_constants import (
+    IMAGE_ENCODING_NOTICE,
+    IMAGE_SUFFIXES,
     LOCAL_VERSION,
     MAX_MARKUP,
     REVIEW_INVALID_CONTACT,
@@ -16,10 +18,12 @@ from app.common.constants.resume_parser_constants import (
     REVIEW_PROOF,
     REVIEW_UNSUPPORTED_FIELDS,
 )
+from app.common.constants.validation_constants import EMAIL_RE, MOBILE_RE
 from app.common.util.resume_file_util import (
     SourceText,
     decode_text,
     detect_format,
+    docx_text,
     ensure_size,
     format_differs,
     html_source,
@@ -29,6 +33,7 @@ from app.common.util.resume_file_util import (
     vision_image,
     xml_text,
 )
+from app.common.util.resume_header_identity import recover_header_identity
 from app.common.util.resume_html_mapping import apply_html_language_abilities
 from app.common.util.resume_mapping_util import (
     apply_source_demographics,
@@ -37,6 +42,8 @@ from app.common.util.resume_mapping_util import (
     parse_structured_profile,
     validate_mapped_profile,
 )
+from app.common.util.resume_pdf import pdf_source
+from app.common.util.resume_profile_util import profile_has_sufficient_evidence
 from app.core.config import Settings
 from app.exception.resume_errors import CloudError, ParseFailure
 from app.schemas.resume.parsing import ParseOutcome, ResumeFormat
@@ -70,6 +77,11 @@ class Parser:
                 source = source_text(
                     reusable, [item for item in warnings if isinstance(item, str)]
                 )
+                if (
+                    str(record.get("file_extension") or "").lower().lstrip(".")
+                    in IMAGE_SUFFIXES
+                ):
+                    source.pages = [(0, len(source.value), 1)]
             else:
                 if blob is None:
                     raise ParseFailure("ORIGINAL_MISSING")
@@ -84,12 +96,38 @@ class Parser:
                 detected = detect_format(blob, declared)
                 source = self._extract(record, task_id, blob, detected)
                 if format_differs(declared, detected):
-                    source.warnings.append("文件后缀与识别到的格式不同，请核对原件。")
+                    notice = (
+                        IMAGE_ENCODING_NOTICE
+                        if detected.kind == "image" and declared in IMAGE_SUFFIXES
+                        else "文件后缀与识别到的格式不同，请核对原件。"
+                    )
+                    source.warnings.append(notice)
             if not source.value.strip():
                 raise ParseFailure("TEXT_EMPTY", source)
             if self.settings.resume_parser_cloud_enabled:
                 version = self.settings.resume_mapping_model[:64]
-                profile, evidence, warnings = self._map_cloud(task_id, source)
+                try:
+                    profile, evidence, warnings = self._map_cloud(task_id, source)
+                except ParseFailure as error:
+                    if error.code != "STRUCTURE_INVALID":
+                        raise
+                    profile, evidence, warnings = map_local_profile(source)
+                    # Rebuild the fallback identity using only the candidate's header.
+                    # Generic local parsing can also find contact tokens in the résumé body.
+                    profile.contacts.clear()
+                    evidence = [
+                        item
+                        for item in evidence
+                        if not item.field.startswith("contacts.")
+                    ]
+                    recover_header_identity(profile, evidence, source)
+                    if not profile_has_sufficient_evidence(
+                        profile, evidence, source.value
+                    ):
+                        raise
+                    version = LOCAL_VERSION
+                    warnings.append(REVIEW_PROOF)
+                recover_header_identity(profile, evidence, source)
                 data = profile.model_dump(mode="json", by_alias=True, exclude_none=True)
                 locally_validated = {"reportedAge", "genderCode"}
                 for field in locally_validated:
@@ -160,6 +198,21 @@ class Parser:
             return source_text(xml_text(blob))
         if kind == "pdf":
             validate_pdf(blob)
+            native = pdf_source(
+                blob,
+                transcribe_image=(
+                    lambda image: self.cloud.vision(task_id, image, "image/jpeg")
+                )
+                if cloud_enabled
+                else None,
+            )
+            if native is not None:
+                return native
+        if kind == "docx" and cloud_enabled:
+            native = source_text(docx_text(blob))
+            if MOBILE_RE.search(native.value) or EMAIL_RE.search(native.value):
+                native.visual_header = True
+                return native
         if kind == "image":
             image = vision_image(blob, encode=cloud_enabled)
         if not cloud_enabled:
@@ -170,9 +223,12 @@ class Parser:
             contents, truncated = self.cloud.document(
                 record, task_id, blob, detected.suffix
             )
-        return source_text(
+        source = source_text(
             contents, ["模型转写已截断，请对照原件核对。"] if truncated else []
         )
+        if kind == "image":
+            source.pages = [(0, len(source.value), 1)]
+        return source
 
     def _map_cloud(
         self, task_id: int, source: SourceText
