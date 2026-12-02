@@ -1,0 +1,261 @@
+<svg xmlns="http://www.w3.org/2000/svg" fill="#243638" width="2000" height="1388" viewBox="0 0 2000 1388" role="img" aria-labelledby="diagram-title diagram-description" data-diagram-type="architecture" data-quality-profile="showcase" data-min-node-gap="40" data-min-container-gutter="20" data-max-total-bends="8" data-max-bends-per-edge="2" data-max-route-stretch="1.35" data-max-bridged-crossings="0" data-min-label-clearance="4" data-min-segment-length="16">
+<title id="diagram-title">职位管理域架构</title>
+<desc id="diagram-description">目标架构。从 JD 接入、租约调度和结构化归一，经过人工复核和确认，向人才推荐交付当前有效的岗位画像。图中说明岗位事实、确认的硬性门槛与优先规则，保留且或逻辑、同段语境、权重和出处，并将同一已确认版本供推荐预筛和评分使用。</desc>
+<defs>
+<marker id="arrow-main" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1 L11 6 L1 11 Z" fill="#23484d"/></marker>
+<marker id="arrow-intake" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1 L11 6 L1 11 Z" fill="#9a6d25"/></marker>
+<marker id="arrow-review" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1 L11 6 L1 11 Z" fill="#65518e"/></marker>
+<marker id="arrow-delivery" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1 L11 6 L1 11 Z" fill="#426a53"/></marker>
+</defs>
+<style>
+    text { font-family:"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif }
+    .headline { font-size:53px; font-weight:780; letter-spacing:1.1px }
+    .headline-note { font-size:19px; fill:#53676b }
+    .step { font-family:"Bradley Hand","Chalkboard",sans-serif; font-size:25px; font-weight:700 }
+    .stage-title { font-size:28px; font-weight:760 }
+    .stage-detail { font-size:17px }
+    .panel-title { font-size:28px; font-weight:740 }
+    .panel-subtitle { font-size:16px; fill:#4e6060 }
+    .lane-title { font-size:21px; font-weight:720 }
+    .detail { font-size:16px }
+    .tech { font-family:Menlo,Consolas,"PingFang SC",monospace; font-size:14.2px; font-weight:620 }
+    .tech.compact { font-size:12.3px }
+    .legend { font-size:17px; fill:#445859 }
+  </style>
+<rect data-graph-role="background" width="2000" height="1388" fill="#fffefd"/>
+<g data-graph-role="reserved" data-graph-bounds="42,25,1372,137">
+<path d="M46 89 Q204 95 419 87" fill="none" stroke="#e9d599" stroke-width="8" stroke-linecap="round" opacity=".8"/>
+<text x="42" y="81" class="headline">职位管理域架构</text>
+<text x="44" y="123" class="headline-note">目标设计 · 从 JD 解析和画像确认，到硬门槛、优先规则与推荐版本联动</text>
+</g>
+<path id="flow-intake-dispatch" data-edge-id="flow-intake-dispatch" data-graph-role="edge" data-source="intake" data-target="dispatch" d="M 324,251 L 369,251" fill="none" stroke="#23484d" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-main)"/>
+<path id="flow-dispatch-normalize" data-edge-id="flow-dispatch-normalize" data-graph-role="edge" data-source="dispatch" data-target="normalize" d="M 651,251 L 696,251" fill="none" stroke="#23484d" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-main)"/>
+<path id="flow-normalize-review" data-edge-id="flow-normalize-review" data-graph-role="edge" data-source="normalize" data-target="review" d="M 978,251 L 1023,251" fill="none" stroke="#23484d" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-main)"/>
+<path id="flow-review-activate" data-edge-id="flow-review-activate" data-graph-role="edge" data-source="review" data-target="activate" d="M 1305,251 L 1350,251" fill="none" stroke="#23484d" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-main)"/>
+<path id="flow-activate-recommend" data-edge-id="flow-activate-recommend" data-graph-role="edge" data-source="activate" data-target="recommend" d="M 1632,251 L 1677,251" fill="none" stroke="#23484d" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-main)"/>
+<g id="intake-details" data-graph-role="container" data-graph-bounds="42,409,664,940">
+<rect data-graph-role="decoration" x="43" y="410" width="620" height="529" rx="12" fill="#fbf7ed" stroke="#987536" stroke-width="1.45" stroke-dasharray="2.4 2.7"/>
+</g>
+<g id="review-details" data-graph-role="container" data-graph-bounds="689,409,1311,940">
+<rect data-graph-role="decoration" x="690" y="410" width="620" height="529" rx="12" fill="#f7f3fa" stroke="#705b9f" stroke-width="1.45" stroke-dasharray="2.4 2.7"/>
+</g>
+<g id="delivery-details" data-graph-role="container" data-graph-bounds="1336,409,1958,940">
+<rect data-graph-role="decoration" x="1337" y="410" width="620" height="529" rx="12" fill="#f0f7ee" stroke="#53785d" stroke-width="1.45" stroke-dasharray="2.4 2.7"/>
+</g>
+<path id="guide-intake" data-edge-id="guide-intake" data-graph-role="edge" data-source="intake" data-target="intake-details" d="M 183,337 L 183,409" fill="none" stroke="#987536" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="7 6"/>
+<path id="guide-normalize" data-edge-id="guide-normalize" data-graph-role="edge" data-source="normalize" data-target="review-details" d="M 837,337 L 837,409" fill="none" stroke="#705b9f" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="7 6"/>
+<path id="guide-activate" data-edge-id="guide-activate" data-graph-role="edge" data-source="activate" data-target="delivery-details" d="M 1491,337 L 1491,409" fill="none" stroke="#53785d" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="7 6"/>
+<path id="job-record-to-source-record" data-edge-id="job-record-to-source-record" data-graph-role="edge" data-source="job-record" data-target="source-record" d="M 306,547 L 354,547" fill="none" stroke="#9a6d25" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-intake)"/>
+<path id="object-record-to-source-record" data-edge-id="object-record-to-source-record" data-graph-role="edge" data-source="object-record" data-target="source-record" d="M 306,718 L 330,718 L 330,580 L 354,580" fill="none" stroke="#9a6d25" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-intake)"/>
+<path id="source-record-to-task-record" data-edge-id="source-record-to-task-record" data-graph-role="edge" data-source="source-record" data-target="task-record" d="M 490,616 L 490,678" fill="none" stroke="#9a6d25" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-intake)"/>
+<path id="snapshot-record-to-profile-draft" data-edge-id="snapshot-record-to-profile-draft" data-graph-role="edge" data-source="snapshot-record" data-target="profile-draft" d="M 953,547 L 1001,547" fill="none" stroke="#65518e" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-review)"/>
+<path id="knowledge-base-to-profile-draft" data-edge-id="knowledge-base-to-profile-draft" data-graph-role="edge" data-source="knowledge-base" data-target="profile-draft" d="M 953,718 L 977,718 L 977,580 L 1001,580" fill="none" stroke="#65518e" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-review)"/>
+<path id="profile-draft-to-human-review" data-edge-id="profile-draft-to-human-review" data-graph-role="edge" data-source="profile-draft" data-target="human-review" d="M 1138,616 L 1138,678" fill="none" stroke="#65518e" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-review)"/>
+<path id="current-profile-to-recommend-input" data-edge-id="current-profile-to-recommend-input" data-graph-role="edge" data-source="current-profile" data-target="recommend-input" d="M 1600,547 L 1648,547" fill="none" stroke="#426a53" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-delivery)"/>
+<path id="recruiting-state-to-recommend-input" data-edge-id="recruiting-state-to-recommend-input" data-graph-role="edge" data-source="recruiting-state" data-target="recommend-input" d="M 1600,710 L 1624,710 L 1624,580 L 1648,580" fill="none" stroke="#426a53" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-delivery)"/>
+<path id="recruiting-state-to-outbox" data-edge-id="recruiting-state-to-outbox" data-graph-role="edge" data-source="recruiting-state" data-target="outbox" d="M 1600,755 L 1648,755" fill="none" stroke="#426a53" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="7 6" marker-end="url(#arrow-delivery)"/>
+<g id="intake" data-graph-role="node" data-node-id="intake" data-graph-bounds="42,165,324,337">
+<rect x="42" y="165" width="282" height="172" rx="13" fill="#fcf5e6" stroke="#91651c" stroke-width="1.45"/>
+<text x="62" y="199" class="step" fill="#91651c">01</text>
+<g transform="translate(62 218)" fill="none" stroke="#91651c" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17 10.5 17.3 5 35 5.4l5.8 5.7-.5 23.9-4.9.4M10 16l.1-9 6.9.2M10 16.4l19-.3 5.5 5.6-.5 19.8-25.8.6L8 16.6Z"/><path d="m28.8 16.2-.2 6 5.7-.2M13 27.5l15.1-.4M13 32.5l12 .1M13 37l7.2-.2"/></g>
+<text x="119" y="252" class="stage-title">接入与冻结</text>
+<text x="63" y="294" class="stage-detail">手工文本 · 文件 · 平台 JD</text>
+<text x="63" y="319" class="stage-detail">稳定岗位键 · 一版一条来源</text>
+</g>
+<g id="dispatch" data-graph-role="node" data-node-id="dispatch" data-graph-bounds="369,165,651,337">
+<rect x="369" y="165" width="282" height="172" rx="13" fill="#eaf5f8" stroke="#326a7a" stroke-width="1.45"/>
+<text x="389" y="199" class="step" fill="#326a7a">02</text>
+<g transform="translate(389 218)" fill="none" stroke="#326a7a" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="5.5" width="34" height="9.8" rx="2.6"/><rect x="7" y="19.1" width="34" height="9.8" rx="2.6"/><rect x="7" y="32.7" width="34" height="9.8" rx="2.6"/><path d="m13 10.5 2.5-.1m-2.5 13.6 2.5-.1m-2.5 13.8 2.5-.1M21 10.6h12m-12 13.5 12-.1m-12 13.6 12-.1"/></g>
+<text x="446" y="252" class="stage-title">解析调度</text>
+<text x="390" y="294" class="stage-detail">MySQL 建单 · XXL-JOB 触发</text>
+<text x="390" y="319" class="stage-detail">按空闲容量领取 · 租约回收</text>
+</g>
+<g id="normalize" data-graph-role="node" data-node-id="normalize" data-graph-bounds="696,165,978,337">
+<rect x="696" y="165" width="282" height="172" rx="13" fill="#eaf6f0" stroke="#15756b" stroke-width="1.45"/>
+<text x="716" y="199" class="step" fill="#15756b">03</text>
+<g transform="translate(716 218)" fill="none" stroke="#15756b" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10.1 26a14 14 0 0 1 21.4-11.4l4.3 3.3m-8.3.8 8.7-.7-1.3-8.9m3.1 13A14 14 0 0 1 16.8 34l-4.6-3.5m8.3-.7-8.7.6 1.2 8.9"/><path d="m21 19.3 7.2.1 2.1 2.4-.1 6.1-9.3-.1z"/></g>
+<text x="773" y="252" class="stage-title">提取与归一</text>
+<text x="717" y="294" class="stage-detail">提取原文 · 结构化字段映射</text>
+<text x="717" y="319" class="stage-detail">词典归一 · 校验原文证据</text>
+</g>
+<g id="review" data-graph-role="node" data-node-id="review" data-graph-bounds="1023,165,1305,337">
+<rect x="1023" y="165" width="282" height="172" rx="13" fill="#f1edf8" stroke="#644598" stroke-width="1.45"/>
+<text x="1043" y="199" class="step" fill="#644598">04</text>
+<g transform="translate(1043 218)" fill="none" stroke="#644598" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 5.4h17.2l7.5 7.1v6.4M26.5 5.6l-.2 7.5 7.6-.3M10 5.6l-.2 36 16.9-.3M15 17l12-.2m-12 5.4 6.9.1m-6.9 5.4 5.6-.2m-5.6 5.4 6.2-.2"/><circle cx="32" cy="28.9" r="7.4"/><path d="m37 34.4 6.1 6.4"/></g>
+<text x="1100" y="252" class="stage-title">人工复核</text>
+<text x="1044" y="294" class="stage-detail">区分职责、硬门槛与优先</text>
+<text x="1044" y="319" class="stage-detail">确认复合逻辑、依据与权重</text>
+</g>
+<g id="activate" data-graph-role="node" data-node-id="activate" data-graph-bounds="1350,165,1632,337">
+<rect x="1350" y="165" width="282" height="172" rx="13" fill="#fcf0e7" stroke="#985c48" stroke-width="1.45"/>
+<text x="1370" y="199" class="step" fill="#985c48">05</text>
+<g transform="translate(1370 218)" fill="none" stroke="#985c48" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 13.5 14.2 7l17.4-.2 5.8 5.6-.2 22-5.4.4M10 13.5l15.6-.1 6.4 6.4-.3 21.6-21.5.4zM25.5 13.9v6.2l6.4-.4"/><path d="m15.5 28.4 3.7 3.7 6.7-7.2M14.8 36.2l11.5-.3"/></g>
+<text x="1427" y="252" class="stage-title">确认与启用</text>
+<text x="1371" y="294" class="stage-detail">确认画像并切换当前版本</text>
+<text x="1371" y="319" class="stage-detail">有效画像可开启或恢复招聘</text>
+</g>
+<g id="recommend" data-graph-role="node" data-node-id="recommend" data-graph-bounds="1677,165,1959,337">
+<rect x="1677" y="165" width="282" height="172" rx="13" fill="#edf5e9" stroke="#4c7352" stroke-width="1.45"/>
+<text x="1697" y="199" class="step" fill="#4c7352">06</text>
+<g transform="translate(1697 218)" fill="none" stroke="#4c7352" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="20.6" cy="20.3" rx="11.7" ry="11.8"/><path d="m29.4 29 10.4 10.8m-10.5-8.7 9 9.8M16 18l9-.2m-9 5.6 6-.2"/></g>
+<text x="1754" y="252" class="stage-title">用于推荐</text>
+<text x="1698" y="294" class="stage-detail">招聘中 + 当前画像有效</text>
+<text x="1698" y="319" class="stage-detail">同版交付硬门槛和优先规则</text>
+</g>
+<g data-graph-role="reserved" data-graph-bounds="78,435,626,492">
+<text x="78" y="462" class="panel-title" fill="#987536">来源与解析任务</text>
+<text x="78" y="488" class="panel-subtitle">来源和首个解析尝试同事务受理</text>
+</g>
+<g data-graph-role="reserved" data-graph-bounds="725,435,1273,492">
+<text x="725" y="462" class="panel-title" fill="#705b9f">证据与画像复核</text>
+<text x="725" y="488" class="panel-subtitle">结构化要求和依据跟随画像版本</text>
+</g>
+<g data-graph-role="reserved" data-graph-bounds="1372,435,1920,492">
+<text x="1372" y="462" class="panel-title" fill="#53785d">版本与推荐联动</text>
+<text x="1372" y="488" class="panel-subtitle">当前推荐检查实时资格，历史按固定版本回查</text>
+</g>
+<g id="job-record" data-graph-role="node" data-node-id="job-record" data-graph-bounds="78,501,306,616">
+<rect x="78" y="501" width="228" height="115" rx="9" fill="#fffefd" stroke="#dfcfae" stroke-width="1.45"/>
+<text x="92" y="530" class="lane-title" fill="#8a5e24">岗位身份</text>
+<text x="92" y="552" class="tech" fill="#8a5e24">job</text>
+<text x="92" y="579" class="detail">租户 · 来源连接 · 岗位键</text>
+<text x="92" y="602" class="detail">各次修订共用职位 ID</text>
+</g>
+<g id="source-record" data-graph-role="node" data-node-id="source-record" data-graph-bounds="354,501,628,616">
+<rect x="354" y="501" width="274" height="115" rx="9" fill="#fffefd" stroke="#dfcfae" stroke-width="1.45"/>
+<text x="368" y="530" class="lane-title" fill="#8a5e24">冻结来源</text>
+<text x="368" y="552" class="tech" fill="#8a5e24">job_source</text>
+<text x="368" y="579" class="detail">同版按 SHA-256 核对</text>
+<text x="368" y="602" class="detail">冻结原文或文件引用</text>
+</g>
+<g id="object-record" data-graph-role="node" data-node-id="object-record" data-graph-bounds="78,678,306,793">
+<rect x="78" y="678" width="228" height="115" rx="9" fill="#fffefd" stroke="#dfcfae" stroke-width="1.45"/>
+<text x="92" y="707" class="lane-title" fill="#8a5e24">私有原件</text>
+<text x="92" y="729" class="tech" fill="#8a5e24">MinIO / OSS · job_file</text>
+<text x="92" y="756" class="detail">台账跟踪待受理与绑定</text>
+<text x="92" y="779" class="detail">清理未绑定对象</text>
+</g>
+<g id="task-record" data-graph-role="node" data-node-id="task-record" data-graph-bounds="354,678,628,793">
+<rect x="354" y="678" width="274" height="115" rx="9" fill="#fffefd" stroke="#dfcfae" stroke-width="1.45"/>
+<text x="368" y="707" class="lane-title" fill="#8a5e24">解析尝试</text>
+<text x="368" y="729" class="tech" fill="#8a5e24">job_parse_task</text>
+<text x="368" y="756" class="detail">来源落库时创建首个任务</text>
+<text x="368" y="779" class="detail">按租约领取、续跑与回收</text>
+</g>
+<g id="snapshot-record" data-graph-role="node" data-node-id="snapshot-record" data-graph-bounds="725,501,953,616">
+<rect x="725" y="501" width="228" height="115" rx="9" fill="#fffefd" stroke="#d9cbea" stroke-width="1.45"/>
+<text x="739" y="530" class="lane-title" fill="#604389">解析快照</text>
+<text x="739" y="552" class="tech" fill="#604389">job_parse_snapshot</text>
+<text x="739" y="579" class="detail">字段、置信度及质量结论</text>
+<text x="739" y="602" class="detail">保存证据位置</text>
+</g>
+<g id="profile-draft" data-graph-role="node" data-node-id="profile-draft" data-graph-bounds="1001,501,1275,616">
+<rect x="1001" y="501" width="274" height="115" rx="9" fill="#fffefd" stroke="#d9cbea" stroke-width="1.45"/>
+<text x="1015" y="530" class="lane-title" fill="#604389">画像草稿</text>
+<text x="1015" y="552" class="tech" fill="#604389">job_profile · job_requirement</text>
+<text x="1015" y="579" class="detail">绑定当前来源及画像基版</text>
+<text x="1015" y="602" class="detail">画像与招聘要求同版保存</text>
+</g>
+<g id="knowledge-base" data-graph-role="node" data-node-id="knowledge-base" data-graph-bounds="725,678,953,793">
+<rect x="725" y="678" width="228" height="115" rx="9" fill="#fffefd" stroke="#d9cbea" stroke-width="1.45"/>
+<text x="739" y="707" class="lane-title" fill="#604389">知识库</text>
+<text x="739" y="729" class="tech" fill="#604389">kb_*</text>
+<text x="739" y="756" class="detail">行业、职能、技能与资质</text>
+<text x="739" y="779" class="detail">歧义留原文并进入复核</text>
+</g>
+<g id="human-review" data-graph-role="node" data-node-id="human-review" data-graph-bounds="1001,678,1275,793">
+<rect x="1001" y="678" width="274" height="115" rx="9" fill="#fffefd" stroke="#d9cbea" stroke-width="1.45"/>
+<text x="1015" y="707" class="lane-title" fill="#604389">复核与确认</text>
+<text x="1015" y="729" class="tech" fill="#604389">Web API · 职位工作台</text>
+<text x="1015" y="756" class="detail">核对硬门槛、优先、证据</text>
+<text x="1015" y="779" class="detail">采用同版条件组与原文定位</text>
+</g>
+<g id="current-profile" data-graph-role="node" data-node-id="current-profile" data-graph-bounds="1372,501,1600,616">
+<rect x="1372" y="501" width="228" height="115" rx="9" fill="#fffefd" stroke="#c2d7ba" stroke-width="1.45"/>
+<text x="1386" y="530" class="lane-title" fill="#45674b">已确认画像</text>
+<text x="1386" y="552" class="tech compact" fill="#45674b">job.current_profile_version</text>
+<text x="1386" y="579" class="detail">指向该岗位的画像版本</text>
+<text x="1386" y="602" class="detail">当前及历史已确认版冻结</text>
+</g>
+<g id="recommend-input" data-graph-role="node" data-node-id="recommend-input" data-graph-bounds="1648,501,1922,616">
+<rect x="1648" y="501" width="274" height="115" rx="9" fill="#fffefd" stroke="#c2d7ba" stroke-width="1.45"/>
+<text x="1662" y="530" class="lane-title" fill="#45674b">人才推荐管理</text>
+<text x="1662" y="552" class="tech" fill="#45674b">talent_job_match.job_version</text>
+<text x="1662" y="579" class="detail">发布和读取均复验当前版本</text>
+<text x="1662" y="602" class="detail">凭岗位 ID 和版本回查历史</text>
+</g>
+<g id="recruiting-state" data-graph-role="node" data-node-id="recruiting-state" data-graph-bounds="1372,678,1600,793">
+<rect x="1372" y="678" width="228" height="115" rx="9" fill="#fffefd" stroke="#c2d7ba" stroke-width="1.45"/>
+<text x="1386" y="707" class="lane-title" fill="#45674b">招聘资格</text>
+<text x="1386" y="729" class="tech" fill="#45674b">job.status · valid_until</text>
+<text x="1386" y="756" class="detail">仅招聘中且画像有效时可用</text>
+<text x="1386" y="779" class="detail">到期或停招即时生效</text>
+</g>
+<g id="outbox" data-graph-role="node" data-node-id="outbox" data-graph-bounds="1648,678,1922,793">
+<rect x="1648" y="678" width="274" height="115" rx="9" fill="#fffefd" stroke="#c2d7ba" stroke-width="1.45"/>
+<text x="1662" y="707" class="lane-title" fill="#45674b">变更投递</text>
+<text x="1662" y="729" class="tech" fill="#45674b">domain_change_outbox</text>
+<text x="1662" y="756" class="detail">版本或招聘资格变更同事务登记</text>
+<text x="1662" y="779" class="detail">异步通知用于刷新与重算</text>
+</g>
+<g data-graph-role="reserved" data-graph-bounds="78,825,628,911">
+<rect x="78" y="825" width="550" height="86" rx="9" fill="#f5ebd7" stroke="#dfcfae" stroke-width="1.45"/>
+<text x="92" y="854" class="lane-title" fill="#8a5e24">来源选用</text>
+<text x="92" y="878" class="detail">同版本同摘要返回原回执。乱序旧版保留，顺序不明时待选用。</text>
+<text x="92" y="899" class="detail">新 JD 待处理期间，仍可使用有效的旧确认画像。</text>
+</g>
+<g data-graph-role="reserved" data-graph-bounds="725,825,1275,911">
+<rect x="725" y="825" width="550" height="86" rx="9" fill="#efe8f7" stroke="#d9cbea" stroke-width="1.45"/>
+<text x="739" y="854" class="lane-title" fill="#604389">解析处置</text>
+<text x="739" y="878" class="detail">快照通过时生成草稿，待复核时补证，阻断后修正来源再试。</text>
+<text x="739" y="899" class="detail">已过期租约和取消后的解析结果无法写回。</text>
+</g>
+<g data-graph-role="reserved" data-graph-bounds="1372,825,1922,911">
+<rect x="1372" y="825" width="550" height="86" rx="9" fill="#e7f0e1" stroke="#c2d7ba" stroke-width="1.45"/>
+<text x="1386" y="854" class="lane-title" fill="#45674b">推荐读取</text>
+<text x="1386" y="878" class="detail">读取 MySQL 时核对招聘中、当前已确认版本和画像有效期。</text>
+<text x="1386" y="899" class="detail">画像切换、状态变化及到期后，旧结果保留供历史回看。</text>
+</g>
+<g id="requirements-details" data-graph-role="container" data-graph-bounds="42,978,1958,1280">
+<rect data-graph-role="decoration" x="43" y="979" width="1914" height="300" rx="12" fill="#f5f3fa" stroke="#705b9f" stroke-width="1.45" stroke-dasharray="2.4 2.7"/>
+</g>
+<g data-graph-role="reserved" data-graph-bounds="78,999,1735,1060">
+<text x="78" y="1030" class="panel-title" fill="#604389">已确认画像如何提供推荐输入</text>
+<text x="78" y="1056" class="panel-subtitle">硬条件来自已确认的必要要求、取值范围或岗位政策。客观事实为条件提供证据，负责人确认比较口径。</text>
+</g>
+<g id="profile-facts" data-graph-role="node" data-node-id="profile-facts" data-graph-bounds="78,1081,650,1215">
+<rect x="78" y="1081" width="572" height="134" rx="9" fill="#fffefd" stroke="#d4c6e5" stroke-width="1.5"/>
+<text x="95" y="1114" class="lane-title" fill="#604389">岗位事实与职责</text>
+<text x="95" y="1142" class="tech" fill="#604389">job_profile · title · work_city · responsibilities</text>
+<text x="95" y="1170" class="detail">行业、工作地、薪酬和未来职责可供检索和解释</text>
+<text x="95" y="1193" class="detail">经确认的范围或必要要求才能进入资格过滤</text>
+</g>
+<g id="required-rules" data-graph-role="node" data-node-id="required-rules" data-graph-bounds="714,1081,1286,1215">
+<rect x="714" y="1081" width="572" height="134" rx="9" fill="#fffefd" stroke="#d4c6e5" stroke-width="1.5"/>
+<text x="731" y="1114" class="lane-title" fill="#604389">硬性条件 · 资格判断</text>
+<text x="731" y="1142" class="tech" fill="#604389">job_requirement.is_must_have · 门槛与证据</text>
+<text x="731" y="1170" class="detail">高中及以上 ∧ 会开车 ∧ 有驾照，三项分别核验</text>
+<text x="731" y="1193" class="detail">现有学历码 1 含高中及以下，须回查确认的学历原值</text>
+</g>
+<g id="preferred-rules" data-graph-role="node" data-node-id="preferred-rules" data-graph-bounds="1350,1081,1922,1215">
+<rect x="1350" y="1081" width="572" height="134" rx="9" fill="#fffefd" stroke="#d4c6e5" stroke-width="1.5"/>
+<text x="1367" y="1114" class="lane-title" fill="#604389">优先项 · 组内排序加分</text>
+<text x="1367" y="1142" class="tech" fill="#604389">job_requirement.weight · 条件组权重</text>
+<text x="1367" y="1170" class="detail">例「新能源汽车销售经验优先」</text>
+<text x="1367" y="1193" class="detail">新能源产品场景与本人销售动作同段成立时提高排序</text>
+</g>
+<g data-graph-role="reserved" data-graph-bounds="78,1230,1922,1271">
+<text x="78" y="1246" class="detail">拟新增 job_profile.requirement_logic_json，冻结精细学历阈值 HIGH_SCHOOL、且／或组合、证据口径和适用范围。</text>
+<text x="78" y="1267" class="detail">驾驶实操和当前持证分别配置。车型、准驾等级、剩余有效期等附加门槛由招聘方按需确认。</text>
+</g>
+<g data-graph-role="reserved" data-graph-bounds="42,1307,1958,1363">
+<path d="M42 1310 H1958" fill="none" stroke="#ddd9cf" stroke-width="1.2"/>
+<path d="M44 1341 H86" fill="none" stroke="#23484d" stroke-width="3.1" marker-end="url(#arrow-main)"/>
+<text x="102" y="1347" class="legend">主流程</text>
+<path d="M278 1341 H320" fill="none" stroke="#426a53" stroke-width="2.2" marker-end="url(#arrow-delivery)"/>
+<text x="336" y="1347" class="legend">数据或服务关系</text>
+<path d="M588 1341 H630" fill="none" stroke="#53785d" stroke-width="2.2" stroke-dasharray="7 6"/>
+<text x="646" y="1347" class="legend">分区细化 / 异步通知</text>
+<text x="1958" y="1347" class="legend" text-anchor="end">职位域 · Web / Task / MySQL / 私有对象存储</text>
+</g>
+</svg>

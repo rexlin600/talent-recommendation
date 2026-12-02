@@ -7,7 +7,7 @@ import 'element-plus/es/components/date-picker/style/css'
 import FilterInput from './FilterInput.vue'
 import type { FilterField } from './useRegister'
 
-const props = defineProps<{ quick: FilterField[]; advanced?: FilterField[]; dateRange?: { label: string; from: string; to: string } }>()
+const props = defineProps<{ quick: FilterField[]; advanced?: FilterField[]; dateRange?: { label: string; from: string; to: string }; quickDateRange?: boolean }>()
 const applied = defineModel<Record<string, string>>({ required: true })
 const emit = defineEmits<{ reset: [] }>()
 const advancedId = useId()
@@ -49,19 +49,22 @@ function remove(key: string) {
 
 function chipValue(key: string) {
   const value = applied.value[key] ?? ''
+  const formatter = props.quick.find(field => field.key === key)?.formatValue
+  if (formatter) return formatter(value)
   return key === 'from' || key === 'to' ? value.replaceAll('-', '/').replace('T', ' ') : value
 }
 </script>
 
 <template>
   <ElConfigProvider :locale="zhCn">
-    <form class="register-filters" @submit.prevent="apply">
+    <form class="register-filters" :class="{ 'quick-date-filters': quickDateRange }" @submit.prevent="apply">
       <div class="filter-main">
         <div v-for="field in quick" :key="field.key" class="filter-control" :class="{ 'filter-search': field.type === 'search' }">
           <FilterInput v-model="draft[field.key]" :field="field" @select="apply" />
         </div>
 
-        <div v-if="dateRange" class="filter-range" role="group" :aria-label="dateRange.label" title="按北京时间筛选">
+        <div v-if="dateRange" class="filter-range" :class="{ 'filter-range-collapsed': !expanded }"
+          role="group" :aria-label="dateRange.label" title="按北京时间筛选">
           <span class="filter-range-label">{{ dateRange.label }}</span>
           <div class="filter-range-editors">
             <template v-for="field in dateFields" :key="field.key">
@@ -78,14 +81,15 @@ function chipValue(key: string) {
         <div class="filter-actions">
           <button class="register-button primary filter-query" type="submit"><Search aria-hidden="true" /> 查询</button>
           <button type="button" class="register-button" @click="reset">重置</button>
-          <button v-if="advanced?.length" type="button" class="register-button filter-expand" :aria-expanded="expanded"
+          <button v-if="advanced?.length || dateRange" type="button" class="register-button filter-expand" :aria-expanded="expanded"
             :aria-controls="advancedId" @click="expanded = !expanded">高级筛选 <ArrowDown aria-hidden="true" /></button>
         </div>
       </div>
-      <div v-show="expanded" :id="advancedId" class="filter-advanced">
+      <div v-if="expanded" :id="advancedId" class="filter-advanced">
         <div v-for="field in advanced" :key="field.key" class="form-field">
           <span>{{ field.label }}</span>
           <FilterInput v-model="draft[field.key]" :field="field" advanced />
+          <small v-if="field.hint" class="secondary type-subtitle">{{ field.hint }}</small>
         </div>
       </div>
       <p v-if="error" class="inline-error" role="alert">{{ error }}</p>
@@ -97,3 +101,20 @@ function chipValue(key: string) {
     </form>
   </ElConfigProvider>
 </template>
+
+<style scoped>
+.quick-date-filters { container: quick-date-filters / inline-size; }
+@media (width > 880px) {
+  .register-filters { --control-height: 26px; padding-block: 3px; }
+  .filter-main { gap: 4px 6px; }
+  .filter-search { max-width: 360px; }
+  .filter-actions { margin-inline-start: auto; gap: 5px; }
+  .filter-range-collapsed { display: none; }
+  .filter-advanced { gap: 6px; margin-top: 4px; padding: 6px; }
+  .filter-chips { gap: 4px; margin-top: 4px; }
+  .filter-chips button { min-height: 24px; padding-block: 2px; }
+}
+@container quick-date-filters (min-width: 1040px) {
+  .filter-range-collapsed { display: flex; }
+}
+</style>

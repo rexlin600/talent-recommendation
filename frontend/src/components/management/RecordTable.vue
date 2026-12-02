@@ -1,9 +1,18 @@
 <script setup lang="ts" generic="T extends { id: string }">
 import { computed, onBeforeUnmount, onMounted, ref, useId } from 'vue'
-import { ArrowLeft, ArrowRight, Files } from '@element-plus/icons-vue'
+import { ArrowLeft, ArrowRight, Files, Setting } from '@element-plus/icons-vue'
 
-type Column = { key: string; label: string; width: number; minWidth?: number; grow?: boolean }
-interface Layout { order: string[]; widths: Record<string, number> }
+type Column = {
+  key: string
+  label: string
+  width: number
+  minWidth?: number
+  grow?: boolean
+  defaultHidden?: boolean
+  required?: boolean
+  insertBefore?: string
+}
+interface Layout { order: string[]; widths: Record<string, number>; hidden: string[] }
 type DropSide = 'before' | 'after'
 const minColumnWidth = 76
 const maxColumnWidth = 2400
@@ -16,12 +25,18 @@ const props = defineProps<{
   empty: string
   label: string
   busy?: boolean
+  enforceMinWidths?: boolean
 }>()
 const page = defineModel<number>('page', { required: true })
 const pageSize = defineModel<number>('pageSize', { required: true })
 const selected = defineModel<string[]>('selected')
+const resizeMinimum = (column: Column) => props.enforceMinWidths ? column.minWidth ?? minColumnWidth : minColumnWidth
 const storageKey = 'recruitment-table-' + props.tableId
-const defaults = () => ({ order: props.columns.map(col => col.key), widths: {} })
+const defaults = (): Layout => ({
+  order: props.columns.map(col => col.key),
+  widths: {},
+  hidden: props.columns.filter(col => col.defaultHidden && !col.required).map(col => col.key),
+})
 const layout = ref<Layout>(defaults())
 const settingsOpen = ref(false)
 const settingsId = useId()
@@ -31,8 +46,10 @@ const resizing = ref('')
 const tableViewport = ref<HTMLElement>()
 const viewportWidth = ref(0)
 let viewportObserver: ResizeObserver | undefined
+let measureFrame: number | undefined
 const pageCount = computed(() => Math.max(1, Math.ceil(props.total / pageSize.value)))
-const columns = computed(() => layout.value.order.flatMap(key => props.columns.find(column => column.key === key) ?? []))
+const orderedColumns = computed(() => layout.value.order.flatMap(key => props.columns.find(column => column.key === key) ?? []))
+const columns = computed(() => orderedColumns.value.filter(column => !layout.value.hidden.includes(column.key)))
 const renderedWidths = computed(() => {
   const space = viewportWidth.value - (selected.value ? checkboxWidth : 0)
   const savedWidths = layout.value.widths
@@ -59,27 +76,45 @@ const width = (column: Column) => renderedWidths.value[column.key] ?? column.wid
 onMounted(() => {
   const viewport = tableViewport.value
   if (!viewport) return
-  const measure = () => { viewportWidth.value = viewport.clientWidth }
-  measure()
-  viewportObserver = new ResizeObserver(measure)
+  viewportWidth.value = viewport.clientWidth
+  let pendingWidth = viewportWidth.value
+  viewportObserver = new ResizeObserver(() => {
+    pendingWidth = viewport.clientWidth
+    if (measureFrame !== undefined || pendingWidth === viewportWidth.value) return
+    measureFrame = requestAnimationFrame(() => {
+      measureFrame = undefined
+      if (pendingWidth !== viewportWidth.value) viewportWidth.value = pendingWidth
+    })
+  })
   viewportObserver.observe(viewport)
 })
-onBeforeUnmount(() => viewportObserver?.disconnect())
+onBeforeUnmount(() => {
+  viewportObserver?.disconnect()
+  if (measureFrame !== undefined) cancelAnimationFrame(measureFrame)
+})
 
 try {
   const saved: Partial<Layout> | null = JSON.parse(localStorage.getItem(storageKey) ?? 'null')
   if (Array.isArray(saved?.order)) {
     const keys = defaults().order
     const order = [...new Set(saved.order.filter(key => keys.includes(key)))]
-    for (const [index, key] of keys.entries()) {
-      if (order.includes(key)) continue
+    const hideable = new Set(props.columns.filter(column => !column.required).map(column => column.key))
+    const storedHidden = Array.isArray(saved.hidden) ? saved.hidden.filter(key => hideable.has(key)) : []
+    // The previous layout stored every visible column in order and had no hidden field.
+    layout.value.hidden = [...new Set([...storedHidden, ...defaults().hidden.filter(key => !order.includes(key))])]
+    for (const [index, column] of props.columns.entries()) {
+      if (order.includes(column.key)) continue
       const previous = keys[index - 1]
-      order.splice(previous === undefined ? 0 : order.indexOf(previous) + 1, 0, key)
+      const anchor = column.insertBefore === undefined ? -1 : order.indexOf(column.insertBefore)
+      const position = anchor >= 0 ? anchor : previous === undefined ? 0 : order.indexOf(previous) + 1
+      order.splice(position, 0, column.key)
     }
     layout.value.order = order
-    for (const key of keys) {
-      const size = saved.widths?.[key]
-      if (typeof size === 'number' && size >= minColumnWidth && size <= maxColumnWidth) layout.value.widths[key] = size
+    for (const column of props.columns) {
+      const size = saved.widths?.[column.key]
+      if (typeof size === 'number' && size >= Math.min(minColumnWidth, resizeMinimum(column)) && size <= maxColumnWidth) {
+        layout.value.widths[column.key] = Math.max(size, resizeMinimum(column))
+      }
     }
   }
 } catch { /* Use default columns when layout preferences are unavailable. */ }
@@ -90,6 +125,13 @@ function persist() {
 
 function reset() {
   layout.value = defaults()
+  persist()
+}
+
+function setColumnVisibility(column: Column, visible: boolean) {
+  if (column.required) return
+  const hidden = layout.value.hidden.filter(key => key !== column.key)
+  layout.value.hidden = visible ? hidden : [...hidden, column.key]
   persist()
 }
 
@@ -143,7 +185,7 @@ function endDrag() {
 }
 
 function setWidth(column: Column, value: number) {
-  layout.value.widths[column.key] = Math.round(Math.max(minColumnWidth, Math.min(value, maxColumnWidth)))
+  layout.value.widths[column.key] = Math.round(Math.max(resizeMinimum(column), Math.min(value, maxColumnWidth)))
 }
 
 function resize(event: PointerEvent, column: Column) {
@@ -180,23 +222,42 @@ function toggleRows(ids: string[], checked: boolean) {
   for (const id of ids) checked ? next.add(id) : next.delete(id)
   selected.value = [...next]
 }
+
+function scrollTable(event: KeyboardEvent) {
+  const viewport = tableViewport.value
+  if (!viewport || viewport.scrollWidth <= viewport.clientWidth) return
+  if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+  event.preventDefault()
+  viewport.scrollBy({ left: event.key === 'ArrowLeft' ? -40 : 40 })
+}
 </script>
 
 <template>
   <div class="register-caption">
-    <div class="result-count"><slot name="summary">查询结果</slot> <b>{{ total }}</b> 条</div>
+    <div v-if="selected?.length && $slots.selection" class="table-feedback">
+      <slot name="selection" />
+    </div>
+    <div v-else class="result-count"><slot name="summary">查询结果</slot> <b>{{ total }}</b> 条</div>
     <div class="column-tools">
-      <button class="text-button" type="button" @click="reset">恢复默认</button>
-      <button class="text-button column-settings" type="button" :aria-expanded="settingsOpen" :aria-controls="settingsId" @click="settingsOpen = !settingsOpen">列设置</button>
+      <button class="text-button column-settings" type="button" :aria-expanded="settingsOpen" :aria-controls="settingsId" @click="settingsOpen = !settingsOpen">
+        <Setting aria-hidden="true" /> 列设置
+      </button>
     </div>
   </div>
 
   <div v-show="settingsOpen" :id="settingsId" class="column-panel">
-    <p>使用左右箭头移动列。桌面端可拖动表头调序，拖动分隔线调整列宽。</p>
-    <div v-for="(column, index) in columns" :key="column.key" class="column-option">
-      <span>{{ column.label }}</span>
-      <button type="button" :disabled="index === 0" :aria-label="column.label + '左移'" @click="move(column.key, columns[index - 1]!.key, 'before')">‹</button>
-      <button type="button" :disabled="index === columns.length - 1" :aria-label="column.label + '右移'" @click="move(column.key, columns[index + 1]!.key, 'after')">›</button>
+    <div class="column-panel-heading">
+      <p>勾选要显示的列，使用箭头调序。</p>
+      <button class="text-button" type="button" @click="reset">恢复默认</button>
+    </div>
+    <div v-for="(column, index) in orderedColumns" :key="column.key" class="column-option">
+      <label>
+        <input type="checkbox" :aria-label="'显示' + column.label" :checked="!layout.hidden.includes(column.key)"
+          :disabled="column.required" @change="setColumnVisibility(column, ($event.target as HTMLInputElement).checked)">
+        <span>{{ column.label }}</span>
+      </label>
+      <button type="button" :disabled="index === 0" :aria-label="column.label + '左移'" @click="move(column.key, orderedColumns[index - 1]!.key, 'before')">‹</button>
+      <button type="button" :disabled="index === orderedColumns.length - 1" :aria-label="column.label + '右移'" @click="move(column.key, orderedColumns[index + 1]!.key, 'after')">›</button>
     </div>
   </div>
 
@@ -205,9 +266,9 @@ function toggleRows(ids: string[], checked: boolean) {
       @change="toggleRows(rows.map(row => row.id), ($event.target as HTMLInputElement).checked)">
     全选当前页
   </label>
-  <slot name="selection" />
 
-  <div ref="tableViewport" class="register-overflow" :class="{ 'resizing-table': resizing }" tabindex="0" :aria-label="label + '表格滚动区域'">
+  <div ref="tableViewport" class="register-overflow" :class="{ 'resizing-table': resizing }" tabindex="0"
+    :aria-label="label + '表格滚动区域'" @keydown.self="scrollTable">
     <table class="register-table" role="table" :aria-label="label" :style="{ '--register-table-width': tableWidth + 'px' }">
       <colgroup>
         <col v-if="selected" :style="{ width: checkboxWidth + 'px' }">
@@ -230,7 +291,7 @@ function toggleRows(ids: string[], checked: boolean) {
               <span>{{ column.label }}</span>
             </span>
             <span class="column-resizer" :class="{ resizing: resizing === column.key }" tabindex="0" role="separator" aria-orientation="vertical"
-              :aria-label="'调整' + column.label + '列宽'" :aria-valuemin="minColumnWidth"
+              :aria-label="'调整' + column.label + '列宽'" :aria-valuemin="resizeMinimum(column)"
               :aria-valuemax="Math.max(maxColumnWidth, Math.round(width(column)))" :aria-valuenow="Math.round(width(column))"
               title="拖动调整列宽，左右方向键微调" @pointerdown.stop="resize($event, column)" @keydown="resizeKey($event, column)" />
           </th>
@@ -272,3 +333,20 @@ function toggleRows(ids: string[], checked: boolean) {
     </div>
   </footer>
 </template>
+
+<style scoped>
+.column-settings { display: inline-flex; gap: 4px; align-items: center; }
+.column-settings svg { width: 13px; height: 13px; }
+.column-panel-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex: 0 0 100%; }
+.column-panel-heading p { flex: auto; }
+.column-option label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; margin-inline-end: 2px; }
+.column-option input:disabled { opacity: .65; cursor: default; }
+@media (width > 880px) {
+  .register-caption { min-height: 22px; padding-block: 0; }
+  .table-feedback { min-width: 0; }
+  .table-feedback :slotted(.selection-bar) { padding: 2px 0; gap: 8px; background: transparent; }
+  .column-panel { padding: 5px 10px; gap: 4px 6px; }
+  .register-table td { padding-block: 3px; }
+  .register-table th { padding-block: 3px; }
+}
+</style>

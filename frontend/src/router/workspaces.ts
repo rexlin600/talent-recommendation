@@ -44,9 +44,9 @@ export const workspaceGroups = [
     items: [
       {
         name: 'knowledge',
-        path: '/knowledge',
+        path: '/knowledge/mappings',
         title: '知识库运营',
-        description: '维护企业、行业、职位与技能知识，审核和发布知识包。',
+        description: '审核简历字段与知识库词条的映射。',
         icon: Collection,
       },
       {

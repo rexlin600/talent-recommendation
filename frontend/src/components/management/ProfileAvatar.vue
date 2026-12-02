@@ -4,7 +4,9 @@ import { computed, nextTick, onBeforeUnmount, ref, useId } from 'vue'
 import type { Profile } from '../../domain/recruitment'
 import ProfileMetadata from './ProfileMetadata.vue'
 
-const props = defineProps<{ profile: Profile; fallbackLabel?: string; detail?: boolean }>()
+const props = defineProps<{
+  profile: Profile; fallbackLabel?: string; detail?: boolean; birthYear?: number | null; knownOnly?: boolean
+}>()
 const label = computed(() => props.profile.name.trim() || props.fallbackLabel || '候选人')
 const initial = computed(() => Array.from(props.profile.name.trim())[0] ?? '简')
 const open = ref(false)
@@ -45,7 +47,7 @@ onBeforeUnmount(() => {
         <div class="avatar-preview-initial" aria-hidden="true">{{ initial }}</div>
         <h2 :id="headingId" class="type-title">{{ label }}的头像</h2>
         <p v-if="profile.role">{{ profile.role }}</p>
-        <ProfileMetadata :profile="profile" inline />
+        <ProfileMetadata :profile="profile" :birth-year="birthYear" :known-only="knownOnly" inline />
       </div>
     </dialog>
   </Teleport>

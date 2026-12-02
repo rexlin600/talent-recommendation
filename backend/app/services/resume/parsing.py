@@ -1,0 +1,243 @@
+"""Orchestrate local extraction and optional Bailian resume parsing."""
+
+from collections.abc import Mapping
+from logging import getLogger
+from pathlib import PurePath
+from typing import Any
+
+from pydantic import ValidationError
+from sqlalchemy import Engine
+
+from app.common.constants.resume_parser_constants import (
+    LOCAL_VERSION,
+    MAX_MARKUP,
+    REVIEW_INVALID_CONTACT,
+    REVIEW_MISSING,
+    REVIEW_PROOF,
+    REVIEW_UNSUPPORTED_FIELDS,
+)
+from app.common.util.resume_file_util import (
+    SourceText,
+    decode_text,
+    detect_format,
+    ensure_size,
+    format_differs,
+    html_source,
+    mail_text,
+    source_text,
+    validate_pdf,
+    vision_image,
+    xml_text,
+)
+from app.common.util.resume_html_mapping import apply_html_language_abilities
+from app.common.util.resume_mapping_util import (
+    apply_source_demographics,
+    map_local_profile,
+    mapping_instruction,
+    parse_structured_profile,
+    validate_mapped_profile,
+)
+from app.core.config import Settings
+from app.exception.resume_errors import CloudError, ParseFailure
+from app.schemas.resume.parsing import ParseOutcome, ResumeFormat
+from app.schemas.resume.profile import ResumeProfile
+from app.schemas.resume.response import EvidenceItem
+from app.services.resume.cloud import CloudResume
+
+logger = getLogger(__name__)
+
+
+class Parser:
+    def __init__(self, settings: Settings, engine: Engine):
+        self.settings = settings
+        self.cloud = CloudResume(settings, engine)
+
+    def cleanup(self, limit: int) -> dict[str, int]:
+        return self.cloud.cleanup(limit)
+
+    def parse(
+        self, record: Mapping[str, Any], task_id: int, blob: bytes | None
+    ) -> ParseOutcome:
+        version = LOCAL_VERSION
+        source = None
+        try:
+            content = record.get("structured_content")
+            if content is not None:
+                return parse_structured_profile(content)
+            reusable = record.get("reusable_raw_text")
+            if isinstance(reusable, str) and reusable.strip():
+                warnings = record.get("reusable_warnings") or []
+                source = source_text(
+                    reusable, [item for item in warnings if isinstance(item, str)]
+                )
+            else:
+                if blob is None:
+                    raise ParseFailure("ORIGINAL_MISSING")
+                declared = (
+                    str(
+                        record.get("file_extension")
+                        or PurePath(record.get("file_name") or "").suffix
+                    )
+                    .casefold()
+                    .lstrip(".")
+                )
+                detected = detect_format(blob, declared)
+                source = self._extract(record, task_id, blob, detected)
+                if format_differs(declared, detected):
+                    source.warnings.append("文件后缀与识别到的格式不同，请核对原件。")
+            if not source.value.strip():
+                raise ParseFailure("TEXT_EMPTY", source)
+            if self.settings.resume_parser_cloud_enabled:
+                version = self.settings.resume_mapping_model[:64]
+                profile, evidence, warnings = self._map_cloud(task_id, source)
+                data = profile.model_dump(mode="json", by_alias=True, exclude_none=True)
+                locally_validated = {"reportedAge", "genderCode"}
+                for field in locally_validated:
+                    data["basic"].pop(field, None)
+                local_paths = {f"basic.{field}" for field in locally_validated}
+                evidence = [item for item in evidence if item.field not in local_paths]
+                apply_source_demographics(data, source, evidence, warnings)
+                apply_html_language_abilities(data, source, evidence)
+                profile = ResumeProfile.model_validate(data)
+            else:
+                profile, evidence, warnings = map_local_profile(source)
+            if not (
+                profile.basic.name
+                and any(item.field == "basic.name" for item in evidence)
+            ):
+                warnings.append(REVIEW_MISSING)
+            return ParseOutcome(
+                profile=profile,
+                raw_text=source.value,
+                evidence=evidence,
+                warnings=list(dict.fromkeys([*source.warnings, *warnings])),
+                parser_version=version,
+            )
+        except CloudError as error:
+            return ParseOutcome(
+                raw_text=source.value if source else None,
+                warnings=source.warnings if source else [],
+                failure_code=error.code,
+                failure_reason=str(error),
+                parser_version=self.settings.resume_mapping_model[:64],
+                transient=error.transient,
+            )
+        except ParseFailure as error:
+            retained = error.source or source
+            return ParseOutcome(
+                raw_text=retained.value if retained else None,
+                warnings=retained.warnings if retained else [],
+                failure_code=error.code,
+                failure_reason=str(error),
+                parser_version=version,
+            )
+
+    def _extract(
+        self,
+        record: Mapping[str, Any],
+        task_id: int,
+        blob: bytes,
+        detected: ResumeFormat,
+    ) -> SourceText:
+        kind = detected.kind
+        cloud_enabled = self.settings.resume_parser_cloud_enabled
+        if kind == "text":
+            body = decode_text(blob[:MAX_MARKUP])
+            warnings = (
+                ["文本超过解析上限，仅保留开头内容。"] if len(blob) > MAX_MARKUP else []
+            )
+            return source_text(body, warnings)
+        if kind == "html":
+            markup = decode_text(blob[:MAX_MARKUP], sniff=True)
+            warnings = (
+                ["网页超过解析上限，仅保留开头内容。"] if len(blob) > MAX_MARKUP else []
+            )
+            return html_source(markup, warnings)
+        if kind == "email" and detected.suffix in {"mht", "mhtml"}:
+            return mail_text(blob)
+        if kind == "xml":
+            ensure_size(blob, MAX_MARKUP)
+            return source_text(xml_text(blob))
+        if kind == "pdf":
+            validate_pdf(blob)
+        if kind == "image":
+            image = vision_image(blob, encode=cloud_enabled)
+        if not cloud_enabled:
+            raise ParseFailure("CLOUD_REQUIRED")
+        if kind == "image":
+            contents, truncated = self.cloud.vision(task_id, image, "image/jpeg")
+        else:
+            contents, truncated = self.cloud.document(
+                record, task_id, blob, detected.suffix
+            )
+        return source_text(
+            contents, ["模型转写已截断，请对照原件核对。"] if truncated else []
+        )
+
+    def _map_cloud(
+        self, task_id: int, source: SourceText
+    ) -> tuple[ResumeProfile, list[EvidenceItem], list[str]]:
+        incomplete = None
+        for repair in (False, True):
+            operation = "mapping_repair" if repair else "mapping"
+            raw, truncated = self.cloud.mapping(
+                task_id,
+                mapping_instruction(),
+                source.value,
+                repair=repair,
+                layout=source.layout_lines or None,
+            )
+            if truncated:
+                logger.warning(
+                    "Resume mapping validation task_id=%d operation=%s outcome=truncated",
+                    task_id,
+                    operation,
+                )
+                continue
+            try:
+                result = validate_mapped_profile(raw, source)
+            except (ValueError, TypeError, RecursionError) as error:
+                reasons = (
+                    ",".join(
+                        sorted(
+                            {
+                                item["type"]
+                                for item in error.errors(
+                                    include_input=False,
+                                    include_context=False,
+                                    include_url=False,
+                                )
+                            }
+                        )
+                    )
+                    if isinstance(error, ValidationError)
+                    else type(error).__name__
+                )
+                logger.warning(
+                    "Resume mapping validation task_id=%d operation=%s outcome=invalid errors=%s",
+                    task_id,
+                    operation,
+                    reasons,
+                )
+                continue
+            invalid_contacts = REVIEW_INVALID_CONTACT in result[2]
+            unsupported_fields = REVIEW_UNSUPPORTED_FIELDS in result[2]
+            incomplete_proof = REVIEW_PROOF in result[2]
+            if invalid_contacts or unsupported_fields or incomplete_proof:
+                logger.warning(
+                    "Resume mapping validation task_id=%d operation=%s outcome=partial "
+                    "invalid_contacts=%s unsupported_fields=%s incomplete_proof=%s evidence_count=%d",
+                    task_id,
+                    operation,
+                    invalid_contacts,
+                    unsupported_fields,
+                    incomplete_proof,
+                    len(result[1]),
+                )
+            if REVIEW_PROOF not in result[2]:
+                return result
+            if incomplete is None or len(result[1]) > len(incomplete[1]):
+                incomplete = result
+        if incomplete is not None and incomplete[1]:
+            return incomplete
+        raise ParseFailure("STRUCTURE_INVALID", source)

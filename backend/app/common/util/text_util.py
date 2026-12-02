@@ -5,7 +5,9 @@ from app.common.constants.validation_constants import EMAIL_RE, MOBILE_RE, PRIVA
 
 
 def clean_keyword(value):
-    return " ".join(unicodedata.normalize("NFKC", value or "").strip().casefold().split())
+    return " ".join(
+        unicodedata.normalize("NFKC", value or "").strip().casefold().split()
+    )
 
 
 def normalize_phone(value):
@@ -16,4 +18,6 @@ def normalize_phone(value):
 
 
 def scrub(value: str) -> str:
-    return PRIVATE_RE.sub("[联系方式]", EMAIL_RE.sub("[邮箱]", MOBILE_RE.sub("[电话]", value)))
+    return PRIVATE_RE.sub(
+        "[联系方式]", EMAIL_RE.sub("[邮箱]", MOBILE_RE.sub("[电话]", value))
+    )

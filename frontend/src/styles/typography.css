@@ -1,5 +1,5 @@
 :root {
-  --font-family-ui: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', system-ui, sans-serif;
+  --font-family-ui: 'Helvetica Neue', 'Hiragino Sans GB', 'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei', 'Noto Sans CJK SC', system-ui, sans-serif;
   --font-size-title: 1.25rem;
   --font-size-emphasis: 1rem;
   --font-size-section: 0.9375rem;
@@ -13,9 +13,9 @@
   --font-weight-semibold: 600;
   --font-weight-strong: 650;
   --font-weight-bold: 700;
-  --line-height-title: 1.3;
-  --line-height-body: 1.5;
-  --line-height-compact: 1.35;
+  --line-height-title: 1.26;
+  --line-height-body: 1.45;
+  --line-height-compact: 1.3;
   --line-height-symbol: 1;
   font-family: var(--font-family-ui);
 }
@@ -27,14 +27,29 @@
 }
 
 @media (width > 880px) {
-  :is(.workspace-main, .record-drawer, .avatar-preview-dialog, .register-filter-popper) {
-    --font-size-title: 1.1875rem;
-    --font-size-emphasis: 0.9375rem;
-    --font-size-section: 0.875rem;
-    --font-size-subheading: 0.8125rem;
+  :root {
+    --font-size-emphasis: 0.875rem;
     --font-size-body: 0.75rem;
     --font-size-meta: 0.6875rem;
+  }
+  :is(.workspace-main, .record-drawer, .avatar-preview-dialog, .register-filter-popper) {
+    --font-size-title: 1.09375rem;
+    --font-size-emphasis: 0.84375rem;
+    --font-size-section: 0.8125rem;
+    --font-size-subheading: 0.75rem;
+    --font-size-body: 0.71875rem;
+    --font-size-meta: 0.671875rem;
     --font-size-caption: 0.65625rem;
+    font-size: var(--font-size-body);
+  }
+  :is(.resume-workspace, .record-drawer.resume-detail) {
+    --font-size-title: 1rem;
+    --font-size-emphasis: 0.875rem;
+    --font-size-section: 0.875rem;
+    --font-size-subheading: 0.75rem;
+    --font-size-body: 0.75rem;
+    --font-size-meta: 0.6875rem;
+    --font-size-caption: 0.625rem;
     font-size: var(--font-size-body);
   }
 }

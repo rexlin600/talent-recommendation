@@ -1,9 +1,10 @@
 import unittest
+from unittest.mock import MagicMock
 
 import httpx
-
 from app.apps.rpc.main import app as rpc_app
-from app.apps.web.main import app
+from app.apps.web.main import app, create_app
+from sqlalchemy.exc import OperationalError
 
 RESPONSE_FIELDS = {"status", "msg", "data", "errorCode", "errorMsg", "requestId"}
 
@@ -37,13 +38,48 @@ class ApiContractTests(unittest.IsolatedAsyncioTestCase):
         wrong_method = await self.client.delete("/v1/health")
         self.envelope(wrong_method, 405, 10000004)
         self.assertEqual(wrong_method.headers["Allow"], "GET")
-        self.assertNotEqual(first.headers["X-Request-ID"], missing.headers["X-Request-ID"])
+        self.assertNotEqual(
+            first.headers["X-Request-ID"], missing.headers["X-Request-ID"]
+        )
 
-    async def test_legacy_resume_routes_are_removed(self):
+    async def test_resume_routes_are_mounted_on_web(self):
         schema = (await self.client.get("/openapi.json")).json()
-        self.assertEqual(set(schema["paths"]), {"/v1/health"})
-        self.envelope(await self.client.get("/v1/resumes"), 404, 10000003)
+        self.assertEqual(
+            schema["paths"]["/v1/resumes"]["get"]["operationId"], "searchResumes"
+        )
+        self.assertEqual(
+            schema["paths"]["/v1/resumes/batches"]["post"]["operationId"],
+            "uploadResumeBatch",
+        )
 
+    async def test_readiness_tracks_database_outage_and_recovery(self):
+        service = MagicMock()
+        service.engine.connect.side_effect = OperationalError(
+            "SELECT :private_value",
+            {"private_value": "private-sql-parameter"},
+            RuntimeError(2003, "private-driver-message"),
+        )
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=create_app(service)), base_url="http://test"
+        ) as client:
+            self.envelope(await client.get("/v1/health"), 200)
+            service.engine.connect.assert_not_called()
+
+            with self.assertLogs("app.exception.handlers", level="WARNING") as captured:
+                unavailable = await client.get("/v1/ready?secret=private-query-parameter")
+            self.envelope(unavailable, 503, 10000007)
+            self.assertEqual(unavailable.headers["Cache-Control"], "no-store")
+            log = captured.output[0]
+            self.assertIn(unavailable.headers["X-Request-ID"], log)
+            self.assertIn("route=get_readiness exception=OperationalError driver_code=2003", log)
+            self.assertNotIn("private-", log)
+
+            service.engine.connect.side_effect = None
+            ready = await client.get("/v1/ready")
+            self.envelope(ready, 200)
+            self.assertEqual(ready.headers["Cache-Control"], "no-store")
+            connection = service.engine.connect.return_value.__enter__.return_value
+            connection.exec_driver_sql.assert_called_once_with("SELECT 1")
 
     async def test_rpc_is_a_separate_http_application(self):
         self.envelope(await self.client.get("/rpc/v1/health"), 404, 10000003)

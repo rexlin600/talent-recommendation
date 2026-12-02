@@ -21,10 +21,450 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/ready": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 检查 Web API 的 MySQL 是否可用 */
+        get: operations["getReadiness"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/resumes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询简历和状态数量 */
+        get: operations["searchResumes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/resumes/batches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 分页查看接入批次 */
+        get: operations["listResumeBatches"];
+        put?: never;
+        /** 批量接入简历文件 */
+        post: operations["uploadResumeBatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/resumes/batches/{batch_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查看接入批次及文件结果 */
+        get: operations["getResumeBatch"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/resumes/structured": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 接入单份结构化简历 */
+        post: operations["ingestStructuredResume"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/resumes/exports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 分页查看导出记录 */
+        get: operations["listResumeExports"];
+        put?: never;
+        /** 固定清单并提交导出 */
+        post: operations["createResumeExport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/resumes/exports/{export_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 获取导出状态 */
+        get: operations["getResumeExport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/resumes/exports/{export_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 用原清单重试导出 */
+        post: operations["retryResumeExport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/resumes/exports/{export_id}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 下载导出产物 */
+        get: operations["downloadResumeExport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/resumes/talent-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询可用于归属的活跃人才 */
+        get: operations["listResumeTalentOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/resumes/{resume_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查看简历档案 */
+        get: operations["getResume"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/resumes/{resume_id}/original": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 下载或预览原件 */
+        get: operations["downloadResumeOriginal"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/resumes/{resume_id}/parse-tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查看解析尝试 */
+        get: operations["listResumeParseTasks"];
+        put?: never;
+        /** 提交重新解析 */
+        post: operations["retryResumeParse"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/resumes/{resume_id}/parse-tasks/{task_id}/evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查看字段原文证据 */
+        get: operations["getResumeParseEvidence"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/resumes/{resume_id}/parse-tasks/{task_id}/source": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 核对指定解析任务留存的原文和引文 */
+        get: operations["getResumeParseSource"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/resumes/{resume_id}/cancel-parse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 取消当前解析 */
+        post: operations["cancelResumeParse"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/resumes/{resume_id}/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 保存简历资料 */
+        put: operations["saveResumeProfile"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/resumes/{resume_id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 确认当前简历并归属人才 */
+        post: operations["confirmResume"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/resumes/{resume_id}/retain-review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 保留待复核 */
+        post: operations["retainResumeReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/resumes/{resume_id}/invalidate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 标记无效 */
+        post: operations["invalidateResume"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/resumes/{resume_id}/talent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 人工关联人才 */
+        put: operations["linkResumeTalent"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/knowledge/mappings/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 按简历或原词分组查询 */
+        get: operations["mappingGroups"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/knowledge/mappings/occurrences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查看原词的出现位置与解析来源 */
+        get: operations["mappingOccurrences"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/knowledge/mappings/terms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 搜索启用的知识库标准词条 */
+        get: operations["mappingTerms"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/knowledge/mappings/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 提交审核决定并回填选中的简历字段 */
+        post: operations["decideMapping"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** ApiResponse[BatchDetail] */
+        ApiResponse_BatchDetail_: {
+            status: components["schemas"]["ResponseStatus"];
+            /** Msg */
+            msg: string;
+            data: components["schemas"]["BatchDetail"] | null;
+            errorCode: components["schemas"]["ErrorCode"] | null;
+            /** Errormsg */
+            errorMsg: string | null;
+            /** Requestid */
+            requestId: string;
+        };
         /** ApiResponse[ErrorDetails] */
         ApiResponse_ErrorDetails_: {
             status: components["schemas"]["ResponseStatus"];
@@ -37,18 +477,477 @@ export interface components {
             /** Requestid */
             requestId: string;
         };
+        /** ApiResponse[ExportReceipt] */
+        ApiResponse_ExportReceipt_: {
+            status: components["schemas"]["ResponseStatus"];
+            /** Msg */
+            msg: string;
+            data: components["schemas"]["ExportReceipt"] | null;
+            errorCode: components["schemas"]["ErrorCode"] | null;
+            /** Errormsg */
+            errorMsg: string | null;
+            /** Requestid */
+            requestId: string;
+        };
+        /** ApiResponse[IntakeReceipt] */
+        ApiResponse_IntakeReceipt_: {
+            status: components["schemas"]["ResponseStatus"];
+            /** Msg */
+            msg: string;
+            data: components["schemas"]["IntakeReceipt"] | null;
+            errorCode: components["schemas"]["ErrorCode"] | null;
+            /** Errormsg */
+            errorMsg: string | null;
+            /** Requestid */
+            requestId: string;
+        };
+        /** ApiResponse[MappingGroups] */
+        ApiResponse_MappingGroups_: {
+            status: components["schemas"]["ResponseStatus"];
+            /** Msg */
+            msg: string;
+            data: components["schemas"]["MappingGroups"] | null;
+            errorCode: components["schemas"]["ErrorCode"] | null;
+            /** Errormsg */
+            errorMsg: string | null;
+            /** Requestid */
+            requestId: string;
+        };
+        /** ApiResponse[MappingReceipt] */
+        ApiResponse_MappingReceipt_: {
+            status: components["schemas"]["ResponseStatus"];
+            /** Msg */
+            msg: string;
+            data: components["schemas"]["MappingReceipt"] | null;
+            errorCode: components["schemas"]["ErrorCode"] | null;
+            /** Errormsg */
+            errorMsg: string | null;
+            /** Requestid */
+            requestId: string;
+        };
+        /** ApiResponse[Page[BatchSummary]] */
+        ApiResponse_Page_BatchSummary__: {
+            status: components["schemas"]["ResponseStatus"];
+            /** Msg */
+            msg: string;
+            data: components["schemas"]["Page_BatchSummary_"] | null;
+            errorCode: components["schemas"]["ErrorCode"] | null;
+            /** Errormsg */
+            errorMsg: string | null;
+            /** Requestid */
+            requestId: string;
+        };
+        /** ApiResponse[Page[ExportReceipt]] */
+        ApiResponse_Page_ExportReceipt__: {
+            status: components["schemas"]["ResponseStatus"];
+            /** Msg */
+            msg: string;
+            data: components["schemas"]["Page_ExportReceipt_"] | null;
+            errorCode: components["schemas"]["ErrorCode"] | null;
+            /** Errormsg */
+            errorMsg: string | null;
+            /** Requestid */
+            requestId: string;
+        };
+        /** ApiResponse[Page[MappingOccurrence]] */
+        ApiResponse_Page_MappingOccurrence__: {
+            status: components["schemas"]["ResponseStatus"];
+            /** Msg */
+            msg: string;
+            data: components["schemas"]["Page_MappingOccurrence_"] | null;
+            errorCode: components["schemas"]["ErrorCode"] | null;
+            /** Errormsg */
+            errorMsg: string | null;
+            /** Requestid */
+            requestId: string;
+        };
+        /** ApiResponse[Page[StandardTerm]] */
+        ApiResponse_Page_StandardTerm__: {
+            status: components["schemas"]["ResponseStatus"];
+            /** Msg */
+            msg: string;
+            data: components["schemas"]["Page_StandardTerm_"] | null;
+            errorCode: components["schemas"]["ErrorCode"] | null;
+            /** Errormsg */
+            errorMsg: string | null;
+            /** Requestid */
+            requestId: string;
+        };
+        /** ApiResponse[Page[TalentOption]] */
+        ApiResponse_Page_TalentOption__: {
+            status: components["schemas"]["ResponseStatus"];
+            /** Msg */
+            msg: string;
+            data: components["schemas"]["Page_TalentOption_"] | null;
+            errorCode: components["schemas"]["ErrorCode"] | null;
+            /** Errormsg */
+            errorMsg: string | null;
+            /** Requestid */
+            requestId: string;
+        };
+        /** ApiResponse[ParseEvidence] */
+        ApiResponse_ParseEvidence_: {
+            status: components["schemas"]["ResponseStatus"];
+            /** Msg */
+            msg: string;
+            data: components["schemas"]["ParseEvidence"] | null;
+            errorCode: components["schemas"]["ErrorCode"] | null;
+            /** Errormsg */
+            errorMsg: string | null;
+            /** Requestid */
+            requestId: string;
+        };
+        /** ApiResponse[ParseSource] */
+        ApiResponse_ParseSource_: {
+            status: components["schemas"]["ResponseStatus"];
+            /** Msg */
+            msg: string;
+            data: components["schemas"]["ParseSource"] | null;
+            errorCode: components["schemas"]["ErrorCode"] | null;
+            /** Errormsg */
+            errorMsg: string | null;
+            /** Requestid */
+            requestId: string;
+        };
+        /** ApiResponse[ResumeDetail] */
+        ApiResponse_ResumeDetail_: {
+            status: components["schemas"]["ResponseStatus"];
+            /** Msg */
+            msg: string;
+            data: components["schemas"]["ResumeDetail"] | null;
+            errorCode: components["schemas"]["ErrorCode"] | null;
+            /** Errormsg */
+            errorMsg: string | null;
+            /** Requestid */
+            requestId: string;
+        };
+        /** ApiResponse[ResumeList] */
+        ApiResponse_ResumeList_: {
+            status: components["schemas"]["ResponseStatus"];
+            /** Msg */
+            msg: string;
+            data: components["schemas"]["ResumeList"] | null;
+            errorCode: components["schemas"]["ErrorCode"] | null;
+            /** Errormsg */
+            errorMsg: string | null;
+            /** Requestid */
+            requestId: string;
+        };
+        /** ApiResponse[list[ParseAttempt]] */
+        ApiResponse_list_ParseAttempt__: {
+            status: components["schemas"]["ResponseStatus"];
+            /** Msg */
+            msg: string;
+            /** Data */
+            data: components["schemas"]["ParseAttempt"][] | null;
+            errorCode: components["schemas"]["ErrorCode"] | null;
+            /** Errormsg */
+            errorMsg: string | null;
+            /** Requestid */
+            requestId: string;
+        };
+        /** Award */
+        Award: {
+            /** Awardname */
+            awardName: string;
+            /** Issuername */
+            issuerName?: string | null;
+            /** Awardedon */
+            awardedOn?: string | null;
+            /** Validuntil */
+            validUntil?: string | null;
+            /** Description */
+            description?: string | null;
+        };
+        /** Basic */
+        Basic: {
+            /** Name */
+            name?: string | null;
+            /**
+             * Gendercode
+             * @description 1 男、2 女、3 未知。解析缺值时以 3 保存
+             */
+            genderCode?: (1 | 2 | 3) | null;
+            /**
+             * Reportedage
+             * @description 简历原文明确披露的年龄，保留原值
+             */
+            reportedAge?: number | null;
+            /** Ethnicity */
+            ethnicity?: string | null;
+            /** Ethnicityraw */
+            ethnicityRaw?: string | null;
+            /** Birthyear */
+            birthYear?: number | null;
+            /** Birthmonth */
+            birthMonth?: number | null;
+            /** Currentlocation */
+            currentLocation?: string | null;
+            /** Currentlocationraw */
+            currentLocationRaw?: string | null;
+            /** Currentcitycode */
+            currentCityCode?: string | null;
+            /** Workstartyear */
+            workStartYear?: number | null;
+            /** Workstartmonth */
+            workStartMonth?: number | null;
+            /**
+             * Workstartyearinferred
+             * @description 首次工作年份由工作经历推算
+             */
+            workStartYearInferred?: boolean | null;
+            /**
+             * Totalworkmonths
+             * @description 保存档案时由有效任职区间合并计算的累计整月数
+             */
+            totalWorkMonths?: number | null;
+            /** Birthday */
+            birthDay?: number | null;
+            /** Nativeplace */
+            nativePlace?: string | null;
+            /** Politicalstatus */
+            politicalStatus?: string | null;
+            /** Sourcelocationnote */
+            sourceLocationNote?: string | null;
+        };
+        /** BatchDetail */
+        BatchDetail: {
+            /** Id */
+            id: string | null;
+            /**
+             * Batchkey
+             * Format: uuid
+             */
+            batchKey: string;
+            channelCode: components["schemas"]["ResumeChannel"];
+            /** Sourcelabel */
+            sourceLabel?: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "uploading" | "complete" | "interrupted";
+            /** Filecount */
+            fileCount: number;
+            /** Acceptedcount */
+            acceptedCount: number;
+            /** Rejectedcount */
+            rejectedCount: number;
+            /**
+             * Createdat
+             * Format: date-time
+             */
+            createdAt: string;
+            /** Items */
+            items: components["schemas"]["BatchItem"][];
+        };
+        /** BatchItem */
+        BatchItem: {
+            /** Ordinal */
+            ordinal: number;
+            /** Filename */
+            fileName: string;
+            /** Resumeid */
+            resumeId?: string | null;
+            status?: components["schemas"]["ResumeStatus"] | null;
+            /**
+             * Replayed
+             * @default false
+             */
+            replayed: boolean;
+            /** Errorcode */
+            errorCode?: string | null;
+            /** Errormessage */
+            errorMessage?: string | null;
+        };
+        /** BatchSummary */
+        BatchSummary: {
+            /** Id */
+            id: string;
+            /**
+             * Batchkey
+             * Format: uuid
+             */
+            batchKey: string;
+            channelCode: components["schemas"]["ResumeChannel"];
+            /** Sourcelabel */
+            sourceLabel?: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "uploading" | "complete" | "interrupted";
+            /** Filecount */
+            fileCount: number;
+            /** Acceptedcount */
+            acceptedCount: number;
+            /** Rejectedcount */
+            rejectedCount: number;
+            /**
+             * Createdat
+             * Format: date-time
+             */
+            createdAt: string;
+        };
+        /** Body_uploadResumeBatch */
+        Body_uploadResumeBatch: {
+            /** Files */
+            files: string[];
+            /**
+             * Metadata
+             * @description 批次接入信息的 JSON 字符串
+             */
+            metadata: string;
+        };
+        /** Certificate */
+        Certificate: {
+            /** Certificateid */
+            certificateId?: string | null;
+            /** Certificatename */
+            certificateName: string;
+            /** Issuername */
+            issuerName?: string | null;
+            /** Issuedon */
+            issuedOn?: string | null;
+            /** Validfrom */
+            validFrom?: string | null;
+            /** Validuntil */
+            validUntil?: string | null;
+        };
+        /** ConfirmResume */
+        ConfirmResume: {
+            /** Expectedrevision */
+            expectedRevision: number;
+            /** Reason */
+            reason: string;
+            /** Talent */
+            talent: components["schemas"]["ExistingTalent"] | components["schemas"]["NewTalent"];
+        };
+        /** Contact */
+        Contact: {
+            /**
+             * Contacttype
+             * @enum {integer}
+             */
+            contactType: 1 | 2 | 3;
+            /** Value */
+            value: string;
+        };
+        /** CreateExport */
+        CreateExport: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "xlsx" | "zip";
+            /** Resumeids */
+            resumeIds: string[];
+        };
+        /** Education */
+        Education: {
+            /** Isongoing */
+            isOngoing?: boolean | null;
+            /** Startdate */
+            startDate?: string | null;
+            /** Startprecision */
+            startPrecision?: (1 | 2 | 3) | null;
+            /** Enddate */
+            endDate?: string | null;
+            /** Endprecision */
+            endPrecision?: (1 | 2 | 3) | null;
+            /** Schoolid */
+            schoolId?: string | null;
+            /** Schoolname */
+            schoolName?: string | null;
+            /** Majorname */
+            majorName?: string | null;
+            /** Majorconceptcode */
+            majorConceptCode?: string | null;
+            /** Degreename */
+            degreeName?: string | null;
+            /** Educationlevel */
+            educationLevel?: (1 | 2 | 3 | 4 | 5 | 6) | null;
+            /** Isfulltime */
+            isFullTime?: boolean | null;
+            /** Coursework */
+            coursework?: string | null;
+            /** Activitydescription */
+            activityDescription?: string | null;
+        };
         /**
          * ErrorCode
          * @description Stable numeric code, public description, and default HTTP status.
          * @enum {integer}
          */
-        ErrorCode: 10000001 | 10000002 | 10000003 | 10000004 | 10000005 | 10000006 | 10000007 | 10000008 | 10000009 | 10000010 | 10000011;
+        ErrorCode: 10000001 | 10000002 | 10000003 | 10000004 | 10000005 | 10000006 | 10000007 | 10000008 | 10000009 | 10000010 | 10000011 | 20000001 | 20000002 | 20000003 | 20000004;
         /** ErrorDetails */
         ErrorDetails: {
             /** Retryable */
             retryable?: boolean | null;
             /** Fields */
             fields?: (string | number)[][] | null;
+        };
+        /** Evaluation */
+        Evaluation: {
+            /** Strengths */
+            strengths?: string | null;
+            /** Weaknesses */
+            weaknesses?: string | null;
+            /** Specialties */
+            specialties?: string | null;
+            /** Hobbies */
+            hobbies?: string | null;
+            /** Summary */
+            summary?: string | null;
+        };
+        /** EvidenceItem */
+        EvidenceItem: {
+            /** Field */
+            field: string;
+            /** Quote */
+            quote: string;
+            /** Location */
+            location?: string | null;
+        };
+        /** ExistingTalent */
+        ExistingTalent: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            mode: "existing";
+            /** Talentid */
+            talentId: string;
+        };
+        /** ExportReceipt */
+        ExportReceipt: {
+            /** Id */
+            id: string;
+            /** Retryof */
+            retryOf?: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "xlsx" | "zip";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "running" | "ready" | "failed";
+            /** Itemcount */
+            itemCount: number;
+            /**
+             * Createdat
+             * Format: date-time
+             */
+            createdAt: string;
+            /** Finishedat */
+            finishedAt?: string | null;
+            /** Errormessage */
+            errorMessage?: string | null;
+            /** Downloadissue */
+            downloadIssue?: string | null;
         };
         /**
          * HealthResponse
@@ -66,11 +965,984 @@ export interface components {
             /** Requestid */
             requestId: string;
         };
+        /** HistoryItem */
+        HistoryItem: {
+            /** Action */
+            action: string;
+            /** Reason */
+            reason?: string | null;
+            /**
+             * Createdat
+             * Format: date-time
+             */
+            createdAt: string;
+            /** Createdby */
+            createdBy: string;
+        };
+        /**
+         * IngestMethod
+         * @enum {integer}
+         */
+        IngestMethod: 1 | 2 | 3 | 4 | 5;
+        /** IntakeMetadata */
+        IntakeMetadata: {
+            /**
+             * Batchkey
+             * Format: uuid
+             */
+            batchKey: string;
+            /** @default 100 */
+            channelCode: components["schemas"]["ResumeChannel"];
+            /** @default 1 */
+            ingestMethod: components["schemas"]["IngestMethod"];
+            /** Sourcelabel */
+            sourceLabel?: string | null;
+            /**
+             * Authorized
+             * @deprecated
+             */
+            authorized?: true | null;
+        };
+        /** IntakeReceipt */
+        IntakeReceipt: {
+            /** Resumeid */
+            resumeId: string;
+            /** Taskid */
+            taskId?: string | null;
+            status: components["schemas"]["ResumeStatus"];
+            /** Replayed */
+            replayed: boolean;
+        };
+        /** Intent */
+        "Intent-Input": {
+            /**
+             * Isprimary
+             * @default false
+             */
+            isPrimary: boolean;
+            /** Expectedtitle */
+            expectedTitle?: string | null;
+            /** Expectedpositionconceptcode */
+            expectedPositionConceptCode?: string | null;
+            /** Expectedcity */
+            expectedCity?: string | null;
+            /** Expectedcityraw */
+            expectedCityRaw?: string | null;
+            /**
+             * Expectedcitycode
+             * @description 地区知识库的标准行政区划代码
+             */
+            expectedCityCode?: string | null;
+            /** Expectedindustry */
+            expectedIndustry?: string | null;
+            /** Expectedindustryconceptcode */
+            expectedIndustryConceptCode?: string | null;
+            /** Expectedfunction */
+            expectedFunction?: string | null;
+            /** Expectedfunctionconceptcode */
+            expectedFunctionConceptCode?: string | null;
+            /** Expectedjobtype */
+            expectedJobType?: (1 | 2 | 3 | 4) | null;
+            /** Salarytext */
+            salaryText?: string | null;
+            /** Salarymin */
+            salaryMin?: number | string | null;
+            /** Salarymax */
+            salaryMax?: number | string | null;
+            /** Salarycurrency */
+            salaryCurrency?: string | null;
+            /** Salaryperiod */
+            salaryPeriod?: (1 | 2 | 3 | 4) | null;
+            /** Salarymonths */
+            salaryMonths?: number | null;
+            /** Noticeperioddays */
+            noticePeriodDays?: number | null;
+        };
+        /** Intent */
+        "Intent-Output": {
+            /**
+             * Isprimary
+             * @default false
+             */
+            isPrimary: boolean;
+            /** Expectedtitle */
+            expectedTitle?: string | null;
+            /** Expectedpositionconceptcode */
+            expectedPositionConceptCode?: string | null;
+            /** Expectedcity */
+            expectedCity?: string | null;
+            /** Expectedcityraw */
+            expectedCityRaw?: string | null;
+            /**
+             * Expectedcitycode
+             * @description 地区知识库的标准行政区划代码
+             */
+            expectedCityCode?: string | null;
+            /** Expectedindustry */
+            expectedIndustry?: string | null;
+            /** Expectedindustryconceptcode */
+            expectedIndustryConceptCode?: string | null;
+            /** Expectedfunction */
+            expectedFunction?: string | null;
+            /** Expectedfunctionconceptcode */
+            expectedFunctionConceptCode?: string | null;
+            /** Expectedjobtype */
+            expectedJobType?: (1 | 2 | 3 | 4) | null;
+            /** Salarytext */
+            salaryText?: string | null;
+            /** Salarymin */
+            salaryMin?: string | null;
+            /** Salarymax */
+            salaryMax?: string | null;
+            /** Salarycurrency */
+            salaryCurrency?: string | null;
+            /** Salaryperiod */
+            salaryPeriod?: (1 | 2 | 3 | 4) | null;
+            /** Salarymonths */
+            salaryMonths?: number | null;
+            /** Noticeperioddays */
+            noticePeriodDays?: number | null;
+        };
+        /** Language */
+        Language: {
+            /** Languagename */
+            languageName: string;
+            /** Abilityname */
+            abilityName?: string | null;
+            /** Conceptcode */
+            conceptCode?: string | null;
+            /**
+             * Proficiencycode
+             * @default 0
+             */
+            proficiencyCode: number;
+            /** Proficiencytext */
+            proficiencyText?: string | null;
+            /** Validuntil */
+            validUntil?: string | null;
+        };
+        /** Link */
+        Link: {
+            /**
+             * Linktype
+             * @enum {integer}
+             */
+            linkType: 1 | 2 | 3 | 4 | 5;
+            /** Title */
+            title?: string | null;
+            /** Url */
+            url: string;
+        };
+        /** LinkTalent */
+        LinkTalent: {
+            /** Expectedrevision */
+            expectedRevision: number;
+            /** Reason */
+            reason: string;
+            /** Talentid */
+            talentId: string;
+        };
+        /** MappingConflict */
+        MappingConflict: {
+            /** Id */
+            id: string;
+            /** Reason */
+            reason: string;
+        };
+        /** MappingDecision */
+        MappingDecision: {
+            /**
+             * Requestkey
+             * Format: uuid
+             */
+            requestKey: string;
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "bind" | "create" | "ignore" | "defer";
+            /**
+             * Catalog
+             * @enum {string}
+             */
+            catalog: "school" | "major" | "company" | "position" | "industry" | "function" | "skill" | "language" | "certificate";
+            /** Items */
+            items: components["schemas"]["MappingSelection"][];
+            /** Targetreference */
+            targetReference?: string | null;
+            newTerm?: components["schemas"]["NewTerm"] | null;
+            /**
+             * Publishalias
+             * @default false
+             */
+            publishAlias: boolean;
+            /** Reason */
+            reason: string;
+        };
+        /** MappingGroup */
+        MappingGroup: {
+            /** Label */
+            label: string;
+            /** Resumeid */
+            resumeId?: string | null;
+            /** Catalog */
+            catalog?: ("school" | "major" | "company" | "position" | "industry" | "function" | "skill" | "language" | "certificate") | null;
+            /** Termkey */
+            termKey?: string | null;
+            /** Occurrencecount */
+            occurrenceCount: number;
+            /** Resumecount */
+            resumeCount: number;
+        };
+        /** MappingGroups */
+        MappingGroups: {
+            /** List */
+            list: components["schemas"]["MappingGroup"][];
+            /** Total */
+            total: number;
+            /** Pageno */
+            pageNo: number;
+            /** Pagesize */
+            pageSize: number;
+            /** Occurrencecount */
+            occurrenceCount: number;
+            /** Resumecount */
+            resumeCount: number;
+        };
+        /** MappingOccurrence */
+        MappingOccurrence: {
+            /** Id */
+            id: string;
+            /** Resumeid */
+            resumeId: string;
+            /** Revision */
+            revision: number;
+            /** Current */
+            current: boolean;
+            /** Editable */
+            editable: boolean;
+            /** Confirmed */
+            confirmed: boolean;
+            /** Candidatename */
+            candidateName: string;
+            /**
+             * Catalog
+             * @enum {string}
+             */
+            catalog: "school" | "major" | "company" | "position" | "industry" | "function" | "skill" | "language" | "certificate";
+            /** Path */
+            path: string;
+            /** Sourcefield */
+            sourceField: string;
+            /** Original */
+            original: string;
+            /** Termkey */
+            termKey: string;
+            /** Context */
+            context?: string | null;
+            /** Qualifiers */
+            qualifiers: string[];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "deferred" | "ignored" | "mapped";
+            /** Reference */
+            reference?: string | null;
+            /** Parsetaskid */
+            parseTaskId?: string | null;
+            /** Decisionreason */
+            decisionReason?: string | null;
+            /** Reviewedby */
+            reviewedBy?: string | null;
+            /** Reviewedat */
+            reviewedAt?: string | null;
+        };
+        /** MappingReceipt */
+        MappingReceipt: {
+            /**
+             * Requestkey
+             * Format: uuid
+             */
+            requestKey: string;
+            /** Applied */
+            applied: number;
+            /** Conflicts */
+            conflicts: components["schemas"]["MappingConflict"][];
+            /** Reference */
+            reference?: string | null;
+            /** Resumecount */
+            resumeCount: number;
+            /** Resumes */
+            resumes?: components["schemas"]["MappingResume"][];
+        };
+        /** MappingResume */
+        MappingResume: {
+            /** Resumeid */
+            resumeId: string;
+            /** Revision */
+            revision: number | null;
+        };
+        /** MappingSelection */
+        MappingSelection: {
+            /** Id */
+            id: string;
+            /** Revision */
+            revision: number;
+        };
+        /** NewTalent */
+        NewTalent: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            mode: "new";
+        };
+        /** NewTerm */
+        NewTerm: {
+            /** Label */
+            label: string;
+            /** Code */
+            code?: string | null;
+            /** Qualifier */
+            qualifier?: string | null;
+            /** Industrycode */
+            industryCode?: string | null;
+            /** Certificatetype */
+            certificateType?: number | null;
+        };
+        /** Page[BatchSummary] */
+        Page_BatchSummary_: {
+            /** List */
+            list: components["schemas"]["BatchSummary"][];
+            /** Total */
+            total: number;
+            /** Pageno */
+            pageNo: number;
+            /** Pagesize */
+            pageSize: number;
+        };
+        /** Page[ExportReceipt] */
+        Page_ExportReceipt_: {
+            /** List */
+            list: components["schemas"]["ExportReceipt"][];
+            /** Total */
+            total: number;
+            /** Pageno */
+            pageNo: number;
+            /** Pagesize */
+            pageSize: number;
+        };
+        /** Page[MappingOccurrence] */
+        Page_MappingOccurrence_: {
+            /** List */
+            list: components["schemas"]["MappingOccurrence"][];
+            /** Total */
+            total: number;
+            /** Pageno */
+            pageNo: number;
+            /** Pagesize */
+            pageSize: number;
+        };
+        /** Page[StandardTerm] */
+        Page_StandardTerm_: {
+            /** List */
+            list: components["schemas"]["StandardTerm"][];
+            /** Total */
+            total: number;
+            /** Pageno */
+            pageNo: number;
+            /** Pagesize */
+            pageSize: number;
+        };
+        /** Page[TalentOption] */
+        Page_TalentOption_: {
+            /** List */
+            list: components["schemas"]["TalentOption"][];
+            /** Total */
+            total: number;
+            /** Pageno */
+            pageNo: number;
+            /** Pagesize */
+            pageSize: number;
+        };
+        /** ParseAttempt */
+        ParseAttempt: {
+            /** Id */
+            id: string;
+            /** Attemptno */
+            attemptNo: number;
+            status: components["schemas"]["ParseStatus"];
+            /** Parserversion */
+            parserVersion?: string | null;
+            /**
+             * Createdat
+             * Format: date-time
+             */
+            createdAt: string;
+            /** Startedat */
+            startedAt?: string | null;
+            /** Finishedat */
+            finishedAt?: string | null;
+            /** Failurecode */
+            failureCode?: string | null;
+            /** Failurereason */
+            failureReason?: string | null;
+        };
+        /** ParseEvidence */
+        ParseEvidence: {
+            /** Attemptid */
+            attemptId: string;
+            /** Evidence */
+            evidence: components["schemas"]["EvidenceItem"][];
+            /** Warnings */
+            warnings: string[];
+            /** Redactedtext */
+            redactedText?: string | null;
+            /**
+             * Texttruncated
+             * @default false
+             */
+            textTruncated: boolean;
+        };
+        /** ParseSource */
+        ParseSource: {
+            /** Attemptid */
+            attemptId: string;
+            /** Evidence */
+            evidence: components["schemas"]["SourceEvidence"][];
+            /** Warnings */
+            warnings: string[];
+            /** Rawtext */
+            rawText?: string | null;
+            /**
+             * Contactsmaskedintext
+             * @default false
+             */
+            contactsMaskedInText: boolean;
+            /**
+             * Contactsmaskedinevidence
+             * @default false
+             */
+            contactsMaskedInEvidence: boolean;
+            /**
+             * Texttruncated
+             * @description 解析阶段是否截断了留存的原文
+             * @default false
+             */
+            textTruncated: boolean;
+        };
+        /**
+         * ParseStatus
+         * @enum {integer}
+         */
+        ParseStatus: 1 | 2 | 3 | 4 | 5;
+        /** Project */
+        Project: {
+            /** Isongoing */
+            isOngoing?: boolean | null;
+            /** Startdate */
+            startDate?: string | null;
+            /** Startprecision */
+            startPrecision?: (1 | 2 | 3) | null;
+            /** Enddate */
+            endDate?: string | null;
+            /** Endprecision */
+            endPrecision?: (1 | 2 | 3) | null;
+            /** Workindex */
+            workIndex?: number | null;
+            /** Projectname */
+            projectName?: string | null;
+            /** Companyid */
+            companyId?: string | null;
+            /** Companyname */
+            companyName?: string | null;
+            /** Positiontitle */
+            positionTitle?: string | null;
+            /** Positionconceptcode */
+            positionConceptCode?: string | null;
+            /** Rolename */
+            roleName?: string | null;
+            /** Industryname */
+            industryName?: string | null;
+            /** Industryconceptcode */
+            industryConceptCode?: string | null;
+            /** Functionname */
+            functionName?: string | null;
+            /** Functionconceptcode */
+            functionConceptCode?: string | null;
+            /** Responsibilities */
+            responsibilities?: string | null;
+            /** Projectcontent */
+            projectContent?: string | null;
+            /** Projectachievements */
+            projectAchievements?: string | null;
+            /** Techstack */
+            techStack?: string | null;
+        };
         /**
          * ResponseStatus
          * @enum {string}
          */
         ResponseStatus: "ok" | "error";
+        /** ResumeAction */
+        ResumeAction: {
+            /** Expectedrevision */
+            expectedRevision: number;
+            /** Reason */
+            reason: string;
+        };
+        /**
+         * ResumeChannel
+         * @enum {integer}
+         */
+        ResumeChannel: 100 | 201 | 202 | 203 | 204 | 205 | 206 | 207 | 208 | 209 | 300 | 301 | 302 | 303 | 304 | 305 | 306 | 401 | 402 | 403 | 500;
+        /** ResumeDetail */
+        ResumeDetail: {
+            /** Id */
+            id: string;
+            status: components["schemas"]["ResumeStatus"];
+            channelCode: components["schemas"]["ResumeChannel"];
+            /** Platformcode */
+            platformCode: number;
+            ingestMethod: components["schemas"]["IngestMethod"];
+            /** Name */
+            name?: string | null;
+            /** Currentlocation */
+            currentLocation?: string | null;
+            /** Gendercode */
+            genderCode?: (1 | 2 | 3) | null;
+            /**
+             * Age
+             * @description 由完整出生日期计算的当前周岁
+             */
+            age?: number | null;
+            /**
+             * Reportedage
+             * @description 简历原文明确披露的年龄
+             */
+            reportedAge?: number | null;
+            /** Birthyear */
+            birthYear?: number | null;
+            /**
+             * Workdurationmonths
+             * @description 累计工作月数，缺少完整区间时按首次工作时间估算整年并折算为月
+             */
+            workDurationMonths?: number | null;
+            /** Educationlevel */
+            educationLevel?: (1 | 2 | 3 | 4 | 5 | 6) | null;
+            /**
+             * Educationcount
+             * @default 0
+             */
+            educationCount: number;
+            /**
+             * Workcount
+             * @default 0
+             */
+            workCount: number;
+            /** Educationpreview */
+            educationPreview?: components["schemas"]["ResumeEducationPreview"][];
+            /** Workpreview */
+            workPreview?: components["schemas"]["ResumeWorkPreview"][];
+            /** School */
+            school?: string | null;
+            /** Degree */
+            degree?: string | null;
+            /** Company */
+            company?: string | null;
+            /** Position */
+            position?: string | null;
+            /** Filename */
+            fileName?: string | null;
+            /**
+             * Fileextension
+             * @description 原始文件后缀，不含点
+             */
+            fileExtension?: string | null;
+            /** Fileavailable */
+            fileAvailable: boolean;
+            /** Confirmedat */
+            confirmedAt?: string | null;
+            /**
+             * Createdat
+             * Format: date-time
+             */
+            createdAt: string;
+            /**
+             * Updatedat
+             * Format: date-time
+             */
+            updatedAt: string;
+            /** Parsedat */
+            parsedAt?: string | null;
+            /**
+             * Parsecompletedat
+             * @description 当前解析任务成功时的结束时间
+             */
+            parseCompletedAt?: string | null;
+            /** Parsedurationms */
+            parseDurationMs?: number | null;
+            /** Issue */
+            issue?: string | null;
+            /** Revision */
+            revision: number;
+            profile?: components["schemas"]["ResumeProfile-Output"] | null;
+            /** Profileparsetaskid */
+            profileParseTaskId?: string | null;
+            /** Talentid */
+            talentId?: string | null;
+            latestTask?: components["schemas"]["ParseAttempt"] | null;
+            /** Invalidreason */
+            invalidReason?: string | null;
+            /** History */
+            history?: components["schemas"]["HistoryItem"][];
+            /** Dictionarylabels */
+            dictionaryLabels?: {
+                [key: string]: {
+                    [key: string]: string;
+                };
+            };
+        };
+        /** ResumeEducationPreview */
+        ResumeEducationPreview: {
+            /** Startdate */
+            startDate?: string | null;
+            /** Startprecision */
+            startPrecision?: (1 | 2 | 3) | null;
+            /** Enddate */
+            endDate?: string | null;
+            /** Endprecision */
+            endPrecision?: (1 | 2 | 3) | null;
+            /** Isongoing */
+            isOngoing?: boolean | null;
+            /** Schoolname */
+            schoolName?: string | null;
+            /** Majorname */
+            majorName?: string | null;
+            /** Degreename */
+            degreeName?: string | null;
+            /** Educationlevel */
+            educationLevel?: (1 | 2 | 3 | 4 | 5 | 6) | null;
+        };
+        /** ResumeItem */
+        ResumeItem: {
+            /** Id */
+            id: string;
+            status: components["schemas"]["ResumeStatus"];
+            channelCode: components["schemas"]["ResumeChannel"];
+            /** Platformcode */
+            platformCode: number;
+            ingestMethod: components["schemas"]["IngestMethod"];
+            /** Name */
+            name?: string | null;
+            /** Currentlocation */
+            currentLocation?: string | null;
+            /** Gendercode */
+            genderCode?: (1 | 2 | 3) | null;
+            /**
+             * Age
+             * @description 由完整出生日期计算的当前周岁
+             */
+            age?: number | null;
+            /**
+             * Reportedage
+             * @description 简历原文明确披露的年龄
+             */
+            reportedAge?: number | null;
+            /** Birthyear */
+            birthYear?: number | null;
+            /**
+             * Workdurationmonths
+             * @description 累计工作月数，缺少完整区间时按首次工作时间估算整年并折算为月
+             */
+            workDurationMonths?: number | null;
+            /** Educationlevel */
+            educationLevel?: (1 | 2 | 3 | 4 | 5 | 6) | null;
+            /**
+             * Educationcount
+             * @default 0
+             */
+            educationCount: number;
+            /**
+             * Workcount
+             * @default 0
+             */
+            workCount: number;
+            /** Educationpreview */
+            educationPreview?: components["schemas"]["ResumeEducationPreview"][];
+            /** Workpreview */
+            workPreview?: components["schemas"]["ResumeWorkPreview"][];
+            /** School */
+            school?: string | null;
+            /** Degree */
+            degree?: string | null;
+            /** Company */
+            company?: string | null;
+            /** Position */
+            position?: string | null;
+            /** Filename */
+            fileName?: string | null;
+            /**
+             * Fileextension
+             * @description 原始文件后缀，不含点
+             */
+            fileExtension?: string | null;
+            /** Fileavailable */
+            fileAvailable: boolean;
+            /** Confirmedat */
+            confirmedAt?: string | null;
+            /**
+             * Createdat
+             * Format: date-time
+             */
+            createdAt: string;
+            /**
+             * Updatedat
+             * Format: date-time
+             */
+            updatedAt: string;
+            /** Parsedat */
+            parsedAt?: string | null;
+            /**
+             * Parsecompletedat
+             * @description 当前解析任务成功时的结束时间
+             */
+            parseCompletedAt?: string | null;
+            /** Parsedurationms */
+            parseDurationMs?: number | null;
+            /** Issue */
+            issue?: string | null;
+        };
+        /** ResumeList */
+        ResumeList: {
+            /** List */
+            list: components["schemas"]["ResumeItem"][];
+            /** Total */
+            total: number;
+            /** Pageno */
+            pageNo: number;
+            /** Pagesize */
+            pageSize: number;
+            /** Statuscounts */
+            statusCounts: {
+                [key: string]: number;
+            };
+        };
+        /** ResumeProfile */
+        "ResumeProfile-Input": {
+            basic?: components["schemas"]["Basic"];
+            /** Contacts */
+            contacts?: components["schemas"]["Contact"][];
+            /** Education */
+            education?: components["schemas"]["Education"][];
+            /** Intents */
+            intents?: components["schemas"]["Intent-Input"][];
+            /** Work */
+            work?: components["schemas"]["Work"][];
+            /** Projects */
+            projects?: components["schemas"]["Project"][];
+            /** Certificates */
+            certificates?: components["schemas"]["Certificate"][];
+            /** Awards */
+            awards?: components["schemas"]["Award"][];
+            /** Languages */
+            languages?: components["schemas"]["Language"][];
+            /** Skills */
+            skills?: components["schemas"]["Skill-Input"][];
+            evaluation?: components["schemas"]["Evaluation"];
+            /** Links */
+            links?: components["schemas"]["Link"][];
+        };
+        /** ResumeProfile */
+        "ResumeProfile-Output": {
+            basic?: components["schemas"]["Basic"];
+            /** Contacts */
+            contacts?: components["schemas"]["Contact"][];
+            /** Education */
+            education?: components["schemas"]["Education"][];
+            /** Intents */
+            intents?: components["schemas"]["Intent-Output"][];
+            /** Work */
+            work?: components["schemas"]["Work"][];
+            /** Projects */
+            projects?: components["schemas"]["Project"][];
+            /** Certificates */
+            certificates?: components["schemas"]["Certificate"][];
+            /** Awards */
+            awards?: components["schemas"]["Award"][];
+            /** Languages */
+            languages?: components["schemas"]["Language"][];
+            /** Skills */
+            skills?: components["schemas"]["Skill-Output"][];
+            evaluation?: components["schemas"]["Evaluation"];
+            /** Links */
+            links?: components["schemas"]["Link"][];
+        };
+        /**
+         * ResumeStatus
+         * @enum {integer}
+         */
+        ResumeStatus: 1 | 2 | 3 | 4 | 5 | 6;
+        /** ResumeWorkPreview */
+        ResumeWorkPreview: {
+            /** Startdate */
+            startDate?: string | null;
+            /** Startprecision */
+            startPrecision?: (1 | 2 | 3) | null;
+            /** Enddate */
+            endDate?: string | null;
+            /** Endprecision */
+            endPrecision?: (1 | 2 | 3) | null;
+            /** Isongoing */
+            isOngoing?: boolean | null;
+            /** Companyname */
+            companyName?: string | null;
+            /** Positiontitle */
+            positionTitle?: string | null;
+        };
+        /** SaveResume */
+        SaveResume: {
+            /** Expectedrevision */
+            expectedRevision: number;
+            profile: components["schemas"]["ResumeProfile-Input"];
+            /** Reason */
+            reason: string;
+        };
+        /** Skill */
+        "Skill-Input": {
+            /**
+             * Skilltype
+             * @enum {integer}
+             */
+            skillType: 1 | 2;
+            /** Skillname */
+            skillName: string;
+            /** Conceptcode */
+            conceptCode?: string | null;
+            /**
+             * Proficiencycode
+             * @default 0
+             */
+            proficiencyCode: number;
+            /** Yearsofexperience */
+            yearsOfExperience?: number | string | null;
+            /** Lastuseddate */
+            lastUsedDate?: string | null;
+        };
+        /** Skill */
+        "Skill-Output": {
+            /**
+             * Skilltype
+             * @enum {integer}
+             */
+            skillType: 1 | 2;
+            /** Skillname */
+            skillName: string;
+            /** Conceptcode */
+            conceptCode?: string | null;
+            /**
+             * Proficiencycode
+             * @default 0
+             */
+            proficiencyCode: number;
+            /** Yearsofexperience */
+            yearsOfExperience?: string | null;
+            /** Lastuseddate */
+            lastUsedDate?: string | null;
+        };
+        /** SourceEvidence */
+        SourceEvidence: {
+            /** Field */
+            field: string;
+            /**
+             * Quote
+             * @description 原始引文。历史快照无法唯一恢复时为空。
+             */
+            quote: string | null;
+            /** Location */
+            location?: string | null;
+        };
+        /** StandardTerm */
+        StandardTerm: {
+            /** Reference */
+            reference: string;
+            /** Label */
+            label: string;
+            /** Qualifier */
+            qualifier?: string | null;
+        };
+        /** StructuredIntake */
+        StructuredIntake: {
+            channelCode: components["schemas"]["ResumeChannel"];
+            ingestMethod: components["schemas"]["IngestMethod"];
+            /** Sourcekey */
+            sourceKey: string;
+            /** Sourceurl */
+            sourceUrl?: string | null;
+            /** Fetchedat */
+            fetchedAt?: string | null;
+            profile: components["schemas"]["ResumeProfile-Input"];
+            /**
+             * Authorized
+             * @constant
+             */
+            authorized: true;
+        };
+        /** TalentOption */
+        TalentOption: {
+            /** Id */
+            id: string;
+            /** Name */
+            name?: string | null;
+            /** Currentlocation */
+            currentLocation?: string | null;
+        };
+        /** Work */
+        Work: {
+            /** Isongoing */
+            isOngoing?: boolean | null;
+            /** Startdate */
+            startDate?: string | null;
+            /** Startprecision */
+            startPrecision?: (1 | 2 | 3) | null;
+            /** Enddate */
+            endDate?: string | null;
+            /** Endprecision */
+            endPrecision?: (1 | 2 | 3) | null;
+            /** Companyid */
+            companyId?: string | null;
+            /** Companyname */
+            companyName?: string | null;
+            /** Positiontitle */
+            positionTitle?: string | null;
+            /** Positionconceptcode */
+            positionConceptCode?: string | null;
+            /** Rolename */
+            roleName?: string | null;
+            /** Industryname */
+            industryName?: string | null;
+            /** Industryconceptcode */
+            industryConceptCode?: string | null;
+            /** Functionname */
+            functionName?: string | null;
+            /** Functionconceptcode */
+            functionConceptCode?: string | null;
+            /** Employmenttype */
+            employmentType?: (1 | 2 | 3 | 4 | 5) | null;
+            /** Departmentname */
+            departmentName?: string | null;
+            /** Workcity */
+            workCity?: string | null;
+            /** Teamsize */
+            teamSize?: number | null;
+            /** Responsibilities */
+            responsibilities?: string | null;
+            /** Workcontent */
+            workContent?: string | null;
+            /** Workachievements */
+            workAchievements?: string | null;
+        };
     };
     responses: never;
     parameters: never;
@@ -96,6 +1968,2490 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+        };
+    };
+    getReadiness: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+        };
+    };
+    searchResumes: {
+        parameters: {
+            query?: {
+                pageNo?: number;
+                pageSize?: number;
+                /** @description 按姓名、任职公司、任职职位查找，完整手机号按规范化后的精确值查询 */
+                q?: string | null;
+                status?: components["schemas"]["ResumeStatus"] | null;
+                channelCode?: components["schemas"]["ResumeChannel"] | null;
+                /** @description 仅筛选已归属人才的求职状态 */
+                jobSearchStatus?: number | null;
+                city?: string | null;
+                educationLevel?: number | null;
+                minWorkYears?: number | null;
+                school?: string | null;
+                major?: string | null;
+                company?: string | null;
+                position?: string | null;
+                expectedTitle?: string | null;
+                expectedCity?: string | null;
+                salary?: string | null;
+                skill?: string | null;
+                project?: string | null;
+                certificate?: string | null;
+                parsedFrom?: string | null;
+                parsedTo?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ResumeList_"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+        };
+    };
+    listResumeBatches: {
+        parameters: {
+            query?: {
+                pageNo?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_Page_BatchSummary__"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+        };
+    };
+    uploadResumeBatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_uploadResumeBatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_BatchDetail_"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+        };
+    };
+    getResumeBatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_BatchDetail_"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+        };
+    };
+    ingestStructuredResume: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StructuredIntake"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_IntakeReceipt_"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+        };
+    };
+    listResumeExports: {
+        parameters: {
+            query?: {
+                pageNo?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_Page_ExportReceipt__"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+        };
+    };
+    createResumeExport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateExport"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ExportReceipt_"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+        };
+    };
+    getResumeExport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                export_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ExportReceipt_"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+        };
+    };
+    retryResumeExport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                export_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ExportReceipt_"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+        };
+    };
+    downloadResumeExport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                export_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+        };
+    };
+    listResumeTalentOptions: {
+        parameters: {
+            query?: {
+                pageNo?: number;
+                pageSize?: number;
+                q?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_Page_TalentOption__"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+        };
+    };
+    getResume: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                resume_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ResumeDetail_"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+        };
+    };
+    downloadResumeOriginal: {
+        parameters: {
+            query?: {
+                /** @description 在浏览器预览原件 */
+                preview?: boolean;
+            };
+            header?: never;
+            path: {
+                resume_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                    "application/pdf": string;
+                    "image/jpeg": string;
+                    "image/png": string;
+                    "image/gif": string;
+                    "image/bmp": string;
+                    "text/html": string;
+                    "text/plain": string;
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+        };
+    };
+    listResumeParseTasks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                resume_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_list_ParseAttempt__"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+        };
+    };
+    retryResumeParse: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                resume_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResumeAction"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ResumeDetail_"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+        };
+    };
+    getResumeParseEvidence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                resume_id: string;
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ParseEvidence_"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+        };
+    };
+    getResumeParseSource: {
+        parameters: {
+            query?: {
+                maskContacts?: boolean;
+            };
+            header?: never;
+            path: {
+                resume_id: string;
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ParseSource_"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+        };
+    };
+    cancelResumeParse: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                resume_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResumeAction"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ResumeDetail_"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+        };
+    };
+    saveResumeProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                resume_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveResume"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ResumeDetail_"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+        };
+    };
+    confirmResume: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                resume_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmResume"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ResumeDetail_"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+        };
+    };
+    retainResumeReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                resume_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResumeAction"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ResumeDetail_"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+        };
+    };
+    invalidateResume: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                resume_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResumeAction"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ResumeDetail_"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+        };
+    };
+    linkResumeTalent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                resume_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkTalent"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ResumeDetail_"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+        };
+    };
+    mappingGroups: {
+        parameters: {
+            query?: {
+                pageNo?: number;
+                pageSize?: number;
+                view?: "resume" | "term";
+                status?: ("pending" | "deferred" | "ignored" | "mapped") | "all";
+                catalog?: ("school" | "major" | "company" | "position" | "industry" | "function" | "skill" | "language" | "certificate") | null;
+                q?: string | null;
+                resumeId?: string | null;
+                parseTaskId?: string | null;
+                termKey?: string | null;
+                path?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_MappingGroups_"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+        };
+    };
+    mappingOccurrences: {
+        parameters: {
+            query?: {
+                pageNo?: number;
+                pageSize?: number;
+                view?: "resume" | "term";
+                status?: ("pending" | "deferred" | "ignored" | "mapped") | "all";
+                catalog?: ("school" | "major" | "company" | "position" | "industry" | "function" | "skill" | "language" | "certificate") | null;
+                q?: string | null;
+                resumeId?: string | null;
+                parseTaskId?: string | null;
+                termKey?: string | null;
+                path?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_Page_MappingOccurrence__"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+        };
+    };
+    mappingTerms: {
+        parameters: {
+            query: {
+                pageNo?: number;
+                pageSize?: number;
+                catalog: "school" | "major" | "company" | "position" | "industry" | "function" | "skill" | "language" | "certificate";
+                q?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_Page_StandardTerm__"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+        };
+    };
+    decideMapping: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MappingDecision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_MappingReceipt_"];
                 };
             };
             /** @description Bad Request */

@@ -19,11 +19,18 @@ const hints: Partial<Record<keyof Profile, string>> = {
   languages: '每行一项，可填写 语言 | 水平',
 }
 const numberFields = ['years', 'age']
+const fold = (title: string) => !props.only && title !== '基本信息'
+const initiallyOpen = new Set(profileGroups
+  .filter(group => group.fields.some(field => model.value[field.key]?.trim()))
+  .map(group => group.title))
 </script>
 
 <template>
-  <section v-for="group in groups" :key="group.title" class="detail-section">
-    <h3 v-if="!only">{{ group.title }}</h3>
+  <component v-for="group in groups" :is="fold(group.title) ? 'details' : 'section'" :key="group.title"
+    class="detail-section" :class="{ 'profile-editor-fold': fold(group.title) }"
+    :open="fold(group.title) && initiallyOpen.has(group.title) || undefined">
+    <summary v-if="fold(group.title)">{{ group.title }}</summary>
+    <h3 v-else-if="!only">{{ group.title }}</h3>
     <div class="form-grid">
       <template v-for="field in group.fields" :key="field.key">
         <CredentialProficiencyEditor v-if="field.key === 'skills' || field.key === 'tools'" v-model="model[field.key]"
@@ -43,5 +50,10 @@ const numberFields = ['years', 'age']
         </label>
       </template>
     </div>
-  </section>
+  </component>
 </template>
+
+<style scoped>
+.profile-editor-fold summary { cursor: pointer; font-weight: var(--font-weight-strong); }
+.profile-editor-fold[open] summary { margin-bottom: 9px; }
+</style>

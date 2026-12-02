@@ -1040,7 +1040,16 @@ CREATE TABLE kb_position (
 CREATE TABLE kb_industry (
   id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
   concept_code CHAR(8) COLLATE utf8mb4_bin NOT NULL COMMENT '标准行业编码 HY 加六位数字',
-  source TINYINT UNSIGNED NULL COMMENT '唯一可归属的招聘渠道编号 10 至 99 多渠道或未知为空',
+  source TINYINT UNSIGNED NULL COMMENT '唯一可归属的招聘渠道编号 10 至 99 多渠道或未知为空
+    10-BOSS 直聘 | 11-58 同城 | 12-智联招聘 | 13-鱼泡直聘
+    14-拉勾网 | 15-猎聘 | 16-前程无忧 | 17-赶集网
+    18-Job Radar | 19-JobResearchHub | 20-中华英才网 | 21-中智招聘网
+    22-DAIJOB | 23-店长直聘 | 24-597 直聘 | 25-中国公共招聘网
+    26-国聘 | 27-高校人才网 | 28-汇博招聘 | 29-Indeed
+    30-卓博人才网 | 31-兼职猫 | 32-就业在线 | 33-LinkedIn
+    34-脉脉 | 35-MYNAVI | 36-南方人才网 | 37-牛客
+    38-国家大学生就业服务平台 | 39-齐鲁人才网 | 40-SEEK | 41-实习僧
+    42-应届生求职网 | 43-一览英才网 | 44-智通直聘',
   concept_name VARCHAR(192) NOT NULL COMMENT '标准名称',
   aliases JSON NULL COMMENT '别名字符串数组',
   origin TINYINT UNSIGNED NOT NULL DEFAULT 4 COMMENT '词条来源 1-公开标准 2-模型生成 3-数据抽取 4-人工',

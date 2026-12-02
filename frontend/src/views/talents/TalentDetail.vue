@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { blankProfile, dateLabel, lines, newId, now, publishedProfile, terms, type Profile, type Talent } from '../../domain/recruitment'
 import { useRecruitment } from '../../stores/recruitment'
@@ -27,6 +27,7 @@ const profile = ref<Profile>({ ...(props.person?.data ?? blankProfile()) })
 const notes = ref(props.person?.notes ?? '')
 const reason = ref('')
 const openedAt = ref(props.person?.updatedAt ?? '')
+const practice = ref<HTMLElement>()
 const tabs = [
   { key: 'overview', label: '完整档案' }, { key: 'profile', label: '人才画像' }, { key: 'sources', label: '关联简历' },
   { key: 'practice', label: '能力依据' }, { key: 'history', label: '操作记录' },
@@ -48,7 +49,25 @@ const combinedHistory = computed(() => [
   { kind: 'education' as const, label: '教育经历', value: combine('education', lines).join('\n') },
   { kind: 'work' as const, label: '工作经历', value: combine('work', lines).join('\n') },
   { kind: 'projects' as const, label: '项目经历', value: combine('projects', lines).join('\n') },
-])
+].filter(history => history.value))
+const hasProfileEvidence = computed(() =>
+  combinedSkills.value.length || combinedIndustries.value.length || combinedHistory.value.length)
+const hasResumeDetail = (id: string) => /^[1-9]\d{0,18}$/.test(id)
+const resumeLocation = (id: string) => ({ name: 'resumes', query: { id } })
+
+async function openSource(id: string) {
+  if (hasResumeDetail(id)) {
+    void router.push(resumeLocation(id))
+    return
+  }
+  tab.value = 'practice'
+  error.value = ''
+  await nextTick()
+  const target = [...(practice.value?.querySelectorAll<HTMLElement>('[data-source-id]') ?? [])]
+    .find(entry => entry.dataset.sourceId === id)
+  target?.scrollIntoView({ block: 'start' })
+  target?.focus({ preventScroll: true })
+}
 
 function enter(next: typeof mode.value) {
   profile.value = { ...(props.person?.data ?? blankProfile()) }
@@ -138,7 +157,10 @@ function updateSources(sourceId?: string) {
     <form v-if="mode" id="talent-operation" class="drawer-stack" @submit.prevent="save">
       <template v-if="mode === 'edit'">
         <ProfileEditor v-model="profile" />
-        <label class="form-field"><span>档案备注</span><textarea v-model="notes" rows="3" /></label>
+        <details class="detail-section talent-notes" :open="Boolean(person?.notes) || undefined">
+          <summary>档案备注</summary>
+          <label class="form-field"><span class="sr-only">档案备注</span><textarea v-model="notes" rows="3" /></label>
+        </details>
       </template>
       <template v-else>
         <p class="drawer-note">{{ person?.state === '活跃' ? '冻结后，人才档案和简历关联仍可查看。' : '启用后可以关联简历并更新画像。' }}</p>
@@ -153,13 +175,13 @@ function updateSources(sourceId?: string) {
             <ProfileAvatar :profile="person.data" detail />
             <div class="dossier-content">
               <div class="dossier-line">
-                <strong>{{ person.data.name }}</strong>
+                <strong class="talent-identity-name">{{ person.data.name }}</strong>
                 <span v-if="person.data.years" class="secondary">{{ person.data.years }} 年工作经验</span>
                 <RecordStatus :status="person.state" /><RecordStatus :status="person.profile" />
-                <button v-if="selectedSource" type="button" class="text-button dossier-source"
-                  @click="router.push({ name: 'resumes', query: { id: selectedSource.id } })">主要来源 {{ selectedSource.id }}</button>
+                <button v-if="selectedSource" type="button" class="text-button dossier-source" :title="selectedSource.id"
+                  @click="openSource(selectedSource.id)">主要来源</button>
               </div>
-              <ProfileMetadata :profile="person.data" inline />
+              <ProfileMetadata :profile="person.data" inline known-only />
               <ProfileContacts :profile="person.data" />
               <div v-if="person.data.role || person.data.company" class="dossier-role">
                 <span class="secondary">当前任职</span>
@@ -173,13 +195,17 @@ function updateSources(sourceId?: string) {
       <section v-if="tab === 'overview' && person.notes" class="detail-section"><h3>档案备注</h3><p>{{ person.notes }}</p></section>
       <section v-if="tab === 'sources'" class="detail-section">
         <h3>关联简历（{{ eligible.length }}）</h3>
-        <p v-if="!eligible.length" class="secondary">可在简历管理的人工处理流程中关联这位人才。</p>
+        <div v-if="!eligible.length" class="talent-empty">
+          <p class="secondary">暂无关联的确认简历。</p>
+          <RouterLink class="text-button" :to="{ name: 'resumes', query: { status: '待复核' } }">前往简历复核</RouterLink>
+        </div>
         <ul v-else class="drawer-list">
           <li v-for="source in eligible" :key="source.id">
             <div><strong>{{ source.fileName }}</strong><small>{{ source.source }} / 确认版 v{{ source.confirmed }} / {{ dateLabel(source.at) }}</small></div>
             <span v-if="selectedSource?.id === source.id" class="record-tag">主要来源</span>
             <button v-else-if="person.state === '活跃'" type="button" class="text-button" :disabled="busy" @click="updateSources(source.id)">设为主要来源</button>
-            <button type="button" class="text-button" @click="router.push({ name: 'resumes', query: { id: source.id } })">查看简历</button>
+            <RouterLink v-if="hasResumeDetail(source.id)" class="text-button" :to="resumeLocation(source.id)">查看简历</RouterLink>
+            <button v-else type="button" class="text-button" @click="openSource(source.id)">查看来源</button>
           </li>
         </ul>
       </section>
@@ -189,19 +215,18 @@ function updateSources(sourceId?: string) {
           <dl class="detail-facts">
             <div><dt>主要简历</dt><dd>{{ selectedSource?.fileName || '人才档案' }}</dd></div>
             <div><dt>确认简历</dt><dd>{{ eligible.length }} 份</dd></div>
-            <div v-if="selectedSource"><dt>最近职位</dt><dd>{{ publishedProfile(selectedSource)?.role || person.data.role || '—' }}</dd></div>
+            <div v-if="selectedSource && (publishedProfile(selectedSource)?.role || person.data.role)"><dt>最近职位</dt><dd>{{ publishedProfile(selectedSource)?.role || person.data.role }}</dd></div>
           </dl>
-          <p v-if="person.profile !== '已就绪'" class="secondary">以下为当前资料的汇总预览。核对来源后可更新画像。</p>
+          <p v-if="!hasProfileEvidence" class="secondary">暂无可汇总的技能、行业或履历。</p>
+          <p v-else-if="person.profile !== '已就绪'" class="secondary">核对资料后可更新画像。</p>
         </section>
-        <section class="detail-section">
+        <section v-if="combinedSkills.length" class="detail-section">
           <h3>汇总技能</h3>
-          <div v-if="combinedSkills.length" class="record-tags skill-tags"><span v-for="skill in combinedSkills" :key="skill">{{ skill }}</span></div>
-          <p v-else class="secondary">暂无技能记录。</p>
+          <div class="record-tags skill-tags"><span v-for="skill in combinedSkills" :key="skill">{{ skill }}</span></div>
         </section>
-        <section class="detail-section">
+        <section v-if="combinedIndustries.length" class="detail-section">
           <h3>行业经验</h3>
-          <div v-if="combinedIndustries.length" class="record-tags"><span v-for="item in combinedIndustries" :key="item">{{ item }}</span></div>
-          <p v-else class="secondary">暂无行业记录。</p>
+          <div class="record-tags skill-tags"><span v-for="item in combinedIndustries" :key="item">{{ item }}</span></div>
         </section>
         <section v-for="history in combinedHistory" :key="history.label" class="detail-section">
           <h3>{{ history.label }}</h3>
@@ -209,16 +234,22 @@ function updateSources(sourceId?: string) {
           <ExperienceEntries v-else :value="history.value" :kind="history.kind" />
         </section>
       </template>
-      <section v-if="tab === 'practice'" class="detail-section">
-        <h3>任职与项目依据</h3>
+      <section v-if="tab === 'practice'" ref="practice" class="detail-section">
+        <div class="detail-section-heading">
+          <h3>任职与项目依据</h3>
+          <RouterLink class="text-button" :to="{ name: 'resumes' }">打开简历管理</RouterLink>
+        </div>
         <p v-if="!eligible.length" class="secondary">暂无确认简历。关联简历后可在此核对技能和实践经历。</p>
-        <div v-for="source in eligible" :key="source.id" class="practice-entry">
+        <div v-for="source in eligible" :key="source.id" class="practice-entry" :data-source-id="source.id" tabindex="-1">
           <div class="detail-section-heading">
-            <h4>{{ publishedProfile(source)?.role || source.fileName }}</h4>
-            <button type="button" class="text-button" @click="router.push({ name: 'resumes', query: { id: source.id } })">{{ source.id }}</button>
+            <div>
+              <h4>{{ publishedProfile(source)?.role || source.fileName }}</h4>
+              <small class="secondary">{{ [publishedProfile(source)?.role ? source.fileName : '', source.source, '确认版 v' + source.confirmed].filter(Boolean).join(' / ') }}</small>
+            </div>
+            <RouterLink v-if="hasResumeDetail(source.id)" class="text-button" :to="resumeLocation(source.id)">查看简历</RouterLink>
           </div>
           <div class="record-tags skill-tags"><span v-for="(skill, index) in skillNames(publishedProfile(source)?.skills ?? '')" :key="index">{{ skill }}</span></div>
-          <ExperienceEntries :value="publishedProfile(source)?.work ?? ''" kind="work" />
+          <ExperienceEntries v-if="publishedProfile(source)?.work" :value="publishedProfile(source)?.work ?? ''" kind="work" />
           <ExperienceEntries v-if="publishedProfile(source)?.projects" :value="publishedProfile(source)?.projects ?? ''" kind="projects" />
         </div>
       </section>
@@ -240,3 +271,11 @@ function updateSources(sourceId?: string) {
     </template>
   </RecordDrawer>
 </template>
+
+<style scoped>
+.talent-notes summary { cursor: pointer; font-weight: var(--font-weight-strong); }
+.talent-notes[open] summary { margin-bottom: 9px; }
+.talent-identity-name { color: var(--accent); }
+.talent-empty { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px 12px; }
+.talent-empty p { margin: 0; }
+</style>

@@ -7,7 +7,17 @@ from pyxxl import ExecutorConfig, PyxxlRunner
 from pyxxl.executor import JobHandler
 
 from app.core.config import Settings
+from app.core.task.job_logging import TaskDiskLog, configure_task_logging
 from app.exception.errors import MissingSetting
+
+
+class TaskRunner(PyxxlRunner):
+    def _get_log(self) -> TaskDiskLog:
+        return TaskDiskLog(
+            log_path=self.config.log_local_dir,
+            expired_days=self.config.log_expired_days,
+            logger=self.config.executor_logger,
+        )
 
 
 def run_executor(settings: Settings, log_dir: Path, *, handler: JobHandler) -> None:
@@ -17,9 +27,10 @@ def run_executor(settings: Settings, log_dir: Path, *, handler: JobHandler) -> N
     if not settings.xxl_job_admin_url:
         raise MissingSetting("XXL_JOB_ADMIN_URL")
 
+    executor_logger = configure_task_logging()
     # pyxxl logs its full configuration at debug level, including the token.
     logging.getLogger("pyxxl.setting").disabled = True
-    runner = PyxxlRunner(
+    runner = TaskRunner(
         ExecutorConfig(
             xxl_admin_baseurl=f"{settings.xxl_job_admin_url.rstrip('/')}/api/",
             executor_app_name=settings.xxl_job_app_name,
@@ -28,6 +39,7 @@ def run_executor(settings: Settings, log_dir: Path, *, handler: JobHandler) -> N
             executor_listen_host=settings.xxl_job_listen_host,
             executor_listen_port=settings.xxl_job_listen_port,
             executor_log_path=str(log_dir / "executor.log"),
+            executor_logger=executor_logger,
             log_local_dir=str(log_dir / "tasks"),
             http_timeout=5,
             dotenv_try=False,
@@ -46,4 +58,20 @@ def run_executor(settings: Settings, log_dir: Path, *, handler: JobHandler) -> N
 
     app = runner.create_server_app()
     app.middlewares.append(verify_scheduler)
-    web.run_app(app, host=settings.xxl_job_listen_host, port=settings.xxl_job_listen_port)
+
+    def log_startup(_banner: str) -> None:
+        executor_logger.info(
+            "Executor listening app_name=%s host=%s port=%d handler_count=%d",
+            runner.config.executor_app_name,
+            runner.config.executor_listen_host,
+            runner.config.executor_listen_port,
+            len(handler.handlers_info()),
+        )
+
+    web.run_app(
+        app,
+        host=runner.config.executor_listen_host,
+        port=runner.config.executor_listen_port,
+        print=log_startup,
+    )
+    executor_logger.info("Executor stopped app_name=%s", runner.config.executor_app_name)

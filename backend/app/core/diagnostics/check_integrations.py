@@ -9,7 +9,7 @@ from app.cli.bailian_cli import BailianClient
 from app.cli.dashvector_cli import read_collections
 from app.cli.object_storage_cli import ObjectStore
 from app.core.config import Settings
-from app.core.database.engine import database_engine
+from app.core.database.engine import check_database_connection, database_engine
 from app.core.redis.connection import create_redis
 from app.core.search.connection import create_elasticsearch
 from app.exception.errors import MissingSetting, ProbeError
@@ -28,8 +28,7 @@ TEST_IMAGE = (
 def check_mysql(settings: Settings) -> None:
     engine = database_engine(settings)
     try:
-        with engine.connect() as connection:
-            connection.exec_driver_sql("SELECT 1")
+        check_database_connection(engine)
     finally:
         engine.dispose()
 

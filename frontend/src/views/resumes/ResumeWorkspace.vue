@@ -1,234 +1,292 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import { List, Plus } from '@element-plus/icons-vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { Download, List, Plus, StarFilled } from '@element-plus/icons-vue'
 import { useRoute, useRouter } from 'vue-router'
-import { availability, channels, current, dateLabel, degrees, matches, normalize, resumeStates, type Resume } from '../../domain/recruitment'
-import { useRecruitment } from '../../stores/recruitment'
+import {
+  resumeApi, resumeChannelLabels, resumeChannels, resumeErrorMessage, resumeStatusLabels,
+  type BatchDetail, type ResumeItem, type ResumeList, type ResumeSearch, type ResumeStatus,
+} from '../../api/resumes'
+import { maskPhone } from '../../domain/recruitment'
 import FilterBar from '../../components/management/FilterBar.vue'
-import HistoryEntries from '../../components/management/HistoryEntries.vue'
+import ResumeHistoryPreview from './ResumeHistoryPreview.vue'
 import ManagementPage from '../../components/management/ManagementPage.vue'
-import RecordDrawer from '../../components/management/RecordDrawer.vue'
-import ProfileAvatar from '../../components/management/ProfileAvatar.vue'
-import ProfileMetadata from '../../components/management/ProfileMetadata.vue'
 import RecordStatus from '../../components/management/RecordStatus.vue'
 import RecordTable from '../../components/management/RecordTable.vue'
 import RecordTime from '../../components/management/RecordTime.vue'
-import { type FilterField, useRegister } from '../../components/management/useRegister'
+import type { FilterField } from '../../components/management/useRegister'
 import ResumeImport from './ResumeImport.vue'
+import ResumeListIdentity from './ResumeListIdentity.vue'
+import ResumeBatchPanel from './ResumeBatchPanel.vue'
 import ResumeDetail from './ResumeDetail.vue'
+import ResumeExportPanel from './ResumeExportPanel.vue'
+import { formatResumePeriod, resumeEducationLabel, resumeLocationLabel } from './resumePresentation'
 
-const store = useRecruitment()
 const route = useRoute()
 const router = useRouter()
 const filter = ref<Record<string, string>>({})
-const panel = ref<'import' | 'tasks' | ''>('')
-const batchId = ref('')
-const tasksPage = ref(1)
-const tasksPerPage = 10
-const batches = computed(() => store.data.batches.slice((tasksPage.value - 1) * tasksPerPage, tasksPage.value * tasksPerPage))
-const activeBatch = computed(() => store.data.batches.find(batch => batch.id === batchId.value))
-const batchRows = computed(() => activeBatch.value?.resumeIds.flatMap(id => store.data.resumes.find(row => row.id === id) ?? []) ?? [])
+const tab = ref('')
+const page = ref(1)
+const pageSize = ref(window.matchMedia('(width > 880px) and (min-height: 1000px)').matches ? 20 : 10)
 const selected = ref<string[]>([])
-const detail = computed(() => store.ready ? store.data.resumes.find(row => row.id === route.query.id) : undefined)
-const missing = computed(() => Boolean(route.query.id) && store.ready && !detail.value && !store.storageError)
+const result = ref<ResumeList>()
+const busy = ref(true)
+const error = ref('')
+const panel = ref<'import' | 'batches' | 'exports' | ''>('')
+const batchReceipt = ref<BatchDetail>()
+const batchButton = ref<HTMLButtonElement>()
+const intakeButton = ref<HTMLButtonElement>()
+const exportIds = ref<string[]>([])
+const detailId = computed(() => typeof route.query.id === 'string' ? route.query.id : '')
+const detailAction = computed(() => route.query.action === 'edit' || route.query.action === 'review' ? route.query.action : undefined)
+const stateOptions = [1, 2, 3, 4, 5, 6] as const
+const parsedTabLabel = '已解析'
+const education = [1, 2, 3, 4, 5, 6].map(resumeEducationLabel)
 
 const quick: FilterField[] = [
-  { key: 'query', label: '搜索简历', type: 'search', placeholder: '姓名、手机、ID、公司、职位' },
-  { key: 'source', label: '来源', options: channels },
-  { key: 'availability', label: '求职状态', placeholder: '求职状态', options: availability },
+  { key: 'query', label: '搜索简历', type: 'search', placeholder: '姓名、手机号、任职公司、任职职位', formatValue: value => /^[+()\d\s-]+$/.test(value) && value.replace(/\D/g, '').length >= 11 ? maskPhone(value) : value },
+  { key: 'source', label: '来源', options: resumeChannels.map(source => source.label) },
 ]
 const advanced: FilterField[] = [
-  { key: 'city', label: '当前城市' }, { key: 'degree', label: '最高学历', options: degrees },
+  { key: 'city', label: '当前城市' },
+  { key: 'degree', label: '学历层次', options: education, hint: '与院校在同一段教育经历中匹配' },
   { key: 'years', label: '最低工作年限', type: 'number' }, { key: 'school', label: '院校' },
   { key: 'company', label: '任职公司' }, { key: 'role', label: '任职职位' },
-  { key: 'intent', label: '期望职位' }, { key: 'expectedCity', label: '期望城市' },
-  { key: 'salary', label: '期望薪资' }, { key: 'skills', label: '技能' },
-  { key: 'projects', label: '项目经历' }, { key: 'certificates', label: '证书' },
-  { key: 'major', label: '专业' },
 ]
 const columns = [
-  { key: 'candidate', label: '基本信息', width: 214, minWidth: 176, grow: true },
-  { key: 'source', label: '来源', width: 152, minWidth: 108, grow: true },
-  { key: 'education', label: '教育经历', width: 176, minWidth: 140, grow: true },
-  { key: 'work', label: '工作经历', width: 204, minWidth: 144, grow: true },
-  { key: 'status', label: '处理状态', width: 116, minWidth: 96 },
-  { key: 'parsed', label: '解析时间', width: 92, minWidth: 88 },
-  { key: 'duration', label: '解析耗时', width: 92, minWidth: 88 },
-  { key: 'actions', label: '操作', width: 108, minWidth: 86 },
+  { key: 'candidate', label: '基本信息', width: 220, minWidth: 190, grow: true, required: true },
+  { key: 'location', label: '所在地', width: 98, minWidth: 76 },
+  { key: 'source', label: '来源', width: 70, minWidth: 67 },
+  { key: 'work', label: '工作经历', width: 338, minWidth: 248, grow: true },
+  { key: 'status', label: '处理状态', width: 98, minWidth: 90, required: true },
+  { key: 'issue', label: '说明', width: 162, minWidth: 120 },
+  { key: 'createdAt', label: '接入时间', width: 98, minWidth: 90 },
+  { key: 'completedAt', label: '解析结束时间', width: 116, minWidth: 112 },
+  { key: 'actions', label: '操作', width: 107, minWidth: 107, required: true },
 ]
 
-const secondMs = 1_000
-const minuteMs = 60 * secondMs
-const hourMs = 60 * minuteMs
-const dayMs = 24 * hourMs
-const durationUnits = [
-  [dayMs, '天', hourMs, '小时'],
-  [hourMs, '小时', minuteMs, '分'],
-  [minuteMs, '分', secondMs, '秒'],
-] as const
-
-function durationLabel(ms: number | undefined) {
-  if (ms === undefined || !Number.isFinite(ms) || ms < 0) return ''
-  if (ms < 1) return '< 1 毫秒'
-  if (ms < secondMs) return `${Math.floor(ms)} 毫秒`
-  for (const [size, unit, remainderSize, remainderUnit] of durationUnits) {
-    if (ms < size) continue
-    const whole = `${Math.floor(ms / size)} ${unit}`
-    const remainder = Math.floor((ms % size) / remainderSize)
-    return remainder ? `${whole} ${remainder} ${remainderUnit}` : whole
+const options = computed(() => {
+  const counts = result.value?.statusCounts ?? {}
+  return [
+    { value: '', label: '全部简历', count: Object.values(counts).reduce((total, count) => total + count, 0) },
+    ...stateOptions.map(status => ({
+      value: String(status),
+      label: status === 3 ? parsedTabLabel : resumeStatusLabels[status],
+      count: counts[status] ?? 0,
+      icon: status === 3 ? StarFilled : undefined,
+    })),
+  ]
+})
+const requestFilters = (): ResumeSearch => {
+  const value = filter.value
+  const degree = education.indexOf(value.degree ?? '')
+  return {
+    pageNo: page.value, pageSize: pageSize.value, q: value.query,
+    status: tab.value ? Number(tab.value) as ResumeStatus : undefined,
+    channelCode: resumeChannels.find(channel => channel.label === value.source)?.value,
+    educationLevel: degree >= 0 ? degree + 1 : undefined,
+    minWorkYears: value.years ? Number(value.years) : undefined,
+    city: value.city, school: value.school,
+    company: value.company, position: value.role,
+    parsedFrom: value.from ? new Date(value.from + '+08:00').toISOString() : undefined,
+    parsedTo: value.to ? new Date(Date.parse(value.to + '+08:00') + 60_000).toISOString() : undefined,
   }
-  return `${Math.floor(ms / 100) / 10} 秒`
 }
 
-function filtered() {
-  const f = filter.value
-  const hasParseRange = Boolean(f.from || f.to)
-  const from = f.from ? Date.parse(f.from + '+08:00') : -Infinity
-  const to = f.to ? Date.parse(f.to + '+08:00') + minuteMs : Infinity
-  const lookup = normalize(f.query ?? '')
-  const phoneQuery = /^[+\d\s-]+$/.test(lookup) && lookup.replace(/\D/g, '').length >= 11
-    ? lookup.replace(/\D/g, '').slice(-11) : ''
-  return store.data.resumes.filter(row => {
-    if (hasParseRange) {
-      const parsedAt = Date.parse(row.parsedAt)
-      if (!(parsedAt >= from && parsedAt < to)) return false
+let activeRequest: AbortController | undefined
+let poll: ReturnType<typeof setInterval> | undefined
+let detailInvoker: HTMLButtonElement | undefined
+
+async function load(quiet = false) {
+  if (quiet && activeRequest) return
+  activeRequest?.abort()
+  const current = new AbortController()
+  activeRequest = current
+  if (!quiet) busy.value = true
+  try {
+    const data = await resumeApi.search(requestFilters(), current.signal)
+    if (activeRequest !== current) return
+    result.value = data
+    error.value = ''
+    const last = Math.max(1, Math.ceil(data.total / pageSize.value))
+    if (page.value > last) page.value = last
+  } catch (failure) {
+    if (activeRequest === current && !current.signal.aborted) {
+      error.value = resumeErrorMessage(failure, '读取简历失败，请重新查询。')
     }
-    const data = current(row).data
-    return (!lookup || (phoneQuery ? data.phone.replace(/\D/g, '').slice(-11) === phoneQuery :
-      matches(lookup, data.name, row.id, data.company, data.role, row.fileName))) &&
-      (!f.source || row.source === f.source) && (!f.availability || data.availability === f.availability) &&
-      (!f.degree || data.degree === f.degree) && (!f.years || (data.years !== '' && Number(data.years) >= Number(f.years))) &&
-      matches(f.city ?? '', data.city) && matches(f.school ?? '', data.school, data.education) &&
-      matches(f.company ?? '', data.company, data.work) && matches(f.role ?? '', data.role, data.work) &&
-      matches(f.intent ?? '', data.intent) && matches(f.expectedCity ?? '', data.expectedCity) &&
-      matches(f.salary ?? '', data.salary) && matches(f.skills ?? '', data.skills) && matches(f.major ?? '', data.major, data.education) &&
-      matches(f.projects ?? '', data.projects) && matches(f.certificates ?? '', data.certificates)
-  })
+  } finally {
+    if (activeRequest === current) {
+      activeRequest = undefined
+      busy.value = false
+    }
+  }
 }
 
-const { tab, page, pageSize, rows, count, visible } = useRegister(filtered, (row, state) => row.status === state)
-const tabs = computed(() => ['', ...resumeStates].map(value => ({ value, label: value || '全部简历', count: count(value) })))
 watch(() => route.query.status, value => {
-  if (resumeStates.some(status => status === value)) tab.value = String(value)
+  const status = stateOptions.find(option => String(option) === value
+    || resumeStatusLabels[option] === value || (option === 3 && value === parsedTabLabel))
+  if (status) tab.value = String(status)
 }, { immediate: true })
-watch(filter, () => { page.value = 1 })
-watch([filter, tab], () => { selected.value = [] })
+watch([tab, filter, pageSize], () => { page.value = 1 })
+watch([tab, filter], () => { selected.value = [] })
+watch([tab, filter, page, pageSize], () => { void load() }, { immediate: true, flush: 'post' })
 
-function closeDetail() {
-  const { id, action, ...query } = route.query
-  void router.replace({ name: 'resumes', query })
+function backgroundRefresh() {
+  if (document.visibilityState !== 'visible') return
+  const counts = result.value?.statusCounts
+  if ((counts?.['1'] ?? 0) + (counts?.['2'] ?? 0) > 0) void load(true)
 }
 
-function actionable(row: Resume) {
-  return ['待复核', '待确认', '异常'].includes(row.status)
-}
+onMounted(() => {
+  poll = setInterval(backgroundRefresh, 3500)
+  document.addEventListener('visibilitychange', backgroundRefresh)
+})
+onBeforeUnmount(() => {
+  activeRequest?.abort()
+  clearInterval(poll)
+  document.removeEventListener('visibilitychange', backgroundRefresh)
+})
 
-function statusReason(row: Resume) {
-  const last = row.history.at(-1)
-  if (last?.result && last.result !== row.status) return last.result
-  if (row.status === '待确认') return '待确认档案与归属'
-  if (last?.reason && last.reason !== row.status) return last.reason
-  return row.status === '异常' ? '需要核对原件' : '需要人工复核'
-}
-
-function openDetail(row: Resume, action?: 'edit' | 'review') {
-  panel.value = ''
-  void router.replace({ name: 'resumes', query: { ...route.query, id: row.id, action } })
-}
-
-function openTasks(id = '') {
-  panel.value = 'tasks'
-  batchId.value = id
-  tasksPage.value = 1
-}
-
-function imported(id: string) {
+function showAllResumes() {
   filter.value = {}
   tab.value = ''
+  const { status, ...query } = route.query
+  if (status) void router.replace({ name: 'resumes', query })
+}
+
+async function closeDetail() {
+  const { id, action, mappingField, mappingTask, ...query } = route.query
+  if (mappingField && /^\/knowledge\/mappings(?:\?|$)/.test(window.history.state?.back || '')) {
+    router.back()
+    return
+  }
+  await router.replace({ name: 'resumes', query })
+  await nextTick()
+  if (detailInvoker?.isConnected) detailInvoker.focus({ preventScroll: true })
+  else if (document.activeElement === document.body) intakeButton.value?.focus()
+  detailInvoker = undefined
+}
+
+function openDetail(resumeId: string, action?: 'edit' | 'review', invoker?: EventTarget | null) {
+  detailInvoker = invoker instanceof HTMLButtonElement ? invoker : undefined
+  panel.value = ''
+  const { mappingField, mappingTask, ...query } = route.query
+  void router.replace({ name: 'resumes', query: { ...query, id: resumeId, action } })
+}
+
+function openBatches() {
+  batchReceipt.value = undefined
+  panel.value = 'batches'
+}
+
+function imported(receipt: BatchDetail) {
+  showAllResumes()
   page.value = 1
-  openTasks(id)
+  batchReceipt.value = receipt
+  panel.value = 'batches'
+  void load()
+}
+
+function openExports(ids: string[] = []) {
+  exportIds.value = [...ids]
+  panel.value = 'exports'
+}
+
+function workHistory(row: ResumeItem) {
+  return (row.workPreview ?? []).map(item => ({
+    period: formatResumePeriod(item, 'list'), periodTitle: formatResumePeriod(item),
+    organization: item.companyName ?? '', description: item.positionTitle ?? '',
+  })).filter(item => item.period || item.organization || item.description)
+}
+
+async function closeBatches() {
+  panel.value = ''
+  await nextTick()
+  if (document.activeElement === document.body) batchButton.value?.focus()
 }
 </script>
 
 <template>
-  <ManagementPage v-model="tab" title="简历管理" :tabs="tabs">
+  <ManagementPage class="resume-workspace" v-model="tab" title="简历管理" :tabs="options" :show-storage-status="false">
     <template #actions>
-      <button type="button" class="register-button" @click="openTasks()"><List /> 解析任务</button>
-      <button type="button" class="register-button primary" @click="panel = 'import'"><Plus /> 接入简历</button>
+      <button ref="batchButton" type="button" class="register-button" @click="openBatches()"><List aria-hidden="true" /> 解析任务</button>
+      <button type="button" class="register-button" @click="openExports()"><Download aria-hidden="true" /> 导出记录</button>
+      <button ref="intakeButton" type="button" class="register-button primary" @click="panel = 'import'"><Plus aria-hidden="true" /> 接入简历</button>
     </template>
-    <div v-if="missing" class="register-warning" role="alert">找不到这份简历。<button class="text-button" type="button" @click="closeDetail">关闭提示</button></div>
-    <FilterBar v-model="filter" :quick="quick" :advanced="advanced" :date-range="{ label: '解析时间', from: '解析开始时间', to: '解析结束时间' }" @reset="tab = ''" />
+
+    <div v-if="error" class="register-warning" role="alert">
+      {{ error }}<button class="text-button" type="button" @click="load()">重新读取</button>
+    </div>
+    <FilterBar v-model="filter" :quick="quick" :advanced="advanced" quick-date-range
+      :date-range="{ label: '解析结束时间', from: '解析结束时间（起）', to: '解析结束时间（止）' }" />
     <RecordTable v-model:page="page" v-model:page-size="pageSize" v-model:selected="selected"
-      table-id="resumes" label="简历记录" :columns="columns" :rows="store.ready ? visible : []" :total="store.ready ? rows.length : 0" :busy="!store.ready"
-      empty="没有符合条件的简历">
+      table-id="resumes" enforce-min-widths label="简历记录" :columns="columns" :rows="result?.list ?? []"
+      :total="result?.total ?? 0" :busy="busy"
+      :empty="error ? '暂时无法显示简历' : tab || Object.values(filter).some(Boolean) ? '没有符合条件的简历' : '暂无简历记录'">
       <template #summary>简历记录</template>
       <template #selection>
-        <div v-if="selected.length" class="selection-bar"><span>已选择 {{ selected.length }} 份简历</span>
+        <div v-if="selected.length" class="selection-bar resume-selection">
+          <span>已选择 {{ selected.length }} 份简历</span>
+          <button class="register-button" type="button" :disabled="selected.length > 200"
+            @click="openExports(selected)"><Download aria-hidden="true" /> 导出所选</button>
           <button class="text-button" type="button" @click="selected = []">取消选择</button>
+          <span v-if="selected.length > 200">每次最多导出 200 份。</span>
         </div>
       </template>
       <template #cell="{ row, column }">
-        <div v-if="column === 'candidate'" class="person-cell">
-          <ProfileAvatar :profile="current(row).data" :fallback-label="row.fileName" />
-          <div class="cell-block">
-            <button class="text-button record-name" type="button" @click="openDetail(row)">{{ current(row).data.name || row.fileName }}</button>
-            <ProfileMetadata :profile="current(row).data" />
-          </div>
-        </div>
-        <div v-else-if="column === 'source'" class="cell-block">
-          <strong class="record-source">{{ row.source }}</strong>
-          <small class="file-name">{{ row.fileName }}</small><small>{{ row.id }}</small>
-        </div>
-        <HistoryEntries v-else-if="column === 'education'" :value="current(row).data.education" :primary="current(row).data.school"
-          :secondary="current(row).data.degree" :extra="current(row).data.major" empty="暂无教育经历" compact education />
-        <HistoryEntries v-else-if="column === 'work'" :value="current(row).data.work" :primary="current(row).data.company"
-          :secondary="current(row).data.role" empty="暂无工作经历" compact />
-        <div v-else-if="column === 'status'" class="cell-block">
-          <RecordStatus :status="row.status" />
-          <button v-if="actionable(row)" class="text-button issue-link" type="button" @click="openDetail(row, 'review')">{{ statusReason(row) }}</button>
-        </div>
-        <RecordTime v-else-if="column === 'parsed'" :value="row.parsedAt" empty="尚未完成" />
-        <span v-else-if="column === 'duration'" class="record-time" :class="{ secondary: !durationLabel(row.parseDurationMs) }">
-          {{ durationLabel(row.parseDurationMs) || '—' }}
-        </span>
+        <ResumeListIdentity v-if="column === 'candidate'" :row="row" @open="openDetail(row.id, undefined, $event.currentTarget)" />
+        <span v-else-if="column === 'location'">{{ resumeLocationLabel(row.currentLocation) || '—' }}</span>
+        <span v-else-if="column === 'source'" class="record-source">{{ resumeChannelLabels[row.channelCode] }}</span>
+        <ResumeHistoryPreview v-else-if="column === 'work'" :entries="workHistory(row)" :total="row.workCount" />
+        <RecordStatus v-else-if="column === 'status'" :status="resumeStatusLabels[row.status]" />
+        <span v-else-if="column === 'issue'" class="resume-list-issue" :title="row.issue?.trim() || undefined">{{ row.issue?.trim() || '—' }}</span>
+        <RecordTime v-else-if="column === 'createdAt'" :value="row.createdAt" />
+        <RecordTime v-else-if="column === 'completedAt'" :value="row.parsedAt ?? ''" />
         <div v-else class="cell-actions">
-          <button type="button" class="text-button" @click="openDetail(row)">详情</button>
-          <button v-if="!['解析中', '标记无效'].includes(row.status)" type="button" class="text-button" @click="openDetail(row, 'edit')">编辑</button>
-          <button v-if="actionable(row)" type="button" class="text-button" @click="openDetail(row, 'review')">处理</button>
+          <button type="button" class="text-button" @click="openDetail(row.id, undefined, $event.currentTarget)">详情</button>
+          <button v-if="row.status === 3 || row.status === 4 || row.status === 5" type="button"
+            class="text-button" @click="openDetail(row.id, 'edit', $event.currentTarget)">编辑</button>
+          <button v-if="row.status === 4 || row.status === 5" type="button"
+            class="text-button" @click="openDetail(row.id, 'review', $event.currentTarget)">处理</button>
         </div>
       </template>
-      <template #empty><button type="button" class="text-button" @click="filter = {}; tab = ''">查看全部简历</button></template>
+      <template #empty>
+        <button v-if="!error && (tab || Object.values(filter).some(Boolean))" type="button" class="text-button" @click="showAllResumes">查看全部简历</button>
+        <button v-else-if="!error" type="button" class="text-button" @click="panel = 'import'">接入第一批简历</button>
+      </template>
     </RecordTable>
     <template #dialog>
       <ResumeImport v-if="panel === 'import'" @close="panel = ''" @imported="imported" />
-      <RecordDrawer v-else-if="panel === 'tasks'" open wide :title="activeBatch ? '解析批次' : '解析任务'"
-        :subtitle="activeBatch ? activeBatch.id + ' / ' + dateLabel(activeBatch.at) : '按接入批次查看文件和处理状态。'" @close="panel = ''">
-        <section v-if="activeBatch" class="detail-section">
-          <div class="detail-section-heading"><h3>批次文件（{{ batchRows.length }}）</h3><button type="button" class="text-button" @click="batchId = ''">返回批次列表</button></div>
-          <ul class="drawer-list">
-            <li v-for="row in batchRows" :key="row.id"><div><strong>{{ row.fileName }}</strong><small>{{ row.id }}</small></div>
-              <RecordStatus :status="row.status" /><button type="button" class="text-button" @click="openDetail(row)">查看简历</button>
-            </li>
-          </ul>
-        </section>
-        <section v-else class="detail-section">
-          <h3>接入批次</h3>
-          <ul v-if="batches.length" class="drawer-list">
-            <li v-for="batch in batches" :key="batch.id">
-              <div><strong>{{ batch.id }}</strong><small>{{ dateLabel(batch.at) }} / {{ batch.source }}</small></div>
-              <span>{{ batch.resumeIds.length }} 份</span><button type="button" class="text-button" @click="batchId = batch.id">查看批次</button>
-            </li>
-          </ul>
-          <p v-else class="secondary">暂无接入批次。</p>
-          <div class="batch-pagination" v-if="store.data.batches.length > tasksPerPage">
-            <button type="button" class="register-button" :disabled="tasksPage === 1" @click="tasksPage--">上一页</button>
-            <span>第 {{ tasksPage }} 页</span>
-            <button type="button" class="register-button" :disabled="tasksPage * tasksPerPage >= store.data.batches.length" @click="tasksPage++">下一页</button>
-          </div>
-        </section>
-      </RecordDrawer>
-      <ResumeDetail v-else-if="detail" :key="detail.id" :row="detail"
-        :initial-action="route.query.action === 'edit' || route.query.action === 'review' ? route.query.action : undefined" @close="closeDetail" />
+      <ResumeBatchPanel v-else-if="panel === 'batches'" :receipt="batchReceipt"
+        @close="closeBatches" @open-resume="openDetail($event)" />
+      <ResumeExportPanel v-else-if="panel === 'exports'" :resume-ids="exportIds"
+        @close="panel = ''" @exported="selected = []" />
+      <ResumeDetail v-else-if="detailId" :key="detailId" :resume-id="detailId" :initial-action="detailAction"
+        @close="closeDetail" @changed="load()" />
     </template>
   </ManagementPage>
 </template>
+
+<style scoped>
+.resume-selection { flex-wrap: wrap; }
+.resume-list-issue {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  white-space: pre-line;
+  color: var(--quiet);
+}
+.resume-workspace :deep(.register-table td :is(.record-source, .record-status, .cell-actions .text-button)) {
+  font-weight: var(--font-weight-regular);
+}
+@media (width > 880px) {
+  .resume-workspace :deep(.register-table th:is([data-column='status'], [data-column='createdAt'], [data-column='completedAt'])) { padding-inline-end: 6px; }
+  .resume-workspace :deep(.register-table :is(th, td)[data-column='actions']:last-child) {
+    position: sticky;
+    inset-inline-end: 0;
+    z-index: 1;
+    border-inline-start: 1px solid var(--soft-rule);
+  }
+  .resume-workspace :deep(.register-table td[data-column='actions']:last-child) { background: inherit; }
+}
+</style>

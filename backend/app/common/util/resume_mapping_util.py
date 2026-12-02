@@ -1,0 +1,1137 @@
+"""Normalize resume profile fields and check quoted evidence."""
+
+import json
+import re
+from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
+from functools import lru_cache
+from typing import Any
+
+from pydantic import ValidationError
+
+from app.common.constants import resume_parser_constants as constants
+from app.common.constants.validation_constants import EMAIL_RE, MOBILE_RE
+from app.common.util.resume_demographics import (
+    gender_from_text,
+    reconcile_demographics,
+    reported_age_from_quote,
+)
+from app.common.util.resume_detail_mapping import (
+    DETAIL_ALIASES,
+    DETAIL_FAMILIES,
+    DETAIL_SECTIONS,
+    apply_resume_details,
+    parse_notice_days,
+    parse_team_size,
+)
+from app.common.util.resume_file_util import SourceText, source_text
+from app.common.util.resume_html_mapping import apply_html_mapping
+from app.common.util.resume_layout_mapping import (
+    enrich_document_identity,
+    enrich_layout_fields,
+    enrich_pdf_fields,
+    enrich_word_export,
+)
+from app.common.util.resume_text_util import (
+    resume_compact_key,
+    resume_lookup_key,
+    resume_text,
+)
+from app.common.util.text_util import normalize_phone
+from app.exception.resume_errors import ParseFailure
+from app.prompts.resume import read_prompt
+from app.schemas.resume.parsing import ParseOutcome
+from app.schemas.resume.profile import ResumeProfile
+from app.schemas.resume.response import EvidenceItem
+
+
+@dataclass(frozen=True)
+class _Tag:
+    key: str
+    value: str
+    quote: str
+    offset: int
+    scope: str | None = None
+
+
+_INLINE_FAMILIES = (
+    frozenset(
+        {
+            "name",
+            "gender",
+            "birthday",
+            "native_place",
+            "political_status",
+            "ethnicity",
+            "city",
+            "phone",
+            "email",
+            "wechat",
+            "work_year",
+        }
+    ),
+    frozenset(
+        {
+            "school",
+            "major",
+            "education_level",
+            "degree",
+            "education_period",
+            "education_mode",
+            "coursework",
+            "education_activities",
+        }
+    ),
+    frozenset(
+        {
+            "expected_title",
+            "expected_city",
+            "expected_industry",
+            "expected_function",
+            "salary",
+            "expected_job_type",
+            "intent_notice",
+            "primary_intent",
+        }
+    ),
+    frozenset(
+        {
+            "company",
+            "position",
+            "department",
+            "work_period",
+            "industry",
+            "function",
+            "work_city",
+            "employment_type",
+            "work_role",
+            "work_team_size",
+        }
+    ),
+) + DETAIL_FAMILIES
+_MAPPING_ALIASES = constants.ALIAS | {
+    alias.casefold(): key
+    for key, aliases in DETAIL_ALIASES.items()
+    for alias in aliases
+}
+_MAPPING_LABELS = constants.labelled_pattern(_MAPPING_ALIASES)
+_TAG_SECTIONS = {
+    **dict.fromkeys(("项目经历", "项目经验", "项目经验及成果"), "projects"),
+    **dict.fromkeys(("求职意向", "求职目标", "职业意向"), "intents"),
+    **dict.fromkeys(constants.WORK_SECTION_HEADINGS, "work"),
+    **dict.fromkeys(("教育经历", "教育背景", "学习经历", "毕业院校"), "education"),
+    **dict.fromkeys(("基本资料", "基本信息", "个人资料"), "basic"),
+    **dict.fromkeys(
+        ("自我评价", "自我评价及总结", "自我介绍", "个人总结", "个人优势"),
+        "evaluation",
+    ),
+    **dict.fromkeys(("其他信息", "技能证书"), "other"),
+    "技能": "skill",
+    "专业技能": "skill",
+    "职业技能": "skill",
+    "个人技能": "skill",
+    "工具": "tool",
+    "软件工具": "tool",
+    "开发工具": "tool",
+    "语言": "language",
+    "语言能力": "language",
+    "外语水平": "language",
+    "证书": "certificate",
+    "资格证书": "certificate",
+    "证书与资质": "certificate",
+    "获奖经历": "award",
+    "荣誉奖项": "award",
+    **DETAIL_SECTIONS,
+}
+_SECTION_TAGS = {
+    "projects": {
+        "company": "project_company",
+        "position": "project_position",
+        "work_role": "project_role",
+        "industry": "project_industry",
+        "function": "project_function",
+        "responsibilities": "project_responsibilities",
+        "work_period": "project_period",
+        "work_achievements": "project_achievements",
+        "work_content": "project_content",
+    },
+    "intents": {
+        "position": "expected_title",
+        "industry": "expected_industry",
+        "function": "expected_function",
+    },
+}
+_LIST_HEADERS = {"skill", "tool", "language", "certificate", "award"}
+_LIST_ITEM = re.compile(r"^[\w+#.·&()/\- ]{1,72}$")
+_HOMETOWN_COLUMN = re.compile(r"籍[ \t]*贯[ \t]*:[ \t]*(.+)$")
+_LOCATION_NOTE = re.compile(
+    r"(?:北京|上海|天津|重庆|香港|澳门|[\u3400-\u9fff]{1,14}(?:省|自治区|州|市|区|县))"
+)
+
+
+def _joined_labels(first: str, next_label: str) -> bool:
+    return any(first in family and next_label in family for family in _INLINE_FAMILIES)
+
+
+def _label_key(label: str) -> str:
+    normalized = " ".join(label.casefold().split())
+    return (
+        _MAPPING_ALIASES.get(normalized)
+        or _MAPPING_ALIASES[normalized.replace(" ", "")]
+    )
+
+
+def _layout_intent_values(source: SourceText) -> dict[str, str]:
+    return {
+        resume_compact_key(line): line.split(":", 1)[1].strip()
+        for line in map(resume_text, source.layout_lines)
+        if ":" in line
+        and line.split(":", 1)[0].strip() in constants.LABELS["expected_title"]
+    }
+
+
+def _layout_hometown_values(source: SourceText) -> dict[str, tuple[str, str]]:
+    values = {}
+    for line in map(resume_text, source.layout_lines):
+        if not (match := _HOMETOWN_COLUMN.search(line)):
+            continue
+        parts = re.split(r"[ \t]{2,}", match[1].strip(), maxsplit=1)
+        if len(parts) == 2 and _LOCATION_NOTE.fullmatch(parts[1]):
+            values[resume_compact_key(line)] = (parts[0], parts[1])
+    return values
+
+
+def apply_source_demographics(data, source, evidence, warnings, *, tags=None):
+    tags = _tags(source) if tags is None else tags
+    names = [tag for tag in tags if tag.key == "name" and tag.scope in {None, "basic"}]
+    basic_names = [tag for tag in names if tag.scope == "basic"]
+    names = basic_names or names
+    if len({resume_lookup_key(tag.value) for tag in names}) > 1:
+        return
+    name_lines = {source.value.rfind("\n", 0, tag.offset) for tag in names}
+    joined_gender = []
+    for tag in tags:
+        if (
+            tag.key == "gender"
+            and tag.scope in {None, "basic"}
+            and source.value.rfind("\n", 0, tag.offset) in name_lines
+            and (gender := gender_from_text(tag.quote)) is not None
+        ):
+            joined_gender.append(
+                (gender, source.evidence("basic.genderCode", tag.quote, tag.offset))
+            )
+    reconcile_demographics(
+        data, source, evidence, warnings, joined_gender=joined_gender
+    )
+
+
+def _tags(source: SourceText) -> list[_Tag]:
+    result = []
+    offset = 0
+    intent_layout = _layout_intent_values(source)
+    hometown_layout = _layout_hometown_values(source)
+    scope = None
+    for raw_line in source.value.splitlines(keepends=True):
+        raw = raw_line.rstrip("\r\n")
+        normalized = []
+        spans = []
+        for index, char in enumerate(raw):
+            replacement = resume_text(char)
+            normalized.append(replacement)
+            spans.extend([index] * len(replacement))
+        line = "".join(normalized)
+        spans.append(len(raw))
+        if heading := _TAG_SECTIONS.get(resume_compact_key(line).strip(":")):
+            scope = heading
+            offset += len(raw_line)
+            continue
+        if constants.SUPPLEMENTAL_WORK_LABEL.fullmatch(line.strip()):
+            scope = "work"
+            offset += len(raw_line)
+            continue
+        recognized = []
+        for match in _MAPPING_LABELS.finditer(line):
+            key = _label_key(match["label"])
+            before = line[: match.start()]
+            if (
+                before.strip()
+                and not recognized
+                and not before.rstrip().endswith((";", "|"))
+            ):
+                continue
+            if recognized:
+                same_family = _joined_labels(recognized[-1][1], key)
+                separated = before and (before[-1].isspace() or before[-1] in ";|")
+                if not separated and (not same_family or ":" not in match.group()):
+                    continue
+                # Generic labels within prose require an explicit column gap.
+                if (
+                    not same_family
+                    and not before.rstrip().endswith((";", "|"))
+                    and not re.search(r"[ \t]{2,}$", before)
+                ):
+                    continue
+            recognized.append((match, key))
+        for index, (match, key) in enumerate(recognized):
+            boundary = (
+                recognized[index + 1][0].start()
+                if index + 1 < len(recognized)
+                else len(line)
+            )
+            value = raw[spans[match.end()] : spans[boundary]].strip(" \t;；|｜")
+            if not value:
+                continue
+            left = spans[match.start()]
+            quote = raw[left : spans[boundary]].strip(" \t;；|｜")[:1000]
+            if key == "expected_title":
+                value = intent_layout.get(resume_compact_key(quote), value)
+            if key == "native_place" and (
+                columns := hometown_layout.get(resume_compact_key(line))
+            ):
+                hometown, note = columns
+                value = hometown
+                if note in raw:
+                    result.append(
+                        _Tag(
+                            "source_location_note",
+                            note,
+                            note,
+                            offset + raw.rindex(note),
+                            scope,
+                        )
+                    )
+            result.append(
+                _Tag(
+                    _SECTION_TAGS.get(scope, {}).get(key, key),
+                    value,
+                    quote,
+                    offset + left,
+                    scope,
+                )
+            )
+        if not recognized and scope in _LIST_HEADERS:
+            value = raw.strip(" \t•·●▪")
+            parts = re.split(r"[,，、;；]", resume_text(value))
+            if value and all(_LIST_ITEM.fullmatch(part.strip()) for part in parts):
+                result.append(
+                    _Tag(scope, value, value, offset + raw.index(value), scope)
+                )
+        elif (
+            not recognized and scope == "link" and constants.URL.fullmatch(raw.strip())
+        ):
+            value = raw.strip()
+            result.append(
+                _Tag("link_address", value, value, offset + raw.index(value), scope)
+            )
+        offset += len(raw_line)
+    return result
+
+
+def _translated(value: str) -> str:
+    return resume_text(value).strip()
+
+
+def _date_info(value: str) -> tuple[str, int] | None:
+    match = constants.DATE.fullmatch(re.sub(r"\s", "", _translated(value)))
+    if not match:
+        return None
+    year, month, day = match.groups()
+    if not 1900 <= int(year) <= 2100:
+        return None
+    try:
+        parsed = date(int(year), int(month or 1), int(day or 1))
+    except ValueError:
+        return None
+    return parsed.isoformat(), 3 if day else 2 if month else 1
+
+
+def _range(value: str) -> dict[str, Any]:
+    value = _translated(value)
+    start, *rest = re.split(
+        r"\s*(?:至(?!今)|到|[~—–]|(?<=\d)-(?=\d{4}(?!\d))|\s+-\s+)\s*",
+        value,
+        maxsplit=1,
+    )
+    if not rest and value.endswith("至今"):
+        start, rest = value[:-2].rstrip("- ~—–"), ["至今"]
+    result = {}
+    if parsed := _date_info(start):
+        result["startDate"], result["startPrecision"] = parsed
+    if rest and rest[0].casefold() in {"至今", "现在", "present", "ongoing"}:
+        result["isOngoing"] = True
+    elif rest and (parsed := _date_info(rest[0])):
+        if (
+            "startDate" in result
+            and result["startDate"][: (4, 7, 10)[parsed[1] - 1]]
+            > parsed[0][: (4, 7, 10)[parsed[1] - 1]]
+        ):
+            return {}
+        result["endDate"], result["endPrecision"] = parsed
+        result["isOngoing"] = False
+    return result
+
+
+def _salary_fields(value: str) -> dict[str, Any]:
+    text = _translated(value).casefold().replace(",", "")
+    result: dict[str, Any] = {"salaryText": value[:128]}
+    currency = (
+        "CNY"
+        if re.search(r"人民币|(?<!美)元|cny|rmb|¥", text)
+        else ("USD" if re.search(r"美金|美元|usd", text) else None)
+    )
+    if currency:
+        result["salaryCurrency"] = currency
+    for pattern, period in (
+        (r"月薪|(?:/|每|按)月|/m(?:onth)?\b", 1),
+        (r"年薪|(?:/|每|按)年|/y(?:ear)?\b", 2),
+        (r"日薪|(?:/|每|按)[日天]|/d(?:ay)?\b", 3),
+        (r"时薪|(?:/|每|按)小时|/(?:h|hour)\b", 4),
+    ):
+        if re.search(pattern, text):
+            result["salaryPeriod"] = period
+            break
+    months = constants.SALARY_MONTHS.search(text)
+    if months and int(months[1]):
+        result["salaryMonths"] = int(months[1])
+    match = constants.SALARY.search(text[: months.start()] if months else text)
+    if match is None:
+        return result
+    first, low_unit, second, high_unit = match.groups()
+    multiplier = {"": 1, "k": 1000, "千": 1000, "w": 10000, "万": 10000}
+    low = Decimal(first) * multiplier[low_unit or high_unit or ""]
+    high = Decimal(second) * multiplier[high_unit or low_unit or ""] if second else low
+    if 0 <= low <= high < 10**10 and all(
+        item == item.quantize(Decimal("0.01")) for item in (low, high)
+    ):
+        result["salaryMin"], result["salaryMax"] = low, high
+    return result
+
+
+def _work_start(value: str) -> dict[str, int]:
+    for candidate in _date_candidates(value):
+        if parsed := _date_info(candidate):
+            start, precision = parsed
+            result = {"workStartYear": int(start[:4])}
+            if precision > 1:
+                result["workStartMonth"] = int(start[5:7])
+            return result
+    return {}
+
+
+def _birth(value: str) -> dict[str, int]:
+    parts = _date_info(value)
+    if parts is None:
+        return {}
+    born, precision = parts
+    result = {"birthYear": int(born[:4])}
+    if precision > 1:
+        result["birthMonth"] = int(born[5:7])
+    if precision == 3:
+        result["birthDay"] = int(born[8:10])
+    return result
+
+
+def _education(value: str) -> dict[str, int | str]:
+    result: dict[str, int | str] = {}
+    value = _translated(value)
+    for name, code in constants.EDUCATION.items():
+        if name in value:
+            result["educationLevel"] = code
+            break
+    return result
+
+
+def _education_mode(value: str) -> dict:
+    normalized = resume_lookup_key(value)
+    if normalized in {"全日制", "非全日制"}:
+        return {"isFullTime": normalized == "全日制"}
+    return {}
+
+
+def _exact_enum(value: str, field: str) -> dict:
+    normalized = resume_lookup_key(value)
+    return next(
+        (
+            {field: code}
+            for code, labels in constants.ENUM_PROOF[field].items()
+            if normalized in labels
+        ),
+        {},
+    )
+
+
+def _intent_titles(value: str) -> list[str]:
+    return [
+        part.strip()
+        for part in re.split(r"[,，、;；|｜]|[ \t]{2,}", value)
+        if part.strip()
+    ]
+
+
+def map_local_profile(
+    source: SourceText,
+) -> tuple[ResumeProfile, list[EvidenceItem], list[str]]:
+    tags = _tags(source)
+    data: dict[str, Any] = {}
+    evidence: list[EvidenceItem] = []
+    warnings: list[str] = []
+
+    def put(section: dict, prefix: str, values: dict, tag: _Tag) -> None:
+        for key, value in values.items():
+            if key not in section:
+                section[key] = value
+                evidence.append(
+                    source.evidence(f"{prefix}.{key}", tag.quote, tag.offset)
+                )
+
+    basic_simple = {
+        "name": ("name", 128),
+        "ethnicity": ("ethnicity", 64),
+        "city": ("currentLocation", 128),
+        "native_place": ("nativePlace", 128),
+        "political_status": ("politicalStatus", 64),
+        "source_location_note": ("sourceLocationNote", 128),
+    }
+    general = {"birthday": _birth, "work_year": _work_start}
+    section_fields = {
+        "education": {
+            "school": ("schoolName", 192),
+            "major": ("majorName", 192),
+            "degree": ("degreeName", 80),
+            "coursework": ("coursework", 16000),
+            "education_activities": ("activityDescription", 16000),
+        },
+        "work": {
+            "company": ("companyName", 192),
+            "position": ("positionTitle", 192),
+            "work_role": ("roleName", 192),
+            "department": ("departmentName", 128),
+            "industry": ("industryName", 128),
+            "function": ("functionName", 128),
+            "work_city": ("workCity", 128),
+            "responsibilities": ("responsibilities", 16000),
+            "work_content": ("workContent", 16000),
+            "work_achievements": ("workAchievements", 16000),
+        },
+        "projects": {
+            "project": ("projectName", 192),
+            "project_content": ("projectContent", 16000),
+            "project_role": ("roleName", 192),
+            "project_stack": ("techStack", 16000),
+            "project_company": ("companyName", 192),
+            "project_position": ("positionTitle", 192),
+            "project_industry": ("industryName", 128),
+            "project_function": ("functionName", 128),
+            "project_responsibilities": ("responsibilities", 16000),
+            "project_achievements": ("projectAchievements", 16000),
+        },
+        "intents": {
+            "expected_title": ("expectedTitle", 192),
+            "expected_city": ("expectedCity", 128),
+            "expected_industry": ("expectedIndustry", 128),
+            "expected_function": ("expectedFunction", 128),
+        },
+    }
+    encounters = {
+        "education_level": ("education", _education),
+        "education_period": ("education", _range),
+        "work_period": ("work", _range),
+        "work_team_size": ("work", parse_team_size),
+        "project_period": ("projects", _range),
+        "salary": ("intents", _salary_fields),
+        "intent_notice": ("intents", parse_notice_days),
+        "education_mode": ("education", _education_mode),
+        "expected_job_type": (
+            "intents",
+            lambda value: _exact_enum(value, "expectedJobType"),
+        ),
+        "employment_type": ("work", lambda value: _exact_enum(value, "employmentType")),
+    }
+    labels = {
+        name: (section, spec)
+        for section, entries in section_fields.items()
+        for name, spec in entries.items()
+    }
+    used_fields: dict[str, set[str]] = {}
+    intent_group_start = 0
+    max_items = {"intents": 30, "work": 100, "education": 100, "projects": 100}
+
+    def add_experience(section: str, values: dict, tag: _Tag) -> None:
+        if not values:
+            return
+        items = data.setdefault(section, [])
+        seen = used_fields.setdefault(section, set())
+        if tag.key in seen:
+            seen.clear()
+        if not seen:
+            if len(items) >= max_items[section]:
+                return
+            items.append({})
+        seen.add(tag.key)
+        start = (
+            intent_group_start
+            if section == "intents" and tag.key != "expected_title"
+            else len(items) - 1
+        )
+        for index in range(start, len(items)):
+            put(items[index], f"{section}.{index}", values, tag)
+
+    names = {tag.value for tag in tags if tag.key == "name"}
+    if len(names) > 1:
+        warnings.append("检测到多个不同姓名，请核对是否为多人合件。")
+    for tag in tags:
+        key, value = tag.key, tag.value
+        if key in basic_simple:
+            name, limit = basic_simple[key]
+            put(data.setdefault("basic", {}), "basic", {name: value[:limit]}, tag)
+        elif key in general:
+            put(data.setdefault("basic", {}), "basic", general[key](value), tag)
+        elif key == "expected_title":
+            intent_group_start = len(data.get("intents", []))
+            if intent_group_start and "expected_title" not in used_fields.get(
+                "intents", ()
+            ):
+                intent_group_start -= 1
+            for title in _intent_titles(value):
+                add_experience("intents", {"expectedTitle": title[:192]}, tag)
+        elif key == "primary_intent":
+            items = data.get("intents", [])
+            if len(items) == intent_group_start + 1 and not any(
+                row.get("isPrimary") for row in items
+            ):
+                marker = _translated(value)
+                if marker in {"是", "否", "首选", "主要"}:
+                    put(
+                        items[-1],
+                        f"intents.{len(items) - 1}",
+                        {"isPrimary": marker != "否"},
+                        tag,
+                    )
+        elif key in labels:
+            section, (name, limit) = labels[key]
+            add_experience(section, {name: value[:limit]}, tag)
+        elif key in encounters:
+            section, convert = encounters[key]
+            add_experience(section, convert(value), tag)
+        elif key in {
+            "strengths",
+            "weaknesses",
+            "specialties",
+            "hobbies",
+            "evaluation_summary",
+        }:
+            put(
+                data.setdefault("evaluation", {}),
+                "evaluation",
+                {"summary" if key == "evaluation_summary" else key: value[:16000]},
+                tag,
+            )
+        elif key in constants.CONTACT_TYPE:
+            _add_local_contact(data, evidence, source, tag)
+
+    apply_resume_details(data, tags, source, evidence)
+    enrich_pdf_fields(data, source, evidence, _range, _salary_fields)
+    enrich_word_export(data, source, evidence, _range)
+    enrich_layout_fields(data, source, evidence, _range)
+
+    for key, regex in (("phone", MOBILE_RE), ("email", EMAIL_RE)):
+        for match in regex.finditer(source.value):
+            _add_local_contact(
+                data,
+                evidence,
+                source,
+                _Tag(key, match.group(), match.group(), match.start()),
+            )
+            if len(data.get("contacts", [])) >= 30:
+                break
+    apply_html_mapping(
+        data,
+        source,
+        evidence,
+        parse_range=_range,
+        parse_salary=_salary_fields,
+        parse_education=_education,
+        parse_job_type=lambda value: _exact_enum(value, "expectedJobType"),
+    )
+    enrich_document_identity(data, source, evidence)
+    apply_source_demographics(data, source, evidence, warnings, tags=tags)
+    try:
+        profile = ResumeProfile.model_validate(data)
+    except ValidationError:
+        raise ParseFailure("STRUCTURE_INVALID", source) from None
+    return profile, evidence, warnings
+
+
+def _add_local_contact(
+    data: dict[str, Any], evidence: list[EvidenceItem], source: SourceText, tag: _Tag
+) -> None:
+    key, value = tag.key, tag.value
+    if key == "phone":
+        cleaned = normalize_phone(value)
+    elif key == "email":
+        cleaned = value if len(value) <= 320 and EMAIL_RE.fullmatch(value) else None
+    else:
+        cleaned = value if constants.WECHAT.fullmatch(value) else None
+    if cleaned:
+        items = data.setdefault("contacts", [])
+        row = {"contactType": constants.CONTACT_TYPE[key], "value": cleaned}
+        if len(items) < 30 and row not in items:
+            evidence.append(
+                source.evidence(f"contacts.{len(items)}.value", tag.quote, tag.offset)
+            )
+            items.append(row)
+
+
+def _leaves(value: Any, prefix: str = ""):
+    if isinstance(value, dict):
+        for key, part in value.items():
+            yield from _leaves(part, f"{prefix}.{key}" if prefix else key)
+    elif isinstance(value, list):
+        for index, part in enumerate(value):
+            yield from _leaves(part, f"{prefix}.{index}")
+    elif value is not None and value != "":
+        yield prefix, value
+
+
+def parse_structured_profile(content: Any) -> ParseOutcome:
+    try:
+        profile = ResumeProfile.model_validate(content)
+    except ValidationError:
+        raise ParseFailure("STRUCTURE_INVALID") from None
+    document = profile.model_dump(
+        mode="json", by_alias=True, exclude_unset=True, exclude_none=True
+    )
+    source = source_text(json.dumps(document, ensure_ascii=False, indent=2))
+    evidence = []
+    for key, value in _leaves(document):
+        if len(evidence) >= 300:
+            break
+        rendered = json.dumps(value, ensure_ascii=False)
+        if rendered and len(rendered) <= 1000 and rendered in source.value:
+            evidence.append(source.evidence(key, rendered))
+    if not profile.basic.name:
+        source.warnings.append(constants.REVIEW_MISSING)
+    return ParseOutcome(
+        profile=profile,
+        raw_text=source.value,
+        evidence=evidence,
+        warnings=source.warnings,
+        parser_version="resume-structured-v1",
+    )
+
+
+@lru_cache(maxsize=1)
+def _mapping_schema() -> dict[str, Any]:
+    schema = ResumeProfile.model_json_schema()
+    for section in schema.get("$defs", {}).values():
+        for key in constants.DO_NOT_PREDICT:
+            section.get("properties", {}).pop(key, None)
+    return schema
+
+
+@lru_cache(maxsize=1)
+def mapping_instruction() -> str:
+    return read_prompt("profile_extraction").replace(
+        "{profile_schema}",
+        json.dumps(_mapping_schema(), ensure_ascii=False, separators=(",", ":")),
+    )
+
+
+@lru_cache(maxsize=1)
+def _mapping_fields() -> dict[str, frozenset[str]]:
+    schema = _mapping_schema()
+    sections = {}
+    for name, section in schema["properties"].items():
+        reference = section.get("items", section)["$ref"]
+        definition = schema["$defs"][reference.rsplit("/", 1)[-1]]
+        sections[name] = frozenset(definition["properties"])
+    return sections
+
+
+def _supported_model_fields(document: dict[str, Any]) -> dict[str, Any]:
+    def project(value: Any, fields: frozenset[str]) -> Any:
+        if not isinstance(value, dict):
+            return value
+        return {key: item for key, item in value.items() if key in fields}
+
+    supported = {}
+    sections = _mapping_fields()
+    for name, value in document.items():
+        if name not in sections:
+            continue
+        fields = sections[name]
+        supported[name] = (
+            [project(item, fields) for item in value]
+            if isinstance(value, list)
+            else project(value, fields)
+        )
+    return supported
+
+
+def _key_text(value: Any) -> str:
+    return re.sub(r"\s+", "", _translated(str(value)).casefold())
+
+
+def _canonical_path(value: str) -> str:
+    normal = re.sub(r"\[(\d+)\]", r".\1", value)
+    return re.sub(r"_([a-z])", lambda match: match[1].upper(), normal)
+
+
+def _value_evidence(path: str, value: Any, quote: str, leaves: dict[str, Any]) -> bool:
+    parent, _, key = path.rpartition(".")
+    normalized = _key_text(quote)
+    if key == "reportedAge":
+        return reported_age_from_quote(quote) == value
+    if key == "genderCode":
+        return gender_from_text(quote) == value
+    if key in constants.ENUM_PROOF:
+        proof = constants.ENUM_PROOF[key].get(value, ())
+        return bool(proof) and any(phrase in normalized for phrase in proof)
+    if key == "contactType":
+        return {
+            1: bool(MOBILE_RE.search(_translated(quote))),
+            2: bool(EMAIL_RE.search(quote)),
+            3: "微信" in normalized or "wechat" in normalized,
+        }.get(value, False)
+    if (
+        key == "value"
+        and path.startswith("contacts.")
+        and leaves.get(parent + ".contactType") == 1
+    ):
+        return any(
+            normalize_phone(candidate.group()) == value
+            for candidate in MOBILE_RE.finditer(_translated(quote))
+        )
+    if key == "isOngoing":
+        active = any(
+            phrase in normalized for phrase in ("至今", "现在", "present", "ongoing")
+        )
+        return active if value else bool(_range(normalized).get("endDate"))
+    if key == "isFullTime":
+        return (
+            ("全日制" in normalized and "非全日制" not in normalized)
+            if value
+            else "非全日制" in normalized
+        )
+    if key == "isPrimary":
+        return value is True and any(
+            phrase in normalized for phrase in ("主要", "第一意向", "首选")
+        )
+    if key in {"startPrecision", "endPrecision"}:
+        return _range(normalized).get(key) == value or any(
+            info[1] == value
+            for candidate in _date_candidates(quote)
+            if (info := _date_info(candidate))
+        )
+    if key in {
+        "startDate",
+        "endDate",
+        "issuedOn",
+        "validFrom",
+        "validUntil",
+        "lastUsedDate",
+    }:
+        degree = leaves.get(parent + "." + key.replace("Date", "Precision"))
+        return any(
+            info[0] == value and (degree is None or info[1] == degree)
+            for candidate in _date_candidates(quote)
+            if (info := _date_info(candidate))
+        )
+    if key in {
+        "salaryMin",
+        "salaryMax",
+        "salaryCurrency",
+        "salaryPeriod",
+        "salaryMonths",
+    }:
+        expected = _salary_fields(quote).get(key)
+        if key in {"salaryMin", "salaryMax"}:
+            return expected is not None and expected == Decimal(value)
+        return expected == value
+    if key in {"birthYear", "birthMonth", "birthDay"}:
+        return any(
+            _birth(candidate).get(key) == value for candidate in _date_candidates(quote)
+        )
+    if key in {"workStartYear", "workStartMonth"}:
+        return any(
+            values.get(key) == value
+            and (
+                key == "workStartYear"
+                or values.get("workStartYear") == leaves.get(parent + ".workStartYear")
+            )
+            for candidate in _date_candidates(quote)
+            if (values := _work_start(candidate))
+        )
+    if key in {"teamSize", "noticePeriodDays"}:
+        parser = parse_team_size if key == "teamSize" else parse_notice_days
+        return parser(normalized.partition(":")[2] or normalized).get(key) == value
+    if key == "workIndex":
+        company = leaves.get(f"work.{value}.companyName")
+        return bool(company and _key_text(company) in normalized)
+    return _key_text(value) in normalized
+
+
+def _date_candidates(quote: str) -> list[str]:
+    return re.findall(
+        r"(?<!\d)\d{4}(?:[年./-]\d{1,2}(?:[月./-]\d{1,2}日?)?月?|年)?(?!\d)",
+        _translated(quote),
+    )
+
+
+def validate_mapped_profile(
+    raw: str, source: SourceText
+) -> tuple[ResumeProfile, list[EvidenceItem], list[str]]:
+    payload = json.loads(raw)
+    if not isinstance(payload, dict) or not isinstance(payload.get("profile"), dict):
+        raise TypeError("Model response missing profile")
+    normalized, contact_indexes = _normalize_model(payload["profile"])
+    # An extra field in model output must not invalidate other, grounded fields.
+    profile = ResumeProfile.model_validate(_supported_model_fields(normalized))
+    document = profile.model_dump(
+        mode="json", by_alias=True, exclude_unset=True, exclude_none=True
+    )
+    leaves = dict(_leaves(document))
+    omitted_paths = {path for path, _ in _leaves(normalized)} - leaves.keys()
+    removed_contacts = None in contact_indexes.values()
+    supplied = payload.get("evidence")
+    if not isinstance(supplied, list) or len(supplied) > 400:
+        raise ValueError("Model response missing bounded evidence")
+    proof = {}
+    mismatch = False
+    for item in supplied:
+        if (
+            not isinstance(item, dict)
+            or not isinstance(item.get("field"), str)
+            or not isinstance(item.get("quote"), str)
+        ):
+            mismatch = True
+            continue
+        path = _canonical_path(item["field"])
+        if not constants.CLEAN_EVIDENCE_PATH.fullmatch(path):
+            mismatch = True
+            continue
+        if path.rsplit(".", 1)[-1] in constants.DO_NOT_PREDICT:
+            continue
+        if path.startswith("contacts."):
+            index, dot, field = path.removeprefix("contacts.").partition(".")
+            if not dot or not index.isdecimal() or int(index) not in contact_indexes:
+                mismatch = True
+                continue
+            new_index = contact_indexes[int(index)]
+            if new_index is None:
+                continue
+            path = f"contacts.{new_index}.{field}"
+        if path in omitted_paths:
+            continue
+        evidence = item["quote"]
+        if (
+            path not in leaves
+            or not evidence.strip()
+            or len(evidence) > 1000
+            or evidence not in source.value
+            or not _value_evidence(path, leaves[path], evidence, leaves)
+        ):
+            mismatch = True
+            continue
+        if source.value.count(evidence) > 1 and path.startswith(
+            ("work.", "education.", "projects.")
+        ):
+            mismatch = True
+            continue
+        proof[path] = source.evidence(path, evidence)
+    _complete_proof(proof, leaves, source)
+    warnings = []
+    if payload.get("multiplePeople") is True:
+        warnings.append("转写内容疑似多人合件，请核对姓名与经历归属。")
+    if payload.get("notResume") is True:
+        warnings.append("内容疑似非简历，请人工核对。")
+    if removed_contacts:
+        warnings.append(constants.REVIEW_INVALID_CONTACT)
+    removed_fields = bool(omitted_paths)
+    if removed_fields:
+        warnings.append(constants.REVIEW_UNSUPPORTED_FIELDS)
+    expected = {
+        name
+        for name, value in leaves.items()
+        if not (
+            value in (False, 0) and name.endswith((".isPrimary", ".proficiencyCode"))
+        )
+    }
+    if (
+        mismatch
+        or expected - proof.keys()
+        or (not proof and (removed_contacts or removed_fields))
+    ):
+        warnings.append(constants.REVIEW_PROOF)
+        profile, proof = _remove_unverified(document, proof)
+    return profile, list(proof.values()), warnings
+
+
+def _normalize_model(
+    document: dict[str, Any],
+) -> tuple[dict[str, Any], dict[int, int | None]]:
+    def normalize(value: Any) -> Any:
+        if isinstance(value, dict):
+            return {
+                _canonical_path(key): normalize(item) for key, item in value.items()
+            }
+        if isinstance(value, list):
+            return [normalize(item) for item in value]
+        return value.strip() if isinstance(value, str) else value
+
+    document = normalize(document)
+    for section in ("education", "work", "projects"):
+        for item in document.get(section) or []:
+            if not isinstance(item, dict):
+                continue
+            for endpoint in ("start", "end"):
+                date_field, precision = f"{endpoint}Date", f"{endpoint}Precision"
+                source = item.get(date_field)
+                if isinstance(source, str) and (typed := _date_info(source)):
+                    item[date_field] = typed[0]
+                    if precision not in item or item[precision] is None:
+                        item[precision] = typed[1]
+    for item in document.get("intents") or []:
+        if isinstance(item, dict) and isinstance(item.get("salaryText"), str):
+            for key in (
+                "salaryCurrency",
+                "salaryPeriod",
+                "salaryMin",
+                "salaryMax",
+                "salaryMonths",
+            ):
+                item.pop(key, None)
+            item.update(_salary_fields(item["salaryText"]))
+    index_by_contact = {}
+    if isinstance(contacts := document.get("contacts"), list):
+        retained = []
+        for index, contact in enumerate(contacts):
+            if not isinstance(contact, dict) or not (
+                value := _model_contact_value(contact)
+            ):
+                index_by_contact[index] = None
+                continue
+            index_by_contact[index] = len(retained)
+            retained.append({**contact, "value": value})
+        document["contacts"] = retained
+    return document, index_by_contact
+
+
+def _model_contact_value(contact: dict) -> str | None:
+    value, kind = contact.get("value"), contact.get("contactType")
+    if (
+        not isinstance(value, str)
+        or not value
+        or len(value) > 320
+        or type(kind) is not int
+    ):
+        return None
+    if kind == 1:
+        return normalize_phone(value)
+    if (kind == 2 and EMAIL_RE.fullmatch(value)) or (
+        kind == 3 and constants.WECHAT.fullmatch(value)
+    ):
+        return value
+    return None
+
+
+def _complete_proof(
+    proof: dict[str, EvidenceItem], leaves: dict[str, Any], source: SourceText
+) -> None:
+    rules = {
+        "birthYear": ("birthMonth", "birthDay"),
+        "birthMonth": ("birthYear", "birthDay"),
+        "birthDay": ("birthYear", "birthMonth"),
+        "workStartYear": ("workStartMonth",),
+        "workStartMonth": ("workStartYear",),
+        "startPrecision": ("startDate",),
+        "endPrecision": ("endDate",),
+        "isOngoing": ("startDate", "endDate"),
+        "contactType": ("value",),
+        "salaryCurrency": ("salaryText",),
+        "salaryPeriod": ("salaryText",),
+        "salaryMin": ("salaryText",),
+        "salaryMax": ("salaryText",),
+        "salaryMonths": ("salaryText",),
+    }
+    for path, value in leaves.items():
+        parent, _, key = path.rpartition(".")
+        if path in proof:
+            continue
+        for sibling in rules.get(key, ()):
+            existing = proof.get(f"{parent}.{sibling}")
+            if existing and _value_evidence(path, value, existing.quote, leaves):
+                proof[path] = source.evidence(path, existing.quote)
+                break
+
+
+def _remove_unverified(
+    document: dict[str, Any], proof: dict[str, EvidenceItem]
+) -> tuple[ResumeProfile, dict[str, EvidenceItem]]:
+    required = {
+        "contacts": {"contactType", "value"},
+        "certificates": {"certificateName"},
+        "awards": {"awardName"},
+        "languages": {"languageName"},
+        "skills": {"skillType", "skillName"},
+        "links": {"linkType", "url"},
+    }
+    verified: dict[str, Any] = {}
+    retained: dict[str, EvidenceItem] = {}
+    work_indexes: dict[int, int] = {}
+
+    def filter_fields(value: dict, prefix: str) -> dict:
+        fields = {
+            key: item for key, item in value.items() if f"{prefix}.{key}" in proof
+        }
+        for endpoint in ("start", "end"):
+            day, precision = f"{endpoint}Date", f"{endpoint}Precision"
+            if (day in fields) != (precision in fields):
+                fields.pop(day, None)
+                fields.pop(precision, None)
+        return fields
+
+    for section, content in document.items():
+        if isinstance(content, dict):
+            group = filter_fields(content, section)
+            if section == "basic":
+                if not {"birthYear", "birthMonth"} <= group.keys():
+                    group.pop("birthDay", None)
+                if "workStartYear" not in group:
+                    group.pop("workStartMonth", None)
+            verified[section] = group
+            for key in group:
+                path = f"{section}.{key}"
+                retained[path] = proof[path]
+    for section in (
+        "contacts",
+        "education",
+        "intents",
+        "work",
+        "projects",
+        "certificates",
+        "awards",
+        "languages",
+        "skills",
+        "links",
+    ):
+        group = verified[section] = []
+        for index, candidate in enumerate(document.get(section, [])):
+            prefix = f"{section}.{index}"
+            fields = filter_fields(candidate, prefix)
+            if not fields or required.get(section, set()) - fields.keys():
+                continue
+            if section == "work":
+                work_indexes[index] = len(group)
+            if section == "projects" and "workIndex" in fields:
+                target = fields.pop("workIndex")
+                if target in work_indexes:
+                    fields["workIndex"] = work_indexes[target]
+            for key in fields:
+                path = f"{section}.{len(group)}.{key}"
+                retained[path] = proof[f"{prefix}.{key}"].model_copy(
+                    update={"field": path}
+                )
+            group.append(fields)
+    return ResumeProfile.model_validate(verified), retained

@@ -2,8 +2,12 @@
 import { computed } from 'vue'
 import { historyEntries } from '../../domain/profile-details'
 
+type HistoryItem = Pick<ReturnType<typeof historyEntries>[number], 'period' | 'primary' | 'secondary' | 'details'>
+
 const props = defineProps<{
-  value: string
+  value?: string
+  items?: HistoryItem[]
+  total?: number
   primary?: string
   secondary?: string
   extra?: string
@@ -12,8 +16,9 @@ const props = defineProps<{
   education?: boolean
 }>()
 
-const entries = computed(() => historyEntries(props.value, props))
+const entries = computed(() => props.items ?? historyEntries(props.value ?? '', props))
 const preview = computed(() => props.compact ? entries.value.slice(0, 2) : entries.value)
+const remaining = computed(() => Math.max(0, (props.total ?? entries.value.length) - preview.value.length))
 </script>
 
 <template>
@@ -33,7 +38,7 @@ const preview = computed(() => props.compact ? entries.value.slice(0, 2) : entri
       <p v-if="entry.secondary">{{ entry.secondary }}</p>
       <p v-for="(detail, detailIndex) in compact && !education ? [] : entry.details" :key="detailIndex">{{ detail }}</p>
     </li>
-    <li v-if="entries.length > preview.length" class="history-more">另 {{ entries.length - preview.length }} 段</li>
+    <li v-if="remaining" class="history-more">另 {{ remaining }} 段</li>
   </ul>
   <span v-else class="secondary">{{ empty }}</span>
 </template>

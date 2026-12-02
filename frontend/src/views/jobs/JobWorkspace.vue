@@ -28,17 +28,21 @@ const advanced: FilterField[] = [
   { key: 'draft', label: '版本进度', options: ['有待确认版本', '已有确认版本'] },
 ]
 const columns = [
-  { key: 'title', label: '职位信息', width: 174, minWidth: 132, grow: true },
-  { key: 'requirements', label: '招聘要求', width: 248, minWidth: 146, grow: true },
-  { key: 'city', label: '工作城市', width: 88 },
-  { key: 'state', label: '招聘状态', width: 90, minWidth: 88 },
-  { key: 'versions', label: '职位版本', width: 104, minWidth: 88 },
-  { key: 'owner', label: '负责人', width: 78, minWidth: 76 },
-  { key: 'source', label: '来源', width: 88, minWidth: 76 },
-  { key: 'update', label: '最近更新', width: 96, minWidth: 88 },
-  { key: 'actions', label: '操作', width: 80, minWidth: 76 },
+  { key: 'title', label: '职位信息', width: 184, minWidth: 132, grow: true, required: true },
+  { key: 'requirements', label: '招聘要求', width: 298, minWidth: 205, grow: true },
+  { key: 'city', label: '工作城市', width: 88, minWidth: 76 },
+  { key: 'state', label: '招聘状态', width: 91, minWidth: 88, required: true },
+  { key: 'versions', label: '职位版本', width: 100, minWidth: 84 },
+  { key: 'owner', label: '负责人', width: 82, minWidth: 76 },
+  { key: 'source', label: '来源', width: 88, minWidth: 76, defaultHidden: true },
+  { key: 'update', label: '最近更新', width: 96, minWidth: 88, defaultHidden: true },
+  { key: 'actions', label: '操作', width: 82, minWidth: 76, required: true },
 ]
 const published = (job: Job) => job.versions.find(version => version.number === job.confirmed) ?? current(job)
+const requirementGroups = [
+  { key: 'required', label: '必要要求', limit: 2 },
+  { key: 'preferred', label: '优先条件', limit: 1 },
+] as const
 
 function filtered() {
   const f = filter.value
@@ -53,6 +57,15 @@ function filtered() {
 }
 
 const { tab, page, pageSize, rows, count, visible } = useRegister(filtered, (job, state) => job.state === state)
+const requirementPreview = computed(() => new Map(visible.value.map(job => {
+  const data = published(job).data
+  return [job.id, requirementGroups.flatMap(group => {
+    const items = lines(data[group.key])
+    return items.length ? [{
+      ...group, shown: items.slice(0, group.limit), remaining: Math.max(0, items.length - group.limit),
+    }] : []
+  })]
+})))
 const tabs = computed(() => ['', ...jobStates].map(value => ({ value, label: value || '全部职位', count: count(value) })))
 watch(filter, () => { page.value = 1 })
 
@@ -88,15 +101,20 @@ function created(id: string) {
           <small>{{ published(row).data.company }} / {{ row.id }}</small>
         </div>
         <div v-else-if="column === 'requirements'" class="job-requirements">
-          <div v-if="published(row).data.required"><span class="secondary">必要要求</span><ul><li v-for="(item, index) in lines(published(row).data.required)" :key="index">{{ item }}</li></ul></div>
-          <div v-if="published(row).data.preferred"><span class="secondary">优先条件</span><ul><li v-for="(item, index) in lines(published(row).data.preferred)" :key="index">{{ item }}</li></ul></div>
-          <span v-if="!published(row).data.required && !published(row).data.preferred" class="secondary">待补充招聘要求</span>
+          <div v-for="group in requirementPreview.get(row.id)" :key="group.key">
+            <span class="secondary">{{ group.label }}</span>
+            <ul>
+              <li v-for="(item, index) in group.shown" :key="index" class="job-requirement-line" :title="item">{{ item }}</li>
+              <li v-if="group.remaining" class="job-requirement-more">另 {{ group.remaining }} 项</li>
+            </ul>
+          </div>
+          <span v-if="!requirementPreview.get(row.id)?.length" class="secondary">待补充招聘要求</span>
         </div>
         <span v-else-if="column === 'city'" class="record-source">{{ published(row).data.city }}</span>
         <RecordStatus v-else-if="column === 'state'" :status="row.state" />
         <div v-else-if="column === 'versions'" class="cell-block">
           <strong>{{ row.confirmed ? 'v' + row.confirmed + ' 已确认' : '待首次确认' }}</strong>
-          <small v-if="row.confirmed !== current(row).number">草稿 v{{ current(row).number }}</small>
+          <small v-if="row.confirmed !== current(row).number" class="job-draft">草稿 v{{ current(row).number }}</small>
         </div>
         <span v-else-if="column === 'owner'">{{ published(row).data.owner }}</span>
         <span v-else-if="column === 'source'" class="record-source">{{ published(row).data.source || '—' }}</span>
@@ -111,3 +129,12 @@ function created(id: string) {
     </template>
   </ManagementPage>
 </template>
+
+<style scoped>
+.job-requirement-more { color: var(--quiet); font-size: var(--font-size-caption); }
+.job-draft { color: var(--candidate-orange); }
+@media (width > 880px) {
+  .job-requirement-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .job-requirements ul { min-width: 0; }
+}
+</style>

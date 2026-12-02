@@ -4,6 +4,7 @@ from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import URL, make_url
 
+from app.common.constants.resume_constants import DEFAULT_RESUME_ACTOR
 from app.common.enums.storage_enums import ObjectStoreProvider
 from app.exception.errors import MissingSetting
 
@@ -42,7 +43,9 @@ class Settings(BaseSettings):
     object_store_use_cname: bool = False
 
     dashscope_api_key: SecretStr | None = None
-    dashscope_compatible_base_url: str = "https://dashscope.aliyuncs.com/compatible-mode/v1"
+    dashscope_compatible_base_url: str = (
+        "https://dashscope.aliyuncs.com/compatible-mode/v1"
+    )
     dashscope_http_base_url: str = "https://dashscope.aliyuncs.com/api/v1"
     dashscope_chat_model: str = "qwen-plus"
     dashscope_vision_model: str = "qwen3-vl-plus"
@@ -50,6 +53,25 @@ class Settings(BaseSettings):
     dashscope_embedding_dimension: int = Field(default=1024, gt=0)
     dashscope_rerank_model: str = "qwen3-rerank"
     dashscope_timeout_seconds: float = Field(default=30, gt=0)
+
+    resume_parser_cloud_enabled: bool = False
+    resume_cloud_timeout_seconds: float | None = Field(
+        default=None, gt=0, allow_inf_nan=False
+    )
+    resume_vision_model: str = "qwen3.8-flash"
+    resume_vision_max_tokens: int = Field(default=16_384, gt=0)
+    resume_document_model: str = "qwen-doc-turbo"
+    resume_document_max_tokens: int = Field(default=24_576, gt=0)
+    resume_mapping_model: str = "qwen3.8-flash"
+    resume_mapping_max_tokens: int = Field(default=16_384, gt=0)
+    resume_mapping_temperature: float = Field(default=0, ge=0, lt=2)
+    resume_mapping_enable_thinking: bool = False
+
+    resume_data_key: SecretStr | None = None
+    resume_object_prefix: str = Field(
+        default="resumes", pattern=r"^[A-Za-z0-9_-]{1,40}$"
+    )
+    resume_actor: str = Field(default=DEFAULT_RESUME_ACTOR, min_length=1, max_length=64)
 
     dashvector_endpoint: str | None = None
     dashvector_api_key: SecretStr | None = None

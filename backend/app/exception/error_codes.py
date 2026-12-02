@@ -73,3 +73,7 @@ class ErrorCode(IntEnum):
         HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
     )
     VERSION_CONFLICT = ErrorDomain.COMMON.code(11), "记录已更新", HTTPStatus.CONFLICT
+    RESUME_UPLOAD_BUSY = ErrorDomain.RESUME.code(1), "已有批次正在上传，请稍后重试", HTTPStatus.CONFLICT
+    RESUME_BATCH_CONFLICT = ErrorDomain.RESUME.code(2), "批次键已绑定其他文件或接入参数", HTTPStatus.CONFLICT
+    RESUME_STATE_CONFLICT = ErrorDomain.RESUME.code(3), "当前状态无法完成此操作", HTTPStatus.CONFLICT
+    RESUME_EXPORT_INELIGIBLE = ErrorDomain.RESUME.code(4), "部分简历尚未确认、已无效或缺少原件", HTTPStatus.CONFLICT

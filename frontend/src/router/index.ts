@@ -1,3 +1,4 @@
+import { markRaw } from 'vue'
 import { createRouter, createWebHistory } from 'vue-router'
 import { workspaceGroups } from './workspaces'
 
@@ -5,6 +6,7 @@ const managementViews = {
   resumes: () => import('../views/resumes/ResumeWorkspace.vue'),
   talents: () => import('../views/talents/TalentWorkspace.vue'),
   jobs: () => import('../views/jobs/JobWorkspace.vue'),
+  knowledge: () => import('../views/knowledge/MappingWorkspace.vue'),
 } as const
 
 export const router = createRouter({
@@ -15,13 +17,14 @@ export const router = createRouter({
   },
   routes: [
     { path: '/', redirect: { name: 'resumes' } },
+    { path: '/knowledge', redirect: to => ({ name: 'knowledge', query: to.query }) },
     ...workspaceGroups.flatMap(({ title: group, items }) =>
-      items.map(({ name, path, title, description, icon }) => ({
+      items.map(({ name, path, title, icon }) => ({
         name,
         path,
         component: managementViews[name as keyof typeof managementViews] ?? (() => import('../views/WorkspaceView.vue')),
-        props: name in managementViews ? undefined : { title, description, icon },
-        meta: { title, group, management: name in managementViews },
+        props: name in managementViews ? undefined : { title, icon: markRaw(icon) },
+        meta: { title, icon: markRaw(icon), group, management: name in managementViews },
       })),
     ),
     {

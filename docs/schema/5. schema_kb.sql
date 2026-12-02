@@ -101,7 +101,16 @@ CREATE TABLE kb_position (
 CREATE TABLE kb_industry (
   id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
   concept_code CHAR(8) COLLATE utf8mb4_bin NOT NULL COMMENT '标准行业编码',
-  source TINYINT UNSIGNED NULL COMMENT '招聘渠道编号',
+  source TINYINT UNSIGNED NULL COMMENT '唯一可归属的招聘渠道编号
+    10 BOSS 直聘、11 58 同城、12 智联招聘、13 鱼泡直聘、
+    14 拉勾网、15 猎聘、16 前程无忧、17 赶集网、
+    18 Job Radar、19 JobResearchHub、20 中华英才网、21 中智招聘网、
+    22 DAIJOB、23 店长直聘、24 597 直聘、25 中国公共招聘网、
+    26 国聘、27 高校人才网、28 汇博招聘、29 Indeed、
+    30 卓博人才网、31 兼职猫、32 就业在线、33 LinkedIn、
+    34 脉脉、35 MYNAVI、36 南方人才网、37 牛客、
+    38 国家大学生就业服务平台、39 齐鲁人才网、40 SEEK、41 实习僧、
+    42 应届生求职网、43 一览英才网、44 智通直聘、NULL 多渠道或未知',
   concept_name VARCHAR(192) NOT NULL COMMENT '标准名称',
   aliases JSON NULL COMMENT '别名',
   origin TINYINT UNSIGNED NOT NULL DEFAULT 4 COMMENT '词条来源 1 公开标准、2 模型生成、3 数据抽取、4 人工',
@@ -249,3 +258,111 @@ CREATE TABLE kb_certificate (
   PRIMARY KEY (id),
   KEY idx_kb_certificate_name (certificate_name, is_deleted, issuer_name)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='证书主数据';
+
+-- 行政区划代码采用六位码 省级为 XX0000、地级为 XXYY00、县级为 XXYYZZ，上级编码为本级编码的前缀。
+-- 直辖市辖区和省、自治区直辖县级单位的上级为省级代码 不设市辖区、省直辖县级行政区划等占位条目。
+CREATE TABLE kb_region (
+  id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
+  region_code CHAR(6) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '行政区划代码',
+  region_name VARCHAR(192) NOT NULL COMMENT '行政区划标准名称',
+  aliases JSON NULL COMMENT '别名',
+  origin TINYINT UNSIGNED NOT NULL DEFAULT 4 COMMENT '词条来源 1 公开标准、2 模型生成、3 数据抽取、4 人工',
+  parent_code CHAR(6) CHARACTER SET ascii COLLATE ascii_bin NULL COMMENT '上级行政区划代码',
+  level_no TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '区划层级 1 省级、2 地级、3 县级',
+  state TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '状态 1 启用、2 停用',
+  created_by VARCHAR(64) NOT NULL DEFAULT '9527' COMMENT '创建人',
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
+  updated_by VARCHAR(64) NOT NULL DEFAULT '9527' COMMENT '更新人',
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+    ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间',
+  is_deleted BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '删除标记 0 未删除、正整数 已删除',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_kb_region_code (region_code),
+  KEY idx_kb_region_name (region_name, is_deleted),
+  KEY idx_kb_region_parent (parent_code, is_deleted),
+  CONSTRAINT ck_kb_region_code_format CHECK (REGEXP_LIKE(region_code, '^[0-9]{6}$', 'c')),
+  CONSTRAINT ck_kb_region_level CHECK (
+    (level_no = 1 AND parent_code IS NULL AND RIGHT(region_code, 4) = '0000') OR
+    (level_no = 2 AND parent_code IS NOT NULL AND parent_code <> region_code AND RIGHT(region_code, 2) = '00') OR
+    (level_no = 3 AND parent_code IS NOT NULL AND parent_code <> region_code AND RIGHT(region_code, 2) <> '00')
+  ),
+  CONSTRAINT ck_kb_region_parent CHECK (
+    parent_code IS NULL OR
+    parent_code = CONCAT(LEFT(region_code, 2), '0000') OR
+    parent_code = CONCAT(LEFT(region_code, 4), '00')
+  )
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='地区知识库';
+
+-- 民族代码采用 GB/T 3304-1991《中国各民族名称的罗马字母拼写法和代码》的两位字母代码，标准外的民族由人工分配未占用的字母代码。
+CREATE TABLE kb_ethnicity (
+  id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
+  ethnicity_code CHAR(2) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '民族代码',
+  ethnicity_name VARCHAR(192) NOT NULL COMMENT '民族标准名称',
+  aliases JSON NULL COMMENT '别名',
+  origin TINYINT UNSIGNED NOT NULL DEFAULT 4 COMMENT '词条来源 1 公开标准、2 模型生成、3 数据抽取、4 人工',
+  state TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '状态 1 启用、2 停用',
+  created_by VARCHAR(64) NOT NULL DEFAULT '9527' COMMENT '创建人',
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
+  updated_by VARCHAR(64) NOT NULL DEFAULT '9527' COMMENT '更新人',
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+    ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间',
+  is_deleted BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '删除标记 0 未删除、正整数 已删除',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_kb_ethnicity_code (ethnicity_code),
+  UNIQUE KEY uk_kb_ethnicity_name (ethnicity_name, is_deleted),
+  CONSTRAINT ck_kb_ethnicity_code_format CHECK (REGEXP_LIKE(ethnicity_code, '^[A-Z]{2}$', 'c'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='民族知识库';
+
+-- 操作请求按业务对象类型及请求键去重 保存审核决定和应用结果。
+CREATE TABLE kb_mapping_review (
+  id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
+  subject_type VARCHAR(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL
+    COMMENT '业务对象类型，当前为 resume 简历，预留 job 职位与 talent 人才',
+  request_key VARCHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL
+    COMMENT '按业务对象类型去重的请求 UUID',
+  request_hash VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL
+    COMMENT '审核请求参数的 SHA-256 摘要',
+  catalog VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL
+    COMMENT '词库类型，school 院校、major 专业、company 企业、position 职位、industry 行业、function 职能、skill 技能、language 语言、certificate 证书资质',
+  action VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL
+    COMMENT '审核动作，bind 绑定已有词条、create 新增并绑定、ignore 忽略、defer 暂缓',
+  reason VARCHAR(1000) NOT NULL COMMENT '脱敏审核理由',
+  result JSON NULL COMMENT '审核回执、所选出现项及别名发布选项',
+  created_by VARCHAR(64) NOT NULL COMMENT '审核操作人',
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_kb_mapping_request_key (subject_type, request_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='知识库词条映射审核决定及幂等回执';
+
+-- 每个业务对象的字段路径最多一条活动记录 旧出现项可留作审核追溯。
+-- source_hash 标识当前来源字段的内容和上下文 review_id 关联审核决定。
+CREATE TABLE kb_mapping_occurrence (
+  id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
+  subject_type VARCHAR(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL
+    COMMENT '业务对象类型，当前为 resume 简历，预留 job 职位与 talent 人才',
+  subject_id BIGINT NOT NULL COMMENT '所属业务对象 ID',
+  path VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '标准引用字段路径，包含记录序号',
+  source_field VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '原值字段路径，用于定位证据',
+  parse_task_id BIGINT NULL COMMENT '来源解析任务 ID',
+  catalog VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL
+    COMMENT '词库类型，school 院校、major 专业、company 企业、position 职位、industry 行业、function 职能、skill 技能、language 语言、certificate 证书资质',
+  original VARCHAR(192) NOT NULL COMMENT '脱敏原词',
+  term_key VARCHAR(512) COLLATE utf8mb4_bin NOT NULL COMMENT '原词规范化键，用于分组和检索',
+  qualifiers JSON NOT NULL COMMENT '词条适用限定，如学历层次、技能类型或发证机构',
+  context VARCHAR(256) NOT NULL COMMENT '来源字段的脱敏上下文',
+  status VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL
+    COMMENT '处理状态，pending 待审、deferred 暂缓、ignored 忽略、mapped 已映射',
+  reference VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL COMMENT '命中的词条编码或 ID',
+  candidate_name VARCHAR(128) NULL COMMENT '候选人显示名称，经脱敏处理',
+  review_id BIGINT NULL COMMENT '关联的人工审核决定 ID',
+  source_hash VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL
+    COMMENT '来源字段、词库、原词、限定和上下文的 SHA-256 摘要，旧数据可为空',
+  is_active TINYINT(1) NOT NULL DEFAULT 1 COMMENT '记录有效标记，1 当前活动、0 历史记录',
+  active_key TINYINT GENERATED ALWAYS AS (IF(is_active, 1, NULL)) VIRTUAL
+    COMMENT '活动行取 1，历史行取 NULL，保证同一对象的同一路径最多一条活动记录',
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_kb_mapping_active_path (subject_type, subject_id, path, active_key),
+  KEY idx_kb_mapping_queue (subject_type, is_active, status, catalog, term_key, id),
+  KEY idx_kb_mapping_review (review_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='知识库词条映射出现项及其来源和处理状态';

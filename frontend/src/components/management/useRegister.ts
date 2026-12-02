@@ -18,6 +18,8 @@ export interface FilterField {
   key: string
   label: string
   placeholder?: string
+  hint?: string
   type?: 'number' | 'search'
   options?: string[]
+  formatValue?: (value: string) => string
 }

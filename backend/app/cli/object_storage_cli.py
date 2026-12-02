@@ -1,4 +1,11 @@
+from functools import cached_property
+
 import alibabacloud_oss_v2 as oss
+from alibabacloud_oss_v2.exceptions import (
+    OperationError,
+    ServiceError,
+)
+from botocore.exceptions import ClientError
 
 from app.core.config import Settings
 from app.core.storage.minio import create_minio
@@ -24,9 +31,13 @@ def _client(settings: Settings):
 
 class ObjectStore:
     def __init__(self, settings: Settings):
-        self.client = _client(settings)
+        self.settings = settings
         self.bucket = settings.object_store_bucket
         self.oss = settings.object_store_provider == "oss"
+
+    @cached_property
+    def client(self):
+        return _client(self.settings)
 
     def check(self):
         if self.oss:
@@ -36,22 +47,70 @@ class ObjectStore:
     def put(self, key, body, size):
         if self.oss:
             self.client.put_object(
-                oss.PutObjectRequest(bucket=self.bucket, key=key, body=body, content_length=size)
+                oss.PutObjectRequest(
+                    bucket=self.bucket, key=key, body=body, content_length=size
+                )
             )
         else:
-            self.client.put_object(Bucket=self.bucket, Key=key, Body=body, ContentLength=size)
+            self.client.put_object(
+                Bucket=self.bucket, Key=key, Body=body, ContentLength=size
+            )
 
     def read(self, key, limit):
-        if self.oss:
-            body = self.client.get_object(oss.GetObjectRequest(bucket=self.bucket, key=key)).body
-        else:
-            body = self.client.get_object(Bucket=self.bucket, Key=key)["Body"]
-        with body:
+        with self.open(key) as body:
             return body.read(limit)
+
+    def open(self, key):
+        if self.oss:
+            try:
+                return self.client.get_object(
+                    oss.GetObjectRequest(bucket=self.bucket, key=key)
+                ).body
+            except OperationError as exc:
+                cause = exc.unwrap()
+                if isinstance(cause, ServiceError) and cause.status_code == 404:
+                    raise FileNotFoundError from None
+                raise
+        try:
+            return self.client.get_object(Bucket=self.bucket, Key=key)["Body"]
+        except ClientError as exc:
+            if exc.response.get("ResponseMetadata", {}).get("HTTPStatusCode") == 404:
+                raise FileNotFoundError from None
+            raise
+
+    def put_stream(self, key, body, size):
+        if self.oss:
+            self.client.uploader().upload_from(
+                oss.PutObjectRequest(bucket=self.bucket, key=key, content_length=size),
+                body,
+            )
+        else:
+            self.client.upload_fileobj(body, self.bucket, key)
+
+    def exists(self, key) -> bool:
+        try:
+            if self.oss:
+                self.client.head_object(
+                    oss.HeadObjectRequest(bucket=self.bucket, key=key)
+                )
+            else:
+                self.client.head_object(Bucket=self.bucket, Key=key)
+        except OperationError as exc:
+            cause = exc.unwrap()
+            if isinstance(cause, ServiceError) and cause.status_code == 404:
+                return False
+            raise
+        except ClientError as exc:
+            if exc.response.get("ResponseMetadata", {}).get("HTTPStatusCode") == 404:
+                return False
+            raise
+        return True
 
     def delete(self, key):
         if self.oss:
-            self.client.delete_object(oss.DeleteObjectRequest(bucket=self.bucket, key=key))
+            self.client.delete_object(
+                oss.DeleteObjectRequest(bucket=self.bucket, key=key)
+            )
         else:
             self.client.delete_object(Bucket=self.bucket, Key=key)
 
@@ -59,7 +118,9 @@ class ObjectStore:
         if self.oss:
             paginator = self.client.list_objects_v2_paginator()
             pages = paginator.iter_page(
-                oss.ListObjectsV2Request(bucket=self.bucket, prefix=prefix, start_after=after)
+                oss.ListObjectsV2Request(
+                    bucket=self.bucket, prefix=prefix, start_after=after
+                )
             )
             for page in pages:
                 for entry in page.contents or ():

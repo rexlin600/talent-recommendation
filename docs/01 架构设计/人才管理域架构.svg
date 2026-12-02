@@ -1,0 +1,508 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="3200" height="1800" viewBox="0 0 3200 1800" role="img" aria-labelledby="diagram-title diagram-description" data-diagram-type="architecture" data-quality-profile="showcase" data-min-node-gap="40" data-min-container-gutter="20" data-max-total-bends="8" data-max-bends-per-edge="2" data-max-route-stretch="1.35" data-max-bridged-crossings="0" data-min-label-clearance="4" data-min-segment-length="16">
+  <title id="diagram-title">人才管理域架构</title>
+  <desc id="diagram-description">人才管理目标架构。左侧从联系方式查重、二次确认到人工审核与入库。右侧在简历绑定事务内登记 talent_profile.state，首次待生成为 1，已有成功画像待更新拟新增为 6。XXL-JOB 定时扫描两类状态，冻结输入，按租约并行运行七维。七维齐备后原子发布，单维失败只重试该维，输入变化则作废旧构建并重排。</desc>
+  <defs>
+    <marker id="arrow-main" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="17" markerHeight="17" markerUnits="userSpaceOnUse" orient="auto" marker-width="14" marker-height="14">
+      <path d="M1 1 L11 6 L1 11 Z" fill="#233A43" />
+    </marker>
+    <marker id="arrow-ownership" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M1 1 L11 6 L1 11 Z" fill="#146F66" />
+    </marker>
+    <marker id="arrow-generation" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M1 1 L11 6 L1 11 Z" fill="#64518F" />
+    </marker>
+    <marker id="arrow-recommendation" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M1 1 L11 6 L1 11 Z" fill="#9A593A" />
+    </marker>
+    <marker id="arrow-gold" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M1 1 L11 6 L1 11 Z" fill="#966529" />
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M1 1 L11 6 L1 11 Z" fill="#356A80" />
+    </marker>
+  </defs>
+  <style>
+    text {fill:#18323C;font-family:"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;}
+    .headline {font-size:57px;font-weight:780;letter-spacing:.8px;}
+    .subtitle {font-size:23px;fill:#49616A;}
+    .step {font-family:Menlo,Consolas,monospace;font-size:19px;font-weight:700;letter-spacing:.5px;}
+    .main-title {font-size:32px;font-weight:750;}
+    .main-body {font-size:20px;fill:#415963;}
+    .panel-title {font-size:35px;font-weight:780;}
+    .section-note {font-size:21px;fill:#435C66;}
+    .detail-title {font-size:22px;font-weight:720;}
+    .detail-body {font-size:18px;fill:#334D57;}
+    .map-body {font-size:17px;fill:#425B67;}
+    .internal-link {font-size:19px;font-weight:720;fill:#286477;text-decoration:underline;}
+    .storage-title {font-size:18px;font-weight:700;fill:#445C65;}
+    .storage-body {font-size:18px;fill:#445C65;}
+    .flow-title {font-size:28px;font-weight:750;}
+    .flow-copy {font-size:22px;fill:#25404B;}
+    .flow-note {font-size:20px;fill:#3D5660;}
+    .flow-rule {font-size:23px;font-weight:750;fill:#185D54;}
+    .flow-code {font-family:Menlo,Consolas,"PingFang SC",monospace;font-size:18px;fill:#2D5565;}
+    .route-text {font-size:20px;font-weight:720;}
+    .lookup-keys {font-size:17px;}
+    .evidence-table {font-family:Menlo,Consolas,monospace;font-size:16px;fill:#3B5B68;}
+    .relationship-name {font-family:Menlo,Consolas,monospace;font-size:19px;font-weight:700;}
+    .highlight-code {font-family:Menlo,Consolas,"PingFang SC",monospace;font-size:19px;font-weight:700;fill:#554278;}
+    .section-identity {fill:#115D55;}
+    .section-profile {fill:#574482;}
+    .identity-sync-title {font-size:19px;font-weight:750;fill:#185D54;}
+    .identity-sync-note {font-size:17px;fill:#3D5660;}
+    .identity-sync-label {font-size:18px;font-weight:670;fill:#25404B;}
+    .identity-sync-code {font-family:Menlo,Consolas,monospace;font-size:17px;fill:#2D5565;}
+    .commit-detail {font-size:18px;fill:#3D5660;}
+  </style>
+  <rect data-graph-role="background" width="3200" height="1800" fill="#F9FBFC" />
+  <g data-graph-role="reserved" data-graph-bounds="40,25,1000,117">
+    <rect x="42" y="34" width="7" height="76" rx="3.5" fill="#146F66" data-graph-role="decoration" />
+    <text x="64" y="78" class="headline">人才管理域架构</text>
+    <text x="65" y="113" class="subtitle">目标架构 · 首次解析入库并归属人才，画像独立生成</text>
+  </g>
+  <g id="binding-details" data-graph-role="container" data-graph-bounds="40,385,1508,1690">
+    <rect x="41" y="386" width="1466" height="1303" rx="24" fill="#F2F8F7" stroke="#C6DEDA" stroke-width="1.8" data-graph-role="decoration" data-owner="binding-details" />
+  </g>
+  <g id="generation-detail" data-graph-role="container" data-graph-bounds="1560,385,3160,1690">
+    <rect data-graph-role="decoration" data-owner="generation-detail" x="1561" y="386" width="1598" height="1303" rx="24" fill="#F6F4FA" stroke="#DED5EC" stroke-width="1.8" />
+  </g>
+  <g id="binding-heading" data-graph-role="reserved" data-graph-bounds="64,402,1120,464">
+    <rect x="64" y="402" width="54" height="54" rx="15" fill="#EAF6F1" data-graph-role="decoration" data-owner="binding-heading" />
+    <g transform="translate(77 415) scale(1.15)" aria-hidden="true" fill="none" stroke="#146F66" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M5 10V6a2 2 0 0 1 2-2h3m4 0h3a2 2 0 0 1 2 2v4M5 14v4a2 2 0 0 0 2 2h3m4 0h3a2 2 0 0 0 2-2v-4" />
+      <path d="M9 12h6m-6 4h4M9 8h6" />
+    </g>
+    <text x="138" y="429" class="panel-title section-identity">人才构建</text>
+    <text x="138" y="457" class="section-note">解析成功的简历进入人才构建。查重结果决定新建、二次确认或待审核。</text>
+  </g>
+  <g id="profile-heading" data-graph-role="reserved" data-graph-bounds="1584,402,3136,464">
+    <rect x="1584" y="402" width="54" height="54" rx="15" fill="#F0EBF9" data-graph-role="decoration" data-owner="profile-heading" />
+    <g transform="translate(1597 415) scale(1.15)" aria-hidden="true" fill="none" stroke="#64518F" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 4 3 9l9 5 9-5-9-5Z" />
+      <path d="m3 13 9 5 9-5M3 17l9 5 9-5" />
+    </g>
+    <text x="1658" y="429" class="panel-title section-profile">画像构建</text>
+    <text x="1658" y="457" class="section-note">简历绑定时登记构建状态，XXL-JOB 定时扫描并调度七维。</text>
+  </g>
+  <path id="confirmed-to-ownership" data-edge-id="confirmed-to-ownership" data-graph-role="edge" data-source="confirmed" data-target="ownership" d="M 624,237 L 674,237" fill="none" stroke="#233A43" stroke-width="3.35" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-main)" />
+  <path id="ownership-to-generation" data-edge-id="ownership-to-generation" data-graph-role="edge" data-source="ownership" data-target="generation" d="M 1258,237 L 1308,237" fill="none" stroke="#233A43" stroke-width="3.35" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-main)" />
+  <path id="generation-to-publication" data-edge-id="generation-to-publication" data-graph-role="edge" data-source="generation" data-target="publication" d="M 1892,237 L 1942,237" fill="none" stroke="#233A43" stroke-width="3.35" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-main)" />
+  <path id="publication-to-recommendation" data-edge-id="publication-to-recommendation" data-graph-role="edge" data-source="publication" data-target="recommendation" d="M 2526,237 L 2576,237" fill="none" stroke="#233A43" stroke-width="3.35" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-main)" />
+  <path id="ownership-to-binding-details" data-edge-id="ownership-to-binding-details" data-graph-role="edge" data-source="ownership" data-target="binding-details" d="M 965,325 L 965,385" fill="none" stroke="#146F66" stroke-width="2.65" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-ownership)" stroke-dasharray="7 6" stroke-opacity=".86" />
+  <path id="generation-to-generation-detail" data-edge-id="generation-to-generation-detail" data-graph-role="edge" data-source="generation" data-target="generation-detail" d="M 1756,325 L 1756,385" fill="none" stroke="#64518F" stroke-width="2.65" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-generation)" stroke-dasharray="7 6" stroke-opacity=".86" />
+  <path id="contact-to-lookup" data-edge-id="contact-to-lookup" data-graph-role="edge" data-source="contact-check" data-target="identity-lookup" d="M 690,625 L 690,680" fill="none" stroke="#356A80" stroke-width="2.65" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-blue)" />
+  <path id="contact-to-review" data-edge-id="contact-to-review" data-graph-role="edge" data-source="contact-check" data-target="manual-review" d="M 1110,571 L 1350,571 L 1350,888" fill="none" stroke="#9A593A" stroke-width="2.65" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-recommendation)" />
+  <path id="lookup-to-create" data-edge-id="lookup-to-create" data-graph-role="edge" data-source="identity-lookup" data-target="create" d="M 325,832 L 325,888" fill="none" stroke="#966529" stroke-width="2.65" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-gold)" />
+  <path id="lookup-to-confirm" data-edge-id="lookup-to-confirm" data-graph-role="edge" data-source="identity-lookup" data-target="secondary-check" d="M 690,832 L 690,888" fill="none" stroke="#146F66" stroke-width="2.65" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-ownership)" />
+  <path id="lookup-to-review" data-edge-id="lookup-to-review" data-graph-role="edge" data-source="identity-lookup" data-target="manual-review" d="M 1110,749 L 1150,749 L 1150,888" fill="none" stroke="#9A593A" stroke-width="2.65" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-recommendation)" />
+  <path id="confirm-to-review" data-edge-id="confirm-to-review" data-graph-role="edge" data-source="secondary-check" data-target="manual-review" d="M 952,1004 L 1002,1004" fill="none" stroke="#9A593A" stroke-width="2.65" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-recommendation)" />
+  <path id="create-to-register" data-edge-id="create-to-register" data-graph-role="edge" data-source="create" data-target="bind-commit" d="M 225,1090 L 225,1154" fill="none" stroke="#966529" stroke-width="2.65" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-gold)" />
+  <path id="confirm-to-register" data-edge-id="confirm-to-register" data-graph-role="edge" data-source="secondary-check" data-target="bind-commit" d="M 705,1090 L 705,1154" fill="none" stroke="#146F66" stroke-width="2.65" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-ownership)" />
+  <path id="review-to-human" data-edge-id="review-to-human" data-graph-role="edge" data-source="manual-review" data-target="review-action" d="M 1200,1090 L 1200,1154" fill="none" stroke="#9A593A" stroke-width="2.65" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-recommendation)" />
+  <path id="human-to-register" data-edge-id="human-to-register" data-graph-role="edge" data-source="review-action" data-target="bind-commit" d="M 1002,1221 L 952,1221" fill="none" stroke="#9A593A" stroke-width="2.65" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-recommendation)" />
+  <path id="register-to-review" data-edge-id="register-to-review" data-graph-role="edge" data-source="bind-commit" data-target="manual-review" d="M 923,1154 L 923,1132 L 1088,1132 L 1088,1090" fill="none" stroke="#9A593A" stroke-width="2.65" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-recommendation)" stroke-dasharray="7 6" stroke-opacity=".86" />
+  <path id="human-to-contact" data-edge-id="human-to-contact" data-graph-role="edge" data-source="review-action" data-target="contact-check" d="M 1431,1215 L 1472,1215 L 1472,510 L 1110,510" fill="none" stroke="#9A593A" stroke-width="2.65" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-recommendation)" stroke-dasharray="7 6" stroke-opacity=".86" />
+  <path id="human-to-disposition" data-edge-id="human-to-disposition" data-graph-role="edge" data-source="review-action" data-target="review-disposition" d="M 1200,1295 L 1200,1350" fill="none" stroke="#9A593A" stroke-width="2.65" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-recommendation)" />
+  <path id="register-to-archive" data-edge-id="register-to-archive" data-graph-role="edge" data-source="bind-commit" data-target="archive-outcome" d="M 500,1518 L 500,1570" fill="none" stroke="#146F66" stroke-width="2.65" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-ownership)" />
+  <path id="binding-to-profile-state" data-edge-id="binding-to-profile-state" data-graph-role="edge" data-source="bind-commit" data-target="profile-state" d="M 952,1502 L 1530,1502 L 1530,546 L 1584,546" fill="none" stroke="#64518F" stroke-width="2.65" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-generation)" stroke-dasharray="7 6" stroke-opacity=".86" />
+  <g data-graph-role="edge-label" data-owner="contact-to-lookup" data-graph-bounds="715,634,815,665">
+    <text x="765" y="658" class="route-text" text-anchor="middle" style="fill:#356A80">至少 1 项</text>
+  </g>
+  <g data-graph-role="edge-label" data-owner="contact-to-review" data-graph-bounds="1133,531,1309,562">
+    <text x="1221" y="555" class="route-text" text-anchor="middle" style="fill:#9A593A">缺少可用联系方式</text>
+  </g>
+  <g data-graph-role="edge-label" data-owner="lookup-to-create" data-graph-bounds="201,841,301,872">
+    <text x="251" y="865" class="route-text" text-anchor="middle" style="fill:#966529">0 人命中</text>
+  </g>
+  <g data-graph-role="edge-label" data-owner="lookup-to-confirm" data-graph-bounds="715,841,815,872">
+    <text x="765" y="865" class="route-text" text-anchor="middle" style="fill:#146F66">1 人命中</text>
+  </g>
+  <g data-graph-role="edge-label" data-owner="lookup-to-review" data-graph-bounds="1171,779,1295,810">
+    <text x="1233" y="803" class="route-text" text-anchor="middle" style="fill:#9A593A">≥2 人或受限</text>
+  </g>
+  <g data-graph-role="edge-label" data-owner="confirm-to-review" data-graph-bounds="964,966,990,997">
+    <text x="977" y="990" class="route-text" text-anchor="middle" style="fill:#9A593A">否</text>
+  </g>
+  <g data-graph-role="edge-label" data-owner="confirm-to-register" data-graph-bounds="718,1102,894,1133">
+    <text x="806" y="1126" class="route-text" text-anchor="middle" style="fill:#146F66">通过 · 自动追加</text>
+  </g>
+  <g data-graph-role="edge-label" data-owner="human-to-register" data-graph-bounds="955,1181,999,1212">
+    <text x="977" y="1205" class="route-text" text-anchor="middle" style="fill:#9A593A">确认</text>
+  </g>
+  <g data-graph-role="edge-label" data-owner="register-to-review" data-graph-bounds="974,1094,1066,1125">
+    <text x="1020" y="1118" class="route-text" text-anchor="middle" style="fill:#9A593A">复查冲突</text>
+  </g>
+  <g data-graph-role="edge-label" data-owner="human-to-contact" data-graph-bounds="1188,471,1372,502">
+    <text x="1280" y="495" class="route-text" text-anchor="middle" style="fill:#9A593A">补录或修订后重查</text>
+  </g>
+  <g data-graph-role="edge-label" data-owner="binding-to-profile-state" data-graph-bounds="1098,1463,1302,1494">
+    <text x="1200" y="1487" class="route-text" text-anchor="middle" style="fill:#64518F">新绑简历 · 同一事务</text>
+  </g>
+  <path id="profile-state-to-scan" data-edge-id="profile-state-to-scan" data-graph-role="edge" data-source="profile-state" data-target="profile-scan" d="M 2360,665 L 2360,713" fill="none" stroke="#64518F" stroke-width="2.65" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-generation)" />
+  <path id="profile-scan-to-build" data-edge-id="profile-scan-to-build" data-graph-role="edge" data-source="profile-scan" data-target="profile-build" d="M 2360,824 L 2360,872" fill="none" stroke="#64518F" stroke-width="2.65" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-generation)" />
+  <path id="profile-build-to-dispatch" data-edge-id="profile-build-to-dispatch" data-graph-role="edge" data-source="profile-build" data-target="profile-dispatch" d="M 2360,984 L 2360,1032" fill="none" stroke="#64518F" stroke-width="2.65" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-generation)" />
+  <path id="dispatch-to-dim-0" data-edge-id="dispatch-to-dim-0" data-graph-role="edge" data-source="profile-dispatch" data-target="profile-dim-0" d="M 1676,1139 L 1676,1187" fill="none" stroke="#64518F" stroke-width="2.65" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-generation)" />
+  <path id="dim-0-to-gather" data-edge-id="dim-0-to-gather" data-graph-role="edge" data-source="profile-dim-0" data-target="profile-gather" d="M 1676,1316 L 1676,1364" fill="none" stroke="#64518F" stroke-width="2.65" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-generation)" />
+  <path id="dispatch-to-dim-1" data-edge-id="dispatch-to-dim-1" data-graph-role="edge" data-source="profile-dispatch" data-target="profile-dim-1" d="M 1904,1139 L 1904,1187" fill="none" stroke="#64518F" stroke-width="2.65" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-generation)" />
+  <path id="dim-1-to-gather" data-edge-id="dim-1-to-gather" data-graph-role="edge" data-source="profile-dim-1" data-target="profile-gather" d="M 1904,1316 L 1904,1364" fill="none" stroke="#64518F" stroke-width="2.65" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-generation)" />
+  <path id="dispatch-to-dim-2" data-edge-id="dispatch-to-dim-2" data-graph-role="edge" data-source="profile-dispatch" data-target="profile-dim-2" d="M 2132,1139 L 2132,1187" fill="none" stroke="#64518F" stroke-width="2.65" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-generation)" />
+  <path id="dim-2-to-gather" data-edge-id="dim-2-to-gather" data-graph-role="edge" data-source="profile-dim-2" data-target="profile-gather" d="M 2132,1316 L 2132,1364" fill="none" stroke="#64518F" stroke-width="2.65" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-generation)" />
+  <path id="dispatch-to-dim-3" data-edge-id="dispatch-to-dim-3" data-graph-role="edge" data-source="profile-dispatch" data-target="profile-dim-3" d="M 2360,1139 L 2360,1187" fill="none" stroke="#64518F" stroke-width="2.65" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-generation)" />
+  <path id="dim-3-to-gather" data-edge-id="dim-3-to-gather" data-graph-role="edge" data-source="profile-dim-3" data-target="profile-gather" d="M 2360,1316 L 2360,1364" fill="none" stroke="#64518F" stroke-width="2.65" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-generation)" />
+  <path id="dispatch-to-dim-4" data-edge-id="dispatch-to-dim-4" data-graph-role="edge" data-source="profile-dispatch" data-target="profile-dim-4" d="M 2588,1139 L 2588,1187" fill="none" stroke="#64518F" stroke-width="2.65" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-generation)" />
+  <path id="dim-4-to-gather" data-edge-id="dim-4-to-gather" data-graph-role="edge" data-source="profile-dim-4" data-target="profile-gather" d="M 2588,1316 L 2588,1364" fill="none" stroke="#64518F" stroke-width="2.65" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-generation)" />
+  <path id="dispatch-to-dim-5" data-edge-id="dispatch-to-dim-5" data-graph-role="edge" data-source="profile-dispatch" data-target="profile-dim-5" d="M 2816,1139 L 2816,1187" fill="none" stroke="#64518F" stroke-width="2.65" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-generation)" />
+  <path id="dim-5-to-gather" data-edge-id="dim-5-to-gather" data-graph-role="edge" data-source="profile-dim-5" data-target="profile-gather" d="M 2816,1316 L 2816,1364" fill="none" stroke="#64518F" stroke-width="2.65" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-generation)" />
+  <path id="dispatch-to-dim-6" data-edge-id="dispatch-to-dim-6" data-graph-role="edge" data-source="profile-dispatch" data-target="profile-dim-6" d="M 3044,1139 L 3044,1187" fill="none" stroke="#64518F" stroke-width="2.65" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-generation)" />
+  <path id="dim-6-to-gather" data-edge-id="dim-6-to-gather" data-graph-role="edge" data-source="profile-dim-6" data-target="profile-gather" d="M 3044,1316 L 3044,1364" fill="none" stroke="#64518F" stroke-width="2.65" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-generation)" />
+  <path id="profile-gather-to-retry" data-edge-id="profile-gather-to-retry" data-graph-role="edge" data-source="profile-gather" data-target="profile-retry" d="M 1811,1472 L 1811,1520" fill="none" stroke="#9A593A" stroke-width="2.65" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-recommendation)" />
+  <path id="profile-gather-to-publish" data-edge-id="profile-gather-to-publish" data-graph-role="edge" data-source="profile-gather" data-target="profile-publish" d="M 2360,1472 L 2360,1520" fill="none" stroke="#64518F" stroke-width="2.65" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-generation)" />
+  <path id="profile-gather-to-obsolete" data-edge-id="profile-gather-to-obsolete" data-graph-role="edge" data-source="profile-gather" data-target="profile-obsolete" d="M 2889,1472 L 2889,1520" fill="none" stroke="#9A593A" stroke-width="2.65" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-recommendation)" />
+  <g id="confirmed" data-graph-role="node" data-node-id="confirmed" data-graph-bounds="40,150,624,325">
+    <rect x="41" y="151" width="582" height="173" rx="19" fill="#FFFFFF" stroke="#C4DAE5" stroke-width="1.9" stroke-opacity="1" />
+    <rect x="64" y="174" width="68" height="68" rx="16" fill="#EAF3F8" data-graph-role="decoration" data-owner="confirmed" />
+    <rect x="544" y="174" width="55" height="33" rx="16.5" fill="#EAF3F8" data-graph-role="decoration" data-owner="confirmed" />
+    <text x="571" y="196" class="step" text-anchor="middle" style="fill:#356A80">01</text>
+    <g transform="translate(77 185) scale(.93)" fill="none" stroke="#356A80" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M17 10.5 17.3 5 35 5.4l5.8 5.7-.5 23.9-4.9.4M10 16l.1-9 6.9.2M10 16.4l19-.3 5.5 5.6-.5 19.8-25.8.6L8 16.6Z" />
+      <path d="m28.8 16.2-.2 6 5.7-.2M13 27.5l15.1-.4M13 32.5l12 .1M13 37l7.2-.2" />
+    </g>
+    <text x="155" y="213" class="main-title">简历解析</text>
+    <text x="155" y="257" class="main-body">接入独立文档，保留原件和证据</text>
+    <text x="155" y="288" class="main-body">解析成功的简历进入人才构建</text>
+  </g>
+  <g id="ownership" data-graph-role="node" data-node-id="ownership" data-graph-bounds="674,150,1258,325">
+    <rect x="675" y="151" width="582" height="173" rx="19" fill="#FFFFFF" stroke="#BFDCD3" stroke-width="1.9" stroke-opacity="1" />
+    <rect x="698" y="174" width="68" height="68" rx="16" fill="#EAF6F1" data-graph-role="decoration" data-owner="ownership" />
+    <rect x="1178" y="174" width="55" height="33" rx="16.5" fill="#EAF6F1" data-graph-role="decoration" data-owner="ownership" />
+    <text x="1205" y="196" class="step" text-anchor="middle" style="fill:#146F66">02</text>
+    <g transform="translate(711 185) scale(.93)" fill="none" stroke="#146F66" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="24.2" cy="12.2" r="6.8" />
+      <path d="M11 39.3l.6-6.8c.6-5.6 5.3-9.5 12.6-9.5 7.1 0 12 3.8 12.3 9.4l.5 7.4zM17 39.2v-6.1m13.9 6.1v-5.8" />
+    </g>
+    <text x="789" y="213" class="main-title">归属与复核</text>
+    <text x="789" y="257" class="main-body">人才构建，按结果入库或待审核</text>
+    <text x="789" y="288" class="main-body">新建或关联人才，同步确认简历</text>
+  </g>
+  <g id="generation" data-graph-role="node" data-node-id="generation" data-graph-bounds="1308,150,1892,325">
+    <rect x="1309" y="151" width="582" height="173" rx="19" fill="#FFFFFF" stroke="#D5C9EA" stroke-width="1.9" stroke-opacity="1" />
+    <rect x="1332" y="174" width="68" height="68" rx="16" fill="#F0EBF9" data-graph-role="decoration" data-owner="generation" />
+    <rect x="1812" y="174" width="55" height="33" rx="16.5" fill="#F0EBF9" data-graph-role="decoration" data-owner="generation" />
+    <text x="1839" y="196" class="step" text-anchor="middle" style="fill:#64518F">03</text>
+    <g transform="translate(1345 185) scale(.93)" fill="none" stroke="#64518F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="11.5" y="11.5" width="25" height="25" rx="3.7" />
+      <path d="M17 5v6m7-6v6m7-6v6m-14 26v6m7-6v6m7-6v6M5 17h6m-6 7h6m-6 7h6m26-14h6m-6 7h6m-6 7h6" />
+      <path d="m26.3 16.2-8.6 9.1 5.7-.1-1.8 6.6 8.4-9.4-5.7.1z" />
+    </g>
+    <text x="1423" y="213" class="main-title">生成画像</text>
+    <text x="1423" y="257" class="main-body">校验主简历和补充证据</text>
+    <text x="1423" y="288" class="main-body">冻结输入，异步并行生成七维</text>
+  </g>
+  <g id="publication" data-graph-role="node" data-node-id="publication" data-graph-bounds="1942,150,2526,325">
+    <rect x="1943" y="151" width="582" height="173" rx="19" fill="#FFFFFF" stroke="#D5C9EA" stroke-width="1.9" stroke-opacity="1" />
+    <rect x="1966" y="174" width="68" height="68" rx="16" fill="#F0EBF9" data-graph-role="decoration" data-owner="publication" />
+    <rect x="2446" y="174" width="55" height="33" rx="16.5" fill="#F0EBF9" data-graph-role="decoration" data-owner="publication" />
+    <text x="2473" y="196" class="step" text-anchor="middle" style="fill:#64518F">04</text>
+    <g transform="translate(1979 185) scale(.93)" fill="none" stroke="#64518F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M14 13.5 14.2 7l17.4-.2 5.8 5.6-.2 22-5.4.4M10 13.5l15.6-.1 6.4 6.4-.3 21.6-21.5.4zM25.5 13.9v6.2l6.4-.4" />
+      <path d="m15.5 28.4 3.7 3.7 6.7-7.2M14.8 36.2l11.5-.3" />
+    </g>
+    <text x="2057" y="213" class="main-title">版本发布</text>
+    <text x="2057" y="257" class="main-body">七维版本明细和当前投影同写</text>
+    <text x="2057" y="288" class="main-body">复查租约、来源、归属和权限</text>
+  </g>
+  <g id="recommendation" data-graph-role="node" data-node-id="recommendation" data-graph-bounds="2576,150,3160,325">
+    <rect x="2577" y="151" width="582" height="173" rx="19" fill="#FFFFFF" stroke="#EBCFBE" stroke-width="1.9" stroke-opacity="1" />
+    <rect x="2600" y="174" width="68" height="68" rx="16" fill="#FFF3EB" data-graph-role="decoration" data-owner="recommendation" />
+    <rect x="3080" y="174" width="55" height="33" rx="16.5" fill="#FFF3EB" data-graph-role="decoration" data-owner="recommendation" />
+    <text x="3107" y="196" class="step" text-anchor="middle" style="fill:#9A593A">05</text>
+    <g transform="translate(2613 185) scale(.93)" fill="none" stroke="#9A593A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <ellipse cx="20.6" cy="20.3" rx="11.7" ry="11.8" />
+      <path d="m29.4 29 10.4 10.8m-10.5-8.7 9 9.8M16 18l9-.2m-9 5.6 6-.2" />
+    </g>
+    <text x="2691" y="213" class="main-title">人才推荐</text>
+    <text x="2691" y="257" class="main-body">人才 ID + 画像版本定位输入</text>
+    <text x="2691" y="288" class="main-body">读取与发布均复查资格</text>
+  </g>
+  <g id="contact-check" data-node-id="contact-check" data-graph-role="node" data-graph-bounds="280,480,1110,625">
+    <rect x="281" y="481" width="828" height="143" rx="16" fill="#FFFFFF" stroke="#C4DAE5" stroke-opacity="1" stroke-width="1.7" />
+    <path d="M 302,503 v19" fill="none" stroke="#356A80" stroke-width="5.2" stroke-linecap="round" />
+    <text x="317" y="521" class="flow-title">可用联系方式</text>
+    <text x="313" y="566" class="flow-code">resume_contact</text>
+    <circle cx="625" cy="535" r="27" fill="#EAF3F8" data-graph-role="decoration" data-owner="contact-check" />
+    <g id="contact-icon-phone" transform="translate(606 516)" aria-hidden="true" fill="none" stroke="#356A80" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+      <rect x="9" y="3" width="20" height="32" rx="4" />
+      <path d="M 16,8 L 22,8 M 17,30 L 21,30" />
+    </g>
+    <text x="625" y="588" class="flow-copy" text-anchor="middle">手机号</text>
+    <circle cx="803" cy="535" r="27" fill="#EAF3F8" data-graph-role="decoration" data-owner="contact-check" />
+    <g id="contact-icon-wechat" transform="translate(784 516)" aria-hidden="true" fill="none" stroke="#356A80" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M 21,25 C 19,26 16,27 13,27 L 6,31 L 7,25 C 3,23 1,20 1,16 C 1,9 8,5 16,5 C 23,5 29,9 30,14" />
+      <path d="M 27,14 C 21,14 16,18 16,23 C 16,28 21,32 27,32 C 29,32 31,32 32,31 L 37,34 L 36,29 C 38,27 39,25 39,23 C 39,18 34,14 27,14 Z" />
+      <circle cx="11" cy="14" r=".8" fill="#326a7a" stroke="none" />
+      <circle cx="20" cy="14" r=".8" fill="#326a7a" stroke="none" />
+      <circle cx="23" cy="22" r=".8" fill="#326a7a" stroke="none" />
+      <circle cx="31" cy="22" r=".8" fill="#326a7a" stroke="none" />
+    </g>
+    <text x="803" y="588" class="flow-copy" text-anchor="middle">微信号</text>
+    <circle cx="981" cy="535" r="27" fill="#EAF3F8" data-graph-role="decoration" data-owner="contact-check" />
+    <g id="contact-icon-email" transform="translate(962 516)" aria-hidden="true" fill="none" stroke="#356A80" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+      <rect x="3" y="7" width="32" height="24" rx="4" />
+      <path d="M 5,10 L 19,21 L 33,10" />
+    </g>
+    <text x="981" y="588" class="flow-copy" text-anchor="middle">邮箱</text>
+  </g>
+  <g id="identity-lookup" data-node-id="identity-lookup" data-graph-role="node" data-graph-bounds="280,680,1110,832">
+    <rect x="281" y="681" width="828" height="150" rx="16" fill="#F8FCFE" stroke="#C4DAE5" stroke-opacity="1" stroke-width="1.7" />
+    <path d="M 302,703 v19" fill="none" stroke="#356A80" stroke-width="5.2" stroke-linecap="round" />
+    <text x="317" y="721" class="flow-title">人才身份指纹查重</text>
+    <rect x="313" y="735" width="245" height="48" rx="12" fill="#EAF3F8" stroke="#C4DAE5" stroke-width="1.1" />
+    <text x="435" y="765" class="relationship-name" text-anchor="middle" style="fill:#244F64">talent_identity</text>
+    <text x="592" y="720" class="flow-note">规范化 → HMAC-SHA256 → 精确匹配</text>
+    <text x="592" y="758" class="flow-code lookup-keys">key_type · key_variant · key_version · key_hash</text>
+    <text x="592" y="795" class="flow-note">同范围内读取获准比对的有效指纹，按 talent_id 去重</text>
+  </g>
+  <g id="create" data-node-id="create" data-graph-role="node" data-graph-bounds="64,888,389,1090">
+    <rect x="65" y="889" width="323" height="200" rx="16" fill="#FFFAEF" stroke="#E9D6AB" stroke-opacity="1" stroke-width="1.7" />
+    <path d="M 86,911 v19" fill="none" stroke="#966529" stroke-width="5.2" stroke-linecap="round" />
+    <text x="101" y="929" class="flow-title">自动新建人才</text>
+    <text x="92" y="982" class="flow-copy">新建 talent</text>
+    <text x="92" y="1024" class="flow-note">首份确认简历设为主简历</text>
+  </g>
+  <g id="secondary-check" data-node-id="secondary-check" data-graph-role="node" data-graph-bounds="437,888,952,1090">
+    <rect x="438" y="889" width="513" height="200" rx="16" fill="#FAFEFC" stroke="#BFDCD3" stroke-opacity="1" stroke-width="1.7" />
+    <path d="M 459,911 v19" fill="none" stroke="#146F66" stroke-width="5.2" stroke-linecap="round" />
+    <text x="474" y="929" class="flow-title">二次确认</text>
+    <text x="465" y="956" class="flow-rule">至少两类独立一致，且无明确身份冲突</text>
+    <rect x="465" y="968" width="224" height="42" rx="8" fill="#EDF7F2" stroke="#C5DFD5" stroke-width="1.1" />
+    <text x="473" y="985" class="detail-body" style="font-size:17px;font-weight:720">姓名</text>
+    <text x="473" y="1003" class="evidence-table" style="font-size:14px">resume_basic</text>
+    <rect x="696" y="968" width="224" height="42" rx="8" fill="#EDF7F2" stroke="#C5DFD5" stroke-width="1.1" />
+    <text x="704" y="985" class="detail-body" style="font-size:17px;font-weight:720">教育</text>
+    <text x="704" y="1003" class="evidence-table" style="font-size:14px">resume_education</text>
+    <rect x="465" y="1014" width="224" height="42" rx="8" fill="#EDF7F2" stroke="#C5DFD5" stroke-width="1.1" />
+    <text x="473" y="1031" class="detail-body" style="font-size:17px;font-weight:720">工作</text>
+    <text x="473" y="1049" class="evidence-table" style="font-size:14px">resume_work_experience</text>
+    <rect x="696" y="1014" width="224" height="42" rx="8" fill="#EDF7F2" stroke="#C5DFD5" stroke-width="1.1" />
+    <text x="704" y="1031" class="detail-body" style="font-size:17px;font-weight:720">项目</text>
+    <text x="704" y="1049" class="evidence-table" style="font-size:14px">resume_project_experience</text>
+    <text x="465" y="1078" class="flow-note">经历核对主体与可比年月，重复事实只计一次</text>
+  </g>
+  <g id="manual-review" data-node-id="manual-review" data-graph-role="node" data-graph-bounds="1002,888,1431,1090">
+    <rect x="1003" y="889" width="427" height="200" rx="16" fill="#FFF9F4" stroke="#EBCFBE" stroke-opacity="1" stroke-width="1.7" />
+    <path d="M 1024,911 v19" fill="none" stroke="#9A593A" stroke-width="5.2" stroke-linecap="round" />
+    <text x="1039" y="929" class="flow-title">待审核</text>
+    <text x="1030" y="972" class="flow-copy">resume.status 标记待复核</text>
+    <text x="1030" y="1011" class="flow-note">有候选时写入</text>
+    <rect x="1024" y="1019" width="315" height="38" rx="8" fill="#FFF0E2" data-graph-role="decoration" data-owner="manual-review" />
+    <text x="1037" y="1045" class="flow-code" style="fill:#724A35">talent_match_candidate</text>
+  </g>
+  <g id="review-action" data-node-id="review-action" data-graph-role="node" data-graph-bounds="1002,1154,1431,1295">
+    <rect x="1003" y="1155" width="427" height="139" rx="16" fill="#FFFFFF" stroke="#EBCFBE" stroke-opacity="1" stroke-width="1.7" />
+    <path d="M 1024,1177 v19" fill="none" stroke="#9A593A" stroke-width="5.2" stroke-linecap="round" />
+    <text x="1039" y="1195" class="flow-title">人工核对归属</text>
+    <text x="1030" y="1232" class="flow-copy">核对证据，选定新建或关联</text>
+    <text x="1030" y="1267" class="flow-note">记录决定与理由</text>
+  </g>
+  <g id="review-disposition" data-node-id="review-disposition" data-graph-role="node" data-graph-bounds="1002,1350,1431,1459">
+    <rect x="1003" y="1351" width="427" height="107" rx="16" fill="#FFFFFF" stroke="#EBCFBE" stroke-opacity="1" stroke-width="1.7" />
+    <path d="M 1024,1373 v19" fill="none" stroke="#9A593A" stroke-width="5.2" stroke-linecap="round" />
+    <text x="1039" y="1391" class="flow-title">暂缓、拒绝候选或作废</text>
+    <text x="1030" y="1425" class="flow-note">暂缓或拒绝可留待审核，作废即无效</text>
+  </g>
+  <g id="bind-commit" data-node-id="bind-commit" data-graph-role="node" data-graph-bounds="64,1154,952,1518">
+    <rect x="65" y="1155" width="886" height="362" rx="16" fill="#F9FDFB" stroke="#BFDCD3" stroke-opacity="1" stroke-width="1.7" />
+    <path d="M 86,1177 v19" fill="none" stroke="#146F66" stroke-width="5.2" stroke-linecap="round" />
+    <text x="101" y="1195" class="flow-title">确认入库</text>
+    <text x="92" y="1221" class="flow-copy">自动与人工共用同一事务</text>
+    <rect x="92" y="1237" width="239" height="65" rx="11" fill="#FFFFFF" stroke="#BDDCD1" stroke-width="1.45" />
+    <text x="211" y="1263" class="relationship-name" text-anchor="middle">talent</text>
+    <text x="211" y="1287" class="flow-note" text-anchor="middle">新建或选定</text>
+    <rect x="371" y="1237" width="274" height="65" rx="11" fill="#E7F4EE" stroke="#BDDCD1" stroke-width="1.45" />
+    <text x="508" y="1263" class="relationship-name" text-anchor="middle">talent_resume</text>
+    <text x="508" y="1287" class="flow-note" text-anchor="middle">写入归属</text>
+    <rect x="685" y="1237" width="239" height="65" rx="11" fill="#FFFFFF" stroke="#BDDCD1" stroke-width="1.45" />
+    <text x="804" y="1263" class="relationship-name" text-anchor="middle">resume</text>
+    <text x="804" y="1287" class="flow-note" text-anchor="middle">确认入库</text>
+    <g data-graph-role="decoration" data-owner="bind-commit" fill="none" stroke="#427c75" stroke-width="1.8" marker-end="url(#arrow-ownership)">
+      <path d="M 371,1270 L 331,1270" />
+      <path d="M 645,1270 L 685,1270" />
+    </g>
+    <text x="92" y="1328" class="commit-detail">按指纹串行复查命中、简历修订号和归属</text>
+    <text x="484" y="1328" class="commit-detail">每份简历至多一条当前归属，追加沿用主简历</text>
+    <g id="talent-identity-write">
+      <rect x="92" y="1345" width="832" height="131" rx="11" fill="#EDF7F2" stroke="#C5DFD5" stroke-width="1.2" data-graph-role="decoration" data-owner="bind-commit" />
+      <path d="M 108,1378 L 907,1378 M 505,1386 L 505,1464" fill="none" stroke="#CCDFD8" stroke-width="1" data-graph-role="decoration" data-owner="bind-commit" />
+      <text x="108" y="1368" class="identity-sync-title">全部可记录线索写入 <tspan class="identity-sync-code">talent_identity</tspan>
+      </text>
+      <text x="535" y="1368" class="identity-sync-note">保留来源与核验状态，经历至少一个已知年月端点</text>
+      <text x="108" y="1401" class="identity-sync-label">手机号</text>
+      <text x="187" y="1401" class="identity-sync-code">PHONE · E164</text>
+      <text x="108" y="1429" class="identity-sync-label">邮箱</text>
+      <text x="187" y="1429" class="identity-sync-code">EMAIL · EXACT + CASEFOLD</text>
+      <text x="108" y="1457" class="identity-sync-label">微信号</text>
+      <text x="187" y="1457" class="identity-sync-code">WECHAT · EXACT</text>
+      <text x="525" y="1401" class="identity-sync-label">学校</text>
+      <text x="589" y="1401" class="identity-sync-code">SCHOOL_NAME · TEXT_EXACT</text>
+      <text x="525" y="1429" class="identity-sync-label">公司</text>
+      <text x="589" y="1429" class="identity-sync-code">COMPANY_NAME · TEXT_EXACT</text>
+      <text x="525" y="1457" class="identity-sync-label">项目</text>
+      <text x="589" y="1457" class="identity-sync-code">PROJECT_NAME · TEXT_EXACT</text>
+    </g>
+    <text x="92" y="1500" class="commit-detail">同步候选状态和画像待办，写 sys_operation_log</text>
+  </g>
+  <g id="archive-outcome" data-node-id="archive-outcome" data-graph-role="node" data-graph-bounds="64,1570,952,1658">
+    <rect x="65" y="1571" width="886" height="86" rx="16" fill="#D9F0E6" stroke="#BFDCD3" stroke-opacity="1" stroke-width="1.7" />
+    <path d="M 86,1593 v19" fill="none" stroke="#146F66" stroke-width="5.2" stroke-linecap="round" />
+    <text x="101" y="1611" class="flow-title" style="fill:#146F66">已入库 · 人才档案可用</text>
+    <text x="92" y="1637" class="flow-note">批次回执区分新建人才与关联已有的人才</text>
+  </g>
+  <g id="profile-state" data-node-id="profile-state" data-graph-role="node" data-graph-bounds="1584,480,3136,665">
+    <rect x="1585" y="481" width="1550" height="183" rx="16" fill="#FFFFFF" stroke="#D5C9EA" stroke-opacity="1" stroke-width="1.7" />
+    <path d="M 1606,503 v19" fill="none" stroke="#64518F" stroke-width="5.2" stroke-linecap="round" />
+    <text x="1621" y="521" class="flow-title">简历绑定时登记画像状态</text>
+    <text x="1621" y="557" class="flow-copy">在归属事务内创建或更新 talent_profile，写入 state</text>
+    <rect x="1621" y="577" width="725" height="65" rx="12" fill="#EAF3F8" stroke="#C4DAE5" stroke-width="1.45" />
+    <circle cx="1649" cy="597" r="6" fill="#356A80" data-graph-role="decoration" data-owner="profile-state" />
+    <text x="1669" y="603" class="flow-rule" style="fill:#356A80">1 待生成</text>
+    <text x="1669" y="631" class="flow-note">从未成功发布 · profile_version = 0</text>
+    <rect x="2370" y="577" width="725" height="65" rx="12" fill="#F0EBF9" stroke="#D5C9EA" stroke-width="1.45" />
+    <circle cx="2398" cy="597" r="6" fill="#64518F" data-graph-role="decoration" data-owner="profile-state" />
+    <text x="2418" y="603" class="flow-rule" style="fill:#64518F">6 待更新（拟新增）</text>
+    <text x="2418" y="631" class="flow-note">已有成功版本再绑定新简历 · profile_version &gt; 0</text>
+  </g>
+  <g id="profile-scan" data-node-id="profile-scan" data-graph-role="node" data-graph-bounds="1584,713,3136,824">
+    <rect x="1585" y="714" width="1550" height="109" rx="16" fill="#FFFFFF" stroke="#D5C9EA" stroke-opacity="1" stroke-width="1.7" />
+    <path d="M 1606,736 v19" fill="none" stroke="#64518F" stroke-width="5.2" stroke-linecap="round" />
+    <text x="1621" y="754" class="flow-title">XXL-JOB 定时扫描</text>
+    <text x="1621" y="789" class="flow-copy">按索引扫描 <tspan class="highlight-code">talent_profile.state IN (1, 6)</tspan>，分批领取</text>
+    <text x="2380" y="789" class="flow-note">锁内复查有效归属，建单并置为 5 生成中</text>
+  </g>
+  <g id="profile-build" data-node-id="profile-build" data-graph-role="node" data-graph-bounds="1584,872,3136,984">
+    <rect x="1585" y="873" width="1550" height="110" rx="16" fill="#FFFFFF" stroke="#D5C9EA" stroke-opacity="1" stroke-width="1.7" />
+    <path d="M 1606,895 v19" fill="none" stroke="#64518F" stroke-width="5.2" stroke-linecap="round" />
+    <text x="1621" y="913" class="flow-title">冻结同一输入</text>
+    <text x="1621" y="942" class="flow-note">冻结有效归属及简历修订，采用主简历与已采纳补充证据</text>
+    <text x="1621" y="970" class="flow-note">固定生成器、知识库版本与评估时间</text>
+    <text x="2380" y="942" class="flow-code">talent_profile_build 保存 input_digest</text>
+    <text x="2380" y="970" class="flow-code">talent_profile_dimension_task 建齐七个维度</text>
+  </g>
+  <g id="profile-dispatch" data-node-id="profile-dispatch" data-graph-role="node" data-graph-bounds="1584,1032,3136,1139">
+    <rect x="1585" y="1033" width="1550" height="105" rx="16" fill="#F0EBF9" stroke="#D5C9EA" stroke-opacity="1" stroke-width="1.7" />
+    <path d="M 1606,1055 v19" fill="none" stroke="#64518F" stroke-width="5.2" stroke-linecap="round" />
+    <text x="1621" y="1073" class="flow-title" style="fill:#64518F">有界并行 · talentProfileDispatch</text>
+    <text x="1621" y="1108" class="flow-copy">按空闲槽位和 limit 领单，每维独立租约</text>
+    <text x="2380" y="1108" class="flow-note">事务外执行，七维共享 build_id 和 input_digest</text>
+  </g>
+  <g id="profile-dim-0" data-node-id="profile-dim-0" data-graph-role="node" data-graph-bounds="1584,1187,1768,1316">
+    <rect x="1585" y="1188" width="182" height="127" rx="15" fill="#FFFFFF" stroke="#D8CDEF" stroke-width="1.55" />
+    <rect x="1657" y="1197" width="38" height="35" rx="10" fill="#F1EBFA" data-graph-role="decoration" data-owner="profile-dim-0" />
+    <g transform="translate(1664 1202) scale(1)" aria-hidden="true" fill="none" stroke="#64518F" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 8h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z" />
+      <path d="M8 8V5h8v3M3 13h18m-11 0v2h4v-2" />
+    </g>
+    <text x="1676" y="1255" class="detail-title" text-anchor="middle">岗位与职能</text>
+    <text x="1676" y="1281" class="detail-body" text-anchor="middle">职位与职能编码</text>
+    <text x="1676" y="1304" class="map-body" text-anchor="middle">按任职 / 项目归一</text>
+  </g>
+  <g id="profile-dim-1" data-node-id="profile-dim-1" data-graph-role="node" data-graph-bounds="1812,1187,1996,1316">
+    <rect x="1813" y="1188" width="182" height="127" rx="15" fill="#FFFFFF" stroke="#D8CDEF" stroke-width="1.55" />
+    <rect x="1885" y="1197" width="38" height="35" rx="10" fill="#F1EBFA" data-graph-role="decoration" data-owner="profile-dim-1" />
+    <g transform="translate(1892 1202) scale(1)" aria-hidden="true" fill="none" stroke="#64518F" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 21V5h9v16M13 10h7v11M2 21h20M7 8h3m-3 4h3m-3 4h3m6-3h2m-2 4h2" />
+    </g>
+    <text x="1904" y="1255" class="detail-title" text-anchor="middle">行业与企业</text>
+    <text x="1904" y="1281" class="detail-body" text-anchor="middle">行业与雇主标记</text>
+    <text x="1904" y="1304" class="map-body" text-anchor="middle">保留经历与目录来源</text>
+  </g>
+  <g id="profile-dim-2" data-node-id="profile-dim-2" data-graph-role="node" data-graph-bounds="2040,1187,2224,1316">
+    <rect x="2041" y="1188" width="182" height="127" rx="15" fill="#FFFFFF" stroke="#D8CDEF" stroke-width="1.55" />
+    <rect x="2113" y="1197" width="38" height="35" rx="10" fill="#F1EBFA" data-graph-role="decoration" data-owner="profile-dim-2" />
+    <g transform="translate(2120 1202) scale(1)" aria-hidden="true" fill="none" stroke="#64518F" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 19 15 8l3 3L7 22l-3-3ZM14 5V2m5 5h3M18 4l2-2M4 8l1-3 1 3 3 1-3 1-1 3-1-3-3-1Z" />
+    </g>
+    <text x="2132" y="1255" class="detail-title" text-anchor="middle">技能与方法</text>
+    <text x="2132" y="1281" class="detail-body" text-anchor="middle">技能、工具和方法</text>
+    <text x="2132" y="1304" class="map-body" text-anchor="middle">能力与使用证据</text>
+  </g>
+  <g id="profile-dim-3" data-node-id="profile-dim-3" data-graph-role="node" data-graph-bounds="2268,1187,2452,1316">
+    <rect x="2269" y="1188" width="182" height="127" rx="15" fill="#FFFFFF" stroke="#D8CDEF" stroke-width="1.55" />
+    <rect x="2341" y="1197" width="38" height="35" rx="10" fill="#F1EBFA" data-graph-role="decoration" data-owner="profile-dim-3" />
+    <g transform="translate(2348 1202) scale(1)" aria-hidden="true" fill="none" stroke="#64518F" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 7h7l2 2h9v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7Z" />
+      <path d="M7 16h3m4 0h3m-8 0v-3h6v3" />
+    </g>
+    <text x="2360" y="1255" class="detail-title" text-anchor="middle">经历与项目</text>
+    <text x="2360" y="1281" class="detail-body" text-anchor="middle">日期区间与动作</text>
+    <text x="2360" y="1304" class="map-body" text-anchor="middle">保留版内父子关系</text>
+  </g>
+  <g id="profile-dim-4" data-node-id="profile-dim-4" data-graph-role="node" data-graph-bounds="2496,1187,2680,1316">
+    <rect x="2497" y="1188" width="182" height="127" rx="15" fill="#FFFFFF" stroke="#D8CDEF" stroke-width="1.55" />
+    <rect x="2569" y="1197" width="38" height="35" rx="10" fill="#F1EBFA" data-graph-role="decoration" data-owner="profile-dim-4" />
+    <g transform="translate(2576 1202) scale(1)" aria-hidden="true" fill="none" stroke="#64518F" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+      <path d="m2 9 10-5 10 5-10 5L2 9Zm4 2v5c2 3 10 3 12 0v-5m4-2v6" />
+    </g>
+    <text x="2588" y="1255" class="detail-title" text-anchor="middle">教育与专业</text>
+    <text x="2588" y="1281" class="detail-body" text-anchor="middle">学历与专业</text>
+    <text x="2588" y="1304" class="map-body" text-anchor="middle">degree_name 证据</text>
+  </g>
+  <g id="profile-dim-5" data-node-id="profile-dim-5" data-graph-role="node" data-graph-bounds="2724,1187,2908,1316">
+    <rect x="2725" y="1188" width="182" height="127" rx="15" fill="#FFFFFF" stroke="#D8CDEF" stroke-width="1.55" />
+    <rect x="2797" y="1197" width="38" height="35" rx="10" fill="#F1EBFA" data-graph-role="decoration" data-owner="profile-dim-5" />
+    <g transform="translate(2804 1202) scale(1)" aria-hidden="true" fill="none" stroke="#64518F" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M5 3h14v13h-5l-2 2-2-2H5V3Z" />
+      <path d="M8 8h8m-8 4h5m-1 6-3 4v-6m3 2 3 4v-6" />
+    </g>
+    <text x="2816" y="1255" class="detail-title" text-anchor="middle">证书与语言</text>
+    <text x="2816" y="1281" class="detail-body" text-anchor="middle">证书、荣誉及语言</text>
+    <text x="2816" y="1304" class="map-body" text-anchor="middle">保留等级和有效期</text>
+  </g>
+  <g id="profile-dim-6" data-node-id="profile-dim-6" data-graph-role="node" data-graph-bounds="2952,1187,3136,1316">
+    <rect x="2953" y="1188" width="182" height="127" rx="15" fill="#FFFFFF" stroke="#D8CDEF" stroke-width="1.55" />
+    <rect x="3025" y="1197" width="38" height="35" rx="10" fill="#F1EBFA" data-graph-role="decoration" data-owner="profile-dim-6" />
+    <g transform="translate(3032 1202) scale(1)" aria-hidden="true" fill="none" stroke="#64518F" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 3v3m0 12v3M3 12h3m12 0h3M12 6a6 6 0 1 0 0 12 6 6 0 0 0 0-12Z" />
+      <path d="M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z" />
+    </g>
+    <text x="3044" y="1255" class="detail-title" text-anchor="middle">求职意向</text>
+    <text x="3044" y="1281" class="detail-body" text-anchor="middle">主简历意向</text>
+    <text x="3044" y="1304" class="map-body" text-anchor="middle">规范地点与薪资</text>
+  </g>
+  <g id="profile-gather" data-node-id="profile-gather" data-graph-role="node" data-graph-bounds="1584,1364,3136,1472">
+    <rect x="1585" y="1365" width="1550" height="106" rx="16" fill="#F0EBF9" stroke="#D5C9EA" stroke-opacity="1" stroke-width="1.7" />
+    <path d="M 1606,1387 v19" fill="none" stroke="#64518F" stroke-width="5.2" stroke-linecap="round" />
+    <text x="1621" y="1405" class="flow-title" style="fill:#64518F">聚合校验 · talentProfilePublish</text>
+    <text x="1621" y="1440" class="flow-copy">校验同构建、同摘要的七维结果及版内证据</text>
+    <text x="2380" y="1440" class="flow-note">有效空结果保留原因，交叉复核经历与期间</text>
+  </g>
+  <g id="profile-retry" data-node-id="profile-retry" data-graph-role="node" data-graph-bounds="1584,1520,2042,1659">
+    <rect x="1585" y="1521" width="456" height="137" rx="16" fill="#FFF9F4" stroke="#EBCFBE" stroke-opacity="1" stroke-width="1.7" />
+    <path d="M 1606,1543 v19" fill="none" stroke="#9A593A" stroke-width="5.2" stroke-linecap="round" />
+    <text x="1621" y="1561" class="flow-title">单维失败或超时</text>
+    <text x="1620" y="1592" class="flow-code">talentProfileRecover</text>
+    <text x="1620" y="1627" class="flow-note">按上限仅重试该维，保留成功结果</text>
+  </g>
+  <g id="profile-publish" data-node-id="profile-publish" data-graph-role="node" data-graph-bounds="2088,1520,2632,1659">
+    <rect x="2089" y="1521" width="542" height="137" rx="16" fill="#D9F0E6" stroke="#BFDCD3" stroke-opacity="1" stroke-width="1.7" />
+    <path d="M 2110,1543 v19" fill="none" stroke="#146F66" stroke-width="5.2" stroke-linecap="round" />
+    <text x="2125" y="1561" class="flow-title" style="fill:#146F66">七维成功 · 原子发布</text>
+    <text x="2124" y="1592" class="detail-body">锁内复查输入和授权，发布版本、七维、证据及投影</text>
+    <text x="2124" y="1621" class="flow-note">切换 profile_version，置为 2 可用，写 outbox</text>
+    <text x="2124" y="1646" class="detail-body">发布事务失败，可重试聚合与发布</text>
+  </g>
+  <g id="profile-obsolete" data-node-id="profile-obsolete" data-graph-role="node" data-graph-bounds="2678,1520,3136,1659">
+    <rect x="2679" y="1521" width="456" height="137" rx="16" fill="#FFF9F4" stroke="#EBCFBE" stroke-opacity="1" stroke-width="1.7" />
+    <path d="M 2700,1543 v19" fill="none" stroke="#9A593A" stroke-width="5.2" stroke-linecap="round" />
+    <text x="2715" y="1561" class="flow-title">构建期间输入变化</text>
+    <text x="2714" y="1592" class="flow-note">终结旧构建，旧结果受租约保护</text>
+    <text x="2714" y="1627" class="flow-note">有效输入回到 1 或 6，按新摘要重建</text>
+  </g>
+  <g data-graph-role="reserved" data-graph-bounds="40,1730,3160,1786">
+    <rect x="41" y="1731" width="3118" height="54" rx="15" fill="#F1F6F8" stroke="#D4E3E8" stroke-width="1.4" />
+    <text x="69" y="1767" class="storage-title">配套架构</text>
+    <a href="人才画像七维数据架构.svg">
+      <text x="220" y="1767" class="internal-link">人才画像七维数据架构 ↗</text>
+    </a>
+    <text x="2030" y="1767" class="storage-body">MySQL 保存权威版本，推荐域维护可重建检索投影。</text>
+  </g>
+</svg>

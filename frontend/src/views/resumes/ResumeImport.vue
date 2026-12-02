@@ -1,129 +1,198 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
 import { Close, Document, UploadFilled } from '@element-plus/icons-vue'
-import { availability, blankProfile, channels, extractText, newId, now, type Resume } from '../../domain/recruitment'
-import { useRecruitment } from '../../stores/recruitment'
+import { computed, nextTick, ref, watch } from 'vue'
+import { resumeApi, resumeChannels, resumeErrorMessage, type BatchDetail, type ResumeChannel } from '../../api/resumes'
 import RecordDrawer from '../../components/management/RecordDrawer.vue'
-import { useAction } from '../../components/management/useAction'
 
-const emit = defineEmits<{ close: []; imported: [id: string] }>()
-const store = useRecruitment()
-const { busy, error, run } = useAction()
-const source = ref(channels[5]!)
-const expectedCity = ref('')
-const intent = ref('')
-const jobStatus = ref('')
-const authorized = ref(false)
-const files = ref<File[]>([])
+const emit = defineEmits<{ close: []; imported: [receipt: BatchDetail] }>()
+
+const maxFiles = 100
+const maxBytes = 50 * 1024 * 1024
+
+const channel = ref<ResumeChannel>(100)
+const sourceLabel = ref('')
+const files = ref<{ id: number; file: File; issue: string }[]>([])
+const fileInput = ref<HTMLInputElement>()
+const filePicker = ref<HTMLButtonElement>()
 const dragging = ref(false)
-const input = ref<HTMLInputElement>()
-const allowed = ['txt', 'md', 'markdown', 'pdf', 'doc', 'docx', 'png', 'jpg', 'jpeg', 'xlsx', 'xls', 'ppt', 'pptx']
-const extension = (file: File) => file.name.split('.').pop()?.toLowerCase() ?? ''
-const fileKey = (file: File) => [file.name, file.size, file.lastModified].join('/')
-const invalid = computed(() => files.value.filter(file => !allowed.includes(extension(file)) || !file.size || file.size > 50 * 1024 * 1024))
+const busy = ref(false)
+const error = ref('')
+const limitNotice = ref('')
+const partial = ref<BatchDetail>()
+const invalidCount = computed(() => files.value.filter(item => item.issue).length)
+const results = computed(() => new Map(partial.value?.items.map(item => [item.ordinal, item])))
+let nextId = 0
+let batchKey = ''
 
-function add(list: FileList | null | undefined) {
-  const unique = new Map(files.value.map(file => [fileKey(file), file]))
-  for (const file of list ?? []) unique.set(fileKey(file), file)
-  files.value = [...unique.values()]
-  if (input.value) input.value.value = ''
+watch([channel, sourceLabel], () => {
+  clearSubmission()
+}, { flush: 'sync' })
+
+function clearSubmission() {
+  batchKey = ''
   error.value = ''
+  partial.value = undefined
 }
 
-async function submit() {
-  await run(async () => {
-    if (!files.value.length) throw new Error('请添加至少一份简历。')
-    if (files.value.length > 30) throw new Error('单批最多接入 30 份简历。')
-    if (invalid.value.length) throw new Error('请移除格式不支持、大小超过 50 MB 或内容为空的文件。')
-    if (!authorized.value) throw new Error('请确认已取得简历处理授权。')
+function fileIssue(file: File) {
+  if (file.size === 0) return '文件为空，请移除后重新选择'
+  if (file.size > maxBytes) return '超过 50 MiB，请移除或压缩后重新选择'
+  return ''
+}
 
-    const batchId = newId('B')
-    const at = now()
-    const attachments = new Map<string, File>()
-    const defaults = { expectedCity: expectedCity.value.trim(), intent: intent.value.trim(), availability: jobStatus.value }
-    const rows = await Promise.all(files.value.map(async (file): Promise<Resume> => {
-      const id = newId('R')
-      attachments.set(id, file)
-      let raw = ''
-      let result = '附件待人工补录'
-      let parseStarted: number | undefined
-      if (['txt', 'md', 'markdown'].includes(extension(file)) && file.size <= 1024 * 1024) {
-        parseStarted = performance.now()
-        try {
-          raw = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer())
-          result = '已检查文本字段'
-        } catch {
-          result = '文本编码无法识别，请核对原件'
-        }
-      }
-      const extracted = raw ? extractText(raw) : { data: blankProfile(), evidence: {} }
-      const parseDurationMs = raw && parseStarted !== undefined ? performance.now() - parseStarted : undefined
-      const parsedAt = raw ? now() : ''
-      for (const key of Object.keys(defaults) as (keyof typeof defaults)[]) {
-        extracted.data[key] ||= defaults[key]
-      }
-      const status = extracted.data.name ? '待确认' : '待复核'
-      return { id, fileName: file.name, attachment: true, source: source.value, at, parsedAt, parseDurationMs, status, batchId,
-        personId: '', confirmed: null, raw, evidence: extracted.evidence,
-        versions: [{ number: 1, at, reason: '接入简历', data: extracted.data }],
-        history: [{ at, action: '接入简历', reason: source.value }, { at: parsedAt || at, action: '检查接入文件', reason: result }],
-      }
-    }))
-    await store.save(data => {
-      data.resumes.unshift(...rows)
-      data.batches.unshift({ id: batchId, at, source: source.value, resumeIds: rows.map(row => row.id) })
-    }, attachments)
-    emit('imported', batchId)
-  }, '简历已接入')
+function fileSize(bytes: number) {
+  if (bytes < 1024) return bytes + ' B'
+  const unit = bytes < 1024 * 1024 ? 1024 : 1024 * 1024
+  return new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 1 }).format(bytes / unit)
+    + (unit === 1024 ? ' KiB' : ' MiB')
+}
+
+function add(list: FileList | null | undefined) {
+  if (busy.value || !list?.length) return
+  const available = maxFiles - files.value.length
+  const added = Array.from(list).slice(0, available)
+  const over = list.length - added.length
+  files.value.push(...added.map(file => ({ id: ++nextId, file, issue: fileIssue(file) })))
+  if (fileInput.value) fileInput.value.value = ''
+  if (added.length) clearSubmission()
+  limitNotice.value = over ? `单批最多接入 100 份，另有 ${over} 份未添加。` : ''
+}
+
+function remove(id: number) {
+  const index = files.value.findIndex(item => item.id === id)
+  files.value = files.value.filter(item => item.id !== id)
+  clearSubmission()
+  limitNotice.value = ''
+  const next = files.value[Math.min(index, files.value.length - 1)]
+  void nextTick(() => {
+    if (next) document.getElementById('resume-intake-remove-' + next.id)?.focus()
+    else filePicker.value?.focus()
+  })
+}
+
+function leave(event: DragEvent) {
+  if (event.currentTarget instanceof Element && event.relatedTarget instanceof Node
+    && event.currentTarget.contains(event.relatedTarget)) return
+  dragging.value = false
 }
 
 function drop(event: DragEvent) {
   dragging.value = false
   add(event.dataTransfer?.files)
 }
+
+function newBatchKey() {
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID()
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  bytes[6] = (bytes[6]! & 15) | 64
+  bytes[8] = (bytes[8]! & 63) | 128
+  const hex = Array.from(bytes, value => value.toString(16).padStart(2, '0')).join('')
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
+}
+
+async function submit() {
+  if (busy.value) return
+  if (!files.value.length || invalidCount.value) {
+    error.value = invalidCount.value ? '请处理有问题的文件后再接入。' : '请添加至少一份简历。'
+    filePicker.value?.focus()
+    return
+  }
+  error.value = ''
+  limitNotice.value = ''
+  busy.value = true
+  try {
+    batchKey ||= newBatchKey()
+    const receipt = await resumeApi.uploadBatch({
+      batchKey,
+      channelCode: channel.value,
+      ingestMethod: 1,
+      sourceLabel: sourceLabel.value.trim() || null,
+    }, files.value.map(item => item.file))
+    if (receipt.items.some(item => item.errorCode === 'STORAGE_UNAVAILABLE' || item.errorCode === 'UPLOAD_INTERRUPTED')) {
+      partial.value = receipt
+      return
+    }
+    emit('imported', receipt)
+  } catch (cause) {
+    error.value = resumeErrorMessage(cause, '接入未完成，请重试本次提交。')
+  } finally {
+    busy.value = false
+  }
+}
+
+function requestClose() {
+  if (!busy.value) emit('close')
+}
 </script>
 
 <template>
-  <RecordDrawer open title="接入简历" subtitle="上传原件并填写这批简历的来源。" @close="!busy && emit('close')">
-    <form id="resume-intake" class="drawer-stack" @submit.prevent="submit">
+  <RecordDrawer open title="接入简历" @close="requestClose">
+    <form id="resume-intake" class="drawer-stack" novalidate :aria-busy="busy" @submit.prevent="submit">
       <fieldset :disabled="busy" class="form-fieldset">
         <section class="detail-section">
-          <h3>上传文件</h3>
-          <input ref="input" type="file" multiple class="sr-only" tabindex="-1" :accept="allowed.map(type => '.' + type).join(',')"
-            aria-label="简历文件" @change="add(($event.target as HTMLInputElement).files)">
-          <button class="dropzone" :class="{ dragging }" type="button" @click="input?.click()"
-            @dragover.prevent="dragging = true" @dragleave="dragging = false" @drop.prevent="drop">
+          <div class="detail-section-heading">
+            <h3>上传文件</h3>
+            <span v-if="files.length" class="intake-count" role="status">{{ files.length }} / {{ maxFiles }} 份</span>
+          </div>
+          <input ref="fileInput" type="file" multiple class="sr-only" tabindex="-1" aria-label="简历文件"
+            @change="add(($event.target as HTMLInputElement).files)">
+          <button ref="filePicker" class="dropzone" :class="{ dragging }" type="button" aria-describedby="resume-file-limits"
+            @click="fileInput?.click()" @dragover.prevent="dragging = true" @dragleave="leave" @drop.prevent="drop">
             <UploadFilled aria-hidden="true" />
             <strong>点击选择或拖放简历</strong>
-            <span>支持文本、PDF、Office 和图片，每份最多 50 MB</span>
+            <span id="resume-file-limits">每批最多 100 份，每份不超过 50 MiB</span>
           </button>
-          <ul v-if="files.length" class="upload-files">
-            <li v-for="(file, index) in files" :key="fileKey(file)">
-              <Document aria-hidden="true" /><span>{{ file.name }}<small>{{ Math.max(1, Math.ceil(file.size / 1024)) }} KB</small></span>
-              <span v-if="invalid.includes(file)" class="inline-error">文件不可用</span>
-              <button type="button" class="register-button icon-button" :aria-label="'移除 ' + file.name" @click="files.splice(index, 1)"><Close /></button>
+          <p v-if="limitNotice" class="inline-error" role="status">{{ limitNotice }}</p>
+          <ul v-if="files.length" class="upload-files" aria-label="待接入文件">
+            <li v-for="(item, index) in files" :key="item.id">
+              <Document aria-hidden="true" />
+              <span>
+                {{ item.file.name }}
+                <small>{{ fileSize(item.file.size) }}</small>
+                <small v-if="item.issue" class="file-issue">{{ item.issue }}</small>
+                <small v-else-if="results.get(index + 1)?.errorMessage" class="file-issue">{{ results.get(index + 1)?.errorMessage }}</small>
+                <small v-else-if="results.get(index + 1)?.resumeId">已受理</small>
+              </span>
+              <button :id="'resume-intake-remove-' + item.id" type="button" class="register-button icon-button" :aria-label="'移除 ' + item.file.name"
+                @click="remove(item.id)"><Close aria-hidden="true" /></button>
             </li>
           </ul>
         </section>
         <section class="detail-section">
           <h3>接入信息</h3>
           <div class="form-grid">
-            <label class="form-field"><span>来源渠道 *</span><select v-model="source" required><option v-for="item in channels" :key="item">{{ item }}</option></select></label>
-            <label class="form-field"><span>求职状态</span><select v-model="jobStatus"><option value="">请选择</option><option v-for="item in availability" :key="item">{{ item }}</option></select></label>
-            <label class="form-field"><span>期望职位</span><input v-model="intent"></label>
-            <label class="form-field"><span>期望城市</span><input v-model="expectedCity"></label>
+            <label class="form-field">
+              <span>来源渠道 *</span>
+              <select v-model="channel">
+                <option v-for="option in resumeChannels" :key="option.value" :value="option.value">{{ option.label }}</option>
+              </select>
+            </label>
+            <label class="form-field">
+              <span>来源备注</span>
+              <input v-model="sourceLabel" type="text" maxlength="192">
+            </label>
           </div>
-          <label class="check-label"><input v-model="authorized" type="checkbox"> 已取得这些简历的处理授权</label>
         </section>
       </fieldset>
-      <p class="drawer-note">带字段标签的 UTF-8 文本支持基础提取，其他附件可在待复核档案中人工补录。文件和档案保存在当前浏览器。</p>
-      <p v-if="error" class="inline-error" role="alert">{{ error }}</p>
+      <p v-if="partial" class="drawer-note" role="status">
+        已受理 {{ partial.acceptedCount }} 份，未受理 {{ partial.rejectedCount }} 份。可重试本批或查看完整结果。
+      </p>
+      <p v-if="error" class="register-warning" role="alert">{{ error }}</p>
+      <p v-if="busy" class="drawer-note" role="status">正在上传文件并登记解析任务。</p>
     </form>
     <template #footer>
-      <button class="register-button" type="button" :disabled="busy" @click="emit('close')">取消</button>
+      <button class="register-button" type="button" :disabled="busy" @click="requestClose">取消</button>
+      <button v-if="partial" class="register-button" type="button" :disabled="busy"
+        @click="emit('imported', partial)">查看批次结果</button>
       <button class="register-button primary" type="submit" form="resume-intake" :disabled="busy">
-        {{ busy ? '正在接入…' : files.length ? '接入 ' + files.length + ' 份简历' : '接入简历' }}
+        {{ busy ? '正在接入…' : partial ? '重试本批' : files.length ? '接入 ' + files.length + ' 份简历' : '接入简历' }}
       </button>
     </template>
   </RecordDrawer>
 </template>
+
+<style scoped>
+.intake-count { color: var(--quiet); font-size: var(--font-size-caption); }
+.upload-files small.file-issue { color: #863b32; }
+.upload-files li > .icon-button { flex: none; }
+</style>

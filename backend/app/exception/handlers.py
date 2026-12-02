@@ -1,9 +1,10 @@
+import logging
 from collections.abc import Mapping
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 from starlette.exceptions import HTTPException
 
 from app.common.constants.http_constants import REQUEST_ID_HEADER
@@ -11,6 +12,8 @@ from app.common.util.request_util import request_id
 from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError, MissingSetting
 from app.schemas.common.response import ApiResponse, ErrorDetails
+
+logger = logging.getLogger(__name__)
 
 
 def register_exception_handlers(app: FastAPI) -> None:
@@ -57,6 +60,20 @@ async def business_error(request: Request, error: BusinessError):
 
 
 async def dependency_error(request: Request, error: Exception):
+    driver_code = None
+    if isinstance(error, DBAPIError) and error.orig.args:
+        code = error.orig.args[0]
+        if type(code) is int:
+            driver_code = code
+    route = getattr(request.scope.get("route"), "name", None)
+    logger.warning(
+        "Dependency unavailable request_id=%s method=%s route=%s exception=%s driver_code=%s",
+        request_id(request),
+        request.method,
+        route,
+        type(error).__name__,
+        driver_code,
+    )
     return error_response(request, ErrorCode.DEPENDENCY_UNAVAILABLE)
 
 

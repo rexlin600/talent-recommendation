@@ -1,8 +1,6 @@
 <script setup lang="ts">
-import { RefreshRight } from '@element-plus/icons-vue'
-import { ElButton } from 'element-plus'
-import 'element-plus/es/components/button/style/css'
-import { onMounted, ref, watch } from 'vue'
+import { Connection, Expand, Fold, RefreshRight } from '@element-plus/icons-vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { workspaceGroups } from '../router/workspaces'
 import { useConnectionStore } from '../stores/connection'
@@ -10,72 +8,58 @@ import { useConnectionStore } from '../stores/connection'
 const route = useRoute()
 const connection = useConnectionStore()
 const main = ref<HTMLElement | null>(null)
+const collapsed = ref(false)
+const navigationKey = 'workbench-navigation-collapsed'
+const connectionLabels = { idle: '等待检查服务', checking: '正在检查服务', online: '服务已连接', offline: '服务连接失败' }
+const localRecords = computed(() => route.name === 'talents' || route.name === 'jobs')
 
-const connectionLabels = {
-  idle: '等待检查',
-  checking: '正在检查 API',
-  online: 'API 已连接',
-  offline: 'API 未连接',
+function toggleNavigation() {
+  collapsed.value = !collapsed.value
+  try { localStorage.setItem(navigationKey, String(collapsed.value)) } catch { /* Session preference still applies. */ }
 }
 
-onMounted(() => void connection.check())
+onMounted(() => {
+  try { collapsed.value = localStorage.getItem(navigationKey) === 'true' } catch { /* Use the expanded default. */ }
+  void connection.check()
+})
 watch(() => route.name, () => main.value?.focus({ preventScroll: Boolean(route.meta.management) }), { flush: 'post' })
 </script>
 
 <template>
-  <div class="workbench" :class="{ 'management-shell': route.meta.management }">
+  <div class="workbench management-shell" :class="{ 'nav-collapsed': collapsed }">
     <aside class="sidebar">
-      <RouterLink class="brand" :to="{ name: 'resumes' }">
-        <span class="brand-mark" aria-hidden="true">TR</span>
-        <span>人才发现</span>
+      <RouterLink class="brand" :to="{ name: 'resumes' }" aria-label="人才发现，返回简历管理">
+        <span class="brand-mark"><Connection aria-hidden="true" /></span>
+        <span class="brand-label">人才发现</span>
       </RouterLink>
-
-      <nav class="workspace-nav" aria-label="工作台导航">
+      <nav id="workspace-navigation" class="workspace-nav" aria-label="工作台导航">
         <div v-for="group in workspaceGroups" :key="group.title" class="nav-group">
           <h2>{{ group.title }}</h2>
-          <RouterLink
-            v-for="item in group.items"
-            :key="item.name"
-            :to="{ name: item.name }"
-            class="nav-link"
-          >
+          <RouterLink v-for="item in group.items" :key="item.name" :to="{ name: item.name }"
+            class="nav-link" :aria-label="item.title" :title="collapsed ? item.title : undefined">
             <component :is="item.icon" class="nav-icon" aria-hidden="true" />
-            {{ item.title }}
+            <span class="nav-label">{{ item.title }}</span>
           </RouterLink>
         </div>
       </nav>
+
+      <div class="rail-footer">
+        <span v-if="localRecords && !collapsed" class="storage-hint">档案保存在当前浏览器</span>
+        <button class="service-check" type="button" :data-state="connection.state" :disabled="connection.state === 'checking'"
+          :aria-label="connectionLabels[connection.state] + '，重新检查 API 连接'" :title="connectionLabels[connection.state] + '，点击重新检查'"
+          @click="connection.check()">
+          <span class="service-light" aria-hidden="true" /><span class="service-label" role="status">{{ connectionLabels[connection.state] }}</span>
+          <RefreshRight class="service-refresh" aria-hidden="true" />
+        </button>
+        <button type="button" class="rail-toggle" aria-controls="workspace-navigation" :aria-expanded="!collapsed"
+          :aria-label="collapsed ? '展开导航' : '收起导航'" :title="collapsed ? '展开导航' : '收起导航'" @click="toggleNavigation">
+          <component :is="collapsed ? Expand : Fold" aria-hidden="true" /><span class="nav-label">收起导航</span>
+        </button>
+      </div>
     </aside>
 
-    <div class="workspace">
-      <header class="topbar">
-        <div class="breadcrumb">
-          <span>人才推荐系统</span>
-          <template v-if="route.meta.group">
-            <span class="breadcrumb-divider" aria-hidden="true">/</span>
-            <span>{{ route.meta.management ? route.meta.title : route.meta.group }}</span>
-          </template>
-        </div>
-
-        <div class="connection">
-          <span v-if="route.meta.management" class="local-workspace" title="档案和附件保存在当前浏览器">本地工作区</span>
-          <span class="connection-status" role="status" :data-state="connection.state">
-            {{ connectionLabels[connection.state] }}
-          </span>
-          <ElButton
-            :icon="RefreshRight"
-            size="small"
-            circle
-            :disabled="connection.state === 'checking'"
-            aria-label="重新检查 API 连接"
-            title="重新检查 API 连接"
-            @click="connection.check"
-          />
-        </div>
-      </header>
-
-      <main ref="main" class="workspace-main" tabindex="-1">
-        <RouterView />
-      </main>
-    </div>
+    <main ref="main" class="workspace-main" tabindex="-1">
+      <RouterView />
+    </main>
   </div>
 </template>

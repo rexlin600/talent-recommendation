@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { Link, Plus } from '@element-plus/icons-vue'
 import { useRoute, useRouter } from 'vue-router'
-import { degrees, lines, matches, terms, type Talent } from '../../domain/recruitment'
+import { degrees, matches, terms, type Talent } from '../../domain/recruitment'
 import { skillNames } from '../../domain/profile-details'
 import { useRecruitment } from '../../stores/recruitment'
 import FilterBar from '../../components/management/FilterBar.vue'
@@ -34,14 +34,14 @@ const advanced: FilterField[] = [
   { key: 'skill', label: '技能' }, { key: 'years', label: '最低工作年限', type: 'number' },
 ]
 const columns = [
-  { key: 'person', label: '基本信息', width: 210, minWidth: 176, grow: true },
-  { key: 'role', label: '最近任职', width: 144, minWidth: 106, grow: true },
-  { key: 'intent', label: '求职意向', width: 142, minWidth: 110, grow: true },
-  { key: 'work', label: '工作经历', width: 200, minWidth: 144, grow: true },
-  { key: 'industry', label: '行业经验', width: 92, minWidth: 88 },
-  { key: 'skills', label: '技能', width: 140, minWidth: 104, grow: true },
-  { key: 'state', label: '档案 / 画像', width: 100, minWidth: 94 },
-  { key: 'actions', label: '操作', width: 86, minWidth: 76 },
+  { key: 'person', label: '基本信息', width: 200, minWidth: 155, grow: true, required: true },
+  { key: 'role', label: '最近任职', width: 128, minWidth: 100, grow: true },
+  { key: 'intent', label: '求职意向', width: 128, minWidth: 96, grow: true },
+  { key: 'work', label: '工作经历', width: 210, minWidth: 150, grow: true },
+  { key: 'industry', label: '行业经验', width: 92, minWidth: 88, defaultHidden: true },
+  { key: 'skills', label: '技能', width: 128, minWidth: 89, grow: true },
+  { key: 'state', label: '档案 / 画像', width: 96, minWidth: 88, required: true },
+  { key: 'actions', label: '操作', width: 82, minWidth: 76, required: true },
 ]
 
 function filtered() {
@@ -56,6 +56,10 @@ function filtered() {
 
 const { tab, page, pageSize, rows, count, visible } = useRegister(filtered, (person, state) =>
   person.state === state || (person.state === '活跃' && person.profile === state))
+const skillPreview = computed(() => new Map(visible.value.map(({ id, data }) => {
+  const skills = skillNames(data.skills)
+  return [id, { shown: skills.slice(0, 4), remaining: Math.max(0, skills.length - 4) }]
+})))
 const tabs = computed(() => [
   ['', '全部人才'], ['活跃', '活跃'], ['待构建', '待构建画像'], ['待更新', '待更新画像'], ['冻结', '冻结'],
 ].map(([value, label]) => ({ value: value!, label: label!, count: count(value!) })))
@@ -130,13 +134,12 @@ function created(id: string) {
             <span v-if="row.data.company">{{ row.data.company }}</span>
             <span v-if="row.data.years">{{ row.data.years }} 年</span>
           </div>
-          <small v-if="/^\d{4}/.test(row.data.work) && row.data.work.includes('|')">{{ lines(row.data.work)[0]?.split('|')[0]?.trim() }}</small>
         </div>
-        <div v-else-if="column === 'intent'" class="cell-block">
+        <div v-else-if="column === 'intent'" class="cell-block talent-intent">
           <strong>{{ row.data.intent || '—' }}</strong>
           <div v-if="row.data.expectedCity || row.data.salary || row.data.arrival" class="cell-meta">
             <span v-if="row.data.expectedCity">{{ row.data.expectedCity }}</span>
-            <span v-if="row.data.salary">{{ row.data.salary }}</span>
+            <span v-if="row.data.salary" class="salary">{{ row.data.salary }}</span>
             <span v-if="row.data.arrival">{{ row.data.arrival }}</span>
           </div>
           <small v-if="row.data.availability">{{ row.data.availability }}</small>
@@ -146,9 +149,11 @@ function created(id: string) {
           <span v-for="(tag, index) in terms(row.data.industry)" :key="index">{{ tag }}</span><template v-if="!row.data.industry">—</template>
         </div>
         <div v-else-if="column === 'skills'" class="record-tags skill-tags">
-          <span v-for="(skill, index) in skillNames(row.data.skills)" :key="index">{{ skill }}</span><template v-if="!row.data.skills">—</template>
+          <span v-for="(skill, index) in skillPreview.get(row.id)?.shown" :key="index">{{ skill }}</span>
+          <small v-if="skillPreview.get(row.id)?.remaining" class="skill-overflow">另 {{ skillPreview.get(row.id)?.remaining }} 项</small>
+          <template v-if="!row.data.skills">—</template>
         </div>
-        <div v-else-if="column === 'state'" class="cell-block"><RecordStatus :status="row.state" /><small>{{ row.profile }}</small></div>
+        <div v-else-if="column === 'state'" class="cell-block"><RecordStatus :status="row.state" /><RecordStatus :status="row.profile" /></div>
         <div v-else class="cell-actions"><button type="button" class="text-button" @click="open(row.id)">详情</button><button type="button" class="text-button" @click="open(row.id, true)">编辑</button></div>
       </template>
       <template #empty><button type="button" class="text-button" @click="filter = {}; tab = ''">查看全部人才</button></template>
@@ -159,3 +164,9 @@ function created(id: string) {
     </template>
   </ManagementPage>
 </template>
+
+<style scoped>
+.talent-intent strong { color: var(--candidate-purple); }
+.talent-intent .salary { color: var(--candidate-orange); }
+.skill-overflow { align-self: center; color: var(--quiet); font-size: var(--font-size-caption); }
+</style>

@@ -1,0 +1,131 @@
+from datetime import datetime
+from typing import Annotated, Literal
+from uuid import UUID
+
+from pydantic import BeforeValidator, Field, StringConstraints, model_validator
+
+from app.common.constants.resume_constants import EXPORT_MAX_RESUMES
+from app.common.enums.resume_enums import IngestMethod, ResumeChannel, ResumeStatus
+from app.schemas.common.request import PageRequest
+from app.schemas.resume.profile import Reason, RecordId, ResumeData, ResumeProfile
+
+FilterText = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=192)
+]
+ExportKind = Literal["xlsx", "zip"]
+
+
+def _must_be_authorized(value):
+    if value is not True:
+        raise ValueError("须确认已取得简历处理授权")
+    return value
+
+
+Authorized = Annotated[Literal[True], BeforeValidator(_must_be_authorized)]
+
+
+class ResumeSearch(PageRequest, ResumeData):
+    q: FilterText | None = Field(
+        default=None,
+        description="按姓名、任职公司、任职职位查找，完整手机号按规范化后的精确值查询",
+    )
+    status: ResumeStatus | None = None
+    channel_code: ResumeChannel | None = None
+    job_search_status: int | None = Field(
+        default=None, ge=0, le=3, description="仅筛选已归属人才的求职状态"
+    )
+    city: FilterText | None = None
+    education_level: int | None = Field(default=None, ge=1, le=6)
+    min_work_years: int | None = Field(default=None, ge=0, le=100)
+    school: FilterText | None = None
+    major: FilterText | None = None
+    company: FilterText | None = None
+    position: FilterText | None = None
+    expected_title: FilterText | None = None
+    expected_city: FilterText | None = None
+    salary: FilterText | None = None
+    skill: FilterText | None = None
+    project: FilterText | None = None
+    certificate: FilterText | None = None
+    parsed_from: datetime | None = None
+    parsed_to: datetime | None = None
+
+    @model_validator(mode="after")
+    def valid_range(self):
+        for value in (self.parsed_from, self.parsed_to):
+            if value is not None and value.utcoffset() is None:
+                raise ValueError("时间须包含时区")
+        if self.parsed_from and self.parsed_to and self.parsed_from >= self.parsed_to:
+            raise ValueError("开始时间必须早于结束时间")
+        return self
+
+
+class IntakeMetadata(ResumeData):
+    batch_key: UUID
+    channel_code: ResumeChannel = ResumeChannel.MANUAL
+    ingest_method: IngestMethod = IngestMethod.UPLOAD
+    source_label: FilterText | None = None
+    authorized: Authorized | None = Field(default=None, deprecated=True)
+
+
+class StructuredIntake(ResumeData):
+    channel_code: ResumeChannel
+    ingest_method: IngestMethod
+    source_key: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=256)
+    ]
+    source_url: str | None = Field(
+        default=None, max_length=1024, pattern=r"(?i)^https?://[^\s]+$"
+    )
+    fetched_at: datetime | None = None
+    profile: ResumeProfile
+    authorized: Authorized
+
+    @model_validator(mode="after")
+    def valid_time(self):
+        if self.fetched_at is not None and self.fetched_at.utcoffset() is None:
+            raise ValueError("时间须包含时区")
+        return self
+
+
+class SaveResume(ResumeData):
+    expected_revision: int = Field(strict=True, ge=0, le=4294967295)
+    profile: ResumeProfile
+    reason: Reason
+
+
+class ResumeAction(ResumeData):
+    expected_revision: int = Field(strict=True, ge=0, le=4294967295)
+    reason: Reason
+
+
+class ExistingTalent(ResumeData):
+    mode: Literal["existing"]
+    talent_id: RecordId
+
+
+class NewTalent(ResumeData):
+    mode: Literal["new"]
+
+
+class ConfirmResume(ResumeAction):
+    talent: Annotated[ExistingTalent | NewTalent, Field(discriminator="mode")]
+
+
+class TalentSearch(PageRequest, ResumeData):
+    q: FilterText | None = None
+
+
+class LinkTalent(ResumeAction):
+    talent_id: RecordId
+
+
+class CreateExport(ResumeData):
+    kind: ExportKind
+    resume_ids: list[RecordId] = Field(min_length=1, max_length=EXPORT_MAX_RESUMES)
+
+    @model_validator(mode="after")
+    def unique_ids(self):
+        if len(self.resume_ids) != len(set(self.resume_ids)):
+            raise ValueError("导出清单包含重复简历")
+        return self

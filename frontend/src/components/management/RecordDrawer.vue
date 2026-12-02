@@ -2,6 +2,7 @@
 import { Close, FullScreen, ScaleToOriginal } from '@element-plus/icons-vue'
 import { nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 
+defineOptions({ inheritAttrs: false })
 const props = defineProps<{ open: boolean; title: string; subtitle?: string; wide?: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 const headingId = useId()
@@ -16,7 +17,7 @@ async function sync(open: boolean) {
   if (open && dialog.value && !dialog.value.open) {
     opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
     dialog.value.showModal()
-    heading.value?.focus()
+    heading.value?.focus({ preventScroll: true })
   } else if (!open && dialog.value?.open) {
     dialog.value.close()
   }
@@ -39,7 +40,7 @@ onBeforeUnmount(() => {
 
 <template>
   <Teleport to="body">
-    <dialog ref="dialog" class="record-drawer" :class="{ 'drawer-wide': wide, 'drawer-full': expanded }" :aria-labelledby="headingId"
+    <dialog ref="dialog" v-bind="$attrs" class="record-drawer" :class="{ 'drawer-wide': wide, 'drawer-full': expanded }" :aria-labelledby="headingId"
       @cancel.prevent="emit('close')" @close="closed" @click.self="emit('close')">
       <section v-if="open" class="drawer-sheet">
         <header class="drawer-header">

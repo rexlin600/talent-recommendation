@@ -1,0 +1,155 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1008" viewBox="0 0 1920 1008"
+    role="img" aria-labelledby="diagram-title diagram-description" data-diagram-type="architecture"
+    data-quality-profile="showcase" data-min-node-gap="40" data-min-container-gutter="20"
+    data-max-total-bends="8" data-max-bends-per-edge="2" data-max-route-stretch="1.35"
+    data-max-bridged-crossings="0" data-min-label-clearance="4" data-min-segment-length="16">
+  <title id="diagram-title">招聘工作台跨域架构</title>
+  <desc id="diagram-description">目标架构。所有 KB 表共用缺词流程，先用工具搜索公开依据，由决策模型认可后直接新增，否决或无法核实时进人工队列。归属使用已核验的联系线索与经历佐证，多义和冲突人工处理。后台并行抽取七维，每维一张版本化的数据表，汇总后统一发布。推荐以已确认的硬条件建立基础池，并行进行优先增强召回，回查证据后排序。发布、读取与补位复核资格。</desc>
+  <defs>
+    <marker id="arrow-data" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="14" markerHeight="14" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M1 1 L11 6 L1 11 Z" fill="#23484d"/>
+    </marker>
+    <marker id="arrow-projection" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M1 1 L11 6 L1 11 Z" fill="#547753"/>
+    </marker>
+  </defs>
+  <style>
+    text {font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;fill:#22494b;}
+    .headline {font-size:44px;font-weight:750;fill:#193c40;}
+    .subtitle {font-size:21px;fill:#53676b;}
+    .section {font-size:18px;font-weight:700;fill:#52666a;letter-spacing:1px;}
+    .card-title {font-size:31px;font-weight:750;}
+    .body {font-size:22px;}
+    .key {font:18px Menlo,Consolas,"PingFang SC",monospace;fill:#385659;}
+    .edge-text {font-size:18px;font-weight:650;fill:#3e5b5e;}
+    .projection-text {font-size:17px;font-weight:650;fill:#4f6f4f;}
+    .foot-title {font-size:19px;font-weight:720;}
+    .foot-body {font-size:19px;fill:#3d595b;}
+    .icon {fill:none;stroke:currentColor;stroke-width:1.65;stroke-linejoin:round;stroke-linecap:round;}
+    .data {fill:none;stroke:#23484d;stroke-width:4.5;stroke-linecap:round;stroke-linejoin:round;}
+    .projection {fill:none;stroke:#547753;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:8 7;}
+  </style>
+  <rect data-graph-role="background" width="1920" height="1008" fill="#fffefd"/>
+  <g data-graph-role="reserved" data-graph-bounds="72,33,1200,130">
+    <path d="M74 93 Q257 101 475 92" fill="none" stroke="#e9d599" stroke-width="7" stroke-linecap="round" opacity=".8"/>
+    <text x="72" y="82" class="headline">招聘工作台跨域架构</text>
+    <text x="73" y="123" class="subtitle">目标架构 · 从证据抽取、词条归一和画像构建，到按职位召回与排序</text>
+  </g>
+  <g data-graph-role="reserved" data-graph-bounds="72,169,350,197">
+    <text x="72" y="189" class="section">业务主线</text>
+  </g>
+  <g data-graph-role="reserved" data-graph-bounds="72,529,246,557">
+    <text x="72" y="549" class="section">知识库与推荐输入</text>
+  </g>
+  <path id="resume-to-talent" data-graph-role="edge" data-source="resume" data-target="talent" class="data" marker-end="url(#arrow-data)" d="M 538,302 L 726,302"/>
+  <path id="talent-to-recommend" data-graph-role="edge" data-source="talent" data-target="recommend" class="data" marker-end="url(#arrow-data)" d="M 1192,302 L 1380,302"/>
+  <path id="job-to-recommend" data-graph-role="edge" data-source="job" data-target="recommend" class="data" marker-end="url(#arrow-data)" d="M 1613,572 L 1613,422"/>
+  <path id="talent-to-index" data-graph-role="edge" data-source="talent" data-target="index" class="projection" marker-end="url(#arrow-projection)" d="M 959,422 L 959,572"/>
+  <path id="resume-to-kb" data-graph-role="edge" data-source="resume" data-target="knowledge" class="projection" marker-end="url(#arrow-projection)" d="M 265,422 L 265,572"/>
+  <path id="kb-to-resume" data-graph-role="edge" data-source="knowledge" data-target="resume" class="projection" marker-end="url(#arrow-projection)" d="M 402,572 L 402,422"/>
+  <path id="index-to-recommend" data-graph-role="edge" data-source="index" data-target="recommend" class="projection" marker-end="url(#arrow-projection)" d="M 1192,660 L 1286,660 L 1286,352 L 1380,352"/>
+  <g data-graph-role="label" data-owner="resume-to-talent" data-graph-bounds="558,265,706,290">
+    <text x="632" y="285" text-anchor="middle" class="edge-text">归属与确认版本</text>
+  </g>
+  <g data-graph-role="label" data-owner="talent-to-recommend" data-graph-bounds="1213,265,1359,290">
+    <text x="1286" y="285" text-anchor="middle" class="edge-text">七维表与证据</text>
+  </g>
+  <g data-graph-role="label" data-owner="job-to-recommend" data-graph-bounds="1630,468,1815,494">
+    <text x="1630" y="488" class="edge-text">已确认门槛与偏好</text>
+  </g>
+  <g data-graph-role="label" data-owner="talent-to-index" data-graph-bounds="977,468,1110,494">
+    <text x="977" y="488" class="projection-text">脱敏版本投影</text>
+  </g>
+  <g data-graph-role="label" data-owner="resume-to-kb" data-graph-bounds="149,468,251,494">
+    <text x="149" y="488" class="projection-text">未映射候选</text>
+  </g>
+  <g data-graph-role="label" data-owner="kb-to-resume" data-graph-bounds="417,468,530,494">
+    <text x="417" y="488" class="projection-text">发布后重归一</text>
+  </g>
+  <g data-graph-role="label" data-owner="index-to-recommend" data-graph-bounds="1302,468,1377,494">
+    <text x="1302" y="488" class="projection-text">召回候选</text>
+  </g>
+  <g id="resume" data-graph-role="node" data-graph-bounds="72,214,538,422">
+    <rect x="72" y="214" width="466" height="208" rx="15" fill="#edf6fa" stroke="#7fa7b8" stroke-width="2"/>
+    <rect x="96" y="240" width="48" height="48" rx="13" fill="#d9ecf3"/>
+    <g class="icon" color="#2f657e" transform="translate(104 248)">
+      <path d="M8 4.5h10l6 6v17H8z M18 4.5v6h6 M12 15h8 M12 19h8 M12 23h5"/>
+    </g>
+    <text x="159" y="273" class="card-title">简历管理</text>
+    <text x="96" y="321" class="body">字段和技能证据提取、归一、确认</text>
+    <text x="96" y="352" class="body">所有 kb_* 词库共用缺词扩充流程</text>
+    <text x="96" y="390" class="key">resume / resume_archive_version</text>
+  </g>
+  <g id="talent" data-graph-role="node" data-graph-bounds="726,214,1192,422">
+    <rect x="726" y="214" width="466" height="208" rx="15" fill="#eff7f2" stroke="#7ca994" stroke-width="2"/>
+    <rect x="750" y="240" width="48" height="48" rx="13" fill="#d9ede1"/>
+    <g class="icon" color="#377260" transform="translate(758 248)">
+      <circle cx="16" cy="10.5" r="5"/>
+      <path d="M6 27v-1.5a10 10 0 0 1 20 0V27z"/>
+    </g>
+    <text x="813" y="273" class="card-title">人才管理</text>
+    <text x="750" y="321" class="body">核验身份线索 → 绑定简历并选主</text>
+    <text x="750" y="352" class="body">异步并行提取七维 · 每维一张版本表</text>
+    <text x="750" y="390" class="key">talent_resume / talent_profile_version</text>
+  </g>
+  <g id="recommend" data-graph-role="node" data-graph-bounds="1380,214,1846,422">
+    <rect x="1380" y="214" width="466" height="208" rx="15" fill="#f5f1fa" stroke="#a28cb8" stroke-width="2"/>
+    <rect x="1404" y="240" width="48" height="48" rx="13" fill="#e9dff3"/>
+    <g class="icon" color="#705489" transform="translate(1412 248)">
+      <path d="M8 4.5h16v23H8z M12 11l2 2 5-5 M12 18h8 M12 22h6"/>
+    </g>
+    <text x="1467" y="273" class="card-title">人才推荐管理</text>
+    <text x="1404" y="321" class="body">硬条件基础池＋优先增强召回</text>
+    <text x="1404" y="352" class="body">逐项复核证据，再按优先项排序补位</text>
+    <text x="1404" y="390" class="key">talent_job_match · 版本、漏斗与反馈</text>
+  </g>
+  <g id="knowledge" data-graph-role="node" data-graph-bounds="72,572,538,774">
+    <rect x="72" y="572" width="466" height="202" rx="15" fill="#f1f6f5" stroke="#a3bab7" stroke-width="2"/>
+    <rect x="96" y="597" width="48" height="48" rx="13" fill="#e0edeb"/>
+    <g class="icon" color="#49716d" transform="translate(104 605)">
+      <rect x="6" y="6" width="20" height="8" rx="2"/>
+      <rect x="6" y="18" width="20" height="8" rx="2"/>
+      <path d="M10 10h1 M10 22h1 M15 10h7 M15 22h7"/>
+    </g>
+    <text x="159" y="630" class="card-title">知识库与词条审核</text>
+    <text x="96" y="674" class="body">缺词 → 工具搜索依据 → 模型决策</text>
+    <text x="96" y="705" class="body">认可后直接新增，其余进人工队列</text>
+    <text x="96" y="744" class="key">kb_* · 按版本重归一并确认</text>
+  </g>
+  <g id="index" data-graph-role="node" data-graph-bounds="726,572,1192,774">
+    <rect x="726" y="572" width="466" height="202" rx="15" fill="#f2f7ed" stroke="#a1b494" stroke-width="2"/>
+    <rect x="750" y="597" width="48" height="48" rx="13" fill="#e4efdc"/>
+    <g class="icon" color="#527652" transform="translate(758 605)">
+      <circle cx="14" cy="14" r="7"/>
+      <path d="m19 19 7 7 M10.5 14h7 M14 10.5v7"/>
+    </g>
+    <text x="813" y="630" class="card-title">检索投影</text>
+    <text x="750" y="674" class="body">ES 词法检索 · DashVector 语义检索</text>
+    <text x="750" y="705" class="body">按适用维度搜索优先组相关证据</text>
+    <text x="750" y="744" class="key">检索代次 / talent_id / profile_version</text>
+  </g>
+  <g id="job" data-graph-role="node" data-graph-bounds="1380,572,1846,774">
+    <rect x="1380" y="572" width="466" height="202" rx="15" fill="#fcf3e8" stroke="#c3a37f" stroke-width="2"/>
+    <rect x="1404" y="597" width="48" height="48" rx="13" fill="#f3e4ce"/>
+    <g class="icon" color="#86643e" transform="translate(1412 605)">
+      <rect x="5" y="10" width="22" height="16" rx="2"/>
+      <path d="M12 10V6h8v4 M5 16h22 M14 16v3h4v-3"/>
+    </g>
+    <text x="1467" y="630" class="card-title">职位管理</text>
+    <text x="1404" y="674" class="body">招聘方确认必要条件、范围和比较规则</text>
+    <text x="1404" y="705" class="body">高中及以上、会开车、有驾照分项核验</text>
+    <text x="1404" y="744" class="key">job / job_profile / job_requirement</text>
+  </g>
+  <g data-graph-role="reserved" data-graph-bounds="72,827,1846,957">
+    <rect x="73" y="828" width="1772" height="128" rx="12" fill="#f2f6f5" stroke="#9ab6b4" stroke-width="1.4" stroke-dasharray="2.4 2.7"/>
+    <text x="96" y="865" class="foot-title">归属与证据</text>
+    <text x="96" y="900" class="foot-body">核验联系方式及经历线索，冲突转人工复核</text>
+    <text x="96" y="929" class="foot-body">一份简历最多一个当前归属，七维统一发布</text>
+    <text x="690" y="865" class="foot-title">发布与读取</text>
+    <text x="690" y="900" class="foot-body">冻结职位、人才画像、计算规则和索引代次</text>
+    <text x="690" y="929" class="foot-body">从 MySQL 实时复查当前版本、证据及授权</text>
+    <text x="1260" y="865" class="foot-title">撤权与对账</text>
+    <text x="1260" y="900" class="foot-body">当前结果同步过滤，变更待办与业务状态同提交</text>
+    <text x="1260" y="929" class="foot-body">domain_change_outbox 驱动索引与窗口对账</text>
+  </g>
+</svg>

@@ -28,6 +28,12 @@ const pendingState = ref<Job['state']>()
 const loadedFile = ref<HTMLInputElement>()
 const totalWeight = computed(() => form.value.weights.reduce((sum, weight) => sum + (Number(weight.value) || 0), 0))
 const compare = computed(() => props.job?.versions.find(version => version.number === compared.value))
+const jobRequirements = (data: JobData) => [
+  { label: '必要要求', entries: lines(data.required) },
+  { label: '优先条件', entries: lines(data.preferred) },
+].filter(group => group.entries.length)
+const shownRequirements = computed(() => shown.value ? jobRequirements(shown.value.data) : [])
+const activeRequirements = computed(() => active.value ? jobRequirements(active.value.data) : [])
 
 function begin() {
   if (!active.value) return
@@ -134,19 +140,22 @@ function changeState() {
           <label class="form-field"><span>公司 *</span><input v-model="form.company" required></label>
           <label class="form-field"><span>城市 *</span><input v-model="form.city" required></label>
           <label class="form-field"><span>负责人 *</span><input v-model="form.owner" required></label>
-          <label class="form-field"><span>职位来源</span><input v-model="form.source"></label>
           <label class="form-field full-field"><span>职位描述 *</span><textarea v-model="form.jd" required rows="7" /></label>
         </div>
       </section>
       <section class="detail-section">
         <h3>招聘要求</h3>
+        <label class="form-field"><span>必要要求</span><textarea v-model="form.required" rows="4" placeholder="确认版本前填写，每行一项" /></label>
+      </section>
+      <details class="detail-section job-extra-fields">
+        <summary>职位来源与优先条件</summary>
         <div class="form-grid">
-          <label class="form-field"><span>必要要求</span><textarea v-model="form.required" rows="4" placeholder="每行填写一项，确认版本前须填写" /></label>
+          <label class="form-field"><span>职位来源</span><input v-model="form.source"></label>
           <label class="form-field"><span>优先条件</span><textarea v-model="form.preferred" rows="4" placeholder="每行填写一项" /></label>
         </div>
-      </section>
+      </details>
       <section class="detail-section">
-        <div class="detail-section-heading"><h3>匹配权重</h3><span class="secondary">合计 {{ totalWeight }} / 100</span></div>
+        <div class="detail-section-heading"><h3>匹配权重</h3><span class="job-total-weight" :data-valid="totalWeight === 100">合计 {{ totalWeight }} / 100</span></div>
         <div class="weight-grid">
           <label v-for="weight in form.weights" :key="weight.name" class="form-field"><span>{{ weight.name }}</span>
             <input v-model.number="weight.value" type="number" min="0" max="100" required>
@@ -159,46 +168,47 @@ function changeState() {
     <p v-else-if="pendingState" class="drawer-note">将「{{ shown?.data.title }}」从{{ job?.state }}调整为{{ pendingState }}。</p>
 
     <div v-else-if="job && shown" class="drawer-stack">
-      <div class="dossier">
-        <div><strong>{{ shown.data.title }}</strong><small>{{ [shown.data.company, shown.data.city, shown.data.owner].join(' / ') }}</small></div>
-        <RecordStatus :status="job.state" />
-        <span class="record-tag" v-if="draft">待确认 v{{ draft.number }}</span>
+      <div class="dossier job-dossier">
+        <div class="job-dossier-identity">
+          <strong class="job-company">{{ shown.data.company }}</strong>
+          <ul class="job-dossier-facts">
+            <li v-if="shown.data.city">{{ shown.data.city }}</li>
+            <li v-if="shown.data.owner">负责人 {{ shown.data.owner }}</li>
+            <li v-if="shown.data.source">来源 {{ shown.data.source }}</li>
+          </ul>
+        </div>
+        <div class="job-dossier-state">
+          <RecordStatus :status="job.state" />
+          <span v-if="confirmed" class="record-tag job-confirmed">确认版 v{{ confirmed.number }}</span>
+          <span v-if="draft" class="record-tag job-pending">待确认 v{{ draft.number }}</span>
+        </div>
       </div>
       <template v-if="tab === 'profile'">
         <section class="detail-section">
-          <h3>岗位信息</h3>
-          <dl class="detail-facts">
-            <div><dt>公司</dt><dd>{{ shown.data.company }}</dd></div><div><dt>工作城市</dt><dd>{{ shown.data.city }}</dd></div>
-            <div><dt>招聘负责人</dt><dd>{{ shown.data.owner }}</dd></div><div><dt>来源</dt><dd>{{ shown.data.source || '—' }}</dd></div>
-            <div><dt>已确认版本</dt><dd>{{ confirmed ? 'v' + confirmed.number : '待确认' }}</dd></div>
-            <div><dt>待确认版本</dt><dd>{{ draft ? 'v' + draft.number : '—' }}</dd></div>
-          </dl>
-        </section>
-        <section class="detail-section">
-          <h3>招聘要求</h3>
-          <div class="comparison-grid">
-            <div v-for="[label, text] in [['必要要求', shown.data.required], ['优先条件', shown.data.preferred]]" :key="label">
-              <h4>{{ label }}</h4>
-              <ul v-if="text" class="detail-list"><li v-for="(entry, index) in lines(text)" :key="index">{{ entry }}</li></ul>
-              <p v-else class="secondary">暂无</p>
+          <h3>招聘要求 <small v-if="confirmed && draft" class="job-version-context">确认版 v{{ shown.number }}</small></h3>
+          <div v-if="shownRequirements.length" class="comparison-grid" :class="{ 'job-single-column': shownRequirements.length === 1 }">
+            <div v-for="group in shownRequirements" :key="group.label">
+              <h4>{{ group.label }}</h4>
+              <ul class="detail-list"><li v-for="(entry, index) in group.entries" :key="index">{{ entry }}</li></ul>
             </div>
           </div>
+          <p v-if="!shown.data.required.trim()" class="job-pending-text">待补充必要要求。</p>
         </section>
       </template>
       <section v-if="tab === 'source'" class="detail-section">
-        <h3>职位描述原文 <small>v{{ active?.number }}</small></h3>
+        <h3>职位描述原文 <small class="job-version-context">{{ draft ? '待确认' : '确认版' }} v{{ active?.number }}</small></h3>
         <pre class="source-text jd-text">{{ active?.data.jd }}</pre>
       </section>
       <template v-if="tab === 'rules' && active">
         <section class="detail-section">
-          <h3>招聘要求 <small>v{{ active.number }}</small></h3>
-          <div class="comparison-grid">
-            <div v-for="[label, text] in [['必要要求', active.data.required], ['优先条件', active.data.preferred]]" :key="label">
-              <h4>{{ label }}</h4>
-              <ul v-if="text" class="detail-list"><li v-for="(entry, index) in lines(text)" :key="index">{{ entry }}</li></ul>
-              <p v-else class="secondary">暂无</p>
+          <h3>招聘要求 <small class="job-version-context">{{ draft ? '待确认' : '确认版' }} v{{ active.number }}</small></h3>
+          <div v-if="activeRequirements.length" class="comparison-grid" :class="{ 'job-single-column': activeRequirements.length === 1 }">
+            <div v-for="group in activeRequirements" :key="group.label">
+              <h4>{{ group.label }}</h4>
+              <ul class="detail-list"><li v-for="(entry, index) in group.entries" :key="index">{{ entry }}</li></ul>
             </div>
           </div>
+          <p v-if="!active.data.required.trim()" class="job-pending-text">待补充必要要求。</p>
         </section>
         <section class="detail-section">
           <h3>匹配权重</h3>
@@ -241,9 +251,27 @@ function changeState() {
         <button v-if="job.confirmed !== null && job.state !== '已关闭'" type="button" class="register-button" :disabled="busy" @click="pendingState = '已关闭'; error = ''">关闭职位</button>
         <button v-if="job.confirmed !== null" type="button" class="register-button" :disabled="busy"
           @click="pendingState = job.state === '招聘中' ? '已暂停' : '招聘中'; error = ''">{{ job.state === '招聘中' ? '暂停招聘' : '开放职位' }}</button>
-        <button type="button" class="register-button" :disabled="busy" @click="begin">修订职位</button>
+        <button type="button" class="register-button" :class="{ primary: !draft }" :disabled="busy" @click="begin">修订职位</button>
         <button v-if="draft" type="button" class="register-button primary" :disabled="busy" @click="approve">确认职位版本</button>
       </template>
     </template>
   </RecordDrawer>
 </template>
+
+<style scoped>
+.job-extra-fields summary { cursor: pointer; font-weight: var(--font-weight-strong); }
+.job-extra-fields[open] summary { margin-bottom: 9px; }
+.job-dossier { justify-content: space-between; gap: 7px 14px; }
+.job-dossier-identity { min-width: min(220px, 100%); }
+.job-company { color: var(--accent); overflow-wrap: anywhere; }
+.job-dossier-facts, .job-dossier-state { display: flex; flex-wrap: wrap; gap: 3px 10px; }
+.job-dossier-facts { margin: 4px 0 0; padding: 0; list-style: none; color: var(--quiet); font-size: var(--font-size-meta); }
+.job-dossier-facts li { overflow-wrap: anywhere; }
+.job-dossier-state { align-items: center; }
+.job-confirmed, .job-total-weight[data-valid="true"] { color: var(--candidate-green); }
+.job-pending, .job-pending-text, .job-total-weight[data-valid="false"] { color: var(--candidate-orange); }
+.job-pending-text { margin: 5px 0 0; }
+.job-total-weight, .job-version-context { font-size: var(--font-size-meta); font-weight: var(--font-weight-strong); }
+.job-version-context { color: var(--quiet); }
+.job-single-column { grid-template-columns: minmax(0, 1fr); }
+</style>
