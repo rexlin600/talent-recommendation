@@ -11,7 +11,7 @@ const maxBytes = 50 * 1024 * 1024
 
 const channel = ref<ResumeChannel>(100)
 const sourceLabel = ref('')
-const identityMatchAllowed = ref(false)
+const identityMatchAllowed = ref(true)
 const files = ref<{ id: number; file: File; issue: string }[]>([])
 const fileInput = ref<HTMLInputElement>()
 const filePicker = ref<HTMLButtonElement>()
