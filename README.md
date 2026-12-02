@@ -7,11 +7,11 @@
 | 模块 | 架构设计图 | 功能设计与实施计划 |
 | --- | --- | --- |
 | 简历管理 | [简历管理域架构](<docs/01 架构设计/简历管理域架构.svg>) | [简历管理](<docs/02 功能设计/简历管理/README.md>) |
-| 职位管理 | [职位管理域架构](<docs/01 架构设计/职位管理域架构.svg>) | [职位管理](<docs/02 功能设计/职位管理/README.md>) |
-| 人才管理 | [人才管理域架构](<docs/01 架构设计/人才管理域架构.svg>) | [人才管理](<docs/02 功能设计/人才管理/README.md>) |
-| 人才推荐管理 | [人才推荐管理域架构](<docs/01 架构设计/人才推荐管理域架构.svg>) | [人才推荐管理](<docs/02 功能设计/人才推荐管理/README.md>) |
+| 职位管理 | [职位管理域架构](<docs/01 架构设计/职位管理域架构.svg>) | — |
+| 人才管理 | [人才管理域架构](<docs/01 架构设计/人才管理域架构.svg>) | [人才构建](<docs/02 功能设计/人才构建/README.md>) |
+| 人才推荐管理 | [人才推荐管理域架构](<docs/01 架构设计/人才推荐管理域架构.svg>) | — |
 
-简历解析和确认已支持对提取字段做知识库查找。目标设计让各词库共用缺词搜索和决策流程，归属核验后从确认简历并行提取七维画像，并以硬条件基础池与优先增强召回交付推荐窗口。跨域数据流、版本与撤权规则见[招聘工作台跨域架构](<docs/01 架构设计/招聘工作台跨域架构.svg>)和[跨域数据与版本契约](<docs/02 功能设计/跨域数据与版本契约.md>)。分域建表脚本和执行顺序见[业务表 DDL](#业务表-ddl)。
+简历解析和确认已支持对提取字段做知识库查找。目标设计让各词库共用缺词搜索和决策流程，归属核验后从确认简历并行提取七维画像，并以硬条件基础池与优先增强召回交付推荐窗口。跨域数据流、版本与撤权规则见[招聘工作台跨域架构](<docs/01 架构设计/招聘工作台跨域架构.svg>)。分域建表脚本和执行顺序见[业务表 DDL](#业务表-ddl)。
 
 ## 工程结构
 
@@ -68,7 +68,7 @@ docker compose run --rm minio-init
 
 中间件发布端口绑定回环地址。MySQL、Redis、Elasticsearch 和 XXL-JOB 控制台默认为 `admin / 123456`。MinIO 的密码至少 8 位，默认为 `admin / 12345678`。
 
-在「任务管理」里选择「人才推荐连通性检查」，执行一次后在调度日志确认执行成功。该任务的处理器为 `talentRecommendationSmoke`，默认手动触发。业务任务可以注册 Python 处理器，并在调度中心配置 Cron。涉及业务状态的任务仍由各领域定义持久化和幂等规则。
+在「任务管理」里选择「【手动】检查执行器连通性」，执行一次后在调度日志确认执行成功。该任务的处理器为 `talentRecommendationSmoke`，默认手动触发。业务任务可以注册 Python 处理器，并在调度中心配置 Cron。涉及业务状态的任务仍由各领域定义持久化和幂等规则。
 
 MySQL、Redis、ES 和 MinIO 使用独立的命名卷。`docker compose down` 会保留数据。XXL-JOB 初始化脚本只在新 MySQL 数据卷上运行。建表 SQL 和许可证位于 [`backend/scripts/xxl-job/`](backend/scripts/xxl-job/)。升级已有实例时，先用原 MySQL 管理账号创建或更新 `admin`，授予它业务库和 `xxl_job` 库权限，再更新 `xxl_job.xxl_job_user` 中控制台 `admin` 的密码。保留原数据卷。XXL-JOB Admin 的镜像为 `linux/amd64`，ARM 主机需要支持 AMD64 仿真。XXL-JOB 的 DDL 来源见[上游 3.4.2 SQL](https://github.com/xuxueli/xxl-job/blob/3.4.2/doc/db/tables_xxl_job.sql)，本工程保留表定义并独立初始化本地账号和任务。
 
@@ -91,7 +91,9 @@ docker compose exec -T elasticsearch sh -ec 'curl -fsS -u "$ELASTICSEARCH_USERNA
 
 启用简历管理时，在 `backend/.env` 配置对象存储和 `RESUME_DATA_KEY`。Web 与 Task 使用同一把长期密钥。可在 `backend/` 执行 `uv run --locked python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())'` 生成密钥，并保存在本地配置中。文本、HTML、MHT/MHTML 与 XML 的正文由本地提取。图片、PDF 和其他文档的正文提取需要 `RESUME_PARSER_CLOUD_ENABLED=true` 及百炼配置。
 
-新业务库执行 `uv --directory backend run --locked alembic upgrade head`。已有库升级前先清理遗留云端临时文件和未登记原件，停用旧业务写入，备份数据库和原件并配置原来的 `RESUME_DATA_KEY`。已有确认简历保留确认数据，仅有未确认资料时写入当前明细。旧档案版次从迁移前备份恢复。启动 Web 和 Task 后，执行 `uv --directory backend run --locked python -m app.apps.task.install_resume_jobs` 安装五个简历任务，在 XXL-JOB Admin 手动验证后启用。安装保留已有调度配置。[迁移与运维步骤](<docs/02 功能设计/简历管理/design/03-并发与故障恢复.md#从旧简历表迁移>)
+新业务库执行 `uv --directory backend run --locked alembic upgrade head`。已有库升级前先清理遗留云端临时文件和未登记原件，停用旧业务写入，备份数据库和原件并配置原来的 `RESUME_DATA_KEY`。已有确认简历保留确认数据，仅有未确认资料时写入当前明细。旧档案版次从迁移前备份恢复。[迁移与运维步骤](<docs/02 功能设计/简历管理/design/03-并发与故障恢复.md#从旧简历表迁移>)
+
+启动 Web 和 Task 后，执行 `uv --directory backend run --locked python -m app.apps.task.install_resume_jobs`。命令会补齐五个简历相关任务中的缺失项，新建记录默认暂停，可在 XXL-JOB Admin 验证后按需启用。命令会同步所选执行器下已有的五个简历相关任务和连通性检查的名称，保留调度配置和启停状态。
 
 ## 连接云端服务
 
@@ -158,6 +160,8 @@ Web 和 RPC 默认热重载 `backend/app/`。如果 `8000` 已被占用，可用
 macOS 上可在仓库根目录运行 `./backend/scripts/local-docker-recovery.sh install` 启用当前用户的故障恢复，也可在命令后指定 Web 端口。它每分钟检查一次，仅在发现 Docker Desktop 引擎与虚拟机进程均已退出、托盘进程仍留在后台，且 Web 存活而数据库未就绪时重新打开 Docker Desktop。恢复动作记录在 macOS 系统日志，标记为 `com.talent-recommendation.local-docker-recovery`。使用相同脚本的 `uninstall` 命令卸载。
 
 默认在 Docker Desktop 上，XXL-JOB 调度容器通过 `http://host.docker.internal:9999` 回调 Task。使用原生 Linux Docker Engine 时，将 `XXL_JOB_LISTEN_HOST` 设为宿主机的 Docker 网桥 IP，并将 `XXL_JOB_EXECUTOR_URL` 设为使用该 IP 的执行器 URL，供宿主机探测使用。
+
+在 XXL-JOB Admin 的调度日志中可查看每次任务的执行步骤和结果。Task 默认将执行详情保存在 `backend/.runtime/xxl-job/tasks`，保留 14 天，重启后仍可查看。设置 `XXL_JOB_LOG_DIR` 可指定日志根目录。
 
 启动 Task 后，从仓库根目录验证中间件和执行器。
 

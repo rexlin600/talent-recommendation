@@ -12,6 +12,7 @@ from app.common.enums.resume_enums import ResumeStatus
 from app.common.util.database_util import locked_insert, one
 from app.common.util.resume_profile_util import redact_resume_text
 from app.common.util.resume_text_util import resume_lookup_key
+from app.dao import talent_construction as construction
 from app.dao.resume import ResumeDAO
 from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError
@@ -70,6 +71,7 @@ class MappingReviewService:
             body.catalog if body.action == "create" or body.publish_alias else None
         )
         with self.archive.engine.connect() as connection:
+            connection.execution_options(isolation_level="READ COMMITTED")
             # Subject identities never change. End this read before acquiring
             # parent locks so it cannot establish a stale transaction snapshot.
             initial = self._subjects(connection, body.items)
@@ -112,6 +114,20 @@ class MappingReviewService:
         work = self._prepare(connection, body, initial, conflicts)
         target = self._target(connection, body, work, conflicts)
         self._publish_aliases(connection, body, work, target)
+        if target is not None:
+            construction.lock_talents(
+                connection,
+                [
+                    binding["talent_id"]
+                    for document, _, _ in work
+                    if document["confirmed_at"] is not None
+                    and (
+                        binding := construction.current_binding(
+                            connection, document["id"]
+                        )
+                    )
+                ],
+            )
         receipt = {
             "requestKey": request_key,
             "applied": 0,
@@ -321,7 +337,9 @@ class MappingReviewService:
             .values(status=status, reference=target, review_id=review_id)
         )
         if target is not None:
-            archive.write_profile(ResumeDAO(connection), document, profile)
+            archive.write_profile(
+                ResumeDAO(connection), document, profile, identity_changed=False
+            )
         else:
             archive._advance(connection, document)
         archive._log(connection, resume_id, _ACTIONS[body.action], body.reason)

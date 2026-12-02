@@ -22,7 +22,7 @@ INSERT INTO xxl_job_info (
     executor_block_strategy, executor_timeout, executor_fail_retry_count,
     glue_type, glue_source, glue_remark, glue_updatetime, child_jobid
 ) VALUES (
-    LAST_INSERT_ID(), '人才推荐连通性检查', NOW(), NOW(), 'local', 'NONE', '',
+    LAST_INSERT_ID(), '【手动】检查执行器连通性', NOW(), NOW(), 'local', 'NONE', '',
     'DO_NOTHING', 'FIRST', 'talentRecommendationSmoke', '', 'SERIAL_EXECUTION', 10,
     0, 'BEAN', '', '', NOW(), ''
 );

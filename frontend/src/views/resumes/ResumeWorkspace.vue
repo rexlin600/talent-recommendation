@@ -19,7 +19,7 @@ import ResumeListIdentity from './ResumeListIdentity.vue'
 import ResumeBatchPanel from './ResumeBatchPanel.vue'
 import ResumeDetail from './ResumeDetail.vue'
 import ResumeExportPanel from './ResumeExportPanel.vue'
-import { formatResumePeriod, resumeEducationLabel, resumeLocationLabel } from './resumePresentation'
+import { formatResumePeriod, resumeConstructionPathLabel, resumeEducationLabel, resumeLocationLabel } from './resumePresentation'
 
 const route = useRoute()
 const router = useRouter()
@@ -31,9 +31,13 @@ const selected = ref<string[]>([])
 const result = ref<ResumeList>()
 const busy = ref(true)
 const error = ref('')
-const panel = ref<'import' | 'batches' | 'exports' | ''>('')
+const panel = ref<'import' | 'exports' | ''>('')
 const batchReceipt = ref<BatchDetail>()
 const batchButton = ref<HTMLButtonElement>()
+const batchPage = ref(1)
+const batchFocus = ref('')
+const batchMode = computed(() => typeof route.query.batch === 'string')
+const batchId = computed(() => typeof route.query.batch === 'string' && route.query.batch !== 'list' ? route.query.batch : '')
 const intakeButton = ref<HTMLButtonElement>()
 const exportIds = ref<string[]>([])
 const detailId = computed(() => typeof route.query.id === 'string' ? route.query.id : '')
@@ -159,10 +163,11 @@ async function closeDetail() {
     router.back()
     return
   }
+  if (batchMode.value && typeof id === 'string') batchFocus.value = id
   await router.replace({ name: 'resumes', query })
   await nextTick()
   if (detailInvoker?.isConnected) detailInvoker.focus({ preventScroll: true })
-  else if (document.activeElement === document.body) intakeButton.value?.focus()
+  else if (!batchMode.value && document.activeElement === document.body) intakeButton.value?.focus()
   detailInvoker = undefined
 }
 
@@ -175,15 +180,33 @@ function openDetail(resumeId: string, action?: 'edit' | 'review', invoker?: Even
 
 function openBatches() {
   batchReceipt.value = undefined
-  panel.value = 'batches'
+  batchPage.value = 1
+  batchFocus.value = ''
+  panel.value = ''
+  const { id, action, ...query } = route.query
+  void router.replace({ name: 'resumes', query: { ...query, batch: 'list' } })
 }
 
 function imported(receipt: BatchDetail) {
-  showAllResumes()
+  filter.value = {}
+  tab.value = ''
   page.value = 1
+  batchPage.value = 1
+  batchFocus.value = ''
   batchReceipt.value = receipt
-  panel.value = 'batches'
+  const { id, action, status, ...query } = route.query
+  void router.replace({ name: 'resumes', query: { ...query, batch: receipt.id || 'list' } }).then(() => { panel.value = '' })
   void load()
+}
+
+function selectBatch(id: string) {
+  batchFocus.value = ''
+  if (!id) batchReceipt.value = undefined
+  void router.replace({ name: 'resumes', query: { ...route.query, batch: id || 'list' } })
+}
+
+function openBatchResume(id: string, status?: number) {
+  openDetail(id, status === 5 ? 'review' : undefined)
 }
 
 function openExports(ids: string[] = []) {
@@ -199,7 +222,8 @@ function workHistory(row: ResumeItem) {
 }
 
 async function closeBatches() {
-  panel.value = ''
+  const { batch, ...query } = route.query
+  await router.replace({ name: 'resumes', query })
   await nextTick()
   if (document.activeElement === document.body) batchButton.value?.focus()
 }
@@ -237,7 +261,12 @@ async function closeBatches() {
         <span v-else-if="column === 'location'">{{ resumeLocationLabel(row.currentLocation) || '—' }}</span>
         <span v-else-if="column === 'source'" class="record-source">{{ resumeChannelLabels[row.channelCode] }}</span>
         <ResumeHistoryPreview v-else-if="column === 'work'" :entries="workHistory(row)" :total="row.workCount" />
-        <RecordStatus v-else-if="column === 'status'" :status="resumeStatusLabels[row.status]" />
+        <div v-else-if="column === 'status'" class="cell-block">
+          <RecordStatus :status="resumeStatusLabels[row.status]" />
+          <small v-if="row.talentConstructionPath" class="resume-construction-path">
+            {{ resumeConstructionPathLabel(row.talentConstructionPath, Boolean(row.confirmedAt)) }}
+          </small>
+        </div>
         <span v-else-if="column === 'issue'" class="resume-list-issue" :title="row.issue?.trim() || undefined">{{ row.issue?.trim() || '—' }}</span>
         <RecordTime v-else-if="column === 'createdAt'" :value="row.createdAt" />
         <RecordTime v-else-if="column === 'completedAt'" :value="row.parsedAt ?? ''" />
@@ -256,18 +285,19 @@ async function closeBatches() {
     </RecordTable>
     <template #dialog>
       <ResumeImport v-if="panel === 'import'" @close="panel = ''" @imported="imported" />
-      <ResumeBatchPanel v-else-if="panel === 'batches'" :receipt="batchReceipt"
-        @close="closeBatches" @open-resume="openDetail($event)" />
       <ResumeExportPanel v-else-if="panel === 'exports'" :resume-ids="exportIds"
         @close="panel = ''" @exported="selected = []" />
       <ResumeDetail v-else-if="detailId" :key="detailId" :resume-id="detailId" :initial-action="detailAction"
         @close="closeDetail" @changed="load()" />
+      <ResumeBatchPanel v-else-if="batchMode" v-model:page="batchPage" :receipt="batchReceipt" :batch-id="batchId"
+        :focus-resume-id="batchFocus" @close="closeBatches" @select-batch="selectBatch" @open-resume="openBatchResume" />
     </template>
   </ManagementPage>
 </template>
 
 <style scoped>
 .resume-selection { flex-wrap: wrap; }
+.resume-construction-path { color: var(--quiet); font-size: var(--font-size-caption); }
 .resume-list-issue {
   display: -webkit-box;
   -webkit-box-orient: vertical;

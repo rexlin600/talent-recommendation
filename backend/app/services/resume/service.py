@@ -1,6 +1,7 @@
 import json
 import logging
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
+from contextvars import copy_context
 from hashlib import sha256
 from threading import Event, Lock
 from uuid import uuid4
@@ -18,6 +19,7 @@ from app.common.util.file_util import original_key
 from app.common.util.resume_crypto_util import structured_source_cipher
 from app.common.util.resume_file_util import SourceText, decode_text, html_source
 from app.core.config import Settings
+from app.core.task.job_logging import log_job_step
 from app.dao.resume import ResumeDAO
 from app.exception.errors import MissingSetting
 from app.exception.resume_errors import ParseFailure
@@ -61,6 +63,9 @@ class ResumeService:
             "evidence",
             "save_profile",
             "confirm",
+            "set_identity_match_permission",
+            "recheck_talent",
+            "reject_match_candidate",
             "retain_review",
             "invalidate",
             "link_talent",
@@ -129,15 +134,22 @@ class ResumeService:
 
     def schedule_parse_dispatch(self, limit: int, lease_seconds: int) -> dict[str, int]:
         with self._dispatch_lock:
-            if self._closing.is_set() or (
-                self._dispatch is not None and not self._dispatch.done()
-            ):
+            if self._closing.is_set():
+                log_job_step("Resume parse dispatch skipped reason=executor_stopping")
                 return {"started": 0}
+            if self._dispatch is not None and not self._dispatch.done():
+                log_job_step(
+                    "Resume parse dispatch skipped reason=dispatch_already_running"
+                )
+                return {"started": 0}
+            dispatch_context = copy_context()
             self._dispatch = self._dispatcher.submit(
-                self.dispatch_parse, limit, lease_seconds
+                dispatch_context.run, self.dispatch_parse, limit, lease_seconds
             )
             dispatch = self._dispatch
-        dispatch.add_done_callback(self._log_parse_dispatch)
+        dispatch.add_done_callback(
+            lambda finished: dispatch_context.run(self._log_parse_dispatch, finished)
+        )
         return {"started": 1}
 
     @staticmethod
@@ -145,24 +157,32 @@ class ResumeService:
         try:
             counts = dispatch.result()
         except Exception:  # noqa: BLE001 — never log résumé contents or SQL arguments
+            log_job_step("Resume parse dispatch background work failed")
             logger.error("Resume parse dispatch did not complete.")
             return
+        message = "Resume parse dispatch claimed=%d completed=%d failed_writebacks=%d"
+        values = counts["claimed"], counts["completed"], counts["failed_writebacks"]
+        log_job_step(message, *values)
         if counts["claimed"]:
-            logger.info(
-                "Resume parse dispatch claimed=%d completed=%d failed_writebacks=%d",
-                counts["claimed"],
-                counts["completed"],
-                counts["failed_writebacks"],
-            )
+            logger.info(message, *values)
 
     def dispatch_parse(self, limit: int, lease_seconds: int) -> dict[str, int]:
         counts = {"claimed": 0, "completed": 0, "failed_writebacks": 0}
         capacity = min(limit, MAX_PARSE_WORKERS)
+        log_job_step(
+            "Resume parse dispatch background work started capacity=%d lease_seconds=%d",
+            capacity,
+            lease_seconds,
+        )
         if capacity < 1 or self._closing.is_set():
+            log_job_step(
+                "Resume parse dispatch skipped reason=no_capacity_or_executor_stopping"
+            )
             return counts
         active: dict[Future[bool], int] = {}
         with database_lock(self.engine, "resume-parse-dispatch") as acquired:
             if not acquired:
+                log_job_step("Resume parse dispatch skipped reason=dispatcher_lock_busy")
                 return counts
             try:
                 while True:
@@ -188,7 +208,11 @@ class ResumeService:
                             )
                             if record is not None:
                                 future = self._pool.submit(
-                                    self._parse_one, record, task["id"], owner
+                                    copy_context().run,
+                                    self._parse_one,
+                                    record,
+                                    task["id"],
+                                    owner,
                                 )
                                 active[future] = task["id"]
                                 counts["claimed"] += 1
@@ -211,26 +235,30 @@ class ResumeService:
         return counts
 
     def _parse_one(self, record, task_id: int, owner: str) -> bool:
+        log_job_step("Resume parse attempt started task_id=%d", task_id)
         try:
             outcome = self._parse_record(record, task_id)
-            return self.archive.finish(
-                record["id"], task_id, owner, record["revision"], outcome
-            )
+            return self._finish_parse_attempt(record, task_id, owner, outcome)
         except SQLAlchemyError:
+            log_job_step(
+                "Resume parse attempt writeback unavailable task_id=%d", task_id
+            )
             logger.warning(
                 "Resume parse DB writeback unavailable; lease recovery will check it."
             )
             return False
         except Exception:  # noqa: BLE001 — do not emit uploaded content or exception arguments
+            log_job_step(
+                "Resume parse attempt failed task_id=%d reason=internal", task_id
+            )
             logger.error(
                 "Resume parse worker encountered an unexpected internal failure."
             )
             try:
-                return self.archive.finish(
-                    record["id"],
+                return self._finish_parse_attempt(
+                    record,
                     task_id,
                     owner,
-                    record["revision"],
                     ParseOutcome(
                         failure_code="INTERNAL",
                         failure_reason="解析暂时不可用，可重试",
@@ -238,7 +266,24 @@ class ResumeService:
                     ),
                 )
             except SQLAlchemyError:
+                log_job_step(
+                    "Resume parse attempt writeback unavailable task_id=%d", task_id
+                )
                 return False
+
+    def _finish_parse_attempt(
+        self, record, task_id: int, owner: str, outcome: ParseOutcome
+    ) -> bool:
+        written = self.archive.finish(
+            record["id"], task_id, owner, record["revision"], outcome
+        )
+        log_job_step(
+            "Resume parse attempt result task_id=%d parsed=%d written=%d",
+            task_id,
+            not outcome.failure_code and outcome.profile is not None,
+            written,
+        )
+        return written
 
     def _parse_record(self, record, task_id: int) -> ParseOutcome:
         blob = None

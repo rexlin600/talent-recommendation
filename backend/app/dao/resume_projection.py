@@ -195,6 +195,9 @@ def resume_search_projection():
             snapshot.c.parse_task_id == latest.c.id,
             snapshot.c.is_deleted == 0,
         ),
+    ).outerjoin(
+        talent_resume,
+        and_(talent_resume.c.resume_id == resume.c.id, talent_resume.c.is_deleted == 0),
     )
     statement = select(
         *(
@@ -233,6 +236,8 @@ def resume_search_projection():
         latest.c.failure_reason.label("parse_issue"),
         snapshot.c.parsed_json["warnings"].label("review_warnings"),
         manual_review_issue.label("manual_review_issue"),
+        talent_resume.c.bind_method,
+        talent_resume.c.bind_reason,
     ).select_from(status_source)
     return statement, source, parsed
 

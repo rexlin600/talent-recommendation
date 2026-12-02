@@ -14,6 +14,7 @@ from app.schemas.resume.profile import Precision, RecordId, ResumeData, ResumePr
 from app.schemas.resume.request import ExportKind
 
 ExportStatus = Literal["pending", "running", "ready", "failed"]
+TalentConstructionPath = Literal["auto_new", "secondary_confirmation", "manual_review"]
 
 
 class ResumeDatePreview(ResumeData):
@@ -80,6 +81,7 @@ class ResumeItem(ResumeData):
     )
     parse_duration_ms: int | None = None
     issue: str | None = None
+    talent_construction_path: TalentConstructionPath | None = None
 
 
 class ResumeList(ResumeData):
@@ -141,11 +143,46 @@ class ParseSource(ResumeData):
     )
 
 
+TalentOutcome = Literal["new", "existing"]
+ContactEvidence = Literal["PHONE", "EMAIL", "WECHAT"]
+CorroboratingEvidence = Literal["NAME", "EDUCATION", "WORK", "PROJECT"]
+IdentityConflict = Literal["NAME_CONFLICT", "BIRTH_DATE_CONFLICT", "UNAVAILABLE"]
+TalentReviewReason = Literal[
+    "permission_required",
+    "missing_contact",
+    "profile_review",
+    "insufficient_corroboration",
+    "multiple_candidates",
+    "restricted_candidate",
+    "identity_conflict",
+    "candidate_rejected",
+]
+
+
+class MatchCandidate(ResumeData):
+    talent_id: RecordId
+    name: str | None = None
+    contact_types: list[ContactEvidence]
+    corroborating_types: list[CorroboratingEvidence]
+    conflicts: list[IdentityConflict]
+    can_confirm: bool = Field(description="候选当前可以作为人工确认的归属目标")
+
+
 class ResumeDetail(ResumeItem):
     revision: int
     profile: ResumeProfile | None = None
     profile_parse_task_id: RecordId | None = None
     talent_id: RecordId | None = None
+    talent_outcome: TalentOutcome | None = Field(
+        default=None, description="已确认的归属结果，尚未归属时为空"
+    )
+    identity_match_allowed: bool = False
+    talent_review_reason: TalentReviewReason | None = Field(
+        default=None, description="待复核且未确认归属时的主要原因"
+    )
+    match_candidates: list[MatchCandidate] = Field(
+        default_factory=list, description="当前待审核候选及脱敏证据类型"
+    )
     latest_task: ParseAttempt | None = None
     invalid_reason: str | None = None
     history: list[HistoryItem] = Field(default_factory=list)
@@ -163,6 +200,11 @@ class BatchItem(ResumeData):
     file_name: str
     resume_id: RecordId | None = None
     status: ResumeStatus | None = None
+    talent_id: RecordId | None = None
+    talent_outcome: TalentOutcome | None = Field(
+        default=None, description="异步解析或待审核等尚未归属时为空"
+    )
+    talent_construction_path: TalentConstructionPath | None = None
     replayed: bool = False
     error_code: str | None = None
     error_message: str | None = None

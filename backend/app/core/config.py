@@ -84,6 +84,7 @@ class Settings(BaseSettings):
     xxl_job_advertise_url: str | None = None
     xxl_job_listen_host: str = "127.0.0.1"
     xxl_job_listen_port: int = Field(default=9999, ge=1, le=65535)
+    xxl_job_log_dir: Path = BACKEND_DIR / ".runtime" / "xxl-job"
 
     def require_database_url(self) -> URL:
         if self.database_url is None:

@@ -1,0 +1,921 @@
+"""Acceptance tests for talent construction using the real resume API and isolated MySQL."""
+
+import json
+import os
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
+from threading import Barrier
+from uuid import uuid4
+
+from app.common.constants.resume_parser_constants import REVIEW_PROOF
+from app.common.enums.resume_enums import ResumeStatus
+from app.common.enums.talent_enums import MatchStatus, ProfileState
+from app.common.util.resume_crypto_util import ResumeCrypto
+from app.common.util.resume_mapping_util import parse_structured_profile
+from app.schemas.resume.profile import Contact
+from app.services.talent.identity import contact_prints, month_bounds
+from cryptography.fernet import Fernet
+from pydantic import SecretStr
+from sqlalchemy import text
+from tests import test_resume_workflow
+
+RESUMES = "/v1/resumes"
+TALENTS = "/v1/talents"
+
+
+class IdentityEvidenceTests(unittest.TestCase):
+    def test_contact_case_policy_and_hmac_use_separate_purposes(self):
+        crypto = ResumeCrypto(SecretStr(Fernet.generate_key().decode()))
+
+        def marks(value):
+            return {
+                item.key_variant: item.key_hash
+                for item in contact_prints(crypto, Contact(contact_type=2, value=value))
+            }
+
+        exact = marks("QA@Example.Invalid")
+        self.assertEqual(exact, marks("QA@example.invalid"))
+        folded = marks("qa@example.invalid")
+        self.assertNotEqual(exact["EXACT"], folded["EXACT"])
+        self.assertEqual(exact["CASEFOLD"], folded["CASEFOLD"])
+        self.assertNotEqual(
+            exact["EXACT"], crypto.contact_hash(2, "QA@example.invalid")
+        )
+        other = ResumeCrypto(SecretStr(Fernet.generate_key().decode()))
+        self.assertNotEqual(
+            contact_prints(other, Contact(contact_type=2, value="QA@example.invalid"))[
+                0
+            ].key_hash,
+            exact["EXACT"],
+        )
+
+    def test_month_precision_and_partial_periods(self):
+        observed = datetime(2026, 12, 2)
+        for start, end, ongoing, expected in [
+            (202000, 202100, False, (202001, 202112)),
+            (202001, None, True, (202001, 202612)),
+            (None, 201807, False, (201807, 201807)),
+            (202000, None, None, (202001, 202012)),
+            (None, None, False, None),
+            (202302, 202301, False, None),
+        ]:
+            with self.subTest(start=start, end=end, ongoing=ongoing):
+                self.assertEqual(month_bounds(start, end, ongoing, observed), expected)
+
+
+@unittest.skipUnless(
+    os.environ.get("RESUME_WORKFLOW_TEST_URL"),
+    "Set RESUME_WORKFLOW_TEST_URL to an isolated, migrated local MySQL schema.",
+)
+class TalentConstructionTests(unittest.TestCase):
+    fixture = test_resume_workflow.ResumeWorkflowTests
+    setUpClass = classmethod(fixture.setUpClass.__func__)
+    delete_test_bucket = classmethod(fixture.delete_test_bucket.__func__)
+    setUp = fixture.setUp
+    envelope = fixture.envelope
+    parse = fixture.parse
+    wait_for = fixture.wait_for
+    detail = fixture.detail
+    confirm = fixture.confirm
+    action = fixture.action
+    save = fixture.save
+
+    def submit(self, profile, *, allowed=True, key=None):
+        body = {
+            "sourceKey": key or str(uuid4()),
+            "channelCode": 201,
+            "ingestMethod": 2,
+            "authorized": True,
+            "profile": profile,
+        }
+        if allowed is not None:
+            body["identityMatchAllowed"] = allowed
+        return self.envelope(self.client.post(RESUMES + "/structured", json=body), 202)
+
+    def process(self, profile, *, allowed=True):
+        receipt = self.submit(profile, allowed=allowed)
+        (result,) = self.parse([receipt["resumeId"]])
+        self.assertEqual(result["latestTask"]["status"], 3, result)
+        return result
+
+    def complete_with_outcome(self, profile, outcome, *, allowed=True):
+        received = self.submit(profile, allowed=allowed)
+        resume_id, task_id = int(received["resumeId"]), int(received["taskId"])
+        claim = self.service.archive.claim(resume_id, task_id, "test-worker", 360)
+        self.assertTrue(
+            self.service.archive.finish(
+                resume_id, task_id, "test-worker", claim["revision"], outcome
+            )
+        )
+        return self.detail(received["resumeId"])
+
+    def facts(self):
+        token = uuid4().hex[:12]
+        return {
+            "basic": {"name": "人才验收" + token},
+            "contacts": [{"contactType": 2, "value": f"Qa.{token}@example.invalid"}],
+            "work": [
+                {
+                    "companyName": "人才测试企业" + token,
+                    "startDate": "2020-01-01",
+                    "startPrecision": 1,
+                    "endDate": "2021-01-01",
+                    "endPrecision": 1,
+                }
+            ],
+        }
+
+    def rows(self, sql, **params):
+        with self.engine.connect() as connection:
+            return connection.execute(text(sql), params).mappings().all()
+
+    def profile_header(self, talent_id):
+        (header,) = self.rows(
+            "SELECT resume_primary_id, state, profile_version, generated_at "
+            "FROM talent_profile WHERE talent_id=:id AND is_deleted=0",
+            id=talent_id,
+        )
+        return header
+
+    def active_identities(self, resume_id):
+        return self.rows(
+            "SELECT key_type, key_variant, key_hash, source_type, source_record_id, "
+            "verification_state, period_start, period_end, talent_id FROM talent_identity "
+            "WHERE source_resume_id=:id AND state=1 AND is_deleted=0",
+            id=resume_id,
+        )
+
+    def projection(self, talent_id):
+        (value,) = self.rows(
+            "SELECT resume_primary_id, latest_position_title, resume_contact_phone_id, "
+            "resume_contact_email_id, resume_contact_wechat_id FROM talent WHERE id=:id",
+            id=talent_id,
+        )
+        return value
+
+    def contact_ids(self, resume_id):
+        return {
+            row["contact_type"]: row["id"]
+            for row in self.rows(
+                "SELECT id, contact_type FROM resume_contact "
+                "WHERE resume_id=:id AND is_deleted=0",
+                id=resume_id,
+            )
+        }
+
+    def confirmed_pair(self):
+        source = self.facts()
+        source["work"][0]["positionTitle"] = "原主简历岗位"
+        source["contacts"].append({"contactType": 3, "value": "qa_" + uuid4().hex[:12]})
+        alternate = {
+            **source,
+            "work": [{**source["work"][0], "positionTitle": "回补简历岗位"}],
+            "contacts": [
+                {
+                    **source["contacts"][0],
+                    "value": source["contacts"][0]["value"].lower(),
+                },
+                {"contactType": 1, "value": f"139{uuid4().int % 10**8:08d}"},
+            ],
+        }
+        first, second = self.process(source), self.process(alternate)
+        self.assertEqual(
+            (first["talentOutcome"], second["talentOutcome"]), ("new", "existing")
+        )
+        self.assertEqual(first["talentId"], second["talentId"])
+        return first, second
+
+    def set_permission(self, resume, *, allowed):
+        return self.envelope(
+            self.client.put(
+                f"{RESUMES}/{resume['id']}/identity-match-permission",
+                json={
+                    "expectedRevision": resume["revision"],
+                    "reason": "测试身份比对许可",
+                    "allowed": allowed,
+                },
+            )
+        )
+
+    def rebind(self, resume, talent_id):
+        return self.envelope(
+            self.client.put(
+                f"{RESUMES}/{resume['id']}/talent",
+                json={
+                    "expectedRevision": resume["revision"],
+                    "reason": "测试归属调整",
+                    "talentId": talent_id,
+                },
+            )
+        )
+
+    def test_first_confirmed_resume_indexes_all_traceable_facts_and_exposes_real_talent(
+        self,
+    ):
+        source = self.facts()
+        marker = uuid4().int
+        source["contacts"] += [
+            {"contactType": 1, "value": f"139{marker % 10**8:08d}"},
+            {"contactType": 3, "value": "qa_" + uuid4().hex[:12]},
+        ]
+        source["education"] = [
+            {
+                "schoolName": "人才测试学校",
+                "endDate": "2018-07-01",
+                "endPrecision": 2,
+            }
+        ]
+        source["projects"] = [
+            {
+                "projectName": "有日期的项目",
+                "startDate": "2020-04-01",
+                "startPrecision": 2,
+            },
+            {"projectName": "无日期的项目"},
+        ]
+        key = str(uuid4())
+        receipt = self.submit(source, key=key)
+        (result,) = self.parse([receipt["resumeId"]])
+        resume_id = result["id"]
+        talent_id = result["talentId"]
+        self.assertEqual(result["status"], ResumeStatus.PARSED)
+        self.assertIsNotNone(result["confirmedAt"])
+        self.assertEqual(result["talentOutcome"], "new")
+        self.assertEqual(result["talentConstructionPath"], "auto_new")
+        self.assertEqual(self.submit(source, key=key)["resumeId"], resume_id)
+        links = self.rows(
+            "SELECT bind_method, talent_id FROM talent_resume WHERE resume_id=:id AND is_deleted=0",
+            id=resume_id,
+        )
+        self.assertEqual(
+            [(r["bind_method"], str(r["talent_id"])) for r in links], [(2, talent_id)]
+        )
+        identities = self.active_identities(resume_id)
+        self.assertCountEqual(
+            [(r["key_type"], r["key_variant"], r["source_type"]) for r in identities],
+            [
+                ("PHONE", "E164", "resume_contact"),
+                ("EMAIL", "EXACT", "resume_contact"),
+                ("EMAIL", "CASEFOLD", "resume_contact"),
+                ("WECHAT", "EXACT", "resume_contact"),
+                ("SCHOOL_NAME", "TEXT_EXACT", "resume_education"),
+                ("COMPANY_NAME", "TEXT_EXACT", "resume_work_experience"),
+                ("PROJECT_NAME", "TEXT_EXACT", "resume_project_experience"),
+            ],
+        )
+        for r in identities:
+            self.assertEqual(len(r["key_hash"]), 32)
+            self.assertGreater(r["source_record_id"], 0)
+            self.assertEqual(str(r["talent_id"]), talent_id)
+        (work,) = [r for r in identities if r["key_type"] == "COMPANY_NAME"]
+        self.assertEqual((work["period_start"], work["period_end"]), (202000, 202100))
+        (school,) = [r for r in identities if r["key_type"] == "SCHOOL_NAME"]
+        self.assertEqual((school["period_start"], school["period_end"]), (None, 201807))
+        header = self.profile_header(talent_id)
+        self.assertEqual(
+            (header["state"], header["profile_version"], header["generated_at"]),
+            (1, 0, None),
+        )
+        self.assertEqual(str(header["resume_primary_id"]), resume_id)
+        detail = self.client.get(f"{TALENTS}/{talent_id}")
+        self.assertIn("no-store", detail.headers["Cache-Control"])
+        person = self.envelope(detail)
+        self.assertEqual(person["name"], source["basic"]["name"])
+        self.assertEqual(
+            [(r["resumeId"], r["isPrimary"]) for r in person["sources"]],
+            [(resume_id, True)],
+        )
+        listing = self.envelope(
+            self.client.get(TALENTS, params={"q": source["basic"]["name"]})
+        )
+        self.assertEqual([r["id"] for r in listing["list"]], [talent_id])
+        self.assertEqual(listing["total"], 1)
+        resumes = self.envelope(
+            self.client.get(RESUMES, params={"q": source["basic"]["name"]})
+        )
+        self.assertEqual(
+            [(row["id"], row["talentConstructionPath"]) for row in resumes["list"]],
+            [(resume_id, "auto_new")],
+        )
+        for entry in source["contacts"]:
+            self.assertNotIn(entry["value"], detail.text)
+
+    def test_cleaned_field_warning_ignores_unproven_contact_for_matching_and_index(
+        self,
+    ):
+        unproven_phone = f"139{uuid4().int % 10**8:08d}"
+        other = self.facts()
+        other["contacts"] = [{"contactType": 1, "value": unproven_phone}]
+        prior = self.process(other)
+        for initially_allowed in (True, False):
+            with self.subTest(initially_allowed=initially_allowed):
+                source = self.facts()
+                outcome = parse_structured_profile(source)
+                outcome.profile = outcome.profile.model_copy(
+                    update={
+                        "contacts": [
+                            *outcome.profile.contacts,
+                            Contact(contact_type=1, value=unproven_phone),
+                        ]
+                    }
+                )
+                outcome.warnings.append(REVIEW_PROOF)
+                result = self.complete_with_outcome(
+                    source, outcome, allowed=initially_allowed
+                )
+                if not initially_allowed:
+                    self.assertEqual(result["talentConstructionPath"], "manual_review")
+                    granted = self.set_permission(result, allowed=True)
+                    self.assertIsNone(granted["talentId"])
+                    result = self.action(granted, "talent-recheck")
+
+                self.assertEqual(
+                    (
+                        result["status"],
+                        result["talentOutcome"],
+                        result["talentConstructionPath"],
+                    ),
+                    (ResumeStatus.PARSED, "new", "auto_new"),
+                )
+                self.assertNotEqual(result["talentId"], prior["talentId"])
+                self.assertEqual(result["matchCandidates"], [])
+                self.assertCountEqual(
+                    [
+                        (row["key_type"], row["key_variant"])
+                        for row in self.active_identities(result["id"])
+                    ],
+                    [
+                        ("EMAIL", "EXACT"),
+                        ("EMAIL", "CASEFOLD"),
+                        ("COMPANY_NAME", "TEXT_EXACT"),
+                    ],
+                )
+
+    def test_unique_match_needs_two_independent_checks_and_keeps_primary(self):
+        source = self.facts()
+        original = self.process(source)
+        talent_id = original["talentId"]
+        # Simulate a pre-existing published version to exercise the pending-update boundary.
+        with self.engine.begin() as connection:
+            connection.execute(
+                text(
+                    "UPDATE talent_profile SET state=2, profile_version=7 WHERE talent_id=:id"
+                ),
+                {"id": talent_id},
+            )
+        second = self.facts()
+        second["contacts"][0]["value"] = source["contacts"][0]["value"].lower()
+        second["basic"]["name"] = source["basic"]["name"]
+        second["work"] = [
+            {
+                "companyName": source["work"][0]["companyName"],
+                "startDate": "2021-10-01",
+                "startPrecision": 2,
+                "endDate": "2022-05-01",
+                "endPrecision": 2,
+            }
+        ]
+        outcome = parse_structured_profile(second)
+        outcome.warnings.append(REVIEW_PROOF)
+        linked = self.complete_with_outcome(second, outcome)
+        self.assertEqual(
+            (linked["talentId"], linked["talentOutcome"]), (talent_id, "existing")
+        )
+        self.assertEqual(linked["talentConstructionPath"], "secondary_confirmation")
+        self.assertIsNotNone(linked["confirmedAt"])
+        header = self.profile_header(talent_id)
+        self.assertEqual(
+            (
+                str(header["resume_primary_id"]),
+                header["state"],
+                header["profile_version"],
+            ),
+            (original["id"], 6, 7),
+        )
+        self.assertTrue(self.active_identities(linked["id"]))
+        person = self.envelope(self.client.get(f"{TALENTS}/{talent_id}"))
+        self.assertCountEqual(
+            [(r["resumeId"], r["isPrimary"]) for r in person["sources"]],
+            [(original["id"], True), (linked["id"], False)],
+        )
+
+    def test_distinct_people_or_insufficient_period_evidence_require_review(self):
+        left, right = self.facts(), self.facts()
+        first, other = self.process(left), self.process(right)
+        disputed = self.process(
+            {
+                "basic": left["basic"],
+                "contacts": left["contacts"] + right["contacts"],
+                "work": left["work"],
+            }
+        )
+        self.assertIsNone(disputed["talentId"])
+        self.assertEqual(disputed["status"], ResumeStatus.REVIEW)
+        self.assertEqual(disputed["talentConstructionPath"], "manual_review")
+        self.assertCountEqual(
+            [c["talentId"] for c in disputed["matchCandidates"]],
+            [first["talentId"], other["talentId"]],
+        )
+        self.assertFalse(self.active_identities(disputed["id"]))
+        for c in disputed["matchCandidates"]:
+            self.assertNotIn("@example.invalid", json.dumps(c))
+        item = self.action(
+            disputed,
+            "confirm",
+            talent={
+                "mode": "existing",
+                "talentId": first["talentId"],
+                "fromCandidate": True,
+            },
+        )
+        self.assertEqual(item["talentId"], first["talentId"])
+        self.assertEqual(item["talentOutcome"], "existing")
+        self.assertEqual(item["talentConstructionPath"], "manual_review")
+        candidates = self.rows(
+            "SELECT talent_id, status FROM talent_match_candidate WHERE resume_id=:id AND is_deleted=0",
+            id=disputed["id"],
+        )
+        statuses = {str(row["talent_id"]): row["status"] for row in candidates}
+        self.assertEqual(statuses[first["talentId"]], 2)
+        self.assertNotEqual(statuses.get(other["talentId"]), 1)
+        self.confirm(disputed, talent_id=other["talentId"], want=409)
+
+        # Two variants of the same email do not contribute to the independent checks.
+        # Same company with disjoint periods also cannot establish a match.
+        period_source = self.facts()
+        self.process(period_source)
+        period_source["work"][0].update(startDate="2011-01-01", endDate="2012-01-01")
+        draft = self.process(period_source)
+        self.assertIsNone(draft["confirmedAt"])
+        self.assertEqual(len(draft["matchCandidates"]), 1)
+        candidate_id = draft["matchCandidates"][0]["talentId"]
+        self.action(draft, f"match-candidates/{candidate_id}/reject")
+        (candidate,) = self.rows(
+            "SELECT status FROM talent_match_candidate WHERE resume_id=:id ORDER BY id DESC LIMIT 1",
+            id=draft["id"],
+        )
+        self.assertEqual(candidate["status"], 3)
+
+    def test_review_candidate_only_labels_contacts_proven_by_its_source_snapshot(self):
+        source = self.facts()
+        phone = Contact(contact_type=1, value=f"139{uuid4().int % 10**8:08d}")
+        owner = self.process(
+            {
+                **source,
+                "contacts": [*source["contacts"], phone.model_dump(by_alias=True)],
+            }
+        )
+        draft_source = {**source, "work": []}
+        outcome = parse_structured_profile(draft_source)
+        outcome.profile = outcome.profile.model_copy(
+            update={"contacts": [*outcome.profile.contacts, phone]}
+        )
+        outcome.warnings.append(REVIEW_PROOF)
+        draft = self.complete_with_outcome(draft_source, outcome)
+        self.assertEqual(draft["talentConstructionPath"], "manual_review")
+        (candidate,) = draft["matchCandidates"]
+        self.assertEqual(candidate["talentId"], owner["talentId"])
+        self.assertEqual(candidate["contactTypes"], ["EMAIL"])
+
+    def test_matching_contacts_and_experiences_cannot_override_a_name_conflict(self):
+        original = self.facts()
+        owner = self.process(original)
+        changed = {**original, "basic": {"name": "冲突姓名"}}
+        result = self.process(changed)
+        self.assertIsNone(result["talentId"])
+        (candidate,) = result["matchCandidates"]
+        self.assertEqual(candidate["talentId"], owner["talentId"])
+        self.assertTrue(candidate["conflicts"])
+
+    def test_permission_recheck_and_invalidated_sources(self):
+        no_contact = self.facts()
+        no_contact["contacts"] = []
+        draft = self.process(no_contact)
+        self.assertEqual(draft["status"], ResumeStatus.REVIEW)
+        self.assertIsNone(draft["talentId"])
+        self.assertEqual(draft["matchCandidates"], [])
+        source = self.facts()
+        denied = self.process(source, allowed=None)
+        self.assertFalse(denied["identityMatchAllowed"])
+        self.assertIsNone(denied["talentId"])
+        allowed = self.set_permission(denied, allowed=True)
+        self.assertTrue(allowed["identityMatchAllowed"])
+        self.assertIsNone(allowed["talentId"])
+        self.action(denied, "talent-recheck", want=409)
+        admitted = self.action(allowed, "talent-recheck")
+        self.assertIsNotNone(admitted["confirmedAt"])
+        self.assertTrue(self.active_identities(admitted["id"]))
+        self.action(admitted, "invalidate")
+        self.assertFalse(self.active_identities(admitted["id"]))
+        fresh = self.process(source)
+        self.assertNotEqual(fresh["talentId"], admitted["talentId"])
+        self.assertEqual(fresh["talentOutcome"], "new")
+
+    def test_invalidating_primary_recovers_other_sources_and_withdraws_last_profile(
+        self,
+    ):
+        first, other = self.confirmed_pair()
+        talent_id = first["talentId"]
+        first_contacts, other_contacts = (
+            self.contact_ids(first["id"]),
+            self.contact_ids(other["id"]),
+        )
+        self.assertEqual(
+            tuple(self.projection(talent_id).values()),
+            (
+                int(first["id"]),
+                "原主简历岗位",
+                other_contacts[1],
+                first_contacts[2],
+                first_contacts[3],
+            ),
+        )
+        invalidated = self.action(first, "invalidate")
+        self.assertEqual(invalidated["status"], ResumeStatus.INVALID)
+        self.assertIsNone(invalidated["talentId"])
+        self.assertFalse(self.active_identities(first["id"]))
+        self.assertEqual(
+            tuple(self.projection(talent_id).values()),
+            (
+                int(other["id"]),
+                "回补简历岗位",
+                other_contacts[1],
+                other_contacts[2],
+                None,
+            ),
+        )
+        active = self.envelope(self.client.get(f"{TALENTS}/{talent_id}"))
+        self.assertEqual(active["primaryResumeId"], other["id"])
+        self.assertEqual(
+            [(source["resumeId"], source["isPrimary"]) for source in active["sources"]],
+            [(other["id"], True)],
+        )
+        header = self.profile_header(talent_id)
+        self.assertEqual(
+            (header["resume_primary_id"], header["state"]),
+            (int(other["id"]), ProfileState.PENDING),
+        )
+
+        self.action(other, "invalidate")
+        self.assertEqual(tuple(self.projection(talent_id).values()), (None,) * 5)
+        self.assertEqual(
+            self.profile_header(talent_id)["state"], ProfileState.WITHDRAWN
+        )
+        empty = self.envelope(self.client.get(f"{TALENTS}/{talent_id}"))
+        self.assertEqual((empty["primaryResumeId"], empty["sources"]), (None, []))
+
+    def test_rebinding_primary_recovers_old_projection_and_moves_identity_source(self):
+        first, remaining = self.confirmed_pair()
+        old_owner = first["talentId"]
+        new_primary = self.process(self.facts())
+        new_owner = new_primary["talentId"]
+        sources = self.contact_ids(remaining["id"])
+        moved = self.rebind(first, new_owner)
+        self.assertEqual(moved["talentId"], new_owner)
+        self.assertEqual(
+            tuple(self.projection(old_owner).values()),
+            (
+                int(remaining["id"]),
+                "回补简历岗位",
+                sources[1],
+                sources[2],
+                None,
+            ),
+        )
+        destination = self.projection(new_owner)
+        self.assertEqual(destination["resume_primary_id"], int(new_primary["id"]))
+        self.assertEqual(
+            destination["resume_contact_email_id"],
+            self.contact_ids(new_primary["id"])[2],
+        )
+        self.assertEqual(
+            destination["resume_contact_wechat_id"], self.contact_ids(first["id"])[3]
+        )
+        self.assertEqual(
+            {str(row["talent_id"]) for row in self.active_identities(first["id"])},
+            {new_owner},
+        )
+        self.assertEqual(self.rebind(moved, new_owner)["revision"], moved["revision"])
+        links = self.rows(
+            "SELECT talent_id, is_deleted FROM talent_resume WHERE resume_id=:id ORDER BY id",
+            id=first["id"],
+        )
+        self.assertEqual(
+            [(str(row["talent_id"]), row["is_deleted"] == 0) for row in links],
+            [(old_owner, False), (new_owner, True)],
+        )
+
+    def test_revoking_permission_keeps_confirmed_owner_and_withdraws_match_index(self):
+        profile = self.facts()
+        first = self.process(profile)
+        talent_id = first["talentId"]
+        self.assertTrue(self.active_identities(first["id"]))
+
+        draft = self.process({**profile, "work": []})
+        self.assertEqual(
+            [row["talentId"] for row in draft["matchCandidates"]], [talent_id]
+        )
+        excluded = self.set_permission(draft, allowed=False)
+        self.assertEqual(
+            (excluded["status"], excluded["matchCandidates"]), (ResumeStatus.REVIEW, [])
+        )
+        (former_candidate,) = self.rows(
+            "SELECT status FROM talent_match_candidate WHERE resume_id=:id AND talent_id=:talent_id AND is_deleted=0",
+            id=draft["id"],
+            talent_id=talent_id,
+        )
+        self.assertEqual(former_candidate["status"], MatchStatus.EXPIRED)
+
+        revoked = self.set_permission(first, allowed=False)
+        self.assertFalse(revoked["identityMatchAllowed"])
+        self.assertEqual(
+            (revoked["talentId"], revoked["confirmedAt"]),
+            (talent_id, first["confirmedAt"]),
+        )
+        self.assertFalse(self.active_identities(first["id"]))
+        person = self.envelope(self.client.get(f"{TALENTS}/{talent_id}"))
+        self.assertEqual(
+            [source["resumeId"] for source in person["sources"]], [first["id"]]
+        )
+        fresh = self.process(profile)
+        self.assertEqual(fresh["talentOutcome"], "new")
+        self.assertNotEqual(fresh["talentId"], talent_id)
+        restored = self.set_permission(revoked, allowed=True)
+        self.assertEqual(restored["talentId"], talent_id)
+        self.assertTrue(self.active_identities(first["id"]))
+
+    def test_confirmed_edits_sync_authorized_index_and_keep_legacy_index_disabled(self):
+        for allowed in (True, None):
+            with self.subTest(allowed=allowed):
+                profile = self.facts()
+                source = self.process(profile, allowed=allowed)
+                if allowed is None:
+                    self.assertIsNone(source["talentId"])
+                    source = self.confirm(source)
+                old_marks = {
+                    row["key_hash"]
+                    for row in self.active_identities(source["id"])
+                    if row["key_type"] == "EMAIL"
+                }
+                self.assertEqual(len(old_marks), 2 if allowed else 0)
+                profile["contacts"] = [
+                    {"contactType": 2, "value": f"{uuid4().hex}@example.invalid"}
+                ]
+                profile["work"][0]["positionTitle"] = "编辑后岗位"
+                edited = self.save(source["id"], source["revision"], profile)
+                self.assertEqual(
+                    (edited["talentId"], edited["confirmedAt"]),
+                    (source["talentId"], source["confirmedAt"]),
+                )
+                self.assertGreater(edited["revision"], source["revision"])
+                self.assertEqual(
+                    self.projection(edited["talentId"])["latest_position_title"],
+                    "编辑后岗位",
+                )
+                new_marks = {
+                    row["key_hash"]
+                    for row in self.active_identities(source["id"])
+                    if row["key_type"] == "EMAIL"
+                }
+                self.assertEqual(len(new_marks), 2 if allowed else 0)
+                self.assertTrue(old_marks.isdisjoint(new_marks))
+
+    def test_recheck_does_not_automatically_bind_a_rejected_candidate_after_edit(self):
+        exact = self.facts()
+        owner = self.process(exact)
+        draft = self.process({**exact, "work": []})
+        (candidate,) = draft["matchCandidates"]
+        self.assertEqual(candidate["talentId"], owner["talentId"])
+        rejected = self.action(draft, f"match-candidates/{owner['talentId']}/reject")
+        self.assertEqual(rejected["matchCandidates"], [])
+        revised = self.save(rejected["id"], rejected["revision"], exact)
+        result = self.action(revised, "talent-recheck")
+        self.assertEqual(
+            (result["status"], result["talentId"], result["confirmedAt"]),
+            (ResumeStatus.REVIEW, None, None),
+        )
+        self.assertEqual(result["matchCandidates"], [])
+        history = self.rows(
+            "SELECT status FROM talent_match_candidate WHERE resume_id=:id AND is_deleted=0",
+            id=draft["id"],
+        )
+        self.assertEqual([row["status"] for row in history], [MatchStatus.REJECTED])
+
+    def test_warning_keeps_rechecked_draft_pending_until_manual_confirmation(self):
+        profile = self.facts()
+        outcome = parse_structured_profile(profile)
+        outcome.warnings.extend(
+            [REVIEW_PROOF, "转写内容疑似多人合件，请核对姓名与经历归属。"]
+        )
+        draft = self.complete_with_outcome(profile, outcome)
+        self.assertEqual(
+            (draft["status"], draft["talentId"]), (ResumeStatus.REVIEW, None)
+        )
+        self.assertEqual(draft["talentConstructionPath"], "manual_review")
+        rechecked = self.action(draft, "talent-recheck")
+        self.assertEqual(
+            (rechecked["status"], rechecked["talentId"], rechecked["matchCandidates"]),
+            (
+                ResumeStatus.REVIEW,
+                None,
+                [],
+            ),
+        )
+        approved = self.confirm(rechecked)
+        self.assertEqual(
+            (approved["status"], approved["talentOutcome"]),
+            (ResumeStatus.PARSED, "new"),
+        )
+        self.assertEqual(approved["talentConstructionPath"], "manual_review")
+        self.assertIsNotNone(approved["talentId"])
+
+    def test_recheck_cannot_automatically_bind_using_contact_absent_from_parse_evidence(
+        self,
+    ):
+        profile = self.facts()
+        parsed = self.process(profile, allowed=False)
+        profile["contacts"] = [
+            {"contactType": 2, "value": f"updated-{uuid4().hex}@example.invalid"}
+        ]
+        edited = self.save(parsed["id"], parsed["revision"], profile)
+        allowed = self.set_permission(edited, allowed=True)
+        rechecked = self.action(allowed, "talent-recheck")
+        self.assertEqual(
+            (rechecked["status"], rechecked["talentId"], rechecked["confirmedAt"]),
+            (ResumeStatus.REVIEW, None, None),
+        )
+        self.assertFalse(self.active_identities(parsed["id"]))
+
+    def test_confirmed_reparse_keeps_owner_without_indexing_an_unproven_contact(self):
+        profile = self.facts()
+        first = self.process(profile)
+        queued = self.action(first, "parse-tasks", want=202)
+        resume_id, task_id = int(queued["id"]), int(queued["latestTask"]["id"])
+        claim = self.service.archive.claim(resume_id, task_id, "test-worker", 360)
+        outcome = parse_structured_profile(profile)
+        outcome.profile = outcome.profile.model_copy(
+            update={
+                "contacts": [
+                    *outcome.profile.contacts,
+                    Contact(contact_type=1, value=f"139{uuid4().int % 10**8:08d}"),
+                ]
+            }
+        )
+        self.assertTrue(
+            self.service.archive.finish(
+                resume_id, task_id, "test-worker", claim["revision"], outcome
+            )
+        )
+        finished = self.detail(first["id"])
+        self.assertEqual(
+            (finished["status"], finished["talentId"]),
+            (ResumeStatus.PARSED, first["talentId"]),
+        )
+        self.assertEqual(
+            {mark["key_type"] for mark in self.active_identities(first["id"])},
+            {"EMAIL", "COMPANY_NAME"},
+        )
+
+    def test_revoking_during_confirmed_reparse_prevents_worker_from_restoring_identity(
+        self,
+    ):
+        profile = self.facts()
+        first = self.process(profile)
+        queued = self.action(first, "parse-tasks", want=202)
+        resume_id, task_id = int(queued["id"]), int(queued["latestTask"]["id"])
+        claim = self.service.archive.claim(resume_id, task_id, "test-worker", 360)
+        running = self.detail(first["id"])
+        self.assertEqual(running["status"], ResumeStatus.PARSING)
+        revoked = self.set_permission(running, allowed=False)
+        self.assertEqual(
+            (revoked["status"], revoked["talentId"], revoked["identityMatchAllowed"]),
+            (
+                ResumeStatus.PARSING,
+                first["talentId"],
+                False,
+            ),
+        )
+        self.assertFalse(self.active_identities(first["id"]))
+        self.assertTrue(
+            self.service.archive.finish(
+                resume_id,
+                task_id,
+                "test-worker",
+                claim["revision"],
+                parse_structured_profile(profile),
+            )
+        )
+        finished = self.detail(first["id"])
+        self.assertEqual(
+            (
+                finished["status"],
+                finished["talentId"],
+                finished["identityMatchAllowed"],
+            ),
+            (
+                ResumeStatus.PARSED,
+                first["talentId"],
+                False,
+            ),
+        )
+        self.assertEqual(finished["confirmedAt"], first["confirmedAt"])
+        self.assertFalse(self.active_identities(first["id"]))
+
+    def test_concurrent_parse_completion_serializes_first_seen_contact(self):
+        source = self.facts()
+        # Independent documents acquired in parallel, with the same contact and corroborating facts.
+        receipts = []
+        for location in ("青岛", "上海"):
+            profile = dict(
+                source, basic={**source["basic"], "currentLocation": location}
+            )
+            receipt = self.submit(profile)
+            resume_id, task_id = int(receipt["resumeId"]), int(receipt["taskId"])
+            claim = self.service.archive.claim(resume_id, task_id, "talent-test", 360)
+            receipts.append(
+                (
+                    resume_id,
+                    task_id,
+                    claim["revision"],
+                    parse_structured_profile(profile),
+                )
+            )
+        barrier = Barrier(2)
+
+        def complete(args):
+            resume_id, task_id, revision, outcome = args
+            barrier.wait(timeout=10)
+            return self.service.archive.finish(
+                resume_id, task_id, "talent-test", revision, outcome
+            )
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            self.assertEqual(list(pool.map(complete, receipts)), [True, True])
+        records = [self.detail(str(args[0])) for args in receipts]
+        self.assertCountEqual(
+            [r["talentOutcome"] for r in records], ["new", "existing"]
+        )
+        self.assertEqual(records[0]["talentId"], records[1]["talentId"])
+
+    def test_batch_receipt_survives_replay_and_distinguishes_new_from_existing(self):
+        source = self.facts()
+        phone = f"139{uuid4().int % 10**8:08d}"
+        known = self.process(source)
+        contents = [
+            f"姓名：合成建档测试\n手机号：{phone}\n",
+            f"姓名：{source['basic']['name']}\n邮箱：{source['contacts'][0]['value']}\n",
+        ]
+        files = [
+            ("files", (f"qa-{i}.txt", body.encode(), "text/plain"))
+            for i, body in enumerate(contents)
+        ]
+        metadata = json.dumps({"batchKey": str(uuid4()), "identityMatchAllowed": True})
+
+        def upload():
+            return self.envelope(
+                self.client.post(
+                    RESUMES + "/batches", data={"metadata": metadata}, files=files
+                ),
+                202,
+            )
+
+        batch = upload()
+        first, second = self.parse([r["resumeId"] for r in batch["items"]])
+        self.assertEqual(first["talentOutcome"], "new")
+        self.assertIsNone(second["talentId"])
+        self.confirm(second, talent_id=known["talentId"])
+        detail = self.envelope(self.client.get(f"{RESUMES}/batches/{batch['id']}"))
+        self.assertEqual(
+            [(r["talentOutcome"], r["talentId"]) for r in detail["items"]],
+            [("new", first["talentId"]), ("existing", known["talentId"])],
+        )
+        self.assertEqual(
+            [row["talentConstructionPath"] for row in detail["items"]],
+            ["auto_new", "manual_review"],
+        )
+        target = self.process(self.facts())
+        moved = self.rebind(first, target["talentId"])
+        replay = upload()
+        self.assertEqual(replay["id"], batch["id"])
+        self.assertEqual(
+            (replay["items"][0]["talentOutcome"], replay["items"][0]["talentId"]),
+            ("existing", target["talentId"]),
+        )
+        self.action(moved, "invalidate")
+        detail = self.envelope(self.client.get(f"{RESUMES}/batches/{batch['id']}"))
+        invalid = detail["items"][0]
+        self.assertEqual(
+            (
+                invalid["resumeId"],
+                invalid["status"],
+                invalid["talentId"],
+                invalid["talentOutcome"],
+            ),
+            (
+                first["id"],
+                ResumeStatus.INVALID,
+                None,
+                None,
+            ),
+        )

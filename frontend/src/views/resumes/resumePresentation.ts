@@ -1,4 +1,4 @@
-import type { ResumeDetail, ResumeProfile } from '../../api/resumes'
+import type { ResumeDetail, ResumeItem, ResumeProfile } from '../../api/resumes'
 
 type ResumeSection = keyof ResumeProfile
 
@@ -38,6 +38,15 @@ export function resumeEducationLabel(code?: number | null) {
 
 export function resumeGenderLabel(code?: number | null) {
   return ['', '男', '女', '未知'][code ?? 3] ?? '未知'
+}
+
+export function resumeConstructionPathLabel(path: ResumeItem['talentConstructionPath'], confirmed: boolean) {
+  switch (path) {
+    case 'auto_new': return '自动新建人才'
+    case 'secondary_confirmation': return '二次确认'
+    case 'manual_review': return confirmed ? '人工审核' : '待审核'
+    default: return ''
+  }
 }
 
 export function resumeLocationLabel(location?: string | null) {

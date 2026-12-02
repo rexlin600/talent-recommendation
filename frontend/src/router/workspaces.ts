@@ -1,4 +1,9 @@
 import { Aim, Collection, DataAnalysis, Document, Postcard, User } from '@element-plus/icons-vue'
+import type { LocationQuery } from 'vue-router'
+
+export function isTalentExampleView(query: LocationQuery) {
+  return query.view === 'examples' || (typeof query.id === 'string' && query.id.startsWith('T-'))
+}
 
 export const workspaceGroups = [
   {

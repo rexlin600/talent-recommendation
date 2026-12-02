@@ -1,13 +1,20 @@
-from sqlalchemy import Column, Table
+from sqlalchemy import Column, Index, Table, text
 from sqlalchemy.dialects import mysql
+
+from app.models.table_columns import MYSQL_TABLE_OPTIONS, audit_columns, primary_id
 
 from ._metadata import metadata
 
 talent = Table(
     "talent",
     metadata,
-    Column("id", mysql.BIGINT(), primary_key=True),
-    Column("tenant_id", mysql.BIGINT(unsigned=True)),
+    primary_id(),
+    Column(
+        "tenant_id",
+        mysql.BIGINT(unsigned=True),
+        nullable=False,
+        server_default=text("0"),
+    ),
     Column("resume_primary_id", mysql.BIGINT()),
     Column("resume_contact_phone_id", mysql.BIGINT()),
     Column("resume_contact_email_id", mysql.BIGINT()),
@@ -40,11 +47,79 @@ talent = Table(
     Column("salary_max", mysql.DECIMAL(12, 2)),
     Column("salary_currency", mysql.CHAR(3, charset="ascii", collation="ascii_bin")),
     Column("salary_period", mysql.TINYINT(unsigned=True)),
+    Column("current_salary_monthly", mysql.DECIMAL(12, 2)),
     Column("notice_period_days", mysql.SMALLINT(unsigned=True)),
-    Column("job_search_status", mysql.TINYINT(unsigned=True)),
-    Column("state", mysql.TINYINT(unsigned=True)),
-    Column("version", mysql.INTEGER(unsigned=True)),
-    Column("created_by", mysql.VARCHAR(64)),
-    Column("updated_by", mysql.VARCHAR(64)),
-    Column("is_deleted", mysql.BIGINT(unsigned=True)),
+    Column(
+        "job_search_status",
+        mysql.TINYINT(unsigned=True),
+        nullable=False,
+        server_default=text("0"),
+    ),
+    Column("job_search_status_source", mysql.TINYINT(unsigned=True)),
+    Column("job_search_status_at", mysql.DATETIME(fsp=3)),
+    Column("last_active_at", mysql.DATETIME(fsp=3)),
+    Column(
+        "state", mysql.TINYINT(unsigned=True), nullable=False, server_default=text("1")
+    ),
+    Column("merged_into_talent_id", mysql.BIGINT()),
+    Column(
+        "contact_consent_status",
+        mysql.TINYINT(unsigned=True),
+        nullable=False,
+        server_default=text("0"),
+    ),
+    Column("contact_consent_at", mysql.DATETIME(fsp=3)),
+    Column(
+        "do_not_contact",
+        mysql.TINYINT(unsigned=True),
+        nullable=False,
+        server_default=text("0"),
+    ),
+    Column("retention_until", mysql.DATE()),
+    Column(
+        "version",
+        mysql.INTEGER(unsigned=True),
+        nullable=False,
+        server_default=text("0"),
+    ),
+    *audit_columns(),
+    Index("idx_talent_tenant_state", "tenant_id", "is_deleted", "state", "id"),
+    Index("idx_talent_merged", "merged_into_talent_id"),
+    Index("idx_talent_name", "is_deleted", "state", "name", "id"),
+    Index("idx_talent_location", "is_deleted", "state", "current_location", "id"),
+    Index(
+        "idx_talent_expected_city_title",
+        "is_deleted",
+        "state",
+        "expected_city",
+        "expected_title",
+        "id",
+    ),
+    Index("idx_talent_active", "is_deleted", "state", "last_active_at", "id"),
+    Index(
+        "idx_talent_job_search",
+        "is_deleted",
+        "state",
+        "job_search_status",
+        "last_active_at",
+        "id",
+    ),
+    Index("idx_talent_work_start", "is_deleted", "state", "work_start_year", "id"),
+    Index(
+        "idx_talent_graduated_school",
+        "tenant_id",
+        "is_deleted",
+        "state",
+        "graduated_school_id",
+        "id",
+    ),
+    Index(
+        "idx_talent_latest_company",
+        "tenant_id",
+        "is_deleted",
+        "state",
+        "latest_company_id",
+        "id",
+    ),
+    **MYSQL_TABLE_OPTIONS,
 )

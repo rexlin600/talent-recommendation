@@ -47,6 +47,17 @@ class ResumeIntakeTests(unittest.TestCase):
             Column("status", Integer),
             Column("is_deleted", Integer),
             Column("created_at", DateTime),
+            Column("confirmed_at", DateTime),
+        )
+        Table(
+            "talent_resume",
+            metadata,
+            Column("id", Integer, primary_key=True),
+            Column("resume_id", Integer),
+            Column("talent_id", Integer),
+            Column("bind_reason", JSON),
+            Column("bind_method", Integer),
+            Column("is_deleted", Integer),
         )
         metadata.create_all(self.engine)
         self.store = Mock()

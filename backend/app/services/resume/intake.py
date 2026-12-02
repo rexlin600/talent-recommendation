@@ -35,6 +35,10 @@ from app.common.util.download_util import attachment, open_stored_file
 from app.common.util.file_util import original_key
 from app.common.util.resume_crypto_util import structured_source_cipher
 from app.common.util.resume_file_util import decode_text, docx_text, mail_text
+from app.common.util.resume_response_util import (
+    talent_construction_path,
+    talent_outcome,
+)
 from app.common.util.resume_upload_util import (
     UPLOAD_OBJECT_ID_PREFIX,
     IncomingFile,
@@ -44,6 +48,7 @@ from app.common.util.resume_upload_util import (
 )
 from app.common.util.value_util import canonical, fingerprint
 from app.core.config import Settings
+from app.core.task.job_logging import log_job_step
 from app.dao.resume import ResumeDAO
 from app.dao.system import write_operation_log
 from app.exception.error_codes import ErrorCode
@@ -53,6 +58,7 @@ from app.models.resume import (
     resume,
     resume_parse_task,
 )
+from app.models.talent import talent_resume
 from app.schemas.common.request import PageRequest
 from app.schemas.common.response import Page
 from app.schemas.resume.request import (
@@ -135,7 +141,23 @@ BATCH_DOCUMENT_COLUMNS = (
     resume.c.status,
     resume.c.is_deleted,
     resume.c.created_at,
+    resume.c.confirmed_at,
 )
+
+
+def _batch_receipt_query():
+    return select(
+        *BATCH_DOCUMENT_COLUMNS,
+        talent_resume.c.talent_id,
+        talent_resume.c.bind_method,
+        talent_resume.c.bind_reason,
+    ).select_from(
+        resume.outerjoin(
+            talent_resume,
+            (talent_resume.c.resume_id == resume.c.id)
+            & (talent_resume.c.is_deleted == 0),
+        )
+    )
 
 
 class IntakeService:
@@ -209,6 +231,8 @@ class IntakeService:
                 row["channel_code"] != params.channel_code
                 or row["ingest_method"] != params.ingest_method
                 or credentials.get("sourceLabel") != params.source_label
+                or credentials.get("identityMatchAllowed", False)
+                != params.identity_match_allowed
                 or (old_manifest is not None and old_manifest != manifest)
                 or ordinal > len(incoming)
                 or upload_has_changed(incoming[ordinal - 1], row)
@@ -280,10 +304,12 @@ class IntakeService:
                         .removeprefix(".")[:32]
                         or None,
                         size_bytes=file.size,
+                        identity_match_allowed=params.identity_match_allowed,
                         credentials={
                             "batchFileCount": count,
                             "batchManifestSha256": manifest,
                             "sourceLabel": params.source_label,
+                            "identityMatchAllowed": params.identity_match_allowed,
                         },
                     )
                 committed = True
@@ -374,6 +400,7 @@ class IntakeService:
                 source_url=body.source_url,
                 sha256=sha256(canonical(identity)).hexdigest(),
                 structured_content={"encryptedProfile": encrypted},
+                identity_match_allowed=body.identity_match_allowed,
             )
 
     @staticmethod
@@ -387,7 +414,7 @@ class IntakeService:
     def _uploaded_documents(cls, connection, key: str):
         return (
             connection.execute(
-                select(*BATCH_DOCUMENT_COLUMNS)
+                _batch_receipt_query()
                 .where(
                     cls._batch_rows(), resume.c.source_key.startswith(f"upload:{key}:")
                 )
@@ -404,11 +431,25 @@ class IntakeService:
     @classmethod
     def _registered_item(cls, row, *, replayed: bool = False) -> BatchItem:
         deleted = row["is_deleted"]
+        bound = (
+            not deleted
+            and row["status"] != ResumeStatus.INVALID
+            and row.get("talent_id")
+        )
+        status = ResumeStatus.INVALID if deleted else row["status"]
         return BatchItem(
             ordinal=cls._ordinal(row),
             file_name=row["file_name"],
             resume_id=None if deleted else str(row["id"]),
-            status=ResumeStatus.INVALID if deleted else row["status"],
+            status=status,
+            talent_id=str(row["talent_id"]) if bound else None,
+            talent_outcome=talent_outcome(row.get("bind_reason")) if bound else None,
+            talent_construction_path=talent_construction_path(
+                status,
+                row["confirmed_at"] is not None,
+                row.get("bind_method"),
+                row.get("bind_reason"),
+            ),
             replayed=replayed,
         )
 
@@ -554,12 +595,19 @@ class IntakeService:
         counts = {"cleaned": 0, "errors": 0}
         with database_lock(self.engine, RESUME_INTAKE_LOCK) as acquired:
             if not acquired:
+                log_job_step("Original file cleanup skipped: intake lock is busy")
                 return counts
             prefix = original_key(
                 UPLOAD_OBJECT_ID_PREFIX, self.settings.resume_object_prefix
             )
             cutoff = datetime.now(UTC) - timedelta(seconds=stale_seconds)
             scan_limit = limit * 20
+            log_job_step(
+                "Original file cleanup scanning limit=%d stale_seconds=%d scan_limit=%d",
+                limit,
+                stale_seconds,
+                scan_limit,
+            )
             try:
                 objects = list(
                     islice(
@@ -570,6 +618,7 @@ class IntakeService:
                     )
                 )
             except OBJECT_STORAGE_ERRORS:
+                log_job_step("Original file cleanup could not list stored files")
                 return {"cleaned": 0, "errors": 1}
             self._recovery_cursor = (
                 objects[-1][0] if len(objects) == scan_limit else None
@@ -583,6 +632,12 @@ class IntakeService:
                     and fullmatch(rf"{UPLOAD_OBJECT_ID_PREFIX}[0-9a-f]{{64}}", file_id)
                 ):
                     old_objects[file_id] = key
+            log_job_step(
+                "Original file cleanup filtered objects scanned=%d "
+                "matching_age_and_format=%d",
+                len(objects),
+                len(old_objects),
+            )
             if not old_objects:
                 return counts
             with self.engine.connect() as connection:
@@ -593,6 +648,12 @@ class IntakeService:
                         )
                     )
                 )
+            unregistered = len(old_objects) - len(registered)
+            log_job_step(
+                "Original file cleanup checked registration registered=%d unregistered=%d",
+                len(registered),
+                unregistered,
+            )
             previous_key = None
             for file_id, key in old_objects.items():
                 if file_id in registered:
@@ -600,6 +661,10 @@ class IntakeService:
                 if counts["cleaned"] + counts["errors"] >= limit:
                     # Resume at this entry next time rather than skipping unprocessed objects.
                     self._recovery_cursor = previous_key
+                    log_job_step(
+                        "Original file cleanup reached the delete limit remaining=%d",
+                        unregistered - counts["cleaned"] - counts["errors"],
+                    )
                     break
                 try:
                     self.store.delete(key)

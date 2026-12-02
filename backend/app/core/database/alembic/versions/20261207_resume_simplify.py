@@ -213,7 +213,7 @@ def _backfill_profiles(bind: Connection, settings: Settings) -> None:
                 projection = ArchiveService(bind.engine, settings)
                 dao = ResumeDAO(bind)
             profile = _read_profile(bind, projection.crypto, row["draft_version_id"])
-            projection._project(dao, row["id"], None, profile)
+            projection._project(dao, row["id"], profile)
         values = {
             "revision": row["revision"],
             "confirmed_at": row["confirmed_at"] if confirmed_id else None,

@@ -11,6 +11,7 @@ const maxBytes = 50 * 1024 * 1024
 
 const channel = ref<ResumeChannel>(100)
 const sourceLabel = ref('')
+const identityMatchAllowed = ref(false)
 const files = ref<{ id: number; file: File; issue: string }[]>([])
 const fileInput = ref<HTMLInputElement>()
 const filePicker = ref<HTMLButtonElement>()
@@ -24,7 +25,7 @@ const results = computed(() => new Map(partial.value?.items.map(item => [item.or
 let nextId = 0
 let batchKey = ''
 
-watch([channel, sourceLabel], () => {
+watch([channel, sourceLabel, identityMatchAllowed], () => {
   clearSubmission()
 }, { flush: 'sync' })
 
@@ -107,6 +108,7 @@ async function submit() {
       channelCode: channel.value,
       ingestMethod: 1,
       sourceLabel: sourceLabel.value.trim() || null,
+      identityMatchAllowed: identityMatchAllowed.value,
     }, files.value.map(item => item.file))
     if (receipt.items.some(item => item.errorCode === 'STORAGE_UNAVAILABLE' || item.errorCode === 'UPLOAD_INTERRUPTED')) {
       partial.value = receipt
@@ -172,6 +174,13 @@ function requestClose() {
               <input v-model="sourceLabel" type="text" maxlength="192">
             </label>
           </div>
+          <div class="identity-authorization">
+            <label>
+              <input v-model="identityMatchAllowed" type="checkbox" aria-describedby="resume-identity-authorization-note">
+              <span>本批简历已获准用于人才身份比对</span>
+            </label>
+            <p id="resume-identity-authorization-note" class="secondary">身份比对用于判断不同简历是否属于同一人。未勾选也可接入，解析后由人工确认归属。</p>
+          </div>
         </section>
       </fieldset>
       <p v-if="partial" class="drawer-note" role="status">
@@ -195,4 +204,8 @@ function requestClose() {
 .intake-count { color: var(--quiet); font-size: var(--font-size-caption); }
 .upload-files small.file-issue { color: #863b32; }
 .upload-files li > .icon-button { flex: none; }
+.identity-authorization { border-block-start: 1px solid var(--soft-rule); margin-block-start: 14px; padding-block-start: 12px; }
+.identity-authorization label { display: flex; align-items: flex-start; gap: 8px; width: fit-content; font-weight: var(--font-weight-semibold); cursor: pointer; }
+.identity-authorization input { accent-color: var(--accent); margin: 2px 0 0; }
+.identity-authorization p { margin: 6px 0 0 22px; }
 </style>

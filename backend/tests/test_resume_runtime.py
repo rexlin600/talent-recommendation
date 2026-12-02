@@ -2,6 +2,7 @@ import logging
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager, nullcontext
+from contextvars import ContextVar, copy_context
 from threading import Event, Lock
 from unittest.mock import MagicMock, patch
 
@@ -35,6 +36,10 @@ class ResumeRuntimeTests(unittest.TestCase):
         active_workers = set()
         database_running = set()
         refill_workers = set()
+        worker_log_ids = {}
+        log_id = ContextVar("test_dispatch_log_id", default=None)
+        dispatch_context = copy_context()
+        dispatch_context.run(log_id.set, 101)
         self.addCleanup(complete_one.set)
         self.addCleanup(complete_all.set)
 
@@ -59,6 +64,7 @@ class ResumeRuntimeTests(unittest.TestCase):
         def finish(_record, task_id, _owner):
             with workers_lock:
                 active_workers.add(task_id)
+                worker_log_ids[task_id] = log_id.get()
                 if task_id == 40:
                     refill_workers.update(active_workers)
                     refill_started.set()
@@ -89,7 +95,9 @@ class ResumeRuntimeTests(unittest.TestCase):
         ):
             dao.return_value.running_task_count.side_effect = running_outside_dispatch
             dao.return_value.pending_tasks.side_effect = take_pending
-            dispatch = tick_pool.submit(service.dispatch_parse, 50, 360)
+            dispatch = tick_pool.submit(
+                dispatch_context.run, service.dispatch_parse, 50, 360
+            )
             self.assertTrue(ten_running.wait(5))
             with workers_lock:
                 # Cancelling a row does not stop its running worker.
@@ -109,6 +117,7 @@ class ResumeRuntimeTests(unittest.TestCase):
                 dispatch.result(timeout=5),
                 {"claimed": 14, "completed": 14, "failed_writebacks": 0},
             )
+            self.assertEqual(worker_log_ids, dict.fromkeys(range(30, 44), 101))
 
     def test_dispatch_accounts_for_running_attempts_from_another_executor(self):
         engine = MagicMock()
@@ -186,22 +195,53 @@ class ResumeRuntimeTests(unittest.TestCase):
         tick_pool = ThreadPoolExecutor(max_workers=1)
         running = Event()
         complete = Event()
+        summary_logged = Event()
+        log_id = ContextVar("test_dispatch_log_id", default=None)
+        first_trigger = copy_context()
+        first_trigger.run(log_id.set, 101)
+        second_trigger = copy_context()
+        second_trigger.run(log_id.set, 102)
+        steps = []
+        worker_log_ids = []
         self.addCleanup(service.close)
         self.addCleanup(tick_pool.shutdown)
         self.addCleanup(complete.set)
 
         def run_dispatch(_limit, _lease_seconds):
+            worker_log_ids.append(log_id.get())
             running.set()
             complete.wait()
             return {"claimed": 0, "completed": 0, "failed_writebacks": 0}
 
-        with patch.object(service, "dispatch_parse", side_effect=run_dispatch) as run:
-            job = tick_pool.submit(service.schedule_parse_dispatch, 10, 360)
+        def record_step(message, *values):
+            steps.append((log_id.get(), message % values))
+            if message.startswith("Resume parse dispatch claimed="):
+                summary_logged.set()
+
+        with (
+            patch.object(service, "dispatch_parse", side_effect=run_dispatch) as run,
+            patch("app.services.resume.service.log_job_step", side_effect=record_step),
+        ):
+            job = tick_pool.submit(
+                first_trigger.run, service.schedule_parse_dispatch, 10, 360
+            )
             self.assertEqual(job.result(timeout=5), {"started": 1})
             self.assertTrue(running.wait(5))
-            self.assertEqual(service.schedule_parse_dispatch(10, 360), {"started": 0})
+            self.assertEqual(
+                second_trigger.run(service.schedule_parse_dispatch, 10, 360),
+                {"started": 0},
+            )
             run.assert_called_once_with(10, 360)
             complete.set()
+            self.assertTrue(summary_logged.wait(5))
+            self.assertEqual(worker_log_ids, [101])
+            self.assertEqual(
+                steps,
+                [
+                    (102, "Resume parse dispatch skipped reason=dispatch_already_running"),
+                    (101, "Resume parse dispatch claimed=0 completed=0 failed_writebacks=0"),
+                ],
+            )
 
     def test_workbook_formula_and_unsafe_zip_path_are_encoded_as_data(self):
         for raw in ("=SUM(A1:A2)", "+1+1", "-1+1", " @A1"):

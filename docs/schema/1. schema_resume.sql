@@ -44,6 +44,7 @@ CREATE TABLE resume (
   revision INT UNSIGNED NOT NULL DEFAULT 0,
   confirmed_at DATETIME(3) NULL,
   profile_parse_task_id BIGINT NULL,
+  identity_match_allowed TINYINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '已获准用于身份比对 0 否、1 是',
   PRIMARY KEY (id),
   UNIQUE KEY uk_resume_document (channel_code, source_key, sha256),
   KEY idx_resume_status (is_deleted, status, created_at, id),

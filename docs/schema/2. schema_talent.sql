@@ -105,6 +105,7 @@ CREATE TABLE talent_resume (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='人才与简历的绑定关系及依据';
 
 -- 一行记录某个人才从一条简历明细取得的一种指纹。同一摘要允许来自多个来源 也允许命中不同人才。
+-- 首次建档由应用按完整联系方式指纹取得数据库连接级命名锁，事务提交或回滚后释放。
 -- 应用按相同证据合并计分。例如同一邮箱明细可保存 EXACT 和 CASEFOLD 两个指纹 匹配时只计一条邮箱证据。
 -- 应用校验线索类型、指纹变体与来源表的对应关系。联系方式从 resume_contact 读取 不填时间区间。
 -- 学校、公司、项目分别从 resume_education、resume_work_experience、resume_project_experience 读取。
@@ -178,7 +179,7 @@ CREATE TABLE talent_profile (
   profile_version INT UNSIGNED NOT NULL DEFAULT 0 COMMENT '画像版本',
   input_digest BINARY(32) NULL COMMENT '画像输入摘要',
   generator_version VARCHAR(64) NULL COMMENT '生成器版本',
-  state TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '画像状态 1 待生成、2 可用、3 已撤下、4 生成失败、5 生成中',
+  state TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '画像状态 1 待生成、2 可用、3 已撤下、4 生成失败、5 生成中、6 待更新',
   generated_at DATETIME(3) NULL COMMENT '最近成功生成时间',
   failure_code VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL COMMENT '失败原因编码',
   failure_reason VARCHAR(500) NULL COMMENT '失败说明',

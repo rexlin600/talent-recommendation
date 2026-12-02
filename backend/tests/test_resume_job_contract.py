@@ -2,6 +2,7 @@ import asyncio
 import json
 import logging
 import unittest
+from contextvars import Context, copy_context
 from io import StringIO
 from tempfile import TemporaryDirectory
 from unittest.mock import AsyncMock, Mock, patch
@@ -17,10 +18,12 @@ from app.apps.task.jobs.resume_jobs import (
     bind_resume_job,
     parse_job_params,
 )
-from app.core.task.job_logging import ConsoleLogFilter, TaskDiskLog
+from app.core.task.job_logging import ConsoleLogFilter, TaskDiskLog, log_job_step
 from pyxxl import ExecutorConfig
+from pyxxl.ctx import g
 from pyxxl.enum import executorBlockStrategy
 from pyxxl.executor import Executor, JobHandler
+from pyxxl.logger import new_logger
 from pyxxl.schema import RunData
 
 INVALID_PARAMS = "简历任务参数必须是符合任务定义的 JSON 对象"
@@ -29,13 +32,13 @@ INVALID_PARAMS = "简历任务参数必须是符合任务定义的 JSON 对象"
 class ResumeJobContractTests(unittest.TestCase):
     def test_schedule_profiles_have_distinct_handlers_and_safe_strategies(self):
         self.assertEqual(
-            [(job.name, job.cron, job.timeout_seconds) for job in RESUME_JOBS],
+            [(job.name, job.title, job.cron, job.timeout_seconds) for job in RESUME_JOBS],
             [
-                ("resumeParseDispatch", "0/10 * * * * ?", 540),
-                ("resumeParseRecover", "15 * * * * ?", 60),
-                ("resumeExportDispatch", "5/10 * * * * ?", 1260),
-                ("resumeCloudFileCleanup", "45 * * * * ?", 120),
-                ("resumeIntakeRecover", "30 * * * * ?", 60),
+                ("resumeParseDispatch", "【简历】解析并抽取简历", "0/10 * * * * ?", 540),
+                ("resumeParseRecover", "【简历】回收解析超时简历", "15 * * * * ?", 60),
+                ("resumeExportDispatch", "【简历】生成导出文件", "5/10 * * * * ?", 1260),
+                ("resumeCloudFileCleanup", "【手动】清理百炼临时文件", "45 * * * * ?", 120),
+                ("resumeIntakeRecover", "【简历】清理未登记原件", "30 * * * * ?", 60),
             ],
         )
         for job in RESUME_JOBS:
@@ -112,6 +115,37 @@ class ResumeJobContractTests(unittest.TestCase):
 
 
 class ResumeJobExecutionTests(unittest.IsolatedAsyncioTestCase):
+    async def test_background_step_remains_readable_after_the_trigger_finishes(self):
+        log_dir = self.enterContext(TemporaryDirectory())
+        factory = TaskDiskLog(log_dir, logger=Mock())
+        run = RunData.from_dict(
+            {
+                "executorHandler": PARSE_DISPATCH.name,
+                "executorBlockStrategy": PARSE_DISPATCH.block_strategy,
+                "jobId": 24,
+                "logId": 88,
+            }
+        )
+
+        def capture_background_context():
+            g.set_xxl_run_data(run)
+            with new_logger(factory, run.logId):
+                log_job_step("Dispatch submitted")
+                return copy_context()
+
+        background = Context().run(capture_background_context)
+        await asyncio.to_thread(background.run, log_job_step, "Dispatch completed")
+        reopened = TaskDiskLog(log_dir, logger=Mock())
+        result = await reopened.get_logs(
+            {"logId": run.logId, "fromLineNum": 1, "logDateTim": 0}
+        )
+        lines = result["logContent"].splitlines()
+        self.assertEqual(len(lines), 2)
+        self.assertIn("Dispatch submitted", lines[0])
+        self.assertIn("Dispatch completed", lines[1])
+        for line in lines:
+            self.assertIn("handler=resumeParseDispatch job_id=24 log_id=88", line)
+
     async def test_all_jobs_register_as_async_and_run_with_defaults_without_context(
         self,
     ):
@@ -137,6 +171,8 @@ class ResumeJobExecutionTests(unittest.IsolatedAsyncioTestCase):
                 return {"failed": 0, "claimed": 0}
             if params.limit == 6:
                 return {"failed": 1, "claimed": 6}
+            if params.limit == 7:
+                raise RuntimeError("sensitive-failure-data")
             return {"failed": 0, "claimed": params.limit}
 
         work = AsyncMock(side_effect=run)
@@ -173,6 +209,7 @@ class ResumeJobExecutionTests(unittest.IsolatedAsyncioTestCase):
             (4, {"limit": 3}),
             (5, '{"limit": 1}'),
             (6, '{"limit": 6}'),
+            (7, '{"limit": 7}'),
         )
         tasks = []
         for job_id, raw in triggers:
@@ -200,6 +237,7 @@ class ResumeJobExecutionTests(unittest.IsolatedAsyncioTestCase):
                 104: {"code": 500, "msg": INVALID_PARAMS},
                 105: {"code": 200, "msg": "claimed=0, failed=0"},
                 106: {"code": 200, "msg": "claimed=6, failed=1"},
+                107: {"code": 500, "msg": "简历任务执行失败，请查看执行器任务日志"},
             },
         )
         self.assertCountEqual(
@@ -207,7 +245,7 @@ class ResumeJobExecutionTests(unittest.IsolatedAsyncioTestCase):
                 (call.args[0].limit, call.args[0].lease_seconds)
                 for call in work.await_args_list
             ],
-            [(2, 75), (5, 360), (1, 360), (6, 360)],
+            [(2, 75), (5, 360), (1, 360), (6, 360), (7, 360)],
         )
         terminal = output.getvalue()
         self.assertRegex(terminal, r"INFO Job result duration_ms=\d+ .*log_id=101")
@@ -231,3 +269,6 @@ class ResumeJobExecutionTests(unittest.IsolatedAsyncioTestCase):
                 self.assertNotIn("RunData(", log)
                 self.assertNotIn("sensitive-invalid-value", log)
         self.assertIn("Traceback", await logger_factory.read_task_logs(103))
+        failed = await logger_factory.read_task_logs(107)
+        self.assertIn("Execution failed error_type=RuntimeError", failed)
+        self.assertNotIn("sensitive-failure-data", failed + terminal)

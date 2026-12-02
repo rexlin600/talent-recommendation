@@ -43,6 +43,14 @@ class ResumeCrypto:
     def _search_key(self) -> bytes:
         return hmac.digest(self._key_material[1], b"resume-contact-search-v1", "sha256")
 
+    @cached_property
+    def _identity_key(self) -> bytes:
+        return hmac.digest(self._key_material[1], b"talent-identity:tenant-0:v1", "sha256")
+
+    def identity_hash(self, key_type: str, variant: str, value: str) -> bytes:
+        message = f"{key_type}:{variant}:{value}".encode()
+        return hmac.digest(self._identity_key, message, "sha256")
+
     def contact_hash(self, contact_type: int, value: str) -> bytes:
         return hmac.digest(
             self._search_key, f"{contact_type}:{value}".encode(), "sha256"

@@ -2,7 +2,7 @@
 import { Connection, Expand, Fold, RefreshRight } from '@element-plus/icons-vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { workspaceGroups } from '../router/workspaces'
+import { isTalentExampleView, workspaceGroups } from '../router/workspaces'
 import { useConnectionStore } from '../stores/connection'
 
 const route = useRoute()
@@ -11,7 +11,7 @@ const main = ref<HTMLElement | null>(null)
 const collapsed = ref(false)
 const navigationKey = 'workbench-navigation-collapsed'
 const connectionLabels = { idle: '等待检查服务', checking: '正在检查服务', online: '服务已连接', offline: '服务连接失败' }
-const localRecords = computed(() => route.name === 'talents' || route.name === 'jobs')
+const localRecords = computed(() => route.name === 'jobs' || (route.name === 'talents' && isTalentExampleView(route.query)))
 
 function toggleNavigation() {
   collapsed.value = !collapsed.value

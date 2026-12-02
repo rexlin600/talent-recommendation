@@ -8,6 +8,7 @@
 
 # Python
 /backend/.venv/
+/backend/.runtime/
 __pycache__/
 *.py[cod]
 .pytest_cache/

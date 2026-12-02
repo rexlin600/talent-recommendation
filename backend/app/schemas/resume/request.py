@@ -66,6 +66,9 @@ class IntakeMetadata(ResumeData):
     ingest_method: IngestMethod = IngestMethod.UPLOAD
     source_label: FilterText | None = None
     authorized: Authorized | None = Field(default=None, deprecated=True)
+    identity_match_allowed: bool = Field(
+        default=False, strict=True, description="本批简历已取得人才身份比对许可"
+    )
 
 
 class StructuredIntake(ResumeData):
@@ -80,6 +83,9 @@ class StructuredIntake(ResumeData):
     fetched_at: datetime | None = None
     profile: ResumeProfile
     authorized: Authorized
+    identity_match_allowed: bool = Field(
+        default=False, strict=True, description="该简历已取得人才身份比对许可"
+    )
 
     @model_validator(mode="after")
     def valid_time(self):
@@ -102,6 +108,13 @@ class ResumeAction(ResumeData):
 class ExistingTalent(ResumeData):
     mode: Literal["existing"]
     talent_id: RecordId
+    from_candidate: bool = Field(
+        default=False, strict=True, description="选择待审候选时复查候选及其证据"
+    )
+
+
+class IdentityMatchPermission(ResumeAction):
+    allowed: bool = Field(strict=True, description="是否获准将简历用于人才身份比对")
 
 
 class NewTalent(ResumeData):

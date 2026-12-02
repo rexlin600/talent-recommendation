@@ -1,11 +1,18 @@
 """Normalize, redact and map structured resume profile values."""
 
 import re
+import unicodedata
 from calendar import monthrange
+from collections.abc import Iterable
 from datetime import date, timedelta
 
 from pydantic.alias_generators import to_snake
 
+from app.common.constants.resume_parser_constants import (
+    REVIEW_INVALID_CONTACT,
+    REVIEW_PROOF,
+    REVIEW_UNSUPPORTED_FIELDS,
+)
 from app.common.constants.validation_constants import EMAIL_RE, MOBILE_RE
 from app.common.util.resume_text_util import resume_compact_key
 from app.common.util.text_util import clean_keyword, normalize_phone, scrub
@@ -13,6 +20,10 @@ from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError
 from app.schemas.resume.profile import Contact, ResumeProfile
 from app.schemas.resume.response import EvidenceItem
+
+_IDENTITY_CLEANUP_WARNINGS = frozenset(
+    {REVIEW_INVALID_CONTACT, REVIEW_PROOF, REVIEW_UNSUPPORTED_FIELDS}
+)
 
 
 def normalize_contact_value(contact: Contact) -> str | None:
@@ -130,6 +141,44 @@ def _indexed_evidence(items, path):
         index = int(path[0])
         return (items[index],) if index < len(items) else ()
     return items if not path else ()
+
+
+def identity_match_profile(
+    profile: ResumeProfile,
+    evidence: list[EvidenceItem],
+    raw_text: str | None,
+    warnings: Iterable[str],
+) -> tuple[ResumeProfile, bool]:
+    """Keep source-backed contacts for lookup and decide if the result may auto-confirm."""
+    body = clean_keyword(raw_text)
+    name = resume_compact_key(profile.basic.name or "")
+    name_proven = False
+    covered = set()
+    indexed = tuple(enumerate(profile.contacts))
+    for item in evidence:
+        field, *path = re.findall(r"[\w]+", item.field) or ("",)
+        quote = clean_keyword(item.quote)
+        if not quote or quote not in body:
+            continue
+        if name and (field == "name" or field == "basic" and path == ["name"]):
+            name_proven |= name in resume_compact_key(quote)
+        elif field == "contacts":
+            for index, contact in _indexed_evidence(indexed, path):
+                if _contact_evidence([contact], [], item.quote):
+                    covered.add(index)
+    selected = profile.model_copy(
+        update={"contacts": [contact for index, contact in indexed if index in covered]}
+    )
+    verified = normalize_profile_contacts(selected, strict=False)
+    eligible = (
+        name_proven
+        and bool(verified.contacts)
+        and all(
+            isinstance(warning, str) and warning in _IDENTITY_CLEANUP_WARNINGS
+            for warning in warnings
+        )
+    )
+    return verified, eligible
 
 
 def _contact_evidence(contacts, path, quote: str) -> bool:
@@ -266,6 +315,11 @@ def normalize_profile_contacts(
             if strict:
                 raise BusinessError(ErrorCode.INVALID_REQUEST, "请核对联系方式格式")
             continue
+        if contact.contact_type == 2:
+            local, domain = (
+                unicodedata.normalize("NFKC", contact.value).strip().rsplit("@", 1)
+            )
+            value = f"{local}@{domain.lower()}"
         identity = (contact.contact_type, value)
         if identity not in seen:
             seen.add(identity)

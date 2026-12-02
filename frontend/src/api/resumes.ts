@@ -21,6 +21,8 @@ export type CreateExport = Schema['CreateExport']
 export type SaveResume = Schema['SaveResume']
 export type ConfirmResume = Schema['ConfirmResume']
 export type ResumeAction = Schema['ResumeAction']
+export type IdentityMatchPermission = Schema['IdentityMatchPermission']
+export type MatchCandidate = Schema['MatchCandidate']
 export type LinkTalent = Schema['LinkTalent']
 export type ResumeSearch = NonNullable<operations['searchResumes']['parameters']['query']>
 export interface Page<T> {
@@ -135,6 +137,11 @@ export const resumeApi = {
     }), signal),
   saveProfile: (id: string, body: SaveResume) => send<ResumeDetail>(resumePath(id) + '/profile', 'PUT', body),
   confirm: (id: string, body: ConfirmResume) => action(id, 'confirm', body),
+  setIdentityMatchPermission: (id: string, body: IdentityMatchPermission) =>
+    send<ResumeDetail>(resumePath(id) + '/identity-match-permission', 'PUT', body),
+  recheckTalent: (id: string, body: ResumeAction) => action(id, 'talent-recheck', body),
+  rejectMatchCandidate: (id: string, talentId: string, body: ResumeAction) =>
+    action(id, 'match-candidates/' + segment(talentId) + '/reject', body),
   retainReview: (id: string, body: ResumeAction) => action(id, 'retain-review', body),
   invalidate: (id: string, body: ResumeAction) => action(id, 'invalidate', body),
   linkTalent: (id: string, body: LinkTalent) => send<ResumeDetail>(resumePath(id) + '/talent', 'PUT', body),

@@ -5,6 +5,7 @@ from datetime import date, datetime
 
 from app.common.constants.database_constants import DATABASE_TIME_ZONE
 from app.common.enums.resume_enums import ParseStatus, ResumeStatus
+from app.common.enums.talent_enums import BindingMethod
 from app.common.util.datetime_util import api_time
 from app.common.util.resume_profile_util import (
     decode_education_flag,
@@ -16,7 +17,37 @@ from app.schemas.resume.response import (
     ResumeEducationPreview,
     ResumeItem,
     ResumeWorkPreview,
+    TalentConstructionPath,
+    TalentOutcome,
 )
+
+
+def talent_outcome(bind_reason: object) -> TalentOutcome | None:
+    value = bind_reason.get("outcome") if isinstance(bind_reason, dict) else None
+    return value if value in ("new", "existing") else None
+
+
+def talent_construction_path(
+    status: ResumeStatus,
+    confirmed: bool,
+    bind_method: int | None,
+    bind_reason: object,
+) -> TalentConstructionPath | None:
+    if status == ResumeStatus.INVALID:
+        return None
+    if status == ResumeStatus.REVIEW and not confirmed:
+        return "manual_review"
+    if not confirmed:
+        return None
+    if bind_method == BindingMethod.MANUAL:
+        return "manual_review"
+    if bind_method == BindingMethod.AUTOMATIC:
+        outcome = talent_outcome(bind_reason)
+        if outcome == "new":
+            return "auto_new"
+        if outcome == "existing":
+            return "secondary_confirmation"
+    return None
 
 
 def parse_attempt_response(row) -> ParseAttempt:
@@ -162,6 +193,12 @@ def resume_item_response(
         else None,
         parse_duration_ms=max(0, duration) if duration is not None else None,
         issue=_resume_issue(row),
+        talent_construction_path=talent_construction_path(
+            row["status"],
+            row["confirmed_at"] is not None,
+            row.get("bind_method"),
+            row.get("bind_reason"),
+        ),
     )
 
 

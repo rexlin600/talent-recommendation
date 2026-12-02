@@ -15,6 +15,7 @@ from app.schemas.resume.profile import RecordId
 from app.schemas.resume.request import (
     ConfirmResume,
     CreateExport,
+    IdentityMatchPermission,
     IntakeMetadata,
     LinkTalent,
     ResumeAction,
@@ -53,6 +54,10 @@ def get_resume_service(request: Request):
 
 Service = Annotated[object, Depends(get_resume_service)]
 Paging = Annotated[PageRequest, Query()]
+ReviewErrors = {
+    404: {"model": ApiResponse[ErrorDetails]},
+    409: {"model": ApiResponse[ErrorDetails]},
+}
 Binary = {"schema": {"type": "string", "format": "binary"}}
 Download = {200: {"content": {"application/octet-stream": Binary}}}
 Original = {
@@ -302,11 +307,63 @@ def save_resume_profile(
     "/{resume_id}/confirm",
     operation_id="confirmResume",
     summary="确认当前简历并归属人才",
+    responses=ReviewErrors,
 )
 def confirm_resume(
     resume_id: RecordId, body: ConfirmResume, service: Service, request_id: RequestId
 ) -> ApiResponse[ResumeDetail]:
     return ApiResponse[ResumeDetail].ok(service.confirm(resume_id, body), request_id)
+
+
+@router.put(
+    "/{resume_id}/identity-match-permission",
+    operation_id="setResumeIdentityMatchPermission",
+    summary="设置简历身份比对许可",
+    description="撤回许可会停止身份比对并关闭待审候选。已确认的档案归属继续有效。",
+    responses=ReviewErrors,
+)
+def set_resume_identity_match_permission(
+    resume_id: RecordId,
+    body: IdentityMatchPermission,
+    service: Service,
+    request_id: RequestId,
+) -> ApiResponse[ResumeDetail]:
+    return ApiResponse[ResumeDetail].ok(
+        service.set_identity_match_permission(resume_id, body), request_id
+    )
+
+
+@router.post(
+    "/{resume_id}/talent-recheck",
+    operation_id="recheckResumeTalent",
+    summary="重新依据当前简历查找人才归属",
+    description="基于当前修订与有效身份线索重新判断，并返回最新简历详情。",
+    responses=ReviewErrors,
+)
+def recheck_resume_talent(
+    resume_id: RecordId, body: ResumeAction, service: Service, request_id: RequestId
+) -> ApiResponse[ResumeDetail]:
+    return ApiResponse[ResumeDetail].ok(
+        service.recheck_talent(resume_id, body), request_id
+    )
+
+
+@router.post(
+    "/{resume_id}/match-candidates/{talent_id}/reject",
+    operation_id="rejectResumeMatchCandidate",
+    summary="拒绝待审的简历人才候选",
+    responses=ReviewErrors,
+)
+def reject_resume_match_candidate(
+    resume_id: RecordId,
+    talent_id: RecordId,
+    body: ResumeAction,
+    service: Service,
+    request_id: RequestId,
+) -> ApiResponse[ResumeDetail]:
+    return ApiResponse[ResumeDetail].ok(
+        service.reject_match_candidate(resume_id, talent_id, body), request_id
+    )
 
 
 @router.post(

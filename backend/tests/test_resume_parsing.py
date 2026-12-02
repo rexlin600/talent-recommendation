@@ -8,7 +8,7 @@ from email.message import EmailMessage
 from io import BytesIO
 from time import monotonic, time
 from typing import get_args
-from unittest.mock import Mock, patch
+from unittest.mock import ANY, Mock, patch
 from zipfile import ZipFile
 
 import httpx
@@ -1128,12 +1128,30 @@ class ResumeCloudFilesContractTests(unittest.TestCase):
         with (
             patch.object(cloud, "_deadline", return_value=monotonic() + 10),
             patch("app.services.resume.cloud.sleep"),
+            patch("app.services.resume.cloud.log_job_step") as log_step,
             self.assertRaises(CloudError) as error,
         ):
             cloud.document({"id": 12}, 7, b"test document", "pdf")
         self.assertEqual(error.exception.code, "CLOUD_TIMEOUT")
         self.assertEqual(len(listed), 2)
         self.assertEqual(deleted, ["file-match"])
+        log_step.assert_any_call(
+            "Bailian resume request task_id=%s operation=%s outcome=%s "
+            "http_status=%s elapsed_ms=%d",
+            7,
+            "document_upload",
+            "client_timeout",
+            "-",
+            ANY,
+        )
+        log_step.assert_any_call(
+            "Bailian resume upload cleanup task_id=%d "
+            "operation=document_delete outcome=success elapsed_ms=%d",
+            7,
+            ANY,
+        )
+        self.assertNotIn("file-match", str(log_step.call_args_list))
+        self.assertNotIn(filename, str(log_step.call_args_list))
 
     def test_reconciliation_ignores_active_tasks_fresh_uploads_and_other_namespaces(
         self,
@@ -1159,10 +1177,23 @@ class ResumeCloudFilesContractTests(unittest.TestCase):
                 ("file-other", f"resume-{'b' * 24}-7-{old}-{token}.pdf"),
             )
         ]
-        with patch.object(cloud, "_active_tasks", return_value={8}) as active:
+        with (
+            patch.object(cloud, "_active_tasks", return_value={8}) as active,
+            patch("app.services.resume.cloud.log_job_step") as log_step,
+        ):
             self.assertEqual(cloud.cleanup(10), {"deleted": 1, "deferred": 0})
         active.assert_called_once_with({7, 8})
         self.assertEqual(deleted, ["file-expired"])
+        log_step.assert_any_call(
+            "Cloud file cleanup filtered files scanned=%d matching_age_and_scope=%d "
+            "protected_by_lease=%d selected_for_delete=%d",
+            4,
+            2,
+            1,
+            1,
+        )
+        self.assertNotIn("file-expired", str(log_step.call_args_list))
+        self.assertNotIn(cloud._file_prefix, str(log_step.call_args_list))
 
     def test_exact_name_reconciliation_paginates_and_404_delete_is_complete(self):
         requests = []

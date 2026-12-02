@@ -37,14 +37,14 @@ class ResumeArchiveUnitTests(unittest.TestCase):
                 "contacts": [
                     {"contactType": 1, "value": "+86 138-0013-8000"},
                     {"contactType": 1, "value": "13800138000"},
-                    {"contactType": 2, "value": "ALIAS@example.com"},
+                    {"contactType": 2, "value": "ALIAS@EXAMPLE.com"},
                 ],
             }
         )
         normalized = normalize_profile_contacts(profile, strict=True)
         self.assertEqual(
             [item.value for item in normalized.contacts],
-            ["13800138000", "alias@example.com"],
+            ["13800138000", "ALIAS@example.com"],
         )
         self.assertEqual(len(profile.contacts), 3)
         self.assertEqual(

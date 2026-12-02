@@ -22,9 +22,47 @@ from app.models.resume import (
     resume_work_experience,
 )
 from app.schemas.resume.request import ResumeSearch
-from sqlalchemy import func, inspect, select, update
+from sqlalchemy import UniqueConstraint, func, inspect, select, update
 from sqlalchemy.dialects import mysql
 from sqlalchemy.pool import NullPool
+
+
+def assert_mysql_table_matches(test, inspector, table):
+    # Incremental migrations can append columns to a different physical position.
+    reflected = {column["name"]: column for column in inspector.get_columns(table.name)}
+    test.assertEqual(set(table.columns.keys()), set(reflected))
+    dialect = mysql.dialect()
+    for model in table.columns:
+        live = reflected[model.name]
+        test.assertEqual(model.nullable, live["nullable"], model.name)
+        test.assertEqual(
+            model.type.compile(dialect=dialect).upper(),
+            live["type"]
+            .compile(dialect=dialect)
+            .upper()
+            .replace(" CHARACTER SET UTF8MB4 COLLATE UTF8MB4_", " COLLATE UTF8MB4_"),
+            model.name,
+        )
+    test.assertEqual(
+        list(table.primary_key.columns.keys()),
+        inspector.get_pk_constraint(table.name)["constrained_columns"],
+    )
+    indexes = {
+        idx.name: (tuple(idx.columns.keys()), bool(idx.unique)) for idx in table.indexes
+    }
+    # MySQL exposes UNIQUE constraints as unique indexes on reflection.
+    indexes.update(
+        (constraint.name, (tuple(constraint.columns.keys()), True))
+        for constraint in table.constraints
+        if isinstance(constraint, UniqueConstraint)
+    )
+    test.assertEqual(
+        indexes,
+        {
+            idx["name"]: (tuple(idx["column_names"]), bool(idx["unique"]))
+            for idx in inspector.get_indexes(table.name)
+        },
+    )
 
 
 class ResumeDAOGuardTests(unittest.TestCase):
@@ -151,41 +189,9 @@ class ResumeDAOMySQLTests(unittest.TestCase):
         }
         self.assertEqual(len(baseline_metadata.tables), 15)
         self.assertTrue(set(baseline_metadata.tables).issubset(live_tables))
-        dialect = mysql.dialect()
         for table in baseline_metadata.sorted_tables:
             with self.subTest(table=table.name):
-                reflected = inspector.get_columns(table.name)
-                self.assertEqual(
-                    [column.name for column in table.columns],
-                    [column["name"] for column in reflected],
-                )
-                for model, live in zip(table.columns, reflected, strict=True):
-                    self.assertEqual(model.nullable, live["nullable"], model.name)
-                    self.assertEqual(
-                        model.type.compile(dialect=dialect).upper(),
-                        live["type"]
-                        .compile(dialect=dialect)
-                        .upper()
-                        .replace(
-                            " CHARACTER SET UTF8MB4 COLLATE UTF8MB4_",
-                            " COLLATE UTF8MB4_",
-                        ),
-                        model.name,
-                    )
-                self.assertEqual(
-                    list(table.primary_key.columns.keys()),
-                    inspector.get_pk_constraint(table.name)["constrained_columns"],
-                )
-                self.assertEqual(
-                    {
-                        idx.name: (tuple(idx.columns.keys()), bool(idx.unique))
-                        for idx in table.indexes
-                    },
-                    {
-                        idx["name"]: (tuple(idx["column_names"]), bool(idx["unique"]))
-                        for idx in inspector.get_indexes(table.name)
-                    },
-                )
+                assert_mysql_table_matches(self, inspector, table)
 
     def test_document_replay_reuses_identity_without_reviving_soft_deleted_document(
         self,

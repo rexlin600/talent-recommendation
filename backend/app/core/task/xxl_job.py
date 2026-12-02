@@ -1,6 +1,5 @@
 import logging
 from hmac import compare_digest
-from pathlib import Path
 
 from aiohttp import web
 from pyxxl import ExecutorConfig, PyxxlRunner
@@ -20,13 +19,15 @@ class TaskRunner(PyxxlRunner):
         )
 
 
-def run_executor(settings: Settings, log_dir: Path, *, handler: JobHandler) -> None:
+def run_executor(settings: Settings, *, handler: JobHandler) -> None:
     if settings.xxl_job_access_token is None:
         raise MissingSetting("XXL_JOB_ACCESS_TOKEN")
     token = settings.xxl_job_access_token.get_secret_value()
     if not settings.xxl_job_admin_url:
         raise MissingSetting("XXL_JOB_ADMIN_URL")
 
+    log_dir = settings.xxl_job_log_dir
+    log_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
     executor_logger = configure_task_logging()
     # pyxxl logs its full configuration at debug level, including the token.
     logging.getLogger("pyxxl.setting").disabled = True

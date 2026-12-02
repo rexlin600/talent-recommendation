@@ -85,6 +85,7 @@ class ResumeDAO:
             "size_bytes",
             "structured_content",
             "credentials",
+            "identity_match_allowed",
         }
         if values.keys() - allowed:
             raise ValueError(

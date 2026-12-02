@@ -1,172 +1,191 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import { Link, Plus } from '@element-plus/icons-vue'
+import { computed, defineAsyncComponent, ref, useTemplateRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { degrees, matches, terms, type Talent } from '../../domain/recruitment'
-import { skillNames } from '../../domain/profile-details'
-import { useRecruitment } from '../../stores/recruitment'
+import { Link } from '@element-plus/icons-vue'
+import { talentApi, talentErrorMessage, talentJobSearchLabel, talentJobSearchLabels, talentStateLabels, type TalentList, type TalentSearch, type TalentSummary } from '../../api/talents'
 import FilterBar from '../../components/management/FilterBar.vue'
-import HistoryEntries from '../../components/management/HistoryEntries.vue'
 import ManagementPage from '../../components/management/ManagementPage.vue'
-import ProfileAvatar from '../../components/management/ProfileAvatar.vue'
-import ProfileMetadata from '../../components/management/ProfileMetadata.vue'
-import RecordStatus from '../../components/management/RecordStatus.vue'
 import RecordTable from '../../components/management/RecordTable.vue'
-import { type FilterField, useRegister } from '../../components/management/useRegister'
-import TalentDetail from './TalentDetail.vue'
+import RecordStatus from '../../components/management/RecordStatus.vue'
+import RecordTime from '../../components/management/RecordTime.vue'
+import type { FilterField } from '../../components/management/useRegister'
+import { isTalentExampleView } from '../../router/workspaces'
+import ResumeHistoryPreview from '../resumes/ResumeHistoryPreview.vue'
+import { focusResumeTarget, resumeEducationLabel, resumeLocationLabel } from '../resumes/resumePresentation'
+import TalentArchive from './TalentArchive.vue'
+import TalentListIdentity from './TalentListIdentity.vue'
+import { talentJobPeriod } from './talentPresentation'
 
-const store = useRecruitment()
+const TalentExampleWorkspace = defineAsyncComponent(() => import('./TalentExampleWorkspace.vue'))
 const route = useRoute()
 const router = useRouter()
+const talentId = computed(() => typeof route.query.id === 'string' ? route.query.id : '')
+const examples = computed(() => isTalentExampleView(route.query))
+const directory = useTemplateRef<InstanceType<typeof ManagementPage>>('directory')
 const filter = ref<Record<string, string>>({})
-const selected = ref<string[]>([])
-const creating = ref(false)
-const editing = ref(false)
-const detail = computed(() => store.ready ? store.data.talents.find(item => item.id === route.query.id) : undefined)
-const missing = computed(() => Boolean(route.query.id) && store.ready && !detail.value && !store.storageError)
+const tab = ref('')
+const page = ref(1)
+const pageSize = ref(window.matchMedia('(width > 880px) and (min-height: 1000px)').matches ? 20 : 10)
+const result = ref<TalentList>()
+const busy = ref(false)
+const error = ref('')
+const refresh = ref(0)
+const states = [1, 2, 3, 4] as const
+const educationLevels = [1, 2, 3, 4, 5, 6].map(resumeEducationLabel)
 const quick: FilterField[] = [
-  { key: 'query', label: '搜索人才', type: 'search', placeholder: '姓名 / 人才 ID / 公司 / 技能' },
-  { key: 'city', label: '当前城市' }, { key: 'degree', label: '学历', options: degrees },
+  { key: 'q', label: '搜索人才', type: 'search', placeholder: '姓名、人才 ID、任职公司、任职职位' },
+  { key: 'city', label: '所在地' },
+  { key: 'education', label: '学历', options: educationLevels },
 ]
 const advanced: FilterField[] = [
-  { key: 'company', label: '任职公司' }, { key: 'role', label: '任职职位' },
-  { key: 'intent', label: '期望职位' }, { key: 'expectedCity', label: '期望城市' },
-  { key: 'skill', label: '技能' }, { key: 'years', label: '最低工作年限', type: 'number' },
+  { key: 'school', label: '毕业院校' },
+  { key: 'company', label: '任职公司' },
+  { key: 'position', label: '任职职位' },
+  { key: 'expectedCity', label: '期望城市' },
+  { key: 'jobSearchStatus', label: '求职状态', options: [...talentJobSearchLabels] },
 ]
 const columns = [
-  { key: 'person', label: '基本信息', width: 200, minWidth: 155, grow: true, required: true },
-  { key: 'role', label: '最近任职', width: 128, minWidth: 100, grow: true },
-  { key: 'intent', label: '求职意向', width: 128, minWidth: 96, grow: true },
-  { key: 'work', label: '工作经历', width: 210, minWidth: 150, grow: true },
-  { key: 'industry', label: '行业经验', width: 92, minWidth: 88, defaultHidden: true },
-  { key: 'skills', label: '技能', width: 128, minWidth: 89, grow: true },
-  { key: 'state', label: '档案 / 画像', width: 96, minWidth: 88, required: true },
-  { key: 'actions', label: '操作', width: 82, minWidth: 76, required: true },
+  { key: 'candidate', label: '基本信息', width: 226, minWidth: 190, grow: true, required: true },
+  { key: 'location', label: '所在地', width: 106, minWidth: 76 },
+  { key: 'work', label: '最近任职', width: 310, minWidth: 230, grow: true },
+  { key: 'intent', label: '求职意向', width: 164, minWidth: 118, grow: true },
+  { key: 'state', label: '档案状态', width: 112, minWidth: 105, required: true },
+  { key: 'source', label: '主简历', width: 100, minWidth: 80 },
+  { key: 'updatedAt', label: '更新时间', width: 108, minWidth: 91 },
+  { key: 'actions', label: '操作', width: 77, minWidth: 76, required: true },
 ]
+const tabs = computed(() => {
+  const counts = result.value?.stateCounts
+  return [
+    { value: '', label: '全部人才', count: states.reduce((total, state) => total + (counts?.[state] ?? 0), 0) },
+    ...states.map(state => ({ value: String(state), label: talentStateLabels[state], count: counts?.[state] ?? 0 })),
+  ]
+})
+const filtered = computed(() => Boolean(tab.value) || Object.values(filter.value).some(Boolean))
+const query = computed<TalentSearch>(() => {
+  const filters = filter.value
+  const degree = educationLevels.indexOf(filters.education ?? '')
+  const jobSearchStatus = talentJobSearchLabels.findIndex(label => label === filters.jobSearchStatus)
+  return {
+    pageNo: page.value, pageSize: pageSize.value,
+    q: filters.q, city: filters.city, school: filters.school, company: filters.company,
+    position: filters.position, expectedCity: filters.expectedCity,
+    educationLevel: degree >= 0 ? degree + 1 : undefined,
+    jobSearchStatus: jobSearchStatus >= 0 ? jobSearchStatus : undefined,
+    state: states.find(state => String(state) === tab.value),
+    updatedFrom: filters.from ? new Date(filters.from + '+08:00').toISOString() : undefined,
+    updatedTo: filters.to ? new Date(Date.parse(filters.to + '+08:00') + 60_000).toISOString() : undefined,
+  }
+})
 
-function filtered() {
-  const f = filter.value
-  return store.data.talents.filter(({ id, data }) =>
-    matches(f.query ?? '', data.name, id, data.role, data.company, data.skills) &&
-    matches(f.city ?? '', data.city) && (!f.degree || data.degree === f.degree) &&
-    matches(f.company ?? '', data.company, data.work) && matches(f.role ?? '', data.role, data.work) &&
-    matches(f.intent ?? '', data.intent) && matches(f.expectedCity ?? '', data.expectedCity) &&
-    matches(f.skill ?? '', data.skills) && (!f.years || (data.years !== '' && Number(data.years) >= Number(f.years))))
+function findInDirectory<T extends HTMLElement>(selector: string) {
+  return (directory.value?.$el as HTMLElement | undefined)?.querySelector<T>(selector)
 }
 
-const { tab, page, pageSize, rows, count, visible } = useRegister(filtered, (person, state) =>
-  person.state === state || (person.state === '活跃' && person.profile === state))
-const skillPreview = computed(() => new Map(visible.value.map(({ id, data }) => {
-  const skills = skillNames(data.skills)
-  return [id, { shown: skills.slice(0, 4), remaining: Math.max(0, skills.length - 4) }]
-})))
-const tabs = computed(() => [
-  ['', '全部人才'], ['活跃', '活跃'], ['待构建', '待构建画像'], ['待更新', '待更新画像'], ['冻结', '冻结'],
-].map(([value, label]) => ({ value: value!, label: label!, count: count(value!) })))
-watch(filter, () => { page.value = 1 })
-watch([filter, tab], () => { selected.value = [] })
-
-function exportSelected() {
-  const people = store.data.talents.filter(person => selected.value.includes(person.id))
-  const csvCell = (value: string) => '"' + (/^[\s=+@-]/.test(value) ? "'" + value : value).replaceAll('"', '""') + '"'
-  const csv = [
-    ['人才 ID', '姓名', '城市', '职位', '公司', '工作年限', '学历', '技能', '档案状态', '画像状态'],
-    ...people.map(({ id, data, state, profile }) => [id, data.name, data.city, data.role, data.company,
-      data.years, data.degree, data.skills, state, profile]),
-  ].map(row => row.map(csvCell).join(',')).join('\r\n')
-  const url = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }))
-  const link = document.createElement('a')
-  link.href = url
-  link.download = '人才清单.csv'
-  link.click()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
+function clearSearch() {
+  tab.value = ''
+  filter.value = {}
+  findInDirectory<HTMLInputElement>('input[aria-label="搜索人才"]')?.focus()
 }
 
-function open(id: Talent['id'], edit = false) {
-  creating.value = false
-  editing.value = edit
-  void router.replace({ name: 'talents', query: { id } })
-}
-
-function close() {
-  creating.value = false
-  editing.value = false
+function closeArchive() {
   void router.replace({ name: 'talents' })
 }
 
-function created(id: string) {
-  filter.value = {}
-  tab.value = ''
-  page.value = 1
-  open(id)
+watch([examples, talentId], ([demo, id], [wasDemo, previousId]) => {
+  if (!demo && !id && (wasDemo || previousId) && document.activeElement === document.body) {
+    const heading = findInDirectory<HTMLElement>('h1')
+    if (heading) focusResumeTarget(heading)
+  }
+}, { flush: 'post' })
+watch([filter, tab, pageSize], () => { page.value = 1 }, { flush: 'sync' })
+watch([examples, query, refresh], async ([demo, params], _, cleanup) => {
+  if (demo) return
+  const request = new AbortController()
+  cleanup(() => request.abort())
+  busy.value = true
+  error.value = ''
+  try {
+    const data = await talentApi.search(params, request.signal)
+    if (request.signal.aborted) return
+    const lastPage = Math.max(1, Math.ceil(data.total / data.pageSize))
+    if (page.value > lastPage) page.value = lastPage
+    else result.value = data
+  } catch (cause) {
+    if (!request.signal.aborted) error.value = talentErrorMessage(cause, '无法读取人才档案，请重新加载。')
+  } finally {
+    if (!request.signal.aborted) busy.value = false
+  }
+}, { immediate: true })
+
+function workHistory(row: TalentSummary) {
+  const period = talentJobPeriod(row, 'list')
+  const organization = row.company ?? ''
+  const description = row.position ?? ''
+  return period || organization || description ? [{ period, periodTitle: talentJobPeriod(row), organization, description }] : []
 }
 </script>
 
 <template>
-  <ManagementPage v-model="tab" title="人才管理" :tabs="tabs">
+  <TalentExampleWorkspace v-if="examples" />
+  <ManagementPage v-else ref="directory" v-model="tab" class="resume-workspace talent-directory" title="人才管理"
+    :tabs="tabs" :show-storage-status="false" :aria-busy="busy">
     <template #actions>
-      <button type="button" class="register-button" @click="router.push({ name: 'resumes', query: { status: '待复核' } })"><Link /> 处理简历归属</button>
-      <button type="button" class="register-button primary" @click="creating = true"><Plus /> 新建人才</button>
+      <RouterLink class="register-button" :to="{ name: 'talents', query: { view: 'examples' } }">本地示例</RouterLink>
+      <RouterLink class="register-button primary" :to="{ name: 'resumes', query: { status: '待复核' } }"><Link aria-hidden="true" />处理简历归属</RouterLink>
     </template>
-    <div v-if="missing" class="register-warning" role="alert">找不到这份人才档案。<button type="button" class="text-button" @click="close">关闭提示</button></div>
-    <FilterBar v-model="filter" :quick="quick" :advanced="advanced" @reset="tab = ''" />
-    <RecordTable v-model:page="page" v-model:page-size="pageSize" v-model:selected="selected" table-id="talents" label="人才档案"
-      :columns="columns" :rows="store.ready ? visible : []" :total="store.ready ? rows.length : 0" :busy="!store.ready"
-      empty="没有符合条件的人才">
+    <div v-if="error" class="register-warning" role="alert">
+      {{ error }}<button class="text-button" type="button" @click="refresh++">重新加载</button>
+    </div>
+    <FilterBar v-model="filter" :quick="quick" :advanced="advanced" quick-date-range
+      :date-range="{ label: '更新时间', from: '更新时间（起）', to: '更新时间（止）' }" />
+    <RecordTable v-model:page="page" v-model:page-size="pageSize" table-id="talent-directory" enforce-min-widths label="人才档案"
+      :columns="columns" :rows="busy || error ? [] : result?.list ?? []" :total="result?.total ?? 0" :busy="busy"
+      :empty="error ? '暂时无法显示人才' : filtered ? '没有符合条件的人才' : '暂无人才档案'">
       <template #summary>人才档案</template>
-      <template #selection>
-        <div v-if="selected.length" class="selection-bar"><span>已选择 {{ selected.length }} 位人才</span>
-          <button type="button" class="text-button" @click="exportSelected">导出清单</button>
-          <button type="button" class="text-button" @click="selected = []">取消选择</button>
-        </div>
-      </template>
       <template #cell="{ row, column }">
-        <div v-if="column === 'person'" class="person-cell">
-          <ProfileAvatar :profile="row.data" />
-          <div class="cell-block">
-            <button class="text-button record-name" type="button" :title="row.id" @click="open(row.id)">{{ row.data.name }}</button>
-            <ProfileMetadata :profile="row.data" />
-          </div>
-        </div>
-        <div v-else-if="column === 'role'" class="cell-block">
-          <strong>{{ row.data.role || '—' }}</strong>
-          <div v-if="row.data.company || row.data.years" class="cell-meta">
-            <span v-if="row.data.company">{{ row.data.company }}</span>
-            <span v-if="row.data.years">{{ row.data.years }} 年</span>
-          </div>
-        </div>
+        <TalentListIdentity v-if="column === 'candidate'" :row="row" />
+        <span v-else-if="column === 'location'">{{ resumeLocationLabel(row.currentLocation) || '—' }}</span>
+        <ResumeHistoryPreview v-else-if="column === 'work'" :entries="workHistory(row)" />
         <div v-else-if="column === 'intent'" class="cell-block talent-intent">
-          <strong>{{ row.data.intent || '—' }}</strong>
-          <div v-if="row.data.expectedCity || row.data.salary || row.data.arrival" class="cell-meta">
-            <span v-if="row.data.expectedCity">{{ row.data.expectedCity }}</span>
-            <span v-if="row.data.salary" class="salary">{{ row.data.salary }}</span>
-            <span v-if="row.data.arrival">{{ row.data.arrival }}</span>
-          </div>
-          <small v-if="row.data.availability">{{ row.data.availability }}</small>
+          <strong v-if="row.expectedTitle">{{ row.expectedTitle }}</strong>
+          <small v-if="row.expectedCity">{{ row.expectedCity }}</small>
+          <span v-if="!row.expectedTitle && !row.expectedCity">—</span>
         </div>
-        <HistoryEntries v-else-if="column === 'work'" :value="row.data.work" empty="暂无工作经历" compact />
-        <div v-else-if="column === 'industry'" class="record-tags">
-          <span v-for="(tag, index) in terms(row.data.industry)" :key="index">{{ tag }}</span><template v-if="!row.data.industry">—</template>
+        <div v-else-if="column === 'state'" class="cell-block talent-lifecycle">
+          <RecordStatus :status="talentStateLabels[row.state]" />
+          <small>{{ row.jobSearchStatus ? talentJobSearchLabel(row.jobSearchStatus) : '求职状态未知' }}</small>
         </div>
-        <div v-else-if="column === 'skills'" class="record-tags skill-tags">
-          <span v-for="(skill, index) in skillPreview.get(row.id)?.shown" :key="index">{{ skill }}</span>
-          <small v-if="skillPreview.get(row.id)?.remaining" class="skill-overflow">另 {{ skillPreview.get(row.id)?.remaining }} 项</small>
-          <template v-if="!row.data.skills">—</template>
+        <div v-else-if="column === 'source'" class="cell-block">
+          <RouterLink v-if="row.primaryResumeId" class="text-button talent-record-id"
+            :aria-label="'查看主简历 #' + row.primaryResumeId" :to="{ name: 'resumes', query: { id: row.primaryResumeId } }">
+            #{{ row.primaryResumeId }}
+          </RouterLink>
+          <span v-else class="secondary">未设置</span>
         </div>
-        <div v-else-if="column === 'state'" class="cell-block"><RecordStatus :status="row.state" /><RecordStatus :status="row.profile" /></div>
-        <div v-else class="cell-actions"><button type="button" class="text-button" @click="open(row.id)">详情</button><button type="button" class="text-button" @click="open(row.id, true)">编辑</button></div>
+        <RecordTime v-else-if="column === 'updatedAt'" :value="row.updatedAt ?? ''" />
+        <div v-else class="cell-actions">
+          <RouterLink class="text-button" :to="{ name: 'talents', query: { id: row.id } }">详情</RouterLink>
+        </div>
       </template>
-      <template #empty><button type="button" class="text-button" @click="filter = {}; tab = ''">查看全部人才</button></template>
+      <template v-if="filtered && !error" #empty><button type="button" class="text-button" @click="clearSearch">查看全部人才</button></template>
     </RecordTable>
     <template #dialog>
-      <TalentDetail v-if="creating" key="new" @close="close" @created="created" />
-      <TalentDetail v-else-if="detail" :key="detail.id" :person="detail" :initial-edit="editing" @close="close" />
+      <TalentArchive v-if="talentId" :id="talentId" @close="closeArchive" />
     </template>
   </ManagementPage>
 </template>
 
 <style scoped>
-.talent-intent strong { color: var(--candidate-purple); }
-.talent-intent .salary { color: var(--candidate-orange); }
-.skill-overflow { align-self: center; color: var(--quiet); font-size: var(--font-size-caption); }
+.talent-directory :deep(.register-actions > .register-button) { text-decoration: none; }
+.talent-directory :deep(:is(.record-name, .cell-actions a):not(:hover, :focus-visible)) { text-decoration: none; }
+.talent-record-id { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.talent-intent strong { color: var(--candidate-purple); font-weight: var(--font-weight-strong); }
+.talent-lifecycle small { color: var(--quiet); font-size: var(--font-size-caption); }
+@media (max-width: 880px) {
+  .talent-directory :deep(.resume-history-summary .tracks) { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 530px) {
+  .talent-directory :deep(.register-pagination > div) { gap: 5px; }
+}
 </style>

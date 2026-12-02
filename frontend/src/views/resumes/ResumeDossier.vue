@@ -105,7 +105,9 @@ const fileName = computed(() => props.row.fileName?.trim())
         <ResumeContactList :key="row.revision" :contacts="contacts" data-summary-row="contacts" fixed />
       </div>
       <div v-if="row.talentId" class="dossier-footer">
-        <span v-if="row.talentId" class="dossier-talent">关联人才 #{{ row.talentId }}</span>
+        <RouterLink class="dossier-talent" :to="{ name: 'talents', query: { id: row.talentId } }">
+          {{ row.talentOutcome === 'new' ? '新建人才' : '关联人才' }} #{{ row.talentId }}
+        </RouterLink>
       </div>
     </section>
     <div class="dossier-meta">
@@ -165,7 +167,7 @@ const fileName = computed(() => props.row.fileName?.trim())
 .dossier-degree { color: var(--candidate-purple); font-weight: var(--font-weight-semibold); }
 .dossier-name { color: var(--candidate-blue); overflow-wrap: anywhere; }
 .dossier-footer { grid-column: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 5px 10px; }
-.dossier-talent { color: var(--quiet); font-size: var(--font-size-meta); }
+.dossier-talent { color: var(--accent); font-size: var(--font-size-meta); font-weight: var(--font-weight-semibold); }
 .resume-dossier-block { min-width: 0; container: resume-dossier / inline-size; }
 .dossier-meta { display: flex; align-items: center; gap: 14px; padding: 5px 0 0 8px; }
 .resume-mapping-summary { display: flex; flex: none; align-items: baseline; gap: 8px; font-size: var(--font-size-meta); color: var(--quiet); }

@@ -16,6 +16,7 @@ from app.common.constants.resume_constants import (
     TRANSIENT_PARSE_REASON,
 )
 from app.common.enums.resume_enums import ParseStatus, ResumeStatus
+from app.common.enums.talent_enums import BindingMethod, MatchStatus
 from app.common.util.database_util import (
     actor_fields,
     database_now,
@@ -32,6 +33,7 @@ from app.common.util.resume_profile_util import (
     detail_database_fields,
     detail_profile_fields,
     has_candidate_name,
+    identity_match_profile,
     normalize_contact_value,
     normalize_profile_contacts,
     profile_has_sufficient_evidence,
@@ -41,6 +43,7 @@ from app.common.util.resume_profile_util import (
 from app.common.util.resume_response_util import (
     parse_attempt_response,
     resume_item_response,
+    talent_outcome,
 )
 from app.common.util.resume_source_util import (
     needs_original_attributes,
@@ -51,6 +54,8 @@ from app.common.util.resume_source_util import (
 )
 from app.common.util.text_util import normalize_phone
 from app.core.config import Settings
+from app.core.task.job_logging import log_job_step
+from app.dao import talent_construction as construction
 from app.dao.resume import ResumeDAO
 from app.dao.resume_projection import (
     PROFILE_COLLECTION_TABLES,
@@ -64,12 +69,13 @@ from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError
 from app.exception.resume_errors import resume_conflict, resume_not_found
 from app.models import resume as model
-from app.models.talent import talent, talent_resume
+from app.models.talent import talent
 from app.schemas.common.response import Page
 from app.schemas.resume.profile import Contact, ResumeProfile
 from app.schemas.resume.request import (
     ConfirmResume,
     ExistingTalent,
+    IdentityMatchPermission,
     LinkTalent,
     ResumeAction,
     ResumeSearch,
@@ -92,6 +98,13 @@ from app.services.resume.dictionary import (
     resume_dictionary_labels,
 )
 from app.services.resume.mapping_index import reviewed_references, sync_resume_mappings
+from app.services.talent.identity import stored_prints
+from app.services.talent.matching import (
+    RULE_VERSION,
+    evaluate_matches,
+    lock_identity_changes,
+    public_review,
+)
 
 CLOUD_RETRY_CODES = frozenset({"TRANSIENT_CLOUD_TIMEOUT", "TRANSIENT_CLOUD_BUSY"})
 CLOUD_RETRY_DELAYS = (30, 60, 120, 240, 300)
@@ -163,15 +176,6 @@ class ArchiveService:
             raise resume_not_found("简历不存在")
         return row
 
-    def _binding(self, connection, resume_id: int):
-        table = talent_resume
-        query = select(table).where(
-            table.c.resume_id == resume_id, table.c.is_deleted == 0
-        )
-        # The DDL ownership contract serializes binding changes by first locking
-        # the owning résumé. An absent binding should not lock an index gap.
-        return one(connection, query)
-
     def _history(self, connection, resume_id: int) -> list[HistoryItem]:
         rows = list_operation_logs(connection, RESUME_DOMAIN, resume_id, limit=100)
         return [
@@ -218,9 +222,24 @@ class ArchiveService:
         statement, _, _ = resume_search_projection()
         summary = one(connection, statement.where(model.resume.c.id == resume_id))
         education, work = resume_page_previews(connection, [summary])
-        binding = self._binding(connection, resume_id)
+        binding = (
+            construction.current_binding(connection, resume_id)
+            if row["status"] != ResumeStatus.INVALID
+            else None
+        )
         profile = self.current_profile(dao, row)
         latest = self._latest(connection, resume_id, lock=False)
+        review_profile = profile
+        if (
+            profile is not None
+            and row["status"] == ResumeStatus.REVIEW
+            and row["confirmed_at"] is None
+            and row["identity_match_allowed"]
+        ):
+            review_profile, _ = self._current_identity_input(dao, row, profile)
+        candidates, review_reason = public_review(
+            connection, row, review_profile, crypto=self.crypto
+        )
         return ResumeDetail(
             **resume_item_response(
                 summary,
@@ -233,6 +252,10 @@ class ArchiveService:
             if row["profile_parse_task_id"]
             else None,
             talent_id=str(binding["talent_id"]) if binding else None,
+            talent_outcome=talent_outcome(binding["bind_reason"]) if binding else None,
+            identity_match_allowed=bool(row["identity_match_allowed"]),
+            match_candidates=candidates,
+            talent_review_reason=review_reason,
             latest_task=parse_attempt_response(latest) if latest else None,
             invalid_reason=redact_resume_text(row["invalid_reason"]),
             history=self._history(connection, resume_id),
@@ -402,7 +425,7 @@ class ArchiveService:
         return self._detail(dao, self._record(dao, resume_id))
 
     def save_profile(self, resume_id: str, body: SaveResume) -> ResumeDetail:
-        with self.engine.begin() as connection:
+        with construction.matching_transaction(self.engine) as connection:
             dao = ResumeDAO(connection)
             row = self._edit(dao, resume_id, body.expected_revision)
             profile = normalize_resume_dictionaries(
@@ -436,37 +459,9 @@ class ArchiveService:
             self._log(connection, row["id"], "修改简历资料", body.reason)
             return self._result(dao, row["id"])
 
-    def _required_talent(self, connection, talent_id: int):
-        t = talent.c
-        row = one(
-            connection,
-            select(talent)
-            .where(
-                t.id == talent_id,
-                t.tenant_id == 0,
-                t.is_deleted == 0,
-                t.state == 1,
-            )
-            .with_for_update(),
-        )
-        if not row:
-            raise resume_not_found("人才不存在或已经停用")
-        return row
-
-    def _add_binding(self, connection, resume_id: int, talent_id: int, reason: str):
-        inserted(
-            connection,
-            talent_resume,
-            talent_id=talent_id,
-            resume_id=resume_id,
-            bind_method=1,
-            bind_reason={"reason": redact_resume_text(reason)},
-            **actor_fields(self.actor),
-        )
-
     def talent_options(self, params: TalentSearch) -> Page[TalentOption]:
         t = talent.c
-        filters = [t.tenant_id == 0, t.is_deleted == 0, t.state == 1]
+        filters = [t.tenant_id == 0, t.is_deleted == 0, construction.available_talent()]
         if params.q:
             lookup = [
                 t.name.contains(params.q, autoescape=True),
@@ -504,45 +499,54 @@ class ArchiveService:
                 total,
             )
 
-    def _sync_talent(
-        self,
-        connection,
-        owner,
-        resume_id: int,
-        profile: ResumeProfile | None,
-        old_contact_ids,
-        contact_entries=(),
-    ):
-        if not owner:
-            return
-        fields = {}
-        is_primary = owner["resume_primary_id"] == resume_id
-        if is_primary or owner["resume_primary_id"] is None and profile is not None:
-            fields.update(talent_profile_fields(profile))
-            fields["resume_primary_id"] = resume_id if profile else None
-        new_ids = {}
-        for entry_id, contact, cipher in contact_entries:
-            new_ids.setdefault(contact.contact_type, (entry_id, cipher))
+    def _refresh_owner(self, dao: ResumeDAO, owner) -> None:
+        connection = dao.connection
+        talent_id = owner["id"]
+        sources = construction.active_sources(connection, talent_id)
+        primary = next(
+            (
+                source
+                for source in sources
+                if source["id"] == owner["resume_primary_id"]
+            ),
+            sources[0] if sources else None,
+        )
+        profile = self.current_profile(dao, primary) if primary else None
+        fields = talent_profile_fields(profile)
+        fields["resume_primary_id"] = primary["id"] if primary else None
+        contacts = construction.active_contact_sources(
+            connection, talent_id, fields["resume_primary_id"]
+        )
         for contact_type, name in CONTACT_FIELD_NAMES.items():
-            source_name = f"resume_contact_{name}_id"
-            current = owner[source_name]
-            if current in old_contact_ids or current is None and profile is not None:
-                identifier, cipher = new_ids.get(contact_type, (None, None))
-                fields.update({source_name: identifier, f"{name}_cipher": cipher})
-        if fields:
-            connection.execute(
-                update(talent)
-                .where(talent.c.id == owner["id"])
-                .values(
-                    **fields,
-                    updated_by=self.actor,
-                    version=talent.c.version + 1,
-                )
+            id_field = f"resume_contact_{name}_id"
+            choices = [
+                entry for entry in contacts if entry["contact_type"] == contact_type
+            ]
+            contact = next(
+                (entry for entry in choices if entry["id"] == owner[id_field]),
+                choices[0] if choices else None,
             )
+            fields[id_field] = contact["id"] if contact else None
+            fields[f"{name}_cipher"] = contact["value_cipher"] if contact else None
+        connection.execute(
+            update(talent)
+            .where(talent.c.id == talent_id)
+            .values(**fields, updated_by=self.actor, version=talent.c.version + 1)
+        )
+        construction.mark_profile_pending(connection, talent_id, self.actor)
 
-    def _project(self, dao: ResumeDAO, resume_id: int, owner, profile: ResumeProfile):
+    def _sync_source_identity(self, dao: ResumeDAO, row, talent_id, old, *, allowed):
+        marks = (
+            stored_prints(dao, self.crypto, row)
+            if allowed and talent_id is not None
+            else ()
+        )
+        construction.replace_identities(
+            dao.connection, row, talent_id if allowed else None, marks, old, self.actor
+        )
+
+    def _project(self, dao: ResumeDAO, resume_id: int, profile: ResumeProfile):
         old_contacts = dao.details(model.resume_contact, resume_id)
-        old_contact_ids = {entry["id"] for entry in old_contacts}
         existing_ciphers = {
             (
                 entry["contact_type"],
@@ -555,7 +559,7 @@ class ArchiveService:
             or self.crypto.encrypt_contact(item.value)
             for item in profile.contacts
         ]
-        contact_ids = dao.sync_details(
+        dao.sync_details(
             model.resume_contact,
             resume_id,
             self.actor,
@@ -599,14 +603,6 @@ class ArchiveService:
             new_ids = dao.sync_details(table, resume_id, self.actor, entries)
             if name == "work":
                 work_ids = new_ids
-        self._sync_talent(
-            dao.connection,
-            owner,
-            resume_id,
-            profile,
-            old_contact_ids,
-            zip(contact_ids, profile.contacts, contact_ciphers),
-        )
 
     def write_profile(
         self,
@@ -614,19 +610,55 @@ class ArchiveService:
         row,
         profile: ResumeProfile,
         *,
+        identity_changed: bool = True,
+    ) -> None:
+        """Refresh the current draft or confirmed facts in the caller's transaction."""
+        connection = dao.connection
+        binding = (
+            construction.current_binding(connection, row["id"])
+            if row["confirmed_at"] is not None
+            else None
+        )
+        if binding:
+            old = (
+                lock_identity_changes(connection, row, self.crypto, profile)
+                if identity_changed
+                else ()
+            )
+            owner = construction.lock_talents(connection, [binding["talent_id"]]).get(
+                binding["talent_id"]
+            )
+            self._store_profile(dao, row, profile)
+            if owner is not None:
+                if identity_changed:
+                    self._sync_source_identity(
+                        dao,
+                        row,
+                        owner["id"],
+                        old,
+                        allowed=row["identity_match_allowed"],
+                    )
+                self._refresh_owner(dao, owner)
+        else:
+            if identity_changed:
+                construction.expire_candidates(connection, row["id"], None, self.actor)
+            self._store_profile(dao, row, profile)
+
+    def _store_profile(
+        self,
+        dao: ResumeDAO,
+        row,
+        profile: ResumeProfile,
+        *,
         parse_task_id: int | None = None,
         confirmed_at=None,
-        owner=None,
         now: datetime | None = None,
     ) -> None:
-        """Persist the active details and their review entries in the caller's transaction."""
         connection = dao.connection
         profile = derive_resume_work_duration(
             profile, (now or confirmed_at or database_now(connection)).date()
         )
-        if owner is None and row["confirmed_at"] is not None:
-            owner = self._current_parse_owner(connection, row["id"])
-        self._project(dao, row["id"], owner, profile)
+        self._project(dao, row["id"], profile)
         self._advance(
             connection,
             row,
@@ -641,8 +673,132 @@ class ArchiveService:
             connection, row["id"], profile, parse_task_id=parse_task_id
         )
 
+    def _confirm_ownership(
+        self,
+        dao,
+        row,
+        profile,
+        owner,
+        old,
+        *,
+        method,
+        reason,
+        now,
+        parse_task_id=None,
+        decision=None,
+    ):
+        connection = dao.connection
+        resume_id = row["id"]
+        binding = construction.current_binding(connection, resume_id)
+        if binding and (owner is None or owner["id"] != binding["talent_id"]):
+            raise resume_conflict("简历已有其他归属，请先处理当前关联")
+        outcome = "existing" if owner is not None else "new"
+        if owner is None:
+            talent_id = inserted(
+                connection, talent, name=profile.basic.name, **actor_fields(self.actor)
+            )
+            owner = construction.lock_talents(connection, [talent_id])[talent_id]
+        talent_id = owner["id"]
+        if binding is None:
+            basis = {"outcome": outcome, "reason": redact_resume_text(reason)}
+            if method == BindingMethod.AUTOMATIC:
+                basis["ruleVersion"] = RULE_VERSION
+                selected = (
+                    next(
+                        (
+                            item
+                            for item in decision.candidates
+                            if item.talent_id == talent_id
+                        ),
+                        None,
+                    )
+                    if decision and decision.outcome == "existing"
+                    else None
+                )
+                if selected:
+                    basis.update(
+                        {
+                            "contactTypes": selected.evidence["contact_types"],
+                            "corroboratingTypes": selected.evidence[
+                                "corroborating_types"
+                            ],
+                        }
+                    )
+            construction.add_binding(
+                connection, resume_id, talent_id, method, basis, self.actor
+            )
+        self._store_profile(
+            dao, row, profile, parse_task_id=parse_task_id, confirmed_at=now
+        )
+        dao.change_status(resume_id, ResumeStatus.PARSED, self.actor)
+        self._sync_source_identity(
+            dao, row, talent_id, old, allowed=row["identity_match_allowed"]
+        )
+        self._refresh_owner(dao, owner)
+        construction.decide_candidate(
+            connection, resume_id, talent_id, MatchStatus.ACCEPTED, self.actor
+        )
+        construction.expire_candidates(connection, resume_id, None, self.actor)
+
+    def _locked_decision(self, connection, row, profile, *, auto_eligible):
+        decision = evaluate_matches(
+            connection, row, profile, self.crypto, auto_eligible=auto_eligible
+        )
+        if not decision.candidates:
+            return decision, {}
+        owners = construction.lock_talents(
+            connection, [candidate[0] for candidate in decision.candidates]
+        )
+        decision = evaluate_matches(
+            connection, row, profile, self.crypto, auto_eligible=auto_eligible
+        )
+        if decision.talent_id is not None and decision.talent_id not in owners:
+            raise resume_conflict("人才归属线索已变化，请刷新后重试")
+        return decision, owners
+
+    def _current_identity_input(self, dao, row, profile) -> tuple[ResumeProfile, bool]:
+        task_id = row["profile_parse_task_id"]
+        snapshot = dao.snapshot(task_id) if task_id is not None else None
+        if not snapshot:
+            return identity_match_profile(profile, [], None, ())
+        parsed = snapshot["parsed_json"] or {}
+        ciphertext = parsed.get("evidence_cipher")
+        evidence = (
+            self.crypto.decrypt_parse_evidence(task_id, ciphertext)
+            if ciphertext
+            else [
+                EvidenceItem.model_validate(item) for item in parsed.get("evidence", ())
+            ]
+        )
+        verified, eligible = identity_match_profile(
+            profile, evidence, snapshot["raw_text"], parsed.get("warnings") or ()
+        )
+        if eligible and len(verified.contacts) < len(profile.contacts):
+            original = (
+                ResumeProfile.model_validate_json(
+                    self.crypto.decrypt(cipher, b"profile:")
+                ).contacts
+                if (cipher := parsed.get("contacts_cipher"))
+                else ()
+            )
+
+            def keys(contacts):
+                canonical = normalize_profile_contacts(
+                    ResumeProfile(contacts=list(contacts)), strict=False
+                ).contacts
+                return {(item.contact_type, item.value) for item in canonical} | {
+                    (item.contact_type, item.value)
+                    for item in contacts
+                    if not normalize_contact_value(item)
+                }
+
+            eligible = keys(profile.contacts) <= keys(verified.contacts) | keys(
+                original
+            )
+        return verified, eligible
+
     def confirm(self, resume_id: str, body: ConfirmResume) -> ResumeDetail:
-        with self.engine.begin() as connection:
+        with construction.matching_transaction(self.engine) as connection:
             dao = ResumeDAO(connection)
             row = self._edit(dao, resume_id, body.expected_revision)
             if row["status"] != ResumeStatus.REVIEW or row["confirmed_at"] is not None:
@@ -656,94 +812,174 @@ class ArchiveService:
                 profile,
                 reviewed_references(connection, row["id"], profile),
             )
-            binding = self._binding(connection, row["id"])
+            old = lock_identity_changes(connection, row, self.crypto, profile)
+            binding = construction.current_binding(connection, row["id"])
+            owner = None
             if isinstance(body.talent, ExistingTalent):
                 talent_id = int(body.talent.talent_id)
                 if binding and binding["talent_id"] != talent_id:
                     raise resume_conflict("简历已归属其他人才，请先处理归属")
-                owner = self._required_talent(connection, talent_id)
-            else:
-                if binding:
-                    raise resume_conflict("简历已有归属，请选择已关联人才")
-                talent_id = inserted(
-                    connection,
-                    talent,
-                    name=profile.basic.name,
-                    **actor_fields(self.actor),
+                owner = construction.lock_talents(connection, [talent_id]).get(
+                    talent_id
                 )
-                owner = self._required_talent(connection, talent_id)
-            if not binding:
-                self._add_binding(connection, row["id"], talent_id, body.reason)
-            self.write_profile(
+                if body.talent.from_candidate:
+                    pending = any(
+                        item["talent_id"] == talent_id
+                        and item["status"] == MatchStatus.PENDING
+                        for item in construction.candidate_rows(connection, row["id"])
+                    )
+                    verified, _ = self._current_identity_input(dao, row, current)
+                    fresh = evaluate_matches(
+                        connection, row, verified, self.crypto, auto_eligible=False
+                    )
+                    if not pending or not any(
+                        key == talent_id and evidence["can_confirm"]
+                        for key, _, evidence in fresh.candidates
+                    ):
+                        raise resume_conflict("人才候选已变化，请重新查重或刷新")
+                if owner is None or not owner["available"]:
+                    raise resume_not_found("人才不存在或已经停用")
+            elif binding:
+                raise resume_conflict("简历已有归属，请选择已关联人才")
+            self._confirm_ownership(
                 dao,
                 row,
                 profile,
-                owner=owner,
-                confirmed_at=database_now(connection),
+                owner,
+                old,
+                method=BindingMethod.MANUAL,
+                reason=body.reason,
+                now=database_now(connection),
             )
-            dao.change_status(row["id"], ResumeStatus.PARSED, self.actor)
             self._log(connection, row["id"], "确认档案并归属人才", body.reason)
             return self._result(dao, row["id"])
 
-    def link_talent(self, resume_id: str, body: LinkTalent) -> ResumeDetail:
+    def recheck_talent(self, resume_id: str, body: ResumeAction) -> ResumeDetail:
+        with construction.matching_transaction(self.engine) as connection:
+            dao = ResumeDAO(connection)
+            row = self._edit(dao, resume_id, body.expected_revision)
+            if row["status"] != ResumeStatus.REVIEW or row["confirmed_at"] is not None:
+                raise resume_conflict("当前简历不能重新查重")
+            if not row["identity_match_allowed"]:
+                raise resume_conflict("请先登记身份比对许可")
+            if construction.current_binding(connection, row["id"]):
+                raise resume_conflict("简历已有归属，请从人工确认继续")
+            profile = self.current_profile(dao, row)
+            if profile is None or not has_candidate_name(profile):
+                raise BusinessError(
+                    ErrorCode.INVALID_REQUEST, "请先保存可供核对的简历资料和姓名"
+                )
+            verified, auto_eligible = self._current_identity_input(dao, row, profile)
+            old = lock_identity_changes(connection, row, self.crypto, verified)
+            decision, owners = self._locked_decision(
+                connection,
+                row,
+                verified,
+                auto_eligible=auto_eligible,
+            )
+            if decision.outcome:
+                self._confirm_ownership(
+                    dao,
+                    row,
+                    verified,
+                    owners.get(decision.talent_id),
+                    old,
+                    method=BindingMethod.AUTOMATIC,
+                    reason=body.reason,
+                    now=database_now(connection),
+                    decision=decision,
+                )
+            else:
+                construction.refresh_candidates(
+                    connection, row["id"], decision.candidates, RULE_VERSION, self.actor
+                )
+                self._advance(connection, row)
+            self._log(connection, row["id"], "复查人才归属", body.reason)
+            return self._result(dao, row["id"])
+
+    def reject_match_candidate(
+        self, resume_id: str, talent_id: str, body: ResumeAction
+    ) -> ResumeDetail:
         with self.engine.begin() as connection:
+            dao = ResumeDAO(connection)
+            row = self._edit(dao, resume_id, body.expected_revision)
+            if row["status"] != ResumeStatus.REVIEW or row["confirmed_at"] is not None:
+                raise resume_conflict("当前简历不在待复核状态")
+            if not construction.decide_candidate(
+                connection, row["id"], int(talent_id), MatchStatus.REJECTED, self.actor
+            ):
+                raise resume_conflict("人才候选已变化，请重新查重或刷新")
+            self._advance(connection, row)
+            self._log(connection, row["id"], "拒绝人才候选", body.reason)
+            return self._result(dao, row["id"])
+
+    def set_identity_match_permission(
+        self, resume_id: str, body: IdentityMatchPermission
+    ) -> ResumeDetail:
+        with construction.matching_transaction(self.engine) as connection:
+            dao = ResumeDAO(connection)
+            row = self._edit(dao, resume_id, body.expected_revision)
+            if bool(row["identity_match_allowed"]) == body.allowed:
+                return self._result(dao, row["id"])
+            if row["status"] == ResumeStatus.PARSING and body.allowed:
+                raise resume_conflict("解析完成后可变更身份比对许可")
+            binding = construction.current_binding(connection, row["id"])
+            profile = (
+                self.current_profile(dao, row) if binding and body.allowed else None
+            )
+            old = lock_identity_changes(
+                connection, row, self.crypto, profile, allowed=body.allowed
+            )
+            owner_id = (
+                binding["talent_id"]
+                if binding and row["confirmed_at"] is not None
+                else None
+            )
+            if owner_id is not None:
+                construction.lock_talents(connection, [owner_id])
+            self._sync_source_identity(dao, row, owner_id, old, allowed=body.allowed)
+            if not body.allowed:
+                construction.expire_candidates(connection, row["id"], None, self.actor)
+            self._advance(connection, row, identity_match_allowed=body.allowed)
+            self._log(
+                connection,
+                row["id"],
+                "登记身份比对许可" if body.allowed else "撤回身份比对许可",
+                body.reason,
+            )
+            return self._result(dao, row["id"])
+
+    def link_talent(self, resume_id: str, body: LinkTalent) -> ResumeDetail:
+        with construction.matching_transaction(self.engine) as connection:
             dao = ResumeDAO(connection)
             row = self._edit(dao, resume_id, body.expected_revision)
             if row["confirmed_at"] is None:
                 raise resume_conflict("请确认简历后再更改归属")
-            binding = self._binding(connection, row["id"])
+            binding = construction.current_binding(connection, row["id"])
             new_talent_id = int(body.talent_id)
             if binding and binding["talent_id"] == new_talent_id:
                 return self._result(dao, row["id"])
-            contacts = dao.details(model.resume_contact, row["id"])
-            contact_ids = {contact["id"] for contact in contacts}
-            if binding:
-                old_talent_id = binding["talent_id"]
-                owner_ids = sorted((old_talent_id, new_talent_id))
-                owners = {
-                    talent_id: one(
-                        connection,
-                        select(talent)
-                        .where(talent.c.id == talent_id)
-                        .with_for_update(),
-                    )
-                    for talent_id in owner_ids
-                }
-                old_owner = owners[old_talent_id]
-                owner = self._required_talent(connection, new_talent_id)
-                self._sync_talent(connection, old_owner, row["id"], None, contact_ids)
-                connection.execute(
-                    update(talent_resume)
-                    .where(talent_resume.c.id == binding["id"])
-                    .values(
-                        is_deleted=talent_resume.c.id,
-                        updated_by=self.actor,
-                    )
-                )
-            else:
-                owner = self._required_talent(connection, new_talent_id)
-            self._add_binding(connection, row["id"], new_talent_id, body.reason)
             profile = self.current_profile(dao, row)
-            self._sync_talent(
+            old = lock_identity_changes(connection, row, self.crypto, profile)
+            ids = [new_talent_id] + ([binding["talent_id"]] if binding else [])
+            owners = construction.lock_talents(connection, ids)
+            if new_talent_id not in owners or not owners[new_talent_id]["available"]:
+                raise resume_not_found("人才不存在或已经停用")
+            if binding:
+                construction.close_binding(connection, binding["id"], self.actor)
+            construction.add_binding(
                 connection,
-                owner,
                 row["id"],
-                profile,
-                (),
-                (
-                    (
-                        contact["id"],
-                        Contact(
-                            contact_type=contact["contact_type"],
-                            value=self.crypto.decrypt(
-                                contact["value_cipher"], b"contact:"
-                            ).decode(),
-                        ),
-                        contact["value_cipher"],
-                    )
-                    for contact in contacts
-                ),
+                new_talent_id,
+                BindingMethod.MANUAL,
+                {"outcome": "existing", "reason": redact_resume_text(body.reason)},
+                self.actor,
             )
+            self._sync_source_identity(
+                dao, row, new_talent_id, old, allowed=row["identity_match_allowed"]
+            )
+            for owner in owners.values():
+                self._refresh_owner(dao, owner)
             self._advance(connection, row)
             self._log(connection, row["id"], "人工关联人才", body.reason)
             return self._result(dao, row["id"])
@@ -759,31 +995,31 @@ class ArchiveService:
             return self._result(dao, row["id"])
 
     def invalidate(self, resume_id: str, body: ResumeAction) -> ResumeDetail:
-        with self.engine.begin() as connection:
+        with construction.matching_transaction(self.engine) as connection:
             dao = ResumeDAO(connection)
             row = self._edit(dao, resume_id, body.expected_revision, allow_invalid=True)
             if row["status"] == ResumeStatus.INVALID:
                 return self._result(dao, row["id"])
             dao.cancel_active_tasks(row["id"], database_now(connection), self.actor)
+            old = lock_identity_changes(connection, row, self.crypto)
+            binding = construction.current_binding(connection, row["id"])
+            owners = (
+                construction.lock_talents(connection, [binding["talent_id"]])
+                if binding
+                else {}
+            )
             dao.change_status(
                 row["id"],
                 ResumeStatus.INVALID,
                 self.actor,
                 invalid_reason=redact_resume_text(body.reason),
             )
-            binding = self._binding(connection, row["id"])
             if binding:
-                owner = one(
-                    connection,
-                    select(talent)
-                    .where(talent.c.id == binding["talent_id"])
-                    .with_for_update(),
-                )
-                contact_ids = {
-                    entry["id"]
-                    for entry in dao.details(model.resume_contact, row["id"])
-                }
-                self._sync_talent(connection, owner, row["id"], None, contact_ids)
+                construction.close_binding(connection, binding["id"], self.actor)
+            self._sync_source_identity(dao, row, None, old, allowed=False)
+            construction.expire_candidates(connection, row["id"], None, self.actor)
+            for owner in owners.values():
+                self._refresh_owner(dao, owner)
             self._advance(connection, row)
             self._log(connection, row["id"], "标记无效", body.reason)
             return self._result(dao, row["id"])
@@ -905,23 +1141,6 @@ class ArchiveService:
                     )
             return result
 
-    def _current_parse_owner(self, connection, resume_id: int):
-        binding = self._binding(connection, resume_id)
-        if binding is None:
-            return None
-        t = talent.c
-        return one(
-            connection,
-            select(talent)
-            .where(
-                t.id == binding["talent_id"],
-                t.tenant_id == 0,
-                t.is_deleted == 0,
-                t.state == 1,
-            )
-            .with_for_update(),
-        )
-
     def _queue_cloud_retry(self, dao, row, task, finished_at, claimed_revision):
         delay = CLOUD_RETRY_DELAYS[min(task["attempt_no"], len(CLOUD_RETRY_DELAYS)) - 1]
         # Follow the revision created by the requeue only while the current
@@ -944,7 +1163,7 @@ class ArchiveService:
     def finish(
         self, resume_id: int, task_id: int, owner: str, claimed_revision: int, outcome
     ) -> bool:
-        with self.engine.begin() as connection:
+        with construction.matching_transaction(self.engine) as connection:
             dao = ResumeDAO(connection)
             row = dao.get(resume_id, lock=True)
             if not row or row["status"] == ResumeStatus.INVALID:
@@ -953,6 +1172,13 @@ class ArchiveService:
             if task is None or task["id"] != task_id:
                 return False
             now = database_now(connection)
+            if (
+                task["status"] != ParseStatus.RUNNING
+                or task["locked_by"] != owner
+                or task["lease_expire_at"] is None
+                or task["lease_expire_at"] <= now
+            ):
+                return False
             profile = outcome.profile
             if outcome.failure_code or profile is None:
                 code = outcome.failure_code or "NO_PROFILE"
@@ -1008,14 +1234,6 @@ class ArchiveService:
                 self._advance(connection, row)
                 self._log(connection, resume_id, "解析失败", failure[:1000])
                 return True
-            if not dao.finish_task(
-                task_id,
-                owner,
-                now,
-                ParseStatus.SUCCEEDED,
-                parser_version=outcome.parser_version,
-            ):
-                return False
             profile = normalize_resume_dictionaries(
                 connection,
                 profile,
@@ -1036,7 +1254,59 @@ class ArchiveService:
                 ).model_dump(mode="json")
                 for item in evidence
             ]
-            normalized = normalize_profile_contacts(profile, strict=False)
+            confirmation = profile
+            same_revision = row["revision"] == claimed_revision
+            auto_eligible = (
+                not outcome.warnings
+                and all(
+                    normalize_contact_value(contact) for contact in profile.contacts
+                )
+                and profile_has_sufficient_evidence(profile, evidence, outcome.raw_text)
+            )
+            decision = None
+            target = None
+            old = ()
+            if same_revision:
+                binding = construction.current_binding(connection, resume_id)
+                if binding and auto_eligible:
+                    confirmation = normalize_profile_contacts(profile, strict=False)
+                    if row["identity_match_allowed"] and confirmation.contacts:
+                        verified, _ = identity_match_profile(
+                            profile, evidence, outcome.raw_text, outcome.warnings
+                        )
+                        auto_eligible = verified.contacts == confirmation.contacts
+                    if auto_eligible:
+                        old = lock_identity_changes(
+                            connection, row, self.crypto, confirmation
+                        )
+                        target = construction.lock_talents(
+                            connection, [binding["talent_id"]]
+                        ).get(binding["talent_id"])
+                        if target is not None and not target["available"]:
+                            target = None
+                elif binding is None and row["confirmed_at"] is None:
+                    confirmation, eligible = identity_match_profile(
+                        profile, evidence, outcome.raw_text, outcome.warnings
+                    )
+                    old = lock_identity_changes(
+                        connection, row, self.crypto, confirmation
+                    )
+                    decision, owners = self._locked_decision(
+                        connection,
+                        row,
+                        confirmation,
+                        auto_eligible=eligible,
+                    )
+                    target = owners.get(decision.talent_id)
+            now = database_now(connection)
+            if not dao.finish_task(
+                task_id,
+                owner,
+                now,
+                ParseStatus.SUCCEEDED,
+                parser_version=outcome.parser_version,
+            ):
+                return False
             dao.add_snapshot(
                 task_id,
                 self.actor,
@@ -1064,36 +1334,41 @@ class ArchiveService:
                     "source_text_truncated": source_text_truncated(outcome.warnings),
                 },
             )
-            target = self._current_parse_owner(connection, resume_id)
-            same_revision = row["revision"] == claimed_revision
-            automatic = (
-                same_revision
-                and target is not None
-                and not outcome.warnings
-                and all(
-                    normalize_contact_value(contact) for contact in profile.contacts
-                )
-                and profile_has_sufficient_evidence(profile, evidence, outcome.raw_text)
+            automatic = target is not None or (
+                decision is not None and decision.outcome == "new"
             )
             if automatic:
-                self.write_profile(
+                self._confirm_ownership(
                     dao,
                     row,
-                    normalized,
-                    owner=target,
+                    confirmation,
+                    target,
+                    old,
+                    method=BindingMethod.AUTOMATIC,
+                    reason="依据可信解析证据确定归属",
+                    now=now,
                     parse_task_id=task_id,
-                    confirmed_at=now,
+                    decision=decision,
                 )
             elif same_revision and row["confirmed_at"] is None:
-                self.write_profile(dao, row, profile, parse_task_id=task_id, now=now)
+                if decision is not None:
+                    construction.refresh_candidates(
+                        connection,
+                        resume_id,
+                        decision.candidates,
+                        RULE_VERSION,
+                        self.actor,
+                    )
+                self._store_profile(dao, row, profile, parse_task_id=task_id, now=now)
             else:
                 self._advance(connection, row)
-            status = (
-                ResumeStatus.PARSED
-                if automatic or row["confirmed_at"] is not None
-                else ResumeStatus.REVIEW
-            )
-            dao.change_status(resume_id, status, self.actor)
+            if not automatic:
+                status = (
+                    ResumeStatus.PARSED
+                    if row["confirmed_at"] is not None
+                    else ResumeStatus.REVIEW
+                )
+                dao.change_status(resume_id, status, self.actor)
             self._log(
                 connection,
                 resume_id,
@@ -1105,6 +1380,9 @@ class ArchiveService:
             return True
 
     def recover(self, limit: int, max_attempts: int) -> dict[str, int]:
+        log_job_step(
+            "Parse recovery scanning limit=%d max_attempts=%d", limit, max_attempts
+        )
         task = model.resume_parse_task.c
         later = model.resume_parse_task.alias("later_attempt").c
         with self.engine.connect() as connection:
@@ -1142,19 +1420,28 @@ class ArchiveService:
                 if len(expired) < limit
                 else []
             )
+        log_job_step(
+            "Parse recovery candidates expired_leases=%d transient_failures=%d",
+            len(expired),
+            len(transient),
+        )
         counts = {"expired": 0, "requeued": 0}
+        skipped = closed_without_retry = 0
         for candidate in (*expired, *transient):
             with self.engine.begin() as connection:
                 dao = ResumeDAO(connection)
                 row = dao.get(candidate["resume_id"], lock=True)
                 if not row or row["status"] == ResumeStatus.INVALID:
+                    skipped += 1
                     continue
                 latest = self._latest(connection, row["id"])
                 if not latest or latest["id"] != candidate["id"]:
+                    skipped += 1
                     continue
                 now = database_now(connection)
                 is_expired = latest["status"] == ParseStatus.RUNNING
                 if is_expired and not dao.expire_task(latest["id"], now, self.actor):
+                    skipped += 1
                     continue
                 if is_expired:
                     counts["expired"] += 1
@@ -1163,6 +1450,7 @@ class ArchiveService:
                     or not (latest["failure_code"] or "").startswith("TRANSIENT_")
                     or row["status"] != ResumeStatus.FAILED
                 ):
+                    skipped += 1
                     continue
                 if (
                     is_expired
@@ -1196,7 +1484,13 @@ class ArchiveService:
                     )
                     dao.change_status(row["id"], status, self.actor)
                     self._log(connection, row["id"], "解析租约已过期")
+                    closed_without_retry += 1
                 self._advance(connection, row)
+        log_job_step(
+            "Parse recovery recheck skipped=%d closed_without_retry=%d",
+            skipped,
+            closed_without_retry,
+        )
         return counts
 
     def freeze_for_export(

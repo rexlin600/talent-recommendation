@@ -4,12 +4,13 @@ import { useRoute } from 'vue-router'
 import { mappingApi } from '../../api/mappings'
 import {
   ResumeApiError, resumeApi, resumeErrorMessage,
-  type ParseSource, type ResumeDetail, type ResumeProfile,
+  type MatchCandidate, type ParseSource, type ResumeDetail, type ResumeProfile,
   type TalentOption,
 } from '../../api/resumes'
 import ResumeDossier from './ResumeDossier.vue'
 import ResumeContactVisibility from './ResumeContactVisibility.vue'
 import ResumeMatchValue from './ResumeMatchValue.vue'
+import ResumeTalentReview from './ResumeTalentReview.vue'
 import GenderSymbol from '../../components/management/GenderSymbol.vue'
 import RecordDrawer from '../../components/management/RecordDrawer.vue'
 import RecordHistory from '../../components/management/RecordHistory.vue'
@@ -29,15 +30,19 @@ const tabs = [
 const titles = {
   edit: '修订简历档案', review: '人工处理',
   retry: '重新解析', cancel: '取消解析', link: '更改人才归属',
+  grant: '登记身份比对许可', revoke: '撤回身份比对许可',
+  recheck: '重新查重', reject: '拒绝人才候选',
 }
 const submitLabels = {
   edit: '保存修订', review: '保存处理决定',
   retry: '提交重新解析', cancel: '确认取消解析', link: '保存归属',
+  grant: '确认登记许可', revoke: '确认撤回许可',
+  recheck: '开始重新查重', reject: '确认拒绝候选',
 }
 
 type Tab = typeof tabs[number]['key']
 type Mode = keyof typeof titles
-type Decision = 'create' | 'link' | 'defer' | 'invalid'
+type Decision = '' | 'create' | 'link' | 'defer' | 'invalid'
 
 const tab = ref<Tab>('overview')
 const mode = ref<Mode>()
@@ -57,9 +62,11 @@ const conflictAlert = ref<HTMLElement>()
 const form = ref<ResumeProfile>({})
 const formGroup = ref<keyof ResumeProfile>('basic')
 const reason = ref('')
-const decision = ref<Decision>('defer')
+const decision = ref<Decision>('')
 const operationRevision = ref(0)
 const targetTalent = ref('')
+const targetFromCandidate = ref(false)
+const rejection = ref<MatchCandidate>()
 const mainRequest = ref<AbortController>()
 const panelRequest = ref<AbortController>()
 const evidenceRequest = ref<AbortController>()
@@ -115,7 +122,35 @@ const hasConfirmed = computed(() => Boolean(row.value?.confirmedAt))
 const canReview = computed(() => Boolean(canEdit.value && !hasActiveTask.value))
 const canChangeOwner = computed(() => hasConfirmed.value && canReview.value)
 const canConfirm = computed(() => Boolean(row.value?.status === 5 && !hasConfirmed.value && profile.value?.basic?.name?.trim()))
+const canGrant = computed(() => Boolean(row.value && canEdit.value && row.value.status !== 2 && !row.value.identityMatchAllowed))
+const canRevoke = computed(() => Boolean(canEdit.value && row.value?.identityMatchAllowed))
+const canRecheck = computed(() => Boolean(canConfirm.value && row.value?.identityMatchAllowed
+  && !row.value.talentId && row.value.talentReviewReason !== 'missing_contact'))
+const canChooseCandidate = computed(() => canConfirm.value && !row.value?.talentId)
+const selectedMatch = computed(() => targetFromCandidate.value
+  ? row.value?.matchCandidates?.find(candidate => candidate.talentId === targetTalent.value) : undefined)
 const chosenTalent = computed(() => candidates.value.find(candidate => candidate.id === targetTalent.value))
+const operationUnavailable = computed(() => {
+  if (mode.value === 'grant' && !canGrant.value) return '当前简历无法登记比对许可。'
+  if (mode.value === 'revoke' && !canRevoke.value) return '当前简历没有可撤回的比对许可。'
+  if (mode.value === 'recheck' && !canRecheck.value) return '当前简历无法重新查重，请核对最新资料。'
+  if (mode.value === 'reject' && !row.value?.matchCandidates?.some(candidate => candidate.talentId === rejection.value?.talentId)) {
+    return '这条候选已离开待审列表，请返回简历查看当前候选。'
+  }
+  if (mode.value === 'review') {
+    if (!canReview.value) return '当前简历无法继续人工处理，请返回档案查看状态。'
+    if ((decision.value === 'create' || decision.value === 'link') && !canConfirm.value) {
+      return '当前档案无法按这项决定入库，请核对资料后重新选择。'
+    }
+    if (decision.value === 'link' && targetFromCandidate.value && !selectedMatch.value?.canConfirm) {
+      return '所选候选当前无法确认，请选择其他候选或搜索活跃人才。'
+    }
+    if (decision.value === 'defer' && row.value?.status !== 5) return '当前简历已离开待复核列表。'
+  }
+  return ''
+})
+const canSubmit = computed(() => !busy.value && !conflict.value && !operationUnavailable.value
+  && (mode.value !== 'review' || Boolean(decision.value)))
 const history = computed(() => (row.value?.history || []).slice().reverse().map(item => ({
   at: item.createdAt, actor: item.createdBy, action: item.action, reason: item.reason || '',
 })))
@@ -278,6 +313,8 @@ function reset() {
   parsedEvidence.value = undefined
   candidates.value = []
   targetTalent.value = ''
+  targetFromCandidate.value = false
+  rejection.value = undefined
   panelRequest.value?.abort()
   evidenceRequest.value?.abort()
   talentRequest.value?.abort()
@@ -430,13 +467,17 @@ function searchTalent() {
 }
 
 function open(next: Mode, profileSection: keyof ResumeProfile = 'basic') {
-  if (!row.value) return
+  if (!row.value || busy.value) return
+  mainRequest.value?.abort()
+  loading.value = false
   operationRevision.value = row.value.revision
   formGroup.value = profileSection
   form.value = next === 'edit' ? copyProfile(profile.value) : {}
   reason.value = ''
   targetTalent.value = next === 'review' ? row.value.talentId || '' : ''
-  decision.value = canConfirm.value ? (row.value.talentId ? 'link' : 'create') : row.value.status === 5 ? 'defer' : 'invalid'
+  targetFromCandidate.value = false
+  rejection.value = undefined
+  decision.value = ''
   conflict.value = false
   refreshedConflict.value = false
   message.value = ''
@@ -445,13 +486,30 @@ function open(next: Mode, profileSection: keyof ResumeProfile = 'basic') {
   submittedTalentQuery.value = ''
   candidates.value = []
   mode.value = next
-  if (next === 'link' || (next === 'review' && decision.value === 'link')) void loadTalent()
+  if (next === 'link') void loadTalent()
+}
+
+function chooseMatch(candidate: MatchCandidate) {
+  if (!canChooseCandidate.value || !candidate.canConfirm || busy.value) return
+  if (mode.value !== 'review') open('review')
+  decision.value = 'link'
+  targetTalent.value = candidate.talentId
+  targetFromCandidate.value = true
+  if (!conflict.value) void nextTick(() => operatorForm.value?.querySelector('textarea')?.focus())
+}
+
+function rejectMatch(candidate: MatchCandidate) {
+  if (busy.value) return
+  open('reject')
+  rejection.value = candidate
 }
 
 watch(mode, async value => {
   if (!value) return
   await nextTick()
-  operatorForm.value?.querySelector<HTMLElement>('input:not([disabled]), select:not([disabled]), textarea')?.focus()
+  const selector = value === 'review' && targetFromCandidate.value
+    ? 'textarea' : 'input:not([disabled]), select:not([disabled]), textarea'
+  operatorForm.value?.querySelector<HTMLElement>(selector)?.focus()
 })
 
 watch(conflict, async value => {
@@ -492,9 +550,6 @@ async function reviewConflict() {
 function useUpdatedRevision() {
   if (!row.value) return
   operationRevision.value = row.value.revision
-  if (!canConfirm.value && mode.value === 'review' && ['create', 'link'].includes(decision.value)) {
-    decision.value = row.value.status === 5 ? 'defer' : 'invalid'
-  }
   conflict.value = false
   refreshedConflict.value = false
   error.value = ''
@@ -502,7 +557,7 @@ function useUpdatedRevision() {
 
 async function submit() {
   const current = mode.value
-  if (!current || busy.value || conflict.value || !row.value) return
+  if (!current || !canSubmit.value || !row.value) return
   const description = reason.value.trim()
   if (!description) { error.value = '请填写处理说明。'; return }
   if (current === 'edit') {
@@ -515,6 +570,7 @@ async function submit() {
   }
   const body = { reason: description, expectedRevision: operationRevision.value }
   const id = props.resumeId
+  mainRequest.value?.abort()
   busy.value = true
   error.value = ''
   try {
@@ -523,11 +579,17 @@ async function submit() {
     else if (current === 'retry') result = await resumeApi.retryParse(id, body)
     else if (current === 'cancel') result = await resumeApi.cancelParse(id, body)
     else if (current === 'link') result = await resumeApi.linkTalent(id, { ...body, talentId: targetTalent.value })
+    else if (current === 'grant' || current === 'revoke') {
+      result = await resumeApi.setIdentityMatchPermission(id, { ...body, allowed: current === 'grant' })
+    } else if (current === 'recheck') result = await resumeApi.recheckTalent(id, body)
+    else if (current === 'reject' && rejection.value) result = await resumeApi.rejectMatchCandidate(id, rejection.value.talentId, body)
     else if (current === 'review' && decision.value === 'invalid') result = await resumeApi.invalidate(id, body)
     else if (current === 'review' && decision.value === 'defer') result = await resumeApi.retainReview(id, body)
     else if (current === 'review' && canConfirm.value) {
       result = await resumeApi.confirm(id, { ...body,
-        talent: decision.value === 'link' ? { mode: 'existing', talentId: targetTalent.value } : { mode: 'new' } })
+        talent: decision.value === 'link'
+          ? { mode: 'existing', talentId: targetTalent.value, fromCandidate: targetFromCandidate.value }
+          : { mode: 'new' } })
     } else {
       error.value = '请先填写简历姓名。'
       return
@@ -537,7 +599,9 @@ async function submit() {
     closeOperation()
     emit('changed')
     const outcome = { edit: '简历资料已保存。', review: '处理结果已保存。',
-      retry: '解析任务已提交。', cancel: '解析任务已取消。', link: '人才归属已更新。' }
+      retry: '解析任务已提交。', cancel: '解析任务已取消。', link: '人才归属已更新。',
+      grant: '已登记身份比对许可。', revoke: '已撤回身份比对许可。',
+      recheck: '重新查重已完成。', reject: '已拒绝此候选。' }
     message.value = outcome[current]
     const destination: Tab = current === 'retry' || current === 'cancel' ? 'source' : 'overview'
     if (destination === tab.value && destination === 'source') void loadPanel()
@@ -545,7 +609,7 @@ async function submit() {
   } catch (cause) {
     if (id !== props.resumeId) return
     error.value = resumeErrorMessage(cause, '操作失败，请重试。')
-    if (cause instanceof ResumeApiError && cause.code === 10000011) conflict.value = true
+    if (cause instanceof ResumeApiError && cause.status === 409) conflict.value = true
   } finally {
     busy.value = false
   }
@@ -623,6 +687,17 @@ onUnmounted(() => {
       <ResumeProfileEditor v-if="mode === 'edit'" v-model="form" :initial-group="formGroup" />
       <p v-if="mode === 'retry'" class="drawer-note">重新解析会保留原件与历次解析记录。</p>
       <p v-if="mode === 'cancel'" class="drawer-note">当前解析会停止接收结果，已有档案继续保留。</p>
+      <p v-if="mode === 'grant'" class="drawer-note">请确认这份简历已获准用于判断两份简历是否属于同一人。</p>
+      <p v-if="mode === 'revoke'" class="drawer-note">撤回后立即停止身份比对，撤下待审候选。已确认的人才归属继续有效。</p>
+      <p v-if="mode === 'recheck'" class="drawer-note">按当前已保存资料重新查重。证据充分时会自动入库，否则继续待复核。</p>
+      <p v-if="mode === 'reject'" class="drawer-note">
+        将拒绝候选 {{ rejection?.name || '人才' }} #{{ rejection?.talentId }}，当前简历继续待复核。
+      </p>
+
+      <ResumeTalentReview v-if="mode === 'review' && row.status !== 6" :row="row" :busy="busy"
+        :can-grant="canGrant" :can-revoke="canRevoke" :can-recheck="canRecheck" :can-select="canChooseCandidate"
+        :selected-id="targetFromCandidate ? targetTalent : undefined" in-review
+        @grant="open('grant')" @revoke="open('revoke')" @recheck="open('recheck')" @select="chooseMatch" @reject="rejectMatch" />
 
       <section v-if="mode === 'review'" class="detail-section review-decision">
         <h3>复核决定</h3>
@@ -632,7 +707,8 @@ onUnmounted(() => {
         </dl>
         <p v-else class="secondary">暂无结构化资料，可先修订简历。</p>
         <label class="form-field"><span>处理决定</span>
-          <select v-model="decision">
+          <select v-model="decision" required>
+            <option value="" disabled>请选择处理决定</option>
             <option value="create" :disabled="!canConfirm || Boolean(row.talentId)">创建新人才并入库</option>
             <option value="link" :disabled="!canConfirm">关联现有人才并入库</option>
             <option value="defer" :disabled="row.status !== 5">保留待复核</option>
@@ -650,9 +726,10 @@ onUnmounted(() => {
           <button type="button" class="register-button" :disabled="talentLoading" @click="searchTalent">搜索</button>
         </div>
         <label class="form-field"><span>关联人才 *</span>
-          <select v-model="targetTalent" aria-label="关联人才" required :disabled="mode === 'review' && Boolean(row.talentId)">
+          <select v-model="targetTalent" aria-label="关联人才" required :disabled="mode === 'review' && Boolean(row.talentId)"
+            @change="targetFromCandidate = false">
             <option value="">选择人才</option>
-            <option v-if="targetTalent && !chosenTalent" :value="targetTalent">人才 {{ targetTalent }}</option>
+            <option v-if="targetTalent && !chosenTalent" :value="targetTalent">{{ selectedMatch?.name || '人才' }} #{{ targetTalent }}</option>
             <option v-for="person in candidates" :key="person.id" :value="person.id">{{ [person.name || '未命名人才', person.currentLocation, person.id].filter(Boolean).join(' / ') }}</option>
           </select>
         </label>
@@ -666,15 +743,19 @@ onUnmounted(() => {
         </div>
         <dl v-if="targetTalent" class="detail-facts">
           <div><dt>当前简历</dt><dd>{{ profile?.basic?.name || row.name || '待补录' }}</dd></div>
-          <div><dt>选择的人才</dt><dd>{{ [chosenTalent?.name, chosenTalent?.currentLocation, targetTalent].filter(Boolean).join(' / ') }}</dd></div>
+          <div><dt>{{ targetFromCandidate ? '选择的待审候选' : '选择的人才' }}</dt>
+            <dd>{{ [selectedMatch?.name || chosenTalent?.name, chosenTalent?.currentLocation, targetTalent].filter(Boolean).join(' / ') }}</dd>
+          </div>
         </dl>
       </section>
 
-      <label class="form-field"><span>{{ mode === 'review' && decision === 'invalid' ? '无效原因 *' : '处理说明 *' }}</span>
-        <textarea v-model="reason" :aria-label="mode === 'review' && decision === 'invalid' ? '无效原因' : '处理说明'" maxlength="1000" required rows="3" placeholder="填写本次操作的依据" />
+      <label class="form-field"><span>{{ mode === 'reject' ? '拒绝原因 *' : mode === 'review' && decision === 'invalid' ? '无效原因 *' : '处理说明 *' }}</span>
+        <textarea v-model="reason" :aria-label="mode === 'reject' ? '拒绝原因' : mode === 'review' && decision === 'invalid' ? '无效原因' : '处理说明'"
+          maxlength="1000" required rows="3" placeholder="填写本次操作的依据" />
       </label>
       <section v-if="conflict" ref="conflictAlert" class="detail-section" role="alert" tabindex="-1">
         <h3>简历已更新</h3>
+        <p v-if="error" class="inline-error">{{ error }}</p>
         <p v-if="!refreshedConflict">已保留你填写的内容。读取最新档案后，再决定是否继续。</p>
         <p v-else>已读取最新资料。核对后可继续提交当前输入。</p>
         <details v-if="conflictDifferences.length">
@@ -698,11 +779,15 @@ onUnmounted(() => {
         <button v-else type="button" class="register-button" @click="useUpdatedRevision">保留当前输入并继续</button>
         <p v-if="detailError" class="inline-error">{{ detailError }}</p>
       </section>
+      <p v-if="operationUnavailable" class="inline-error" role="status">{{ operationUnavailable }}</p>
     </form>
 
     <div v-else-if="row" ref="detailContent" class="drawer-stack">
       <p v-if="row.invalidReason || row.issue" class="drawer-note" :class="{ 'inline-error': row.status === 4 || row.status === 6 }">{{ row.invalidReason || row.issue }}</p>
       <p v-if="mappingNotice" role="status" class="drawer-note">{{ mappingNotice }}</p>
+      <ResumeTalentReview v-if="tab === 'overview' && canEdit" :row="row" :busy="busy"
+        :can-grant="canGrant" :can-revoke="canRevoke" :can-recheck="canRecheck" :can-select="canChooseCandidate"
+        @grant="open('grant')" @revoke="open('revoke')" @recheck="open('recheck')" @select="chooseMatch" @reject="rejectMatch" />
       <ResumeProfileEditor v-if="tab === 'overview' && profile"
         :key="row.revision" :model-value="profile" readonly show-all-sections
         :region-paths="row.dictionaryLabels?.regionPath" :dictionary-labels="row.dictionaryLabels" :unmatched-fields="unmatchedFields">
@@ -796,7 +881,7 @@ onUnmounted(() => {
 
     <template v-if="mode" #footer>
       <button type="button" class="register-button" :disabled="busy" @click="closeOperation">取消</button>
-      <button type="submit" :form="operationId" class="register-button primary" :disabled="busy || conflict">{{ submitLabels[mode] }}</button>
+      <button type="submit" :form="operationId" class="register-button primary" :disabled="!canSubmit">{{ submitLabels[mode] }}</button>
     </template>
   </RecordDrawer>
 </template>

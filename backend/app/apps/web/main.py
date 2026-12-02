@@ -13,7 +13,7 @@ from app.services.resume.service import ResumeService
 def _contains_resume_data(path: str) -> bool:
     return any(
         path == base or path.startswith(base + "/")
-        for base in ("/v1/resumes", "/v1/knowledge/mappings")
+        for base in ("/v1/resumes", "/v1/talents", "/v1/knowledge/mappings")
     )
 
 

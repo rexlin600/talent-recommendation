@@ -1,4 +1,4 @@
-"""Install paused resume schedules for the selected XXL-JOB executor group."""
+"""Install missing resume schedules and sync task titles in the selected XXL-JOB group."""
 
 from argparse import ArgumentParser
 
@@ -27,9 +27,18 @@ INSERT_JOB = text("""
     )
 """)
 
+UPDATE_JOB_TITLE = text("""
+    UPDATE xxl_job_info
+    SET job_desc = :title
+    WHERE job_group = :group_id AND glue_type = 'BEAN'
+      AND CAST(executor_handler AS BINARY) = :handler
+      AND CAST(job_desc AS BINARY) <> :title
+""")
 
 def install(engine, app_name: str) -> dict[str, int]:
     added = existing = 0
+    # The smoke check is seeded by MySQL initialization.
+    existing_titles = {"talentRecommendationSmoke": "【手动】检查执行器连通性"}
     with database_lock(engine, "resume-xxl-install") as acquired:
         if not acquired:
             raise RuntimeError("另一安装程序正在维护简历调度项，请稍后重试")
@@ -63,6 +72,7 @@ def install(engine, app_name: str) -> dict[str, int]:
                     raise RuntimeError(f"执行器已包含多条 {job.name} 调度记录")
                 if ids:
                     existing += 1
+                    existing_titles[job.name] = job.title
                     continue
                 connection.execute(
                     INSERT_JOB,
@@ -79,7 +89,14 @@ def install(engine, app_name: str) -> dict[str, int]:
                     },
                 )
                 added += 1
-    return {"added": added, "existing": existing}
+            renamed = connection.execute(
+                UPDATE_JOB_TITLE,
+                [
+                    {"group_id": group_id, "handler": handler, "title": title}
+                    for handler, title in existing_titles.items()
+                ],
+            ).rowcount
+    return {"added": added, "existing": existing, "renamed": renamed}
 
 
 def main() -> None:
@@ -99,7 +116,9 @@ def main() -> None:
     try:
         result = install(engine, args.app_name or settings.xxl_job_app_name)
         print(
-            f"安装 {result['added']} 条暂停的简历任务，保留 {result['existing']} 条现有配置。"
+            f"安装 {result['added']} 条暂停的简历任务，"
+            f"保留 {result['existing']} 条简历任务的调度配置，"
+            f"更新 {result['renamed']} 条任务名称。"
         )
     finally:
         engine.dispose()

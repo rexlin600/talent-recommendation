@@ -1,5 +1,6 @@
 import logging
 from asyncio import CancelledError
+from pathlib import Path
 from time import perf_counter
 
 from pyxxl.ctx import g
@@ -106,12 +107,30 @@ _JOB_LOG_FILTER = JobLogFilter()
 _EXECUTOR_LOG_FILTER = ExecutorLogFilter()
 
 
+class JobFileHandler(logging.Handler):
+    """Append records from the handler and any work it starts in the background."""
+
+    def __init__(self, path: Path) -> None:
+        super().__init__()
+        self.path = path
+
+    def emit(self, record: logging.LogRecord) -> None:
+        try:
+            with self.path.open("a", encoding="utf-8") as stream:
+                stream.write(self.format(record) + "\n")
+        except (OSError, ValueError):
+            self.handleError(record)
+
+
 class TaskDiskLog(DiskLog):
     def get_logger(
         self, log_id: int, *, stdout: bool = True, level: int = logging.INFO
     ) -> logging.Logger:
-        logger = super().get_logger(log_id, stdout=False, level=level)
-        logger.handlers[-1].setFormatter(_LOG_FORMATTER)
+        logger = logging.Logger(f"app.task.run.{log_id}", level=level)
+        logger.parent = logging.getLogger()
+        handler = JobFileHandler(Path(self.key(log_id)))
+        handler.setFormatter(_LOG_FORMATTER)
+        logger.addHandler(handler)
         logger.addFilter(_JOB_LOG_FILTER)
         logger.propagate = stdout
         return logger
@@ -149,3 +168,11 @@ def log_job_result(
         summary,
         extra={"show_on_console": show_on_console},
     )
+
+
+def log_job_step(message: str, *args: object, level: int = logging.INFO) -> None:
+    try:
+        logger = g.logger
+    except LookupError:
+        return
+    logger.log(level, "Job step " + message, *args)

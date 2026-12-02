@@ -48,6 +48,12 @@ resume = Table(
     ),
     Column("confirmed_at", mysql.DATETIME(fsp=3)),
     Column("profile_parse_task_id", mysql.BIGINT()),
+    Column(
+        "identity_match_allowed",
+        mysql.TINYINT(unsigned=True),
+        nullable=False,
+        server_default=text("0"),
+    ),
     **MYSQL_TABLE_OPTIONS,
 )
 Index(

@@ -10,7 +10,7 @@ from pyxxl.ctx import g
 from pyxxl.executor import JobHandler
 
 from app.common.constants.resume_constants import MAX_PARSE_WORKERS
-from app.core.task.job_logging import log_job_result
+from app.core.task.job_logging import log_job_result, log_job_step
 
 
 class JobParams(BaseModel):
@@ -47,7 +47,7 @@ Params = TypeVar("Params", bound=JobParams)
 
 
 @dataclass(frozen=True)
-class ResumeJob(Generic[Params]):
+class JobSchedule(Generic[Params]):
     name: str
     title: str
     cron: str
@@ -63,20 +63,23 @@ class ResumeJob(Generic[Params]):
         return self.params_type().model_dump_json(by_alias=True)
 
 
+ResumeJob = JobSchedule
+
+
 PARSE_DISPATCH = ResumeJob(
-    "resumeParseDispatch", "领取并执行简历解析", "0/10 * * * * ?", 540, ParseDispatch
+    "resumeParseDispatch", "【简历】解析并抽取简历", "0/10 * * * * ?", 540, ParseDispatch
 )
 PARSE_RECOVERY = ResumeJob(
-    "resumeParseRecover", "回收过期简历解析租约", "15 * * * * ?", 60, ParseRecovery
+    "resumeParseRecover", "【简历】回收解析超时简历", "15 * * * * ?", 60, ParseRecovery
 )
 EXPORT_DISPATCH = ResumeJob(
-    "resumeExportDispatch", "生成简历导出文件", "5/10 * * * * ?", 1260, ExportDispatch
+    "resumeExportDispatch", "【简历】生成导出文件", "5/10 * * * * ?", 1260, ExportDispatch
 )
 CLOUD_CLEANUP = ResumeJob(
-    "resumeCloudFileCleanup", "清理百炼解析临时文件", "45 * * * * ?", 120, CloudCleanup
+    "resumeCloudFileCleanup", "【手动】清理百炼临时文件", "45 * * * * ?", 120, CloudCleanup
 )
 INTAKE_RECOVERY = ResumeJob(
-    "resumeIntakeRecover", "清理未登记的简历原件", "30 * * * * ?", 60, IntakeRecovery
+    "resumeIntakeRecover", "【简历】清理未登记原件", "30 * * * * ?", 60, IntakeRecovery
 )
 
 RESUME_JOBS = (
@@ -109,7 +112,17 @@ def bind_resume_job(
         params = parse_job_params(
             job.params_type, context.executorParams if context else None
         )
-        counters = await run(params)
+        log_job_step("Parameters validated")
+        try:
+            counters = await run(params)
+        except Exception as error:
+            log_job_step(
+                "Execution failed error_type=%s duration_ms=%d",
+                type(error).__name__,
+                round((perf_counter() - started_at) * 1000),
+                level=logging.ERROR,
+            )
+            raise RuntimeError("简历任务执行失败，请查看执行器任务日志") from None
         fields = [f"{key}={value}" for key, value in sorted(counters.items())]
         has_warnings = any(counters.get(key, 0) for key in ("errors", "failed", "deferred"))
         log_job_result(

@@ -31,6 +31,7 @@ from app.common.enums.resume_enums import ParseStatus
 from app.common.util.cloud_file_util import validate_cloud_file_id
 from app.common.util.database_util import database_now
 from app.core.config import Settings
+from app.core.task.job_logging import log_job_step
 from app.exception.resume_errors import CloudError
 from app.models.resume import resume_parse_task
 from app.prompts.resume import read_prompt
@@ -182,6 +183,7 @@ class CloudResume:
             raise CloudError("CLOUD_BUSY", transient=True) from None
         finally:
             if operation is not None:
+                elapsed_ms = round((monotonic() - started) * 1000)
                 logger.log(
                     INFO if outcome == "success" else WARNING,
                     "Bailian resume request task_id=%s operation=%s outcome=%s "
@@ -195,7 +197,7 @@ class CloudResume:
                     status if status is not None else "-",
                     timeout_phase or "-",
                     transport_error or "-",
-                    round((monotonic() - started) * 1000),
+                    elapsed_ms,
                     round(timeout * 1000),
                     round(max(0, remaining) * 1000),
                     timings.milliseconds("connect"),
@@ -205,6 +207,15 @@ class CloudResume:
                     timings.milliseconds("read_body"),
                     request_id or "-",
                     processing_ms or "-",
+                )
+                log_job_step(
+                    "Bailian resume request task_id=%s operation=%s outcome=%s "
+                    "http_status=%s elapsed_ms=%d",
+                    task_id,
+                    operation,
+                    outcome,
+                    status if status is not None else "-",
+                    elapsed_ms,
                 )
 
     def _chat(
@@ -330,7 +341,7 @@ class CloudResume:
                 remote_id = validate_cloud_file_id(payload.get("id"))
                 return self._transcribe_document(client, deadline, remote_id, task_id)
             finally:
-                self._cleanup_upload(client, remote_name, remote_id)
+                self._cleanup_upload(client, remote_name, remote_id, task_id=task_id)
 
     def _transcribe_document(
         self, client: httpx.Client, deadline: float, remote_id: str, task_id: int
@@ -411,9 +422,15 @@ class CloudResume:
         ]
 
     def _cleanup_upload(
-        self, client: httpx.Client, remote_name: str, remote_id: str | None
+        self,
+        client: httpx.Client,
+        remote_name: str,
+        remote_id: str | None,
+        *,
+        task_id: int,
     ) -> None:
-        deadline = monotonic() + INLINE_CLEANUP_BUDGET_SECONDS
+        started = monotonic()
+        deadline = started + INLINE_CLEANUP_BUDGET_SECONDS
         for delay in INLINE_CLEANUP_RETRY_DELAYS:
             if monotonic() + delay >= deadline:
                 break
@@ -428,10 +445,22 @@ class CloudResume:
                 for file_id in files:
                     self._delete(client, deadline, file_id)
                 if files:
+                    log_job_step(
+                        "Bailian resume upload cleanup task_id=%d "
+                        "operation=document_delete outcome=success elapsed_ms=%d",
+                        task_id,
+                        round((monotonic() - started) * 1000),
+                    )
                     return
             except CloudError:
                 continue
         logger.warning("解析临时文件可能尚未清除，等待定时复核")
+        log_job_step(
+            "Bailian resume upload cleanup task_id=%d "
+            "operation=document_delete outcome=deferred elapsed_ms=%d",
+            task_id,
+            round((monotonic() - started) * 1000),
+        )
 
     def _delete(self, client: httpx.Client, deadline: float, remote_id: str) -> None:
         try:
@@ -448,13 +477,22 @@ class CloudResume:
     def cleanup(self, limit: int) -> dict[str, int]:
         counts = {"deleted": 0, "deferred": 0}
         if self.settings.dashscope_api_key is None:
+            log_job_step("Cloud file cleanup skipped: API key is not configured")
             return counts
         deadline = monotonic() + CLEANUP_BUDGET_SECONDS
-        cutoff = time() - RECONCILIATION_GRACE.total_seconds()
+        grace_seconds = RECONCILIATION_GRACE.total_seconds()
+        cutoff = time() - grace_seconds
+        log_job_step(
+            "Cloud file cleanup listing files limit=%d grace_seconds=%d",
+            limit,
+            grace_seconds,
+        )
         ready = []
+        scanned = matched = 0
         with self._client() as client:
             try:
                 for rows in self._file_pages(client, deadline):
+                    scanned += len(rows)
                     candidates = {}
                     for row in rows:
                         name = row.get("filename")
@@ -467,6 +505,7 @@ class CloudResume:
                         if match and int(match[2]) <= cutoff and int(match[1]) < 2**63:
                             remote_id = validate_cloud_file_id(row.get("id"))
                             candidates[remote_id] = int(match[1])
+                    matched += len(candidates)
                     active = self._active_tasks(set(candidates.values()))
                     ready.extend(
                         remote_id
@@ -478,7 +517,17 @@ class CloudResume:
             except CloudError:
                 logger.warning("暂未完成百炼解析临时文件复核")
                 counts["deferred"] += 1
-            for remote_id in ready[:limit]:
+                log_job_step("Cloud file cleanup scan incomplete")
+            selected = ready[:limit]
+            log_job_step(
+                "Cloud file cleanup filtered files scanned=%d matching_age_and_scope=%d "
+                "protected_by_lease=%d selected_for_delete=%d",
+                scanned,
+                matched,
+                matched - len(ready),
+                len(selected),
+            )
+            for remote_id in selected:
                 try:
                     self._delete(client, deadline, remote_id)
                 except CloudError:

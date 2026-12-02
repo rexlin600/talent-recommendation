@@ -1,6 +1,4 @@
 from asyncio import to_thread
-from pathlib import Path
-from tempfile import TemporaryDirectory
 
 from pyxxl.executor import JobHandler
 
@@ -71,8 +69,7 @@ def main() -> None:
         if settings.database_url:
             service = ResumeService(database_engine(settings), settings)
             register_business_jobs(handler, service)
-        with TemporaryDirectory(prefix="talent-xxl-job-") as log_dir:
-            run_executor(settings, Path(log_dir), handler=handler)
+        run_executor(settings, handler=handler)
     except MissingSetting as error:
         raise SystemExit(str(error)) from None
     finally:

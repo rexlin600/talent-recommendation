@@ -1,0 +1,41 @@
+import type { components, operations } from './schema'
+import { request, ResumeApiError, withQuery } from './resumes'
+import { statusTone } from '../domain/recruitment'
+
+export type TalentSummary = components['schemas']['TalentSummary']
+export type TalentDetail = components['schemas']['TalentDetail']
+export type TalentList = components['schemas']['TalentList']
+export type TalentSearch = NonNullable<operations['listTalents']['parameters']['query']>
+
+const base = '/v1/talents'
+
+export const talentApi = {
+  search: (params: TalentSearch, signal?: AbortSignal) =>
+    request<TalentList>(withQuery('', params), { signal }, base),
+  detail: (id: string, signal?: AbortSignal) =>
+    request<TalentDetail>('/' + encodeURIComponent(id), { signal }, base),
+}
+
+export const talentStateLabels = { 1: '正常', 2: '停用', 3: '已归档', 4: '已合并' } as const
+export const talentJobSearchLabels = ['未知', '求职中', '在看机会', '暂不考虑'] as const
+
+export const talentStateLabel = (state: TalentSummary['state']) => talentStateLabels[state] ?? '未知'
+export const talentJobSearchLabel = (status: TalentSummary['jobSearchStatus']) => talentJobSearchLabels[status ?? 0] ?? '未知'
+
+const profileStateLabels = {
+  1: '待生成',
+  2: '可用',
+  3: '已撤下',
+  4: '失败',
+  5: '生成中',
+  6: '待更新',
+} satisfies Record<components['schemas']['ProfileState'], string>
+
+export function talentProfileStatus(state: TalentSummary['profileState']) {
+  const status = state == null ? '未登记' : profileStateLabels[state] ?? '未知'
+  return { status, 'data-tone': state === 2 ? 'positive' : statusTone(status) }
+}
+
+export function talentErrorMessage(error: unknown, fallback: string) {
+  return error instanceof ResumeApiError && error.status > 0 && error.status < 500 ? error.message : fallback
+}

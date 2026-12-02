@@ -27,6 +27,7 @@ from app.common.util.resume_export_util import (
 )
 from app.common.util.resume_response_util import export_receipt_response
 from app.core.config import Settings
+from app.core.task.job_logging import log_job_step
 from app.dao.resume import ResumeDAO
 from app.dao.system import ExportDAO
 from app.exception.error_codes import ErrorCode
@@ -189,10 +190,23 @@ class ExportService:
             )
 
     def dispatch_exports(self, limit: int, lease_seconds: int) -> dict[str, int]:
+        log_job_step(
+            "Export dispatch checking expired leases limit=%d lease_seconds=%d",
+            limit,
+            lease_seconds,
+        )
         counts = {"expired": self._expire(limit), "ready": 0, "failed": 0}
+        log_job_step(
+            "Export dispatch claiming and building pending jobs expired=%d",
+            counts["expired"],
+        )
         for _ in range(limit):
             job = self._claim(lease_seconds)
             if job is None:
+                log_job_step(
+                    "Export dispatch found no claimable job processed=%d",
+                    counts["ready"] + counts["failed"],
+                )
                 break
             counts["ready" if self._build(job) else "failed"] += 1
         return counts
