@@ -6,12 +6,17 @@ from datetime import date, datetime
 from decimal import Decimal
 from hashlib import sha256
 
-from sqlalchemy import JSON, column, insert, or_, select, table
+from sqlalchemy import JSON, column, func, insert, or_, select, table
 from sqlalchemy.engine import Connection
 
-from app.common.enums.resume_enums import ResumeStatus
+from app.common.enums.resume_enums import ParseStatus, ResumeStatus
 from app.common.util.database_util import one
+from app.common.util.project_industry_context import (
+    project_contexts,
+    resolve_catalog_terms,
+)
 from app.common.util.resume_contact_mask import ResumeContactMask
+from app.common.util.resume_skill_levels import matched_skill_disclosures
 from app.dao.talent_construction import available_talent
 from app.models import resume as r
 from app.models.knowledge import CATALOGS
@@ -122,6 +127,8 @@ def _read_catalog(connection: Connection, name: str, references: set) -> dict:
     keys = {"id", spec.reference, spec.label, "state", "is_deleted"}
     if spec.qualifier:
         keys.add(spec.qualifier)
+    if name == "school":
+        keys.update(("is_985", "is_211", "is_double"))
     if name == "certificate":
         keys.add("certificate_type")
     extra = [column("industry_json", JSON)] if name == "company" else []
@@ -138,12 +145,48 @@ def _read_catalog(connection: Connection, name: str, references: set) -> dict:
         item = {"id": row["id"], "reference": ref, "label": row[spec.label]}
         if spec.qualifier:
             item["qualifier"] = row[spec.qualifier]
+        if name == "school":
+            item.update({flag: row[flag] for flag in ("is_985", "is_211", "is_double")})
         if name == "company":
             item["industry_json"] = row["industry_json"]
         if name == "certificate":
             item["certificate_type"] = row["certificate_type"]
         entries[ref] = item
     return entries
+
+
+def _project_industry_terms(connection, projects):
+    names = {
+        name
+        for row in projects
+        for _, phrases in project_contexts(row)
+        for name in phrases
+    }
+    if not names:
+        return {}
+    industry = table(
+        CATALOGS["industry"].name,
+        column("concept_code"),
+        column("concept_name"),
+        column("aliases", JSON),
+        column("state"),
+        column("is_deleted"),
+    )
+    cols = industry.c
+    aliases = sorted(names | {name + "行业" for name in names})
+    rows = connection.execute(
+        select(cols.concept_code, cols.concept_name, cols.aliases).where(
+            cols.state == 1,
+            cols.is_deleted == 0,
+            or_(
+                cols.concept_name.in_(sorted(names)),
+                func.json_overlaps(
+                    cols.aliases, json.dumps(aliases, ensure_ascii=False)
+                ),
+            ),
+        )
+    ).mappings()
+    return resolve_catalog_terms(names, rows)
 
 
 def _knowledge(connection: Connection, facts: dict) -> dict:
@@ -161,6 +204,12 @@ def _knowledge(connection: Connection, facts: dict) -> dict:
     result = {
         "company": _read_catalog(connection, "company", refs.pop("company", set()))
     }
+    contexts = _project_industry_terms(
+        connection, facts.get("resume_project_experience", ())
+    )
+    if contexts:
+        result["project_industry_terms"] = contexts
+        refs["industry"].update(contexts.values())
     for company in result["company"].values():
         items = company["industry_json"]
         if isinstance(items, list):
@@ -196,6 +245,66 @@ def _adopted(connection: Connection, talent_id: int, other_sources: set) -> dict
         key = (row["source_resume_id"], row["source_record_id"])
         by_table[row["source_type"]].setdefault(key, []).append(row)
     return by_table
+
+
+def _freeze_skill_disclosures(connection: Connection, primary: int, rows: list) -> None:
+    current = [row for row in rows if row["resume_id"] == primary]
+    if not any(not row["proficiency_code"] for row in current):
+        return
+    doc, task, snapshot, skill = (
+        r.resume.c,
+        r.resume_parse_task.c,
+        r.resume_parse_snapshot.c,
+        r.resume_skill.c,
+    )
+    # Manual edits keep the parse pointer. Require the task actually applied at
+    # confirmation and reject later edits to any current skill row, including reorders.
+    changed = (
+        select(skill.id)
+        .where(
+            skill.resume_id == doc.id,
+            skill.is_deleted == 0,
+            skill.updated_at > task.finished_at,
+        )
+        .correlate(r.resume, r.resume_parse_task)
+        .exists()
+    )
+    query = (
+        select(
+            task.id,
+            snapshot.parsed_json["profile"]["skills"].label("skills"),
+            snapshot.parsed_json["evidence"].label("evidence"),
+            snapshot.raw_text,
+        )
+        .select_from(
+            r.resume.join(
+                r.resume_parse_task, task.id == doc.profile_parse_task_id
+            ).join(r.resume_parse_snapshot, snapshot.parse_task_id == task.id)
+        )
+        .where(
+            doc.id == primary,
+            doc.is_deleted == 0,
+            task.resume_id == primary,
+            task.is_deleted == 0,
+            task.status == ParseStatus.SUCCEEDED,
+            doc.confirmed_at == task.finished_at,
+            snapshot.is_deleted == 0,
+            ~changed,
+        )
+    )
+    parsed = connection.execute(query).mappings().one_or_none()
+    if parsed:
+        quotes = matched_skill_disclosures(
+            current, parsed["skills"], parsed["evidence"], parsed["raw_text"]
+        )
+        for row in current:
+            if proof := quotes.get(row["id"]):
+                row["disclosed_skill"] = {
+                    "parse_task_id": parsed["id"],
+                    "level": proof["level"],
+                    "quote": _json_value(proof["quote"]),
+                    "location": _json_value(proof["location"]),
+                }
 
 
 def freeze_inputs(connection: Connection, talent_id: int) -> dict | None:
@@ -262,6 +371,7 @@ def freeze_inputs(connection: Connection, talent_id: int) -> dict | None:
                 used.add(row["resume_id"])
             material.append(item)
         facts[model.name] = material
+    _freeze_skill_disclosures(connection, primary, facts["resume_skill"])
     return {
         "talent_id": talent_id,
         "primary_resume_id": primary,

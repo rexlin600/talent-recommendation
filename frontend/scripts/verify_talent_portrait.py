@@ -63,7 +63,6 @@ def ability_samples(request, practice_id, language_id):
                     dimension["key"] == "skill_method"
                     and "resume_skill" in types
                     and not item["historical"]
-                    and not item["disclosedLevel"]
                     and language_id in (None, talent_id)
                 ):
                     found.setdefault("declared", (portrait, item))
@@ -307,10 +306,13 @@ def check_capabilities(page, profiles):
             all_items.click()
         row = capability_row(region, item["label"])
         expect(row).to_be_visible()
-        expect(row.get_by_role("meter")).to_have_count(0)
-        expect(row).to_contain_text(
-            item["disclosedLevelText"] if kind == "language" else "未披露"
-        )
+        if item["disclosedLevel"]:
+            expect(row.get_by_role("meter")).to_have_attribute(
+                "aria-valuenow", str(item["disclosedLevel"])
+            )
+        else:
+            expect(row.get_by_role("meter")).to_have_count(0)
+            expect(row).to_contain_text(item["disclosedLevelText"] or "未披露")
         origin = row.get_by_role("button", name=f"查看{item['label']}的来源证据")
         expect(origin).to_contain_text("实践" if kind == "practice" else "自述")
         origin.press("Enter")

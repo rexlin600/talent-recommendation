@@ -13,11 +13,6 @@ from uuid import uuid4
 from xml.etree import ElementTree
 from zipfile import ZipFile
 
-from cryptography.fernet import Fernet
-from fastapi.testclient import TestClient
-from httpx import ASGITransport, AsyncClient
-from sqlalchemy import select, text, update
-
 from app.apps.web.main import create_app
 from app.cli.object_storage_cli import ObjectStore
 from app.common.enums.resume_enums import ParseStatus, ResumeStatus
@@ -48,6 +43,11 @@ from app.models.resume import (
 from app.models.system import sys_export_item
 from app.schemas.resume.parsing import ParseOutcome
 from app.schemas.resume.profile import ResumeProfile
+from app.schemas.resume.response import EvidenceItem
+from cryptography.fernet import Fernet
+from fastapi.testclient import TestClient
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import select, text, update
 
 BASE = "/v1/resumes"
 PHONE = "13800138000"
@@ -1693,6 +1693,37 @@ class ResumeWorkflowTests(unittest.TestCase):
         )
         self.action(self.detail(resume_id), "cancel-parse")
 
+    def test_current_parse_persists_disclosed_skill_and_its_field_evidence(self):
+        payload = self.profile("技能样例") | {
+            "skills": [{"skillName": "Excel", "skillType": 2}]
+        }
+        captured = self.structured(f"skill-proof-{uuid4()}", payload)
+        resume_id, task_id = int(captured["resumeId"]), int(captured["taskId"])
+        archive = self.service.archive
+        claim = archive.claim(resume_id, task_id, "skill-fixture", 360)
+        line = "熟练掌握 Excel"
+        result = ParseOutcome(
+            profile=ResumeProfile.model_validate(payload),
+            raw_text=line,
+            evidence=[
+                EvidenceItem(field="skills.0.skillName", quote=line, location="第 1 页")
+            ],
+        )
+        self.assertTrue(
+            archive.finish(
+                resume_id, task_id, "skill-fixture", claim["revision"], result
+            )
+        )
+        current = self.detail(str(resume_id))
+        self.assertEqual(current["profile"]["skills"][0]["proficiencyCode"], 3)
+        evidence = self.envelope(
+            self.client.get(f"{BASE}/{resume_id}/parse-tasks/{task_id}/evidence")
+        )["evidence"]
+        self.assertIn(
+            {"field": "skills.0.proficiencyCode", "quote": line, "location": "第 1 页"},
+            evidence,
+        )
+
     def test_late_parse_completion_preserves_manual_edit_and_rejects_wrong_owner(self):
         captured = self.structured(
             f"workflow-draft-{uuid4()}",
@@ -1705,9 +1736,14 @@ class ResumeWorkflowTests(unittest.TestCase):
         saved = self.save(
             str(resume_id), current["revision"], self.profile("手工修订档案")
         )
+        raw = "姓名：解析候选档案\n熟练使用 Excel"
         outcome = ParseOutcome(
-            profile=ResumeProfile.model_validate(self.profile("解析候选档案")),
-            raw_text="姓名：解析候选档案",
+            profile=ResumeProfile.model_validate(
+                self.profile("解析候选档案")
+                | {"skills": [{"skillType": 2, "skillName": "Excel"}]}
+            ),
+            raw_text=raw,
+            evidence=[EvidenceItem(field="skills.0.skillName", quote="熟练使用 Excel")],
         )
         self.assertFalse(
             archive.finish(
@@ -1737,7 +1773,10 @@ class ResumeWorkflowTests(unittest.TestCase):
         source = self.envelope(
             self.client.get(f"{BASE}/{resume_id}/parse-tasks/{task_id}/source")
         )
-        self.assertEqual(source["rawText"], "姓名：解析候选档案")
+        self.assertEqual(source["rawText"], raw)
+        self.assertNotIn(
+            "skills.0.proficiencyCode", [e["field"] for e in source["evidence"]]
+        )
 
     @unittest.skipUnless(
         os.environ.get("RESUME_WORKFLOW_LOCAL_SAMPLES"),

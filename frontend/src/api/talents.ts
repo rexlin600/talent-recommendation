@@ -10,6 +10,8 @@ export type ProfileDimension = components['schemas']['ProfileDimension']
 export type ProfileItem = components['schemas']['ProfileItem']
 export type ProfileFinding = components['schemas']['ProfileFinding']
 export type ProfileEvidence = components['schemas']['ProfileEvidence']
+export type ProfileFeature = components['schemas']['ProfileFeature']
+export type ProfileFeatureGroup = components['schemas']['ProfileFeatureGroup']
 export type RebuildPortrait = components['schemas']['RebuildPortrait']
 export type TalentSearch = NonNullable<operations['listTalents']['parameters']['query']>
 

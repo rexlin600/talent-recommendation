@@ -6,14 +6,20 @@ from unittest.mock import Mock
 from app.core.config import Settings
 from app.core.database.engine import database_engine
 from app.dao import talent_profile as dao
+from app.dao.talent_construction import mark_revised_source_pending
 from app.models import resume as r
-from app.models.talent import talent, talent_profile_supplement, talent_resume
+from app.models.talent import (
+    talent,
+    talent_profile,
+    talent_profile_supplement,
+    talent_resume,
+)
 from app.models.talent.profile_versioning import (
     DIMENSION_TABLES,
     talent_profile_version,
     talent_profile_version_evidence,
 )
-from sqlalchemy import insert, update
+from sqlalchemy import insert, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.pool import NullPool
 
@@ -97,6 +103,7 @@ class PortraitDAOMySQLTests(unittest.TestCase):
         models = [
             talent,
             talent_resume,
+            talent_profile,
             r.resume,
             *dao._FACT_COLUMNS,
             talent_profile_supplement,
@@ -182,6 +189,38 @@ class PortraitDAOMySQLTests(unittest.TestCase):
                 adoption_reason="校验通过",
             )
         )
+
+    def test_only_live_adopted_secondary_revision_queues_its_own_profile(self):
+        for owner, primary in [(1, 21), (2, 23)]:
+            self.c.execute(
+                insert(talent_profile).values(
+                    talent_id=owner,
+                    resume_primary_id=primary,
+                    profile_version=2,
+                    state=2,
+                )
+            )
+
+        def states():
+            return list(
+                self.c.scalars(
+                    select(talent_profile.c.state).order_by(talent_profile.c.talent_id)
+                )
+            )
+
+        mark_revised_source_pending(self.c, 22, "test")
+        self.assertEqual(states(), [6, 2])
+        self.c.execute(update(talent_profile).values(state=2))
+        self.c.execute(
+            update(talent_profile_supplement).values(revoked_at=datetime(2025, 2, 1))
+        )
+        mark_revised_source_pending(self.c, 22, "test")
+        self.assertEqual(states(), [2, 2])
+        self.c.execute(
+            update(talent_profile_supplement).values(revoked_at=None, is_deleted=7)
+        )
+        mark_revised_source_pending(self.c, 22, "test")
+        self.assertEqual(states(), [2, 2])
 
     def test_freeze_only_confirmed_primary_and_adopted_rows_with_active_knowledge(self):
         frozen = dao.freeze_inputs(self.c, 1)

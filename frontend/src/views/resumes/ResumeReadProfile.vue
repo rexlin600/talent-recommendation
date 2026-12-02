@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, onBeforeUnmount, ref, useSlots, watch } from 'vue'
+import { computed, ref, useSlots } from 'vue'
+import { useReaderDirectory } from '../../components/management/useReaderDirectory'
 import GenderSymbol from '../../components/management/GenderSymbol.vue'
 import ResumeContactList from './ResumeContactList.vue'
 import ResumeIntentTable from './ResumeIntentTable.vue'
@@ -12,7 +13,6 @@ const props = defineProps<{
 const slots = useSlots()
 const root = ref<HTMLElement>()
 const navigation = ref<HTMLElement>()
-const active = ref('basic')
 const experienceSections = new Set(['education', 'work', 'projects'])
 const languageLevels = new Set(['入门', '初级', '了解', '一般', '掌握', '良好', '熟练', '精通', '专家', '母语'])
 const credentialSections = [
@@ -57,59 +57,6 @@ const chapters = computed(() => resumeProfileChapters.map(chapter => {
   return { ...chapter, experience, parts, count: parts.reduce((total, part) => total + part.rows.length, 0) }
 }))
 const visibleChapters = computed(() => chapters.value.filter(chapter => props.directory || chapter.count || (chapter.key === 'basic' && slots.identity)))
-const navItems = computed(() => visibleChapters.value)
-
-let scroller: HTMLElement | null = null
-let jumpTop: number | undefined
-function mobileBarHeight() {
-  return navigation.value && getComputedStyle(navigation.value).flexDirection === 'row'
-    && getComputedStyle(navigation.value).display === 'flex' ? navigation.value.offsetHeight : 0
-}
-
-function activate(key: string) {
-  active.value = key
-  const nav = navigation.value
-  const button = nav?.querySelector<HTMLButtonElement>(`button[data-target="${key}"]`)
-  if (!nav || !button || !mobileBarHeight()) return
-  const bounds = nav.getBoundingClientRect()
-  const item = button.getBoundingClientRect()
-  if (item.left < bounds.left || item.right > bounds.right) {
-    nav.scrollLeft += item.left - bounds.left - (nav.clientWidth - button.offsetWidth) / 2
-  }
-}
-
-function go(key: string) {
-  const heading = root.value?.querySelector<HTMLElement>(`[data-reader-section="${key}"] h3`)
-  if (!heading || !scroller) return
-  const top = scroller.scrollTop + heading.getBoundingClientRect().top - scroller.getBoundingClientRect().top
-  scroller.scrollTop = top - mobileBarHeight() - 10
-  jumpTop = scroller.scrollTop
-  focusResumeTarget(heading)
-  activate(key)
-}
-
-function followScroll() {
-  if (!scroller || !root.value || Math.abs(scroller.scrollTop - (jumpTop ?? -10)) < 1) return
-  jumpTop = undefined
-  const last = navItems.value.at(-1)
-  if (last && scroller.scrollTop > 0 && scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop <= 1) {
-    activate(last.key)
-    return
-  }
-  const edge = scroller.getBoundingClientRect().top + mobileBarHeight() + 20
-  let current: string = navItems.value[0]?.key || 'basic'
-  for (const section of root.value.querySelectorAll<HTMLElement>('[data-reader-section]')) {
-    if (section.getBoundingClientRect().top > edge) break
-    current = section.dataset.readerSection!
-  }
-  if (current !== active.value) activate(current)
-}
-onMounted(() => {
-  if (!props.directory) return
-  scroller = root.value?.closest('.drawer-body') ?? null
-  scroller?.addEventListener('scroll', followScroll, { passive: true })
-})
-onBeforeUnmount(() => scroller?.removeEventListener('scroll', followScroll))
 
 const hiddenBasicFields = new Set(['currentCityCode', 'workStartYear', 'workStartMonth'])
 const dateFields = new Set(['startDate', 'endDate', 'startPrecision', 'endPrecision', 'isOngoing'])
@@ -223,9 +170,7 @@ function readContacts(rows: ResumeReadRow[]) {
   }] : [])
 }
 
-watch(navItems, items => {
-  if (!items.some(item => item.key === active.value)) active.value = items[0]?.key || 'basic'
-}, { immediate: true })
+const { active, go } = useReaderDirectory(root, navigation, visibleChapters, focusResumeTarget)
 </script>
 
 <template>

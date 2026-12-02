@@ -7,6 +7,7 @@ from datetime import date, datetime
 
 from app.common.util.resume_contact_mask import ResumeContactMask
 from app.models.talent.profile_versioning import DIMENSION_TABLES
+from app.services.talent.profile_features import occupational_features
 
 _MASK = ResumeContactMask([])
 _PRACTICE = {"resume_work_experience", "resume_project_experience"}
@@ -309,6 +310,7 @@ def summarize(frozen: dict, dimensions: dict, assessed_at: date) -> dict:
             else "当前七个维度均缺少可用的已确认职业记录。"
         )
     return {
+        **occupational_features(frozen, dimensions, assessment),
         "summary_text": summary,
         "skills": skill_names,
         "strengths": highlights,

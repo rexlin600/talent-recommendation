@@ -22,7 +22,13 @@ def current_editions(connection, rows):
         return {}
     versions = (
         connection.execute(
-            select(edition).where(
+            select(
+                edition.c.talent_id,
+                edition.c.profile_version,
+                edition.c.source_manifest,
+                edition.c.summary["strengths"].label("strengths"),
+                edition.c.summary["skills"].label("skills"),
+            ).where(
                 tuple_(edition.c.talent_id, edition.c.profile_version).in_(candidates)
             )
         )
@@ -71,5 +77,10 @@ def current_editions(connection, rows):
                 (owner, key) in live_adoptions for key in manifest["supplement_ids"]
             )
         ):
-            available[owner] = version
+            available[owner] = {
+                "summary": {
+                    "strengths": version["strengths"] or [],
+                    "skills": version["skills"] or [],
+                }
+            }
     return available

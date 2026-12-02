@@ -1,0 +1,286 @@
+import unittest
+from datetime import datetime
+
+from app.dao.talent_profile import _read_catalog, input_digest
+from app.models.talent.profile_versioning import DIMENSION_TABLES
+from app.services.talent.profile import _edition_contents
+from app.services.talent.profile_dimensions import generate_dimension
+from app.services.talent.profile_findings import summarize
+from sqlalchemy import create_engine
+
+AS_OF = datetime(2026, 12, 3)
+
+
+def portrait(facts=None, knowledge=None):
+    frozen = {
+        "primary_resume_id": 1,
+        "facts": facts or {},
+        "knowledge": knowledge or {},
+    }
+    dimensions = {
+        key: generate_dimension(key, frozen, AS_OF) for key in DIMENSION_TABLES
+    }
+    summary = summarize(frozen, dimensions, AS_OF)
+    edition = {
+        "dimensions": dimensions,
+        "summary": summary,
+        "assessed_at": AS_OF,
+        "created_at": AS_OF,
+        "source_manifest": {
+            "sources": [
+                {"resume_id": 1, "revision": 2},
+                {"resume_id": 2, "revision": 7},
+            ]
+        },
+    }
+    dto = _edition_contents(edition)
+    return (
+        {g.key: g.items for g in dto["feature_groups"]},
+        dto["featured_features"],
+        edition,
+    )
+
+
+def row(number, **facts):
+    return {"id": number, "resume_id": 1, **facts}
+
+
+def term(ref, label, **values):
+    return {"id": 1, "reference": ref, "label": label, **values}
+
+
+def fields(feature):
+    return {field.key: field.value for field in feature.fields}
+
+
+class FeatureTests(unittest.TestCase):
+    def test_only_enabled_exact_school_id_confers_an_explicit_positive_flag(self):
+        engine = create_engine("sqlite://")
+        with engine.begin() as c:
+            c.exec_driver_sql(
+                "CREATE TABLE kb_school (id INT, school_name TEXT, is_985 INT, is_211 INT, is_double INT, state INT, is_deleted INT)"
+            )
+            c.exec_driver_sql(
+                "INSERT INTO kb_school VALUES (1,'甲校',1,NULL,0,1,0),(2,'乙校',1,1,1,2,0),(3,'丙校',1,1,1,1,1)"
+            )
+            schools = _read_catalog(c, "school", {1, 2, 3})
+            self.assertEqual(set(schools), {"1"})
+            self.assertIsNone(schools["1"]["is_211"])
+            c.exec_driver_sql("UPDATE kb_school SET is_985=0 WHERE id=1")
+            self.assertNotEqual(
+                input_digest(schools),
+                input_digest(_read_catalog(c, "school", {1, 2, 3})),
+            )
+        groups, _, _ = portrait(
+            {
+                "resume_education": [
+                    row(
+                        1,
+                        school_id=1,
+                        school_name="甲校",
+                        major_name="设计",
+                        degree_name="本科",
+                        start_date="2020-01-01",
+                        start_precision=1,
+                        is_ongoing=2,
+                    ),
+                    row(2, school_name="甲校学院"),
+                    row(3, school_id=2, school_name="乙校"),
+                ]
+            },
+            {"school": schools},
+        )
+        record, attrs, unlinked, disabled = groups["education"]
+        self.assertEqual(fields(record)["degree"], "本科")
+        self.assertNotIn("至今", fields(record)["period"])
+        self.assertEqual((attrs.basis, attrs.value), ("school_directory", "985 工程"))
+        self.assertEqual(
+            (
+                attrs.catalog_refs[0].reference,
+                attrs.evidence[0].record_id,
+                attrs.evidence[0].revision,
+            ),
+            ("1", "1", 2),
+        )
+        self.assertEqual(unlinked.catalog_refs, [])
+        self.assertEqual(disabled.basis, "education_record")
+
+    def test_industry_origin_and_role_keep_actual_catalog_record(self):
+        facts = {
+            "resume_work_experience": [
+                row(
+                    1,
+                    company_id=1,
+                    company_name="原企业",
+                    position_title="客户顾问",
+                    industry_name="服务业",
+                    industry_concept_code="A",
+                    position_concept_code="P",
+                )
+            ]
+        }
+        catalog = {
+            "industry": {"A": term("A", "商务服务"), "B": term("B", "软件开发")},
+            "company": {"1": term("1", "标准企业", industry_json=["B"])},
+            "position": {"P": term("P", "服务顾问")},
+        }
+        groups, _, _ = portrait(facts, catalog)
+        raw, directory = groups["industry"]
+        self.assertEqual(
+            (raw.basis, fields(raw)["rawIndustry"]), ("resume_industry", "服务业")
+        )
+        self.assertEqual(
+            (directory.basis, [r.catalog for r in directory.catalog_refs]),
+            ("company_directory", ["company", "industry"]),
+        )
+        self.assertNotIn("rawIndustry", fields(directory))
+        self.assertEqual(
+            (groups["role"][0].label, fields(groups["role"][0])["rawRole"]),
+            ("服务顾问", "客户顾问"),
+        )
+
+    def test_management_requires_an_actor_and_a_people_object_and_own_scope(self):
+        responsibility = "直接下属0人。管理仓储工具。管理团队成员资料。管理团队的资料和档案。配合总监管理15人团队。岗位要求：带领20人团队。计划带领9人团队。"
+        groups, _, _ = portrait(
+            {
+                "resume_work_experience": [
+                    row(
+                        1,
+                        position_title="部门经理",
+                        team_size=40,
+                        responsibilities=responsibility,
+                    )
+                ]
+            }
+        )
+        self.assertEqual([f.basis for f in groups["management"]], ["team_context"])
+        self.assertEqual(fields(groups["management"][0])["teamSize"], "40")
+        groups, featured, _ = portrait(
+            {
+                "resume_work_experience": [
+                    row(
+                        1,
+                        position_title="主管",
+                        team_size=40,
+                        responsibilities="带领5名工程师联调上线。主导商城改造项目。与产品团队共同核对验收要求。直接下属：3人。负责6人团队日常管理。",
+                    )
+                ]
+            }
+        )
+        self.assertEqual(
+            [i.basis for i in groups["management"]],
+            [
+                "team_context",
+                "people_management",
+                "project_lead",
+                "collaboration",
+                "people_management",
+                "people_management",
+            ],
+        )
+        self.assertEqual(
+            [fields(i).get("managedScope") for i in groups["management"]],
+            [None, "5名", None, None, "3人", "6人"],
+        )
+        self.assertEqual(featured[0].basis, "people_management")
+        self.assertIn("5名工程师", featured[0].evidence[0].snippet)
+
+    def test_exam_skill_language_and_historical_grades_are_distinct(self):
+        groups, featured, _ = portrait(
+            {
+                "resume_skill": [
+                    row(1, skill_name="Excel", skill_type=2, proficiency_code=3),
+                    row(2, skill_name="SQL", skill_type=1, proficiency_code=0),
+                    row(
+                        3,
+                        resume_id=2,
+                        supplement_id=80,
+                        skill_name="历史工具",
+                        proficiency_code=5,
+                    ),
+                ],
+                "resume_language": [
+                    row(1, language_name="普通话", proficiency_text="二级甲等")
+                ],
+                "resume_certificate": [
+                    row(1, certificate_name="大学英语四级"),
+                    row(2, certificate_name="CET-4备考课程结业证书"),
+                ],
+                "resume_project_experience": [
+                    row(
+                        1,
+                        project_name="表格核算",
+                        project_content="使用Excel整理库存。",
+                    )
+                ],
+            }
+        )
+        exam, course, spoken = groups["language"]
+        self.assertEqual(
+            (exam.basis, course.basis, spoken.basis, spoken.value),
+            ("exam_certificate", "credential", "language_record", "二级甲等"),
+        )
+        self.assertNotIn("level", fields(exam))
+        excel, sql, previous, practice = groups["skill"]
+        self.assertEqual((excel.value, practice.basis), ("熟练", "skill_practice"))
+        for i in (sql, previous, practice):
+            self.assertNotIn("level", fields(i))
+        self.assertTrue(previous.historical)
+        self.assertEqual(previous.evidence[0].revision, 7)
+        self.assertEqual(len(featured), len({f.group_key for f in featured}))
+
+    def test_outcomes_preserve_scope_exclude_expectations_and_obsolete_examples(self):
+        groups, featured, _ = portrait(
+            {
+                "resume_project_experience": [
+                    row(
+                        1,
+                        project_name="排程升级",
+                        responsibilities="目标是提升效率50%。调整批处理，节省10小时。",
+                        project_achievements="完成华东试点交付。",
+                    ),
+                    row(
+                        2,
+                        resume_id=2,
+                        supplement_id=8,
+                        project_name="历史项目",
+                        project_achievements="降低故障率20%",
+                    ),
+                    row(
+                        3,
+                        resume_id=2,
+                        project_name="未采纳的记录",
+                        project_achievements="完成错误项目",
+                    ),
+                ],
+                "resume_language": [
+                    row(
+                        1,
+                        language_name="法语",
+                        proficiency_text="B2",
+                        valid_until="2024-12-03",
+                    )
+                ],
+            }
+        )
+        outcomes = [i for i in groups["experience"] if i.basis == "outcome"]
+        self.assertEqual(
+            [i.value for i in outcomes],
+            ["调整批处理，节省10小时", "完成华东试点交付", "降低故障率20%"],
+        )
+        self.assertEqual(outcomes[2].historical, True)
+        self.assertEqual([i.basis for i in featured], ["outcome"])
+        self.assertNotIn("未采纳", str(groups))
+
+    def test_empty_new_and_old_editions(self):
+        groups, featured, edition = portrait()
+        self.assertEqual(len(groups), 7)
+        self.assertFalse(any(groups.values()))
+        self.assertFalse(featured)
+        del (
+            edition["summary"]["feature_groups"],
+            edition["summary"]["featured_feature_refs"],
+        )
+        old = _edition_contents(edition)
+        self.assertEqual((old["feature_groups"], old["featured_features"]), ([], []))
+        self.assertEqual(len(old["dimensions"]), 7)

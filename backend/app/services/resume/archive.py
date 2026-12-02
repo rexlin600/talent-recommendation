@@ -45,6 +45,7 @@ from app.common.util.resume_response_util import (
     resume_item_response,
     talent_outcome,
 )
+from app.common.util.resume_skill_levels import restore_skill_levels
 from app.common.util.resume_source_util import (
     needs_original_attributes,
     needs_quote_recovery,
@@ -415,6 +416,10 @@ class ArchiveService:
         return row
 
     def _advance(self, connection, row, **changes):
+        # Published evidence identifies this exact revision, including when a new
+        # parse attempt leaves the previous confirmed structured facts in place.
+        if row["confirmed_at"] is not None:
+            construction.mark_revised_source_pending(connection, row["id"], self.actor)
         connection.execute(
             update(model.resume)
             .where(model.resume.c.id == row["id"])
@@ -1242,6 +1247,11 @@ class ArchiveService:
             profile.basic.work_start_year_inferred = False
             profile = derive_resume_work_duration(profile, now.date())
             evidence = [EvidenceItem.model_validate(item) for item in outcome.evidence]
+            same_revision = row["revision"] == claimed_revision
+            if same_revision:
+                profile, evidence = restore_skill_levels(
+                    profile, evidence, outcome.raw_text
+                )
             secrets = tuple(item.value for item in profile.contacts)
             preview = redact_resume_text(outcome.raw_text, secrets)
             safe_evidence = [
@@ -1255,7 +1265,6 @@ class ArchiveService:
                 for item in evidence
             ]
             confirmation = profile
-            same_revision = row["revision"] == claimed_revision
             auto_eligible = (
                 not outcome.warnings
                 and all(

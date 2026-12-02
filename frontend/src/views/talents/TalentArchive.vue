@@ -8,9 +8,7 @@ import RecordStatus from '../../components/management/RecordStatus.vue'
 import RecordTime from '../../components/management/RecordTime.vue'
 import { resumeEducationLabel, resumeLocationLabel } from '../resumes/resumePresentation'
 import { talentJobPeriod } from './talentPresentation'
-import PortraitCapabilities from './PortraitCapabilities.vue'
-import PortraitChart from './PortraitChart.vue'
-import PortraitFindings from './PortraitFindings.vue'
+import PortraitReader from './PortraitReader.vue'
 
 const props = defineProps<{ id: string }>()
 const emit = defineEmits<{ close: []; changed: [] }>()
@@ -107,13 +105,7 @@ async function rebuild() {
       <template v-if="tab === 'portrait'">
         <p v-if="profileError" class="inline-error" role="alert">{{ profileError }} <button type="button" class="text-button" @click="reload">重新加载</button></p>
         <p v-else-if="!portrait" class="empty-message" role="status">正在读取画像…</p>
-        <template v-else-if="portrait.state === 2">
-          <section v-if="portrait.summaryText" class="summary-block"><h3>画像摘要</h3><p>{{ portrait.summaryText }}</p></section>
-          <PortraitChart :dimensions="portrait.dimensions ?? []" />
-          <PortraitCapabilities :dimensions="portrait.dimensions ?? []" />
-          <PortraitFindings :portrait="portrait" />
-          <div class="archive-meta"><span v-if="portrait.generatedAt">发布时间 <RecordTime :value="portrait.generatedAt" /></span><button type="button" class="text-button" @click="tab = 'archive'">查看关联简历（{{ detail.sources.length }}）</button></div>
-        </template>
+        <PortraitReader v-else-if="portrait.state === 2" :portrait="portrait" :source-count="detail.sources.length" @sources="tab = 'archive'" />
         <section v-else class="empty-state">
           <User aria-hidden="true" /><h3>{{ talentProfileStatus(portrait.state).status }}</h3><p>{{ portrait.message }}</p>
           <button type="button" class="text-button" @click="tab = 'archive'">查看档案与来源</button>
@@ -177,11 +169,8 @@ async function rebuild() {
 .employment svg, .identity-meta svg { width: 13px; height: 13px; flex: none; }
 .publication { display: grid; justify-items: end; gap: 4px; color: var(--quiet); font-size: var(--font-size-caption); }
 .source-count { font-size: var(--font-size-caption); }
-.summary-block { padding: 2px 3px 2px 10px; border-inline-start: 3px solid #9bc7b8; }
-.summary-block h3, .archive-panel h3, .empty-state h3 { margin: 0 0 4px; }
-.summary-block p { margin: 0; overflow-wrap: anywhere; }
+.archive-panel h3, .empty-state h3 { margin: 0 0 4px; }
 .archive-panel, .empty-state { padding: 13px; border: 1px solid var(--rule); background: var(--paper); border-radius: 7px; }
-.archive-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 5px; color: var(--quiet); font-size: var(--font-size-caption); }
 .empty-message, .empty-state p { color: var(--quiet); }
 .empty-state svg { width: 24px; color: var(--candidate-teal); }
 .fact-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; }

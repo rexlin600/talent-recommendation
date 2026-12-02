@@ -29,7 +29,7 @@ from app.services.talent.profile_dimensions import generate_dimension
 from app.services.talent.profile_findings import summarize
 from app.services.talent.profile_projection import replace_current
 
-GENERATOR_VERSION = "portrait-rules-3"
+GENERATOR_VERSION = "portrait-rules-4"
 MAX_PROFILE_WORKERS = 20
 _PENDING = (ProfileState.PENDING, ProfileState.UPDATE_PENDING)
 

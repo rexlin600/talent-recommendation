@@ -26,6 +26,7 @@ from app.models.talent import (
     talent_identity,
     talent_match_candidate,
     talent_profile,
+    talent_profile_supplement,
     talent_resume,
 )
 
@@ -471,6 +472,48 @@ def decide_candidate(connection, resume_id, talent_id, status: MatchStatus, acto
                 updated_by=actor,
             )
         ).rowcount
+    )
+
+
+def mark_revised_source_pending(connection, resume_id, actor):
+    """Queue an existing portrait when its confirmed source receives a new revision."""
+    binding = current_binding(connection, resume_id)
+    if not binding:
+        return
+    talent_id = binding["talent_id"]
+    # All binding changes lock the résumé first. Serialize with publishers on
+    # the owner before changing its profile so they cannot commit an older state.
+    owner = lock_talents(connection, [talent_id]).get(talent_id)
+    if not owner or not owner["available"] or not owner["resume_primary_id"]:
+        return
+    p = talent_profile.c
+    affected = [
+        p.talent_id == talent_id,
+        p.is_deleted == 0,
+        p.state.not_in((ProfileState.PENDING, ProfileState.UPDATE_PENDING)),
+    ]
+    if owner["resume_primary_id"] != resume_id:
+        s = talent_profile_supplement.c
+        affected.append(
+            select(s.id)
+            .where(
+                s.talent_id == talent_id,
+                s.source_resume_id == resume_id,
+                s.is_deleted == 0,
+                s.revoked_at.is_(None),
+            )
+            .exists()
+        )
+    connection.execute(
+        update(talent_profile)
+        .where(*affected)
+        .values(
+            state=case(
+                (p.profile_version > 0, ProfileState.UPDATE_PENDING),
+                else_=ProfileState.PENDING,
+            ),
+            updated_by=actor,
+        )
     )
 
 

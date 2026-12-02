@@ -5,8 +5,10 @@ import unittest
 from datetime import datetime
 from uuid import uuid4
 
+from app.common.util.resume_mapping_util import parse_structured_profile
 from app.models.resume import resume
 from app.models.talent import (
+    talent_profile,
     talent_profile_capability,
     talent_profile_evidence,
 )
@@ -77,6 +79,66 @@ class ProfileLifecycleTests(unittest.TestCase):
         (doc,) = self.parse([receipt["resumeId"]])
         self.assertIsNotNone(doc["talentId"])
         return int(doc["id"]), int(doc["talentId"])
+
+    def test_unapplied_reparse_queues_revised_source_without_manual_rebuild(self):
+        from app.services.talent.profile_worker import ProfileWorker
+
+        doc, owner = self.intake()
+        before = self.detail(str(doc))
+        worker = ProfileWorker(self.engine, "test")
+
+        def current_version():
+            for _ in range(10):
+                worker.dispatch(20, 120)
+                worker.publish(10)
+                data = self.envelope(self.client.get(f"/v1/talents/{owner}/profile"))
+                if data["state"] == 2:
+                    return data
+            self.fail("The source revision did not trigger an automatic publication")
+
+        def stored_state():
+            with self.engine.connect() as connection:
+                return connection.scalar(
+                    select(talent_profile.c.state).where(
+                        talent_profile.c.talent_id == owner
+                    )
+                )
+
+        self.assertEqual(current_version()["profileVersion"], 1)
+        queued = self.envelope(
+            self.client.post(
+                f"/v1/resumes/{doc}/parse-tasks",
+                json={
+                    "expectedRevision": before["revision"],
+                    "reason": "验证保留已确认档案时的画像更新",
+                },
+            ),
+            202,
+        )
+        self.assertEqual(stored_state(), 6)
+        # A schedule may publish between the retry and completion transactions.
+        self.assertEqual(current_version()["profileVersion"], 2)
+        task_id = int(queued["latestTask"]["id"])
+        archive = self.service.archive
+        lease = archive.claim(doc, task_id, "reparse-without-skills", 120)
+        outcome = parse_structured_profile({"basic": {"name": "保留旧档案"}})
+        outcome.warnings.append("本次解析缺少原先确认的技能")
+        self.assertTrue(
+            archive.finish(
+                doc, task_id, "reparse-without-skills", lease["revision"], outcome
+            )
+        )
+        after = self.detail(str(doc))
+        self.assertEqual(after["profileParseTaskId"], before["profileParseTaskId"])
+        self.assertEqual(after["profile"]["skills"], before["profile"]["skills"])
+        self.assertGreater(after["revision"], queued["revision"])
+        self.assertEqual(stored_state(), 6)
+        newest = current_version()
+        self.assertEqual(newest["profileVersion"], 3)
+        skill = next(
+            group for group in newest["featureGroups"] if group["key"] == "skill"
+        )["items"][0]
+        self.assertEqual(skill["evidence"][0]["revision"], after["revision"])
 
     def test_publication_recovery_rebuild_and_stale_source(self):
         from app.services.talent.profile_worker import ProfileWorker

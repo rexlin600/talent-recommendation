@@ -52,6 +52,15 @@
     --font-size-caption: 0.625rem;
     font-size: var(--font-size-body);
   }
+  .record-drawer.talent-dossier {
+    --font-size-emphasis: 1.0625rem;
+    --font-size-section: 0.9375rem;
+    --font-size-subheading: 0.84375rem;
+    --font-size-body: 0.8125rem;
+    --font-size-meta: 0.75rem;
+    --font-size-caption: 0.6875rem;
+    font-size: var(--font-size-body);
+  }
 }
 
 @media (max-width: 880px) {

@@ -4,6 +4,7 @@ import re
 from collections.abc import Iterator
 from datetime import datetime
 
+from app.common.util.project_industry_context import project_contexts
 from app.common.util.resume_text_util import resume_lookup_key
 from app.services.talent.practice_labels import practice_labels
 
@@ -185,6 +186,36 @@ def _industries(frozen):
                         projections=[_tag(5, term["label"], code)],
                     )
 
+    contexts = frozen["knowledge"].get("project_industry_terms", {})
+    if contexts:
+        for table, row in _rows(frozen, PROJECT):
+            seen = set()
+            for quote, names in project_contexts(row):
+                # Prefer a more specific expression within the same clause.
+                for raw in sorted(names, key=len, reverse=True):
+                    code = contexts.get(raw)
+                    term = _entry(frozen, "industry", code)
+                    if not term:
+                        continue
+                    if code not in seen:
+                        seen.add(code)
+                        yield _item(
+                            frozen,
+                            table,
+                            row,
+                            kind="industry",
+                            label=term["label"],
+                            detail=_join("项目业务场景", row.get("project_name"), raw),
+                            quote=quote,
+                            code=code,
+                            facts={
+                                "experience_ref": _experience_ref(table, row),
+                                "origin": "project_context",
+                                "raw": raw,
+                            },
+                        )
+                    break
+
 
 def _date_text(row, field):
     value = row.get(field)
@@ -195,9 +226,9 @@ def _date_text(row, field):
     return str(value)[: {1: 4, 2: 7, 3: 10}.get(precision, 4)]
 
 
-def _period(row):
+def experience_period(row):
     start = _date_text(row, "start_date")
-    end = "至今" if row.get("is_ongoing") else _date_text(row, "end_date")
+    end = "至今" if row.get("is_ongoing") == 1 else _date_text(row, "end_date")
     if start or end:
         return f"{start or '开始时间未披露'} — {end or '结束时间未披露'}"
     return None
@@ -239,7 +270,7 @@ def _experience(frozen):
             or ("任职经历" if is_job else "项目经历"),
             detail=_join(
                 row.get("company_name"),
-                _period(row),
+                experience_period(row),
                 row.get("role_name"),
                 row.get("responsibilities"),
                 activity,
@@ -287,7 +318,7 @@ def _education(frozen):
             detail=_join(
                 degree,
                 major.get("label") or row.get("major_name"),
-                _period(row),
+                experience_period(row),
                 row.get("coursework"),
                 row.get("activity_description"),
             ),
@@ -493,7 +524,12 @@ def _skills(frozen):
         for term_name in (raw, label):
             known[resume_lookup_key(term_name)] = (label, kind, code)
         historical = row["resume_id"] != frozen["primary_resume_id"]
-        level = 0 if historical else row.get("proficiency_code") or 0
+        disclosure = {} if historical else row.get("disclosed_skill") or {}
+        level = (
+            0
+            if historical
+            else row.get("proficiency_code") or disclosure.get("level") or 0
+        )
         values = {
             "capability_type": kind,
             "capability_name": label,
@@ -516,8 +552,9 @@ def _skills(frozen):
                 if row.get("years_of_experience")
                 else None,
             ),
-            quote=raw,
+            quote=disclosure.get("quote") or raw,
             code=code,
+            facts=dict(row) | {"proficiency_code": level},
             projections=[{"kind": "capability", "values": values}],
         )
     seen = set()

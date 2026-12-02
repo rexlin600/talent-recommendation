@@ -1125,6 +1125,27 @@ export interface components {
             /** Downloadissue */
             downloadIssue?: string | null;
         };
+        /** FeatureCatalogRef */
+        FeatureCatalogRef: {
+            /**
+             * Catalog
+             * @enum {string}
+             */
+            catalog: "school" | "major" | "industry" | "company" | "position" | "function" | "skill" | "language" | "certificate";
+            /** Reference */
+            reference: string;
+            /** Label */
+            label: string;
+        };
+        /** FeatureField */
+        FeatureField: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Value */
+            value: string;
+        };
         /**
          * HealthResponse
          * @description Response for the API liveness check.
@@ -1683,6 +1704,43 @@ export interface components {
             recordId: string;
             /** Snippet */
             snippet: string;
+        };
+        /** ProfileFeature */
+        ProfileFeature: {
+            /**
+             * Groupkey
+             * @enum {string}
+             */
+            groupKey: "education" | "industry" | "role" | "skill" | "language" | "management" | "experience";
+            /** Label */
+            label: string;
+            /** Value */
+            value: string;
+            /**
+             * Basis
+             * @enum {string}
+             */
+            basis: "education_record" | "school_directory" | "resume_industry" | "project_context" | "company_directory" | "role_record" | "skill_declared" | "skill_practice" | "language_record" | "exam_certificate" | "credential" | "award" | "people_management" | "project_lead" | "collaboration" | "team_context" | "work_record" | "project_record" | "outcome";
+            /** Historical */
+            historical: boolean;
+            /** Fields */
+            fields: components["schemas"]["FeatureField"][];
+            /** Catalogrefs */
+            catalogRefs: components["schemas"]["FeatureCatalogRef"][];
+            /** Evidence */
+            evidence: components["schemas"]["ProfileEvidence"][];
+        };
+        /** ProfileFeatureGroup */
+        ProfileFeatureGroup: {
+            /**
+             * Key
+             * @enum {string}
+             */
+            key: "education" | "industry" | "role" | "skill" | "language" | "management" | "experience";
+            /** Label */
+            label: string;
+            /** Items */
+            items: components["schemas"]["ProfileFeature"][];
         };
         /** ProfileFinding */
         ProfileFinding: {
@@ -2314,6 +2372,10 @@ export interface components {
             summaryText?: string | null;
             /** Dimensions */
             dimensions?: components["schemas"]["ProfileDimension"][];
+            /** Featuregroups */
+            featureGroups?: components["schemas"]["ProfileFeatureGroup"][];
+            /** Featuredfeatures */
+            featuredFeatures?: components["schemas"]["ProfileFeature"][];
             /** Strengths */
             strengths?: components["schemas"]["ProfileFinding"][];
             /** Risks */

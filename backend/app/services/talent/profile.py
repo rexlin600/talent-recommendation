@@ -15,6 +15,8 @@ from app.models.talent import talent
 from app.schemas.talent_profile import (
     ProfileDimension,
     ProfileEvidence,
+    ProfileFeature,
+    ProfileFeatureGroup,
     ProfileFinding,
     ProfileItem,
     RebuildPortrait,
@@ -135,7 +137,25 @@ def _edition_contents(edition: dict) -> dict:
                 score=metric["score"] if items else None,
             )
         )
+    groups = {
+        row["key"]: ProfileFeatureGroup(
+            key=row["key"],
+            label=row["label"],
+            items=[
+                ProfileFeature.model_validate(
+                    item | {"evidence": evidence(item["evidence"])}
+                )
+                for item in row["items"]
+            ],
+        )
+        for row in summary.get("feature_groups", [])
+    }
     return {
+        "feature_groups": list(groups.values()),
+        "featured_features": [
+            groups[ref["group"]].items[ref["index"]]
+            for ref in summary.get("featured_feature_refs", [])
+        ],
         "assessed_at": api_time(edition["assessed_at"]),
         "generated_at": api_time(edition["created_at"]),
         "summary_text": _MASK.text(summary["summary_text"]),

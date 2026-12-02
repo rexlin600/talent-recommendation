@@ -37,6 +37,71 @@ class ProfileEvidence(ResumeData):
     snippet: str = Field(min_length=1, max_length=500)
 
 
+FeatureKey = Literal[
+    "education", "industry", "role", "skill", "language", "management", "experience"
+]
+FeatureBasis = Literal[
+    "education_record",
+    "school_directory",
+    "resume_industry",
+    "project_context",
+    "company_directory",
+    "role_record",
+    "skill_declared",
+    "skill_practice",
+    "language_record",
+    "exam_certificate",
+    "credential",
+    "award",
+    "people_management",
+    "project_lead",
+    "collaboration",
+    "team_context",
+    "work_record",
+    "project_record",
+    "outcome",
+]
+
+
+class FeatureField(ResumeData):
+    key: str
+    label: str
+    value: str
+
+
+class FeatureCatalogRef(ResumeData):
+    catalog: Literal[
+        "school",
+        "major",
+        "industry",
+        "company",
+        "position",
+        "function",
+        "skill",
+        "language",
+        "certificate",
+    ]
+    reference: str
+    label: str
+
+
+class ProfileFeature(ResumeData):
+    group_key: FeatureKey
+    label: str
+    value: str
+    basis: FeatureBasis
+    historical: bool
+    fields: list[FeatureField]
+    catalog_refs: list[FeatureCatalogRef]
+    evidence: list[ProfileEvidence] = Field(min_length=1)
+
+
+class ProfileFeatureGroup(ResumeData):
+    key: FeatureKey
+    label: str
+    items: list[ProfileFeature]
+
+
 class ProfileItem(ResumeData):
     label: str
     detail: str
@@ -76,6 +141,8 @@ class TalentPortrait(ResumeData):
     assessed_at: datetime | None = None
     summary_text: str | None = None
     dimensions: list[ProfileDimension] = Field(default_factory=list)
+    feature_groups: list[ProfileFeatureGroup] = Field(default_factory=list)
+    featured_features: list[ProfileFeature] = Field(default_factory=list, max_length=3)
     strengths: list[ProfileFinding] = Field(default_factory=list)
     risks: list[ProfileFinding] = Field(default_factory=list)
     message: str | None = None
