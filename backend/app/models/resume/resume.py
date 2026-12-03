@@ -49,6 +49,12 @@ resume = Table(
     Column("confirmed_at", mysql.DATETIME(fsp=3)),
     Column("profile_parse_task_id", mysql.BIGINT()),
     Column(
+        "manual_profile_protection",
+        mysql.JSON(none_as_null=True),
+        comment="人工清空字段与删除明细的回补保护",
+    ),
+    Column("backfill_review_task_id", mysql.BIGINT(), comment="待复核的回补解析任务"),
+    Column(
         "identity_match_allowed",
         mysql.TINYINT(unsigned=True),
         nullable=False,

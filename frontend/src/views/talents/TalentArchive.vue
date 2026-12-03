@@ -7,6 +7,8 @@ import { talentApi, talentErrorMessage, talentJobSearchLabel, talentProfileStatu
 import RecordDrawer from '../../components/management/RecordDrawer.vue'
 import RecordStatus from '../../components/management/RecordStatus.vue'
 import { resumeEducationLabel, resumeLocationLabel } from '../resumes/resumePresentation'
+import { dateLabel } from '../../domain/recruitment'
+import TalentArchiveFacts from './TalentArchiveFacts.vue'
 import PortraitReader from './PortraitReader.vue'
 import PortraitJobFit from './PortraitJobFit.vue'
 import PortraitSourceRegister from './PortraitSourceRegister.vue'
@@ -117,8 +119,9 @@ async function rebuild() {
         </div>
         <div class="publication">
           <RecordStatus v-bind="talentProfileStatus(portrait?.state ?? detail.profileState)" />
-          <span v-if="portrait?.profileVersion">画像第 {{ portrait.profileVersion }} 版</span>
+          <span v-if="portrait?.profileVersion || detail.profileVersion">画像第 {{ portrait?.profileVersion || detail.profileVersion }} 版</span>
           <span v-else>尚无发布版本</span>
+          <span v-if="portrait?.state === 2 && portrait.generatedAt">发布于 {{ dateLabel(portrait.generatedAt) }}</span>
         </div>
       </section>
 
@@ -127,6 +130,10 @@ async function rebuild() {
           <p v-if="profileError" class="inline-error" role="alert">{{ profileError }} <button type="button" class="text-button" @click="reload">重新加载</button></p>
           <p v-else-if="!portrait" class="empty-message" role="status">正在读取画像…</p>
           <section v-else class="empty-state"><User aria-hidden="true" /><h3>{{ talentProfileStatus(portrait.state).status }}</h3><p>{{ portrait.message }}</p></section>
+          <details class="archive-summary"><summary>查看人才档案资料</summary>
+            <TalentArchiveFacts section="education" :detail="detail" /><TalentArchiveFacts section="position_function" :detail="detail" />
+            <TalentArchiveFacts section="intent" :detail="detail" />
+          </details>
         </template>
         <KeepAlive>
           <PortraitReader v-if="tab === 'portrait' && portrait?.state === 2" :key="id + '-' + portrait.profileVersion" :portrait="portrait" :detail="detail">
@@ -169,6 +176,9 @@ async function rebuild() {
 .identity-meta span { gap: 4px; }
 .employment svg, .identity-meta svg { width: 13px; height: 13px; flex: none; }
 .publication { display: grid; justify-items: end; gap: 4px; color: var(--quiet); font-size: var(--font-size-caption); }
+.archive-summary { margin: 10px 0; padding: 9px 13px; border: 1px solid var(--rule); background: var(--paper); border-radius: 7px; }
+.archive-summary summary { cursor: pointer; color: var(--accent); padding: 4px 0; }
+.archive-summary[open] summary { margin-bottom: 10px; }
 .dossier-panel { min-width: 0; }
 .empty-state h3 { margin: 0 0 4px; }
 .empty-state { padding: 13px; border: 1px solid var(--rule); background: var(--paper); border-radius: 7px; }

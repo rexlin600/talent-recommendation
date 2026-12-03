@@ -8,6 +8,7 @@ from app.common.enums.talent_enums import ProfileState, TalentState
 from app.schemas.common.response import Page
 from app.schemas.resume.profile import Precision, RecordId, ResumeData
 from app.schemas.resume.request import FilterText, TalentSearch
+from app.schemas.talent_profile import DimensionKey
 
 
 class TalentDirectorySearch(TalentSearch):
@@ -36,6 +37,20 @@ class TalentDirectorySearch(TalentSearch):
         return self
 
 
+class ProfileFacet(ResumeData):
+    key: DimensionKey
+    label: str
+    values: list[str]
+    count: int
+
+
+class ProfileRiskSummary(ResumeData):
+    assessed_on: date
+    triggered_count: int
+    insufficient_count: int
+    labels: list[str]
+
+
 class TalentSummary(ResumeData):
     id: RecordId
     name: str | None
@@ -52,6 +67,9 @@ class TalentSummary(ResumeData):
     profile_version: int | None
     profile_highlights: list[str] = Field(default_factory=list, max_length=2)
     profile_skills: list[str] = Field(default_factory=list, max_length=3)
+    profile_facets: list[ProfileFacet] = Field(default_factory=list)
+    profile_risk_summary: ProfileRiskSummary | None = None
+    total_work_years: float | None = None
     education_level: Literal[1, 2, 3, 4, 5, 6] | None = None
     work_start_year: int | None = None
     latest_job_start_date: date | None = None
@@ -60,6 +78,12 @@ class TalentSummary(ResumeData):
     latest_job_end_precision: Precision | None = None
     latest_job_is_ongoing: bool | None = None
     expected_city: str | None = None
+    salary_text: str | None = None
+    salary_min: float | None = None
+    salary_max: float | None = None
+    salary_currency: str | None = None
+    salary_period: int | None = None
+    notice_period_days: int | None = None
     job_search_status: Literal[0, 1, 2, 3] | None = None
     updated_at: datetime | None = None
     created_at: datetime | None = None
@@ -79,4 +103,7 @@ class TalentSource(ResumeData):
 
 
 class TalentDetail(TalentSummary):
+    gender_code: int | None = None
+    birth_year: int | None = None
+    birth_month: int | None = None
     sources: list[TalentSource]

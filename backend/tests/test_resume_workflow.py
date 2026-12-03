@@ -577,7 +577,9 @@ class ResumeWorkflowTests(unittest.TestCase):
         )
         self.action(self.detail(resume_id), "cancel-parse")
 
-    def test_evidenced_reparse_automatically_confirms_same_talent(self):
+    def test_unchanged_evidenced_reparse_keeps_confirmed_profile_and_records_new_attempt(
+        self,
+    ):
         batch = self.upload([("evidenced.txt", SYNTHETIC_TEXT, "text/plain")])
         resume_id = batch["items"][0]["resumeId"]
         (parsed,) = self.parse([resume_id])
@@ -587,11 +589,19 @@ class ResumeWorkflowTests(unittest.TestCase):
         (automatic,) = self.parse([resume_id])
         self.assertEqual(automatic["status"], ResumeStatus.PARSED)
         self.assertEqual(automatic["talentId"], first["talentId"])
+        self.assertEqual(automatic["profileParseTaskId"], first["profileParseTaskId"])
         self.assertNotEqual(
-            automatic["profileParseTaskId"], first["profileParseTaskId"]
+            automatic["profileParseTaskId"], automatic["latestTask"]["id"]
         )
-        self.assertEqual(automatic["profileParseTaskId"], automatic["latestTask"]["id"])
-        self.assertIsNotNone(automatic["confirmedAt"])
+        self.assertEqual(automatic["latestTask"]["status"], ParseStatus.SUCCEEDED)
+        self.assertEqual(automatic["confirmedAt"], first["confirmedAt"])
+        self.assertEqual(automatic["profile"], first["profile"])
+        latest = self.envelope(
+            self.client.get(
+                f"{BASE}/{resume_id}/parse-tasks/{automatic['latestTask']['id']}/source"
+            )
+        )
+        self.assertIn("测试企业", latest["rawText"])
 
     def test_export_freezes_confirmed_profile_and_retries_zip_from_original_manifest(
         self,

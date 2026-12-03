@@ -645,6 +645,17 @@ def map_local_profile(
             )
             if len(data.get("contacts", [])) >= 30:
                 break
+    apply_html_template_fields(data, source, evidence)
+    enrich_document_identity(data, source, evidence)
+    apply_source_demographics(data, source, evidence, warnings, tags=tags)
+    try:
+        profile = ResumeProfile.model_validate(data)
+    except ValidationError:
+        raise ParseFailure("STRUCTURE_INVALID", source) from None
+    return profile, evidence, warnings
+
+
+def apply_html_template_fields(data, source, evidence, *, cloud_result=False):
     apply_html_mapping(
         data,
         source,
@@ -653,14 +664,8 @@ def map_local_profile(
         parse_salary=_salary_fields,
         parse_education=_education,
         parse_job_type=lambda value: _exact_enum(value, "expectedJobType"),
+        cloud_result=cloud_result,
     )
-    enrich_document_identity(data, source, evidence)
-    apply_source_demographics(data, source, evidence, warnings, tags=tags)
-    try:
-        profile = ResumeProfile.model_validate(data)
-    except ValidationError:
-        raise ParseFailure("STRUCTURE_INVALID", source) from None
-    return profile, evidence, warnings
 
 
 def _add_local_contact(

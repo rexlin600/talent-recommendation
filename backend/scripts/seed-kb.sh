@@ -43,8 +43,4 @@ COPYFILE_DISABLE=1 tar --no-xattrs -cf - -C "$root/docs/种子数据" . |
       mysql_seed -e "source $scratch/source.sql"
       printf "已导入 %s %s\n" "$table" "$(mysql_seed -N -e "SELECT COUNT(*) FROM $table")"
     done
-    mysql_seed < "14-院校985工程属性.sql"
-    mysql_seed < "15-院校211工程属性.sql"
-    mysql_seed < "16-有来源的院校企业榜单.sql"
-    printf "已核对 985、211 工程院校属性和具名榜单\n"
   ' seed-kb "$database"

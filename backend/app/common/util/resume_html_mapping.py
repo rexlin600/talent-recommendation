@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
 from lxml.html import HtmlElement
+from pydantic import ValidationError
 
 from app.common.constants import resume_parser_constants as constants
 from app.common.util.resume_demographics import (
@@ -24,6 +25,7 @@ from app.common.util.resume_text_util import (
     resume_lookup_key,
     resume_text,
 )
+from app.schemas.resume.profile import Education, Work
 
 if TYPE_CHECKING:
     from app.common.util.resume_file_util import SourceText
@@ -337,6 +339,27 @@ def _clean_quote(value: str) -> str:
     ).strip()
 
 
+def _work_field_text(field, element, render):
+    if field == "companyName" and _nodes(element, "zhi-ma-strength-label"):
+        # The company label and its accreditation badge are siblings.
+        names = element.findall("span")
+        if len(names) == 1:
+            return _text(names[0], render)
+    if field == "positionTitle":
+        parent = element.getparent()
+        if parent is not None and "new-work-experiences__work-job" in parent.classes:
+            title = _text(element, render)
+            subtitle = _text(
+                _only(parent, "new-work-experiences__work-job-subtitle"), render
+            )
+            combined = _text(parent, render)
+            if subtitle and resume_compact_key(combined) == resume_compact_key(
+                title + subtitle
+            ):
+                return combined
+    return _text(element, render)
+
+
 def _collect_rows(
     root: HtmlElement, section: str, render: Callable[[HtmlElement], str]
 ) -> list[HtmlObservation]:
@@ -346,12 +369,24 @@ def _collect_rows(
         index = 0
         for record in _nodes(root, container)[:limit]:
             values = []
+            field_quotes = {}
             for field, css in fields.items():
                 element = _only(record, css)
-                if element is not None and field == "_education_details":
+                if element is None:
+                    continue
+                if field == "_education_details":
                     values.extend(_education_parts(element, render))
-                elif value := _text(element, render):
-                    values.append((field, value))
+                    field_quotes["_education"] = _text(element, render)
+                else:
+                    value = (
+                        _work_field_text(field, element, render)
+                        if section == "work"
+                        else _text(element, render)
+                    )
+                    if value:
+                        values.append((field, value))
+                        if field == "companyName":
+                            field_quotes[field] = _text(element, render)
             if not any(field == _ANCHORS[section] for field, _ in values):
                 continue
             if section == "languages" and (
@@ -382,14 +417,19 @@ def _collect_rows(
                         )
                     index += 1
             else:
-                row_quote = (
-                    _intent_row_quote(record, values, render)
-                    if section == "intents"
-                    else None
-                )
+                row_quote = None
+                if section == "intents":
+                    row_quote = _intent_row_quote(record, values, render)
+                elif section in {"work", "education"}:
+                    row_quote = _clean_quote(_text(record, render))
                 result.extend(
                     HtmlObservation(
-                        section, index, field, value, value, row_quote=row_quote
+                        section,
+                        index,
+                        field,
+                        value,
+                        field_quotes.get(field, value),
+                        row_quote=row_quote,
                     )
                     for field, value in values
                 )
@@ -624,8 +664,8 @@ def _observation_fields(
 
 def _observed_fields(source, observations, parsers):
     observed = defaultdict(dict)
-    intent_bounds = {}
-    next_intent_offset = 0
+    row_bounds = {}
+    next_offset = defaultdict(int)
     for item in observations:
         if item.section == "basic" and item.field in DEMOGRAPHIC_FIELDS:
             continue
@@ -633,14 +673,17 @@ def _observed_fields(source, observations, parsers):
         if not quote:
             continue
         if item.row_quote:
-            if item.row not in intent_bounds:
-                start = source.value.find(item.row_quote, next_intent_offset)
+            row_key = (item.section, item.row)
+            if row_key not in row_bounds:
+                start = source.value.find(item.row_quote, next_offset[item.section])
                 if start >= 0:
-                    next_intent_offset = start + len(item.row_quote)
-                intent_bounds[item.row] = (start, next_intent_offset)
-            start, end = intent_bounds[item.row]
+                    next_offset[item.section] = start + len(item.row_quote)
+                row_bounds[row_key] = (start, next_offset[item.section])
+            start, end = row_bounds[row_key]
             if start >= 0:
                 position = source.value.find(quote, start, end)
+            elif item.section in {"work", "education"}:
+                continue
             else:
                 position = source.value.find(quote)
                 if (
@@ -658,18 +701,6 @@ def _observed_fields(source, observations, parsers):
     return observed
 
 
-def apply_html_language_abilities(
-    data: dict, source: SourceText, evidence: list[EvidenceItem]
-) -> None:
-    """Keep explicit HTML ability boundaries even when cloud parsing is enabled."""
-    language = [
-        item for item in source.html_observations if item.section == "languages"
-    ]
-    if any(item.field == "abilityName" for item in language):
-        rows = _observed_fields(source, language, {})["languages"]
-        _apply_collection(data, source, evidence, "languages", rows)
-
-
 def apply_html_mapping(
     data: dict,
     source: SourceText,
@@ -679,8 +710,18 @@ def apply_html_mapping(
     parse_salary: Callable[[str], dict],
     parse_education: Callable[[str], dict],
     parse_job_type: Callable[[str], dict],
+    cloud_result: bool = False,
 ) -> None:
-    if not source.html_observations:
+    observations = source.html_observations
+    if cloud_result:
+        has_abilities = any(item.field == "abilityName" for item in observations)
+        observations = [
+            item
+            for item in observations
+            if (item.section in {"work", "education"} and item.row_quote)
+            or (item.section == "languages" and has_abilities)
+        ]
+    if not observations:
         return
     parsers = {
         "_period": parse_range,
@@ -688,28 +729,33 @@ def apply_html_mapping(
         "_education": parse_education,
         "_job_type": parse_job_type,
     }
-    observed = _observed_fields(source, source.html_observations, parsers)
-    old_work = data.get("work", [])
+    observed = _observed_fields(source, observations, parsers)
+    old_work = data.get("work")
+    work_indexes = None
     for section, rows in observed.items():
         if section in _ANCHORS:
-            _apply_collection(data, source, evidence, section, rows)
+            contexts = (
+                {
+                    item.row: item.row_quote
+                    for item in observations
+                    if item.section == section
+                }
+                if cloud_result and section in {"education", "work"}
+                else None
+            )
+            indexes = _apply_collection(data, source, evidence, section, rows, contexts)
+            if section == "work":
+                work_indexes = indexes
         else:
             record = data.setdefault(section, {})
             _apply_observed(record, source, evidence, section, rows[0])
-    if old_work and old_work != data.get("work"):
+    if work_indexes is not None and old_work != data.get("work"):
         for index, project in enumerate(data.get("projects", [])):
             link = project.pop("workIndex", None)
             if link is None:
                 continue
-            hits = []
-            if link < len(old_work):
-                hits = [
-                    i
-                    for i, row in enumerate(data["work"])
-                    if _matches(old_work[link], row, "work")
-                ]
-            if len(hits) == 1:
-                project["workIndex"] = hits[0]
+            if link in work_indexes:
+                project["workIndex"] = work_indexes[link]
             else:
                 field = f"projects.{index}.workIndex"
                 evidence[:] = [item for item in evidence if item.field != field]
@@ -741,7 +787,59 @@ def _matches(old: dict, new: dict, section: str) -> bool:
     )
 
 
-def _apply_collection(data, source, evidence, section, rows):
+def _cloud_overlay(old, fields, section, row_quote, evidence):
+    """Select DOM fields compatible with this independently verified cloud row."""
+    anchor = _ANCHORS[section]
+    if anchor in old:
+        value, quote, _ = fields[anchor]
+        if resume_lookup_key(old[anchor]) not in {
+            resume_lookup_key(value),
+            resume_lookup_key(quote),
+        }:
+            return None
+    elif not any(item.quote in row_quote for item in evidence.values()):
+        return None
+
+    overlay = fields.copy()
+    for key in ("majorName", "isOngoing", "educationLevel", "isFullTime"):
+        if key in fields and key in old and old[key] != fields[key][0]:
+            return None
+    if "positionTitle" in fields and "positionTitle" in old:
+        cloud = resume_lookup_key(old["positionTitle"])
+        template = resume_lookup_key(fields["positionTitle"][0])
+        # One view can show just the main title, the other adds a subtitle.
+        if cloud != template:
+            if re.fullmatch(re.escape(template) + r"\s*\([^()]+\)", cloud):
+                overlay.pop("positionTitle")
+            elif not re.fullmatch(re.escape(cloud) + r"\s*\([^()]+\)", template):
+                return None
+    if "workContent" in old and "workContent" in fields:
+        cloud_content = resume_lookup_key(old["workContent"])
+        template_content = resume_lookup_key(fields["workContent"][0])
+        if template_content != cloud_content and template_content in cloud_content:
+            overlay.pop("workContent")
+    for endpoint in ("start", "end"):
+        day, precision = endpoint + "Date", endpoint + "Precision"
+        if day not in old or day not in fields:
+            continue
+        common = min(old[precision], fields[precision][0])
+        length = (4, 7, 10)[common - 1]
+        if old[day][:length] != fields[day][0][:length]:
+            return None
+        if old[precision] > fields[precision][0]:
+            overlay.pop(day)
+            overlay.pop(precision)
+    combined = old | {key: item[0] for key, item in overlay.items()}
+    model = Work if section == "work" else Education
+    try:
+        model.model_validate(combined)
+    except ValidationError:
+        # Two valid partial dates can describe incompatible employment periods.
+        return None
+    return overlay
+
+
+def _apply_collection(data, source, evidence, section, rows, contexts=None):
     anchor = _ANCHORS[section]
     prior = data.get(section, [])
     old_evidence = defaultdict(dict)
@@ -751,25 +849,35 @@ def _apply_collection(data, source, evidence, section, rows):
             old_evidence[int(parts[1])][parts[2]] = item
     parsed = []
     current_evidence = []
-    observations = [fields for fields in rows.values() if anchor in fields]
+    row_ids = [row for row, fields in rows.items() if anchor in fields]
+    observations = [rows[row] for row in row_ids]
     identities = [
         {key: info[0] for key, info in fields.items()} for fields in observations
     ]
-    options = [
-        [
-            new
-            for new, current in enumerate(identities)
-            if _matches(old, current, section)
-        ]
-        for old in prior
-    ]
-    for new, (fields, current) in enumerate(zip(observations, identities, strict=True)):
+    options = []
+    for index, old in enumerate(prior):
+        matches = {}
+        for new, fields in enumerate(observations):
+            if contexts is None:
+                if _matches(old, identities[new], section):
+                    matches[new] = fields
+            else:
+                overlay = _cloud_overlay(
+                    old, fields, section, contexts[row_ids[new]], old_evidence[index]
+                )
+                if overlay is not None:
+                    matches[new] = overlay
+        options.append(matches)
+    indexes = {}
+    for new, fields in enumerate(observations):
+        current = {}
         matching = [old for old, choices in enumerate(options) if new in choices]
         path = f"{section}.{len(parsed)}"
-        if len(matching) == 1 and options[(index := matching[0])] == [new]:
-            old = prior[index]
-            for key, value in old.items():
-                current.setdefault(key, value)
+        if len(matching) == 1 and len(options[matching[0]]) == 1:
+            index = matching[0]
+            indexes[index] = new
+            current.update(prior[index])
+            fields = options[index][new]
             current_evidence.extend(
                 item.model_copy(update={"field": f"{path}.{key}"})
                 for key, item in old_evidence[index].items()
@@ -779,17 +887,27 @@ def _apply_collection(data, source, evidence, section, rows):
         parsed.append(current)
     if parsed:
         for index, old in enumerate(prior):
+            if index in indexes:
+                continue
+            if contexts is None:
+                explicit = old_evidence[index].get(anchor)
+                if not explicit or not _ANCHOR_PATTERNS[section].match(
+                    resume_text(explicit.quote)
+                ):
+                    continue
+                if options[index] or any(
+                    _matches(old, current, section) for current in parsed
+                ):
+                    continue
+            elif any(old.items() <= identities[new].items() for new in options[index]):
+                # A repeated fragment adds no facts. An ambiguous, independently
+                # evidenced department or other detail stays on its own row.
+                continue
             if len(parsed) >= _MAX_ROWS.get(section, 100):
+                if contexts is not None:
+                    return None  # Keep the validated cloud records and their evidence.
                 break
-            explicit = old_evidence[index].get(anchor)
-            if not explicit or not _ANCHOR_PATTERNS[section].match(
-                resume_text(explicit.quote)
-            ):
-                continue
-            if options[index] or any(
-                _matches(old, current, section) for current in parsed
-            ):
-                continue
+            indexes[index] = len(parsed)
             path = f"{section}.{len(parsed)}"
             parsed.append(old)
             current_evidence.extend(
@@ -801,3 +919,5 @@ def _apply_collection(data, source, evidence, section, rows):
         ]
         evidence.extend(current_evidence)
         data[section] = parsed
+        return indexes
+    return None

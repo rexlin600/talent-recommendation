@@ -1,0 +1,30 @@
+<script setup lang="ts">
+import type { ProfileEvidence, TalentDetail } from '../../api/talents'
+import { sourceTypeLabels } from './sourceRegister'
+
+const props = defineProps<{ evidence: ProfileEvidence[]; detail: TalentDetail }>()
+function source(id: string) { return props.detail.sources.find(row => row.resumeId === id) }
+</script>
+
+<template>
+  <ol class="portrait-evidence">
+    <li v-for="(ref, index) in evidence" :key="index">
+      <q>{{ ref.snippet }}</q>
+      <small>
+        <RouterLink v-if="source(ref.resumeId)" :to="{ name: 'resumes', query: { id: ref.resumeId, fromTalent: detail.id } }">
+          {{ source(ref.resumeId)?.fileName || '简历 #' + ref.resumeId }}
+        </RouterLink>
+        <span v-else>简历 #{{ ref.resumeId }}</span>
+        · 修订 {{ ref.revision }} · {{ sourceTypeLabels[ref.sourceType] }} #{{ ref.recordId }}
+      </small>
+    </li>
+  </ol>
+</template>
+
+<style scoped>
+.portrait-evidence { list-style: none; padding: 0; margin: 7px 0 2px; display: grid; gap: 7px; }
+.portrait-evidence li { display: grid; gap: 3px; border-inline-start: 2px solid var(--rule); padding-inline-start: 9px; overflow-wrap: anywhere; }
+q { white-space: pre-line; }
+small { color: var(--quiet); font-size: var(--font-size-caption); }
+a { color: var(--accent); text-underline-offset: 2px; }
+</style>

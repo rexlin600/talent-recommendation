@@ -53,7 +53,9 @@ def has_candidate_name(profile: ResumeProfile) -> bool:
     return bool((profile.basic.name or "").strip())
 
 
-def derive_resume_work_duration(profile: ResumeProfile, as_of: date) -> ResumeProfile:
+def derive_resume_work_duration(
+    profile: ResumeProfile, as_of: date, *, preserve_start: bool = False
+) -> ResumeProfile:
     """Compute the first work month and whole months in known work intervals."""
     intervals = []
     earliest_month = None
@@ -94,9 +96,15 @@ def derive_resume_work_duration(profile: ResumeProfile, as_of: date) -> ResumePr
     start_month = earliest_month if inferred else supplied_month
     basic = profile.basic.model_copy(
         update={
-            "work_start_year": start_month.year if start_month else None,
-            "work_start_month": start_month.month if start_month else None,
-            "work_start_year_inferred": inferred if start_month else None,
+            **(
+                {}
+                if preserve_start
+                else {
+                    "work_start_year": start_month.year if start_month else None,
+                    "work_start_month": start_month.month if start_month else None,
+                    "work_start_year_inferred": inferred if start_month else None,
+                }
+            ),
             "total_work_months": sum(_whole_months(*period) for period in merged)
             if merged
             else None,

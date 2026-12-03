@@ -116,24 +116,53 @@ def restore_skill_levels(
     return profile.model_copy(update={"skills": skills}), [*evidence, *additions]
 
 
-def matched_skill_disclosures(rows, snapshot_skills, snapshot_evidence, raw_text):
-    """Match the entire current skill collection to the applied parse before using a quote."""
+def backfilled_skill_indexes(backfill):
+    """Only names actually added by this attempt may supply a historical grade."""
+    accepted = set(backfill["filled"])
+    conflicts = set(backfill["conflicts"])
+    indexes = {}
+    for origin, destination in backfill["paths"].items():
+        source = _FIELD.fullmatch(origin)
+        target = _FIELD.fullmatch(destination)
+        if (
+            source
+            and target
+            and destination in accepted
+            and f"skills.{source[1]}.proficiencyCode" not in conflicts
+        ):
+            indexes[int(source[1])] = int(target[1])
+    return indexes
+
+
+def matched_skill_disclosures(
+    rows, snapshot_skills, snapshot_evidence, raw_text, *, backfilled_indexes=None
+):
+    """Check current rows against the whole applied parse or its accepted row mapping."""
     if (
         not isinstance(snapshot_skills, list)
         or not isinstance(snapshot_evidence, list)
-        or len(rows) != len(snapshot_skills)
         or not any(not r["proficiency_code"] for r in rows)
     ):
         return {}
     try:
         profile = ResumeProfile(skills=snapshot_skills)
-        current = [
-            Skill.model_validate({k: row.get(k) for k in Skill.model_fields})
-            for row in rows
-        ]
-        if current != profile.skills or any(
-            row["sort_no"] != i for i, row in enumerate(rows)
-        ):
+        by_position = {row["sort_no"]: row for row in rows}
+        indexes = backfilled_indexes
+        if indexes is None:
+            if len(rows) != len(profile.skills) or any(
+                row["sort_no"] != i for i, row in enumerate(rows)
+            ):
+                return {}
+            indexes = {i: i for i in range(len(rows))}
+        matched = {}
+        for source, target in indexes.items():
+            row = by_position.get(target)
+            if row is None or source >= len(profile.skills):
+                continue
+            skill = Skill.model_validate({k: row.get(k) for k in Skill.model_fields})
+            if skill == profile.skills[source]:
+                matched[source] = row
+        if backfilled_indexes is None and len(matched) != len(rows):
             return {}
         entries = [
             EvidenceItem.model_validate(e)
@@ -145,7 +174,7 @@ def matched_skill_disclosures(rows, snapshot_skills, snapshot_evidence, raw_text
     derived, evidence = restore_skill_levels(profile, entries, raw_text)
     by_field = {e.field: e for e in evidence[len(entries) :]}
     disclosures = {}
-    for index, row in enumerate(rows):
+    for index, row in matched.items():
         proof = by_field.get(f"skills.{index}.proficiencyCode")
         if proof:
             disclosures[row["id"]] = {

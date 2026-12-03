@@ -1,15 +1,63 @@
 """Resolve current published summaries for an entire directory page at once."""
 
-from sqlalchemy import select, tuple_
+from sqlalchemy import func, literal, select, tuple_, union_all
 
 from app.common.enums.resume_enums import ResumeStatus
 from app.common.enums.talent_enums import ProfileState, TalentState
+from app.common.util.resume_contact_mask import ResumeContactMask
 from app.models.resume import resume
 from app.models.talent import talent_profile_supplement, talent_resume
+from app.models.talent.profile_versioning import DIMENSION_TABLES
 from app.models.talent.profile_versioning import talent_profile_version as edition
+from app.services.talent.profile_display import DIMENSION_LABELS, FACET_LIMIT
 
 
-def current_editions(connection, rows):
+def _legacy_facets(connection, owners):
+    """Read at most two representative labels per dimension for the whole legacy page."""
+    facets = {
+        owner: {
+            key: {"key": key, "label": label, "values": [], "count": 0}
+            for key, label in DIMENSION_LABELS.items()
+        }
+        for owner, _ in owners
+    }
+    grouped = []
+    for key, table in DIMENSION_TABLES.items():
+        c = table.c
+        label = c.payload["label"].as_string()
+        grouped.append(
+            select(
+                c.talent_id,
+                literal(key).label("dimension"),
+                label.label("value"),
+                func.min(c.item_no).label("first_item"),
+                func.count().label("items"),
+            )
+            .where(tuple_(c.talent_id, c.profile_version).in_(owners))
+            .group_by(c.talent_id, label)
+        )
+    labels = union_all(*grouped).subquery()
+    group = [labels.c.talent_id, labels.c.dimension]
+    ranked = select(
+        *group,
+        labels.c.value,
+        func.sum(labels.c["items"]).over(partition_by=group).label("total"),
+        func.row_number()
+        .over(partition_by=group, order_by=labels.c.first_item)
+        .label("rank_no"),
+    ).subquery()
+    mask = ResumeContactMask([])
+    for row in connection.execute(
+        select(ranked).where(ranked.c.rank_no <= FACET_LIMIT).order_by(ranked.c.rank_no)
+    ).mappings():
+        facet = facets[row["talent_id"]][row["dimension"]]
+        facet["count"] = int(row["total"])
+        if row["value"]:
+            facet["values"].append(mask.text(row["value"]))
+    return {owner: list(items.values()) for owner, items in facets.items()}
+
+
+def current_editions(connection, rows, *, directory=False):
     candidates = {
         (row["id"], row["profile_version"]): row["primary_resume_id"]
         for row in rows
@@ -20,6 +68,9 @@ def current_editions(connection, rows):
     }
     if not candidates:
         return {}
+    preview_column = (
+        [edition.c.summary["directory"].label("directory")] if directory else []
+    )
     versions = (
         connection.execute(
             select(
@@ -28,6 +79,7 @@ def current_editions(connection, rows):
                 edition.c.source_manifest,
                 edition.c.summary["strengths"].label("strengths"),
                 edition.c.summary["skills"].label("skills"),
+                *preview_column,
             ).where(
                 tuple_(edition.c.talent_id, edition.c.profile_version).in_(candidates)
             )
@@ -61,6 +113,7 @@ def current_editions(connection, rows):
         )
     )
     available = {}
+    legacy = []
     for version in versions:
         owner = version["talent_id"]
         primary = candidates[owner, version["profile_version"]]
@@ -83,4 +136,12 @@ def current_editions(connection, rows):
                     "skills": version["skills"] or [],
                 }
             }
+            if directory:
+                if version["directory"] is None:
+                    legacy.append((owner, version["profile_version"]))
+                else:
+                    available[owner]["summary"]["directory"] = version["directory"]
+    if legacy:
+        for owner, facets in _legacy_facets(connection, legacy).items():
+            available[owner]["summary"]["directory"] = {"facets": facets, "risk": None}
     return available

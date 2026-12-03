@@ -34,8 +34,8 @@ from app.common.util.resume_file_util import (
     xml_text,
 )
 from app.common.util.resume_header_identity import recover_header_identity
-from app.common.util.resume_html_mapping import apply_html_language_abilities
 from app.common.util.resume_mapping_util import (
+    apply_html_template_fields,
     apply_source_demographics,
     map_local_profile,
     mapping_instruction,
@@ -63,7 +63,12 @@ class Parser:
         return self.cloud.cleanup(limit)
 
     def parse(
-        self, record: Mapping[str, Any], task_id: int, blob: bytes | None
+        self,
+        record: Mapping[str, Any],
+        task_id: int,
+        blob: bytes | None,
+        *,
+        restored_html: SourceText | None = None,
     ) -> ParseOutcome:
         version = LOCAL_VERSION
         source = None
@@ -77,6 +82,8 @@ class Parser:
                 source = source_text(
                     reusable, [item for item in warnings if isinstance(item, str)]
                 )
+                if restored_html is not None and restored_html.value == reusable:
+                    source.html_observations = restored_html.html_observations
                 if (
                     str(record.get("file_extension") or "").lower().lstrip(".")
                     in IMAGE_SUFFIXES
@@ -108,6 +115,7 @@ class Parser:
                 version = self.settings.resume_mapping_model[:64]
                 try:
                     profile, evidence, warnings = self._map_cloud(task_id, source)
+                    mapped_by_cloud = True
                 except ParseFailure as error:
                     if error.code != "STRUCTURE_INVALID":
                         raise
@@ -126,6 +134,7 @@ class Parser:
                     ):
                         raise
                     version = LOCAL_VERSION
+                    mapped_by_cloud = False
                     warnings.append(REVIEW_PROOF)
                 recover_header_identity(profile, evidence, source)
                 data = profile.model_dump(mode="json", by_alias=True, exclude_none=True)
@@ -135,7 +144,10 @@ class Parser:
                 local_paths = {f"basic.{field}" for field in locally_validated}
                 evidence = [item for item in evidence if item.field not in local_paths]
                 apply_source_demographics(data, source, evidence, warnings)
-                apply_html_language_abilities(data, source, evidence)
+                if mapped_by_cloud:
+                    apply_html_template_fields(
+                        data, source, evidence, cloud_result=True
+                    )
                 profile = ResumeProfile.model_validate(data)
             else:
                 profile, evidence, warnings = map_local_profile(source)

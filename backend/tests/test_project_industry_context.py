@@ -2,6 +2,8 @@ import os
 import unittest
 from datetime import datetime
 
+from sqlalchemy.pool import NullPool
+
 from app.common.util.project_industry_context import (
     project_contexts,
     resolve_catalog_terms,
@@ -10,7 +12,6 @@ from app.core.config import Settings
 from app.core.database.engine import database_engine
 from app.dao.talent_profile import _knowledge
 from app.services.talent.profile_dimensions import generate_dimension
-from sqlalchemy.pool import NullPool
 
 
 class ProjectIndustryContextTests(unittest.TestCase):
@@ -69,11 +70,11 @@ class ProjectIndustryContextTests(unittest.TestCase):
         with engine.connect() as db:
             db.exec_driver_sql(
                 "CREATE TEMPORARY TABLE kb_industry (id INT, concept_code VARCHAR(16),"
-                "concept_name VARCHAR(64),aliases JSON,state INT,is_deleted INT)"
+                "concept_name VARCHAR(64),aliases JSON,state INT,is_deleted INT,level_no INT)"
             )
             db.exec_driver_sql(
-                """INSERT INTO kb_industry VALUES (1,'A','化妆品','["美妆行业"]',1,0),
-                (2,'B','游戏','[]',0,0),(3,'C','仓储物流','[]',1,1)"""
+                """INSERT INTO kb_industry VALUES (1,'A','化妆品','["美妆行业"]',1,0,1),
+                (2,'B','游戏','[]',0,0,1),(3,'C','仓储物流','[]',1,1,1)"""
             )
             row = {
                 "id": 4,

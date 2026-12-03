@@ -9,34 +9,37 @@ from sqlalchemy import create_engine
     os.environ.get("RESUME_WORKFLOW_TEST_URL"), "Requires an isolated MySQL database"
 )
 class SchoolTierSeedTests(unittest.TestCase):
-    def test_backfill_is_idempotent_and_matches_current_school_identity(self):
+    def test_initial_school_seed_has_historical_tier_flags(self):
         seed = (
-            Path(__file__).resolve().parents[2] / "docs/种子数据/14-院校985工程属性.sql"
+            Path(__file__).resolve().parents[2] / "docs/种子数据/08-院校名录_kb_school.sql"
         )
         sql = seed.read_text(encoding="utf-8")
-        update = sql[sql.index("UPDATE kb_school") : sql.index("COMMIT;")].strip()
+        prefix = "INSERT INTO `kb_school`"
+        start = sql.index(prefix)
+        insert = sql[start : sql.index(";", start)].replace(
+            prefix, "INSERT INTO `seed_school`", 1
+        )
         engine = create_engine(os.environ["RESUME_WORKFLOW_TEST_URL"])
         self.addCleanup(engine.dispose)
         with engine.begin() as db:
-            db.exec_driver_sql(
-                "CREATE TEMPORARY TABLE kb_school (id INT PRIMARY KEY, school_code VARCHAR(64), "
-                "school_name VARCHAR(64), state INT, is_deleted INT, country_code CHAR(2), is_985 INT)"
-            )
-            db.exec_driver_sql(
-                """INSERT INTO kb_school VALUES
-                (1, '4131010248','上海交通大学',1,0,'CN',NULL),
-                (2, '4131010248','上海交通大学独立学院',1,0,'CN',NULL),
-                (3, 'OTHER','上海交通大学',1,0,'CN',NULL),
-                (4, '4131010248','上海交通大学',2,0,'CN',NULL),
-                (5, '4131010248','上海交通大学',1,1,'CN',NULL),
-                (6, '4131010248','上海交通大学',1,0,'CN',0),
-                (7, '4131010248','上海交通大学',1,0,'US',NULL)"""
-            )
-            self.assertEqual(db.exec_driver_sql(update).rowcount, 1)
-            self.assertEqual(db.exec_driver_sql(update).rowcount, 0)
+            db.exec_driver_sql("CREATE TEMPORARY TABLE seed_school LIKE kb_school")
+            db.exec_driver_sql(insert)
+            counts = db.exec_driver_sql(
+                "SELECT COUNT(IF(is_985 = 1, 1, NULL)), COUNT(IF(is_211 = 1, 1, NULL)) "
+                "FROM seed_school"
+            ).one()
+            self.assertEqual(tuple(counts), (39, 115))
+            rows = db.exec_driver_sql(
+                "SELECT school_name, is_985, is_211 FROM seed_school "
+                "WHERE school_code IN ('4131010248', '4132010290', '4111011413') "
+                "OR school_name = '中国矿业大学徐海学院'"
+            ).all()
             self.assertEqual(
-                db.exec_driver_sql("SELECT is_985 FROM kb_school ORDER BY id")
-                .scalars()
-                .all(),
-                [1, None, None, None, None, 0, None],
+                {name: (is_985, is_211) for name, is_985, is_211 in rows},
+                {
+                    "上海交通大学": (1, 1),
+                    "中国矿业大学": (None, 1),
+                    "中国矿业大学（北京）": (None, 1),
+                    "中国矿业大学徐海学院": (None, None),
+                },
             )

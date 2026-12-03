@@ -13,12 +13,16 @@ from sqlalchemy.engine import Connection
 from app.common.enums.resume_enums import ParseStatus, ResumeStatus
 from app.common.util.database_util import one
 from app.common.util.project_industry_context import (
+    career_industry_contexts,
     project_contexts,
     resolve_catalog_terms,
     work_industry_contexts,
 )
 from app.common.util.resume_contact_mask import ResumeContactMask
-from app.common.util.resume_skill_levels import matched_skill_disclosures
+from app.common.util.resume_skill_levels import (
+    backfilled_skill_indexes,
+    matched_skill_disclosures,
+)
 from app.dao.talent_construction import available_talent
 from app.models import resume as r
 from app.models.knowledge import CATALOGS, kb_entity_listing
@@ -133,6 +137,8 @@ def _read_catalog(connection: Connection, name: str, references: set) -> dict:
         keys.update(("is_985", "is_211", "is_double"))
     if name == "certificate":
         keys.add("certificate_type")
+    if name == "industry":
+        keys.add("level_no")
     extra = (
         [column("industry_json", JSON), column("aliases", JSON)]
         if name == "company"
@@ -158,6 +164,8 @@ def _read_catalog(connection: Connection, name: str, references: set) -> dict:
             item["aliases"] = row["aliases"]
         if name == "certificate":
             item["certificate_type"] = row["certificate_type"]
+        if name == "industry":
+            item["level_no"] = row["level_no"]
         entries[ref] = item
     return entries
 
@@ -300,10 +308,17 @@ def _knowledge(connection: Connection, facts: dict) -> dict:
         if not row.get("industry_name") and not row.get("industry_concept_code")
         for _, name in work_industry_contexts(row)
     )
-    terms = _industry_terms(connection, project_names | work_names)
+    career_names = {
+        name
+        for rows in (work, facts.get("resume_project_experience", ()))
+        for row in rows
+        for _, _, name in career_industry_contexts(row)
+    }
+    terms = _industry_terms(connection, project_names | work_names | career_names)
     for key, names in (
         ("project_industry_terms", project_names),
         ("work_industry_terms", work_names),
+        ("career_industry_terms", career_names),
     ):
         matched = {name: code for name, code in terms.items() if name in names}
         if matched:
@@ -357,54 +372,101 @@ def _freeze_skill_disclosures(connection: Connection, primary: int, rows: list) 
         r.resume_parse_snapshot.c,
         r.resume_skill.c,
     )
-    # Manual edits keep the parse pointer. Require the task actually applied at
-    # confirmation and reject later edits to any current skill row, including reorders.
-    changed = (
-        select(skill.id)
-        .where(
-            skill.resume_id == doc.id,
-            skill.is_deleted == 0,
-            skill.updated_at > task.finished_at,
-        )
-        .correlate(r.resume, r.resume_parse_task)
-        .exists()
+    archive = one(
+        connection,
+        select(doc.profile_parse_task_id, doc.confirmed_at).where(
+            doc.id == primary, doc.is_deleted == 0
+        ),
+    )
+    if (
+        not archive
+        or not archive["profile_parse_task_id"]
+        or not archive["confirmed_at"]
+    ):
+        return
+    updated = dict(
+        connection.execute(
+            select(skill.id, skill.updated_at).where(
+                skill.resume_id == primary, skill.is_deleted == 0
+            )
+        ).all()
     )
     query = (
         select(
             task.id,
+            task.finished_at,
             snapshot.parsed_json["profile"]["skills"].label("skills"),
             snapshot.parsed_json["evidence"].label("evidence"),
+            snapshot.parsed_json["backfill"].label("backfill"),
             snapshot.raw_text,
         )
         .select_from(
-            r.resume.join(
-                r.resume_parse_task, task.id == doc.profile_parse_task_id
-            ).join(r.resume_parse_snapshot, snapshot.parse_task_id == task.id)
+            r.resume_parse_task.join(
+                r.resume_parse_snapshot, snapshot.parse_task_id == task.id
+            )
         )
         .where(
-            doc.id == primary,
-            doc.is_deleted == 0,
             task.resume_id == primary,
             task.is_deleted == 0,
             task.status == ParseStatus.SUCCEEDED,
-            doc.confirmed_at == task.finished_at,
             snapshot.is_deleted == 0,
-            ~changed,
         )
     )
-    parsed = connection.execute(query).mappings().one_or_none()
-    if parsed:
+    task_id = archive["profile_parse_task_id"]
+    while task_id:
+        parsed = one(connection, query.where(task.id == task_id))
+        if not parsed or not parsed["finished_at"]:
+            break
+        backfill = parsed["backfill"]
+        indexes = None
+        source_rows = current
+        previous = None
+        if backfill:
+            # An accepted skill may have been appended at a different position.
+            # Never derive a grade from an unapplied or disputed field.
+            indexes = backfilled_skill_indexes(backfill)
+            previous = backfill.get("previousProfileTaskId")
+        elif parsed["finished_at"] == archive["confirmed_at"] and isinstance(
+            parsed["skills"], list
+        ):
+            # Older archives were confirmed as a whole. Later backfills append
+            # records. Their new rows do not invalidate the original collection.
+            if task_id != archive["profile_parse_task_id"]:
+                source_rows = current[: len(parsed["skills"])]
+        else:
+            break
+
+        eligible = [
+            row
+            for row in source_rows
+            if row["id"] in updated and updated[row["id"]] <= parsed["finished_at"]
+        ]
+        if indexes is None and len(eligible) != len(source_rows):
+            break
         quotes = matched_skill_disclosures(
-            current, parsed["skills"], parsed["evidence"], parsed["raw_text"]
+            eligible,
+            parsed["skills"],
+            parsed["evidence"],
+            parsed["raw_text"],
+            backfilled_indexes=indexes,
         )
-        for row in current:
-            if proof := quotes.get(row["id"]):
+        for row in eligible:
+            if "disclosed_skill" not in row and (proof := quotes.get(row["id"])):
                 row["disclosed_skill"] = {
                     "parse_task_id": parsed["id"],
                     "level": proof["level"],
                     "quote": _json_value(proof["quote"]),
                     "location": _json_value(proof["location"]),
                 }
+        token = str(previous or "")
+        if not (
+            0 < len(token) <= 20
+            and token.isascii()
+            and token.isdecimal()
+            and 0 < int(token) < task_id
+        ):
+            break
+        task_id = int(token)
 
 
 def freeze_inputs(connection: Connection, talent_id: int) -> dict | None:

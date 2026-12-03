@@ -1,0 +1,207 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2500" height="2480" viewBox="0 0 2500 2480" role="img" aria-labelledby="diagram-title diagram-description" data-diagram-type="architecture" data-quality-profile="showcase" data-min-node-gap="40" data-min-container-gutter="20" data-max-total-bends="8" data-max-bends-per-edge="2" data-max-route-stretch="1.35" data-max-bridged-crossings="0" data-min-label-clearance="4" data-min-segment-length="16">
+<title id="diagram-title">人才画像八维数据架构</title>
+<desc id="diagram-description">七个基础维度使用同版冻结的简历和目录数据。第八维风险与冲突从这些事实派生，按四条规则保存独立的版本摘要。图中列出各维输入、加工、版本表、当前投影以及重算和读取方式。</desc>
+<defs><marker id="arrow" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="13" markerHeight="13" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1 L11 6 L1 11 Z" fill="#526865"/></marker></defs>
+<style>
+text{font-family:"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;fill:#253d3f}
+.title{font-size:51px;font-weight:760;letter-spacing:1px}.intro{font-size:25px;fill:#415d60}
+.section{font-size:33px;font-weight:720}.sub{font-size:22px;fill:#4b6467}
+.stage{font-size:28px;font-weight:720}.body{font-size:23px}.small{font-size:20px;fill:#40575d}
+.key{font-size:18px;font-family:Menlo,Consolas,"PingFang SC",monospace;fill:#465962}
+.col{font-size:22px;font-weight:650;fill:#f3f8f6}.row{font-size:27px;font-weight:720}
+.rule{font-size:25px;font-weight:710;fill:#724c19}.guide{font-size:21px;fill:#344b50}
+ .c286a5a{fill:#286a5a}.c63528c{fill:#63528c}.c82581d{fill:#82581d}
+.c246750{fill:#246750}.c4e7270{fill:#4e7270}.c80541c{fill:#80541c}.c286358{fill:#286358}
+</style>
+<rect data-graph-role="background" width="2500" height="2480" fill="#fffefd"/>
+<g id="heading" data-graph-role="reserved" data-graph-bounds="55,23,2445,128">
+<text x="55" y="74" class="title">人才画像八维数据架构</text>
+<text x="57" y="116" class="intro">同一名人才、同一次发布。前七维保存职业事实，第八维解释履历中需要核实的变化。</text>
+</g>
+<g id="input" data-graph-role="node" data-node-id="input" data-graph-bounds="55,159,457,298">
+<rect x="55" y="159" width="402" height="139" rx="14" fill="#e9f3ef" stroke="#286a5a" stroke-width="1.4"/>
+<text x="76" y="202" class="stage c286a5a">冻结可用简历</text>
+<text x="76" y="243" class="small">主简历确认版与逐项采纳的补充材料</text>
+<text x="76" y="275" class="small">保留来源修订、行号、引文及评估日</text>
+</g>
+<g id="normalize" data-graph-role="node" data-node-id="normalize" data-graph-bounds="552,159,954,298">
+<rect x="552" y="159" width="402" height="139" rx="14" fill="#e9f3ef" stroke="#286a5a" stroke-width="1.4"/>
+<text x="573" y="202" class="stage c286a5a">提取与知识库匹配</text>
+<text x="573" y="243" class="small">按白名单取字段，保留原词及出现位置</text>
+<text x="573" y="275" class="small">在同类概念中核对标准名、别名和语境</text>
+</g>
+<g id="base" data-graph-role="node" data-node-id="base" data-graph-bounds="1049,159,1451,298">
+<rect x="1049" y="159" width="402" height="139" rx="14" fill="#eeecf7" stroke="#63528c" stroke-width="1.4"/>
+<text x="1070" y="202" class="stage c63528c">构建七个基础维度</text>
+<text x="1070" y="243" class="small">按语义和期间归并，同一事实可跨维引用</text>
+<text x="1070" y="275" class="small">七项分维任务使用同一份冻结输入</text>
+</g>
+<g id="risk" data-graph-role="node" data-node-id="risk" data-graph-bounds="1546,159,1948,298">
+<rect x="1546" y="159" width="402" height="139" rx="14" fill="#fff2da" stroke="#82581d" stroke-width="1.4"/>
+<text x="1567" y="202" class="stage c82581d">派生第八维</text>
+<text x="1567" y="243" class="small">七维齐备后读取任职、行业及其证据</text>
+<text x="1567" y="275" class="small">在本版评估日执行四类探测</text>
+</g>
+<g id="publish" data-graph-role="node" data-node-id="publish" data-graph-bounds="2043,159,2445,298">
+<rect x="2043" y="159" width="402" height="139" rx="14" fill="#e5f3eb" stroke="#246750" stroke-width="1.4"/>
+<text x="2064" y="202" class="stage c246750">原子发布</text>
+<text x="2064" y="243" class="small">版本头、基础条目、引文和当前投影同写</text>
+<text x="2064" y="275" class="small">更新版本指针并写入发布事件</text>
+</g>
+<path id="edge-input-normalize" data-edge-id="edge-input-normalize" data-graph-role="edge" data-source="input" data-target="normalize" d="M457 229 L552 229" fill="none" stroke="#526865" stroke-width="2.7" marker-end="url(#arrow)"/>
+<path id="edge-normalize-base" data-edge-id="edge-normalize-base" data-graph-role="edge" data-source="normalize" data-target="base" d="M954 229 L1049 229" fill="none" stroke="#526865" stroke-width="2.7" marker-end="url(#arrow)"/>
+<path id="edge-base-risk" data-edge-id="edge-base-risk" data-graph-role="edge" data-source="base" data-target="risk" d="M1451 229 L1546 229" fill="none" stroke="#526865" stroke-width="2.7" marker-end="url(#arrow)"/>
+<path id="edge-risk-publish" data-edge-id="edge-risk-publish" data-graph-role="edge" data-source="risk" data-target="publish" d="M1948 229 L2043 229" fill="none" stroke="#526865" stroke-width="2.7" marker-end="url(#arrow)"/>
+<g id="basic-dimension-matrix" data-graph-role="reserved" data-graph-bounds="55,348,2445,1262">
+<text x="55" y="381" class="section">七个基础维度</text>
+<text x="415" y="379" class="sub">基础条目按（人才 ID，画像版本，维内序号）存放。档案摘要按业务问题组合已有事实。</text>
+<rect x="55" y="404" width="2390" height="54" rx="9" fill="#294e50" stroke="none" stroke-width="1.4"/>
+<text x="77" y="440" class="col">维度</text>
+<text x="412" y="440" class="col">简历输入与上下文</text>
+<text x="1036" y="440" class="col">知识库匹配与事实加工</text>
+<text x="1772" y="440" class="col">版本表与当前读取</text>
+<rect x="55" y="458" width="2390" height="114" rx="0" fill="#f3f7f5" stroke="none" stroke-width="1.4"/>
+<text x="77" y="499" class="key c4e7270">01</text>
+<text x="125" y="501" class="row">基本信息</text>
+<text x="125" y="541" class="small">教育与任职摘要</text>
+<text x="412" y="499" class="key">resume_basic  /  resume_education</text>
+<text x="412" y="541" class="small">教育层次、学校、专业、日期、主简历披露工龄</text>
+<text x="1036" y="499" class="small">院校与专业按目录对齐，同段教育核对学历与专业。</text>
+<text x="1036" y="541" class="small">单列披露工龄，可定位任职的期间来自经历维。</text>
+<text x="1772" y="499" class="key">talent_profile_education</text>
+<text x="1772" y="541" class="small">档案摘要 talent，工龄 talent_profile.total_work_years</text>
+<path d="M55 572 L2445 572" fill="none" stroke="#cddcd8" stroke-width="1"/>
+<rect x="55" y="572" width="2390" height="114" rx="0" fill="#fffefd" stroke="none" stroke-width="1.4"/>
+<text x="77" y="613" class="key c4e7270">02</text>
+<text x="125" y="615" class="row">求职意向</text>
+<text x="125" y="655" class="small">候选人愿意接受的机会</text>
+<text x="412" y="613" class="key">resume_intent  ·  is_primary</text>
+<text x="412" y="655" class="small">岗位、职能、城市、行业、薪资单位与区间、到岗期</text>
+<text x="1036" y="613" class="small">以主简历的主意向及对应标准岗位为当前依据。</text>
+<text x="1036" y="655" class="small">保留币种、发薪周期与到岗条件，维持同一组偏好。</text>
+<text x="1772" y="613" class="key">talent_profile_intent</text>
+<text x="1772" y="655" class="small">档案摘要 talent.expected_title / expected_city</text>
+<path d="M55 686 L2445 686" fill="none" stroke="#cddcd8" stroke-width="1"/>
+<rect x="55" y="686" width="2390" height="114" rx="0" fill="#f3f7f5" stroke="none" stroke-width="1.4"/>
+<text x="77" y="727" class="key c4e7270">03</text>
+<text x="125" y="729" class="row">行业与企业</text>
+<text x="125" y="769" class="small">雇主、本人业务、客户</text>
+<text x="412" y="727" class="key">resume_work_experience  /  resume_project_experience</text>
+<text x="412" y="769" class="small">雇主或项目企业、直接业务、客户对象、行业原词</text>
+<text x="1036" y="727" class="small">按企业与行业目录归一，雇主行业来自企业资料。</text>
+<text x="1036" y="769" class="small">结合本人职责及项目区分业务行业与客户行业。</text>
+<text x="1772" y="727" class="key">talent_profile_industry_company</text>
+<text x="1772" y="769" class="small">可检索行业及企业目录行业标签 → talent_profile_tag</text>
+<path d="M55 800 L2445 800" fill="none" stroke="#cddcd8" stroke-width="1"/>
+<rect x="55" y="800" width="2390" height="114" rx="0" fill="#fffefd" stroke="none" stroke-width="1.4"/>
+<text x="77" y="841" class="key c4e7270">04</text>
+<text x="125" y="843" class="row">岗位与职能</text>
+<text x="125" y="883" class="small">角色及本人责任范围</text>
+<text x="412" y="841" class="key">resume_work_experience  /  resume_project_experience</text>
+<text x="412" y="883" class="small">岗位或角色原名、职能、职责、部门、团队范围</text>
+<text x="1036" y="841" class="small">岗位和职能分开对齐目录。</text>
+<text x="1036" y="883" class="small">将本人任务、责任范围与对应任职或项目关联。</text>
+<text x="1772" y="841" class="key">talent_profile_position_function</text>
+<text x="1772" y="883" class="small">岗位与职能标签 → talent_profile_tag</text>
+<path d="M55 914 L2445 914" fill="none" stroke="#cddcd8" stroke-width="1"/>
+<rect x="55" y="914" width="2390" height="114" rx="0" fill="#f3f7f5" stroke="none" stroke-width="1.4"/>
+<text x="77" y="955" class="key c4e7270">05</text>
+<text x="125" y="957" class="row">经历与项目</text>
+<text x="125" y="997" class="small">任职时间线与成果</text>
+<text x="412" y="955" class="key">resume_work_experience  /  resume_project_experience</text>
+<text x="412" y="997" class="small">起止及精度、在职、父任职、本人动作、成果归属</text>
+<text x="1036" y="955" class="small">按雇主及期间核对同次任职，保留对应来源。</text>
+<text x="1036" y="997" class="small">work_experience_id 关联同一简历的项目与任职。</text>
+<text x="1772" y="955" class="key">talent_profile_experience</text>
+<text x="1772" y="997" class="small">当前版明细供时间线、行业与风险规则回查</text>
+<path d="M55 1028 L2445 1028" fill="none" stroke="#cddcd8" stroke-width="1"/>
+<rect x="55" y="1028" width="2390" height="114" rx="0" fill="#fffefd" stroke="none" stroke-width="1.4"/>
+<text x="77" y="1069" class="key c4e7270">06</text>
+<text x="125" y="1071" class="row">证书与语言</text>
+<text x="125" y="1111" class="small">证照效力与语言实践</text>
+<text x="412" y="1069" class="key">resume_certificate  /  resume_language  /  resume_award</text>
+<text x="412" y="1111" class="small">证名、颁发方、有效期、语言体系、披露等级、荣誉</text>
+<text x="1036" y="1069" class="small">匹配证书和语言目录，按评估日核对证照期限。</text>
+<text x="1036" y="1111" class="small">驾照证明持证。驾驶实践另取本人实际操作的引文。</text>
+<text x="1772" y="1069" class="key">talent_profile_credential_language</text>
+<text x="1772" y="1111" class="small">资质 → talent_profile_qualification，语言 → talent_profile_capability</text>
+<path d="M55 1142 L2445 1142" fill="none" stroke="#cddcd8" stroke-width="1"/>
+<rect x="55" y="1142" width="2390" height="114" rx="0" fill="#f3f7f5" stroke="none" stroke-width="1.4"/>
+<text x="77" y="1183" class="key c4e7270">07</text>
+<text x="125" y="1185" class="row">技能与方法</text>
+<text x="125" y="1225" class="small">自述、使用及成果</text>
+<text x="412" y="1183" class="key">resume_skill  /  任职职责、项目内容与技术栈</text>
+<text x="412" y="1225" class="small">技能名、自述等级与年限、最近使用、动作及对象</text>
+<text x="1036" y="1183" class="small">匹配技能目录，区分清单自述、项目用到、本人实操。</text>
+<text x="1036" y="1225" class="small">检索专项工作时，方法、动作和适用场景应能相连。</text>
+<text x="1772" y="1183" class="key">talent_profile_skill_method</text>
+<text x="1772" y="1225" class="small">技能与方法 → talent_profile_capability</text>
+<path d="M55 1256 L2445 1256" fill="none" stroke="#cddcd8" stroke-width="1"/>
+<path d="M385 459 L385 1256" fill="none" stroke="#cfdbd7" stroke-width="1"/>
+<path d="M1009 459 L1009 1256" fill="none" stroke="#cfdbd7" stroke-width="1"/>
+<path d="M1745 459 L1745 1256" fill="none" stroke="#cfdbd7" stroke-width="1"/>
+</g>
+<g id="risk-rules" data-graph-role="reserved" data-graph-bounds="55,1294,2445,1791">
+<text x="55" y="1330" class="section c80541c">08  风险与冲突</text>
+<text x="415" y="1328" class="sub">risk_conflict  ·  同版七维就绪后计算。规则结果分别为命中、未命中、资料不足。</text>
+<rect x="55" y="1358" width="1175" height="182" rx="12" fill="#fcf5e8" stroke="#dfcba7" stroke-width="1.4"/>
+<text x="79" y="1397" class="rule">履历空档</text>
+<text x="79" y="1436" class="body">相邻任职之间连续 ≥ 6 个完整自然月无覆盖。</text>
+<text x="79" y="1472" class="small">任职区间先求并集，月内任一天有任职即覆盖该月。</text>
+<text x="79" y="1507" class="small">显示空档起止、可证月数及两侧引文。</text>
+<rect x="1270" y="1358" width="1175" height="182" rx="12" fill="#fcf5e8" stroke="#dfcba7" stroke-width="1.4"/>
+<text x="1294" y="1397" class="rule">时间或经历冲突</text>
+<text x="1294" y="1436" class="body">起止倒置，或同次任职的同一日期字段在精度范围内仍互斥。</text>
+<text x="1294" y="1472" class="small">先区分再次入职、跨角色与并行项目，年、月精度展开后比较。</text>
+<text x="1294" y="1507" class="small">同一行倒置显示起止，多源争议并列双方引文。</text>
+<rect x="55" y="1563" width="1175" height="182" rx="12" fill="#fcf5e8" stroke="#dfcba7" stroke-width="1.4"/>
+<text x="79" y="1602" class="rule">跨行业</text>
+<text x="79" y="1641" class="body">分别比较前后雇主行业、本人直接业务行业的规范概念。</text>
+<text x="79" y="1677" class="small">同版同层的分类可比且先后明确时，显示 A → B 与来源。</text>
+<text x="79" y="1712" class="small">仅客户行业变化，单独记录客户场景。</text>
+<rect x="1270" y="1563" width="1175" height="182" rx="12" fill="#fcf5e8" stroke="#dfcba7" stroke-width="1.4"/>
+<text x="1294" y="1602" class="rule">频繁跳槽提示</text>
+<text x="1294" y="1641" class="body">滚动 12 个自然月，与窗口至少一天相交的独立任职 ≥ 2 段。</text>
+<text x="1294" y="1677" class="small">去重重复披露、同雇主内部晋升及换项目，保留确认的再次入职。</text>
+<text x="1294" y="1712" class="small">显示窗口、段数及雇佣类型。两份并行合同可计两段，标明并行。</text>
+</g>
+<g id="edition-record" data-graph-role="reserved" data-graph-bounds="55,1780,2445,2203">
+<text x="55" y="1820" class="section">版本、证据与重算</text>
+<text x="415" y="1818" class="sub">talent_profile_version 以（talent_id，profile_version）标识一次发布。</text>
+<rect x="55" y="1853" width="770" height="194" rx="12" fill="#eff4f3" stroke="#c7d7d2" stroke-width="1.4"/>
+<text x="77" y="1894" class="stage">证据落点</text>
+<text x="77" y="1937" class="small">七维明细条目使用 payload JSON。</text>
+<text x="77" y="1975" class="small">talent_profile_version_evidence 保存原表、行号及片段。</text>
+<text x="77" y="2013" class="small">修订号与有效采纳记录从同版 source_manifest 回查。</text>
+<rect x="865" y="1853" width="770" height="194" rx="12" fill="#eff4f3" stroke="#c7d7d2" stroke-width="1.4"/>
+<text x="887" y="1894" class="stage">第八维落点</text>
+<text x="887" y="1937" class="small">talent_profile_version.summary 冻结评估日、规则版本。</text>
+<text x="887" y="1975" class="small">JSON 键 risk_assessment 下，checks[].items[] 附引文。</text>
+<text x="887" y="2013" class="small">详情独立读取 riskAssessment，旧版缺字段显示未评估。</text>
+<rect x="1675" y="1853" width="770" height="194" rx="12" fill="#eff4f3" stroke="#c7d7d2" stroke-width="1.4"/>
+<text x="1697" y="1894" class="stage">来源或规则变化</text>
+<text x="1697" y="1937" class="small">主源修订、切换或有效补充材料变化，重建受影响的人才。</text>
+<text x="1697" y="1975" class="small">规则版本或评估窗口变化时，重建后以新结果替代当前版。</text>
+<text x="1697" y="2013" class="small">复核来源失效则撤下旧结论，历史发布版保留当时的证据。</text>
+<path d="M55 2093 L2445 2093" fill="none" stroke="#becfca" stroke-width="2"/>
+<text x="55" y="2138" class="stage c286358">发布与使用</text>
+<text x="265" y="2135" class="guide">列表显示七维摘要和风险概况（命中类别、资料不足数、评估日）。详情展示四类结果、判断依据及原文。</text>
+<text x="265" y="2173" class="guide">同一发布事务写入 talent_profile_outbox。当前读取复查来源修订、有效归属及采纳资格，风险提示仅供核实履历。</text>
+</g>
+<g id="condition-examples" data-graph-role="reserved" data-graph-bounds="55,2230,2445,2444">
+<text x="55" y="2264" class="section">岗位条件如何回查</text>
+<text x="415" y="2262" class="sub">同一条已发布事实，可以供不同岗位逐项核对。</text>
+<rect x="55" y="2290" width="770" height="133" rx="12" fill="#f5f8f7" stroke="#c7d7d2" stroke-width="1.4"/>
+<text x="77" y="2328" class="stage">高中及以上</text>
+<text x="77" y="2368" class="small">教育原文可支持 HIGH_SCHOOL 精细层次。</text>
+<text x="77" y="2403" class="small">只有「高中及以下」的旧编码时，应核对学历原文。</text>
+<rect x="865" y="2290" width="770" height="133" rx="12" fill="#f5f8f7" stroke="#c7d7d2" stroke-width="1.4"/>
+<text x="887" y="2328" class="stage">驾驶实操和机动车驾照</text>
+<text x="887" y="2368" class="small">驾驶动作从具体经历取证，驾照从证书维核对。</text>
+<text x="887" y="2403" class="small">岗位限定车型时，继续核对所披露的准驾类别。</text>
+<rect x="1675" y="2290" width="770" height="133" rx="12" fill="#f5f8f7" stroke="#c7d7d2" stroke-width="1.4"/>
+<text x="1697" y="2328" class="stage">新能源行业销售经验</text>
+<text x="1697" y="2368" class="small">所售产品与本人销售动作应同属一段业务活动。</text>
+<text x="1697" y="2403" class="small">只有跨经历关键词时，需要补充产品或销售环节的依据。</text>
+</g>
+</svg>

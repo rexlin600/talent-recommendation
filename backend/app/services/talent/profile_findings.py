@@ -1,6 +1,5 @@
 """Summarize frozen occupational facts and keep each conclusion tied to its source."""
 
-import calendar
 import re
 from collections import defaultdict
 from datetime import date, datetime
@@ -8,6 +7,7 @@ from datetime import date, datetime
 from app.common.util.resume_contact_mask import ResumeContactMask
 from app.models.talent.profile_versioning import DIMENSION_TABLES
 from app.services.talent.profile_features import occupational_features
+from app.services.talent.profile_risk import assess_career_risks, date_bounds
 
 _MASK = ResumeContactMask([])
 _PRACTICE = {"resume_work_experience", "resume_project_experience"}
@@ -96,15 +96,8 @@ def _coverage(dimensions):
 
 
 def _date_edge(value, precision, last):
-    if not value or precision not in (1, 2, 3):
-        return None
-    moment = date.fromisoformat(str(value))
-    if precision == 1:
-        return date(moment.year, 12, 31) if last else date(moment.year, 1, 1)
-    if precision == 2:
-        day = calendar.monthrange(moment.year, moment.month)[1] if last else 1
-        return moment.replace(day=day)
-    return moment
+    bounds = date_bounds(value, precision)
+    return bounds[int(last)] if bounds else None
 
 
 def _adopted_rows(frozen, table):
@@ -311,6 +304,7 @@ def summarize(frozen: dict, dimensions: dict, assessed_at: date) -> dict:
         )
     return {
         **occupational_features(frozen, dimensions, assessment),
+        "risk_assessment": assess_career_risks(frozen, dimensions, assessment),
         "summary_text": summary,
         "skills": skill_names,
         "strengths": highlights,

@@ -3,6 +3,10 @@ import unittest
 from datetime import date, datetime
 from unittest.mock import Mock
 
+from sqlalchemy import insert, select, update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.pool import NullPool
+
 from app.core.config import Settings
 from app.core.database.engine import database_engine
 from app.dao import talent_profile as dao
@@ -19,9 +23,8 @@ from app.models.talent.profile_versioning import (
     talent_profile_version,
     talent_profile_version_evidence,
 )
-from sqlalchemy import insert, select, update
-from sqlalchemy.exc import IntegrityError
-from sqlalchemy.pool import NullPool
+from app.services.talent.profile_dimensions import generate_dimension
+from app.services.talent.profile_findings import summarize
 
 
 def seven_dimensions():
@@ -294,3 +297,48 @@ class PortraitDAOMySQLTests(unittest.TestCase):
         )
         self.assertIsNone(dao.read_version(self.c, 1, 1))
         self.assertIsNone(dao.freeze_inputs(self.c, 1))
+
+    def test_risk_evidence_is_published_with_the_same_editions_source_revision(self):
+        assessed = datetime(2024, 12, 15)
+        for key, employer, start, end in (
+            (201, "甲", date(2023, 1, 1), date(2024, 3, 1)),
+            (202, "乙", date(2024, 10, 1), date(2024, 12, 1)),
+        ):
+            self.c.execute(
+                insert(r.resume_work_experience).values(
+                    id=key,
+                    resume_id=21,
+                    company_name=employer,
+                    start_date=start,
+                    end_date=end,
+                    start_precision=2,
+                    end_precision=2,
+                )
+            )
+        frozen = dao.freeze_inputs(self.c, 1)
+        dimensions = {
+            key: generate_dimension(key, frozen, assessed) for key in DIMENSION_TABLES
+        }
+        dao.write_version(
+            self.c,
+            profile_version=1,
+            build_id=91,
+            digest=dao.input_digest(frozen),
+            assessed_at=assessed,
+            frozen=frozen,
+            summary=summarize(frozen, dimensions, assessed),
+            dimensions=dimensions,
+        )
+        stored = dao.read_version(self.c, 1, 1)
+        assessment = stored["summary"]["risk_assessment"]
+        self.assertEqual(assessment["assessed_on"], "2024-12-15")
+        gap = next(c for c in assessment["checks"] if c["key"] == "employment_gap")
+        self.assertEqual(gap["status"], "triggered")
+        refs = gap["items"][0]["evidence"]
+        self.assertEqual(
+            [(r["source_resume_id"], r["source_record_id"]) for r in refs],
+            [(21, 201), (21, 202)],
+        )
+        self.assertIn(
+            {"resume_id": 21, "revision": 21}, stored["source_manifest"]["sources"]
+        )

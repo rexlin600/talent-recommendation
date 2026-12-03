@@ -131,7 +131,15 @@ class SourceEvidence(ResumeData):
     location: str | None = None
 
 
+class ParseBackfill(ResumeData):
+    previous_profile_task_id: RecordId | None = None
+    filled: list[str]
+    conflicts: list[str]
+    paths: dict[str, str]
+
+
 class ParseSource(ResumeData):
+    backfill: ParseBackfill | None = None
     attempt_id: RecordId
     evidence: list[SourceEvidence]
     warnings: list[str]
@@ -172,6 +180,7 @@ class ResumeDetail(ResumeItem):
     revision: int
     profile: ResumeProfile | None = None
     profile_parse_task_id: RecordId | None = None
+    backfill_review_task_id: RecordId | None = None
     talent_id: RecordId | None = None
     talent_outcome: TalentOutcome | None = Field(
         default=None, description="已确认的归属结果，尚未归属时为空"

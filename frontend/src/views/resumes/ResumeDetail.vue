@@ -62,6 +62,8 @@ const conflictAlert = ref<HTMLElement>()
 const form = ref<ResumeProfile>({})
 const formGroup = ref<keyof ResumeProfile>('basic')
 const reason = ref('')
+const reviewedTask = ref('')
+watch(() => row.value?.backfillReviewTaskId, () => { reviewedTask.value = '' })
 const decision = ref<Decision>('')
 const operationRevision = ref(0)
 const targetTalent = ref('')
@@ -177,16 +179,16 @@ const evidenceMatchesProfile = computed(() => Boolean(parsedEvidence.value?.atte
 const canEditEvidence = computed(() => canEdit.value && evidenceMatchesProfile.value)
 const evidencePath = (path: string) => path.split('.').length === 2 ? path.replace('.', '.0.') : path
 const allEvidenceRows = computed(() => parsedEvidence.value?.evidence.flatMap((item, index) => {
-  if (isResumeDictionaryField(item.field)) return []
-  const path = item.field.split('.')
-  const section = path[0] || ''
-  const chapter = resumeChapterForSection(section)?.key
-  const current = evidenceMatchesProfile.value
-    ? currentValues.value.get(path.length === 2 ? [section, '0', path[1]].join('.') : item.field)
-    : undefined
+  const backfill = parsedEvidence.value?.backfill
+  const needsReview = Boolean(backfill?.conflicts.includes(item.field))
+  const field = backfill ? backfill.paths[item.field] : item.field
+  if (isResumeDictionaryField(item.field) && !needsReview) return []
+  const path = evidencePath(field || item.field)
+  const chapter = resumeChapterForSection(item.field.split('.')[0] || '')?.key
+  const current = evidenceMatchesProfile.value && field ? currentValues.value.get(path) : undefined
   const original = unmaskedSource.value?.evidence[index]
   const quote = original?.field === item.field ? original.quote : item.quote
-  return [{ ...item, quote, key: `${item.field}.${index}`, path: evidencePath(item.field), label: evidenceFieldLabel(item.field), chapter, current }]
+  return [{ ...item, quote, key: `${item.field}.${index}`, path, field, label: evidenceFieldLabel(field || item.field), chapter, current, needsReview }]
 }) || [])
 const evidenceGroups = computed(() => resumeProfileChapters
   .filter(group => allEvidenceRows.value.some(item => item.chapter === group.key))
@@ -353,7 +355,7 @@ async function loadPanel(quiet = false) {
     const response = await resumeApi.attempts(props.resumeId, request.signal)
     if (request.signal.aborted) return
     const requestedId = mappingFocus.value?.task
-    const related = response.find(item => item.id === (requestedId || row.value?.profileParseTaskId))
+    const related = response.find(item => item.id === (requestedId || row.value?.backfillReviewTaskId || row.value?.profileParseTaskId))
     if (requestedId && !related) {
       attemptId.value = ''
       parsedEvidence.value = undefined
@@ -471,6 +473,7 @@ function open(next: Mode, profileSection: keyof ResumeProfile = 'basic') {
   mainRequest.value?.abort()
   loading.value = false
   operationRevision.value = row.value.revision
+  reviewedTask.value = ''
   formGroup.value = profileSection
   form.value = next === 'edit' ? copyProfile(profile.value) : {}
   reason.value = ''
@@ -575,7 +578,9 @@ async function submit() {
   error.value = ''
   try {
     let result: ResumeDetail
-    if (current === 'edit') result = await resumeApi.saveProfile(id, { ...body, profile: form.value })
+    if (current === 'edit') result = await resumeApi.saveProfile(id, {
+      ...body, profile: form.value, reviewedParseTaskId: reviewedTask.value || undefined,
+    })
     else if (current === 'retry') result = await resumeApi.retryParse(id, body)
     else if (current === 'cancel') result = await resumeApi.cancelParse(id, body)
     else if (current === 'link') result = await resumeApi.linkTalent(id, { ...body, talentId: targetTalent.value })
@@ -686,6 +691,10 @@ onUnmounted(() => {
     </div>
     <form v-else-if="row && mode" ref="operatorForm" :id="operationId" class="drawer-stack" @submit.prevent="submit">
       <ResumeProfileEditor v-if="mode === 'edit'" v-model="form" :initial-group="formGroup" />
+      <label v-if="mode === 'edit' && row.status === 5 && row.backfillReviewTaskId" class="drawer-note">
+        <input v-model="reviewedTask" type="checkbox" :true-value="row.backfillReviewTaskId" false-value="" />
+        已核对本次解析的全部冲突，以本次保存的档案为准
+      </label>
       <p v-if="mode === 'retry'" class="drawer-note">重新解析会保留原件与历次解析记录。</p>
       <p v-if="mode === 'cancel'" class="drawer-note">当前解析会停止接收结果，已有档案继续保留。</p>
       <p v-if="mode === 'grant'" class="drawer-note">请确认这份简历已获准用于判断两份简历是否属于同一人。</p>
@@ -785,6 +794,10 @@ onUnmounted(() => {
 
     <div v-else-if="row" ref="detailContent" class="drawer-stack">
       <p v-if="row.invalidReason || row.issue" class="drawer-note" :class="{ 'inline-error': row.status === 4 || row.status === 6 }">{{ row.invalidReason || row.issue }}</p>
+      <p v-if="tab === 'overview' && row.backfillReviewTaskId" class="drawer-note">
+        重新解析发现与已确认档案冲突的内容。
+        <button type="button" class="text-button" @click="changeTab('source')">核对原文与冲突</button>
+      </p>
       <p v-if="mappingNotice" role="status" class="drawer-note">{{ mappingNotice }}</p>
       <ResumeTalentReview v-if="tab === 'overview' && canEdit" :row="row" :busy="busy"
         :can-grant="canGrant" :can-revoke="canRevoke" :can-recheck="canRecheck" :can-select="canChooseCandidate"
@@ -841,6 +854,11 @@ onUnmounted(() => {
             <ul v-if="parsedEvidence?.warnings.length" class="detail-list evidence-warnings">
               <li v-for="warning in parsedEvidence.warnings" :key="warning">{{ warning }}</li>
             </ul>
+            <section v-if="parsedEvidence?.backfill?.conflicts.length" class="drawer-note" aria-label="回补冲突">
+              <h3>待核对字段</h3>
+              <ul><li v-for="field in parsedEvidence.backfill.conflicts" :key="field">{{ evidenceFieldLabel(field) }}</li></ul>
+              <button v-if="row.status === 5 && row.backfillReviewTaskId === attemptId" type="button" class="text-button" @click="open('edit')">修订档案并记录复核结果</button>
+            </section>
             <div v-if="evidenceGroups.length > 1 && !mappingFocus?.task" class="evidence-groups" role="group" aria-label="字段证据分类">
               <button type="button" :aria-pressed="!evidenceGroup" @click="evidenceGroup = ''">全部</button>
               <button v-for="group in evidenceGroups" :key="group.key" type="button"
@@ -851,7 +869,7 @@ onUnmounted(() => {
                 <thead><tr><th scope="col">字段</th><th scope="col">原文片段</th><th scope="col">位置</th><th v-if="evidenceMatchesProfile" scope="col">档案当前值</th><th v-if="canEditEvidence" scope="col">操作</th></tr></thead>
                 <tbody>
                   <tr v-for="item in requestedEvidenceRows" :key="item.key" :data-resume-evidence-field="item.path">
-                    <th scope="row">{{ item.label }}</th>
+                    <th scope="row">{{ item.label }}{{ item.needsReview ? '（冲突）' : '' }}</th>
                     <td class="preserve-lines">
                       <ResumeMatchValue :unmatched="evidenceMatchesProfile && !item.current && Boolean(item.quote) && unmatchedFields.has(item.path)">
                         {{ item.quote ?? '原引文无法唯一定位' }}
@@ -864,7 +882,7 @@ onUnmounted(() => {
                         {{ (unmaskedSource ? item.current?.original : item.current?.masked) || '—' }}
                       </ResumeMatchValue>
                     </td>
-                    <td v-if="canEditEvidence"><button type="button" class="text-button" :aria-label="'修订 ' + item.label" @click="editEvidence(item.field)">修订</button></td>
+                    <td v-if="canEditEvidence"><button v-if="item.field" type="button" class="text-button" :aria-label="'修订 ' + item.label" @click="editEvidence(item.field)">修订</button></td>
                   </tr>
                 </tbody>
               </table>

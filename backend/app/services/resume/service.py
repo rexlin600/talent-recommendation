@@ -3,6 +3,7 @@ import logging
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from contextvars import copy_context
 from hashlib import sha256
+from pathlib import PurePath
 from threading import Event, Lock
 from uuid import uuid4
 
@@ -17,7 +18,13 @@ from app.common.constants.storage_constants import OBJECT_STORAGE_ERRORS
 from app.common.util.database_util import database_lock
 from app.common.util.file_util import original_key
 from app.common.util.resume_crypto_util import structured_source_cipher
-from app.common.util.resume_file_util import SourceText, decode_text, html_source
+from app.common.util.resume_file_util import (
+    SourceText,
+    decode_text,
+    detect_format,
+    html_source,
+    mail_text,
+)
 from app.core.config import Settings
 from app.core.task.job_logging import log_job_step
 from app.dao.resume import ResumeDAO
@@ -109,19 +116,36 @@ class ResumeService:
             original_source=self._html_source_attachment,
         )
 
-    def _html_source_attachment(self, record) -> SourceText | None:
+    def _html_source_attachment(
+        self, record, *, read_limit=MAX_MARKUP
+    ) -> SourceText | None:
+        extension = (
+            (
+                record.get("file_extension")
+                or PurePath(record.get("file_name") or "").suffix
+            )
+            .lower()
+            .lstrip(".")
+        )
         if (
             not record["file_id"]
-            or record["file_extension"] not in HTML_SUFFIXES
-            or (record["size_bytes"] or 0) > MAX_MARKUP
+            or extension not in HTML_SUFFIXES | {"mht", "mhtml"}
+            or (record.get("size_bytes") or 0) > read_limit
         ):
             return None
         key = original_key(record["file_id"], self.settings.resume_object_prefix)
         try:
-            blob = self._store.read(key, MAX_MARKUP + 1)
-            if len(blob) > MAX_MARKUP or sha256(blob).hexdigest() != record["sha256"]:
+            blob = self._store.read(key, read_limit + 1)
+            if len(blob) > read_limit or sha256(blob).hexdigest() != record.get(
+                "sha256"
+            ):
                 return None
-            return html_source(decode_text(blob, sniff=True))
+            detected = detect_format(blob, extension)
+            if detected.kind == "html":
+                return html_source(decode_text(blob[:MAX_MARKUP], sniff=True))
+            if detected.kind == "email" and detected.suffix in {"mht", "mhtml"}:
+                return mail_text(blob)
+            return None
         except (*OBJECT_STORAGE_ERRORS, MissingSetting, ParseFailure):
             return None
 
@@ -287,6 +311,10 @@ class ResumeService:
 
     def _parse_record(self, record, task_id: int) -> ParseOutcome:
         blob = None
+        if record.get("reusable_raw_text") and record["structured_content"] is None:
+            original = self._html_source_attachment(record, read_limit=UPLOAD_MAX_BYTES)
+            if original and original.html_observations:
+                return self.parser.parse(record, task_id, None, restored_html=original)
         if record["file_id"] and not record.get("reusable_raw_text"):
             key = original_key(record["file_id"], self.settings.resume_object_prefix)
             try:

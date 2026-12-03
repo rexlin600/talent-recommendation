@@ -26,10 +26,11 @@ from app.models.talent.profile_versioning import (
     talent_profile_dimension_task as task,
 )
 from app.services.talent.profile_dimensions import generate_dimension
+from app.services.talent.profile_display import directory_preview
 from app.services.talent.profile_findings import summarize
 from app.services.talent.profile_projection import replace_current
 
-GENERATOR_VERSION = "portrait-rules-5"
+GENERATOR_VERSION = "portrait-rules-6"
 MAX_PROFILE_WORKERS = 20
 _PENDING = (ProfileState.PENDING, ProfileState.UPDATE_PENDING)
 
@@ -59,6 +60,7 @@ def _same_edition(c, row, digest):
             select(v.input_digest).where(
                 v.talent_id == row["talent_id"],
                 v.profile_version == row["profile_version"],
+                func.json_extract(v.summary, "$.risk_assessment").is_not(None),
             )
         )
         == digest
@@ -128,13 +130,18 @@ class ProfileWorker:
         self.engine = engine.execution_options(isolation_level="REPEATABLE READ")
         self.actor = actor
 
-    def _prepare(self, owner):
+    def _prepare(self, owner, *, upgrade_version=None):
         with self.engine.begin() as c:
             row = _lock_profile(c, owner)
             if row is None:
                 return "skipped"
             now = database_now(c)
-            if row["state"] not in _PENDING:
+            upgrade = (
+                upgrade_version is not None
+                and row["state"] == ProfileState.AVAILABLE
+                and row["profile_version"] == upgrade_version
+            )
+            if row["state"] not in _PENDING and not upgrade:
                 return "skipped"
             inputs = freeze_inputs(c, owner)
             old = one(
@@ -226,8 +233,30 @@ class ProfileWorker:
                     if prepare_limit
                     else []
                 )
+                upgrades = []
+                if len(owners) < prepare_limit:
+                    v, p = talent_profile_version.c, profile.c
+                    upgrades = c.execute(
+                        select(p.talent_id, p.profile_version)
+                        .join(
+                            talent_profile_version,
+                            and_(
+                                v.talent_id == p.talent_id,
+                                v.profile_version == p.profile_version,
+                            ),
+                        )
+                        .where(
+                            p.is_deleted == 0,
+                            p.state == ProfileState.AVAILABLE,
+                            func.json_extract(v.summary, "$.risk_assessment").is_(None),
+                        )
+                        .order_by(p.talent_id)
+                        .limit(prepare_limit - len(owners))
+                    ).all()
             for owner in owners:
                 counts[self._prepare(owner)] += 1
+            for owner, version in upgrades:
+                counts[self._prepare(owner, upgrade_version=version)] += 1
             if not capacity:
                 return dict(counts)
             with self.engine.begin() as c:
@@ -388,7 +417,7 @@ class ProfileWorker:
             .values(
                 state=ProfileState.FAILED,
                 failure_code="INVALID_DIMENSIONS",
-                failure_reason="七维构建结果或证据不完整",
+                failure_reason="画像构建结果或证据不完整",
                 updated_by=self.actor,
             )
         )
@@ -398,6 +427,9 @@ class ProfileWorker:
         owner, build_id = job["talent_id"], job["id"]
         inputs = job["frozen_input"]
         summary = summarize(inputs, dimensions, job["assessed_at"])
+        summary["directory"] = directory_preview(
+            dimensions, summary.get("risk_assessment")
+        )
         version = row["profile_version"] + 1
         write_version(
             c,

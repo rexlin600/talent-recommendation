@@ -14,7 +14,7 @@ import { focusResumeTarget, resumeEducationLabel, resumeLocationLabel } from '..
 import TalentArchive from './TalentArchive.vue'
 import TalentListIdentity from './TalentListIdentity.vue'
 import TalentHighlights from './TalentHighlights.vue'
-import { talentJobPeriod } from './talentPresentation'
+import { salaryLabel, talentJobPeriod } from './talentPresentation'
 
 const TalentExampleWorkspace = defineAsyncComponent(() => import('./TalentExampleWorkspace.vue'))
 const route = useRoute()
@@ -47,10 +47,11 @@ const advanced: FilterField[] = [
 const columns = [
   { key: 'candidate', label: '人才档案', width: 248, minWidth: 169, grow: true, required: true },
   { key: 'work', label: '最近任职', width: 207, minWidth: 138, grow: true },
-  { key: 'portrait', label: '优势与技能', width: 360, minWidth: 215, grow: true, insertBefore: 'state' },
+  { key: 'portrait', label: '画像摘要', width: 360, minWidth: 215, grow: true, insertBefore: 'state' },
   { key: 'state', label: '档案 / 画像', width: 108, minWidth: 91, required: true },
   { key: 'actions', label: '操作', width: 92, minWidth: 80, required: true },
   { key: 'intent', label: '求职意向', width: 148, minWidth: 118, defaultHidden: true },
+  { key: 'workYears', label: '累计工龄', width: 90, minWidth: 76, defaultHidden: true },
   { key: 'location', label: '所在地', width: 90, minWidth: 76, defaultHidden: true },
   { key: 'source', label: '主简历', width: 100, minWidth: 80, defaultHidden: true },
   { key: 'updatedAt', label: '更新时间', width: 108, minWidth: 91, defaultHidden: true },
@@ -70,6 +71,7 @@ const pageOverview = computed(() => {
     published: published.length,
     highlights: published.filter(row => row.profileHighlights?.length).length,
     skills: published.filter(row => row.profileSkills?.length).length,
+    assessments: published.filter(row => row.profileRiskSummary != null).length,
   }
 })
 const filtered = computed(() => Boolean(tab.value) || Object.values(filter.value).some(Boolean))
@@ -150,6 +152,7 @@ watch([examples, query, refresh], async ([demo, params], _, cleanup) => {
         <div><dt>已发布</dt><dd>{{ pageOverview.published }}<small> / {{ pageOverview.total }} 人</small></dd></div>
         <div><dt>有优势记录</dt><dd>{{ pageOverview.highlights }}<small> 人</small></dd></div>
         <div><dt>有技能记录</dt><dd>{{ pageOverview.skills }}<small> 人</small></dd></div>
+        <div><dt>已评估风险</dt><dd>{{ pageOverview.assessments }}<small> 人</small></dd></div>
       </dl>
     </section>
     <RecordTable v-model:page="page" v-model:page-size="pageSize" table-id="talent-directory" enforce-min-widths label="人才档案"
@@ -169,9 +172,12 @@ watch([examples, query, refresh], async ([demo, params], _, cleanup) => {
         <div v-else-if="column === 'intent'" class="cell-block talent-intent">
           <strong v-if="row.expectedTitle">{{ row.expectedTitle }}</strong>
           <small v-if="row.expectedCity">{{ row.expectedCity }}</small>
+          <small v-if="salaryLabel(row)">{{ salaryLabel(row) }}</small>
+          <small v-if="row.noticePeriodDays != null">{{ row.noticePeriodDays }} 天可到岗</small>
           <small v-if="row.jobSearchStatus">{{ talentJobSearchLabel(row.jobSearchStatus) }}</small>
-          <span v-if="!row.expectedTitle && !row.expectedCity && !row.jobSearchStatus">—</span>
+          <span v-if="!row.expectedTitle && !row.expectedCity && !row.jobSearchStatus && !salaryLabel(row) && row.noticePeriodDays == null">—</span>
         </div>
+        <span v-else-if="column === 'workYears'">{{ row.profileState === 2 && row.totalWorkYears != null ? row.totalWorkYears + ' 年' : '—' }}</span>
         <div v-else-if="column === 'state'" class="cell-block talent-lifecycle">
           <RecordStatus :status="talentStateLabels[row.state]" />
           <span class="edition-state" :class="{ published: row.profileState === 2 }">

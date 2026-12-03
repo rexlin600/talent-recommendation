@@ -26,7 +26,6 @@ from app.common.util.resume_text_util import resume_lookup_key, resume_text
 from app.models.knowledge import CATALOGS, Catalog
 from app.schemas.resume.profile import ResumeProfile
 
-
 _REGION_CATALOG = Catalog("kb_region", "region_code", "region_name")
 _ETHNICITY_CATALOG = Catalog("kb_ethnicity", "ethnicity_name", "ethnicity_name")
 _OPTIONAL_CATALOGS = (_REGION_CATALOG, _ETHNICITY_CATALOG)
@@ -260,6 +259,42 @@ def normalize_resume_dictionaries(
             resolved = _select_reference(catalog, link, entries, current)
             setattr(link.item, link.field, resolved)
     return output
+
+
+def normalize_backfill_dictionaries(connection, profile, filled, reviewed):
+    """Resolve dictionary links only for source fields accepted by this reparse."""
+    added = set(filled)
+    normalized = normalize_resume_dictionaries(connection, profile, reviewed)
+    result = profile.model_copy(deep=True)
+    resolved = {
+        link.path: getattr(link.item, link.field) for link in _links(normalized)
+    }
+    for link in _links(result):
+        if link.source_field in added and not getattr(link.item, link.field):
+            setattr(link.item, link.field, resolved.get(link.path))
+    groups = [
+        (result.basic, normalized.basic, "basic", "ethnicity", None),
+        (
+            result.basic,
+            normalized.basic,
+            "basic",
+            "current_location",
+            "current_city_code",
+        ),
+    ]
+    for index, (item, norm) in enumerate(zip(result.intents, normalized.intents)):
+        groups.append(
+            (item, norm, f"intents.{index}", "expected_city", "expected_city_code")
+        )
+    for item, norm, prefix, field, code in groups:
+        path = f"{prefix}.{to_camel(field)}"
+        if path in added or f"{path}Raw" in added:
+            if not getattr(item, field) or path in added:
+                setattr(item, field, getattr(norm, field))
+            setattr(item, f"{field}_raw", getattr(norm, f"{field}_raw"))
+            if code and not getattr(item, code):
+                setattr(item, code, getattr(norm, code))
+    return result
 
 
 def resume_dictionary_labels(

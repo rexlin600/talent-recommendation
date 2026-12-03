@@ -1,5 +1,4 @@
 import os
-import re
 import unittest
 from datetime import datetime
 from pathlib import Path
@@ -14,17 +13,10 @@ from sqlalchemy import create_engine
 SEEDS = Path(__file__).resolve().parents[2] / "docs/种子数据"
 
 
-def seed_statements(path):
-    material = "\n".join(
-        line
-        for line in path.read_text("utf-8").splitlines()
-        if not line.startswith("--")
-    )
-    return [
-        s.strip()
-        for s in material.split(";")
-        if s.strip().startswith(("UPDATE", "INSERT"))
-    ]
+def listing_seed(path):
+    sql = path.read_text(encoding="utf-8")
+    start = sql.index("INSERT INTO kb_entity_listing")
+    return sql[start : sql.index(";", start)]
 
 
 def features(knowledge, facts):
@@ -156,21 +148,10 @@ class PortraitCatalogTests(unittest.TestCase):
             [("从事奶制品研发业务", "奶制品")],
         )
 
-    def test_official_school_seed_contains_115_distinct_exact_entities(self):
-        pairs = re.findall(
-            r"\('([^']+)', '([^']+)'\)", next(SEEDS.glob("15-*")).read_text()
-        )
-        self.assertEqual(len(pairs), 115)
-        self.assertEqual(len({code for code, _ in pairs}), 115)
-        school_seed = next(SEEDS.glob("08-*")).read_text()
-        for code, name in pairs:
-            self.assertIn(f"('{code}', '{name}', 'CN'", school_seed)
-        self.assertNotIn("中国矿业大学徐海学院", {name for _, name in pairs})
-
     @unittest.skipUnless(
         os.getenv("RESUME_WORKFLOW_TEST_URL"), "Requires isolated migrated MySQL"
     )
-    def test_seeds_and_freeze_match_enabled_entities_and_replay_safely(self):
+    def test_listing_seeds_and_freeze_match_enabled_entities(self):
         engine = create_engine(os.environ["RESUME_WORKFLOW_TEST_URL"])
         self.addCleanup(engine.dispose)
         with engine.begin() as db:
@@ -178,7 +159,9 @@ class PortraitCatalogTests(unittest.TestCase):
             txn = db.begin_nested()
             try:
                 db.exec_driver_sql(
-                    "INSERT INTO kb_school(id,school_code,school_name,country_code,qs_rank) VALUES (933001,'4131010248','上海交通大学','CN','36'),(933002,'9131010248','上海交通大学独立学院','CN','1-100')"
+                    """INSERT INTO kb_school(id,school_code,school_name,country_code,is_211,qs_rank)
+                    VALUES (933001,'4131010248','上海交通大学','CN',1,'36'),
+                           (933002,'9131010248','上海交通大学独立学院','CN',NULL,'1-100')"""
                 )
                 db.exec_driver_sql(
                     "INSERT INTO kb_company(id,company_code,company_name) VALUES (933003,'91440300192317458F','比亚迪股份有限公司'),(933004,'F01','重名企业'),(933005,'F02','重名企业')"
@@ -186,16 +169,10 @@ class PortraitCatalogTests(unittest.TestCase):
                 db.exec_driver_sql(
                     """INSERT INTO kb_industry(concept_code,concept_name,aliases,origin) VALUES ('HY999991','乳业验证','["奶制品行业","乳制品行业"]',1)"""
                 )
-                statements = [
-                    n
-                    for prefix in ("15-", "16-")
-                    for n in seed_statements(next(SEEDS.glob(prefix + "*")))
-                ]
-                for s in statements:
-                    db.exec_driver_sql(s)
-                self.assertEqual(
-                    [db.exec_driver_sql(s).rowcount for s in statements], [0, 0, 0]
-                )
+                for filename in ("07-企业名录_kb_company.sql", "08-院校名录_kb_school.sql"):
+                    statement = listing_seed(SEEDS / filename)
+                    db.exec_driver_sql(statement)
+                    self.assertEqual(db.exec_driver_sql(statement).rowcount, 0)
                 facts = {
                     "resume_work_experience": [
                         {

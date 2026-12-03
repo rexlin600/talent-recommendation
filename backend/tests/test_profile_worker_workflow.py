@@ -21,6 +21,7 @@ from app.models.talent.profile_versioning import (
 from app.models.talent.profile_versioning import (
     talent_profile_outbox as outbox,
 )
+from app.models.talent.profile_versioning import talent_profile_version as edition
 from sqlalchemy import func, select, update
 from tests import test_resume_workflow
 
@@ -38,7 +39,7 @@ class ProfileLifecycleTests(unittest.TestCase):
     wait_for = fixture.wait_for
     detail = fixture.detail
 
-    def intake(self):
+    def intake(self, work=None):
         marker = uuid4().hex
         receipt = self.envelope(
             self.client.post(
@@ -57,7 +58,8 @@ class ProfileLifecycleTests(unittest.TestCase):
                         "skills": [
                             {"skillType": 1, "skillName": "SQL", "proficiencyCode": 3}
                         ],
-                        "work": [
+                        "work": work
+                        or [
                             {
                                 "companyName": "合成公司",
                                 "positionTitle": "数据库工程师",
@@ -79,6 +81,93 @@ class ProfileLifecycleTests(unittest.TestCase):
         (doc,) = self.parse([receipt["resumeId"]])
         self.assertIsNotNone(doc["talentId"])
         return int(doc["id"]), int(doc["talentId"])
+
+    def test_risk_evidence_and_directory_follow_source_edit_and_legacy_upgrade(self):
+        from app.services.talent.profile_worker import ProfileWorker
+
+        work = [
+            {
+                "companyName": "甲公司",
+                "positionTitle": "工程师",
+                "startDate": "2022-01-01",
+                "endDate": "2022-06-01",
+                "startPrecision": 2,
+                "endPrecision": 2,
+            },
+            {
+                "companyName": "乙公司",
+                "positionTitle": "工程师",
+                "startDate": "2023-01-01",
+                "endDate": "2024-02-01",
+                "startPrecision": 2,
+                "endPrecision": 2,
+            },
+        ]
+        doc, owner = self.intake(work)
+        worker = ProfileWorker(self.engine, "test")
+        path = f"/v1/talents/{owner}"
+
+        def directory():
+            return self.envelope(self.client.get(f"/v1/talents?q={owner}"))["list"][0]
+
+        def publish():
+            for _ in range(12):
+                worker.dispatch(20, 120)
+                worker.publish(10)
+                data = self.envelope(self.client.get(path + "/profile"))
+                if data["state"] == 2 and data["riskAssessment"]:
+                    return data
+            self.fail("Eight-dimensional profile did not publish")
+
+        def gap(data):
+            return next(
+                check
+                for check in data["riskAssessment"]["checks"]
+                if check["key"] == "employment_gap"
+            )
+
+        first = publish()
+        self.assertEqual(gap(first)["status"], "triggered")
+        self.assertEqual(len(gap(first)["items"][0]["evidence"]), 2)
+        listing = directory()
+        self.assertEqual(len(listing["profileFacets"]), 7)
+        self.assertIn(gap(first)["label"], listing["profileRiskSummary"]["labels"])
+        self.assertEqual(
+            self.envelope(self.client.get(path))["profileRiskSummary"],
+            listing["profileRiskSummary"],
+        )
+
+        # Model a legacy version. Its original item tables and identity remain intact.
+        version = edition.c
+        with self.engine.begin() as c:
+            c.execute(
+                update(edition)
+                .where(version.talent_id == owner, version.profile_version == 1)
+                .values(
+                    summary=func.json_remove(
+                        version.summary, "$.risk_assessment", "$.directory"
+                    )
+                )
+            )
+        older = directory()
+        self.assertEqual(older["profileFacets"], listing["profileFacets"])
+        self.assertIsNone(older["profileRiskSummary"])
+        self.assertIsNone(
+            self.envelope(self.client.get(path + "/profile"))["riskAssessment"]
+        )
+        self.assertEqual(publish()["profileVersion"], 2)
+
+        before = self.detail(str(doc))
+        updated = before["profile"]
+        updated["work"][1]["startDate"] = "2022-12-01"
+        self.fixture.save(self, str(doc), before["revision"], updated)
+        self.assertIsNone(directory()["profileRiskSummary"])
+        latest = publish()
+        self.assertEqual(latest["profileVersion"], 3)
+        self.assertEqual(gap(latest)["status"], "not_triggered")
+        self.assertNotIn(
+            gap(latest)["label"], directory()["profileRiskSummary"]["labels"]
+        )
 
     def test_unapplied_reparse_queues_revised_source_without_manual_rebuild(self):
         from app.services.talent.profile_worker import ProfileWorker

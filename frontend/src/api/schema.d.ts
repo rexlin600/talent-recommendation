@@ -1733,6 +1733,19 @@ export interface components {
             /** Failurereason */
             failureReason?: string | null;
         };
+        /** ParseBackfill */
+        ParseBackfill: {
+            /** Previousprofiletaskid */
+            previousProfileTaskId?: string | null;
+            /** Filled */
+            filled: string[];
+            /** Conflicts */
+            conflicts: string[];
+            /** Paths */
+            paths: {
+                [key: string]: string;
+            };
+        };
         /** ParseEvidence */
         ParseEvidence: {
             /** Attemptid */
@@ -1751,6 +1764,7 @@ export interface components {
         };
         /** ParseSource */
         ParseSource: {
+            backfill?: components["schemas"]["ParseBackfill"] | null;
             /** Attemptid */
             attemptId: string;
             /** Evidence */
@@ -1815,6 +1829,20 @@ export interface components {
             recordId: string;
             /** Snippet */
             snippet: string;
+        };
+        /** ProfileFacet */
+        ProfileFacet: {
+            /**
+             * Key
+             * @enum {string}
+             */
+            key: "position_function" | "industry_company" | "skill_method" | "experience" | "education" | "credential_language" | "intent";
+            /** Label */
+            label: string;
+            /** Values */
+            values: string[];
+            /** Count */
+            count: number;
         };
         /** ProfileFeature */
         ProfileFeature: {
@@ -1884,8 +1912,57 @@ export interface components {
             disclosedLevel?: number | null;
             /** Disclosedleveltext */
             disclosedLevelText?: string | null;
+            /** Fields */
+            fields?: components["schemas"]["FeatureField"][];
             /** Evidence */
             evidence: components["schemas"]["ProfileEvidence"][];
+        };
+        /** ProfileRiskAssessment */
+        ProfileRiskAssessment: {
+            /** Ruleversion */
+            ruleVersion: string;
+            /**
+             * Assessedon
+             * Format: date
+             */
+            assessedOn: string;
+            /** Checks */
+            checks: components["schemas"]["ProfileRiskCheck"][];
+        };
+        /** ProfileRiskCheck */
+        ProfileRiskCheck: {
+            /**
+             * Key
+             * @enum {string}
+             */
+            key: "employment_gap" | "date_conflict" | "industry_change" | "frequent_moves";
+            /** Label */
+            label: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "triggered" | "not_triggered" | "insufficient";
+            /** Basis */
+            basis: string;
+            /** Items */
+            items: components["schemas"]["ProfileFinding"][];
+            /** Contextitems */
+            contextItems?: components["schemas"]["ProfileFinding"][];
+        };
+        /** ProfileRiskSummary */
+        ProfileRiskSummary: {
+            /**
+             * Assessedon
+             * Format: date
+             */
+            assessedOn: string;
+            /** Triggeredcount */
+            triggeredCount: number;
+            /** Insufficientcount */
+            insufficientCount: number;
+            /** Labels */
+            labels: string[];
         };
         /**
          * ProfileState
@@ -2070,6 +2147,8 @@ export interface components {
             profile?: components["schemas"]["ResumeProfile-Output"] | null;
             /** Profileparsetaskid */
             profileParseTaskId?: string | null;
+            /** Backfillreviewtaskid */
+            backfillReviewTaskId?: string | null;
             /** Talentid */
             talentId?: string | null;
             /**
@@ -2310,6 +2389,8 @@ export interface components {
             profile: components["schemas"]["ResumeProfile-Input"];
             /** Reason */
             reason: string;
+            /** Reviewedparsetaskid */
+            reviewedParseTaskId?: string | null;
         };
         /** Skill */
         "Skill-Input": {
@@ -2427,6 +2508,11 @@ export interface components {
             profileHighlights?: string[];
             /** Profileskills */
             profileSkills?: string[];
+            /** Profilefacets */
+            profileFacets?: components["schemas"]["ProfileFacet"][];
+            profileRiskSummary?: components["schemas"]["ProfileRiskSummary"] | null;
+            /** Totalworkyears */
+            totalWorkYears?: number | null;
             /** Educationlevel */
             educationLevel?: (1 | 2 | 3 | 4 | 5 | 6) | null;
             /** Workstartyear */
@@ -2443,6 +2529,18 @@ export interface components {
             latestJobIsOngoing?: boolean | null;
             /** Expectedcity */
             expectedCity?: string | null;
+            /** Salarytext */
+            salaryText?: string | null;
+            /** Salarymin */
+            salaryMin?: number | null;
+            /** Salarymax */
+            salaryMax?: number | null;
+            /** Salarycurrency */
+            salaryCurrency?: string | null;
+            /** Salaryperiod */
+            salaryPeriod?: number | null;
+            /** Noticeperioddays */
+            noticePeriodDays?: number | null;
             /** Jobsearchstatus */
             jobSearchStatus?: (0 | 1 | 2 | 3) | null;
             /** Updatedat */
@@ -2451,6 +2549,12 @@ export interface components {
             createdAt?: string | null;
             /** Lastactiveat */
             lastActiveAt?: string | null;
+            /** Gendercode */
+            genderCode?: number | null;
+            /** Birthyear */
+            birthYear?: number | null;
+            /** Birthmonth */
+            birthMonth?: number | null;
             /** Sources */
             sources: components["schemas"]["TalentSource"][];
         };
@@ -2505,6 +2609,7 @@ export interface components {
             strengths?: components["schemas"]["ProfileFinding"][];
             /** Risks */
             risks?: components["schemas"]["ProfileFinding"][];
+            riskAssessment?: components["schemas"]["ProfileRiskAssessment"] | null;
             /** Message */
             message?: string | null;
         };
@@ -2555,6 +2660,11 @@ export interface components {
             profileHighlights?: string[];
             /** Profileskills */
             profileSkills?: string[];
+            /** Profilefacets */
+            profileFacets?: components["schemas"]["ProfileFacet"][];
+            profileRiskSummary?: components["schemas"]["ProfileRiskSummary"] | null;
+            /** Totalworkyears */
+            totalWorkYears?: number | null;
             /** Educationlevel */
             educationLevel?: (1 | 2 | 3 | 4 | 5 | 6) | null;
             /** Workstartyear */
@@ -2571,6 +2681,18 @@ export interface components {
             latestJobIsOngoing?: boolean | null;
             /** Expectedcity */
             expectedCity?: string | null;
+            /** Salarytext */
+            salaryText?: string | null;
+            /** Salarymin */
+            salaryMin?: number | null;
+            /** Salarymax */
+            salaryMax?: number | null;
+            /** Salarycurrency */
+            salaryCurrency?: string | null;
+            /** Salaryperiod */
+            salaryPeriod?: number | null;
+            /** Noticeperioddays */
+            noticePeriodDays?: number | null;
             /** Jobsearchstatus */
             jobSearchStatus?: (0 | 1 | 2 | 3) | null;
             /** Updatedat */

@@ -107,6 +107,66 @@ def work_industry_contexts(row):
                     yield clause, match["sector"]
 
 
+_SECTOR_NAME = r"([㐀-鿿A-Za-z·]{2,24}?)"
+_CLIENT = re.compile(
+    r"客户(?:所属|所在)?行业\s*[：:]\s*([㐀-鿿A-Za-z·]{2,24})$"
+    r"|(?:服务于?|面向|对接|拓展|负责)(?:的)?"
+    + _SECTOR_NAME
+    + r"(?:行业)?(?:客户|客群|企业客户)"
+)
+_DIRECT = re.compile(
+    r"(?:本人|我)?(?:主要|直接)?(?:负责|从事|承担)(?:了)?"
+    + _SECTOR_NAME
+    + r"(?:行业(?:的)?|领域(?:的)?|业务(?:的)?(?:运营|销售|开发|管理)?$)"
+)
+_EMPLOYER = re.compile(
+    r"(?:雇主|任职公司|本公司)(?:所属)?行业\s*[：:]\s*([㐀-鿿A-Za-z·]{2,24})$"
+)
+
+
+def career_industry_contexts(row):
+    """Resolve relationship-qualified claims separately from a project's general domain."""
+    for field in ("responsibilities", "work_content", "project_content"):
+        text = re.split(
+            r"(?:岗位要求|职位要求|任职资格|求职意向)\s*[：:]",
+            row.get(field) or "",
+            maxsplit=1,
+        )[0]
+        for sentence in _SENTENCE.split(text):
+            if _EXCLUDED.search(sentence) or re.search(
+                r"岗位要求|职位要求|任职资格", sentence
+            ):
+                continue
+            for clause in re.split("[,，]", sentence):
+                clause = clause.strip()
+                if employer := _EMPLOYER.search(clause):
+                    yield "employer", clause, employer[1].removesuffix("行业")
+                    continue
+                if re.search(
+                    r"(?:未|没有|不|无需)(?:曾|直接)?(?:负责|承担|从事|服务|面向|对接|拓展)",
+                    clause,
+                ):
+                    continue
+                client = _CLIENT.match(
+                    re.sub(r"^(?:本人|我)(?:主要|直接)?", "", clause)
+                )
+                if client:
+                    yield (
+                        "client",
+                        clause,
+                        (client[1] or client[2]).removesuffix("行业"),
+                    )
+                elif (
+                    "客户" not in clause
+                    and "客群" not in clause
+                    and (
+                        field != "project_content" or clause.startswith(("本人", "我"))
+                    )
+                    and (direct := _DIRECT.match(clause))
+                ):
+                    yield "business", clause, direct[1]
+
+
 def resolve_catalog_terms(phrases, entries):
     """Prefer an exact standard name; emit an alias only when it is unambiguous."""
     names, aliases = defaultdict(set), defaultdict(set)

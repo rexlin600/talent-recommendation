@@ -1,4 +1,4 @@
-import type { ProfileFeature as Feature } from '../../api/talents'
+import type { ProfileDimension, ProfileFeature as Feature } from '../../api/talents'
 
 export const basisLabels = {
   education_record: '教育经历', school_directory: '院校目录', resume_industry: '经历所述行业',
@@ -24,3 +24,8 @@ export function featureLabel(item: Feature) {
   const alias = item.basis === 'exam_certificate' && examAliases[name]
   return alias ? item.label + '（' + alias + '）' : item.label
 }
+
+export const featureDimensions = {
+  education: 'education', industry: 'industry_company', role: 'position_function', management: 'position_function',
+  experience: 'experience', language: 'credential_language', skill: 'skill_method',
+} satisfies Record<Feature['groupKey'], ProfileDimension['key']>

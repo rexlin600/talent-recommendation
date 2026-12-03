@@ -72,6 +72,60 @@ class SkillDisclosureTests(unittest.TestCase):
             self.assertIsNone(before[2])
             conn.exec_driver_sql("UPDATE resume SET profile_parse_task_id=51")
             self.assertEqual(frozen(), [None] * 3)
+
+            # The applied skill from attempt 52 landed after both existing rows.
+            # Attempt 53 fills education only; it cannot replace their provenance.
+            extra = profile("AutoCAD").skills[0].model_dump()
+            rows.append(extra | {"id": 102, "sort_no": 2, "resume_id": 1})
+            conn.exec_driver_sql(
+                "INSERT INTO resume_skill VALUES (102,1,'2026-02-12',0)"
+            )
+            for task, skills, quote, source, previous in (
+                (
+                    52,
+                    [extra],
+                    "精通 AutoCAD",
+                    {"skills.0.skillName": "skills.2.skillName"},
+                    "49",
+                ),
+                (
+                    53,
+                    [],
+                    "示范大学",
+                    {"education.0.schoolName": "education.0.schoolName"},
+                    "52",
+                ),
+            ):
+                conn.exec_driver_sql(
+                    "INSERT INTO resume_parse_task VALUES (?,'2026-02-13',1,3,0)",
+                    (task,),
+                )
+                data = {
+                    "profile": {"skills": skills},
+                    "evidence": [proof(0, quote).model_dump()] if skills else [],
+                    "backfill": {
+                        "filled": list(source.values()),
+                        "conflicts": [],
+                        "paths": source,
+                        "previousProfileTaskId": previous,
+                    },
+                }
+                conn.exec_driver_sql(
+                    "INSERT INTO resume_parse_snapshot VALUES (?,?,?,0)",
+                    (task, json.dumps(data), quote),
+                )
+            conn.exec_driver_sql("UPDATE resume SET profile_parse_task_id=53")
+            restored = frozen()
+            self.assertEqual(
+                [(x["parse_task_id"], x["level"]) for x in restored[:3]],
+                [(49, 3), (49, 3), (52, 4)],
+            )
+            self.assertIsNone(restored[3])
+            conn.exec_driver_sql(
+                "UPDATE resume_skill SET updated_at='2026-02-14' WHERE id=102"
+            )
+            self.assertIsNone(frozen()[2])
+            rows.pop()
             conn.exec_driver_sql("UPDATE resume SET profile_parse_task_id=49")
             conn.exec_driver_sql(
                 "UPDATE resume_skill SET updated_at='2026-02-12' WHERE id=101"

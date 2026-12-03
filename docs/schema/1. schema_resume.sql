@@ -44,6 +44,8 @@ CREATE TABLE resume (
   revision INT UNSIGNED NOT NULL DEFAULT 0,
   confirmed_at DATETIME(3) NULL,
   profile_parse_task_id BIGINT NULL,
+  manual_profile_protection JSON NULL COMMENT '人工清空字段与删除明细的回补保护',
+  backfill_review_task_id BIGINT NULL COMMENT '待复核的回补解析任务',
   identity_match_allowed TINYINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '已获准用于身份比对 0 否、1 是',
   PRIMARY KEY (id),
   UNIQUE KEY uk_resume_document (channel_code, source_key, sha256),

@@ -98,6 +98,7 @@ class SaveResume(ResumeData):
     expected_revision: int = Field(strict=True, ge=0, le=4294967295)
     profile: ResumeProfile
     reason: Reason
+    reviewed_parse_task_id: RecordId | None = None
 
 
 class ResumeAction(ResumeData):

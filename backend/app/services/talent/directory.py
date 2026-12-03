@@ -9,7 +9,6 @@ from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError
 from app.models.resume import resume
 from app.models.talent import talent, talent_profile, talent_resume
-from app.services.talent.profile_visibility import current_editions
 from app.schemas.talent import (
     TalentDetail,
     TalentDirectorySearch,
@@ -17,6 +16,7 @@ from app.schemas.talent import (
     TalentSource,
     TalentSummary,
 )
+from app.services.talent.profile_visibility import current_editions
 
 _SOURCE_FILENAME_MASK = ResumeContactMask([])
 
@@ -35,7 +35,7 @@ def _select_sources(*columns):
     )
 
 
-def _select_summary():
+def _select_summary(*extra_columns):
     t, p = talent.c, talent_profile.c
     primary_resume_id = (
         _select_sources(resume.c.id)
@@ -62,6 +62,12 @@ def _select_summary():
         t.expected_title,
         t.expected_city,
         t.job_search_status,
+        t.salary_text,
+        t.salary_min,
+        t.salary_max,
+        t.salary_currency,
+        t.salary_period,
+        t.notice_period_days,
         t.updated_at,
         t.created_at,
         t.last_active_at,
@@ -69,6 +75,8 @@ def _select_summary():
         t.state,
         p.state.label("profile_state"),
         p.profile_version,
+        p.total_work_years,
+        *extra_columns,
     ).select_from(
         talent.outerjoin(talent_profile, and_(p.talent_id == t.id, p.is_deleted == 0))
     )
@@ -85,9 +93,10 @@ def _visible_talents():
 
 def _summary(row, edition=None):
     published = edition["summary"] if edition else {}
+    preview = published.get("directory") or {}
     primary = row["primary_resume_id"]
     return TalentSummary.model_validate(
-        dict(row)
+        {key: row[key] for key in TalentSummary.model_fields if key in row}
         | {
             "id": str(row["id"]),
             "profile_state": (
@@ -101,6 +110,9 @@ def _summary(row, edition=None):
                 item["title"] for item in published.get("strengths", [])[:2]
             ],
             "profile_skills": published.get("skills", [])[:3],
+            "profile_facets": preview.get("facets", []),
+            "profile_risk_summary": preview.get("risk"),
+            "total_work_years": row.get("total_work_years") if edition else None,
             "primary_resume_id": str(primary) if primary is not None else None,
             "updated_at": api_time(row["updated_at"]),
             "created_at": api_time(row["created_at"]),
@@ -172,7 +184,7 @@ def list_talents(engine: Engine, params: TalentDirectorySearch) -> TalentList:
             .mappings()
             .all()
         )
-        editions = current_editions(connection, rows)
+        editions = current_editions(connection, rows, directory=True)
         return TalentList(
             items=[_summary(row, editions.get(row["id"])) for row in rows],
             total=counts.get(params.state, 0)
@@ -188,7 +200,9 @@ def get_talent(engine: Engine, talent_id: int) -> TalentDetail:
     with engine.connect() as connection:
         row = one(
             connection,
-            _select_summary().where(*_visible_talents(), talent.c.id == talent_id),
+            _select_summary(
+                talent.c.gender_code, talent.c.birth_year, talent.c.birth_month
+            ).where(*_visible_talents(), talent.c.id == talent_id),
         )
         if row is None:
             raise BusinessError(ErrorCode.NOT_FOUND, "人才档案不存在")
@@ -201,8 +215,11 @@ def get_talent(engine: Engine, talent_id: int) -> TalentDetail:
         )
         return TalentDetail(
             **_summary(
-                row, current_editions(connection, [row]).get(talent_id)
+                row, current_editions(connection, [row], directory=True).get(talent_id)
             ).model_dump(),
+            gender_code=row["gender_code"],
+            birth_year=row["birth_year"],
+            birth_month=row["birth_month"],
             sources=[
                 TalentSource(
                     resume_id=str(source.id),

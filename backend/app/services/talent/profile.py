@@ -20,24 +20,17 @@ from app.schemas.talent_profile import (
     ProfileFeatureGroup,
     ProfileFinding,
     ProfileItem,
+    ProfileRiskAssessment,
     RebuildPortrait,
     TalentPortrait,
 )
 from app.services.talent.directory import _select_summary, _visible_talents
+from app.services.talent.profile_display import DIMENSION_LABELS, item_fields
 from app.services.talent.profile_visibility import current_editions
 
-DIMENSION_LABELS = {
-    "position_function": "岗位与职能",
-    "industry_company": "行业与企业",
-    "skill_method": "技能与方法",
-    "experience": "经历与项目",
-    "education": "教育与专业",
-    "credential_language": "证书与语言",
-    "intent": "求职意向",
-}
 _MESSAGES = {
     ProfileState.PENDING: "已进入画像生成队列",
-    ProfileState.RUNNING: "正在生成七维画像",
+    ProfileState.RUNNING: "正在构建人才画像并核查风险与冲突",
     ProfileState.WITHDRAWN: "当前缺少可用于画像的有效主简历",
     ProfileState.UPDATE_PENDING: "画像来源已更新，正在等待重新生成",
     ProfileState.FAILED: "最近一次画像生成失败，可请求重新生成",
@@ -123,6 +116,7 @@ def _edition_contents(edition: dict) -> dict:
                 detail=_MASK.text(item["detail"]),
                 concept_code=item.get("concept_code"),
                 historical=item.get("historical", False),
+                fields=item_fields(item),
                 **_disclosed_proficiency(key, item),
                 evidence=evidence(item["evidence"]),
             )
@@ -168,6 +162,24 @@ def _edition_contents(edition: dict) -> dict:
         )
         for row in summary.get("feature_groups", [])
     }
+    assessment = summary.get("risk_assessment")
+    risk_assessment = None
+    if assessment is not None:
+        risk_assessment = ProfileRiskAssessment(
+            rule_version=assessment["rule_version"],
+            assessed_on=assessment["assessed_on"],
+            checks=[
+                {
+                    "key": check["key"],
+                    "label": check["label"],
+                    "status": check["status"],
+                    "basis": _MASK.text(check["basis"]),
+                    "items": findings(check["items"]),
+                    "context_items": findings(check.get("context_items", [])),
+                }
+                for check in assessment["checks"]
+            ],
+        )
     return {
         "feature_groups": list(groups.values()),
         "featured_features": [
@@ -180,6 +192,7 @@ def _edition_contents(edition: dict) -> dict:
         "dimensions": dimensions,
         "strengths": findings(summary["strengths"]),
         "risks": findings(summary["risks"]),
+        "risk_assessment": risk_assessment,
     }
 
 

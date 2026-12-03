@@ -48,6 +48,15 @@ PUBLIC_TALENT_FIELDS = {
     "profileVersion",
     "profileHighlights",
     "profileSkills",
+    "profileFacets",
+    "profileRiskSummary",
+    "totalWorkYears",
+    "salaryText",
+    "salaryMin",
+    "salaryMax",
+    "salaryCurrency",
+    "salaryPeriod",
+    "noticePeriodDays",
     "educationLevel",
     "workStartYear",
     "latestJobStartDate",
@@ -329,6 +338,7 @@ class TalentWebContractTests(unittest.TestCase):
             person = self.envelope(self.client.get(f"/v1/talents/{TALENT_ID}"))
             get_talent.assert_called_once_with(self.service.engine, int(TALENT_ID))
             self.assertEqual(person["primaryResumeId"], RESUME_ID)
+            self.assertTrue({"genderCode", "birthYear", "birthMonth"}.issubset(person))
             self.assertEqual(
                 (person["profileState"], person["profileVersion"]),
                 (ProfileState.UPDATE_PENDING, 3),

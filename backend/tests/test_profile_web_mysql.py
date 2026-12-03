@@ -122,7 +122,8 @@ class ProfileWebMySQLTests(unittest.TestCase):
                 insert(talent_profile_version).values(
                     talent_id=self.owner,
                     profile_version=1,
-                    build_id=self.owner,
+                    # Synthetic header without a worker build. Real build IDs are positive.
+                    build_id=-self.owner,
                     input_digest=b"a" * 32,
                     assessed_at=datetime(2026, 12, 1),
                     summary={"strengths": [{"title": "old-revision-highlight"}]},

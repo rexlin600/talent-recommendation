@@ -1,6 +1,9 @@
+import json
 import unittest
 from datetime import date
 from unittest.mock import patch
+
+from sqlalchemy import create_engine
 
 from app.common.util.resume_file_util import (
     SourceText,
@@ -12,7 +15,6 @@ from app.common.util.resume_html_mapping import HtmlObservation, apply_html_mapp
 from app.core.config import Settings
 from app.schemas.resume.profile import ResumeProfile
 from app.services.resume.parsing import Parser
-from sqlalchemy import create_engine
 
 
 class ResumeHTMLMappingTests(unittest.TestCase):
@@ -31,6 +33,21 @@ class ResumeHTMLMappingTests(unittest.TestCase):
         self.assertIsNone(result.failure_code)
         self.assertTrue(all(item.quote in source.value for item in result.evidence))
         return result
+
+    def parse_cloud(self, markup, profile, quotes):
+        payload = {
+            "profile": profile,
+            "evidence": [
+                {"field": path, "quote": text} for path, text in quotes.items()
+            ],
+        }
+        with (
+            patch.object(self.parser.settings, "resume_parser_cloud_enabled", True),
+            patch.object(
+                self.parser.cloud, "mapping", return_value=(json.dumps(payload), False)
+            ),
+        ):
+            return self.parse(markup)
 
     def test_row_classes_keep_school_work_and_intent_fields_together(self):
         result = self.parse("""
@@ -238,6 +255,273 @@ class ResumeHTMLMappingTests(unittest.TestCase):
             [("读写能力", "熟练"), ("听说能力", "良好")],
         )
         self.assertIn("languages.1.abilityName", [item.field for item in result.evidence])
+
+    def test_cloud_mapping_recovers_education_and_work_from_screen_and_print_copies(
+        self,
+    ):
+        jobs = (
+            (
+                "甲科技有限公司",
+                "销售经理",
+                "销售工程师",
+                "2022.06 - 至今",
+                "协调售后服务。",
+            ),
+            (
+                "乙商贸有限公司",
+                "商务助理",
+                "商务专员",
+                "2020.09 - 2022.05",
+                "跟进客户订单。",
+            ),
+        )
+        screen, printed = [], []
+        work, quotes = [], {}
+        for index, (company, title, subtitle, period, content) in enumerate(jobs):
+            screen.append(f"""
+<div class="new-work-experiences__item">
+  <div class="new-work-experiences__work-name"><span title="{company}">{company}</span>
+    <div class="zhi-ma-strength-label"><span>科技型中小企业</span></div>
+  </div>
+  <div class="new-work-experiences__work-job"><span class="new-work-experiences__work-job-title">{title}</span> <span class="new-work-experiences__work-job-subtitle">（{subtitle}）</span></div>
+  <div class="new-work-experiences__work-time">{period}</div>
+  <div class="new-work-experiences__desc">{content}</div>
+</div>""")
+            printed.append(f"""
+<div class="new-work-experiences-print__item">
+  <div class="new-work-experiences-print__workprint-title">{company}</div>
+  <div class="new-work-experiences-print__workprint-jobp-title">{title}</div>
+  <div class="new-work-experiences-print__workprint-jobp-subtitle">{subtitle}</div>
+  <div class="new-work-experiences-print__workprint-timeprint">{period}</div>
+  <div class="new-work-experiences-print__descprint">{content}</div>
+</div>""")
+            row = {
+                "companyName": company,
+                "positionTitle": f"{title} （{subtitle}）",
+                "workContent": content,
+            }
+            work.append(row)
+            quotes.update(
+                {f"work.{index}.{field}": value for field, value in row.items()}
+            )
+
+        markup = (
+            '<span class="resume-basic-new__name">合成候选人</span>'
+            + "".join(screen + printed)
+            + """
+<div class="new-education-experiences__item">
+  <span class="new-education-experiences__item-name">甲学院</span>
+  <span class="new-education-experiences__item-time">2016.09 - 2020.06</span>
+  <div class="new-education-experiences__item-bottom"><span>市场营销</span> <span>本科</span> <span>统招</span></div>
+</div>
+<div class="new-education-experiences-print__itemprintedu">
+  <span class="new-education-experiences-print__itemprintedu-name">甲学院</span>
+  <span class="new-education-experiences-print__itemprintedu-time">2016.09 - 2020.06</span>
+  <div class="new-education-experiences-print__itemprintedu-topp-bottom"><span>市场营销</span> · <span>本科</span> · <span>统招</span></div>
+</div>"""
+        )
+        quotes["education.0.schoolName"] = "甲学院"
+        result = self.parse_cloud(
+            markup, {"work": work, "education": [{"schoolName": "甲学院"}]}, quotes
+        )
+
+        self.assertEqual(len(result.profile.education), 1)
+        education = result.profile.education[0]
+        self.assertEqual(
+            (
+                education.school_name,
+                education.major_name,
+                education.education_level,
+                education.start_date,
+                education.end_date,
+            ),
+            ("甲学院", "市场营销", 3, date(2016, 9, 1), date(2020, 6, 1)),
+        )
+        self.assertEqual(
+            [
+                (row.company_name, row.position_title, row.work_content)
+                for row in result.profile.work
+            ],
+            [
+                (row["companyName"], row["positionTitle"], row["workContent"])
+                for row in work
+            ],
+        )
+        first, second = result.profile.work
+        self.assertEqual(
+            (first.start_date, first.start_precision, first.is_ongoing),
+            (date(2022, 6, 1), 2, True),
+        )
+        self.assertEqual(
+            (second.start_date, second.end_date, second.end_precision),
+            (date(2020, 9, 1), date(2022, 5, 1), 2),
+        )
+        evidence = {item.field: item.quote for item in result.evidence}
+        for index, row in enumerate(work):
+            for field, value in row.items():
+                path = f"work.{index}.{field}"
+                self.assertIn(value, evidence[path])
+            self.assertIn(jobs[index][3], evidence[f"work.{index}.startDate"])
+        self.assertIn("市场营销", evidence["education.0.majorName"])
+        self.assertIn("2016.09", evidence["education.0.startDate"])
+
+    def test_cloud_extra_fields_and_project_links_follow_unique_work_rows(self):
+        for ambiguous in (False, True):
+            with self.subTest(ambiguous=ambiguous):
+                first_company = "乙软件公司" if ambiguous else "甲集团"
+                markup = f"""
+<span class="resume-basic-new__name">合成候选人</span>
+<div class="new-work-experiences__item">
+  <span class="new-work-experiences__work-name">{first_company}</span>
+  <span class="new-work-experiences__work-time">2021-2024</span>
+</div>
+<div class="new-work-experiences__item">
+  <span class="new-work-experiences__work-name">乙软件公司</span>
+  <span class="new-work-experiences__work-time">2018-2020</span>
+</div>
+<div>曾在乙软件公司交付部参与协作项目</div>"""
+                note = "曾在乙软件公司交付部参与协作项目"
+                result = self.parse_cloud(
+                    markup,
+                    {
+                        "work": [
+                            {"companyName": "乙软件公司", "departmentName": "交付部"}
+                        ],
+                        "projects": [{"projectName": "协作项目", "workIndex": 0}],
+                    },
+                    dict.fromkeys(
+                        (
+                            "work.0.companyName",
+                            "work.0.departmentName",
+                            "projects.0.projectName",
+                            "projects.0.workIndex",
+                        ),
+                        note,
+                    ),
+                )
+                dated = {
+                    row.start_date: row for row in result.profile.work if row.start_date
+                }
+                self.assertEqual(set(dated), {date(2021, 1, 1), date(2018, 1, 1)})
+                self.assertIsNone(dated[date(2021, 1, 1)].department_name)
+                project = result.profile.projects[0]
+                evidence = {item.field: item.quote for item in result.evidence}
+                if ambiguous:
+                    self.assertIsNone(dated[date(2018, 1, 1)].department_name)
+                    independent = [
+                        i
+                        for i, row in enumerate(result.profile.work)
+                        if row.department_name == "交付部" and row.start_date is None
+                    ]
+                    self.assertEqual(len(independent), 1)
+                    self.assertEqual(
+                        evidence[f"work.{independent[0]}.departmentName"], note
+                    )
+                    company_lines = [
+                        f"第 {number} 行"
+                        for number, line in enumerate(result.raw_text.splitlines(), 1)
+                        if line.strip() == first_company
+                    ]
+                    paths = {item.field: item.location for item in result.evidence}
+                    self.assertEqual(
+                        [
+                            paths[f"work.{i}.companyName"]
+                            for i, row in enumerate(result.profile.work)
+                            if row.start_date
+                        ],
+                        company_lines,
+                    )
+                    if project.work_index is not None:
+                        self.assertIsNone(
+                            result.profile.work[project.work_index].start_date
+                        )
+                    else:
+                        self.assertNotIn("projects.0.workIndex", evidence)
+                else:
+                    self.assertEqual(len(result.profile.work), 2)
+                    self.assertEqual(
+                        result.profile.work[project.work_index], dated[date(2018, 1, 1)]
+                    )
+                    self.assertEqual(dated[date(2018, 1, 1)].department_name, "交付部")
+                    self.assertEqual(
+                        evidence[f"work.{project.work_index}.departmentName"], note
+                    )
+                    self.assertEqual(evidence["projects.0.workIndex"], note)
+
+    def test_cloud_primary_title_and_html_subtitle_describe_one_job(self):
+        markup = """
+<span class="resume-basic-new__name">合成候选人</span>
+<div class="new-work-experiences__item">
+  <span class="new-work-experiences__work-name">甲集团</span>
+  <div class="new-work-experiences__work-job"><span class="new-work-experiences__work-job-title">销售经理</span> <span class="new-work-experiences__work-job-subtitle">（大客户）</span></div>
+  <span class="new-work-experiences__work-time">2019-2020</span>
+</div>"""
+        result = self.parse_cloud(
+            markup,
+            {"work": [{"companyName": "甲集团", "positionTitle": "销售经理"}]},
+            {"work.0.companyName": "甲集团", "work.0.positionTitle": "销售经理"},
+        )
+        self.assertEqual(len(result.profile.work), 1)
+        job = result.profile.work[0]
+        self.assertEqual(
+            (job.position_title, job.start_date),
+            ("销售经理 （大客户）", date(2019, 1, 1)),
+        )
+        proof = {item.field: item.quote for item in result.evidence}
+        self.assertIn(job.position_title, proof["work.0.positionTitle"])
+
+    def test_cloud_exact_enrolment_date_survives_template_year(self):
+        for start in (date(2019, 1, 1), date(2019, 6, 15)):
+            with self.subTest(start=start):
+                note = f"入读甲学院的准确日期为{start.year}年{start.month}月{start.day}日。"
+                markup = f"""
+<span class="resume-basic-new__name">合成候选人</span>
+<div class="new-education-experiences__item">
+  <span class="new-education-experiences__item-name">甲学院</span>
+  <span class="new-education-experiences__item-time">2019-2023</span>
+</div><div>{note}</div>"""
+                education = {
+                    "schoolName": "甲学院",
+                    "startDate": start.isoformat(),
+                    "startPrecision": 3,
+                }
+                result = self.parse_cloud(
+                    markup,
+                    {"education": [education]},
+                    {f"education.0.{key}": note for key in education},
+                )
+                self.assertEqual(len(result.profile.education), 1)
+                row = result.profile.education[0]
+                self.assertEqual((row.start_date, row.start_precision), (start, 3))
+                self.assertEqual(
+                    (row.end_date, row.end_precision), (date(2023, 1, 1), 1)
+                )
+                proof = {item.field: item.quote for item in result.evidence}
+                self.assertEqual(proof["education.0.startDate"], note)
+                self.assertEqual(proof["education.0.startPrecision"], note)
+
+    def test_cloud_departure_and_later_template_start_stay_in_separate_jobs(self):
+        note = "曾于2020年离开甲集团。"
+        markup = f"""
+<span class="resume-basic-new__name">合成候选人</span>
+<div class="new-work-experiences__item">
+  <span class="new-work-experiences__work-name">甲集团</span>
+  <span class="new-work-experiences__work-time">2023</span>
+</div><div>{note}</div>"""
+        work = {"companyName": "甲集团", "endDate": "2020-01-01", "endPrecision": 1}
+        result = self.parse_cloud(
+            markup, {"work": [work]}, {f"work.0.{key}": note for key in work}
+        )
+        self.assertCountEqual(
+            [
+                (job.company_name, job.start_date, job.end_date)
+                for job in result.profile.work
+            ],
+            [("甲集团", date(2023, 1, 1), None), ("甲集团", None, date(2020, 1, 1))],
+        )
+        old_index = next(i for i, row in enumerate(result.profile.work) if row.end_date)
+        proof = {item.field: item.quote for item in result.evidence}
+        self.assertEqual(proof[f"work.{old_index}.endDate"], note)
 
     def test_generic_html_keeps_fallback_and_rejects_ambiguous_names(self):
         src = "<html><body><h2>姓名：合成候选人</h2><script>不得执行的正文</script></body></html>"

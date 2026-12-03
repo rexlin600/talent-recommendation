@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 
 from pydantic import Field
@@ -112,6 +112,7 @@ class ProfileItem(ResumeData):
         default=None, ge=1, le=5, description="主简历明确披露的技能或语言熟练度"
     )
     disclosed_level_text: str | None = None
+    fields: list[FeatureField] = Field(default_factory=list)
     evidence: list[ProfileEvidence] = Field(min_length=1)
 
 
@@ -132,6 +133,21 @@ class ProfileFinding(ResumeData):
     evidence: list[ProfileEvidence] = Field(min_length=1)
 
 
+class ProfileRiskCheck(ResumeData):
+    key: Literal["employment_gap", "date_conflict", "industry_change", "frequent_moves"]
+    label: str
+    status: Literal["triggered", "not_triggered", "insufficient"]
+    basis: str
+    items: list[ProfileFinding]
+    context_items: list[ProfileFinding] = Field(default_factory=list)
+
+
+class ProfileRiskAssessment(ResumeData):
+    rule_version: str
+    assessed_on: date
+    checks: list[ProfileRiskCheck]
+
+
 class TalentPortrait(ResumeData):
     talent_id: RecordId
     talent_version: int
@@ -146,6 +162,7 @@ class TalentPortrait(ResumeData):
     featured_features: list[ProfileFeature] = Field(default_factory=list, max_length=3)
     strengths: list[ProfileFinding] = Field(default_factory=list)
     risks: list[ProfileFinding] = Field(default_factory=list)
+    risk_assessment: ProfileRiskAssessment | None = None
     message: str | None = None
 
 

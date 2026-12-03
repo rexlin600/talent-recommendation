@@ -3,6 +3,8 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar, copy_context
+from email.message import EmailMessage
+from hashlib import sha256
 from threading import Event, Lock
 from unittest.mock import MagicMock, patch
 
@@ -268,6 +270,7 @@ class ResumeRuntimeTests(unittest.TestCase):
         self.addCleanup(service.close)
         record = {
             "file_id": "old",
+            "file_extension": "pdf",
             "structured_content": None,
             "reusable_raw_text": "保留的原文",
         }
@@ -277,6 +280,80 @@ class ResumeRuntimeTests(unittest.TestCase):
             service._parse_record(record, 3)
         parse.assert_called_once_with(record, 3, None)
         store.read.assert_not_called()
+
+    def test_html_and_mhtml_retry_restore_experience_rows_from_the_original(self):
+        store = MagicMock()
+        settings = Settings(_env_file=None, resume_parser_cloud_enabled=True)
+        service = ResumeService(MagicMock(), settings, store=store)
+        self.addCleanup(service.close)
+        markup = """<html><body><span class="resume-basic-new__name">林样例</span>
+<div class="new-education-experiences__item">
+  <span class="new-education-experiences__item-name">合成学院</span>
+  <span class="new-education-experiences__item-time">2017-2021</span>
+</div>
+<div class="new-work-experiences__item">
+  <span class="new-work-experiences__work-name">合成公司</span>
+  <span class="new-work-experiences__work-time">2021-2023</span>
+</div></body></html>"""
+        mail = EmailMessage()
+        mail.set_content(markup, subtype="html", charset="utf-8")
+        cloud = '{"profile":{"basic":{"name":"林样例"}},"evidence":[{"field":"basic.name","quote":"林样例"}]}'
+        for suffix, blob in (("html", markup.encode()), ("mht", mail.as_bytes())):
+            with (
+                self.subTest(suffix=suffix),
+                patch.object(
+                    service.parser.cloud, "mapping", return_value=(cloud, False)
+                ),
+            ):
+                store.read.return_value = blob
+                record = {
+                    "id": 1,
+                    "file_id": "original",
+                    "structured_content": None,
+                    "file_extension": suffix,
+                    "sha256": sha256(blob).hexdigest(),
+                }
+                normal = service._parse_record(record, 1)
+                self.assertIsNone(normal.failure_code)
+                retry = service._parse_record(
+                    record
+                    | {
+                        "reusable_raw_text": normal.raw_text,
+                        "reusable_warnings": ["保留的提示"],
+                    },
+                    2,
+                )
+                self.assertEqual(retry.profile.education[0].school_name, "合成学院")
+                self.assertEqual(retry.profile.work[0].company_name, "合成公司")
+                self.assertEqual(retry.profile, normal.profile)
+                self.assertEqual(retry.evidence, normal.evidence)
+                self.assertEqual(retry.raw_text, normal.raw_text)
+                self.assertIn("保留的提示", retry.warnings)
+
+    def test_html_retry_keeps_cached_text_if_original_cannot_restore_it(self):
+        store = MagicMock()
+        service = ResumeService(MagicMock(), Settings(_env_file=None), store=store)
+        self.addCleanup(service.close)
+        blob = b'<html><div class="resume-basic-new__name">Other</div></html>'
+        record = {
+            "file_id": "old",
+            "file_extension": "html",
+            "structured_content": None,
+            "reusable_raw_text": "姓名：林样例",
+            "reusable_warnings": ["保留的提示"],
+            "sha256": sha256(blob).hexdigest(),
+        }
+        for original in (FileNotFoundError(), OSError(), b"inconsistent", blob):
+            with self.subTest(original=original):
+                store.read.side_effect = (
+                    original if isinstance(original, Exception) else None
+                )
+                store.read.return_value = original
+                result = service._parse_record(record, 3)
+                self.assertIsNone(result.failure_code)
+                self.assertEqual(result.profile.basic.name, "林样例")
+                self.assertEqual(result.raw_text, record["reusable_raw_text"])
+                self.assertIn("保留的提示", result.warnings)
 
 
 class ResumeMultipartTests(unittest.IsolatedAsyncioTestCase):

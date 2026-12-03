@@ -27,7 +27,7 @@ export type SourceRecord = {
   snippets: Snippet[]; catalogs: (Catalog & { related: string[] })[]; searchable: string
 }
 
-function externalListing(field: ProfileFeature['fields'][number]): Field {
+export function externalListing(field: ProfileFeature['fields'][number]): Field {
   const { label, value, key } = field
   if (key === 'qsSource' || key === 'listingSource') {
     try {
@@ -111,7 +111,7 @@ export function buildSourceRegister(portrait: TalentPortrait | undefined): Sourc
     for (const item of dimension.items) {
       const topics: Category[] = [dimensionTopics[dimension.key]]
       if (item.historical) topics.push('historical')
-      const fields: Field[] = []
+      const fields: Field[] = (item.fields ?? []).map(field => ({ label: field.label, value: field.value }))
       if (item.conceptCode) fields.push({ label: '标准概念', value: item.conceptCode })
       if (item.disclosedLevelText) fields.push({ label: '披露等级', value: item.disclosedLevelText })
       else if (item.disclosedLevel != null) fields.push({ label: '披露等级', value: String(item.disclosedLevel) })
@@ -120,6 +120,11 @@ export function buildSourceRegister(portrait: TalentPortrait | undefined): Sourc
   }
   for (const [key, rows] of [['strength', portrait.strengths], ['risk', portrait.risks]] as const) {
     for (const item of rows ?? []) add(fact(item.title, item.detail, categories[key], [key]), item.evidence)
+  }
+
+  for (const check of portrait.riskAssessment?.checks ?? []) {
+    for (const item of check.items) add(fact(item.title, item.detail, check.label, ['risk']), item.evidence)
+    for (const item of check.contextItems ?? []) add(fact(item.title, item.detail, check.label + ' · 相关背景', ['experience']), item.evidence)
   }
 
   for (const row of records.values()) {

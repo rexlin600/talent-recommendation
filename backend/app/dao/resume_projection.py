@@ -191,8 +191,10 @@ def resume_search_projection():
         snapshot,
         and_(
             resume.c.status == ResumeStatus.REVIEW,
-            latest.c.status == ParseStatus.SUCCEEDED,
-            snapshot.c.parse_task_id == latest.c.id,
+            snapshot.c.parse_task_id == func.coalesce(
+                resume.c.backfill_review_task_id,
+                case((latest.c.status == ParseStatus.SUCCEEDED, latest.c.id)),
+            ),
             snapshot.c.is_deleted == 0,
         ),
     ).outerjoin(
