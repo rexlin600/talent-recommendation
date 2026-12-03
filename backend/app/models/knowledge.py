@@ -32,6 +32,7 @@ class Catalog:
 
 
 CATALOGS = {
+    "ethnicity": Catalog("kb_ethnicity", "ethnicity_code", "ethnicity_name"),
     "school": Catalog("kb_school", "id", "school_name"),
     "major": Catalog("kb_major", "major_code", "major_name", "catalog_kind"),
     "company": Catalog("kb_company", "id", "company_name"),
@@ -45,10 +46,11 @@ CATALOGS = {
 
 metadata = MetaData()
 RESUME_MAPPING_SUBJECT = "resume"
-_SUBJECT_TYPE_COMMENT = "业务对象类型，当前为 resume 简历，预留 job 职位与 talent 人才"
+TALENT_MAPPING_SUBJECT = "talent"
+_SUBJECT_TYPE_COMMENT = "业务对象类型，resume 简历、talent 人才画像"
 _CATALOG_COMMENT = (
     "词库类型，school 院校、major 专业、company 企业、position 职位、"
-    "industry 行业、function 职能、skill 技能、language 语言、certificate 证书资质"
+    "industry 行业、function 职能、skill 技能、language 语言、certificate 证书资质、ethnicity 民族"
 )
 
 
@@ -104,6 +106,7 @@ kb_mapping_occurrence = Table(
     primary_id(comment="主键"),
     Column("subject_type", _ascii(24), nullable=False, comment=_SUBJECT_TYPE_COMMENT),
     Column("subject_id", mysql.BIGINT(), nullable=False, comment="所属业务对象 ID"),
+    Column("source_resume_id", mysql.BIGINT(), comment="人才画像词条的证据简历 ID"),
     Column(
         "path", _ascii(128), nullable=False, comment="标准引用字段路径，包含记录序号"
     ),

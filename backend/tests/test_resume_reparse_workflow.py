@@ -127,8 +127,7 @@ class ConfirmedReparseTests(unittest.TestCase):
     def published(self, doc):
         worker = ProfileWorker(self.engine, "backfill-profile-test")
         for _ in range(30):
-            worker.dispatch(30, 120)
-            worker.publish(30)
+            worker.build(30)
             data = self.envelope(
                 self.client.get(f"/v1/talents/{doc['talentId']}/profile")
             )

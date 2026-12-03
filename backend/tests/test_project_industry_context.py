@@ -90,12 +90,18 @@ class ProjectIndustryContextTests(unittest.TestCase):
                 {"primary_resume_id": 1, "knowledge": kb, "facts": facts},
                 datetime(2026, 1, 1),
             )
+            # The confirmed project keeps its disclosed sectors when the catalog
+            # entry is disabled or deleted. Only the active alias gets a code.
+            by_label = {item["label"]: item for item in items}
             self.assertEqual(
-                [(i["label"], i["facts"]["origin"]) for i in items],
-                [("化妆品", "project_context")],
+                {label: item["concept_code"] for label, item in by_label.items()},
+                {"化妆品": "A", "游戏": None, "仓储物流": None},
+            )
+            self.assertTrue(
+                all(item["facts"]["origin"] == "project_context" for item in items)
             )
             self.assertEqual(
-                items[0]["evidence"][0],
+                by_label["化妆品"]["evidence"][0],
                 {
                     "source_type": "resume_project_experience",
                     "source_resume_id": 1,

@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Location, School } from '@element-plus/icons-vue'
 import type { TalentSummary } from '../../api/talents'
 import ProfileAvatar from '../../components/management/ProfileAvatar.vue'
 import { blankProfile } from '../../domain/recruitment'
-import { resumeEducationLabel, resumeLocationLabel } from '../resumes/resumePresentation'
+import { resumeEducationLabel, resumeGenderLabel, resumeLocationLabel } from '../resumes/resumePresentation'
 
 const props = defineProps<{ row: TalentSummary }>()
 const profile = computed(() => {
@@ -17,7 +16,9 @@ const profile = computed(() => {
     city: resumeLocationLabel(row.currentLocation) || '',
   }
 })
-const education = computed(() => [profile.value.degree, profile.value.school].filter(Boolean).join(' · '))
+const years = computed(() => props.row.profileState === 2 && props.row.profileVersion && props.row.totalWorkYears != null
+  ? props.row.totalWorkYears + ' 年工作经验' : '')
+const gender = computed(() => props.row.genderCode === 1 || props.row.genderCode === 2 ? resumeGenderLabel(props.row.genderCode) : '')
 const palette = computed(() => Number(props.row.id.slice(-2)) % 4)
 </script>
 
@@ -29,14 +30,12 @@ const palette = computed(() => Number(props.row.id.slice(-2)) % 4)
         <RouterLink class="text-button record-name" :to="{ name: 'talents', query: { id: row.id } }">
           {{ profile.name || '姓名未记录' }}
         </RouterLink>
-        <span class="talent-id" :title="'人才 ID ' + row.id">#{{ row.id }}</span>
       </div>
-      <p v-if="profile.city || row.workStartYear" class="talent-identity-meta">
-        <span v-if="profile.city"><Location aria-hidden="true" />{{ profile.city }}</span>
-        <span v-if="row.workStartYear">{{ row.workStartYear }} 年入行</span>
+      <p v-if="gender || years || profile.city" class="talent-meta">
+        <span v-if="gender">{{ gender }}</span><span v-if="years">{{ years }}</span><span v-if="profile.city" :title="'所在地 ' + profile.city">{{ profile.city }}</span>
       </p>
-      <p v-if="education" class="talent-education" :title="education" aria-label="学历、毕业院校">
-        <School aria-hidden="true" /><span>{{ education }}</span>
+      <p v-if="profile.degree || profile.school" class="talent-education">
+        <span v-if="profile.degree" class="degree">{{ profile.degree }}</span><span v-if="profile.school">{{ profile.school }}</span>
       </p>
     </div>
   </div>
@@ -54,12 +53,13 @@ const palette = computed(() => Number(props.row.id.slice(-2)) % 4)
   font-size: var(--font-size-title); font-weight: var(--font-weight-semibold);
 }
 .talent-id-body { display: grid; gap: 4px; min-width: 0; }
-.talent-name-line, .talent-identity-meta { display: flex; align-items: baseline; gap: 3px 7px; flex-wrap: wrap; }
-.talent-id { font-size: var(--font-size-caption); color: var(--quiet); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.talent-identity p { min-width: 0; margin: 0; }
-.talent-identity-meta, .talent-education { color: var(--quiet); font-size: var(--font-size-meta); line-height: var(--line-height-body); }
-.talent-identity-meta > span, .talent-education { display: inline-flex; align-items: baseline; gap: 4px; }
-.talent-education { color: var(--candidate-purple); }
-.talent-identity svg { flex: 0 0 12px; width: 12px; height: 12px; align-self: flex-start; margin-top: 1px; }
-.talent-education > span { overflow-wrap: anywhere; }
+.talent-name-line { display: flex; align-items: baseline; gap: 3px 7px; flex-wrap: wrap; }
+.talent-meta, .talent-education { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 7px; margin: 0; overflow-wrap: anywhere; }
+.talent-meta { color: var(--quiet); font-size: var(--font-size-meta); }
+.talent-education { font-size: var(--font-size-meta); color: var(--ink); }
+.talent-education .degree { padding: 1px 5px; border-radius: 3px; background: color-mix(in srgb, var(--candidate-purple) 7%, var(--paper)); color: var(--candidate-purple); font-weight: var(--font-weight-semibold); }
+@media (max-width: 880px) {
+  .talent-identity { gap: 7px; }
+  .talent-identity :deep(.profile-avatar-trigger.record-avatar) { width: 32px; height: 36px; flex-basis: 32px; }
+}
 </style>

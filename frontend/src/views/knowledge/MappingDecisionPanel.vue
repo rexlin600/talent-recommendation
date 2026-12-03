@@ -9,7 +9,7 @@ import RecordDrawer from '../../components/management/RecordDrawer.vue'
 import { evidenceFieldLabel } from '../resumes/ResumeProfileEditor.vue'
 import MappingEvidence from './MappingEvidence.vue'
 
-const props = defineProps<{ items: MappingOccurrence[] }>()
+const props = defineProps<{ items: MappingOccurrence[]; fromPortrait?: boolean }>()
 const emit = defineEmits<{ close: []; applied: [receipt: MappingReceipt] }>()
 
 const actions = [
@@ -22,6 +22,7 @@ const skillKinds: Record<string, string> = {
   SKILL: '技能', TOOL: '工具', METHOD: '方法', EXPERIENCE: '经验', CONDITION: '条件',
 }
 const codeRules: Partial<Record<CatalogName, { pattern: string; length: number; hint: string }>> = {
+  ethnicity: { pattern: '[A-Z]{2}', length: 2, hint: '两位大写字母民族代码' },
   company: { pattern: '[0-9A-Z]{18}', length: 18, hint: '18 位统一社会信用代码' },
   position: { pattern: 'ZW[0-9]{6}', length: 8, hint: 'ZW 开头，后接 6 位数字' },
   industry: { pattern: 'HY[0-9]{6}', length: 8, hint: 'HY 开头，后接 6 位数字' },
@@ -59,7 +60,11 @@ const catalog = computed(() => {
 })
 const catalogLabel = computed(() => catalog.value ? catalogLabels[catalog.value] + '词库' : '')
 const isBinding = computed(() => action.value === 'bind' || action.value === 'create')
-const actionEffect = computed(() => actions.find(item => item.value === action.value)?.effect)
+const hasPortrait = computed(() => props.items.some(item => item.talentId))
+const actionEffect = computed(() => {
+  if (hasPortrait.value && isBinding.value) return '审核后，所选人才画像将重新构建并采用标准词条。'
+  return actions.find(item => item.value === action.value)?.effect
+})
 const resumeCount = computed(() => new Set(props.items.map(item => item.resumeId)).size)
 const commonOriginal = computed(() => {
   const first = props.items[0]
@@ -209,7 +214,7 @@ function close() {
 watch([action, catalog], () => {
   issue.value = ''
   chosen.value = null
-  publishAlias.value = false
+  publishAlias.value = hasPortrait.value || !!props.fromPortrait
   searchPage.value = 1
   searchDraft.value = action.value === 'bind' ? commonOriginal.value : ''
   searchQuery.value = searchDraft.value
@@ -237,11 +242,11 @@ onBeforeUnmount(() => searchRequest?.abort())
           <dd>{{ catalogLabel }}</dd>
         </dl>
         <ul v-if="items.length" class="scope-items" :class="{ 'scope-batch': items.length > 1 }"
-          aria-label="所选简历字段" :tabindex="items.length > 1 ? 0 : undefined">
+          aria-label="所选词条来源" :tabindex="items.length > 1 ? 0 : undefined">
           <li v-for="item in items" :key="item.id">
             <dl class="detail-facts scope-fields">
               <div><dt>字段原文</dt><dd class="scope-original">{{ item.original }}</dd></div>
-              <div><dt>映射到的简历字段</dt><dd>{{ evidenceFieldLabel(item.path) }}</dd></div>
+              <div><dt>{{ item.talentId ? '映射到的画像' : '映射到的简历字段' }}</dt><dd>{{ item.talentId ? '人才画像 #' + item.talentId : evidenceFieldLabel(item.path) }}</dd></div>
             </dl>
             <div class="scope-source">
               <span>{{ item.candidateName }} #{{ item.resumeId }} · {{ item.confirmed ? '已确认' : '待复核' }}</span>
@@ -276,7 +281,7 @@ onBeforeUnmount(() => searchRequest?.abort())
             <label v-if="catalog !== 'certificate'" class="form-field">
               <span>{{ catalog === 'company' ? '统一社会信用代码 *' : '词条编码' }}</span>
               <input v-model.trim="code" :maxlength="codeRule?.length ?? 64" :pattern="codeRule?.pattern"
-                :required="catalog === 'company'" :placeholder="codeRule?.hint || '留空时由系统分配'">
+                :required="catalog === 'company' || catalog === 'ethnicity'" :placeholder="codeRule?.hint || '留空时由系统分配'">
             </label>
             <label v-if="qualifierLabel" class="form-field">
               <span>{{ qualifierLabel }}{{ catalog === 'major' && !qualifierOptions.length ? '' : ' *' }}</span>
@@ -340,7 +345,7 @@ onBeforeUnmount(() => searchRequest?.abort())
               <input v-model="publishAlias" type="checkbox" :aria-describedby="formId + '-alias'">
               将所选原词发布为{{ catalogLabel }}词条的别名
             </label>
-            <p :id="formId + '-alias'" class="secondary">发布后，后续简历解析可使用该别名自动匹配。</p>
+            <p :id="formId + '-alias'" class="secondary">发布后，后续简历解析和画像构建均可按该别名自动匹配。</p>
           </template>
         </section>
       </fieldset>

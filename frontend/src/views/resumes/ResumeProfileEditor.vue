@@ -180,6 +180,10 @@ export function resumeDictionaryRows(profile: ResumeProfile) {
   })
 }
 
+export function summarizeResumeDictionary(rows: ReturnType<typeof resumeDictionaryRows>) {
+  if (rows.length) return { matched: rows.filter(item => item.matched).length, total: rows.length }
+}
+
 export function isResumeDictionaryField(path: string) {
   const [section, ...rest] = path.split('.')
   return Boolean(resumeProfileGroups.find(group => group.key === section)?.fields

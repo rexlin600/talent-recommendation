@@ -3,7 +3,7 @@ from typing import Literal
 
 from pydantic import Field, model_validator
 
-from app.common.enums.resume_enums import ResumeStatus
+from app.common.enums.resume_enums import IngestMethod, ResumeChannel, ResumeStatus
 from app.common.enums.talent_enums import ProfileState, TalentState
 from app.schemas.common.response import Page
 from app.schemas.resume.profile import Precision, RecordId, ResumeData
@@ -42,6 +42,9 @@ class ProfileFacet(ResumeData):
     label: str
     values: list[str]
     count: int
+    score: int | None = Field(
+        default=None, ge=1, le=5, description="证据覆盖等级；按本页预览读取到的来源明细数折算，仅供列表快速比较资料多少。"
+    )
 
 
 class ProfileRiskSummary(ResumeData):
@@ -49,11 +52,16 @@ class ProfileRiskSummary(ResumeData):
     triggered_count: int
     insufficient_count: int
     labels: list[str]
+    insufficient_labels: list[str] = Field(
+        default_factory=list,
+        description="因资料不足而无法判定的规则名称；列表用它把「资料不足」提示落到具体规则。",
+    )
 
 
 class TalentSummary(ResumeData):
     id: RecordId
     name: str | None
+    gender_code: int | None = None
     primary_resume_id: RecordId | None
     current_location: str | None
     company: str | None
@@ -100,6 +108,11 @@ class TalentSource(ResumeData):
     is_primary: bool
     status: ResumeStatus
     revision: int
+    channel_code: ResumeChannel
+    ingest_method: IngestMethod
+    updated_by: str
+    updated_at: datetime
+    file_available: bool
 
 
 class TalentDetail(TalentSummary):

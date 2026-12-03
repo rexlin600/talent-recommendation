@@ -1,4 +1,4 @@
-"""Structured, versioned portrait data. All operations share the caller's transaction."""
+"""Freeze structured résumé facts for a portrait. All operations share the caller's transaction."""
 
 import json
 from collections import defaultdict
@@ -7,11 +7,12 @@ from decimal import Decimal
 from hashlib import sha256
 from unicodedata import normalize
 
-from sqlalchemy import JSON, column, func, insert, or_, select, table
+from sqlalchemy import JSON, column, func, or_, select, table, update
 from sqlalchemy.engine import Connection
 
+from app.common.constants.talent_constants import DIMENSION_KEYS
 from app.common.enums.resume_enums import ParseStatus, ResumeStatus
-from app.common.util.database_util import one
+from app.common.util.database_util import database_now, one
 from app.common.util.project_industry_context import (
     career_industry_contexts,
     project_contexts,
@@ -27,15 +28,16 @@ from app.dao.talent_construction import available_talent
 from app.models import resume as r
 from app.models.knowledge import CATALOGS, kb_entity_listing
 from app.models.talent import talent, talent_profile_supplement, talent_resume
-from app.models.talent.profile_versioning import (
-    DIMENSION_TABLES,
-    talent_profile_version,
-    talent_profile_version_evidence,
+from app.services.talent.profile_coverage import (
+    basic_field_count,
+    coverage_scores,
+    intent_count,
 )
+from app.services.talent.profile_terms import resolve_fact_fields
 
 # A new résumé column does not become a generator input until explicitly selected.
 _FACT_COLUMNS = {
-    r.resume_basic: "work_start_year work_start_month work_start_year_inferred total_work_months",
+    r.resume_basic: "ethnicity ethnicity_raw work_start_year work_start_month work_start_year_inferred total_work_months",
     r.resume_work_experience: (
         "sort_no start_date end_date start_precision end_precision is_ongoing company_id "
         "company_name position_title role_name industry_name function_name employment_type "
@@ -88,8 +90,36 @@ _CATALOG_FIELDS = {
     "expected_industry_concept_code": "industry",
     "expected_function_concept_code": "function",
     "certificate_id": "certificate",
+    "ethnicity_code": "ethnicity",
+    "management_concept_code": "skill",
 }
 _CONTACT_MASK = ResumeContactMask([])
+_COVERAGE_BASIC_FIELDS = (
+    "name",
+    "gender_code",
+    "birth_year",
+    "birth_month",
+    "highest_education_level",
+    "highest_degree_name",
+    "graduated_school_name",
+    "current_location",
+)
+_COVERAGE_INTENT_FIELDS = (
+    "expected_title",
+    "expected_position_concept_code",
+    "expected_city",
+    "expected_city_code",
+    "expected_city_raw",
+    "expected_industry",
+    "expected_industry_concept_code",
+    "expected_function",
+    "expected_function_concept_code",
+    "expected_job_type",
+    "salary_text",
+    "salary_min",
+    "salary_max",
+    "notice_period_days",
+)
 
 
 def _json_value(value):
@@ -126,7 +156,54 @@ def source_content_hash(source_type: str, row: dict) -> bytes:
     )
 
 
-def _read_catalog(connection: Connection, name: str, references: set) -> dict:
+def revoke_changed_supplements(connection, resume_id, actor):
+    """After a source edit, retire decisions whose adopted row changed or disappeared."""
+    s = talent_profile_supplement.c
+    decisions = defaultdict(list)
+    for row in connection.execute(
+        select(s.id, s.source_type, s.source_record_id, s.source_content_hash).where(
+            s.source_resume_id == resume_id, s.is_deleted == 0, s.revoked_at.is_(None)
+        )
+    ).mappings():
+        decisions[row["source_type"]].append(row)
+    stale = []
+    for model, columns in _FACT_COLUMNS.items():
+        rows = decisions.get(model.name)
+        if not rows:
+            continue
+        c = model.c
+        hashes = {
+            record["id"]: source_content_hash(model.name, record)
+            for record in connection.execute(
+                select(c.id, *(c[key] for key in columns.split())).where(
+                    c.id.in_([r["source_record_id"] for r in rows]),
+                    c.resume_id == resume_id,
+                    c.is_deleted == 0,
+                )
+            ).mappings()
+        }
+        stale.extend(
+            row["id"]
+            for row in rows
+            if hashes.get(row["source_record_id"]) != row["source_content_hash"]
+        )
+    if stale:
+        connection.execute(
+            update(talent_profile_supplement)
+            .where(s.id.in_(stale))
+            .values(
+                is_deleted=s.id,
+                revoked_at=database_now(connection),
+                revoked_by=actor,
+                revoke_reason="采纳的来源明细已变更或撤回",
+                updated_by=actor,
+            )
+        )
+
+
+def _read_catalog(
+    connection: Connection, name: str, references: set, *, hierarchy=False
+) -> dict:
     if not references:
         return {}
     spec = CATALOGS[name]
@@ -134,11 +211,15 @@ def _read_catalog(connection: Connection, name: str, references: set) -> dict:
     if spec.qualifier:
         keys.add(spec.qualifier)
     if name == "school":
-        keys.update(("is_985", "is_211", "is_double"))
+        keys.update(("school_level", "is_985", "is_211", "is_double"))
     if name == "certificate":
         keys.add("certificate_type")
     if name == "industry":
         keys.add("level_no")
+    hierarchy_fields = {"level_no", "parent_code"} if hierarchy else set()
+    if hierarchy and name in {"position", "function"}:
+        hierarchy_fields.add("standard_code")
+    keys.update(hierarchy_fields)
     extra = (
         [column("industry_json", JSON), column("aliases", JSON)]
         if name == "company"
@@ -158,7 +239,12 @@ def _read_catalog(connection: Connection, name: str, references: set) -> dict:
         if spec.qualifier:
             item["qualifier"] = row[spec.qualifier]
         if name == "school":
-            item.update({flag: row[flag] for flag in ("is_985", "is_211", "is_double")})
+            item.update(
+                {
+                    key: row[key]
+                    for key in ("school_level", "is_985", "is_211", "is_double")
+                }
+            )
         if name == "company":
             item["industry_json"] = row["industry_json"]
             item["aliases"] = row["aliases"]
@@ -166,6 +252,7 @@ def _read_catalog(connection: Connection, name: str, references: set) -> dict:
             item["certificate_type"] = row["certificate_type"]
         if name == "industry":
             item["level_no"] = row["level_no"]
+        item.update({key: row[key] for key in hierarchy_fields})
         entries[ref] = item
     return entries
 
@@ -271,10 +358,15 @@ def _industry_terms(connection, names):
     return resolve_catalog_terms(names, rows)
 
 
-def _knowledge(connection: Connection, facts: dict) -> dict:
+def _knowledge(connection: Connection, facts: dict, *, resolved_fields=False) -> dict:
     refs = defaultdict(set)
     for source_type, rows in facts.items():
         for row in rows:
+            for field, catalog in (
+                ("practice_skill_codes", "skill"),
+                ("context_industry_codes", "industry"),
+            ):
+                refs[catalog].update(ref for ref in row.get(field, {}).values() if ref)
             for field, name in _CATALOG_FIELDS.items():
                 if row.get(field):
                     refs[name].add(row[field])
@@ -284,7 +376,7 @@ def _knowledge(connection: Connection, facts: dict) -> dict:
                 ]
                 refs[name].add(row["concept_code"])
     work = facts.get("resume_work_experience", ())
-    employers = _exact_work_employers(connection, work)
+    employers = {} if resolved_fields else _exact_work_employers(connection, work)
     refs["company"].update(employers.values())
     result = {
         "company": _read_catalog(connection, "company", refs.pop("company", set()))
@@ -308,6 +400,8 @@ def _knowledge(connection: Connection, facts: dict) -> dict:
         if not row.get("industry_name") and not row.get("industry_concept_code")
         for _, name in work_industry_contexts(row)
     )
+    if resolved_fields:
+        work_names.clear()
     career_names = {
         name
         for rows in (work, facts.get("resume_project_experience", ()))
@@ -329,7 +423,25 @@ def _knowledge(connection: Connection, facts: dict) -> dict:
         if isinstance(items, list):
             refs["industry"].update(code for code in items if isinstance(code, str))
     for name, values in sorted(refs.items()):
-        result[name] = _read_catalog(connection, name, values)
+        # A target comparison needs the enabled canonical families in this edition.
+        hierarchy = name in {"industry", "position", "function"} and any(
+            row.get(f"expected_{name}_concept_code")
+            for row in facts.get("resume_intent", ())
+        )
+        entries = _read_catalog(connection, name, values, hierarchy=hierarchy)
+        if hierarchy:
+            queried = set(values)
+            batch = entries
+            while parents := {
+                code
+                for term in batch.values()
+                for key in ("parent_code", "standard_code")
+                if (code := term.get(key)) and code not in queried
+            }:
+                queried.update(parents)
+                batch = _read_catalog(connection, name, parents, hierarchy=True)
+                entries.update(batch)
+        result[name] = entries
     _freeze_listings(connection, result)
     return result
 
@@ -469,12 +581,42 @@ def _freeze_skill_disclosures(connection: Connection, primary: int, rows: list) 
         task_id = int(token)
 
 
-def freeze_inputs(connection: Connection, talent_id: int) -> dict | None:
+def _coverage_input_counts(connection: Connection, owner, primary):
+    contact, intent = r.resume_contact.c, r.resume_intent.c
+    # Only the number of present contact types enters the portrait snapshot.
+    contact_count = connection.scalar(
+        select(func.count(contact.contact_type.distinct())).where(
+            contact.resume_id == primary,
+            contact.is_deleted == 0,
+            contact.contact_type.in_((1, 2, 3)),
+            func.length(contact.value_cipher) > 0,
+        )
+    )
+    intents = connection.execute(
+        select(*(intent[key] for key in _COVERAGE_INTENT_FIELDS)).where(
+            intent.resume_id == primary,
+            intent.is_deleted == 0,
+        )
+    ).mappings()
+    return {
+        "basic": basic_field_count(owner, contact_count),
+        "intent": intent_count(intents),
+    }
+
+
+def freeze_inputs(
+    connection: Connection, talent_id: int, *, published_manifest=None
+) -> dict | None:
     """Read one consistent snapshot (caller uses REPEATABLE READ or serializes writers)."""
     t, b, d = talent.c, talent_resume.c, r.resume.c
     owners = (
         connection.execute(
-            select(d.id.label("resume_id"), d.revision, t.resume_primary_id)
+            select(
+                d.id.label("resume_id"),
+                d.revision,
+                t.resume_primary_id,
+                *(t[key] for key in _COVERAGE_BASIC_FIELDS),
+            )
             .select_from(
                 talent.join(talent_resume, b.talent_id == t.id).join(
                     r.resume, d.id == b.resume_id
@@ -500,6 +642,11 @@ def freeze_inputs(connection: Connection, talent_id: int) -> dict | None:
     if primary not in sources:
         return None
     adopted = _adopted(connection, talent_id, sources.keys() - {primary})
+    published_supplements = (
+        set(published_manifest.get("supplement_ids", ()))
+        if published_manifest is not None
+        else None
+    )
     facts = {}
     used = {primary}
     for model, fields in _FACT_COLUMNS.items():
@@ -511,8 +658,6 @@ def freeze_inputs(connection: Connection, talent_id: int) -> dict | None:
         query = select(c.id, c.resume_id, *(c[f] for f in fields.split())).where(
             scope, c.is_deleted == 0
         )
-        if model is r.resume_intent:
-            query = query.where(c.is_primary == 1)
         sort = [c.sort_no] if "sort_no" in c else []
         rows = connection.execute(query.order_by(c.resume_id, *sort, c.id)).mappings()
         material = []
@@ -525,6 +670,10 @@ def freeze_inputs(connection: Connection, talent_id: int) -> dict | None:
                     entry
                     for entry in approvals
                     if entry["source_content_hash"] == expected
+                    and (
+                        published_supplements is None
+                        or entry["id"] in published_supplements
+                    )
                 ]
                 if not valid:
                     continue
@@ -534,19 +683,97 @@ def freeze_inputs(connection: Connection, talent_id: int) -> dict | None:
             material.append(item)
         facts[model.name] = material
     _freeze_skill_disclosures(connection, primary, facts["resume_skill"])
-    return {
+    frozen = {
         "talent_id": talent_id,
         "primary_resume_id": primary,
         "sources": [
             {"resume_id": key, "revision": sources[key]} for key in sorted(used)
         ],
         "facts": facts,
-        "knowledge": _knowledge(connection, facts),
     }
+    if not (published_manifest or {}).get("coverage_scores"):
+        frozen["coverage_input_counts"] = _coverage_input_counts(
+            connection, owners[0], primary
+        )
+    if published_manifest is not None and "knowledge" in published_manifest:
+        _restore_catalog_fields(facts, published_manifest)
+        frozen["knowledge"] = published_manifest["knowledge"]
+    else:
+        if published_manifest is None:
+            resolve_fact_fields(connection, frozen)
+        frozen["knowledge"] = _knowledge(
+            connection, facts, resolved_fields=published_manifest is None
+        )
+    return frozen
 
 
-def _version_rows(frozen: dict, dimensions: dict) -> tuple[dict, list]:
-    if set(dimensions) != set(DIMENSION_TABLES):
+def _restore_catalog_fields(facts, manifest):
+    """Restore only the reference fields recorded by the published generation."""
+    for table_name, rows in facts.items():
+        bindings = manifest.get("catalog_fields", {}).get(table_name, {})
+        for row in rows:
+            row.update(bindings.get(str(row["id"]), {}))
+
+
+def source_manifest(frozen: dict, dimensions=None) -> dict:
+    """Retain source identities and the edition of the KB used for these facts."""
+    fields = set(_CATALOG_FIELDS) | {
+        "concept_code",
+        "practice_skill_codes",
+        "context_industry_codes",
+    }
+    bindings = {}
+    for table_name, rows in frozen["facts"].items():
+        for row in rows:
+            resolved = {key: row[key] for key in fields if key in row}
+            if resolved:
+                bindings.setdefault(table_name, {})[str(row["id"])] = resolved
+    manifest = {
+        "primary_resume_id": frozen["primary_resume_id"],
+        "sources": frozen["sources"],
+        "knowledge": frozen["knowledge"],
+        "catalog_fields": bindings,
+        "supplement_ids": sorted(
+            {
+                key
+                for rows in frozen["facts"].values()
+                for row in rows
+                for key in row.get("supplement_ids", [])
+            }
+        ),
+    }
+    if frozen.get("resume_review_sources"):
+        manifest["resume_review_sources"] = frozen["resume_review_sources"]
+    if dimensions is not None:
+        manifest["coverage_scores"] = coverage_scores(frozen, dimensions)
+        facets = {}
+        for key, items in dimensions.items():
+            labels = dict.fromkeys(_CONTACT_MASK.text(item["label"]) for item in items)
+            observed = {
+                (ref["source_type"], ref["source_resume_id"], ref["source_record_id"])
+                for item in items
+                for ref in item["evidence"]
+            }
+            facets[key] = {
+                "values": list(labels)[:2],
+                "count": len(items),
+                "score": min(len(observed), 5) or None,
+            }
+        manifest["preview"] = {
+            "facets": facets,
+            "skills": list(
+                dict.fromkeys(
+                    _CONTACT_MASK.text(item["label"])
+                    for item in dimensions["skill_method"]
+                )
+            )[:3],
+        }
+    return manifest
+
+
+def validate_evidence(frozen: dict, dimensions: dict) -> None:
+    """Reject a portrait whose item lacks evidence on a frozen résumé row."""
+    if set(dimensions) != set(DIMENSION_KEYS):
         raise ValueError(
             "A published portrait needs a result for each of its seven dimensions."
         )
@@ -556,19 +783,14 @@ def _version_rows(frozen: dict, dimensions: dict) -> tuple[dict, list]:
         if source_type in {model.name for model in _FACT_COLUMNS}
         for row in rows
     }
-    payloads = {}
-    references = []
-    for name, items in dimensions.items():
-        payloads[name] = []
-        for number, item in enumerate(items, start=1):
-            payload = {key: value for key, value in item.items() if key != "evidence"}
+    for items in dimensions.values():
+        for item in items:
             evidence = item.get("evidence", [])
             if not evidence:
                 raise ValueError(
                     "Every published dimension item needs structured source evidence."
                 )
-            payloads[name].append({"item_no": number, "payload": payload})
-            for index, ref in enumerate(evidence, start=1):
+            for ref in evidence:
                 locator = (
                     ref["source_type"],
                     ref["source_resume_id"],
@@ -584,126 +806,3 @@ def _version_rows(frozen: dict, dimensions: dict) -> tuple[dict, list]:
                     raise ValueError(
                         "Evidence must refer to a frozen résumé row and contain a bounded excerpt."
                     )
-                references.append(
-                    {
-                        "dimension": name,
-                        "item_no": number,
-                        "evidence_no": index,
-                        "source_type": locator[0],
-                        "source_resume_id": locator[1],
-                        "source_record_id": locator[2],
-                        "snippet": _CONTACT_MASK.text(snippet),
-                    }
-                )
-    return payloads, references
-
-
-def write_version(
-    connection: Connection,
-    *,
-    profile_version: int,
-    build_id: int,
-    digest: bytes,
-    assessed_at: datetime,
-    frozen: dict,
-    summary: dict,
-    dimensions: dict,
-) -> None:
-    """Append one immutable edition inside the owner's publication transaction.
-
-    Each dimension is a list of item dictionaries with an 'evidence' list. Empty
-    dimensions contain no items; their explanation belongs to the edition summary.
-    """
-    payloads, references = _version_rows(frozen, dimensions)
-    owner = {"talent_id": frozen["talent_id"], "profile_version": profile_version}
-    manifest = {
-        "primary_resume_id": frozen["primary_resume_id"],
-        "sources": frozen["sources"],
-        "supplement_ids": sorted(
-            {
-                key
-                for rows in frozen["facts"].values()
-                for row in rows
-                for key in row.get("supplement_ids", [])
-            }
-        ),
-    }
-    connection.execute(
-        insert(talent_profile_version).values(
-            **owner,
-            build_id=build_id,
-            input_digest=digest,
-            assessed_at=assessed_at,
-            source_manifest=manifest,
-            summary=summary,
-        )
-    )
-    for name, items in payloads.items():
-        if items:
-            connection.execute(
-                insert(DIMENSION_TABLES[name]), [owner | item for item in items]
-            )
-    if references:
-        connection.execute(
-            insert(talent_profile_version_evidence), [owner | ref for ref in references]
-        )
-
-
-def read_version(
-    connection: Connection, talent_id: int, profile_version: int
-) -> dict | None:
-    """Return a single edition for a visible, active owner, preserving frozen evidence order."""
-    v, t = talent_profile_version.c, talent.c
-    header = one(
-        connection,
-        select(talent_profile_version)
-        .join(talent, t.id == v.talent_id)
-        .where(
-            v.talent_id == talent_id,
-            v.profile_version == profile_version,
-            t.tenant_id == 0,
-            t.is_deleted == 0,
-            available_talent(),
-        ),
-    )
-    if header is None:
-        return None
-
-    def edition(model):
-        return (
-            model.c.talent_id == talent_id,
-            model.c.profile_version == profile_version,
-        )
-
-    e = talent_profile_version_evidence.c
-    refs = defaultdict(list)
-    for row in connection.execute(
-        select(
-            e.dimension,
-            e.item_no,
-            e.source_type,
-            e.source_resume_id,
-            e.source_record_id,
-            e.snippet,
-        )
-        .where(*edition(talent_profile_version_evidence))
-        .order_by(e.dimension, e.item_no, e.evidence_no)
-    ).mappings():
-        refs[(row["dimension"], row["item_no"])].append(
-            {
-                key: value
-                for key, value in row.items()
-                if key not in {"dimension", "item_no"}
-            }
-        )
-    dimensions = {}
-    for name, model in DIMENSION_TABLES.items():
-        rows = connection.execute(
-            select(model.c.item_no, model.c.payload)
-            .where(*edition(model))
-            .order_by(model.c.item_no)
-        ).mappings()
-        dimensions[name] = [
-            row["payload"] | {"evidence": refs[(name, row["item_no"])]} for row in rows
-        ]
-    return dict(header) | {"dimensions": dimensions}

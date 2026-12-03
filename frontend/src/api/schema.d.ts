@@ -540,6 +540,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/talents/{talent_id}/profile/supplements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查看其他简历可补充的事实 */
+        get: operations["listProfileSupplements"];
+        put?: never;
+        /** 采纳或撤销一条补充事实 */
+        post: operations["reviewProfileSupplement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/knowledge/mappings/groups": {
         parameters: {
             query?: never;
@@ -804,6 +822,18 @@ export interface components {
             /** Requestid */
             requestId: string;
         };
+        /** ApiResponse[SupplementCandidate] */
+        ApiResponse_SupplementCandidate_: {
+            status: components["schemas"]["ResponseStatus"];
+            /** Msg */
+            msg: string;
+            data: components["schemas"]["SupplementCandidate"] | null;
+            errorCode: components["schemas"]["ErrorCode"] | null;
+            /** Errormsg */
+            errorMsg: string | null;
+            /** Requestid */
+            requestId: string;
+        };
         /** ApiResponse[TalentDetail] */
         ApiResponse_TalentDetail_: {
             status: components["schemas"]["ResponseStatus"];
@@ -860,6 +890,19 @@ export interface components {
             msg: string;
             /** Data */
             data: components["schemas"]["ParseAttempt"][] | null;
+            errorCode: components["schemas"]["ErrorCode"] | null;
+            /** Errormsg */
+            errorMsg: string | null;
+            /** Requestid */
+            requestId: string;
+        };
+        /** ApiResponse[list[SupplementCandidate]] */
+        ApiResponse_list_SupplementCandidate__: {
+            status: components["schemas"]["ResponseStatus"];
+            /** Msg */
+            msg: string;
+            /** Data */
+            data: components["schemas"]["SupplementCandidate"][] | null;
             errorCode: components["schemas"]["ErrorCode"] | null;
             /** Errormsg */
             errorMsg: string | null;
@@ -1491,7 +1534,7 @@ export interface components {
              * Catalog
              * @enum {string}
              */
-            catalog: "school" | "major" | "company" | "position" | "industry" | "function" | "skill" | "language" | "certificate";
+            catalog: "ethnicity" | "school" | "major" | "company" | "position" | "industry" | "function" | "skill" | "language" | "certificate";
             /** Items */
             items: components["schemas"]["MappingSelection"][];
             /** Targetreference */
@@ -1512,7 +1555,7 @@ export interface components {
             /** Resumeid */
             resumeId?: string | null;
             /** Catalog */
-            catalog?: ("school" | "major" | "company" | "position" | "industry" | "function" | "skill" | "language" | "certificate") | null;
+            catalog?: ("ethnicity" | "school" | "major" | "company" | "position" | "industry" | "function" | "skill" | "language" | "certificate") | null;
             /** Termkey */
             termKey?: string | null;
             /** Occurrencecount */
@@ -1537,6 +1580,8 @@ export interface components {
         };
         /** MappingOccurrence */
         MappingOccurrence: {
+            /** Talentid */
+            talentId?: string | null;
             /** Id */
             id: string;
             /** Resumeid */
@@ -1555,7 +1600,7 @@ export interface components {
              * Catalog
              * @enum {string}
              */
-            catalog: "school" | "major" | "company" | "position" | "industry" | "function" | "skill" | "language" | "certificate";
+            catalog: "ethnicity" | "school" | "major" | "company" | "position" | "industry" | "function" | "skill" | "language" | "certificate";
             /** Path */
             path: string;
             /** Sourcefield */
@@ -1795,6 +1840,42 @@ export interface components {
          * @enum {integer}
          */
         ParseStatus: 1 | 2 | 3 | 4 | 5;
+        /** ProfileAttribute */
+        ProfileAttribute: {
+            /** Kind */
+            kind: string;
+            /** Label */
+            label: string;
+            /** Detail */
+            detail?: string | null;
+            /** Sourceurl */
+            sourceUrl?: string | null;
+        };
+        /** ProfileCoverageScore */
+        ProfileCoverageScore: {
+            /**
+             * Key
+             * @enum {string}
+             */
+            key: "basic" | "intent" | "industry_company" | "position_function" | "experience" | "credential_language" | "skill_method";
+            /** Label */
+            label: string;
+            /**
+             * Score
+             * @description 资料覆盖分值，范围 0–1
+             */
+            score: number;
+            /**
+             * Count
+             * @description 本维有值的字段数或不同资料条数
+             */
+            count: number;
+            /**
+             * Total
+             * @description 基本信息的字段总数
+             */
+            total?: number | null;
+        };
         /** ProfileDimension */
         ProfileDimension: {
             /**
@@ -1814,6 +1895,15 @@ export interface components {
             /** Items */
             items: components["schemas"]["ProfileItem"][];
         };
+        /** ProfileEducationSummary */
+        ProfileEducationSummary: {
+            /** School */
+            school?: string | null;
+            /** Major */
+            major?: string | null;
+            /** Attributes */
+            attributes?: components["schemas"]["ProfileAttribute"][];
+        };
         /** ProfileEvidence */
         ProfileEvidence: {
             /** Resumeid */
@@ -1829,6 +1919,13 @@ export interface components {
             recordId: string;
             /** Snippet */
             snippet: string;
+            /** Supplementid */
+            supplementId?: string | null;
+            /**
+             * Confidence
+             * @description 这条证据对来源原文的支持度
+             */
+            confidence?: number | null;
         };
         /** ProfileFacet */
         ProfileFacet: {
@@ -1843,6 +1940,11 @@ export interface components {
             values: string[];
             /** Count */
             count: number;
+            /**
+             * Score
+             * @description 证据覆盖等级；按本页预览读取到的来源明细数折算，仅供列表快速比较资料多少。
+             */
+            score?: number | null;
         };
         /** ProfileFeature */
         ProfileFeature: {
@@ -1914,6 +2016,8 @@ export interface components {
             disclosedLevelText?: string | null;
             /** Fields */
             fields?: components["schemas"]["FeatureField"][];
+            /** Attributes */
+            attributes?: components["schemas"]["ProfileAttribute"][];
             /** Evidence */
             evidence: components["schemas"]["ProfileEvidence"][];
         };
@@ -1963,12 +2067,45 @@ export interface components {
             insufficientCount: number;
             /** Labels */
             labels: string[];
+            /**
+             * Insufficientlabels
+             * @description 因资料不足而无法判定的规则名称；列表用它把「资料不足」提示落到具体规则。
+             */
+            insufficientLabels?: string[];
         };
         /**
          * ProfileState
          * @enum {integer}
          */
         ProfileState: 1 | 2 | 3 | 4 | 5 | 6;
+        /** ProfileTag */
+        ProfileTag: {
+            /** Tagtype */
+            tagType: number;
+            /** Category */
+            category: string;
+            /** Name */
+            name: string;
+            /** Conceptcode */
+            conceptCode?: string | null;
+            /** Evidence */
+            evidence: components["schemas"]["ProfileEvidence"][];
+            review?: components["schemas"]["ProfileTagReview"] | null;
+            /** Attributes */
+            attributes?: components["schemas"]["ProfileAttribute"][];
+        };
+        /** ProfileTagReview */
+        ProfileTagReview: {
+            /** Resumeid */
+            resumeId: string;
+            /** Path */
+            path: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "deferred" | "ignored" | "mapped";
+        };
         /** Project */
         Project: {
             /** Isongoing */
@@ -2478,12 +2615,58 @@ export interface components {
              */
             identityMatchAllowed: boolean;
         };
+        /** SupplementCandidate */
+        SupplementCandidate: {
+            /**
+             * Sourcetype
+             * @enum {string}
+             */
+            sourceType: "resume_certificate" | "resume_award" | "resume_skill" | "resume_language" | "resume_education" | "resume_work_experience" | "resume_project_experience";
+            /** Resumeid */
+            resumeId: string;
+            /** Recordid */
+            recordId: string;
+            /** Revision */
+            revision: number;
+            /** Contenthash */
+            contentHash: string;
+            /** Supplementid */
+            supplementId?: string | null;
+            /** Label */
+            label: string;
+            /** Detail */
+            detail: string;
+        };
+        /** SupplementDecision */
+        SupplementDecision: {
+            /**
+             * Sourcetype
+             * @enum {string}
+             */
+            sourceType: "resume_certificate" | "resume_award" | "resume_skill" | "resume_language" | "resume_education" | "resume_work_experience" | "resume_project_experience";
+            /** Resumeid */
+            resumeId: string;
+            /** Recordid */
+            recordId: string;
+            /** Revision */
+            revision: number;
+            /** Contenthash */
+            contentHash: string;
+            /** Supplementid */
+            supplementId?: string | null;
+            /** Adopt */
+            adopt: boolean;
+            /** Reason */
+            reason: string;
+        };
         /** TalentDetail */
         TalentDetail: {
             /** Id */
             id: string;
             /** Name */
             name: string | null;
+            /** Gendercode */
+            genderCode?: number | null;
             /** Primaryresumeid */
             primaryResumeId: string | null;
             /** Currentlocation */
@@ -2549,8 +2732,6 @@ export interface components {
             createdAt?: string | null;
             /** Lastactiveat */
             lastActiveAt?: string | null;
-            /** Gendercode */
-            genderCode?: number | null;
             /** Birthyear */
             birthYear?: number | null;
             /** Birthmonth */
@@ -2599,8 +2780,25 @@ export interface components {
             assessedAt?: string | null;
             /** Summarytext */
             summaryText?: string | null;
+            /** Senioritylevel */
+            seniorityLevel?: (1 | 2 | 3 | 4 | 5) | null;
+            /** Totalworkyears */
+            totalWorkYears?: number | null;
+            /** Managementyears */
+            managementYears?: number | null;
+            /** Avgtenuremonths */
+            avgTenureMonths?: number | null;
+            /** Jobchangecount */
+            jobChangeCount?: number | null;
+            educationSummary?: components["schemas"]["ProfileEducationSummary"] | null;
+            /** Latestemploymentattributes */
+            latestEmploymentAttributes?: components["schemas"]["ProfileAttribute"][];
+            /** Tags */
+            tags?: components["schemas"]["ProfileTag"][];
             /** Dimensions */
             dimensions?: components["schemas"]["ProfileDimension"][];
+            /** Coveragescores */
+            coverageScores?: components["schemas"]["ProfileCoverageScore"][];
             /** Featuregroups */
             featureGroups?: components["schemas"]["ProfileFeatureGroup"][];
             /** Featuredfeatures */
@@ -2624,6 +2822,17 @@ export interface components {
             status: components["schemas"]["ResumeStatus"];
             /** Revision */
             revision: number;
+            channelCode: components["schemas"]["ResumeChannel"];
+            ingestMethod: components["schemas"]["IngestMethod"];
+            /** Updatedby */
+            updatedBy: string;
+            /**
+             * Updatedat
+             * Format: date-time
+             */
+            updatedAt: string;
+            /** Fileavailable */
+            fileAvailable: boolean;
         };
         /**
          * TalentState
@@ -2636,6 +2845,8 @@ export interface components {
             id: string;
             /** Name */
             name: string | null;
+            /** Gendercode */
+            genderCode?: number | null;
             /** Primaryresumeid */
             primaryResumeId: string | null;
             /** Currentlocation */
@@ -5760,6 +5971,180 @@ export interface operations {
             };
         };
     };
+    listProfileSupplements: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                talent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_list_SupplementCandidate__"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+        };
+    };
+    reviewProfileSupplement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                talent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupplementDecision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_SupplementCandidate_"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+        };
+    };
     mappingGroups: {
         parameters: {
             query?: {
@@ -5767,7 +6152,7 @@ export interface operations {
                 pageSize?: number;
                 view?: "resume" | "term";
                 status?: ("pending" | "deferred" | "ignored" | "mapped") | "all";
-                catalog?: ("school" | "major" | "company" | "position" | "industry" | "function" | "skill" | "language" | "certificate") | null;
+                catalog?: ("ethnicity" | "school" | "major" | "company" | "position" | "industry" | "function" | "skill" | "language" | "certificate") | null;
                 q?: string | null;
                 resumeId?: string | null;
                 parseTaskId?: string | null;
@@ -5861,7 +6246,7 @@ export interface operations {
                 pageSize?: number;
                 view?: "resume" | "term";
                 status?: ("pending" | "deferred" | "ignored" | "mapped") | "all";
-                catalog?: ("school" | "major" | "company" | "position" | "industry" | "function" | "skill" | "language" | "certificate") | null;
+                catalog?: ("ethnicity" | "school" | "major" | "company" | "position" | "industry" | "function" | "skill" | "language" | "certificate") | null;
                 q?: string | null;
                 resumeId?: string | null;
                 parseTaskId?: string | null;
@@ -5953,7 +6338,7 @@ export interface operations {
             query: {
                 pageNo?: number;
                 pageSize?: number;
-                catalog: "school" | "major" | "company" | "position" | "industry" | "function" | "skill" | "language" | "certificate";
+                catalog: "ethnicity" | "school" | "major" | "company" | "position" | "industry" | "function" | "skill" | "language" | "certificate";
                 q?: string | null;
             };
             header?: never;

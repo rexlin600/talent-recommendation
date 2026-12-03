@@ -9,6 +9,7 @@ from pydantic import ValidationError
 from sqlalchemy import select, update
 
 from app.common.enums.resume_enums import ResumeStatus
+from app.common.enums.talent_enums import ProfileState
 from app.common.util.database_util import locked_insert, one
 from app.common.util.resume_profile_util import redact_resume_text
 from app.common.util.resume_text_util import resume_lookup_key
@@ -19,9 +20,11 @@ from app.exception.errors import BusinessError
 from app.exception.resume_errors import resume_conflict
 from app.models.knowledge import (
     RESUME_MAPPING_SUBJECT,
+    TALENT_MAPPING_SUBJECT,
     kb_mapping_occurrence,
     kb_mapping_review,
 )
+from app.models.talent import talent_profile
 from app.schemas.resume.profile import ResumeProfile
 from app.services.resume import mapping_catalog
 from app.services.resume.dictionary import _links
@@ -64,29 +67,39 @@ class MappingReviewService:
 
     def decide(self, body):
         request_key = str(body.request_key)
-        request_hash = sha256(
-            json.dumps(body.model_dump(mode="json"), sort_keys=True).encode()
-        ).hexdigest()
-        catalog = (
-            body.catalog if body.action == "create" or body.publish_alias else None
-        )
         with self.archive.engine.connect() as connection:
             connection.execution_options(isolation_level="READ COMMITTED")
             # Subject identities never change. End this read before acquiring
             # parent locks so it cannot establish a stale transaction snapshot.
             initial = self._subjects(connection, body.items)
             connection.rollback()
+            scopes = {kind for _, kind, _ in initial.values()}
+            namespace = (
+                next(iter(scopes)) if len(scopes) == 1 else RESUME_MAPPING_SUBJECT
+            )
+            if (
+                scopes == {TALENT_MAPPING_SUBJECT}
+                and body.action in ("bind", "create")
+                and "publish_alias" not in body.model_fields_set
+            ):
+                body = body.model_copy(update={"publish_alias": True})
+            request_hash = sha256(
+                json.dumps(body.model_dump(mode="json"), sort_keys=True).encode()
+            ).hexdigest()
+            catalog = (
+                body.catalog if body.action == "create" or body.publish_alias else None
+            )
             with mapping_catalog.catalog_transaction(connection, catalog):
                 return self._decide(
-                    connection, body, request_key, request_hash, initial
+                    connection, body, request_key, request_hash, initial, namespace
                 )
 
-    def _decide(self, connection, body, request_key, request_hash, initial):
+    def _decide(self, connection, body, request_key, request_hash, initial, namespace):
         review = kb_mapping_review
         locked_insert(
             connection,
             review,
-            subject_type=RESUME_MAPPING_SUBJECT,
+            subject_type=namespace,
             request_key=request_key,
             request_hash=request_hash,
             catalog=body.catalog,
@@ -98,7 +111,7 @@ class MappingReviewService:
             connection,
             select(review)
             .where(
-                review.c.subject_type == RESUME_MAPPING_SUBJECT,
+                review.c.subject_type == namespace,
                 review.c.request_key == request_key,
             )
             .with_for_update(),
@@ -114,20 +127,6 @@ class MappingReviewService:
         work = self._prepare(connection, body, initial, conflicts)
         target = self._target(connection, body, work, conflicts)
         self._publish_aliases(connection, body, work, target)
-        if target is not None:
-            construction.lock_talents(
-                connection,
-                [
-                    binding["talent_id"]
-                    for document, _, _ in work
-                    if document["confirmed_at"] is not None
-                    and (
-                        binding := construction.current_binding(
-                            connection, document["id"]
-                        )
-                    )
-                ],
-            )
         receipt = {
             "requestKey": request_key,
             "applied": 0,
@@ -165,10 +164,21 @@ class MappingReviewService:
     def _subjects(connection, items):
         occurrence = kb_mapping_occurrence.c
         return {
-            str(row.id): row.subject_id
+            str(row.id): (
+                row.source_resume_id or row.subject_id,
+                row.subject_type,
+                row.subject_id,
+            )
             for row in connection.execute(
-                select(occurrence.id, occurrence.subject_id).where(
-                    occurrence.subject_type == RESUME_MAPPING_SUBJECT,
+                select(
+                    occurrence.id,
+                    occurrence.subject_id,
+                    occurrence.source_resume_id,
+                    occurrence.subject_type,
+                ).where(
+                    occurrence.subject_type.in_(
+                        (RESUME_MAPPING_SUBJECT, TALENT_MAPPING_SUBJECT)
+                    ),
                     occurrence.id.in_([int(item.id) for item in items]),
                 )
             )
@@ -178,15 +188,45 @@ class MappingReviewService:
         occurrence = kb_mapping_occurrence
         per_resume = defaultdict(list)
         for item in body.items:
-            if (resume_id := initial.get(item.id)) is None:
+            if (subject := initial.get(item.id)) is None:
                 conflicts[item.id] = _rejected(item.id, "词条出现项不存在")
             else:
-                per_resume[resume_id].append(item)
+                per_resume[subject[0]].append(item)
         work = []
         dao = ResumeDAO(connection)
         documents = {
             resume_id: dao.get(resume_id, lock=True) for resume_id in sorted(per_resume)
         }
+        portrait_ids = {
+            owner
+            for _, kind, owner in initial.values()
+            if kind == TALENT_MAPPING_SUBJECT
+        }
+        # Archive edits acquire résumé locks followed by ordered talent locks. Publishers
+        # lock their talent before touching occurrences. Follow the same order here.
+        bindings = {
+            rid: link["talent_id"]
+            for rid, doc in documents.items()
+            if doc
+            and doc["confirmed_at"] is not None
+            and (link := construction.current_binding(connection, rid))
+        }
+        owners = construction.lock_talents(
+            connection, portrait_ids | set(bindings.values())
+        )
+        active_portraits = (
+            set(
+                connection.scalars(
+                    select(talent_profile.c.talent_id).where(
+                        talent_profile.c.talent_id.in_(portrait_ids),
+                        talent_profile.c.is_deleted == 0,
+                        talent_profile.c.state == ProfileState.AVAILABLE,
+                    )
+                )
+            )
+            if portrait_ids
+            else set()
+        )
         for resume_id, document in documents.items():
             selections = per_resume[resume_id]
             if not document or document["status"] in (
@@ -201,8 +241,13 @@ class MappingReviewService:
                     }
                 )
                 continue
-            profile = self.archive.current_profile(dao, document)
-            if profile is None:
+            needs_profile = any(
+                initial[item.id][1] == RESUME_MAPPING_SUBJECT for item in selections
+            )
+            profile = (
+                self.archive.current_profile(dao, document) if needs_profile else None
+            )
+            if needs_profile and profile is None:
                 conflicts.update(
                     {
                         item.id: _rejected(item.id, "当前简历资料不可用")
@@ -210,7 +255,11 @@ class MappingReviewService:
                     }
                 )
                 continue
-            fields = {row["path"]: row for row in occurrence_values(profile)}
+            fields = (
+                {row["path"]: row for row in occurrence_values(profile)}
+                if profile
+                else {}
+            )
             current = {
                 str(row["id"]): row
                 for row in connection.execute(
@@ -222,18 +271,28 @@ class MappingReviewService:
             eligible = []
             for item in selections:
                 row = current.get(item.id)
-                if (
-                    not row
-                    or not row["is_active"]
-                    or item.revision != document["revision"]
-                ):
+                is_portrait = initial[item.id][1] == TALENT_MAPPING_SUBJECT
+                owner = initial[item.id][2]
+                revision = (
+                    (row["review_id"] or 0)
+                    if row and is_portrait
+                    else document["revision"]
+                )
+                if not row or not row["is_active"] or item.revision != revision:
                     reason = "简历资料或审核状态已更新，请刷新后重新选择"
+                elif is_portrait and (
+                    bindings.get(resume_id) != owner
+                    or owner not in active_portraits
+                    or not owners.get(owner, {}).get("available")
+                ):
+                    reason = "画像来源已更新，请在重新发布后审核"
                 elif row["catalog"] != body.catalog:
                     reason = "词条出现项与所选目录不一致"
                 elif row["status"] not in ("pending", "deferred", "ignored"):
                     reason = "词条出现项已经完成审核"
-                elif not (field := fields.get(row["path"])) or not same_occurrence(
-                    row, field
+                elif not is_portrait and (
+                    not (field := fields.get(row["path"]))
+                    or not same_occurrence(row, field)
                 ):
                     reason = "原值或限定条件已变更，请刷新后重新选择"
                 else:
@@ -318,8 +377,16 @@ class MappingReviewService:
         resume_id = document["id"]
         occurrence = kb_mapping_occurrence
         status = "ignored" if body.action == "ignore" else "deferred"
-        if target is not None:
-            paths = {row["path"] for row in items}
+        resume_items = [
+            row for row in items if row["subject_type"] == RESUME_MAPPING_SUBJECT
+        ]
+        portrait_ids = {
+            row["subject_id"]
+            for row in items
+            if row["subject_type"] == TALENT_MAPPING_SUBJECT
+        }
+        if target is not None and resume_items:
+            paths = {row["path"] for row in resume_items}
             for link in _links(profile):
                 if link.path in paths:
                     setattr(link.item, link.field, target)
@@ -329,6 +396,7 @@ class MappingReviewService:
                 raise BusinessError(
                     ErrorCode.INVALID_REQUEST, "目标词条编码与档案字段类型不兼容"
                 ) from None
+        if target is not None:
             status = "mapped"
         # Profile synchronization keeps an existing mapping when it has a human decision.
         connection.execute(
@@ -336,14 +404,18 @@ class MappingReviewService:
             .where(occurrence.c.id.in_([row["id"] for row in items]))
             .values(status=status, reference=target, review_id=review_id)
         )
-        if target is not None:
+        if target is not None and resume_items:
             archive.write_profile(
                 ResumeDAO(connection), document, profile, identity_changed=False
             )
-        else:
+        elif resume_items:
             archive._advance(connection, document)
-        archive._log(connection, resume_id, _ACTIONS[body.action], body.reason)
+        if resume_items:
+            archive._log(connection, resume_id, _ACTIONS[body.action], body.reason)
+        for owner in sorted(portrait_ids):
+            if target is not None:
+                construction.mark_profile_pending(connection, owner, archive.actor)
         return {
             "resumeId": str(resume_id),
-            "revision": document["revision"] + 1,
+            "revision": document["revision"] + bool(resume_items),
         }

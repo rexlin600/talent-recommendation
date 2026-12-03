@@ -1,47 +1,30 @@
-"""Schedules and validated batch parameters for talent portrait jobs."""
+"""Schedule and validated batch parameter for the talent portrait job."""
 
 from pydantic import Field
 
 from app.core.task.job_contract import JobParams, JobSchedule
 
 
-class ProfileParams(JobParams):
+class ProfileBuild(JobParams):
     domain = "画像"
 
-
-class ProfileDispatch(ProfileParams):
-    limit: int = Field(default=5, ge=1, le=20)
-    lease_seconds: int = Field(default=120, ge=30, le=150)
+    limit: int = Field(default=20, ge=1, le=200)
 
 
-class ProfileRecovery(ProfileParams):
-    limit: int = Field(default=50, ge=1, le=500)
-    max_attempts: int = Field(default=3, ge=1, le=10)
-
-
-class ProfilePublish(ProfileParams):
-    limit: int = Field(default=10, ge=1, le=100)
-
-
-# Dispatch claims bounded batches of dimension tasks under independent leases.
-PROFILE_DISPATCH = JobSchedule(
-    "talentProfileDispatch",
-    "【人才】调度画像构建",
+# One run freezes, generates and publishes each queued portrait in a single transaction.
+PROFILE_BUILD = JobSchedule(
+    "talentProfileBuild",
+    "【人才】生成人才画像",
     "20/30 * * * * ?",
     180,
-    ProfileDispatch,
-)
-# Recovery retries only failed or expired dimensions up to the attempt limit.
-PROFILE_RECOVERY = JobSchedule(
-    "talentProfileRecover",
-    "【人才】恢复画像构建",
-    "40 * * * * ?",
-    60,
-    ProfileRecovery,
-)
-# Publish validates all seven results and their shared input before committing.
-PROFILE_PUBLISH = JobSchedule(
-    "talentProfilePublish", "【人才】发布画像", "25/30 * * * * ?", 90, ProfilePublish
+    ProfileBuild,
 )
 
-TALENT_JOBS = (PROFILE_DISPATCH, PROFILE_RECOVERY, PROFILE_PUBLISH)
+TALENT_JOBS = (PROFILE_BUILD,)
+
+# Handlers of earlier designs. The installer removes their scheduler records.
+RETIRED_TALENT_JOBS = (
+    "talentProfileDispatch",
+    "talentProfileRecover",
+    "talentProfilePublish",
+)

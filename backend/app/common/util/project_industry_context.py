@@ -74,6 +74,18 @@ def project_contexts(row):
             yield clause, list(dict.fromkeys(names))
 
 
+def explicit_project_industries(row):
+    """Only an explicitly named business domain qualifies as an unstaged KB term."""
+    for sentence in _SENTENCE.split(row.get("project_content") or ""):
+        if _EXCLUDED.search(sentence):
+            continue
+        for clause in re.split(r"[,，]", sentence):
+            for match in _EXPLICIT.finditer(clause):
+                name = (match[1] or match[2]).strip()
+                if name:
+                    yield clause.strip(), name
+
+
 _DAIRY_ACTIVITY = re.compile(
     r"^(?:本人|我)?(?:曾|主要|长期|直接)?(?:负责|从事|开展|承担)(?:了)?"
     r"(?:公司|本部门)?(?P<sector>乳制品|奶制品|乳业|乳品加工)(?:行业)?(?:的)?"
@@ -167,6 +179,12 @@ def career_industry_contexts(row):
                     yield "business", clause, direct[1]
 
 
+def industry_alias_names(alias):
+    yield alias
+    if alias.endswith("行业") and len(alias) > 3:
+        yield alias[:-2]
+
+
 def resolve_catalog_terms(phrases, entries):
     """Prefer an exact standard name; emit an alias only when it is unambiguous."""
     names, aliases = defaultdict(set), defaultdict(set)
@@ -175,9 +193,8 @@ def resolve_catalog_terms(phrases, entries):
         names[entry["concept_name"]].add(code)
         for alias in entry["aliases"] or ():
             if isinstance(alias, str):
-                aliases[alias].add(code)
-                if alias.endswith("行业") and len(alias) > 3:
-                    aliases[alias[:-2]].add(code)
+                for name in industry_alias_names(alias):
+                    aliases[name].add(code)
     resolved = {}
     for phrase in sorted(phrases):
         matches = names.get(phrase) or aliases.get(phrase)

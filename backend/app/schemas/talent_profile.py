@@ -4,6 +4,7 @@ from typing import Literal
 from pydantic import Field
 
 from app.common.enums.talent_enums import ProfileState
+from app.schemas.resume.mapping import ReviewStatus
 from app.schemas.resume.profile import Reason, RecordId, ResumeData
 
 DimensionKey = Literal[
@@ -35,6 +36,39 @@ class ProfileEvidence(ResumeData):
     source_type: SourceTable
     record_id: RecordId
     snippet: str = Field(min_length=1, max_length=500)
+    supplement_id: RecordId | None = None
+    confidence: float | None = Field(
+        default=None, ge=0, le=1, description="这条证据对来源原文的支持度"
+    )
+
+
+class ProfileTagReview(ResumeData):
+    resume_id: RecordId
+    path: str
+    status: ReviewStatus
+
+
+class ProfileAttribute(ResumeData):
+    kind: str
+    label: str
+    detail: str | None = None
+    source_url: str | None = None
+
+
+class ProfileEducationSummary(ResumeData):
+    school: str | None = None
+    major: str | None = None
+    attributes: list[ProfileAttribute] = Field(default_factory=list)
+
+
+class ProfileTag(ResumeData):
+    tag_type: int
+    category: str
+    name: str
+    concept_code: str | None = None
+    evidence: list[ProfileEvidence]
+    review: ProfileTagReview | None = None
+    attributes: list[ProfileAttribute] = Field(default_factory=list)
 
 
 FeatureKey = Literal[
@@ -113,6 +147,7 @@ class ProfileItem(ResumeData):
     )
     disclosed_level_text: str | None = None
     fields: list[FeatureField] = Field(default_factory=list)
+    attributes: list[ProfileAttribute] = Field(default_factory=list)
     evidence: list[ProfileEvidence] = Field(min_length=1)
 
 
@@ -124,6 +159,22 @@ class ProfileDimension(ResumeData):
     )
     basis: str
     items: list[ProfileItem]
+
+
+class ProfileCoverageScore(ResumeData):
+    key: Literal[
+        "basic",
+        "intent",
+        "industry_company",
+        "position_function",
+        "experience",
+        "credential_language",
+        "skill_method",
+    ]
+    label: str
+    score: float = Field(ge=0, le=1, description="资料覆盖分值，范围 0–1")
+    count: int = Field(ge=0, description="本维有值的字段数或不同资料条数")
+    total: int | None = Field(default=None, ge=1, description="基本信息的字段总数")
 
 
 class ProfileFinding(ResumeData):
@@ -157,7 +208,16 @@ class TalentPortrait(ResumeData):
     generated_at: datetime | None = None
     assessed_at: datetime | None = None
     summary_text: str | None = None
+    seniority_level: Literal[1, 2, 3, 4, 5] | None = None
+    total_work_years: float | None = None
+    management_years: float | None = None
+    avg_tenure_months: float | None = None
+    job_change_count: int | None = None
+    education_summary: ProfileEducationSummary | None = None
+    latest_employment_attributes: list[ProfileAttribute] = Field(default_factory=list)
+    tags: list[ProfileTag] = Field(default_factory=list)
     dimensions: list[ProfileDimension] = Field(default_factory=list)
+    coverage_scores: list[ProfileCoverageScore] = Field(default_factory=list)
     feature_groups: list[ProfileFeatureGroup] = Field(default_factory=list)
     featured_features: list[ProfileFeature] = Field(default_factory=list, max_length=3)
     strengths: list[ProfileFinding] = Field(default_factory=list)

@@ -11,6 +11,7 @@ from app.schemas.common.response import Page
 from app.schemas.resume.profile import Reason, RecordId, RequiredName, ResumeData
 
 CatalogName = Literal[
+    "ethnicity",
     "school",
     "major",
     "company",
@@ -79,6 +80,7 @@ class MappingGroups(Page[MappingGroup]):
 
 
 class MappingOccurrence(ResumeData):
+    talent_id: RecordId | None = None
     id: RecordId
     resume_id: RecordId
     revision: int

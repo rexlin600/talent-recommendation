@@ -1,11 +1,18 @@
 import { onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue'
 
+export function focusReaderTarget(target: HTMLElement) {
+  if (!target.hasAttribute('tabindex')) {
+    target.tabIndex = -1
+    target.addEventListener('blur', () => target.removeAttribute('tabindex'), { once: true })
+  }
+  target.focus({ preventScroll: true })
+}
+
 /** Keep a chapter directory aligned with the independently scrolling drawer. */
 export function useReaderDirectory(
   root: Ref<HTMLElement | undefined>,
   navigation: Ref<HTMLElement | undefined>,
   chapters: Readonly<Ref<readonly { key: string }[]>>,
-  focusHeading: (element: HTMLElement) => void,
 ) {
   const active = ref(chapters.value[0]?.key ?? '')
   let scroller: HTMLElement | null = null
@@ -34,7 +41,7 @@ export function useReaderDirectory(
     const top = scroller.scrollTop + heading.getBoundingClientRect().top - scroller.getBoundingClientRect().top
     scroller.scrollTop = top - mobileHeight() - 10
     jumpTop = scroller.scrollTop
-    focusHeading(heading)
+    focusReaderTarget(heading)
     activate(key)
   }
 

@@ -22,6 +22,8 @@ from sqlalchemy import text
 class MappingCatalogInputTest(unittest.TestCase):
     def test_rejects_invalid_new_term_without_writing(self):
         cases = (
+            ("ethnicity", NewTerm(label="民族"), []),
+            ("ethnicity", NewTerm(label="民族", code="ABC"), []),
             ("company", NewTerm(label="企业"), []),
             ("company", NewTerm(label="企业", code="invalid"), []),
             ("industry", NewTerm(label="行业", code="local"), []),
@@ -50,7 +52,7 @@ class MappingCatalogInputTest(unittest.TestCase):
 
 @unittest.skipUnless(os.getenv("RESUME_DAO_MYSQL_TEST") == "1", "requires Docker MySQL")
 class MappingCatalogMySQLTest(unittest.TestCase):
-    def test_nine_catalogs_and_alias_ambiguity(self):
+    def test_supported_catalogs_and_alias_ambiguity(self):
         engine = database_engine(Settings())
         self.addCleanup(engine.dispose)
         with engine.connect() as connection:
@@ -69,6 +71,7 @@ class MappingCatalogMySQLTest(unittest.TestCase):
 
     def assert_catalog_actions(self, connection):
         data = {
+            "ethnicity": ({"code": "ZY"}, ()),
             "industry": ({}, ()),
             "position": ({}, ()),
             "school": ({}, ()),

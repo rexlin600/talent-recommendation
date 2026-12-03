@@ -41,6 +41,7 @@ const fieldSize = 10
 const statusTitle = computed(() => status.value === 'all' ? '全部审核项' : mappingStatuses[status.value || 'pending'])
 const scopedResume = computed(() => queryText('resumeId') || undefined)
 const scopedPath = computed(() => queryText('path') || undefined)
+const fromTalent = computed(() => queryText('origin') === 'portrait' ? queryText('fromTalent') : '')
 const scope = computed(() => scopedPath.value || scopedResume.value)
 const groupQuery = computed<MappingQuery>(() => ({
   view: view.value, catalog: catalog.value, status: status.value, q: keyword.value || undefined,
@@ -158,7 +159,7 @@ function applied(result: MappingReceipt) {
   nextTick(() => receiptElement.value?.focus())
 }
 const resumeLink = (row: MappingOccurrence) => ({
-  name: 'resumes', query: { id: row.resumeId, mappingField: row.sourceField, mappingTask: row.parseTaskId || undefined },
+  name: 'resumes', query: { id: row.resumeId, mappingField: row.talentId ? undefined : row.sourceField, mappingTask: row.parseTaskId || undefined },
 })
 function pageLabel(page: number, total: number, size: number) {
   return page + ' / ' + Math.max(1, Math.ceil(total / size))
@@ -189,7 +190,7 @@ function pageLabel(page: number, total: number, size: number) {
       </form>
     </div>
     <div v-if="scope" class="scope-bar">当前定位到简历 #{{ queryText('resumeId') }}
-      <span v-if="queryText('path')"> · {{ evidenceFieldLabel(queryText('path')) }}</span>
+      <span v-if="queryText('path')"> · {{ queryText('path').startsWith('portrait.') ? '画像词条' : evidenceFieldLabel(queryText('path')) }}</span>
       <button type="button" class="text-button" @click="resetFilters">查看全部审核项</button>
     </div>
     <section v-if="receipt" ref="receiptElement" tabindex="-1" class="result-bar" role="status" aria-label="审核结果">
@@ -242,11 +243,12 @@ function pageLabel(page: number, total: number, size: number) {
               <td><input type="checkbox" :aria-label="'选择 ' + item.original + ' · ' + item.id" :checked="selectedIds.has(item.id)"
                 :disabled="!item.editable || !!(selectionCatalog && selectionCatalog !== item.catalog) || (selected.length >= 200 && !selectedIds.has(item.id))"
                 :title="!item.editable ? '此记录仅供查看' : selectionCatalog && selectionCatalog !== item.catalog ? '本次审核仅处理同一词库的字段' : undefined" @change="toggle(item)" /></td>
-              <td><strong class="original">{{ item.original }}</strong><small>{{ catalogLabels[item.catalog] }} <i>·</i> {{ evidenceFieldLabel(item.sourceField) }}</small>
+              <td><strong class="original">{{ item.original }}</strong><small>{{ catalogLabels[item.catalog] }} <i>·</i> {{ item.talentId ? '人才画像' : evidenceFieldLabel(item.sourceField) }}</small>
                 <small v-if="item.qualifiers.length">限定 {{ item.qualifiers.join(' / ') }}</small></td>
               <td><template v-if="view === 'term'"><strong class="candidate">{{ item.candidateName }}</strong> <span class="row-meta">#{{ item.resumeId }}</span></template>
                 <span v-if="item.context" class="context-text">{{ item.context }}</span>
                 <span v-else-if="!item.parseTaskId && view === 'resume'" class="row-meta">当前档案</span>
+                <RouterLink v-if="item.talentId || fromTalent" class="text-button source-link" :to="{ name: 'talents', query: { id: item.talentId || fromTalent } }">查看画像</RouterLink>
                 <MappingEvidence :item="item" /></td>
               <td><span class="mapping-state" :data-status="item.status">{{ mappingStatuses[item.status] }}</span>
                 <small v-if="item.reference">{{ item.reference }}</small><small v-if="item.decisionReason" :title="item.reviewedBy || undefined">{{ item.decisionReason }}</small></td>
@@ -263,7 +265,7 @@ function pageLabel(page: number, total: number, size: number) {
         </nav>
       </section>
     </div>
-    <MappingDecisionPanel v-if="decisionItems" :items="decisionItems" @close="decisionItems = undefined" @applied="applied" />
+    <MappingDecisionPanel v-if="decisionItems" :items="decisionItems" :from-portrait="queryText('origin') === 'portrait'" @close="decisionItems = undefined" @applied="applied" />
   </section>
 </template>
 

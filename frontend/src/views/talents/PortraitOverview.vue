@@ -54,7 +54,7 @@ const omitted = computed(() => props.brief.features.length - groups.value.reduce
 <style scoped>
 .overview { display: grid; gap: 14px; min-width: 0; }
 .overview h4 { margin: 0; font-size: var(--font-size-subheading); color: var(--ink); }
-.direction-panel { background: linear-gradient(110deg,#e9f4ef,#f8fbf9); border-inline-start: 3px solid #35745d; border-radius: 0 5px 5px 0; padding: 10px 14px 12px; }
+.direction-panel { background: linear-gradient(110deg,#f6f7f9,#fbfcfd); border-inline-start: 3px solid #35745d; border-radius: 0 5px 5px 0; padding: 10px 14px 12px; }
 .direction-panel h4 { display: flex; align-items: center; gap: 5px; color: var(--candidate-teal); }
 .direction-panel h4 svg { width: 15px; height: 15px; }
 .directions { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,220px),1fr)); gap: 8px 18px; margin-top: 4px; }
@@ -66,7 +66,7 @@ const omitted = computed(() => props.brief.features.length - groups.value.reduce
 .intent span, .muted { color: var(--quiet); }
 .facets { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 7px 12px; padding: 0; margin: 8px 0 0; list-style: none; }
 .facets li {
-  --tone: #3b6859; --fill: #f0f6f2; --rule: #ccdfd4;
+  --tone: #3b6859; --fill: #eef1f4; --rule: #d9dde3;
   display: flex; align-items: baseline; gap: 5px 8px; min-width: 0; color: var(--tone); overflow-wrap: anywhere;
 }
 .facets li[data-facet='education'] { grid-column: 1 / -1; }
@@ -82,5 +82,5 @@ const omitted = computed(() => props.brief.features.length - groups.value.reduce
 .annotation, .facet-value { font-size: var(--font-size-meta); font-weight: var(--font-weight-regular); }
 .annotation { color: var(--quiet); }
 .strengths .more { margin-top: 6px; }
-@container (max-width: 530px) { .facets { grid-template-columns: 1fr; }.directions { grid-template-columns: 1fr; }.direction + .direction { border-top: 1px solid #cddecf; padding-top: 5px; }.direction-panel { padding: 8px 10px; } }
+@container (max-width: 530px) { .facets { grid-template-columns: 1fr; }.directions { grid-template-columns: 1fr; }.direction + .direction { border-top: 1px solid #dcdfe4; padding-top: 5px; }.direction-panel { padding: 8px 10px; } }
 </style>

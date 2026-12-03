@@ -72,7 +72,10 @@ def choose_button(scope, name):
 
 def edit_name(page, new_name, reason):
     drawer = dialog(page)
-    drawer.get_by_role("button", name="修订档案", exact=True).click()
+    revise = drawer.get_by_role("button", name="修订档案", exact=True)
+    if not revise.is_visible():
+        drawer.get_by_role("button", name="更多操作", exact=True).click()
+    revise.click()
     name = drawer.get_by_label("姓名", exact=True)
     name.fill(new_name)
     drawer.get_by_role("textbox", name="处理说明", exact=True).fill(reason)
@@ -236,6 +239,7 @@ def exercise(browser, base_url, output):
     capture(page, output, "desktop-detail")
     revise = detail.get_by_role("button", name="修订档案", exact=True)
     review = detail.get_by_role("button", name="人工处理", exact=True)
+    more = detail.get_by_role("button", name="更多操作", exact=True)
     detail.get_by_role("button", name="原文与证据", exact=True).click()
     basic = detail.get_by_role("heading", name="基本信息", exact=True).locator(
         "xpath=ancestor::section[1]"
@@ -248,8 +252,9 @@ def exercise(browser, base_url, output):
     for title in ("简历原件", "解析任务"):
         expect(detail.get_by_role("heading", name=title, exact=True)).to_have_count(0)
     expect(detail.get_by_text("展开原文", exact=True)).to_have_count(0)
-    expect(revise).to_have_count(0)
-    expect(review).to_have_count(0)
+    expect(revise).not_to_be_visible()
+    expect(review).to_be_visible()
+    expect(more).to_be_visible()
     proof = detail.locator('[data-resume-evidence-field="contacts.0.value"]').first
     expect(proof.get_by_role("cell").nth(0)).not_to_contain_text(phone)
     expect(proof.get_by_role("cell").nth(2)).not_to_contain_text(phone)
@@ -264,10 +269,11 @@ def exercise(browser, base_url, output):
     logs = detail.get_by_role("button", name="处理日志", exact=True)
     logs.click()
     expect(logs).to_have_attribute("aria-pressed", "true")
-    expect(revise).to_have_count(0)
-    expect(review).to_have_count(0)
+    expect(revise).not_to_be_visible()
+    expect(review).to_be_visible()
+    expect(more).to_be_visible()
     detail.get_by_role("button", name="结构化档案", exact=True).click()
-    expect(revise).to_be_visible()
+    expect(revise).not_to_be_visible()
     expect(review).to_be_visible()
 
     confirmed_name = person + "复核"

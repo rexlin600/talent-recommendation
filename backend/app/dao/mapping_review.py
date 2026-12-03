@@ -1,16 +1,20 @@
 """Read mapping groups and occurrences from current résumé fields."""
 
-from sqlalchemy import String, and_, cast, func, or_, select
+from sqlalchemy import String, and_, case, cast, func, or_, select
 from sqlalchemy.engine import Engine
 
 from app.common.enums.resume_enums import ResumeStatus
+from app.common.enums.talent_enums import ProfileState
 from app.common.util.datetime_util import api_time
+from app.dao.talent_construction import available_talent
 from app.models.knowledge import (
     RESUME_MAPPING_SUBJECT,
+    TALENT_MAPPING_SUBJECT,
     kb_mapping_occurrence,
     kb_mapping_review,
 )
 from app.models.resume import resume
+from app.models.talent import talent, talent_profile, talent_resume
 from app.schemas.common.response import Page
 from app.schemas.resume.mapping import (
     MappingGroup,
@@ -22,9 +26,43 @@ from app.schemas.resume.mapping import (
 
 def _selection(params: MappingQuery):
     o, r = kb_mapping_occurrence.c, resume.c
-    source = kb_mapping_occurrence.join(resume, r.id == o.subject_id)
+    portrait = o.subject_type == TALENT_MAPPING_SUBJECT
+    source = (
+        kb_mapping_occurrence.join(
+            resume, r.id == func.coalesce(o.source_resume_id, o.subject_id)
+        )
+        .outerjoin(
+            talent,
+            and_(portrait, talent.c.id == o.subject_id, talent.c.is_deleted == 0),
+        )
+        .outerjoin(
+            talent_profile,
+            and_(
+                talent_profile.c.talent_id == talent.c.id,
+                talent_profile.c.is_deleted == 0,
+            ),
+        )
+        .outerjoin(
+            talent_resume,
+            and_(
+                talent_resume.c.talent_id == talent.c.id,
+                talent_resume.c.resume_id == r.id,
+                talent_resume.c.is_deleted == 0,
+            ),
+        )
+    )
     filters = [
-        o.subject_type == RESUME_MAPPING_SUBJECT,
+        or_(
+            o.subject_type == RESUME_MAPPING_SUBJECT,
+            and_(
+                portrait,
+                available_talent(),
+                talent.c.tenant_id == 0,
+                talent_resume.c.id.is_not(None),
+                r.confirmed_at.is_not(None),
+                talent_profile.c.state == ProfileState.AVAILABLE,
+            ),
+        ),
         o.is_active.is_(True),
         or_(o.status != "mapped", o.review_id.is_not(None)),
         r.is_deleted == 0,
@@ -35,7 +73,7 @@ def _selection(params: MappingQuery):
     if params.catalog:
         filters.append(o.catalog == params.catalog)
     if params.resume_id:
-        filters.append(o.subject_id == int(params.resume_id))
+        filters.append(r.id == int(params.resume_id))
     if params.parse_task_id:
         filters.append(o.parse_task_id == int(params.parse_task_id))
     if params.term_key:
@@ -43,7 +81,7 @@ def _selection(params: MappingQuery):
     if params.path:
         filters.append(o.path == params.path)
     if params.q:
-        fields = [o.original, o.candidate_name, r.file_name]
+        fields = [o.original, o.candidate_name, talent.c.name, r.file_name]
         matches = [field.contains(params.q, autoescape=True) for field in fields]
         if (
             params.q.isascii()
@@ -51,10 +89,13 @@ def _selection(params: MappingQuery):
             and len(params.q) <= 19
             and int(params.q) < 2**63
         ):
-            matches.append(o.subject_id == int(params.q))
+            matches.append(r.id == int(params.q))
         filters.append(or_(*matches))
     name = func.coalesce(
-        func.nullif(o.candidate_name, ""), r.file_name, cast(o.subject_id, String)
+        func.nullif(o.candidate_name, ""),
+        talent.c.name,
+        r.file_name,
+        cast(r.id, String),
     )
     return source, filters, name
 
@@ -63,10 +104,10 @@ def mapping_groups(engine: Engine, params: MappingQuery) -> MappingGroups:
     source, filters, name = _selection(params)
     o = kb_mapping_occurrence.c
     count = func.count()
-    people = func.count(func.distinct(o.subject_id))
+    people = func.count(func.distinct(resume.c.id))
     if params.view == "resume":
-        keys = (o.subject_id,)
-        columns = (o.subject_id.label("resume_id"), func.max(name).label("label"))
+        keys = (resume.c.id,)
+        columns = (resume.c.id.label("resume_id"), func.max(name).label("label"))
     else:
         keys = (o.catalog, o.term_key)
         columns = (*keys, func.min(o.original).label("label"))
@@ -113,8 +154,15 @@ def mapping_occurrences(
     query = (
         select(
             o.id,
-            o.subject_id.label("resume_id"),
-            resume.c.revision,
+            resume.c.id.label("resume_id"),
+            talent.c.id.label("talent_id"),
+            case(
+                (
+                    o.subject_type == TALENT_MAPPING_SUBJECT,
+                    func.coalesce(o.review_id, 0),
+                ),
+                else_=resume.c.revision,
+            ).label("revision"),
             o.is_active.label("current"),
             and_(
                 resume.c.status.not_in((ResumeStatus.PENDING, ResumeStatus.PARSING)),
@@ -139,7 +187,7 @@ def mapping_occurrences(
         .select_from(
             source.outerjoin(
                 kb_mapping_review,
-                and_(review.id == o.review_id, review.subject_type == o.subject_type),
+                review.id == o.review_id,
             )
         )
         .where(*filters)
@@ -149,14 +197,14 @@ def mapping_occurrences(
             select(func.count()).select_from(source).where(*filters)
         )
         rows = connection.execute(
-            query.order_by(o.subject_id.desc(), o.id)
+            query.order_by(resume.c.id.desc(), o.id)
             .offset(params.offset)
             .limit(params.page_size)
         ).mappings()
         items = []
         for row in rows:
             values = dict(row)
-            for key in ("id", "resume_id", "parse_task_id"):
+            for key in ("id", "resume_id", "talent_id", "parse_task_id"):
                 if values[key] is not None:
                     values[key] = str(values[key])
             values["qualifiers"] = values["qualifiers"] or []

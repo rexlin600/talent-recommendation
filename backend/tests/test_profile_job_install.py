@@ -7,18 +7,18 @@ from pathlib import Path
 from app.apps.task.install_resume_jobs import install
 from app.apps.task.jobs.resume_jobs import RESUME_JOBS
 from app.apps.task.jobs.talent_jobs import (
-    PROFILE_DISPATCH,
-    PROFILE_PUBLISH,
+    PROFILE_BUILD,
+    RETIRED_TALENT_JOBS,
     TALENT_JOBS,
 )
 from app.core.config import Settings
 from app.core.database.engine import database_engine
-from sqlalchemy import inspect, text
+from sqlalchemy import bindparam, inspect, text
 
 
 @unittest.skipUnless(os.getenv("RESUME_WORKFLOW_TEST_URL"), "Requires isolated MySQL")
 class ProfileSchedulerInstallTests(unittest.TestCase):
-    def test_reinstall_preserves_user_settings_and_rolls_back_on_duplicates(self):
+    def test_reinstall_preserves_user_settings_and_removes_retired_handlers(self):
         settings = Settings(database_url=os.environ["RESUME_WORKFLOW_TEST_URL"])
         url = settings.require_database_url()
         self.assertNotIn(
@@ -32,7 +32,8 @@ class ProfileSchedulerInstallTests(unittest.TestCase):
         ).read_text()
         with engine.begin() as c:
             for table in ("xxl_job_group", "xxl_job_info"):
-                self.assertFalse(inspect(c).has_table(table))
+                if inspect(c).has_table(table):
+                    c.exec_driver_sql(f"DROP TABLE `{table}`")
                 statement = re.search(
                     rf"CREATE TABLE `{table}`.*?DEFAULT CHARSET = utf8mb4;",
                     ddl,
@@ -64,40 +65,38 @@ class ProfileSchedulerInstallTests(unittest.TestCase):
                     "UPDATE xxl_job_info SET executor_param=:params, trigger_status=1, job_desc='old' "
                     "WHERE executor_handler=:name"
                 ),
-                {"params": '{"limit":2}', "name": PROFILE_DISPATCH.name},
+                {"params": '{"limit":2}', "name": PROFILE_BUILD.name},
             )
+            # Seed records of the retired pipeline; the next install removes them.
+            group_id = c.scalar(text("SELECT id FROM xxl_job_group LIMIT 1"))
+            for handler in RETIRED_TALENT_JOBS:
+                c.execute(
+                    text(
+                        "INSERT INTO xxl_job_info(job_group, job_desc, executor_handler, glue_type) "
+                        "VALUES (:group, 'retired', :handler, 'BEAN')"
+                    ),
+                    {"group": group_id, "handler": handler},
+                )
 
         again = install(engine, "portrait-integration-test")
-        self.assertEqual((again["added"], again["existing"]), (0, len(all_jobs)))
+        self.assertEqual(
+            (again["added"], again["existing"], again["removed"]),
+            (0, len(all_jobs), len(RETIRED_TALENT_JOBS)),
+        )
         with engine.begin() as c:
             row = c.execute(
                 text(
                     "SELECT job_desc, executor_param, trigger_status FROM xxl_job_info WHERE executor_handler=:name"
                 ),
-                {"name": PROFILE_DISPATCH.name},
+                {"name": PROFILE_BUILD.name},
             ).one()
-            self.assertEqual(tuple(row), (PROFILE_DISPATCH.title, '{"limit":2}', 1))
-            self.assertEqual(c.scalar(text("SELECT COUNT(*) FROM xxl_job_group")), 1)
-            c.execute(
-                text("DELETE FROM xxl_job_info WHERE executor_handler=:name"),
-                {"name": PROFILE_DISPATCH.name},
-            )
-            c.execute(
-                text(
-                    "INSERT INTO xxl_job_info(job_group, job_desc, executor_handler, glue_type) "
-                    "SELECT job_group, job_desc, executor_handler, glue_type FROM xxl_job_info WHERE executor_handler=:name"
-                ),
-                {"name": PROFILE_PUBLISH.name},
-            )
-        with self.assertRaises(RuntimeError):
-            install(engine, "portrait-integration-test")
-        with engine.connect() as c:
+            self.assertEqual(tuple(row), (PROFILE_BUILD.title, '{"limit":2}', 1))
             self.assertEqual(
                 c.scalar(
                     text(
-                        "SELECT COUNT(*) FROM xxl_job_info WHERE executor_handler=:name"
-                    ),
-                    {"name": PROFILE_DISPATCH.name},
+                        "SELECT COUNT(*) FROM xxl_job_info WHERE executor_handler IN :handlers"
+                    ).bindparams(bindparam("handlers", expanding=True)),
+                    {"handlers": list(RETIRED_TALENT_JOBS)},
                 ),
                 0,
             )

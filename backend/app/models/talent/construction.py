@@ -131,6 +131,16 @@ talent_profile = Table(
     Column("avg_tenure_months", mysql.DECIMAL(5, 1)),
     Column("job_change_count", mysql.SMALLINT(unsigned=True)),
     Column("embedding_ref", mysql.VARCHAR(128)),
+    Column("assessed_at", mysql.DATETIME(fsp=3)),
+    Column("source_manifest", mysql.JSON(none_as_null=True)),
+    Column(
+        "risk_rule_version", mysql.VARCHAR(64, charset="ascii", collation="ascii_bin")
+    ),
+    Column("risk_assessed_on", mysql.DATE()),
+    Column("risk_employment_gap", mysql.TINYINT(unsigned=True)),
+    Column("risk_date_conflict", mysql.TINYINT(unsigned=True)),
+    Column("risk_industry_change", mysql.TINYINT(unsigned=True)),
+    Column("risk_frequent_moves", mysql.TINYINT(unsigned=True)),
     *audit_columns(),
     Index("uk_talent_profile_talent", "talent_id", unique=True),
     Index("idx_talent_profile_state", "is_deleted", "state", "talent_id"),

@@ -5,7 +5,7 @@ from unittest.mock import Mock, patch
 from uuid import uuid4
 
 from app.apps.web.main import create_app
-from app.common.enums.resume_enums import ResumeStatus
+from app.common.enums.resume_enums import IngestMethod, ResumeChannel, ResumeStatus
 from app.common.enums.talent_enums import ProfileState, TalentState
 from app.core.config import Settings
 from app.core.database.engine import database_engine
@@ -35,6 +35,7 @@ NOW = datetime(2026, 12, 2, tzinfo=UTC)
 PUBLIC_TALENT_FIELDS = {
     "id",
     "name",
+    "genderCode",
     "primaryResumeId",
     "currentLocation",
     "company",
@@ -278,6 +279,11 @@ class TalentWebContractTests(unittest.TestCase):
                     "is_primary": True,
                     "status": ResumeStatus.PARSED,
                     "revision": 7,
+                    "channel_code": ResumeChannel.BOSS,
+                    "ingest_method": IngestMethod.PLATFORM_DOWNLOAD,
+                    "updated_by": "operator",
+                    "updated_at": NOW,
+                    "file_available": True,
                 }
             ],
         )
@@ -343,8 +349,23 @@ class TalentWebContractTests(unittest.TestCase):
                 (person["profileState"], person["profileVersion"]),
                 (ProfileState.UPDATE_PENDING, 3),
             )
-            self.assertEqual(person["sources"][0]["resumeId"], RESUME_ID)
-            self.assertIs(person["sources"][0]["isPrimary"], True)
+            self.assertEqual(
+                person["sources"],
+                [
+                    {
+                        "resumeId": RESUME_ID,
+                        "fileName": None,
+                        "isPrimary": True,
+                        "status": ResumeStatus.PARSED,
+                        "revision": 7,
+                        "channelCode": ResumeChannel.BOSS,
+                        "ingestMethod": IngestMethod.PLATFORM_DOWNLOAD,
+                        "updatedBy": "operator",
+                        "updatedAt": "2026-12-02T00:00:00Z",
+                        "fileAvailable": True,
+                    }
+                ],
+            )
 
     def test_talent_directory_rejects_invalid_states_ranges_and_private_queries(self):
         with patch("app.apps.web.api.talent_api.list_talents") as list_talents:

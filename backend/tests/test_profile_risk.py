@@ -1,7 +1,10 @@
 import unittest
 from datetime import datetime
 
-from app.models.talent.profile_versioning import DIMENSION_TABLES
+from sqlalchemy import create_engine
+
+from app.common.constants.talent_constants import DIMENSION_KEYS
+from app.dao.talent_profile import _knowledge
 from app.services.talent.profile_dimensions import PROJECT, WORK, generate_dimension
 from app.services.talent.profile_findings import summarize
 
@@ -21,14 +24,14 @@ def job(ident, company, start, end, **more):
     } | more
 
 
-def assess(rows=(), *, projects=(), knowledge=None, assessed=AS_OF):
+def assess(rows=(), *, projects=(), intents=(), knowledge=None, assessed=AS_OF):
     frozen = {
         "primary_resume_id": 1,
-        "facts": {WORK: rows, PROJECT: projects},
+        "facts": {WORK: rows, PROJECT: projects, "resume_intent": intents},
         "knowledge": knowledge or {},
     }
     dimensions = {
-        key: generate_dimension(key, frozen, assessed) for key in DIMENSION_TABLES
+        key: generate_dimension(key, frozen, assessed) for key in DIMENSION_KEYS
     }
     published = summarize(frozen, dimensions, assessed)["risk_assessment"]
     assert published["assessed_on"] == assessed.date().isoformat()
@@ -36,6 +39,26 @@ def assess(rows=(), *, projects=(), knowledge=None, assessed=AS_OF):
 
 
 class CareerRiskTests(unittest.TestCase):
+    def test_snapshot_includes_enabled_ancestor_and_canonical_families(self):
+        engine = create_engine("sqlite://")
+        self.addCleanup(engine.dispose)
+        with engine.begin() as connection:
+            connection.exec_driver_sql(
+                "CREATE TABLE kb_position (id INTEGER, concept_code TEXT, concept_name TEXT, "
+                "state INTEGER,is_deleted INTEGER,level_no INTEGER,parent_code TEXT,standard_code TEXT)"
+            )
+            connection.exec_driver_sql(
+                "INSERT INTO kb_position VALUES (1,'F','财务',1,0,1,NULL,NULL),"
+                "(2,'R','会计',1,0,2,'F',NULL),(3,'A','别名',1,0,2,'X','R'),"
+                "(4,'X','已停用',2,0,1,NULL,NULL)"
+            )
+            frozen = _knowledge(
+                connection, {"resume_intent": [{"expected_position_concept_code": "A"}]}
+            )
+            self.assertEqual(set(frozen["position"]), {"A", "R", "F"})
+            self.assertEqual(frozen["position"]["R"]["parent_code"], "F")
+            self.assertEqual(frozen["position"]["A"]["standard_code"], "R")
+
     def test_gaps_are_complete_uncovered_months_and_recompute_on_adoption(self):
         first = job(1, "A", "2023-01-01", "2024-03-01")
         second = job(2, "B", "2024-10-01", "2024-12-01")
@@ -82,6 +105,26 @@ class CareerRiskTests(unittest.TestCase):
         self.assertFalse(assess([first, future])["employment_gap"]["items"])
         self.assertTrue(all(c["status"] == "insufficient" for c in assess().values()))
 
+    def test_disputed_appointments_may_cover_but_cannot_establish_a_gap(self):
+        first = job(1, "甲", "2020-01-01", "2022-01-01")
+        second = first | {
+            "id": 2,
+            "resume_id": 2,
+            "supplement_id": 14,
+            "end_date": "2023-01-01",
+        }
+        last = job(3, "乙", "2024-02-01", "2024-11-01")
+        checks = assess([first, second, last])
+        self.assertEqual(checks["date_conflict"]["status"], "triggered")
+        self.assertEqual(checks["employment_gap"]["status"], "insufficient")
+        year_only = [
+            first | {"start_precision": 1},
+            second | {"start_precision": 1},
+            last,
+        ]
+        self.assertFalse(assess(year_only)["date_conflict"]["items"])
+        self.assertFalse(assess(year_only)["employment_gap"]["items"])
+
     def test_reconciles_date_precision_same_appointment_and_parallel_contracts(self):
         base = job(1, "A", "2021-09-01", "2023-05-01")
         alternative = base | {"id": 2, "resume_id": 2, "supplement_id": 10}
@@ -104,127 +147,189 @@ class CareerRiskTests(unittest.TestCase):
             {"APPOINTMENT_DATE_CONFLICT", "PERIOD_ORDER"},
         )
 
-    def test_rolling_windows_cover_prior_and_parallel_appointments(self):
-        first = job(1, "A", "2023-10-01", "2024-02-01", employment_type=1)
-        second = job(2, "B", "2024-03-01", None, is_ongoing=1, employment_type=2)
-        out = assess([first, second])["frequent_moves"]["items"][0]
-        self.assertIn("2024-01 至 2024-12 有 2 段", out["title"])
-        self.assertIn("兼职", out["detail"])
-        self.assertNotIn("有并行", out["detail"])
-        parallel = assess([first | {"end_date": "2024-12-01"}, second])[
-            "frequent_moves"
-        ]
-        self.assertEqual(parallel["status"], "triggered")
-        self.assertIn("并行任职", parallel["items"][0]["detail"])
-        old = job(3, "C", "2022-01-01", "2023-01-01")
-        later = job(4, "D", "2024-01-01", "2024-10-01")
+    def test_short_full_time_departures_require_two_confirmed_employer_handoffs(self):
+        first = job(1, "甲公司", "2023-06-01", "2023-11-01", employment_type=1)
+        second = job(2, "乙公司", "2023-12-01", "2024-07-01", employment_type=1)
+        third = job(3, "丙公司", "2024-08-01", None, is_ongoing=1, employment_type=1)
+        all_jobs = [first, second, third]
+        check = assess(all_jobs)["frequent_moves"]
+        (item,) = check["items"]
         self.assertEqual(
-            assess([old, later])["frequent_moves"]["status"], "not_triggered"
+            (check["label"], item["code"]), ("频繁跳槽", "CONFIRMED_SHORT_TENURES")
+        )
+        self.assertIn("2 段", item["title"])
+        self.assertEqual([r["source_record_id"] for r in item["evidence"]], [1, 2, 3])
+        for rows in (
+            [first, second],
+            [
+                first | {"start_date": "2022-12-01"},
+                second,
+                third,
+            ],  # exactly twelve months
+            [first | {"end_date": "2023-08-01"}, second, third],  # no adjacent handover
+            [first, second | {"employment_type": 2}, third],
+            [first, second | {"employment_type": 3}, third],
+            [first, second | {"employment_type": None}, third],
+            [first, second | {"start_date": None}, third],
+            [
+                first,
+                second | {"end_date": "2024-08-01"},
+                third,
+            ],  # ambiguous boundary month
+            [first, second, third | {"company_name": "乙公司上海事业部"}],
+            [first, second | {"company_name": "甲公司"}, third],  # internal move
+            [first, second, third | {"start_date": "2025-08-01"}],
+            [
+                *all_jobs,
+                job(5, "兼任机构", "2024-02-01", "2024-09-01", employment_type=1),
+            ],
+        ):
+            with self.subTest(rows=rows):
+                self.assertFalse(assess(rows)["frequent_moves"]["items"])
+        duplicate = first | {"id": 8, "resume_id": 2, "supplement_id": 7}
+        part_time = job(9, "兼职机构", "2023-06-01", "2024-09-01", employment_type=2)
+        self.assertEqual(
+            len(assess([*all_jobs, duplicate, part_time])["frequent_moves"]["items"]), 1
         )
 
-    def test_promotions_projects_duplicate_resumes_and_rehires(self):
-        first = job(1, "A", "2023-10-01", "2024-02-01")
-        promoted = job(2, "A", "2024-03-01", "2024-12-01", position_title="总监")
-        duplicate = first | {"id": 3, "resume_id": 2, "supplement_id": 7}
-        self.assertEqual(
-            assess(
-                [first, promoted, duplicate],
-                projects=[job(4, "客户", "2024-05-01", "2024-09-01")],
-            )["frequent_moves"]["status"],
-            "not_triggered",
-        )
-        rehire = promoted | {"start_date": "2024-06-01"}
-        self.assertEqual(
-            assess([first, rehire])["frequent_moves"]["status"], "triggered"
-        )
+    def test_only_guaranteed_parallel_full_time_employment_is_a_time_conflict(self):
+        a = job(1, "甲公司", "2024-01-01", "2024-06-01", employment_type=1)
+        b = job(2, "乙公司", "2024-04-01", "2024-09-01", employment_type=1)
+        checks = assess([a, b])
+        (item,) = checks["date_conflict"]["items"]
+        self.assertEqual(item["code"], "OVERLAPPING_FULL_TIME")
+        self.assertIn("2024-04-30 至 2024-06-01", item["detail"])
+        self.assertEqual(len(item["evidence"]), 2)
+        self.assertFalse(checks["frequent_moves"]["items"])
+        for row in (
+            b | {"start_date": "2024-06-01"},
+            b | {"start_precision": 1},
+            b | {"employment_type": 2},
+            b | {"employment_type": 3},
+            b | {"employment_type": None},
+            b | {"company_name": "甲公司"},
+            b | {"resume_id": 2, "supplement_id": 1, "end_date": None, "is_ongoing": 1},
+        ):
+            with self.subTest(row=row):
+                self.assertFalse(assess([a, row])["date_conflict"]["items"])
+        self.assertFalse(assess([a], projects=[b])["date_conflict"]["items"])
 
-    def test_industry_lanes_compare_only_same_level_and_have_customer_context(self):
-        sectors = ["乳品", "软件", "零售", "医疗", "汽车", "银行"]
+    def test_target_risk_uses_active_top_level_families_and_only_a_confirmed_primary_target(
+        self,
+    ):
+        def term(code, name, parent=None, standard=None):
+            return {
+                "reference": code,
+                "label": name,
+                "level_no": 2 if parent else 1,
+                "parent_code": parent,
+                "standard_code": standard,
+            }
+
         kb = {
+            "position": {
+                "finance": term("finance", "财务"),
+                "media": term("media", "新媒体"),
+                "other": term("other", "其他"),
+                "accountant": term("accountant", "会计", "finance"),
+                "audit": term("audit", "审计", "finance"),
+                "editor": term("editor", "内容运营", "media"),
+                "channel": term("channel", "渠道别名", "other", "audit"),
+            },
             "industry": {
-                s: {"id": i, "label": s, "reference": s, "level_no": 1}
-                for i, s in enumerate(sectors)
+                "bank": term("bank", "银行"),
+                "retail": term("retail", "零售"),
             },
-            "company": {
-                str(i): {
-                    "id": i,
-                    "label": s,
-                    "reference": str(i),
-                    "industry_json": [sectors[i - 1]],
-                }
-                for i, s in ((1, "A"), (2, "B"))
-            },
-            "career_industry_terms": {s: s for s in sectors},
         }
-        first = job(
+        present = job(
             1,
-            "A",
-            "2022-01-01",
-            "2023-04-01",
-            company_id=1,
-            responsibilities="负责零售业务。服务汽车行业客户。",
+            "甲公司",
+            "2022-03-01",
+            None,
+            is_ongoing=1,
+            position_title="会计",
+            position_concept_code="accountant",
+            industry_name="银行",
+            industry_concept_code="bank",
         )
-        second = job(
+        earlier = job(
             2,
-            "B",
-            "2023-05-01",
-            "2024-02-01",
-            company_id=2,
-            responsibilities="负责医疗业务。服务银行客户。",
+            "乙公司",
+            "2017-03-01",
+            "2020-04-01",
+            position_concept_code="editor",
+            industry_concept_code="retail",
         )
-        result = assess([first, second], knowledge=kb)["industry_change"]
-        self.assertEqual(
-            {i["code"] for i in result["items"]},
-            {"EMPLOYER_INDUSTRY_CHANGE", "BUSINESS_INDUSTRY_CHANGE"},
-        )
-        self.assertEqual(
-            [i["code"] for i in result["context_items"]], ["CLIENT_INDUSTRY_CHANGE"]
-        )
-        kb["industry"]["软件"]["level_no"] = 2
-        result = assess([first, second], knowledge=kb)["industry_change"]
-        self.assertEqual(
-            [i["code"] for i in result["items"]], ["BUSINESS_INDUSTRY_CHANGE"]
-        )
-        clients = [
-            first | {"company_id": None, "responsibilities": "面向汽车客户。"},
-            second | {"company_id": None, "responsibilities": "负责银行客户。"},
-        ]
-        result = assess(clients, knowledge=kb)["industry_change"]
-        self.assertNotEqual(result["status"], "triggered")
-        self.assertEqual(len(result["context_items"]), 1)
-        same_period = [clients[0], clients[1] | {"start_date": "2022-02-01"}]
-        self.assertEqual(
-            assess(same_period, knowledge=kb)["industry_change"]["context_items"], []
-        )
+        intent = {
+            "id": 7,
+            "resume_id": 1,
+            "is_primary": 1,
+            "expected_title": "内容运营",
+            "expected_position_concept_code": "editor",
+            "expected_industry": "零售",
+            "expected_industry_concept_code": "retail",
+        }
 
-    def test_single_bound_proves_overlap_only_in_its_own_window(self):
-        later = job(2, "B", "2024-07-01", "2024-11-01")
-        for start, end in (("2024-06-01", None), (None, "2024-06-01")):
-            with self.subTest(start=start, end=end):
-                row = job(1, "A", start, end)
-                checks = assess([row, later])
-                self.assertIn(
-                    "评估月窗口", checks["frequent_moves"]["items"][0]["title"]
-                )
-                self.assertEqual(checks["employment_gap"]["status"], "insufficient")
-        distant_start = job(1, "A", "2018-06-01", None)
-        result = assess([distant_start, later])["frequent_moves"]
-        self.assertEqual(result["status"], "insufficient")
-        self.assertFalse(result["items"])
+        def compare(target, rows=(earlier, present), catalogs=kb):
+            return assess(rows, intents=target, knowledge=catalogs)["industry_change"]
 
-    def test_current_window_and_a_stronger_historical_window_both_visible(self):
-        jobs = [
-            job(1, "A", "2020-01-01", "2020-03-01"),
-            job(2, "B", "2020-04-01", "2020-06-01"),
-            job(3, "C", "2020-07-01", "2020-09-01"),
-            job(4, "D", "2024-01-01", "2024-03-01"),
-            job(5, "E", "2024-11-01", "2024-12-01"),
-        ]
-        now, historic = assess(jobs)["frequent_moves"]["items"]
-        self.assertIn("评估月窗口", now["title"])
-        self.assertIn("2 段", now["title"])
-        self.assertIn("历史窗口", historic["title"])
-        self.assertIn("3 段", historic["title"])
+        check = compare([intent])
+        self.assertEqual(check["label"], "跨行/跨岗")
+        self.assertEqual(
+            {i["code"] for i in check["items"]},
+            {"ROLE_TARGET_MISMATCH", "INDUSTRY_TARGET_MISMATCH"},
+        )
+        self.assertTrue(
+            all(
+                any(r["source_type"] == "resume_intent" for r in item["evidence"])
+                for item in check["items"]
+            )
+        )
+        self.assertFalse(
+            compare(
+                [
+                    intent
+                    | {
+                        "expected_position_concept_code": "channel",
+                        "expected_industry_concept_code": "bank",
+                    }
+                ]
+            )["items"]
+        )
+        for excluded in (
+            [],
+            [intent | {"is_primary": 0}],
+            [intent | {"resume_id": 2}],
+            [intent, intent | {"id": 8}],
+        ):
+            self.assertEqual(compare(excluded)["status"], "insufficient")
+        self.assertEqual(
+            compare(
+                [intent], rows=[present, present | {"id": 3, "company_name": "乙公司"}]
+            )["status"],
+            "insufficient",
+        )
+        self.assertEqual(compare([intent], catalogs={})["status"], "insufficient")
+        cyclic = {
+            "position": {
+                "accountant": term("accountant", "会计", "accountant"),
+                "editor": kb["position"]["editor"],
+            }
+        }
+        self.assertEqual(compare([intent], catalogs=cyclic)["status"], "insufficient")
+        # A project for a banking client does not establish the candidate's career industry.
+        client = present | {
+            "industry_name": None,
+            "industry_concept_code": None,
+            "responsibilities": "服务银行客户",
+        }
+        self.assertFalse(
+            compare(
+                [intent | {"expected_position_concept_code": None}],
+                rows=[client],
+                catalogs=kb | {"career_industry_terms": {"银行": "bank"}},
+            )["items"]
+        )
 
     def test_old_inverted_dates_do_not_hide_independent_gaps(self):
         jobs = [
@@ -236,49 +341,6 @@ class CareerRiskTests(unittest.TestCase):
         self.assertIn("2024-02 至 2024-07", gap["items"][0]["title"])
         jobs[0] = job(1, "A", "2024-06-01", "2024-02-01")
         self.assertFalse(assess(jobs)["employment_gap"]["items"])
-
-    def test_unclassified_role_leaves_untested_industry_path(self):
-        kb = {
-            "industry": {
-                "零售": {"id": 1, "label": "零售", "reference": "零售", "level_no": 1}
-            },
-            "career_industry_terms": {"零售": "零售"},
-        }
-        jobs = [
-            job(1, "A", "2021-01-01", "2021-12-01", responsibilities="负责零售业务"),
-            job(2, "B", "2022-01-01", "2022-12-01", responsibilities="负责零售业务"),
-        ]
-        self.assertEqual(
-            assess(jobs, knowledge=kb)["industry_change"]["status"], "not_triggered"
-        )
-        jobs.append(job(3, "C", "2023-01-01", "2023-12-01"))
-        self.assertEqual(
-            assess(jobs, knowledge=kb)["industry_change"]["status"], "insufficient"
-        )
-
-    def test_ongoing_and_separate_full_date_contracts(self):
-        first = job(1, "A", "2024-01-01", None, is_ongoing=1, start_precision=1)
-        second = job(2, "B", "2024-03-01", None, is_ongoing=1)
-        result = assess([first, second], assessed=datetime(2024, 5, 15))[
-            "frequent_moves"
-        ]
-        self.assertTrue(result["items"])
-        self.assertIn("并行", result["items"][0]["detail"])
-        first = job(
-            1, "A", "2023-08-09", "2024-01-02", start_precision=3, end_precision=3
-        )
-        second = job(
-            2,
-            "A",
-            "2024-02-29",
-            None,
-            start_precision=3,
-            is_ongoing=1,
-            responsibilities="离职后重新入职，另签项目合同。",
-        )
-        self.assertIn(
-            "2 段", assess([first, second])["frequent_moves"]["items"][0]["title"]
-        )
 
     def test_historical_ongoing_and_nonpersonal_industry_phrases(self):
         historic = job(

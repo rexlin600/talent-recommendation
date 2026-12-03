@@ -1,7 +1,7 @@
 import unittest
 from datetime import datetime
 
-from app.models.talent.profile_versioning import DIMENSION_TABLES
+from app.common.constants.talent_constants import DIMENSION_KEYS
 from app.services.talent.profile_dimensions import generate_dimension
 
 AS_OF = datetime(2026, 12, 3)
@@ -41,7 +41,7 @@ class PortraitDimensionsTests(unittest.TestCase):
         self.assertIn(text, experience[0]["facts"].values())
 
     def test_all_dimensions_empty_and_unknown_dimension_rejected(self):
-        for key in DIMENSION_TABLES:
+        for key in DIMENSION_KEYS:
             self.assertEqual(generate_dimension(key, frozen({}), AS_OF), [])
         with self.assertRaises(ValueError):
             generate_dimension("secret", frozen({}), AS_OF)
@@ -158,6 +158,8 @@ class PortraitDimensionsTests(unittest.TestCase):
             job["facts"]["experience_ref"], proj["facts"]["parent_experience_ref"]
         )
         self.assertNotIn("parent_experience_ref", older["facts"])
+        self.assertEqual(proj["facts"]["parent_company_name"], "甲公司")
+        self.assertNotIn("parent_company_name", older["facts"])
         self.assertEqual(proj["evidence"][0]["snippet"], "交付20套")
         self.assertIn("2020 — 至今", job["detail"])
         company, actual, directory = generate_dimension(
@@ -270,6 +272,8 @@ class PortraitDimensionsTests(unittest.TestCase):
         self.assertNotIn("已到期", cert["detail"])
         self.assertIn("已到期", expired["detail"])
         self.assertIn("B2", language["detail"])
-        (intent,) = generate_dimension("intent", inputs, AS_OF)
+        intent, alternative = generate_dimension("intent", inputs, AS_OF)
         self.assertEqual(intent["label"], "工程师")
         self.assertIn("0 天可到岗", intent["detail"])
+        self.assertEqual(alternative["label"], "候选方向")
+        self.assertFalse(alternative["facts"]["is_primary"])

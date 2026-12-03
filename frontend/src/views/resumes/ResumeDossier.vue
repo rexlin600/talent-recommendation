@@ -8,6 +8,7 @@ import GenderSymbol from '../../components/management/GenderSymbol.vue'
 import RecordStatus from '../../components/management/RecordStatus.vue'
 import ResumeContactList from './ResumeContactList.vue'
 import ResumeOriginalPreview from './ResumeOriginalPreview.vue'
+import ResumeMappingSummary from './ResumeMappingSummary.vue'
 import ResumeMatchValue from './ResumeMatchValue.vue'
 import { resumeEducationLabel, resumeGenderLabel, resumeLocationLabel, resumeSummaryAge, resumeSummaryWorkDuration } from './resumePresentation'
 
@@ -64,7 +65,11 @@ const fileName = computed(() => props.row.fileName?.trim())
         <div class="dossier-identity" data-summary-row="name">
           <div class="dossier-person">
             <strong class="dossier-name" :data-resume-field="profile.name ? 'basic.0.name' : undefined">{{ profile.name || '档案摘要' }}</strong>
-            <span class="dossier-work-years">工作年限 {{ workDuration }}</span>
+            <div class="dossier-experience">
+              <span class="dossier-work-years">工作年限 {{ workDuration }}</span>
+              <RouterLink v-if="row.talentId" class="register-button dossier-portrait-link"
+                :to="{ name: 'talents', query: { id: row.talentId } }">查看人才画像</RouterLink>
+            </div>
           </div>
           <RecordStatus :status="resumeStatusLabels[row.status]" />
         </div>
@@ -104,19 +109,9 @@ const fileName = computed(() => props.row.fileName?.trim())
         </dl>
         <ResumeContactList :key="row.revision" :contacts="contacts" data-summary-row="contacts" fixed />
       </div>
-      <div v-if="row.talentId" class="dossier-footer">
-        <RouterLink class="dossier-talent" :to="{ name: 'talents', query: { id: row.talentId } }">
-          {{ row.talentOutcome === 'new' ? '新建人才' : '关联人才' }} #{{ row.talentId }}
-        </RouterLink>
-      </div>
     </section>
     <div class="dossier-meta">
-      <div v-if="mappingReview" class="resume-mapping-summary">
-        <span>已匹配 {{ mappingReview.matched }}/{{ mappingReview.total }}</span>
-        <RouterLink :to="{ path: '/knowledge/mappings', query: { resumeId: row.id, status: 'pending' } }" class="text-button">
-          查看词条审核
-        </RouterLink>
-      </div>
+      <ResumeMappingSummary v-if="mappingReview" :resume-id="row.id" :review="mappingReview" />
       <dl class="dossier-origin" role="group" aria-label="简历来源">
         <div>
           <dt class="sr-only">来源渠道</dt>
@@ -150,15 +145,17 @@ const fileName = computed(() => props.row.fileName?.trim())
   gap: 4px 12px;
   min-width: 0;
 }
-.dossier-identity, .dossier-facts {
+.dossier-identity, .dossier-facts { grid-column: 1 / -1; }
+.dossier-facts {
   display: grid;
-  grid-column: 1 / -1;
   grid-template-columns: subgrid;
   margin: 0;
 }
-.dossier-identity { align-items: start; justify-items: start; }
-.dossier-person { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-width: 0; }
-.dossier-work-years { color: var(--quiet); font-size: var(--font-size-meta); }
+.dossier-identity, .dossier-person, .dossier-experience { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.dossier-identity { column-gap: 12px; }
+.dossier-person, .dossier-experience { min-width: 0; }
+.dossier-work-years { color: var(--quiet); font-size: var(--font-size-meta); white-space: nowrap; }
+.resume-dossier .dossier-portrait-link { color: var(--accent); text-decoration: none; }
 .dossier-facts { align-items: baseline; }
 .dossier-facts > div { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
 .dossier-facts dt { flex: none; color: var(--quiet); font-size: var(--font-size-meta); }
@@ -166,11 +163,8 @@ const fileName = computed(() => props.row.fileName?.trim())
 .dossier-school { grid-column: 2 / -1; }
 .dossier-degree { color: var(--candidate-purple); font-weight: var(--font-weight-semibold); }
 .dossier-name { color: var(--candidate-blue); overflow-wrap: anywhere; }
-.dossier-footer { grid-column: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 5px 10px; }
-.dossier-talent { color: var(--accent); font-size: var(--font-size-meta); font-weight: var(--font-weight-semibold); }
 .resume-dossier-block { min-width: 0; container: resume-dossier / inline-size; }
 .dossier-meta { display: flex; align-items: center; gap: 14px; padding: 5px 0 0 8px; }
-.resume-mapping-summary { display: flex; flex: none; align-items: baseline; gap: 8px; font-size: var(--font-size-meta); color: var(--quiet); }
 .dossier-origin { display: flex; align-items: center; gap: 14px; min-width: 0; max-width: 100%; margin: 0 0 0 auto; color: var(--quiet); font-size: var(--font-size-meta); }
 .dossier-origin > div { min-width: 0; }
 .dossier-origin > div:first-child { flex: none; white-space: nowrap; }

@@ -454,3 +454,167 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
             [response.json() for response in results],
         )
         self.assertEqual(self.page("terms", catalog="skill", q=original)["total"], 1)
+
+    def test_portrait_extracted_tool_enters_review_and_published_alias_is_reused(self):
+        from app.models.talent import talent_profile, talent_profile_capability
+        from app.services.talent.profile_worker import ProfileWorker
+        from tests.test_profile_worker_workflow import ProfileLifecycleTests
+
+        token = f"TestSuite{uuid4().hex[:12]}"
+        standard = f"合成软件 {uuid4().hex}"
+        work = [
+            {"companyName": "合成公司", "responsibilities": f"使用{token}整理数据。"}
+        ]
+        worker = ProfileWorker(self.engine, "portrait-test")
+
+        def publish(owner):
+            for _ in range(10):
+                worker.build(20)
+                with self.engine.connect() as connection:
+                    state = connection.scalar(
+                        select(talent_profile.c.state).where(
+                            talent_profile.c.talent_id == owner
+                        )
+                    )
+                if state == 2:
+                    return
+            self.fail("画像未发布")
+
+        def capability(owner, label):
+            table = talent_profile_capability
+            with self.engine.connect() as connection:
+                return connection.scalar(
+                    select(table.c.concept_code).where(
+                        table.c.talent_id == owner, table.c.capability_name == label
+                    )
+                )
+
+        rid, owner = ProfileLifecycleTests.intake(self, work)
+        publish(owner)
+        pending = self.page("occurrences", resumeId=str(rid), q=token)["list"]
+        self.assertEqual(len(pending), 1)
+        item = pending[0]
+        self.assertEqual((item["talentId"], item["original"]), (str(owner), token))
+        self.assertIn(token, item["context"])
+        before = self.detail(str(rid))["revision"]
+        decision = self.request(
+            "create", item, newTerm={"label": standard, "qualifier": "TOOL"}
+        )
+        receipt = self.decide(decision)
+        self.assertEqual((receipt["applied"], receipt["conflicts"]), (1, []))
+        self.assertEqual(self.decide(decision), receipt)
+        code = receipt["reference"]
+        self.assertTrue(code)
+        self.assertEqual(self.detail(str(rid))["revision"], before)
+        publish(owner)
+        self.assertEqual(capability(owner, standard), code)
+        reviewed = self.page(
+            "occurrences", resumeId=str(rid), q=token, status="mapped"
+        )["list"]
+        self.assertEqual(
+            [(row["id"], row["reference"]) for row in reviewed], [(item["id"], code)]
+        )
+        self.assertIn(token.casefold(), self.aliases(code))
+        later_id, later = ProfileLifecycleTests.intake(self, work)
+        publish(later)
+        self.assertEqual(capability(later, standard), code)
+        self.assertEqual(
+            self.page("occurrences", resumeId=str(later_id), q=token)["total"], 0
+        )
+
+    def test_structured_portrait_reuses_archive_occurrence_and_freezes_aliases(self):
+        from app.services.talent.profile_worker import ProfileWorker
+
+        raw = f"合成技能 {uuid4().hex}"
+        first_draft, alias_source = self.create_resumes(raw, count=2)
+        first = self.confirm(first_draft)
+        worker = ProfileWorker(self.engine, "portrait-snapshot-test")
+
+        def portrait(doc):
+            return self.envelope(
+                self.client.get(f"/v1/talents/{doc['talentId']}/profile")
+            )
+
+        def publish(doc):
+            for _ in range(10):
+                worker.build(30)
+                result = portrait(doc)
+                if result["state"] == 2:
+                    return result
+            self.fail("画像未发布")
+
+        published = publish(first)
+        occurrence = self.occurrence(first, raw)
+        self.assertIsNone(occurrence["talentId"])
+        tag = next(t for t in published["tags"] if t["name"] == raw)
+        self.assertIsNone(tag["conceptCode"])
+        self.assertEqual(tag["review"]["path"], occurrence["path"])
+        self.assertEqual(tag["review"]["resumeId"], first["id"])
+
+        code, name = self.seed_skill()
+        self.decide(
+            self.request(
+                "bind",
+                self.occurrence(alias_source, raw),
+                targetReference=code,
+                publishAlias=True,
+            )
+        )
+        self.assertEqual(portrait(first), published)
+        (later_draft,) = self.create_resumes(raw)
+        later = self.confirm(later_draft)
+        latest = publish(later)
+        self.assertIn(
+            (name, code), [(t["name"], t["conceptCode"]) for t in latest["tags"]]
+        )
+
+        self.decide(self.request("bind", occurrence, targetReference=code))
+        rebuilt = publish(first)
+        self.assertIn(
+            (name, code), [(t["name"], t["conceptCode"]) for t in rebuilt["tags"]]
+        )
+        with self.engine.begin() as connection:
+            connection.execute(
+                text("UPDATE kb_skill SET state=2 WHERE concept_code=:code"),
+                {"code": code},
+            )
+        self.assertEqual(portrait(later), latest)
+        self.assertEqual(portrait(first), rebuilt)
+        (new_draft,) = self.create_resumes(raw)
+        newest = self.confirm(new_draft)
+        new_profile = publish(newest)
+        self.assertIn(
+            (raw, None), [(t["name"], t["conceptCode"]) for t in new_profile["tags"]]
+        )
+        self.assertEqual(self.occurrence(newest, raw)["path"], occurrence["path"])
+
+        # The original archive decision is read-only. After its target is
+        # disabled an explicit rebuild must create a new, editable portrait task.
+        self.envelope(
+            self.client.post(
+                f"/v1/talents/{first['talentId']}/profile/rebuild",
+                json={
+                    "expectedTalentVersion": rebuilt["talentVersion"],
+                    "expectedProfileVersion": rebuilt["profileVersion"],
+                    "reason": "按当前词库重建",
+                },
+            )
+        )
+        after_disable = publish(first)
+        raw_tag = next(t for t in after_disable["tags"] if t["name"] == raw)
+        self.assertIsNone(raw_tag["conceptCode"])
+        replacement = self.occurrence(first, raw)
+        self.assertTrue(replacement["editable"])
+        self.assertEqual(replacement["talentId"], first["talentId"])
+        self.assertEqual(raw_tag["review"]["path"], replacement["path"])
+        new_code, new_name = self.seed_skill()
+        self.assertEqual(
+            self.decide(self.request("bind", replacement, targetReference=new_code))[
+                "applied"
+            ],
+            1,
+        )
+        final = publish(first)
+        self.assertIn(
+            (new_name, new_code), [(t["name"], t["conceptCode"]) for t in final["tags"]]
+        )

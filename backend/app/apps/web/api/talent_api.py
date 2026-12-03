@@ -11,6 +11,7 @@ from app.exception.errors import BusinessError
 from app.schemas.common.request import BaseRequest
 from app.schemas.common.response import ApiResponse, ErrorDetails
 from app.schemas.portrait_fit import JobComparison, JobOption, Target
+from app.schemas.profile_supplement import SupplementCandidate, SupplementDecision
 from app.schemas.resume.profile import RecordId
 from app.schemas.talent import TalentDetail, TalentDirectorySearch, TalentList
 from app.schemas.talent_profile import RebuildPortrait, TalentPortrait
@@ -21,6 +22,7 @@ from app.services.talent.profile import (
     read_current_profile,
     rebuild_profile,
 )
+from app.services.talent.profile_supplements import decide_supplement, list_supplements
 
 router = APIRouter(
     prefix="/talents",
@@ -130,3 +132,34 @@ def job_comparison(
     return ApiResponse[JobComparison].ok(
         compare_job(service.engine, int(talent_id), body), request_id
     )
+
+
+@router.get(
+    "/{talent_id}/profile/supplements",
+    operation_id="listProfileSupplements",
+    summary="查看其他简历可补充的事实",
+)
+def supplements(
+    talent_id: RecordId, service: Service, request_id: RequestId
+) -> ApiResponse[list[SupplementCandidate]]:
+    with service.engine.connect() as connection:
+        rows = list_supplements(connection, int(talent_id))
+    return ApiResponse[list[SupplementCandidate]].ok(rows, request_id)
+
+
+@router.post(
+    "/{talent_id}/profile/supplements",
+    operation_id="reviewProfileSupplement",
+    summary="采纳或撤销一条补充事实",
+)
+def review_supplement(
+    talent_id: RecordId,
+    body: SupplementDecision,
+    service: Service,
+    request_id: RequestId,
+) -> ApiResponse[SupplementCandidate]:
+    with service.engine.begin() as connection:
+        row = decide_supplement(
+            connection, int(talent_id), body, service.settings.resume_actor
+        )
+    return ApiResponse[SupplementCandidate].ok(row, request_id)

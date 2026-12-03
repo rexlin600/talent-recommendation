@@ -200,7 +200,7 @@ test -f frontend/.env || (umask 077; cp frontend/.env.example frontend/.env)
 业务表适用于 MySQL 8.0 和 PolarDB MySQL 8.0。创建空业务库后，在 `backend/` 配置 `DATABASE_URL` 并执行 `uv run --locked alembic upgrade head`。下列六份 SQL 按业务域和公共能力列出现行表定义。已有库通过 Alembic 保留数据并增量升级。[Alembic 基线](backend/app/core/database/alembic/versions/20261130_schema_baseline.py) · [简历表收敛迁移](backend/app/core/database/alembic/versions/20261207_resume_simplify.py)
 
 1. [`1. schema_resume.sql`](docs/schema/1.%20schema_resume.sql) 定义简历渠道和平台编码，建立简历文档、解析任务、快照和简历明细。
-2. [`2. schema_talent.sql`](docs/schema/2.%20schema_talent.sql) 建立人才、简历归属、身份线索、疑似匹配和画像。
+2. [`2. schema_talent.sql`](docs/schema/2.%20schema_talent.sql) 建立人才、简历归属、身份线索、疑似匹配和当前画像。
 3. [`3. schema_job.sql`](docs/schema/3.%20schema_job.sql) 建立岗位、来源版本、解析任务、解析结果、岗位画像和结构化要求。
 4. [`4. schema_recommend.sql`](docs/schema/4.%20schema_recommend.sql) 保存岗位与人才的版本化匹配结果、首次推荐时间和人工匹配评价。
 5. [`5. schema_kb.sql`](docs/schema/5.%20schema_kb.sql) 建立知识库词条、映射出现项和审核记录。
@@ -248,7 +248,7 @@ test -f frontend/.env || (umask 077; cp frontend/.env.example frontend/.env)
 
 职位一级为职位族，二级为具体职位。每个职位的 `industry_json` 至少包含一个启用的行业编码，表示该职位可适用的行业。一级职位族的行业集合取二级职位的并集。雇主实际所属行业仍按主营业务单独匹配。已确认同义的职位名和别名归到同一个职位编码。行业筛选可选择一级及其直接二级。[职位种子](docs/种子数据/04-职位_kb_position.sql) · [行业种子](docs/种子数据/05-行业_kb_industry.sql)
 
-表结构就绪后，可运行 `backend/scripts/seed-kb.sh talent_recommendation` 向本地 Docker MySQL 导入初始化种子。脚本按依赖顺序导入，跳过已有数据的基础表和空种子。院校种子直接写入教育部历史名单对应的 985、211 工程属性。院校和企业种子在各自的导入事务中，按实体编码和标准全称写入已核验榜单的届次、名次和来源链接。目前技能种子文件为空。[种子数据](docs/种子数据/) · [院校种子](docs/种子数据/08-院校名录_kb_school.sql) · [企业种子](docs/种子数据/07-企业名录_kb_company.sql)
+表结构就绪后，可运行 `backend/scripts/seed-kb.sh talent_recommendation` 向本地 Docker MySQL 导入初始化种子。脚本按依赖顺序导入，技能表增量补入无冲突的标准词条，其余基础表有数据时跳过。院校种子直接写入教育部历史名单对应的 985、211 工程属性。院校和企业种子在各自的导入事务中，按实体编码和标准全称写入已核验榜单的届次、名次和来源链接。技能种子覆盖 Java、Python 和 Microsoft Office，其他技能可由知识库运营从画像原词审核入库。[种子数据](docs/种子数据/) · [院校种子](docs/种子数据/08-院校名录_kb_school.sql) · [企业种子](docs/种子数据/07-企业名录_kb_company.sql)
 
 简历档案保留原始名称。入库在启用的字典中核对标准名称或已维护的别名，能唯一确定词条时保存对应编号或编码。确认档案的「结构化档案」页显示字典关联和未匹配项。[简历解析提示词](backend/app/prompts/resume/)
 

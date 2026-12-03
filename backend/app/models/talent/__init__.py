@@ -29,4 +29,3 @@ from .profile_details import (
 )
 from .talent import talent as talent
 from .talent_resume import talent_resume as talent_resume
-from . import profile_versioning as profile_versioning

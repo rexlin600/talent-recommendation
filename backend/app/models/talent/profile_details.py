@@ -111,6 +111,7 @@ talent_profile_tag = Table(
     Column("tag_type", mysql.TINYINT(unsigned=True), nullable=False),
     Column("tag_name", mysql.VARCHAR(192), nullable=False),
     Column("concept_code", mysql.VARCHAR(64, collation="utf8mb4_bin")),
+    Column("attribute_json", mysql.JSON(), comment="画像标签可核验的语义属性及来源"),
     *audit_columns(),
     Index("idx_talent_profile_tag_owner", "talent_id", "is_deleted", "tag_type", "id"),
     Index(

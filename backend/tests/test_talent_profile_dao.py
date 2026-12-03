@@ -4,7 +4,6 @@ from datetime import date, datetime
 from unittest.mock import Mock
 
 from sqlalchemy import insert, select, update
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.pool import NullPool
 
 from app.core.config import Settings
@@ -18,17 +17,13 @@ from app.models.talent import (
     talent_profile_supplement,
     talent_resume,
 )
-from app.models.talent.profile_versioning import (
-    DIMENSION_TABLES,
-    talent_profile_version,
-    talent_profile_version_evidence,
-)
-from app.services.talent.profile_dimensions import generate_dimension
+from app.common.constants.talent_constants import DIMENSION_KEYS
+from app.services.talent.profile_dimensions import generate_dimensions
+from app.services.talent.profile_facts import write_facts
 from app.services.talent.profile_findings import summarize
 
 
-def seven_dimensions():
-    return {name: [] for name in DIMENSION_TABLES}
+DIMENSION_KEYS_SET = {key: [] for key in DIMENSION_KEYS}
 
 
 class ProfilePersistenceRules(unittest.TestCase):
@@ -67,9 +62,9 @@ class ProfilePersistenceRules(unittest.TestCase):
         }
         for dims in [
             {},
-            seven_dimensions() | {"skill_method": [{"label": "X"}]},
+            DIMENSION_KEYS_SET | {"skill_method": [{"label": "X"}]},
             *[
-                seven_dimensions()
+                DIMENSION_KEYS_SET
                 | {"skill_method": [{"evidence": [valid | mutation]}]}
                 for mutation in [
                     {"source_resume_id": 4},
@@ -80,19 +75,11 @@ class ProfilePersistenceRules(unittest.TestCase):
                 ]
             ],
         ]:
-            connection = Mock()
-            with self.subTest(dims=dims), self.assertRaises(ValueError):
-                dao.write_version(
-                    connection,
-                    profile_version=1,
-                    build_id=1,
-                    digest=b"a" * 32,
-                    assessed_at=datetime(2026, 1, 1),
-                    frozen=frozen,
-                    summary={},
-                    dimensions=dims,
-                )
-            connection.execute.assert_not_called()
+            with (
+                self.subTest(dims=dims),
+                self.assertRaises(ValueError),
+            ):
+                dao.validate_evidence(frozen, dims)
 
 
 @unittest.skipUnless(
@@ -110,9 +97,6 @@ class PortraitDAOMySQLTests(unittest.TestCase):
             r.resume,
             *dao._FACT_COLUMNS,
             talent_profile_supplement,
-            talent_profile_version,
-            *DIMENSION_TABLES.values(),
-            talent_profile_version_evidence,
         ]
         for name in [model.name for model in models] + ["kb_skill"]:
             ddl = self.c.exec_driver_sql(f"SHOW CREATE TABLE `{name}`").one()[1]
@@ -193,16 +177,19 @@ class PortraitDAOMySQLTests(unittest.TestCase):
             )
         )
 
+    def _profile(self, owner, primary):
+        self.c.execute(
+            insert(talent_profile).values(
+                talent_id=owner,
+                resume_primary_id=primary,
+                profile_version=2,
+                state=2,
+            )
+        )
+
     def test_only_live_adopted_secondary_revision_queues_its_own_profile(self):
         for owner, primary in [(1, 21), (2, 23)]:
-            self.c.execute(
-                insert(talent_profile).values(
-                    talent_id=owner,
-                    resume_primary_id=primary,
-                    profile_version=2,
-                    state=2,
-                )
-            )
+            self._profile(owner, primary)
 
         def states():
             return list(
@@ -256,49 +243,7 @@ class PortraitDAOMySQLTests(unittest.TestCase):
         )
         self.assertIsNone(dao.freeze_inputs(self.c, 1))
 
-    def test_version_keeps_evidence_and_does_not_overwrite_on_retry_or_cross_owners(
-        self,
-    ):
-        frozen = dao.freeze_inputs(self.c, 1)
-        dims = seven_dimensions()
-        dims["skill_method"] = [
-            {
-                "label": "职业技能",
-                "evidence": [
-                    {
-                        "source_type": "resume_skill",
-                        "source_resume_id": 21,
-                        "source_record_id": 101,
-                        "snippet": "职业技能",
-                    }
-                ],
-            }
-        ]
-        kw = {
-            "profile_version": 1,
-            "build_id": 1,
-            "assessed_at": datetime(2026, 1, 1),
-            "digest": dao.input_digest(frozen),
-            "frozen": frozen,
-            "summary": {"description": "七维画像"},
-            "dimensions": dims,
-        }
-        dao.write_version(self.c, **kw)
-        with self.assertRaises(IntegrityError):
-            dao.write_version(self.c, **kw)
-        row = dao.read_version(self.c, 1, 1)
-        self.assertEqual(row["dimensions"], dims)
-        self.assertEqual(row["source_manifest"]["supplement_ids"], [7])
-        self.assertIsNone(dao.read_version(self.c, 2, 1))
-        self.c.execute(
-            update(talent)
-            .where(talent.c.id == 1)
-            .values(retention_until=date(2000, 1, 1))
-        )
-        self.assertIsNone(dao.read_version(self.c, 1, 1))
-        self.assertIsNone(dao.freeze_inputs(self.c, 1))
-
-    def test_risk_evidence_is_published_with_the_same_editions_source_revision(self):
+    def test_publication_writes_typed_facts_and_the_risk_verdicts(self):
         assessed = datetime(2024, 12, 15)
         for key, employer, start, end in (
             (201, "甲", date(2023, 1, 1), date(2024, 3, 1)),
@@ -316,29 +261,68 @@ class PortraitDAOMySQLTests(unittest.TestCase):
                 )
             )
         frozen = dao.freeze_inputs(self.c, 1)
-        dimensions = {
-            key: generate_dimension(key, frozen, assessed) for key in DIMENSION_TABLES
-        }
-        dao.write_version(
-            self.c,
-            profile_version=1,
-            build_id=91,
-            digest=dao.input_digest(frozen),
-            assessed_at=assessed,
-            frozen=frozen,
-            summary=summarize(frozen, dimensions, assessed),
-            dimensions=dimensions,
+        dimensions = generate_dimensions(frozen, assessed)
+        dao.validate_evidence(frozen, dimensions)
+        summary = summarize(frozen, dimensions, assessed)
+        from app.models.talent import (
+            talent_profile_capability,
+            talent_profile_evidence,
+            talent_profile_finding,
         )
-        stored = dao.read_version(self.c, 1, 1)
-        assessment = stored["summary"]["risk_assessment"]
-        self.assertEqual(assessment["assessed_on"], "2024-12-15")
-        gap = next(c for c in assessment["checks"] if c["key"] == "employment_gap")
-        self.assertEqual(gap["status"], "triggered")
-        refs = gap["items"][0]["evidence"]
+
+        write_facts(self.c, frozen, dimensions, summary, "test")
+        capabilities = list(
+            self.c.execute(
+                select(talent_profile_capability.c.capability_name).where(
+                    talent_profile_capability.c.is_deleted == 0
+                )
+            ).scalars()
+        )
+        self.assertIn("标准技能", capabilities)
+        evidence = list(
+            self.c.execute(
+                select(talent_profile_evidence.c.source_record_id)
+            ).scalars()
+        )
+        self.assertIn(101, evidence)
+        findings = list(
+            self.c.execute(
+                select(
+                    talent_profile_finding.c.finding_type,
+                    talent_profile_finding.c.finding_code,
+                ).where(talent_profile_finding.c.is_deleted == 0)
+            )
+        )
+        self.assertTrue(findings)
+        # A second publication with the same findings keeps one reviewable row each.
+        reviewed = self.c.execute(
+            update(talent_profile_finding)
+            .where(talent_profile_finding.c.finding_code == findings[0][1])
+            .values(review_status=1)
+        )
+        self.assertGreater(reviewed.rowcount, 0)
+        write_facts(self.c, frozen, dimensions, summary, "test")
+        kept = self.c.execute(
+            select(talent_profile_finding.c.review_status).where(
+                talent_profile_finding.c.finding_code == findings[0][1],
+                talent_profile_finding.c.is_deleted == 0,
+            )
+        ).scalars()
+        self.assertIn(1, list(kept))
+
+    def test_source_manifest_names_primary_sources_and_supplements(self):
+        frozen = dao.freeze_inputs(self.c, 1)
+        manifest = dao.source_manifest(frozen)
+        self.assertEqual(manifest["primary_resume_id"], 21)
         self.assertEqual(
-            [(r["source_resume_id"], r["source_record_id"]) for r in refs],
-            [(21, 201), (21, 202)],
+            manifest["sources"],
+            [{"resume_id": 21, "revision": 21}, {"resume_id": 22, "revision": 22}],
         )
-        self.assertIn(
-            {"resume_id": 21, "revision": 21}, stored["source_manifest"]["sources"]
+        self.assertEqual(manifest["supplement_ids"], [7])
+        self.c.exec_driver_sql("UPDATE kb_skill SET concept_name='后来审核的名称' WHERE concept_code='skill-test'")
+        published = dao.freeze_inputs(self.c, 1, published_manifest=manifest)
+        self.assertEqual(published["knowledge"]["skill"]["skill-test"]["label"], "标准技能")
+        self.assertEqual(
+            dao.freeze_inputs(self.c, 1)["knowledge"]["skill"]["skill-test"]["label"],
+            "后来审核的名称",
         )

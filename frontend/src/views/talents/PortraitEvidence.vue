@@ -16,6 +16,8 @@ function source(id: string) { return props.detail.sources.find(row => row.resume
         </RouterLink>
         <span v-else>简历 #{{ ref.resumeId }}</span>
         · 修订 {{ ref.revision }} · {{ sourceTypeLabels[ref.sourceType] }} #{{ ref.recordId }}
+        <template v-if="ref.supplementId"> · 补充采纳 #{{ ref.supplementId }}</template>
+        <template v-if="ref.confidence != null"> · 原文支持度 {{ Number((ref.confidence * 100).toFixed(1)) }}%</template>
       </small>
     </li>
   </ol>

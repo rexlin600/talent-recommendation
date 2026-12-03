@@ -68,7 +68,7 @@ text{font-family:"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;f
 <text x="412" y="541" class="small">教育层次、学校、专业、日期、主简历披露工龄</text>
 <text x="1036" y="499" class="small">院校与专业按目录对齐，同段教育核对学历与专业。</text>
 <text x="1036" y="541" class="small">单列披露工龄，可定位任职的期间来自经历维。</text>
-<text x="1772" y="499" class="key">talent_profile_education</text>
+<text x="1772" y="499" class="key">resume_education</text>
 <text x="1772" y="541" class="small">档案摘要 talent，工龄 talent_profile.total_work_years</text>
 <path d="M55 572 L2445 572" fill="none" stroke="#cddcd8" stroke-width="1"/>
 <rect x="55" y="572" width="2390" height="114" rx="0" fill="#fffefd" stroke="none" stroke-width="1.4"/>
@@ -79,7 +79,7 @@ text{font-family:"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;f
 <text x="412" y="655" class="small">岗位、职能、城市、行业、薪资单位与区间、到岗期</text>
 <text x="1036" y="613" class="small">以主简历的主意向及对应标准岗位为当前依据。</text>
 <text x="1036" y="655" class="small">保留币种、发薪周期与到岗条件，维持同一组偏好。</text>
-<text x="1772" y="613" class="key">talent_profile_intent</text>
+<text x="1772" y="613" class="key">resume_intent</text>
 <text x="1772" y="655" class="small">档案摘要 talent.expected_title / expected_city</text>
 <path d="M55 686 L2445 686" fill="none" stroke="#cddcd8" stroke-width="1"/>
 <rect x="55" y="686" width="2390" height="114" rx="0" fill="#f3f7f5" stroke="none" stroke-width="1.4"/>
@@ -90,7 +90,7 @@ text{font-family:"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;f
 <text x="412" y="769" class="small">雇主或项目企业、直接业务、客户对象、行业原词</text>
 <text x="1036" y="727" class="small">按企业与行业目录归一，雇主行业来自企业资料。</text>
 <text x="1036" y="769" class="small">结合本人职责及项目区分业务行业与客户行业。</text>
-<text x="1772" y="727" class="key">talent_profile_industry_company</text>
+<text x="1772" y="727" class="key">talent_profile_tag</text>
 <text x="1772" y="769" class="small">可检索行业及企业目录行业标签 → talent_profile_tag</text>
 <path d="M55 800 L2445 800" fill="none" stroke="#cddcd8" stroke-width="1"/>
 <rect x="55" y="800" width="2390" height="114" rx="0" fill="#fffefd" stroke="none" stroke-width="1.4"/>
@@ -101,7 +101,7 @@ text{font-family:"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;f
 <text x="412" y="883" class="small">岗位或角色原名、职能、职责、部门、团队范围</text>
 <text x="1036" y="841" class="small">岗位和职能分开对齐目录。</text>
 <text x="1036" y="883" class="small">将本人任务、责任范围与对应任职或项目关联。</text>
-<text x="1772" y="841" class="key">talent_profile_position_function</text>
+<text x="1772" y="841" class="key">talent_profile_tag</text>
 <text x="1772" y="883" class="small">岗位与职能标签 → talent_profile_tag</text>
 <path d="M55 914 L2445 914" fill="none" stroke="#cddcd8" stroke-width="1"/>
 <rect x="55" y="914" width="2390" height="114" rx="0" fill="#f3f7f5" stroke="none" stroke-width="1.4"/>
@@ -112,7 +112,7 @@ text{font-family:"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;f
 <text x="412" y="997" class="small">起止及精度、在职、父任职、本人动作、成果归属</text>
 <text x="1036" y="955" class="small">按雇主及期间核对同次任职，保留对应来源。</text>
 <text x="1036" y="997" class="small">work_experience_id 关联同一简历的项目与任职。</text>
-<text x="1772" y="955" class="key">talent_profile_experience</text>
+<text x="1772" y="955" class="key">resume_work_experience</text>
 <text x="1772" y="997" class="small">当前版明细供时间线、行业与风险规则回查</text>
 <path d="M55 1028 L2445 1028" fill="none" stroke="#cddcd8" stroke-width="1"/>
 <rect x="55" y="1028" width="2390" height="114" rx="0" fill="#fffefd" stroke="none" stroke-width="1.4"/>
@@ -123,7 +123,7 @@ text{font-family:"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;f
 <text x="412" y="1111" class="small">证名、颁发方、有效期、语言体系、披露等级、荣誉</text>
 <text x="1036" y="1069" class="small">匹配证书和语言目录，按评估日核对证照期限。</text>
 <text x="1036" y="1111" class="small">驾照证明持证。驾驶实践另取本人实际操作的引文。</text>
-<text x="1772" y="1069" class="key">talent_profile_credential_language</text>
+<text x="1772" y="1069" class="key">talent_profile_capability</text>
 <text x="1772" y="1111" class="small">资质 → talent_profile_qualification，语言 → talent_profile_capability</text>
 <path d="M55 1142 L2445 1142" fill="none" stroke="#cddcd8" stroke-width="1"/>
 <rect x="55" y="1142" width="2390" height="114" rx="0" fill="#f3f7f5" stroke="none" stroke-width="1.4"/>
@@ -134,7 +134,7 @@ text{font-family:"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;f
 <text x="412" y="1225" class="small">技能名、自述等级与年限、最近使用、动作及对象</text>
 <text x="1036" y="1183" class="small">匹配技能目录，区分清单自述、项目用到、本人实操。</text>
 <text x="1036" y="1225" class="small">检索专项工作时，方法、动作和适用场景应能相连。</text>
-<text x="1772" y="1183" class="key">talent_profile_skill_method</text>
+<text x="1772" y="1183" class="key">talent_profile_capability</text>
 <text x="1772" y="1225" class="small">技能与方法 → talent_profile_capability</text>
 <path d="M55 1256 L2445 1256" fill="none" stroke="#cddcd8" stroke-width="1"/>
 <path d="M385 459 L385 1256" fill="none" stroke="#cfdbd7" stroke-width="1"/>
@@ -167,15 +167,15 @@ text{font-family:"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;f
 </g>
 <g id="edition-record" data-graph-role="reserved" data-graph-bounds="55,1780,2445,2203">
 <text x="55" y="1820" class="section">版本、证据与重算</text>
-<text x="415" y="1818" class="sub">talent_profile_version 以（talent_id，profile_version）标识一次发布。</text>
+<text x="415" y="1818" class="sub">talent_profile 以 talent_id 唯一，profile_version 计数发布次数。</text>
 <rect x="55" y="1853" width="770" height="194" rx="12" fill="#eff4f3" stroke="#c7d7d2" stroke-width="1.4"/>
 <text x="77" y="1894" class="stage">证据落点</text>
 <text x="77" y="1937" class="small">七维明细条目使用 payload JSON。</text>
-<text x="77" y="1975" class="small">talent_profile_version_evidence 保存原表、行号及片段。</text>
+<text x="77" y="1975" class="small">talent_profile_evidence 保存原表、行号及片段。</text>
 <text x="77" y="2013" class="small">修订号与有效采纳记录从同版 source_manifest 回查。</text>
 <rect x="865" y="1853" width="770" height="194" rx="12" fill="#eff4f3" stroke="#c7d7d2" stroke-width="1.4"/>
 <text x="887" y="1894" class="stage">第八维落点</text>
-<text x="887" y="1937" class="small">talent_profile_version.summary 冻结评估日、规则版本。</text>
+<text x="887" y="1937" class="small">talent_profile.assessed_at 与 risk_rule_version 冻结评估日、规则版本。</text>
 <text x="887" y="1975" class="small">JSON 键 risk_assessment 下，checks[].items[] 附引文。</text>
 <text x="887" y="2013" class="small">详情独立读取 riskAssessment，旧版缺字段显示未评估。</text>
 <rect x="1675" y="1853" width="770" height="194" rx="12" fill="#eff4f3" stroke="#c7d7d2" stroke-width="1.4"/>
@@ -186,7 +186,7 @@ text{font-family:"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;f
 <path d="M55 2093 L2445 2093" fill="none" stroke="#becfca" stroke-width="2"/>
 <text x="55" y="2138" class="stage c286358">发布与使用</text>
 <text x="265" y="2135" class="guide">列表显示七维摘要和风险概况（命中类别、资料不足数、评估日）。详情展示四类结果、判断依据及原文。</text>
-<text x="265" y="2173" class="guide">同一发布事务写入 talent_profile_outbox。当前读取复查来源修订、有效归属及采纳资格，风险提示仅供核实履历。</text>
+<text x="265" y="2173" class="guide">同一发布事务替换类型化明细并更新 talent_profile。当前读取复查来源修订、有效归属及采纳资格，风险提示仅供核实履历。</text>
 </g>
 <g id="condition-examples" data-graph-role="reserved" data-graph-bounds="55,2230,2445,2444">
 <text x="55" y="2264" class="section">岗位条件如何回查</text>

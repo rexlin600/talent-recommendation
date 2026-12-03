@@ -1,12 +1,13 @@
 import unittest
 from datetime import datetime
 
+from sqlalchemy import create_engine
+
+from app.common.constants.talent_constants import DIMENSION_KEYS
 from app.dao.talent_profile import _read_catalog, input_digest
-from app.models.talent.profile_versioning import DIMENSION_TABLES
-from app.services.talent.profile import _edition_contents
+from app.services.talent.profile import _portrait_contents
 from app.services.talent.profile_dimensions import generate_dimension
 from app.services.talent.profile_findings import summarize
-from sqlalchemy import create_engine
 
 AS_OF = datetime(2026, 12, 3)
 
@@ -17,15 +18,11 @@ def portrait(facts=None, knowledge=None):
         "facts": facts or {},
         "knowledge": knowledge or {},
     }
-    dimensions = {
-        key: generate_dimension(key, frozen, AS_OF) for key in DIMENSION_TABLES
-    }
+    dimensions = {key: generate_dimension(key, frozen, AS_OF) for key in DIMENSION_KEYS}
     summary = summarize(frozen, dimensions, AS_OF)
-    edition = {
-        "dimensions": dimensions,
-        "summary": summary,
+    publication = {
         "assessed_at": AS_OF,
-        "created_at": AS_OF,
+        "generated_at": AS_OF,
         "source_manifest": {
             "sources": [
                 {"resume_id": 1, "revision": 2},
@@ -33,11 +30,11 @@ def portrait(facts=None, knowledge=None):
             ]
         },
     }
-    dto = _edition_contents(edition)
+    dto = _portrait_contents(publication, dimensions, summary)
     return (
         {g.key: g.items for g in dto["feature_groups"]},
         dto["featured_features"],
-        edition,
+        summary,
     )
 
 
@@ -58,10 +55,10 @@ class FeatureTests(unittest.TestCase):
         engine = create_engine("sqlite://")
         with engine.begin() as c:
             c.exec_driver_sql(
-                "CREATE TABLE kb_school (id INT, school_name TEXT, is_985 INT, is_211 INT, is_double INT, state INT, is_deleted INT)"
+                "CREATE TABLE kb_school (id INT, school_name TEXT, school_level TEXT, is_985 INT, is_211 INT, is_double INT, state INT, is_deleted INT)"
             )
             c.exec_driver_sql(
-                "INSERT INTO kb_school VALUES (1,'甲校',1,NULL,0,1,0),(2,'乙校',1,1,1,2,0),(3,'丙校',1,1,1,1,1)"
+                "INSERT INTO kb_school VALUES (1,'甲校',NULL,1,NULL,0,1,0),(2,'乙校',NULL,1,1,1,2,0),(3,'丙校',NULL,1,1,1,1,1)"
             )
             schools = _read_catalog(c, "school", {1, 2, 3})
             self.assertEqual(set(schools), {"1"})
@@ -104,6 +101,57 @@ class FeatureTests(unittest.TestCase):
         )
         self.assertEqual(unlinked.catalog_refs, [])
         self.assertEqual(disabled.basis, "education_record")
+
+    def test_context_badges_keep_selected_primary_records_and_resume_evidence(self):
+        facts = {
+            "resume_education": [
+                row(1, school_id=1, school_name="甲校", education_level=2),
+                row(
+                    2,
+                    school_id=2,
+                    school_name="乙校",
+                    major_name="专业",
+                    education_level=3,
+                ),
+            ],
+            "resume_work_experience": [
+                row(
+                    3,
+                    company_name="现任公司",
+                    start_date="2021-01-01",
+                    is_ongoing=1,
+                    position_title="开发工程师",
+                    employment_type=1,
+                    team_size=6,
+                    responsibilities="跨部门协作。计划提高产出20%。",
+                    work_achievements="提升产出15%。",
+                ),
+                row(
+                    4,
+                    company_name="旧公司",
+                    start_date="2022-03-01",
+                    is_ongoing=0,
+                    position_title="工程师",
+                    employment_type=3,
+                ),
+            ],
+        }
+        knowledge = {"school": {"2": term("2", "乙校", school_level="本科", is_985=1)}}
+        _, _, result = portrait(facts, knowledge)
+        school = result["education_summary"]
+        self.assertEqual((school["school"], school["major"]), ("乙校", "专业"))
+        self.assertEqual(
+            [attr["label"] for attr in school["attributes"]], ["本科", "985"]
+        )
+        work = result["latest_employment_attributes"]
+        self.assertEqual(
+            [attr["label"] for attr in work],
+            ["全职", "所在团队 6 人", "跨团队协作", "有量化成果"],
+        )
+        self.assertEqual(work[-1]["detail"], "提升产出15%")
+        derived = {tag["values"]["tag_type"]: tag for tag in result["derived_tags"]}
+        self.assertEqual(derived[19]["evidence"][0]["source_record_id"], 3)
+        self.assertEqual(derived[19]["values"]["attribute_json"][0], work[-1])
 
     def test_industry_origin_and_role_keep_actual_catalog_record(self):
         facts = {
@@ -185,9 +233,9 @@ class FeatureTests(unittest.TestCase):
         self.assertEqual(featured[0].basis, "people_management")
         self.assertIn("5名工程师", featured[0].evidence[0].snippet)
 
-    def test_people_actions_on_an_existing_edition_keep_the_original_evidence(self):
+    def test_people_actions_recompute_from_the_stored_facts(self):
         action = "指导三名员工使用工单管理系统"
-        groups, featured, edition = portrait(
+        groups, featured, summary = portrait(
             {
                 "resume_work_experience": [
                     row(
@@ -208,8 +256,8 @@ class FeatureTests(unittest.TestCase):
         self.assertEqual(fields(featured[0])["peopleActions"], "人员带教")
         self.assertEqual(featured[0].evidence[0].snippet, action)
         self.assertEqual(featured[0].evidence[0].revision, 2)
-        self.assertNotIn("peopleActions", str(edition))
-        self.assertEqual(_edition_contents(edition)["featured_features"], featured)
+        # The stored facts carry no people actions; they are derived when reading.
+        self.assertNotIn("peopleActions", str(summary))
 
     def test_exam_skill_language_and_historical_grades_are_distinct(self):
         groups, featured, _ = portrait(
@@ -298,15 +346,13 @@ class FeatureTests(unittest.TestCase):
         self.assertEqual([i.basis for i in featured], ["outcome"])
         self.assertNotIn("未采纳", str(groups))
 
-    def test_empty_new_and_old_editions(self):
-        groups, featured, edition = portrait()
+    def test_empty_portrait_has_empty_groups(self):
+        groups, featured, summary = portrait()
         self.assertEqual(len(groups), 7)
         self.assertFalse(any(groups.values()))
         self.assertFalse(featured)
         del (
-            edition["summary"]["feature_groups"],
-            edition["summary"]["featured_feature_refs"],
+            summary["feature_groups"],
+            summary["featured_feature_refs"],
         )
-        old = _edition_contents(edition)
-        self.assertEqual((old["feature_groups"], old["featured_features"]), ([], []))
-        self.assertEqual(len(old["dimensions"]), 7)
+        self.assertEqual(summary.get("feature_groups", []), [])

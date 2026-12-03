@@ -91,7 +91,7 @@
   <g id="talent-input" data-graph-role="node" data-node-id="talent-input" data-graph-bounds="1533,198,1977,343">
     <rect x="1534" y="199" width="442" height="143" rx="12" fill="#e9f6f1" stroke="#a1cdbf" stroke-width="1.6"/>
     <text x="1555" y="237" class="card-title">人才 · 可用画像版本</text>
-    <text x="1555" y="271" class="body">talent_profile_version + 来源清单</text>
+    <text x="1555" y="271" class="body">talent_profile.source_manifest + 来源清单</text>
     <text x="1555" y="297" class="body">发布事件驱动推荐索引投影</text>
     <text x="1555" y="323" class="body">检索特征采用字段白名单</text>
   </g>

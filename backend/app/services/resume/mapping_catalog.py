@@ -1,4 +1,4 @@
-"""Read and maintain the nine knowledge catalogs used by résumé review."""
+"""Read and maintain the knowledge catalogs used by résumé and portrait review."""
 
 import re
 from collections.abc import Sequence
@@ -42,6 +42,7 @@ _CODE_COLUMNS = {
     "certificate": None,
 }
 _CODE_FORMATS = {
+    "ethnicity": r"[A-Z]{2}",
     "position": r"ZW[0-9]{6}",
     "industry": r"HY[0-9]{6}",
     "function": r"[A-Z0-9]{8}",
@@ -167,7 +168,7 @@ def search_terms(
                 "$[*]",
             ).is_not(None),
         ]
-        if code and (catalog != "company" or query.isascii()):
+        if code and (catalog not in {"company", "ethnicity"} or query.isascii()):
             matches.append(
                 func.lower(kb.c[code]).contains(query.lower(), autoescape=True)
             )
@@ -324,6 +325,8 @@ def create_term(
         or (catalog in _CODE_FORMATS and not re.fullmatch(_CODE_FORMATS[catalog], code))
     ):
         raise _invalid("编码格式不符合所属词库")
+    if catalog == "ethnicity" and code is None:
+        raise _invalid("新增民族需要提供两位大写字母代码")
     if catalog == "company" and code is None:
         raise _invalid("新增企业需要提供 18 位统一社会信用代码")
     if catalog != "position" and new_term.industry_code is not None:

@@ -1,6 +1,25 @@
-"""Public, source-backed fields and compact previews of a published edition."""
+"""Public, source-backed fields and compact fact fields of a published portrait."""
+
+from sqlalchemy import and_, or_, select
 
 from app.common.util.resume_contact_mask import ResumeContactMask
+from app.common.util.resume_text_util import resume_lookup_key
+from app.models.knowledge import (
+    RESUME_MAPPING_SUBJECT,
+    TALENT_MAPPING_SUBJECT,
+    kb_mapping_occurrence,
+)
+from app.models.talent import (
+    talent_profile_evidence,
+    talent_profile_finding,
+    talent_profile_tag,
+)
+from app.schemas.talent_profile import (
+    ProfileEvidence,
+    ProfileFinding,
+    ProfileTag,
+    ProfileTagReview,
+)
 from app.services.talent.profile_dimensions import experience_period
 
 DIMENSION_LABELS = {
@@ -13,6 +32,49 @@ DIMENSION_LABELS = {
     "skill_method": "技能与方法",
 }
 FACET_LIMIT = 2
+TAG_CATEGORIES = {
+    1: ("兴趣爱好", None),
+    2: ("岗位", "position_function"),
+    3: ("职位类型", "position_function"),
+    4: ("经历行业", "industry_company"),
+    5: ("企业行业", "industry_company"),
+    6: ("职能", "position_function"),
+    7: ("经验", "experience"),
+    8: ("院校", "education"),
+    9: ("专业", "education"),
+    10: ("企业", "industry_company"),
+    11: ("技能", "skill_method"),
+    12: ("语言", "credential_language"),
+    13: ("证书", "credential_language"),
+    14: ("院校属性", "education"),
+    15: ("企业榜单", "industry_company"),
+    16: ("民族", None),
+    17: ("用工形式", "experience"),
+    18: ("协作与交付", "experience"),
+    19: ("成果", "experience"),
+}
+CAREER_FIELDS = (
+    "seniority_level",
+    "total_work_years",
+    "management_years",
+    "avg_tenure_months",
+    "job_change_count",
+)
+_TAG_CATALOG = {
+    2: "position",
+    3: "position",
+    4: "industry",
+    5: "industry",
+    6: "function",
+    7: "skill",
+    8: "school",
+    9: "major",
+    10: "company",
+    11: "skill",
+    12: "language",
+    13: "certificate",
+    16: "ethnicity",
+}
 _MASK = ResumeContactMask([])
 _KINDS = {
     "position": "岗位",
@@ -42,6 +104,7 @@ _FIELDS = {
     "coursework": "课程",
     "activity_description": "在校经历",
     "company_name": "企业",
+    "parent_company_name": "所属任职公司",
     "department_name": "部门",
     "employment_type": "雇佣类型",
     "position_title": "职位",
@@ -117,7 +180,7 @@ _CHOICES = {
 }
 
 
-def item_fields(item):
+def item_fields(item, *, region_paths=None):
     facts = item.get("facts") or {}
     entries = [
         ("kind", "记录类型", _KINDS.get(item.get("kind"))),
@@ -125,6 +188,8 @@ def item_fields(item):
     ]
     for key, label in _FIELDS.items():
         value = facts.get(key)
+        if key == "expected_city" and region_paths:
+            value = region_paths.get(facts.get("expected_city_code")) or value
         if value is not None and value != "":
             if key in _CHOICES:
                 value = _CHOICES[key].get(value)
@@ -136,29 +201,139 @@ def item_fields(item):
     ]
 
 
-def directory_preview(dimensions, assessment):
-    facets = []
-    for key, label in DIMENSION_LABELS.items():
-        items = dimensions[key]
-        values = dict.fromkeys(_MASK.text(item["label"]) for item in items)
-        facets.append(
-            {
-                "key": key,
-                "label": label,
-                "count": len(items),
-                "values": list(values)[:FACET_LIMIT],
-            }
+def published_tags_and_strengths(connection, owner, manifest):
+    """Read each published label and statement with its target-specific evidence."""
+    revisions = {row["resume_id"]: row["revision"] for row in manifest["sources"]}
+    proof = talent_profile_evidence.c
+
+    def records(model, columns, *filters):
+        c = model.c
+        query = (
+            select(
+                c.id,
+                *columns,
+                proof.source_type,
+                proof.source_record_id,
+                proof.source_resume_id,
+                proof.evidence_snippet,
+                proof.supplement_id,
+                proof.confidence,
+            )
+            .select_from(
+                model.outerjoin(
+                    talent_profile_evidence,
+                    and_(
+                        proof.talent_id == c.talent_id,
+                        proof.item_type == model.name,
+                        proof.item_id == c.id,
+                        proof.is_deleted == 0,
+                    ),
+                )
+            )
+            .where(c.talent_id == owner, c.is_deleted == 0, *filters)
+            .order_by(c.id, proof.id)
         )
-    risk = None
-    if assessment:
-        checks = assessment["checks"]
-        labels = [check["label"] for check in checks if check["status"] == "triggered"]
-        risk = {
-            "assessed_on": assessment["assessed_on"],
-            "triggered_count": len(labels),
-            "insufficient_count": sum(
-                check["status"] == "insufficient" for check in checks
-            ),
-            "labels": labels,
-        }
-    return {"facets": facets, "risk": risk}
+        entries = {}
+        for row in connection.execute(query).mappings():
+            _, evidence = entries.setdefault(row["id"], (row, []))
+            resume_id = row["source_resume_id"]
+            if resume_id in revisions and row["evidence_snippet"]:
+                evidence.append(
+                    ProfileEvidence(
+                        resume_id=str(resume_id),
+                        revision=revisions[resume_id],
+                        source_type=row["source_type"],
+                        record_id=str(row["source_record_id"]),
+                        snippet=_MASK.text(row["evidence_snippet"]),
+                        supplement_id=str(row["supplement_id"])
+                        if row["supplement_id"]
+                        else None,
+                        confidence=row["confidence"],
+                    )
+                )
+        return entries.values()
+
+    t = talent_profile_tag.c
+    tags = [
+        ProfileTag(
+            tag_type=row["tag_type"],
+            category=TAG_CATEGORIES.get(row["tag_type"], ("其他", None))[0],
+            name=_MASK.text(row["tag_name"]),
+            concept_code=row["concept_code"],
+            evidence=evidence,
+            attributes=row["attribute_json"] or [],
+        )
+        for row, evidence in records(
+            talent_profile_tag,
+            (t.tag_type, t.tag_name, t.concept_code, t.attribute_json),
+        )
+    ]
+    if "knowledge" in manifest and any(not tag.concept_code for tag in tags):
+        c = kb_mapping_occurrence.c
+        origins = manifest.get("resume_review_sources", {})
+        scopes = [and_(c.subject_type == TALENT_MAPPING_SUBJECT, c.subject_id == owner)]
+        if origins:
+            scopes.append(
+                and_(
+                    c.subject_type == RESUME_MAPPING_SUBJECT,
+                    c.subject_id.in_(revisions),
+                    c.id.in_([int(key) for key in origins]),
+                )
+            )
+        query = (
+            select(
+                c.id,
+                c.subject_id,
+                c.subject_type,
+                c.source_resume_id,
+                c.source_field,
+                c.catalog,
+                c.term_key,
+                c.path,
+                c.status,
+            )
+            .where(or_(*scopes), c.is_active.is_(True))
+            .order_by(c.id)
+        )
+        review_by_source = {}
+        for row in connection.execute(query):
+            if row.subject_type == RESUME_MAPPING_SUBJECT:
+                resume_id = row.subject_id
+                source = origins[str(row.id)]
+            else:
+                resume_id = row.source_resume_id
+                source = row.source_field
+            if resume_id in revisions:
+                key = str(resume_id), source, row.catalog, row.term_key
+                review_by_source[key] = ProfileTagReview(
+                    resume_id=str(resume_id), path=row.path, status=row.status
+                )
+        for tag in tags:
+            if tag.concept_code:
+                continue
+            for ref in tag.evidence:
+                key = (
+                    ref.resume_id,
+                    f"{ref.source_type}.{ref.record_id}",
+                    _TAG_CATALOG.get(tag.tag_type),
+                    resume_lookup_key(tag.name),
+                )
+                if key in review_by_source:
+                    tag.review = review_by_source[key]
+                    break
+    f = talent_profile_finding.c
+    strengths = [
+        ProfileFinding(
+            code=row["finding_code"],
+            title=_MASK.text(row["title"]),
+            detail=_MASK.text(row["finding_text"]),
+            evidence=evidence,
+        )
+        for row, evidence in records(
+            talent_profile_finding,
+            (f.finding_code, f.title, f.finding_text),
+            f.finding_type == 1,
+        )
+        if evidence
+    ]
+    return tags, strengths

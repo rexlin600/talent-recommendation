@@ -79,19 +79,29 @@ class _Link:
 
 def _qualifiers(row, catalog):
     if catalog == "major":
-        return _EDUCATION_CATALOG.get(row.education_level)
+        return _EDUCATION_CATALOG.get(getattr(row, "education_level", None))
     if catalog == "skill":
-        return {"TOOL"} if row.skill_type == 2 else {"SKILL", "METHOD"}
-    if catalog == "certificate" and row.issuer_name:
+        return (
+            {"TOOL"} if getattr(row, "skill_type", None) == 2 else {"SKILL", "METHOD"}
+        )
+    if catalog == "certificate" and getattr(row, "issuer_name", None):
         return {row.issuer_name}
     return None
 
 
+def mapped_fields(section, row):
+    """The raw field, destination and permitted catalog classes for one résumé row."""
+    for raw, dest, catalog in _MAPPING_FIELDS.get(section, ()):
+        yield raw, dest, catalog, _qualifiers(row, catalog)
+
+
 def _links(profile: ResumeProfile) -> list[_Link]:
     result = []
-    for section, fields in _MAPPING_FIELDS.items():
+    for section in _MAPPING_FIELDS:
         for index, row in enumerate(getattr(profile, section)):
-            for original_key, reference_key, catalog in fields:
+            for original_key, reference_key, catalog, qualifiers in mapped_fields(
+                section, row
+            ):
                 original = getattr(row, original_key)
                 if not original and not getattr(row, reference_key):
                     continue
@@ -102,7 +112,7 @@ def _links(profile: ResumeProfile) -> list[_Link]:
                         reference_key,
                         original,
                         catalog,
-                        _qualifiers(row, catalog),
+                        qualifiers,
                         prefix + to_camel(reference_key),
                         prefix + to_camel(original_key),
                     )
@@ -137,7 +147,9 @@ def _region_path(key: str) -> tuple[str, ...]:
     return parts if len(parts) <= 3 and all(parts) else ()
 
 
-def _catalog_entries(connection: Connection, catalog: Catalog, links=(), *, names=()):
+def _catalog_entries(
+    connection: Connection, catalog: Catalog, links=(), *, names=(), references=()
+):
     if catalog in _OPTIONAL_CATALOGS and not inspect(connection).has_table(
         catalog.name
     ):
@@ -163,7 +175,9 @@ def _catalog_entries(connection: Connection, catalog: Catalog, links=(), *, name
         for name in (link.original, resume_text(link.original).strip())
     }
     aliases = {resume_lookup_key(name) for name in names}
-    references = {value for link in links if (value := getattr(link.item, link.field))}
+    references = set(references) | {
+        value for link in links if (value := getattr(link.item, link.field))
+    }
     if catalog.reference == "id":
         references = {int(value) for value in references}
     conditions = []
@@ -311,7 +325,7 @@ def resume_dictionary_labels(
     result = {}
     for name, references in by_catalog.items():
         if name == "region":
-            result.update(_region_dictionary_labels(connection, references))
+            result.update(region_dictionary_labels(connection, references))
             continue
         catalog = CATALOGS[name]
         kb = table(catalog.name, column(catalog.reference), column(catalog.label))
@@ -330,10 +344,10 @@ def resume_dictionary_labels(
     return result
 
 
-def _region_dictionary_labels(
+def region_dictionary_labels(
     connection: Connection, references: set[str]
 ) -> dict[str, dict[str, str]]:
-    if not inspect(connection).has_table(_REGION_CATALOG.name):
+    if not references or not inspect(connection).has_table(_REGION_CATALOG.name):
         return {}
     kb = table(
         _REGION_CATALOG.name,

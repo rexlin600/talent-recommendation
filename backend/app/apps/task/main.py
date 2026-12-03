@@ -10,11 +10,7 @@ from app.apps.task.jobs.resume_jobs import (
     PARSE_RECOVERY,
 )
 from app.apps.task.jobs.smoke_job import smoke_job
-from app.apps.task.jobs.talent_jobs import (
-    PROFILE_DISPATCH,
-    PROFILE_PUBLISH,
-    PROFILE_RECOVERY,
-)
+from app.apps.task.jobs.talent_jobs import PROFILE_BUILD
 from app.core.config import Settings
 from app.core.database.engine import database_engine
 from app.core.task.job_contract import bind_job
@@ -68,15 +64,9 @@ def register_business_jobs(handler: JobHandler, service: ResumeService) -> None:
     portraits = ProfileWorker(service.engine, service.settings.resume_actor)
     bind_job(
         handler,
-        PROFILE_DISPATCH,
-        lambda p: to_thread(portraits.dispatch, p.limit, p.lease_seconds),
+        PROFILE_BUILD,
+        lambda p: to_thread(portraits.build, p.limit),
     )
-    bind_job(
-        handler,
-        PROFILE_RECOVERY,
-        lambda p: to_thread(portraits.recover, p.limit, p.max_attempts),
-    )
-    bind_job(handler, PROFILE_PUBLISH, lambda p: to_thread(portraits.publish, p.limit))
 
 
 def main() -> None:

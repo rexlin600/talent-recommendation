@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import ResumeFieldValue from './ResumeFieldValue.vue'
 import type { ResumeReadRow } from './resumePresentation'
 
-const props = defineProps<{ rows: ResumeReadRow[] }>()
+const props = defineProps<{ rows: ResumeReadRow[]; additionalFields?: boolean }>()
 const coreColumns = [
   { key: 'expectedTitle', label: '期望职位' },
   { key: 'expectedCity', label: '期望城市' },
@@ -11,8 +11,16 @@ const coreColumns = [
   { key: 'noticePeriodDays', label: '到岗时间' },
 ] as const
 const industryColumn = { key: 'expectedIndustry', label: '期望行业' } as const
-const columns = computed(() => props.rows.some(row => row.fields.some(field => field.key === industryColumn.key))
-  ? [...coreColumns, industryColumn] : coreColumns)
+const additionalColumns = [
+  { key: 'expectedFunction', label: '期望职能' },
+  { key: 'expectedJobType', label: '工作性质' },
+  { key: 'jobSearchStatus', label: '求职状态' },
+]
+const columns = computed(() => [
+  ...coreColumns,
+  ...[industryColumn, ...(props.additionalFields ? additionalColumns : [])]
+    .filter(column => props.rows.some(row => row.fields.some(field => field.key === column.key))),
+])
 const intents = computed(() => props.rows.map((row, index) => ({
   number: index + 1,
   fields: new Map(row.fields.map(field => [field.key, field])),
@@ -20,7 +28,7 @@ const intents = computed(() => props.rows.map((row, index) => ({
 </script>
 
 <template>
-  <table class="resume-intent-table" aria-label="求职意向列表">
+  <table class="resume-intent-table" :class="{ 'extended-intents': additionalFields && columns.length > 5 }" aria-label="求职意向列表">
     <colgroup><col class="intent-number"><col v-for="column in columns" :key="column.key" :data-intent-column="column.key"></colgroup>
     <thead><tr>
       <th scope="col">序号</th>
@@ -52,6 +60,7 @@ const intents = computed(() => props.rows.map((row, index) => ({
 .resume-intent-table th[scope='row'] { color: var(--quiet); font-weight: var(--font-weight-medium); font-variant-numeric: tabular-nums; }
 .resume-intent-table td[data-field-key='expectedTitle'] { color: var(--accent); font-weight: var(--font-weight-semibold); }
 .resume-intent-table td[data-field-key='salaryText'] { color: var(--candidate-orange); font-weight: var(--font-weight-semibold); }
+.resume-intent-table.extended-intents { min-width: 42rem; table-layout: auto; }
 @container (max-width: 580px) {
   .intent-number { width: 32px; }
   [data-intent-column='noticePeriodDays'] { width: 56px; }

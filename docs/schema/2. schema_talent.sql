@@ -252,13 +252,16 @@ CREATE TABLE talent_profile_qualification (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='人才画像资质与荣誉明细';
 
 -- 按 tag_type 定位词典。2、3 用 kb_position 4、5 用 kb_industry 6 用 kb_function。
--- 类型 7 用 kb_skill 的 EXPERIENCE 子类。兴趣爱好类型 1 保留名称 概念编码为空。
+-- 类型 7、11 用 kb_skill（7 为 EXPERIENCE 子类）。8、10、13 的标准引用分别为院校、企业、证书 ID。
+-- 9、12、16 分别为专业、语言、民族编码。14、15 由已核验目录属性生成，以证据关联来源。
+-- 17、18、19 表示结构化用工形式、简历明确记载的协作和交付，以及量化成果。
 CREATE TABLE talent_profile_tag (
   id BIGINT NOT NULL AUTO_INCREMENT COMMENT '画像标签主键',
   talent_id BIGINT NOT NULL COMMENT '人才 ID',
-  tag_type TINYINT UNSIGNED NOT NULL COMMENT '标签类型 1 兴趣爱好、2 职业名称、3 职位类型、4 工作或项目经历涉及的行业、5 任职公司的所属行业、6 职能、7 经验标签',
+  tag_type TINYINT UNSIGNED NOT NULL COMMENT '标签类型 1 兴趣爱好、2 职业名称、3 职位类型、4 经历行业、5 企业行业、6 职能、7 经验、8 院校、9 专业、10 企业、11 技能、12 语言、13 证书、14 院校属性、15 企业榜单、16 民族、17 用工形式、18 协作与交付、19 成果',
   tag_name VARCHAR(192) NOT NULL COMMENT '标签名称',
   concept_code VARCHAR(64) COLLATE utf8mb4_bin NULL COMMENT '标准概念编码',
+  attribute_json JSON NULL COMMENT '画像标签可核验的语义属性及来源',
   created_by VARCHAR(64) NOT NULL DEFAULT '9527' COMMENT '创建人',
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
   updated_by VARCHAR(64) NOT NULL DEFAULT '9527' COMMENT '更新人',
@@ -357,123 +360,17 @@ CREATE TABLE talent_profile_evidence (
   KEY idx_talent_profile_evidence_source (source_resume_id, is_deleted, talent_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='人才画像明细与原始简历证据的关联';
 
--- 构建、维度租约和不可变发布版本。
-CREATE TABLE talent_profile_build (
-  id BIGINT NOT NULL AUTO_INCREMENT,
-  talent_id BIGINT NOT NULL,
-  status VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT 'running / published / superseded / failed',
-  input_digest BINARY(32) NOT NULL,
-  frozen_input JSON NOT NULL COMMENT '本次生成采用的结构化事实及知识库引用',
-  generator_version VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-  assessed_at DATETIME(3) NOT NULL,
-  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-  PRIMARY KEY (id),
-  KEY idx_profile_build_owner (talent_id, status, id),
-  KEY idx_profile_build_pick (status, id)
-)ENGINE=InnoDB CHARSET=utf8mb4 COMMENT='画像构建单' COLLATE utf8mb4_0900_ai_ci;
+-- 画像发布列。评估时点与采用清单随发布写入，风险判定落在独立列供列表筛选。
+-- 应用使用固定表名映射回查 校验画像明细归属及证据所在简历与该人才的有效关联。
+-- 主简历证据的来源须等于画像的 resume_primary_id 且补充采纳 ID 为空。
+-- 补充证据须指向有效采纳记录 且采纳记录的归属、明细和内容摘要一致。来源升为主简历时按主简历证据发布。
 
-CREATE TABLE talent_profile_dimension_task (
-  build_id BIGINT NOT NULL,
-  dimension VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-  status VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT 'pending / running / succeeded / failed',
-  attempts SMALLINT UNSIGNED NOT NULL DEFAULT 0,
-  lease_token VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin,
-  lease_until DATETIME(3),
-  result JSON,
-  failure_reason VARCHAR(500),
-  PRIMARY KEY (build_id, dimension),
-  KEY idx_profile_dimension_pick (status, build_id),
-  KEY idx_profile_dimension_recover (status, lease_until)
-)ENGINE=InnoDB CHARSET=utf8mb4 COMMENT='画像分维任务及租约' COLLATE utf8mb4_0900_ai_ci;
-
-CREATE TABLE talent_profile_version (
-  talent_id BIGINT NOT NULL,
-  profile_version INTEGER UNSIGNED NOT NULL,
-  build_id BIGINT NOT NULL,
-  input_digest BINARY(32) NOT NULL,
-  source_manifest JSON NOT NULL,
-  assessed_at DATETIME(3) NOT NULL,
-  summary JSON NOT NULL,
-  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-  PRIMARY KEY (talent_id, profile_version),
-  CONSTRAINT uk_profile_version_build UNIQUE (build_id)
-)ENGINE=InnoDB CHARSET=utf8mb4 COMMENT='不可变的画像发布版本' COLLATE utf8mb4_0900_ai_ci;
-
-CREATE TABLE talent_profile_position_function (
-  talent_id BIGINT NOT NULL,
-  profile_version INTEGER UNSIGNED NOT NULL,
-  item_no INTEGER UNSIGNED NOT NULL,
-  payload JSON NOT NULL,
-  PRIMARY KEY (talent_id, profile_version, item_no)
-)ENGINE=InnoDB CHARSET=utf8mb4 COMMENT='岗位与职能逐版条目' COLLATE utf8mb4_0900_ai_ci;
-
-CREATE TABLE talent_profile_industry_company (
-  talent_id BIGINT NOT NULL,
-  profile_version INTEGER UNSIGNED NOT NULL,
-  item_no INTEGER UNSIGNED NOT NULL,
-  payload JSON NOT NULL,
-  PRIMARY KEY (talent_id, profile_version, item_no)
-)ENGINE=InnoDB CHARSET=utf8mb4 COMMENT='行业与企业逐版条目' COLLATE utf8mb4_0900_ai_ci;
-
-CREATE TABLE talent_profile_skill_method (
-  talent_id BIGINT NOT NULL,
-  profile_version INTEGER UNSIGNED NOT NULL,
-  item_no INTEGER UNSIGNED NOT NULL,
-  payload JSON NOT NULL,
-  PRIMARY KEY (talent_id, profile_version, item_no)
-)ENGINE=InnoDB CHARSET=utf8mb4 COMMENT='技能与方法逐版条目' COLLATE utf8mb4_0900_ai_ci;
-
-CREATE TABLE talent_profile_experience (
-  talent_id BIGINT NOT NULL,
-  profile_version INTEGER UNSIGNED NOT NULL,
-  item_no INTEGER UNSIGNED NOT NULL,
-  payload JSON NOT NULL,
-  PRIMARY KEY (talent_id, profile_version, item_no)
-)ENGINE=InnoDB CHARSET=utf8mb4 COMMENT='经历与项目逐版条目' COLLATE utf8mb4_0900_ai_ci;
-
-CREATE TABLE talent_profile_education (
-  talent_id BIGINT NOT NULL,
-  profile_version INTEGER UNSIGNED NOT NULL,
-  item_no INTEGER UNSIGNED NOT NULL,
-  payload JSON NOT NULL,
-  PRIMARY KEY (talent_id, profile_version, item_no)
-)ENGINE=InnoDB CHARSET=utf8mb4 COMMENT='教育与专业逐版条目' COLLATE utf8mb4_0900_ai_ci;
-
-CREATE TABLE talent_profile_credential_language (
-  talent_id BIGINT NOT NULL,
-  profile_version INTEGER UNSIGNED NOT NULL,
-  item_no INTEGER UNSIGNED NOT NULL,
-  payload JSON NOT NULL,
-  PRIMARY KEY (talent_id, profile_version, item_no)
-)ENGINE=InnoDB CHARSET=utf8mb4 COMMENT='证书与语言逐版条目' COLLATE utf8mb4_0900_ai_ci;
-
-CREATE TABLE talent_profile_intent (
-  talent_id BIGINT NOT NULL,
-  profile_version INTEGER UNSIGNED NOT NULL,
-  item_no INTEGER UNSIGNED NOT NULL,
-  payload JSON NOT NULL,
-  PRIMARY KEY (talent_id, profile_version, item_no)
-)ENGINE=InnoDB CHARSET=utf8mb4 COMMENT='求职意向逐版条目' COLLATE utf8mb4_0900_ai_ci;
-
-CREATE TABLE talent_profile_version_evidence (
-  talent_id BIGINT NOT NULL,
-  profile_version INTEGER UNSIGNED NOT NULL,
-  dimension VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-  item_no INTEGER UNSIGNED NOT NULL,
-  evidence_no INTEGER UNSIGNED NOT NULL,
-  source_resume_id BIGINT NOT NULL,
-  source_record_id BIGINT NOT NULL,
-  source_type VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-  snippet VARCHAR(500) NOT NULL,
-  PRIMARY KEY (talent_id, profile_version, dimension, item_no, evidence_no),
-  KEY idx_version_evidence_source (source_resume_id, source_type, source_record_id)
-)ENGINE=InnoDB CHARSET=utf8mb4 COMMENT='画像版本内证据定位' COLLATE utf8mb4_0900_ai_ci;
-
-CREATE TABLE talent_profile_outbox (
-  id BIGINT NOT NULL AUTO_INCREMENT,
-  talent_id BIGINT NOT NULL,
-  profile_version INTEGER UNSIGNED NOT NULL,
-  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-  PRIMARY KEY (id),
-  CONSTRAINT uk_profile_published_event UNIQUE (talent_id, profile_version)
-)ENGINE=InnoDB CHARSET=utf8mb4 COMMENT='画像成功发布事件' COLLATE utf8mb4_0900_ai_ci;
+ALTER TABLE talent_profile
+  ADD COLUMN assessed_at DATETIME(3) NULL COMMENT '画像评估时点，全部维度共用' AFTER embedding_ref,
+  ADD COLUMN source_manifest JSON NULL COMMENT '发布采用的主简历、修订与补充采纳清单' AFTER assessed_at,
+  ADD COLUMN risk_rule_version VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL COMMENT '风险与冲突规则版本' AFTER source_manifest,
+  ADD COLUMN risk_assessed_on DATE NULL COMMENT '风险与冲突评估日' AFTER risk_rule_version,
+  ADD COLUMN risk_employment_gap TINYINT UNSIGNED NULL COMMENT '履历空档判定 1 触发、2 未触发、3 资料不足' AFTER risk_assessed_on,
+  ADD COLUMN risk_date_conflict TINYINT UNSIGNED NULL COMMENT '时间或经历冲突判定 1 触发、2 未触发、3 资料不足' AFTER risk_employment_gap,
+  ADD COLUMN risk_industry_change TINYINT UNSIGNED NULL COMMENT '跨行业判定 1 触发、2 未触发、3 资料不足' AFTER risk_date_conflict,
+  ADD COLUMN risk_frequent_moves TINYINT UNSIGNED NULL COMMENT '频繁跳槽判定 1 触发、2 未触发、3 资料不足' AFTER risk_industry_change;

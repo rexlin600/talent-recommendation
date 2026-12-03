@@ -4,8 +4,8 @@ import calendar
 import re
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import date
-from itertools import combinations, pairwise
+from datetime import date, timedelta
+from itertools import combinations
 from unicodedata import normalize
 
 from app.common.util.project_industry_context import (
@@ -13,9 +13,18 @@ from app.common.util.project_industry_context import (
     work_industry_contexts,
 )
 from app.common.util.resume_contact_mask import ResumeContactMask
+from app.common.util.resume_profile_util import _whole_months
 from app.services.talent.profile_dimensions import PROJECT, WORK, experience_period
 
-RULE_VERSION = "career-risk-1"
+RULE_VERSION = "career-risk-2"
+# Rule keys in display order with their public names. Each key names one
+# talent_profile.risk_* column that stores the published verdict.
+RISK_CHECKS = (
+    ("employment_gap", "GAP期长"),
+    ("date_conflict", "时间冲突"),
+    ("industry_change", "跨行/跨岗"),
+    ("frequent_moves", "频繁跳槽"),
+)
 _MASK = ResumeContactMask([])
 _EMPLOYMENT = {1: "全职", 2: "兼职", 3: "实习", 4: "外包或派遣", 5: "自由职业"}
 
@@ -159,7 +168,7 @@ def _disjoint(a, b):
     return a and b and (a[1] < b[0] or b[1] < a[0])
 
 
-def _conflicts(periods):
+def _conflicts(periods, assessed=None):
     items, disputed = [], set()
     groups = defaultdict(list)
     for p in periods:
@@ -196,10 +205,16 @@ def _conflicts(periods):
             mismatch = None
             if a.end and a.end == b.end and _disjoint(a.start, b.start):
                 mismatch = "入职"
+                anchor_precision = a.row.get("end_precision")
             elif a.start and a.start == b.start and _disjoint(a.end, b.end):
                 mismatch = "结束"
+                anchor_precision = a.row.get("start_precision")
             if mismatch:
                 disputed.update([a.source_key, b.source_key])
+                if assessed is not None and anchor_precision not in (2, 3):
+                    # Keep a weakly aligned pair out of duration calculations.
+                    # A shared year alone does not establish a conflicting contract.
+                    continue
                 items.append(
                     _item(
                         "APPOINTMENT_DATE_CONFLICT",
@@ -208,13 +223,41 @@ def _conflicts(periods):
                         [a.ref, b.ref],
                     )
                 )
-    evaluated = bool(periods) and all(p.start and p.end for p in periods)
+    if assessed is not None:
+        full_time = [
+            p
+            for p in periods
+            if p.table == WORK
+            and p.start
+            and p.end
+            and p.row.get("employment_type") == 1
+            and p.source_key not in disputed
+        ]
+        for a, b in combinations(full_time, 2):
+            if not _different_employers(a, b):
+                continue
+            # Only the intersection that survives every permitted day at both ends.
+            # A single shared boundary day can also describe a normal handover.
+            start = max(a.start[1], b.start[1])
+            end = min(a.end[0], b.end[0], assessed)
+            if start < end:
+                items.append(
+                    _item(
+                        "OVERLAPPING_FULL_TIME",
+                        f"{a.label}与{b.label}的全职时间重叠",
+                        f"两段经历均注明全职，按披露日期至少在 {start} 至 {end} 同期任职。",
+                        [a.ref, b.ref],
+                    )
+                )
+    evaluated = (
+        bool(periods) and not disputed and all(p.start and p.end for p in periods)
+    )
     return disputed, _check(
         "date_conflict",
-        "时间或经历冲突",
+        "时间冲突",
         items,
         evaluated,
-        "对齐同次经历并按披露精度比较日期。",
+        "比较起止顺序、不同来源的同次任职日期和不同雇主的明确全职重叠。",
         "部分经历缺少可比较的起止日期。",
     )
 
@@ -241,18 +284,26 @@ def _gap(work, disputed, assessed):
         if (
             right is not None
             and lo - right - 1 >= 6
+            and previous.source_key not in disputed
+            and p.source_key not in disputed
+            and p.start
+            and p.start[1] <= assessed
             and not any(a < lo and b > right for a, b in inverted_windows)
         ):
             count = lo - right - 1
             items.append(
                 _item(
                     "EMPLOYMENT_GAP",
-                    f"{_month_label(right + 1)} 至 {_month_label(lo - 1)} 缺任职记录",
+                    f"履历间隔 {count} 个月 · {_month_label(right + 1)} 至 {_month_label(lo - 1)}",
                     f"两段任职之间有至少 {count} 个完整自然月未被已采纳任职覆盖。可核实同期安排。",
                     [previous.ref, p.ref],
                 )
             )
-        if right is None or hi > right:
+        if (
+            right is None
+            or hi > right
+            or (hi == right and p.source_key not in disputed)
+        ):
             right, previous = hi, p
     evaluated = bool(work) and not any(
         p.source_key in disputed
@@ -264,7 +315,7 @@ def _gap(work, disputed, assessed):
     )
     return _check(
         "employment_gap",
-        "履历空档",
+        "GAP期长",
         items,
         evaluated,
         "合并已采纳任职区间，检查相邻任职间连续至少 6 个完整自然月的空白。",
@@ -313,110 +364,114 @@ def _events(work, disputed, assessed):
     return events
 
 
-def _presence_bounds(p):
-    if p.start and p.end:
-        latest_start = min(p.start[1], p.end[1])
-        earliest_end = max(p.start[0], p.end[0])
-    else:
-        # A single documented start/end proves the person's presence at that
-        # boundary. It does not prove coverage extending before or after it.
-        earliest_end, latest_start = p.start or p.end
-    return latest_start, earliest_end
+def _different_employers(a, b):
+    if not a.employer or not b.employer or a.employer == b.employer:
+        return False
+    if a.employer.startswith("id:") and b.employer.startswith("id:"):
+        return True
+
+    # Without two catalog identities, a shortened spelling can refer to the same firm.
+    def stem(p):
+        name = re.sub(r"[\W_]+", "", _name(p.row.get("company_name")))
+        return re.sub(r"(?:集团|股份|有限责任|有限|公司)+$", "", name)
+
+    first, second = stem(a), stem(b)
+    return bool(first and second and first not in second and second not in first)
 
 
-def _window_bounds(p, assessed):
-    latest_start, earliest_end = _presence_bounds(p)
-    if latest_start > assessed:
-        return None
-    return _month(latest_start), _month(earliest_end)
-
-
-def _move_item(groups, end, assessed, current):
-    spans = [[_presence_bounds(p) for p in group] for group in groups]
-    overlap = any(
-        max(a, b) <= min(c, d, assessed)
-        and _month(max(a, b)) <= end
-        and _month(min(c, d)) >= end - 11
-        for first, second in combinations(spans, 2)
-        for a, c in first
-        for b, d in second
-    )
-    labels, refs = [], []
-    for group in groups:
-        kinds = "、".join(
-            dict.fromkeys(
-                _EMPLOYMENT.get(p.row.get("employment_type"), "雇佣类型未披露")
-                for p in group
-            )
+def _employment_blocks(work, disputed, assessed):
+    """A possible parallel or unknown full-time appointment interrupts a sequence."""
+    possible = [p for p in work if p.row.get("employment_type") in (None, 1)]
+    events = _events(possible, disputed, assessed)
+    included = {p.source_key for roles in events for p in roles}
+    events.extend([p] for p in possible if p.source_key not in included)
+    spans = []
+    for roles in events:
+        first = min(p.start[0] if p.start else date.min for p in roles)
+        last = max(min(p.end[1], assessed) if p.end else assessed for p in roles)
+        if len(roles) == 1 and roles[0].inverted:
+            first, last = roles[0].end[0], min(roles[0].start[1], assessed)
+        valid = all(
+            p.employer
+            and p.row.get("employment_type") == 1
+            and p.start
+            and p.end
+            and p.start[1] <= assessed
+            and p.source_key not in disputed
+            for p in roles
         )
-        labels.append(f"{group[0].label}（{kinds}）")
-        refs.extend(p.ref for p in group)
-    description = (
-        "有并行任职，交叠的工作不能计为一次跳转。"
-        if overlap
-        else "可核对任职衔接和合同，段数不等于外部雇主变更次数。"
-    )
-    prefix = "评估月窗口" if current else "历史窗口"
-    return _item(
-        "MULTIPLE_APPOINTMENTS",
-        f"{prefix} · {_month_label(end - 11)} 至 {_month_label(end)} 有 {len(groups)} 段独立任职",
-        "、".join(labels) + "。" + description,
-        refs,
-    )
+        spans.append((min(first, last), max(first, last), roles if valid else None))
+    blocks = []
+    for first, last, roles in sorted(spans, key=lambda span: span[:2]):
+        if blocks and first <= blocks[-1][1]:
+            prior, end, _ = blocks[-1]
+            blocks[-1] = prior, max(end, last), None
+        else:
+            blocks.append((first, last, roles))
+    return blocks
 
 
 def _moves(work, disputed, assessed):
-    events = _events(work, disputed, assessed)
-    # Each event enters or leaves a window at a dated boundary. Between
-    # boundaries the same appointments remain in scope.
-    as_of = _month(assessed)
-    bounds = [
-        [bound for p in group if (bound := _window_bounds(p, assessed))]
-        for group in events
-    ]
-
-    def members(end):
-        return [
-            i
-            for i, spans in enumerate(bounds)
-            if any(lo <= end and hi >= end - 11 for lo, hi in spans)
-        ]
-
-    current = members(as_of)
-    items = (
-        [_move_item([events[i] for i in current], as_of, assessed, True)]
-        if len(current) >= 2
-        else []
-    )
-    ends = {as_of - 1}
-    for spans in bounds:
-        for lo, hi in spans:
-            ends.update([lo, hi + 11])
-    best, historic_end = [], None
-    for end in sorted(e for e in ends if 12 <= e < as_of):
-        matched = members(end)
-        if matched != current and len(matched) >= max(2, len(best)):
-            best, historic_end = matched, end
-    if best:
+    # Every link is a documented departure from a short full-time appointment
+    # followed by a distinct employer. A long gap is not an observed handover.
+    chains, chain = [], []
+    for current in _employment_blocks(work, disputed, assessed):
+        linked = False
+        if chain and current[2]:
+            first, last, outgoing = chain[-1]
+            linked = (
+                all(
+                    p.row.get("end_date") and not p.row.get("is_ongoing")
+                    for p in outgoing
+                )
+                and _whole_months(first, last + timedelta(days=1)) < 12
+                and _different_employers(outgoing[0], current[2][0])
+                and _month(min(p.start[1] for p in current[2]))
+                - _month(max(p.end[0] for p in outgoing))
+                <= 1
+            )
+        if not linked:
+            if len(chain) >= 3:
+                chains.append(chain)
+            chain = []
+        if current[2]:
+            chain.append(current)
+    if len(chain) >= 3:
+        chains.append(chain)
+    items = []
+    for sequence in chains:
+        count = len(sequence) - 1
+        employers = " → ".join(roles[0].label for _, _, roles in sequence)
         items.append(
-            _move_item([events[i] for i in best], historic_end, assessed, False)
+            _item(
+                "CONFIRMED_SHORT_TENURES",
+                f"连续 {count} 段短期全职后更换雇主",
+                f"{employers}。已结束的连续 {count} 段全职任期各不足 12 个月，随后在同月或次月入职其他雇主。",
+                [p.ref for _, _, roles in sequence for p in roles],
+            )
         )
-    evaluated = bool(events) and all(
-        p.employer
-        and p.start
-        and p.end
-        and p.source_key not in disputed
-        and p.row.get("start_precision") != 1
-        and p.row.get("end_precision") != 1
+    evaluated = bool(work) and all(
+        p.row.get("employment_type")
+        and (
+            p.row.get("employment_type") != 1
+            or (
+                p.start
+                and p.end
+                and p.employer
+                and p.source_key not in disputed
+                and p.row.get("start_precision") != 1
+                and p.row.get("end_precision") != 1
+            )
+        )
         for p in work
     )
     return _check(
         "frequent_moves",
-        "频繁跳槽提示",
+        "频繁跳槽",
         items,
         evaluated,
-        "滚动 12 个自然月，列出评估月窗口及任职组合不同的历史代表窗口。独立任职达到 2 段即提示。",
-        "缺少足以判定独立任职及窗口交集的雇主或日期。",
+        "至少连续两段已结束的全职任期各不足 12 个月，每次均衔接到另一雇主。",
+        "缺少可确认的全职性质、雇主或任职日期。",
     )
 
 
@@ -429,9 +484,11 @@ def _industry_observations(p, frozen, entries):
         if code in terms and (lane != "employer" or p.table == WORK):
             yield lane, code, _evidence(p.table, row, quote)
     for quote, name in work_industry_contexts(row):
-        code = kb.get("work_industry_terms", {}).get(name) or kb.get(
-            "career_industry_terms", {}
-        ).get(name)
+        code = row.get("context_industry_codes", {}).get(
+            name,
+            kb.get("work_industry_terms", {}).get(name)
+            or kb.get("career_industry_terms", {}).get(name),
+        )
         if code in terms:
             yield "business", code, _evidence(p.table, row, quote)
     for item in entries:
@@ -443,95 +500,151 @@ def _industry_observations(p, frozen, entries):
             yield "employer", code, item["evidence"][0]
 
 
-def _industries(periods, disputed, frozen, dimensions):
-    terms = frozen.get("knowledge", {}).get("industry", {})
-    entries = defaultdict(list)
-    for item in dimensions.get("industry_company", []):
-        if item.get("kind") == "industry":
-            ref = item["evidence"][0]
-            entries[
-                ref["source_type"], ref["source_resume_id"], ref["source_record_id"]
-            ].append(item)
-    lanes = defaultdict(list)
-    incomplete_work = False
-    for p in periods:
-        if p.source_key in disputed or not p.start or not p.end or p.inverted:
-            if p.table == WORK:
-                incomplete_work = True
-            continue
-        row = p.row
-        record = entries[p.table, row["resume_id"], row["id"]]
-        by_relation = defaultdict(dict)
-        for lane, code, ref in _industry_observations(p, frozen, record):
-            level = terms[code].get("level_no")
-            if level in (1, 2):
-                by_relation[lane, level][code] = ref
-        if p.table == WORK and not any(
-            lane != "client" and len(sources) == 1
-            for (lane, _), sources in by_relation.items()
+def _family(kb, catalog, reference):
+    """Resolve an enabled top-level family within the frozen edition; cycles are unknown."""
+    entries = kb.get(catalog, {})
+    visited = set()
+    current = reference
+    while current and current not in visited:
+        visited.add(current)
+        term = entries.get(current)
+        if not term:
+            break
+        standard = term.get("standard_code")
+        if standard and standard != current:
+            current = standard
+        elif term.get("level_no") == 1 and not term.get("parent_code"):
+            return current, term["label"]
+        else:
+            current = term.get("parent_code")
+    return None
+
+
+def _latest_job(work, disputed, primary, assessed):
+    jobs = [
+        p
+        for p in work
+        if p.row["resume_id"] == primary and p.row.get("employment_type") in (None, 1)
+    ]
+    if not jobs:
+        return None
+    ongoing = [p for p in jobs if p.row.get("is_ongoing") == 1]
+    if ongoing:
+        if len(ongoing) != 1 or ongoing[0].row.get("end_date"):
+            return None
+        latest = ongoing[0]
+        if any(p is not latest and (not p.end or p.end[1] >= assessed) for p in jobs):
+            return None
+    else:
+        if not all(p.end and p.end[1] <= assessed for p in jobs):
+            return None
+        latest = max(jobs, key=lambda p: p.end[0])
+        if any(p is not latest and p.end[1] >= latest.end[0] for p in jobs):
+            return None
+    if not latest.start or latest.start[1] > assessed or latest.source_key in disputed:
+        return None
+    return latest
+
+
+def _observed_category(job, catalog, frozen, dimensions):
+    fields = {
+        "position": "position_title",
+        "function": "function_name",
+        "industry": "industry_name",
+    }
+    raw = job.row.get(fields[catalog]) or (
+        job.row.get("role_name") if catalog == "position" else None
+    )
+    family = _family(
+        frozen["knowledge"], catalog, job.row.get(f"{catalog}_concept_code")
+    )
+    if raw or catalog != "industry":
+        return family, [_evidence(WORK, job.row, raw)] if raw else []
+    # Directory/explicit business facts can supply an undisclosed industry. If
+    # multiple families are plausible, a client or arbitrary project is no substitute.
+    entries = [
+        item
+        for item in dimensions.get("industry_company", ())
+        if item.get("kind") == "industry"
+        and any(
+            (ref["source_type"], ref["source_resume_id"], ref["source_record_id"])
+            == job.source_key
+            for ref in item["evidence"]
+        )
+    ]
+    families = defaultdict(list)
+    for lane, code, ref in _industry_observations(job, frozen, entries):
+        if lane in ("employer", "business"):
+            families[_family(frozen["knowledge"], catalog, code)].append(ref)
+    return next(iter(families.items())) if len(families) == 1 else (None, [])
+
+
+def _target_change(work, disputed, frozen, dimensions, assessed):
+    primary = frozen["primary_resume_id"]
+    intents = [
+        r
+        for r in frozen["facts"].get("resume_intent", ())
+        if r["resume_id"] == primary and r.get("is_primary") == 1
+    ]
+    job = _latest_job(work, disputed, primary, assessed)
+    kb = frozen.get("knowledge", {})
+    items, comparisons = [], []
+    all_comparable = True
+    if job and len(intents) == 1:
+        intent = intents[0]
+        for catalog, target_field in (
+            ("position", "expected_title"),
+            ("function", "expected_function"),
+            ("industry", "expected_industry"),
         ):
-            incomplete_work = True
-        for lane_level, sources in by_relation.items():
-            lanes[lane_level].append((p.start[0], p.end[1], p, sources))
-    items, context = [], []
-    evaluated = False
-    labels = {"employer": "雇主行业", "business": "本人业务行业", "client": "客户行业"}
-    for (lane, _), intervals in sorted(lanes.items()):
-        # Simultaneous industries describe scope. Only ordered, unambiguous
-        # adjacent blocks can establish a transition on this relationship.
-        blocks = []
-        for start, end, p, sources in sorted(
-            intervals, key=lambda x: (x[0], x[1], x[2].row["id"])
-        ):
-            if not blocks or blocks[-1][1] < start:
-                blocks.append([start, end, dict(sources), [p.ref]])
-            else:
-                block = blocks[-1]
-                block[1] = max(block[1], end)
-                block[2].update(sources)
-                block[3].append(p.ref)
-        for a, b in pairwise(blocks):
-            if len(a[2]) != 1 or len(b[2]) != 1:
+            requested = intent.get(target_field)
+            if not requested:
                 continue
-            if lane != "client":
-                evaluated = True
-            first, second = next(iter(a[2])), next(iter(b[2]))
-            if first == second:
-                continue
-            label = labels[lane]
-            detail = (
-                f"按同一版行业目录核对，先前经历记载{terms[first]['label']}，随后经历记载{terms[second]['label']}。"
-                "两段经历的已披露日期可按先后排列，详见来源。"
+            target = _family(
+                kb, catalog, intent.get(f"expected_{catalog}_concept_code")
             )
-            if lane == "client":
-                detail += "这里记录服务对象的变化，与雇主或本人业务行业分别展示。"
-            dest = context if lane == "client" else items
-            dest.append(
+            observed, cited = _observed_category(job, catalog, frozen, dimensions)
+            if not target or not observed or not cited:
+                all_comparable = False
+                continue
+            comparisons.append((catalog, observed, target, cited, requested))
+        role_matches = any(
+            src == dst for cat, src, dst, _, _ in comparisons if cat != "industry"
+        )
+        for catalog, observed, target, cited, requested in comparisons:
+            if observed == target or (catalog != "industry" and role_matches):
+                continue
+            label = {"position": "岗位", "function": "职能", "industry": "行业"}[
+                catalog
+            ]
+            code = (
+                "INDUSTRY_TARGET_MISMATCH"
+                if catalog == "industry"
+                else "ROLE_TARGET_MISMATCH"
+            )
+            if any(found["code"] == code for found in items):
+                continue
+            items.append(
                 _item(
-                    lane.upper() + "_INDUSTRY_CHANGE",
-                    label
-                    + "变化 · "
-                    + terms[first]["label"]
-                    + " → "
-                    + terms[second]["label"],
-                    detail,
-                    [*a[3], *a[2].values(), *b[3], *b[2].values()],
+                    code,
+                    f"最近任职与求职意向的{label}大类不同",
+                    f"最近任职的{label}大类为{observed[1]}，主求职意向“{requested}”对应{target[1]}。",
+                    [job.ref, *cited, _evidence("resume_intent", intent, requested)],
                 )
             )
     return _check(
         "industry_change",
-        "跨行业",
+        "跨行/跨岗",
         items,
-        evaluated and not incomplete_work,
-        "在同一行业层级分别比较有日期依据的雇主与本人业务路径。客户行业另行说明。",
-        "缺少可按时间和同层行业概念比较的雇主或本人业务经历。",
-        context,
+        bool(comparisons) and all_comparable,
+        "以最近任职与已明确的主求职意向对照标准目录大类。",
+        "缺少明确的求职目标、最近任职或可比的标准大类。",
     )
 
 
 def assess_career_risks(frozen, dimensions, assessed):
     periods = list(_periods(frozen, assessed))
-    disputed, conflicts = _conflicts(periods)
+    disputed, conflicts = _conflicts(periods, assessed)
     observed = [p for p in periods if not p.start or p.start[0] <= assessed]
     work = [p for p in observed if p.table == WORK]
     return {
@@ -540,7 +653,7 @@ def assess_career_risks(frozen, dimensions, assessed):
         "checks": [
             _gap(work, disputed, assessed),
             conflicts,
-            _industries(observed, disputed, frozen, dimensions),
+            _target_change(work, disputed, frozen, dimensions, assessed),
             _moves(work, disputed, assessed),
         ],
     }

@@ -1,7 +1,7 @@
 import unittest
 from datetime import datetime
 
-from app.models.talent.profile_versioning import DIMENSION_TABLES
+from app.common.constants.talent_constants import DIMENSION_KEYS
 from app.services.talent.profile_findings import summarize
 
 
@@ -24,7 +24,7 @@ def item(label, *refs, **extra):
 
 
 def generate(*, dims=None, facts=None):
-    dimensions = {key: [] for key in DIMENSION_TABLES} | (dims or {})
+    dimensions = {key: [] for key in DIMENSION_KEYS} | (dims or {})
     return summarize(
         {"primary_resume_id": 11, "facts": facts or {}, "knowledge": {}},
         dimensions,
@@ -148,6 +148,73 @@ class ProfileFindingsTests(unittest.TestCase):
             }
         )
         self.assertEqual(result["strengths"], [])
+
+    def test_work_duties_become_distinct_experience_statements_with_original_evidence(
+        self,
+    ):
+        work = (
+            "1、负责邀约患者 2、种植配台\n"
+            "3、正畸复诊（粘托槽、附件、换丝、制作保持器等）\n"
+            "4、拔牙、拔牙、简单根管；5、病例书写\n"
+            "未曾参与团队管理\n不擅长混合牙列评估\n不会操作X线检查设备\n"
+            "熟练操作数字化设备\n岗位要求：\n熟练操作新设备"
+        )
+        result = generate(
+            facts={
+                "resume_work_experience": [
+                    {
+                        "id": 6,
+                        "resume_id": 11,
+                        "position_title": "口腔助理医生（口腔科医生）",
+                        "company_name": "某门诊部",
+                        "start_date": "2024-10-01",
+                        "start_precision": 2,
+                        "is_ongoing": 1,
+                        "responsibilities": work,
+                        "work_content": work,
+                    }
+                ]
+            }
+        )
+        titles = {row["title"]: row for row in result["strengths"]}
+        self.assertEqual(
+            list(titles),
+            [
+                "超2年口腔科工作经验",
+                "具备口腔科患者邀约经验",
+                "具备种植配台经验",
+                "具备正畸复诊（粘托槽、附件、换丝、制作保持器等）经验",
+                "具备拔牙、简单根管经验",
+                "具备病历书写经验",
+                "熟练操作数字化设备",
+            ],
+        )
+        self.assertEqual(len(titles), len(result["strengths"]))
+        self.assertEqual(
+            titles["具备病历书写经验"]["evidence"],
+            [ref("resume_work_experience", 6, snippet="病例书写")],
+        )
+        self.assertIn(
+            "某门诊部", titles["超2年口腔科工作经验"]["evidence"][0]["snippet"]
+        )
+
+    def test_related_appointments_are_not_double_counted(self):
+        shared = {
+            "resume_id": 11,
+            "position_title": "售后工程师",
+            "start_precision": 2,
+            "end_precision": 2,
+        }
+        jobs = [
+            shared | {"id": 1, "start_date": "2024-01-01", "end_date": "2024-12-01"},
+            shared | {"id": 2, "start_date": "2024-07-01", "end_date": "2025-06-01"},
+        ]
+        (tenure,) = generate(facts={"resume_work_experience": jobs})["strengths"]
+        self.assertEqual(tenure["title"], "超1年售后工程师工作经验")
+        self.assertIn("累计1年6个月", tenure["detail"])
+        self.assertEqual(
+            [row["source_record_id"] for row in tenure["evidence"]], [1, 2]
+        )
 
     def test_partial_dates_prevent_spurious_chronology_conflicts(self):
         row = {

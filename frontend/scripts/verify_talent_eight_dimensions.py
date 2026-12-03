@@ -1,143 +1,198 @@
-"""Exercise the live directory and the current and historical portrait contracts."""
+"""Verify directory columns, risk chips and sparse portraits at desktop and mobile widths."""
+
 import argparse
 import re
 from copy import deepcopy
 from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
-
-from verify_talent_portrait import body_fits, browser_errors, mock_profile, response_data
+from verify_talent_portrait import (
+    body_fits,
+    browser_errors,
+    expect_portrait_chapters,
+    mock_profile,
+    response_data,
+)
 
 
 def rule(key, label, status, *, items=(), context=()):
-    return dict(key=key, label=label, status=status, basis=label + "的评估依据", items=list(items), contextItems=list(context))
+    return {
+        "key": key,
+        "label": label,
+        "status": status,
+        "basis": label + "的评估依据",
+        "items": list(items),
+        "contextItems": list(context),
+    }
+
+
+def assert_risk_capsules(container, labels):
+    chips = container.get_by_role("listitem")
+    expect(chips).to_have_text(labels)
+    styles = chips.evaluate_all("""nodes => nodes.map(node => {
+        const css = getComputedStyle(node);
+        const context = document.createElement('canvas').getContext('2d');
+        const luminance = color => {
+            context.clearRect(0, 0, 1, 1);
+            context.fillStyle = color;
+            context.fillRect(0, 0, 1, 1);
+            const [r, g, b] = Array.from(context.getImageData(0, 0, 1, 1).data)
+                .slice(0, 3).map(v => v / 255)
+                .map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+            return .2126 * r + .7152 * g + .0722 * b;
+        };
+        return [css.backgroundColor, luminance(css.backgroundColor), luminance(css.color),
+            parseFloat(css.borderTopLeftRadius), node.getBoundingClientRect().height];
+    })""")
+    assert len({style[0] for style in styles}) == len(labels)
+    for _, background, foreground, radius, height in styles:
+        assert background < 0.3 and (foreground + 0.05) / (background + 0.05) >= 4.5
+        assert radius >= height / 2 - 1
 
 
 def exercise(page, directory, sample, portrait):
-    profile_id = sample["id"]
-    page_calls = []
-    page.on("request", lambda request: page_calls.append(urlsplit(request.url).path))
+    tid = sample["id"]
+    requests = []
+    page.on("request", lambda request: requests.append(urlsplit(request.url).path))
     page.goto("/talents", wait_until="networkidle")
     table = page.get_by_role("table", name="人才档案", exact=True)
-    assert "/v1/talents" in page_calls
-    assert not any(path.startswith("/v1/talents/") for path in page_calls)
-    row = table.locator("tbody tr").filter(has=page.locator(f'a[href="/talents?id={profile_id}"]')).first
-    row.locator("summary", has_text="查看画像摘要").press("Enter")
-    expect(row.get_by_role("link", name="阅读完整画像")).to_be_visible()
-    assert not any(path.startswith("/v1/talents/") for path in page_calls)
-    row.get_by_role("link", name="阅读完整画像").click()
+    expect(page.get_by_role("region", name="本页画像概览")).to_have_count(0)
+    expect(page.get_by_role("heading", name="本页画像", exact=True)).to_have_count(0)
+    expect(table.get_by_role("columnheader", name="七维数据", exact=True)).to_have_count(0)
+    expect(table.locator('[data-column="radar"]')).to_have_count(0)
+    row = (
+        table.locator("tbody tr")
+        .filter(has=page.locator(f'a[href="/talents?id={tid}"]'))
+        .first
+    )
+    assert "/v1/talents" in requests
+    assert not any(path.startswith("/v1/talents/") for path in requests)
+    target = row.get_by_role("link", name="详情", exact=True)
+    target.click()
     drawer = page.get_by_role("dialog")
-    nav = drawer.get_by_role("navigation", name="人才画像目录")
-    eight_titles = ["基本信息", "求职意向", "行业与企业", "岗位与职能", "经历与项目", "证书与语言", "技能与方法", "风险与冲突"]
-    expect(nav.locator("button")).to_contain_text(eight_titles)
-    nav.get_by_role("button", name="风险与冲突").press("Enter")
-    risk = drawer.locator("[data-portrait-section='risk-assessment']")
-    expect(risk.get_by_role("heading", name="风险与冲突")).to_be_focused()
-    expect(risk.locator("[data-rule]")).to_have_count(4)
-    assert body_fits(page)
+    expect_portrait_chapters(drawer)
+    assert {p for p in requests if p.startswith("/v1/talents/")} <= {
+        f"/v1/talents/{tid}",
+        f"/v1/talents/{tid}/profile",
+    }
 
-    # Both contracts are checked even if all local profiles are from the same generator.
-    payload = deepcopy(portrait)
-    payload["riskAssessment"] = None
-    url = re.compile(rf"/v1/talents/{profile_id}/profile(?:\?.*)?$")
-    page.route(url, mock_profile(payload), times=1)
-    drawer.get_by_role("button", name="刷新人才画像").click()
-    expect(risk.get_by_text("未评估", exact=True)).to_have_count(4)
-    expect(risk.get_by_text("未命中", exact=True)).to_have_count(0)
+    # A sparse portrait keeps readable empty chapters and coverage axes at zero.
+    sparse = deepcopy(portrait)
+    for key in ("featureGroups", "featuredFeatures", "strengths", "risks", "tags"):
+        sparse[key] = []
+    for dimension in sparse["dimensions"]:
+        dimension["items"] = []
+    for coverage in sparse["coverageScores"]:
+        coverage["score"] = coverage["count"] = 0
+    sparse["avgTenureMonths"] = 12
+    sparse["jobChangeCount"] = 3
+    sparse["riskAssessment"] = None
+    profile_path = re.compile(rf"/v1/talents/{tid}/profile(?:\?.*)?$")
+    page.route(profile_path, mock_profile(sparse))
+    page.reload(wait_until="networkidle")
+    expect_portrait_chapters(drawer)
+    expect(drawer.locator(".career-metrics .metric-warning")).to_have_count(0)
+    expect(drawer.get_by_role("group", name="画像维度").get_by_text("0.0", exact=True)).to_have_count(7)
+    expect(drawer.locator("blockquote, .source-record")).to_have_count(0)
+    for label in ("技能与资质", "个人优势", "岗位画像标签"):
+        empty = drawer.get_by_role("region", name=label, exact=True).locator(".portrait-empty")
+        expect(empty).to_be_visible()
+    assert drawer.locator(".portrait-empty").evaluate_all("""nodes => nodes.every(node =>
+        node.getBoundingClientRect().height + 0.1 >= 3 * parseFloat(getComputedStyle(node).lineHeight)
+    )"""), "Empty portrait chapters should reserve at least three text lines."
 
-    proof = dict(resumeId=payload["primaryResumeId"], revision=3, sourceType="resume_project_experience",
-                 recordId="22", snippet="该项目使用数据库迁移方案。")
-    finding = dict(code="TEST", title="观察期间", detail="查对两条任职记录。", evidence=[proof])
-    historic = dict(
-        groupKey="education", label="历史院校", value="院校属性依据", basis="school_directory", historical=True,
-        fields=[dict(key="schoolAttributes", label="工程属性", value="985、211")],
-        catalogRefs=[dict(catalog="school", reference="966", label="教育目录记录")], evidence=[proof],
-    )
-    management = dict(
-        groupKey="management", label="项目带教", value="指导新同事", basis="people_management", historical=False,
-        fields=[dict(key="managedScope", label="管理范围", value="指导三名同事")],
-        catalogRefs=[], evidence=[proof],
-    )
-    payload["featureGroups"] = [dict(key=f["groupKey"], label=f["label"], items=[f]) for f in (historic, management)]
-    payload["strengths"] = [finding | {"title": "优势判断 " + str(i)} for i in range(5)]
-    payload["risks"] = [finding | {"title": "待核实判断 " + str(i)} for i in range(5)]
-    payload["riskAssessment"] = dict(
-        ruleVersion="rule-test-1", assessedOn="2026-11-20", checks=[
-            rule("employment_gap", "履历空档", "triggered", items=[finding]),
-            rule("date_conflict", "时间或经历冲突", "insufficient"),
-            rule("industry_change", "跨行业", "not_triggered", context=[finding | {"title": "客户行业发生变化"}]),
-            rule("frequent_moves", "频繁跳槽提示", "not_triggered"),
-        ],
-    )
-    experience = next(d for d in payload["dimensions"] if d["key"] == "experience")
-    experience["items"] = [
-        dict(label="项目记录 " + str(i), detail="实践和交付", evidence=[proof],
-             fields=[dict(key="role", label="本人角色", value="负责实施")])
-        for i in range(1, 6)
+    proof = {
+        "resumeId": portrait["primaryResumeId"],
+        "revision": 3,
+        "sourceType": "resume_work_experience",
+        "recordId": "22",
+        "snippet": "不应展示的证据片段",
+    }
+    finding = {
+        "code": "PERIOD_ORDER",
+        "title": "合成日期核对",
+        "detail": "检查任职期间。",
+        "evidence": [proof],
+    }
+    hits = [
+        rule("date_conflict", "时间冲突", "triggered", items=[finding]),
+        rule("frequent_moves", "频繁跳槽", "triggered", items=[finding]),
     ]
-    page.route(url, mock_profile(payload), times=1)
-    drawer.get_by_role("button", name="刷新人才画像").click()
-    expect(risk).to_contain_text("rule-test-1")
-    expect(risk).to_contain_text("2026-11-20")
-    expect(risk.locator("[data-status='triggered']")).to_have_count(1)
-    expect(risk.locator("[data-status='insufficient']")).to_have_count(1)
-    expect(risk.locator("[data-status='not_triggered']")).to_have_count(2)
-    risk.locator("summary", has_text="客户行业发生变化").press("Enter")
-    expect(risk.locator("details[open]")).to_contain_text("修订 3")
-    expect(risk.locator("details[open] q")).to_have_text(proof["snippet"])
-    nav.get_by_role("button", name="经历与项目").press("Enter")
-    chapter = drawer.locator("[data-portrait-section='facts-experience']")
-    expect(chapter.locator(".dimension-item > details")).to_have_count(3)
-    chapter.get_by_role("button", name="展开其余 2 项").press("Enter")
-    last = chapter.locator("details", has_text="项目记录 5")
-    last.locator("summary").press("Enter")
-    expect(last.get_by_text("负责实施", exact=True)).to_be_visible()
-    expect(last.locator("q")).to_be_visible()
-    chapter.get_by_role("button", name="收起其余条目").press("Enter")
-    expect(last).to_have_count(0)
-    education = drawer.locator("[data-portrait-section='facts-education'] .derived-features")
-    education.locator(":scope > summary").press("Enter")
-    education.locator("li summary").press("Enter")
-    expect(education.locator("li summary")).to_contain_text("历史补充")
-    expect(education).to_contain_text("985、211")
-    expect(education).to_contain_text("教育目录记录 · #966")
-    expect(education.locator("q")).to_have_text(proof["snippet"])
-    role = drawer.locator("[data-portrait-section='facts-position_function'] .derived-features")
-    role.locator(":scope > summary").press("Enter")
-    role.locator("li summary").press("Enter")
-    expect(role).to_contain_text("指导三名同事")
-    for section, title in [("overview", "优势判断"), ("questions", "待核实判断")]:
-        all_findings = drawer.locator(f"[data-portrait-section='{section}'] .original-findings")
-        all_findings.locator(":scope > summary").press("Enter")
-        expect(all_findings.locator(".finding")).to_have_count(5)
-        final = all_findings.locator(".finding").last
-        final.locator("summary").press("Enter")
-        expect(final.locator("summary")).to_contain_text(title + " 4")
-        expect(final.locator("q")).to_have_text(proof["snippet"])
+    unflagged = [
+        rule("employment_gap", "合成空档资料不足", "insufficient"),
+        rule("industry_change", "合成行业未命中", "not_triggered"),
+    ]
+    labels = [check["label"] for check in hits]
+    sparse["riskAssessment"] = {
+        "ruleVersion": "acceptance-1",
+        "assessedOn": "2026-12-03",
+        "checks": hits + unflagged,
+    }
+    risk_summary = {
+        "assessedOn": "2026-12-03",
+        "triggeredCount": len(hits),
+        "insufficientCount": 1,
+        "labels": labels,
+        "insufficientLabels": [unflagged[0]["label"]],
+    }
+    detail_path = re.compile(rf"/v1/talents/{tid}(?:\?.*)?$")
+    detail_summary = risk_summary
+
+    def detail_with_risks(route):
+        payload = route.fetch().json()
+        payload["data"]["profileRiskSummary"] = detail_summary
+        route.fulfill(json=payload)
+
+    page.route(detail_path, detail_with_risks)
+    page.reload(wait_until="networkidle")
+    risk = drawer.get_by_role("region", name="风险与冲突", exact=True)
+    assert_risk_capsules(risk, labels)
+    for check in unflagged:
+        expect(drawer.get_by_text(check["label"], exact=True)).to_have_count(0)
+    expect(drawer.get_by_text(proof["snippet"], exact=True)).to_have_count(0)
+    expect_portrait_chapters(drawer)
     assert body_fits(page)
 
-    # A directory read must distinguish absence of an assessment from four inconclusive checks.
-    assessed = {
+    only_insufficient = {
+        **risk_summary,
+        "triggeredCount": 0,
+        "insufficientCount": 1,
+        "labels": [],
+    }
+    sparse["riskAssessment"]["checks"] = unflagged
+    detail_summary = only_insufficient
+    page.reload(wait_until="networkidle")
+    expect(risk).to_have_count(0)
+    expect(drawer.get_by_text(unflagged[0]["label"], exact=True)).to_have_count(0)
+
+    # List risk labels also come from the summary response without row fetches.
+    assessed = {**sample, "profileRiskSummary": risk_summary}
+    insufficient = {
         **sample,
-        "profileRiskSummary": {"assessedOn": "2026-11-20", "triggeredCount": 1,
-                               "insufficientCount": 1, "labels": ["履历空档"]},
+        "id": "299",
+        "profileRiskSummary": only_insufficient,
     }
-    uncertain = {
-        **sample, "id": "299", "profileRiskSummary": {
-            "assessedOn": "2026-11-20", "triggeredCount": 0, "insufficientCount": 4, "labels": []},
-    }
-    legacy = {**sample, "id": "300", "profileRiskSummary": None}
-    page.route(re.compile(r"/v1/talents\?"), mock_profile({
-        **directory, "total": 3, "list": [assessed, uncertain, legacy],
-    }))
-    page_calls.clear()
+    page.route(
+        re.compile(r"/v1/talents\?"),
+        mock_profile(
+            {
+                **directory,
+                "total": 2,
+                "list": [assessed, insufficient],
+            }
+        ),
+    )
+    requests.clear()
     page.goto("/talents", wait_until="networkidle")
     rows = table.locator("tbody tr")
-    expect(rows.nth(0)).to_contain_text("1 项规则命中")
-    expect(rows.nth(1)).to_contain_text("4 项资料不足")
-    expect(rows.nth(1)).not_to_contain_text("均未命中")
-    expect(rows.nth(2)).to_contain_text("本版未评估")
-    assert not any(path.startswith("/v1/talents/") for path in page_calls)
+    hit_cell = rows.nth(0).locator('[data-column="risk"]')
+    assert_risk_capsules(hit_cell, labels)
+    clear_cell = rows.nth(1).locator('[data-column="risk"]')
+    expect(clear_cell.get_by_role("listitem")).to_have_count(0)
+    expect(clear_cell.get_by_text(unflagged[0]["label"], exact=True)).to_have_count(0)
+    expect(table.get_by_text(re.compile(r"资料不足|待评估"))).to_have_count(0)
+    expect(table.locator('[data-column="risk"] [title*="资料不足"]')).to_have_count(0)
+    assert not any(path.startswith("/v1/talents/") for path in requests)
 
 
 def main():
@@ -149,14 +204,18 @@ def main():
     with sync_playwright() as driver:
         request = driver.request.new_context(base_url=args.url)
         directory = response_data(request, "/v1/talents?pageNo=1&pageSize=10")
-        sample = next((row for row in directory["list"] if row["profileState"] == 2), None)
+        sample = next(
+            (row for row in directory["list"] if row["profileState"] == 2), None
+        )
         assert sample, "A published portrait on the first directory page is required"
         portrait = response_data(request, f"/v1/talents/{sample['id']}/profile")
         request.dispose()
         browser = driver.chromium.launch(channel="chrome")
         try:
             for width, height in [(1440, 900), (390, 844)]:
-                context = browser.new_context(base_url=args.url, viewport=dict(width=width, height=height))
+                context = browser.new_context(
+                    base_url=args.url, viewport={"width": width, "height": height}
+                )
                 try:
                     page = context.new_page()
                     errors = browser_errors(page)

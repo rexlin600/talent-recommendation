@@ -7,7 +7,7 @@ from app.common.util.datetime_util import api_time, database_time
 from app.common.util.resume_contact_mask import ResumeContactMask
 from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError
-from app.models.resume import resume
+from app.models.resume import resume, resume_basic, resume_intent
 from app.models.talent import talent, talent_profile, talent_resume
 from app.schemas.talent import (
     TalentDetail,
@@ -16,9 +16,20 @@ from app.schemas.talent import (
     TalentSource,
     TalentSummary,
 )
-from app.services.talent.profile_visibility import current_editions
+from app.services.resume.dictionary import region_dictionary_labels
+from app.services.talent.profile_visibility import published_previews
 
 _SOURCE_FILENAME_MASK = ResumeContactMask([])
+_INTENT_PREVIEW_FIELDS = (
+    "expected_title",
+    "expected_city",
+    "salary_text",
+    "salary_min",
+    "salary_max",
+    "salary_currency",
+    "salary_period",
+    "notice_period_days",
+)
 
 
 def _select_sources(*columns):
@@ -91,12 +102,95 @@ def _visible_talents():
     )
 
 
-def _summary(row, edition=None):
-    published = edition["summary"] if edition else {}
-    preview = published.get("directory") or {}
+def _meaningful_intents(connection, resume_ids):
+    intent = resume_intent.c
+    # Keep one coherent preview. A marked preference wins, followed by résumé order.
+    preferred = (
+        select(
+            intent.resume_id,
+            *(intent[key] for key in _INTENT_PREVIEW_FIELDS),
+            intent.expected_city_code,
+            intent.expected_city_raw,
+            func.row_number()
+            .over(
+                partition_by=intent.resume_id,
+                order_by=(intent.is_primary.desc(), intent.sort_no, intent.id),
+            )
+            .label("preview_order"),
+        )
+        .where(
+            intent.resume_id.in_(resume_ids),
+            intent.is_deleted == 0,
+            or_(
+                *(
+                    func.nullif(func.trim(field), "").is_not(None)
+                    for field in (
+                        intent.expected_title,
+                        intent.expected_city,
+                        intent.expected_city_raw,
+                        intent.salary_text,
+                    )
+                ),
+                intent.expected_city_code.is_not(None),
+                intent.salary_min.is_not(None),
+                intent.salary_max.is_not(None),
+                intent.notice_period_days.is_not(None),
+            ),
+        )
+        .subquery()
+    )
+    return {
+        row["resume_id"]: row
+        for row in connection.execute(
+            select(preferred).where(preferred.c.preview_order == 1)
+        ).mappings()
+    }
+
+
+def _resume_directory_fields(connection, rows):
+    resume_ids = {row["primary_resume_id"] for row in rows} - {None}
+    if not resume_ids:
+        return {}
+
+    basic = resume_basic.c
+    locations = dict(
+        connection.execute(
+            select(basic.resume_id, basic.current_city_code).where(
+                basic.resume_id.in_(resume_ids), basic.is_deleted == 0
+            )
+        ).all()
+    )
+    intents = _meaningful_intents(connection, resume_ids)
+    region_codes = {code for code in locations.values() if code}
+    region_codes.update(
+        row["expected_city_code"]
+        for row in intents.values()
+        if row["expected_city_code"]
+    )
+    paths = region_dictionary_labels(connection, region_codes).get("regionPath", {})
+
+    fields = {}
+    for resume_id in resume_ids:
+        enriched = {}
+        if location := paths.get(locations.get(resume_id)):
+            enriched["current_location"] = location
+        if intent := intents.get(resume_id):
+            enriched.update({key: intent[key] for key in _INTENT_PREVIEW_FIELDS})
+            enriched["expected_city"] = (
+                paths.get(intent["expected_city_code"])
+                or intent["expected_city"]
+                or intent["expected_city_raw"]
+            )
+        fields[resume_id] = enriched
+    return fields
+
+
+def _summary(row, preview=None, resume_fields=None):
+    published = preview or {}
     primary = row["primary_resume_id"]
     return TalentSummary.model_validate(
         {key: row[key] for key in TalentSummary.model_fields if key in row}
+        | (resume_fields or {})
         | {
             "id": str(row["id"]),
             "profile_state": (
@@ -104,15 +198,13 @@ def _summary(row, edition=None):
                 if row["state"] == TalentState.ACTIVE and primary
                 else ProfileState.WITHDRAWN
             )
-            if row["profile_state"] == ProfileState.AVAILABLE and not edition
+            if row["profile_state"] == ProfileState.AVAILABLE and not preview
             else row["profile_state"],
-            "profile_highlights": [
-                item["title"] for item in published.get("strengths", [])[:2]
-            ],
-            "profile_skills": published.get("skills", [])[:3],
-            "profile_facets": preview.get("facets", []),
-            "profile_risk_summary": preview.get("risk"),
-            "total_work_years": row.get("total_work_years") if edition else None,
+            "profile_highlights": published.get("highlights", []),
+            "profile_skills": published.get("skills", []),
+            "profile_facets": published.get("facets", []),
+            "profile_risk_summary": published.get("risk"),
+            "total_work_years": row.get("total_work_years") if preview else None,
             "primary_resume_id": str(primary) if primary is not None else None,
             "updated_at": api_time(row["updated_at"]),
             "created_at": api_time(row["created_at"]),
@@ -184,9 +276,17 @@ def list_talents(engine: Engine, params: TalentDirectorySearch) -> TalentList:
             .mappings()
             .all()
         )
-        editions = current_editions(connection, rows, directory=True)
+        previews = published_previews(connection, rows)
+        resume_fields = _resume_directory_fields(connection, rows)
         return TalentList(
-            items=[_summary(row, editions.get(row["id"])) for row in rows],
+            items=[
+                _summary(
+                    row,
+                    previews.get(row["id"]),
+                    resume_fields.get(row["primary_resume_id"]),
+                )
+                for row in rows
+            ],
             total=counts.get(params.state, 0)
             if params.state is not None
             else sum(state_counts.values()),
@@ -209,15 +309,26 @@ def get_talent(engine: Engine, talent_id: int) -> TalentDetail:
         r, b = resume.c, talent_resume.c
         primary = row["primary_resume_id"]
         sources = connection.execute(
-            _select_sources(r.id, r.file_name, r.status, r.revision)
+            _select_sources(
+                r.id,
+                r.file_name,
+                r.status,
+                r.revision,
+                r.channel_code,
+                r.ingest_method,
+                r.updated_by,
+                r.updated_at,
+                r.file_id,
+            )
             .where(b.talent_id == talent_id)
             .order_by((r.id == primary).desc(), r.id.desc())
         )
         return TalentDetail(
             **_summary(
-                row, current_editions(connection, [row], directory=True).get(talent_id)
+                row,
+                published_previews(connection, [row]).get(talent_id),
+                _resume_directory_fields(connection, [row]).get(primary),
             ).model_dump(),
-            gender_code=row["gender_code"],
             birth_year=row["birth_year"],
             birth_month=row["birth_month"],
             sources=[
@@ -227,6 +338,11 @@ def get_talent(engine: Engine, talent_id: int) -> TalentDetail:
                     status=source.status,
                     revision=source.revision,
                     is_primary=source.id == primary,
+                    channel_code=source.channel_code,
+                    ingest_method=source.ingest_method,
+                    updated_by=source.updated_by,
+                    updated_at=api_time(source.updated_at),
+                    file_available=bool(source.file_id),
                 )
                 for source in sources
             ],

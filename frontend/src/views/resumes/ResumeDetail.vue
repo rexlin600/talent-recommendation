@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, nextTick, onUnmounted, ref, toRaw, watch } from 'vue'
+import { ArrowDown } from '@element-plus/icons-vue'
+import { computed, nextTick, onUnmounted, ref, toRaw, useId, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { mappingApi } from '../../api/mappings'
 import {
@@ -15,7 +16,7 @@ import GenderSymbol from '../../components/management/GenderSymbol.vue'
 import RecordDrawer from '../../components/management/RecordDrawer.vue'
 import RecordHistory from '../../components/management/RecordHistory.vue'
 import { maskResumeText } from '../../domain/recruitment'
-import ResumeProfileEditor, { displayedResumeFields, evidenceFieldLabel, isResumeDictionaryField, resumeDictionaryRows, resumeProfileIssue } from './ResumeProfileEditor.vue'
+import ResumeProfileEditor, { displayedResumeFields, evidenceFieldLabel, isResumeDictionaryField, resumeDictionaryRows, resumeProfileIssue, summarizeResumeDictionary } from './ResumeProfileEditor.vue'
 import { focusResumeTarget, resumeChapterForSection, resumeLocationLabel, resumeProfileChapters } from './resumePresentation'
 
 const props = defineProps<{ resumeId: string; initialAction?: 'edit' | 'review' }>()
@@ -55,6 +56,10 @@ const message = ref('')
 const conflict = ref(false)
 const refreshedConflict = ref(false)
 const operationId = 'resume-operation'
+const actionMenuId = useId()
+const actionMenuOpen = ref(false)
+const actionMenuTrigger = ref<HTMLButtonElement>()
+const actionMenu = ref<HTMLElement>()
 const operatorForm = ref<HTMLFormElement>()
 const detailContent = ref<HTMLElement>()
 const operationAlert = ref<HTMLElement>()
@@ -113,10 +118,7 @@ const unmatchedFields = computed(() => {
   })
   return fields
 })
-const mappingReview = computed(() => {
-  const total = dictionaryRows.value.length
-  if (total) return { matched: dictionaryRows.value.filter(item => item.matched).length, total }
-})
+const mappingReview = computed(() => summarizeResumeDictionary(dictionaryRows.value))
 const title = computed(() => mode.value ? titles[mode.value] : '简历详情')
 const hasActiveTask = computed(() => row.value?.status === 1 || row.value?.status === 2)
 const canEdit = computed(() => row.value && row.value.status !== 6)
@@ -128,6 +130,11 @@ const canGrant = computed(() => Boolean(row.value && canEdit.value && row.value.
 const canRevoke = computed(() => Boolean(canEdit.value && row.value?.identityMatchAllowed))
 const canRecheck = computed(() => Boolean(canConfirm.value && row.value?.identityMatchAllowed
   && !row.value.talentId && row.value.talentReviewReason !== 'missing_contact'))
+const primaryAction = computed(() => {
+  if (hasActiveTask.value) return 'cancel'
+  if (row.value?.status === 5 && !hasConfirmed.value) return 'review'
+  return 'edit'
+})
 const canChooseCandidate = computed(() => canConfirm.value && !row.value?.talentId)
 const selectedMatch = computed(() => targetFromCandidate.value
   ? row.value?.matchCandidates?.find(candidate => candidate.talentId === targetTalent.value) : undefined)
@@ -468,8 +475,21 @@ function searchTalent() {
   return loadTalent()
 }
 
+function dismissActionMenu(event: PointerEvent | FocusEvent) {
+  const target = event instanceof FocusEvent ? event.relatedTarget : event.target
+  if (target instanceof Node && !actionMenu.value?.contains(target)) actionMenuOpen.value = false
+}
+
+function handleActionMenuEscape(event: KeyboardEvent) {
+  if (!actionMenuOpen.value) return
+  event.preventDefault()
+  actionMenuOpen.value = false
+  actionMenuTrigger.value?.focus()
+}
+
 function open(next: Mode, profileSection: keyof ResumeProfile = 'basic') {
   if (!row.value || busy.value) return
+  actionMenuOpen.value = false
   mainRequest.value?.abort()
   loading.value = false
   operationRevision.value = row.value.revision
@@ -667,20 +687,30 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <RecordDrawer class="resume-detail" open wide :title="title" @close="!busy && emit('close')">
-    <template v-if="row && !mode" #heading-actions>
-      <RouterLink v-if="row.talentId" class="register-button" :to="{ name: 'talents', query: { id: row.talentId, tab: route.query.fromTalent === row.talentId ? 'sources' : undefined } }">查看人才画像</RouterLink>
-      <button v-if="hasActiveTask" class="register-button" type="button" :disabled="busy" @click="open('cancel')">取消解析</button>
-      <button v-else-if="canEdit" class="register-button" type="button" :disabled="busy" @click="open('retry')">重新解析</button>
-    </template>
+  <RecordDrawer class="resume-detail" open wide :title="title" @close="!busy && emit('close')"
+    @pointerdown="dismissActionMenu" @focusout="dismissActionMenu" @keydown.esc="handleActionMenuEscape">
     <template v-if="row && !mode" #tabs>
       <button v-for="item in tabs" :key="item.key" type="button" :aria-pressed="tab === item.key" @click="changeTab(item.key)">{{ item.label }}</button>
-      <div v-if="(tab === 'overview' && canEdit) || canChangeOwner" class="resume-tab-actions" role="group" aria-label="档案操作">
-        <button v-if="canChangeOwner" type="button" class="register-button" :disabled="busy" @click="open('link')">更改归属</button>
-        <template v-if="tab === 'overview'">
-          <button type="button" class="register-button" :disabled="busy" @click="open('edit')">修订档案</button>
-          <button v-if="canReview" type="button" class="register-button primary" :disabled="busy" @click="open('review')">人工处理</button>
-        </template>
+      <div v-if="canEdit" class="resume-tab-actions" role="group" aria-label="档案操作">
+        <button type="button" class="register-button" :class="{ primary: primaryAction !== 'cancel' }"
+          :disabled="busy" @click="open(primaryAction)">{{ primaryAction === 'edit' ? '修订档案' : titles[primaryAction] }}</button>
+        <div ref="actionMenu" class="resume-action-menu">
+          <button ref="actionMenuTrigger" type="button" class="register-button" :disabled="busy"
+            :aria-expanded="actionMenuOpen" :aria-controls="actionMenuId" @click="actionMenuOpen = !actionMenuOpen">
+            更多操作 <ArrowDown aria-hidden="true" />
+          </button>
+          <div v-show="actionMenuOpen" :id="actionMenuId" class="resume-action-options">
+            <button v-if="primaryAction !== 'edit'" type="button" :disabled="busy" @click="open('edit')">修订档案</button>
+            <button v-if="canReview && primaryAction !== 'review'" type="button" :disabled="busy" @click="open('review')">人工处理</button>
+            <button v-if="!hasActiveTask" type="button" :disabled="busy" @click="open('retry')">重新解析</button>
+            <button v-if="canChangeOwner" type="button" :disabled="busy" @click="open('link')">更改归属</button>
+            <div v-if="canGrant || canRevoke || canRecheck" class="resume-match-actions">
+              <button v-if="canGrant" type="button" :disabled="busy" @click="open('grant')">登记身份比对许可</button>
+              <button v-if="canRevoke" type="button" :disabled="busy" @click="open('revoke')">撤回身份比对许可</button>
+              <button v-if="canRecheck" type="button" :disabled="busy" @click="open('recheck')">重新查重</button>
+            </div>
+          </div>
+        </div>
       </div>
     </template>
 
@@ -799,9 +829,6 @@ onUnmounted(() => {
         <button type="button" class="text-button" @click="changeTab('source')">核对原文与冲突</button>
       </p>
       <p v-if="mappingNotice" role="status" class="drawer-note">{{ mappingNotice }}</p>
-      <ResumeTalentReview v-if="tab === 'overview' && canEdit" :row="row" :busy="busy"
-        :can-grant="canGrant" :can-revoke="canRevoke" :can-recheck="canRecheck" :can-select="canChooseCandidate"
-        @grant="open('grant')" @revoke="open('revoke')" @recheck="open('recheck')" @select="chooseMatch" @reject="rejectMatch" />
       <ResumeProfileEditor v-if="tab === 'overview' && profile"
         :key="row.revision" :model-value="profile" readonly show-all-sections
         :region-paths="row.dictionaryLabels?.regionPath" :dictionary-labels="row.dictionaryLabels" :unmatched-fields="unmatchedFields">
@@ -906,7 +933,36 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+:global(.record-drawer.resume-detail .drawer-tabs) { flex-wrap: wrap; overflow: visible; }
 .resume-tab-actions { display: flex; flex: none; align-items: center; gap: 6px; margin-inline-start: auto; padding-block: 4px; white-space: nowrap; }
+.resume-action-menu { position: relative; }
+.resume-action-options {
+  position: absolute;
+  z-index: 3;
+  inset-block-start: calc(100% + 4px);
+  inset-inline-end: 0;
+  min-inline-size: 10rem;
+  padding: 4px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--paper);
+  box-shadow: 0 6px 18px #19342b24;
+}
+.resume-action-options button {
+  display: block;
+  width: 100%;
+  min-height: var(--control-height);
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: var(--font-size-meta);
+  text-align: start;
+}
+.resume-action-options button:is(:hover, :focus-visible) { color: var(--accent); background: var(--accent-soft); }
+.resume-action-options button:focus-visible { outline-offset: -2px; }
+.resume-match-actions { margin-block-start: 4px; padding-block-start: 4px; border-block-start: 1px solid var(--rule); }
 .resume-basic-section { padding: 7px 10px; }
 .resume-basic-section h3 { margin-bottom: 5px; color: var(--accent); }
 .original-download { flex: none; }

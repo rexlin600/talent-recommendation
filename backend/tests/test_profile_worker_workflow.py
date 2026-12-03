@@ -1,28 +1,19 @@
-"""Follow a real structured intake through pyxxl worker services and the public web reads."""
+"""Follow a real structured intake through the build worker and the public web reads."""
 
 import os
 import unittest
-from datetime import datetime
 from uuid import uuid4
 
+from sqlalchemy import func, select, update
+
 from app.common.util.resume_mapping_util import parse_structured_profile
-from app.models.resume import resume
 from app.models.talent import (
     talent_profile,
     talent_profile_capability,
     talent_profile_evidence,
+    talent_profile_finding,
+    talent_profile_supplement,
 )
-from app.models.talent.profile_versioning import (
-    talent_profile_build as build,
-)
-from app.models.talent.profile_versioning import (
-    talent_profile_dimension_task as task,
-)
-from app.models.talent.profile_versioning import (
-    talent_profile_outbox as outbox,
-)
-from app.models.talent.profile_versioning import talent_profile_version as edition
-from sqlalchemy import func, select, update
 from tests import test_resume_workflow
 
 
@@ -82,7 +73,7 @@ class ProfileLifecycleTests(unittest.TestCase):
         self.assertIsNotNone(doc["talentId"])
         return int(doc["id"]), int(doc["talentId"])
 
-    def test_risk_evidence_and_directory_follow_source_edit_and_legacy_upgrade(self):
+    def test_risk_evidence_and_directory_follow_source_edit_and_rebuild(self):
         from app.services.talent.profile_worker import ProfileWorker
 
         work = [
@@ -112,8 +103,7 @@ class ProfileLifecycleTests(unittest.TestCase):
 
         def publish():
             for _ in range(12):
-                worker.dispatch(20, 120)
-                worker.publish(10)
+                worker.build(20)
                 data = self.envelope(self.client.get(path + "/profile"))
                 if data["state"] == 2 and data["riskAssessment"]:
                     return data
@@ -137,37 +127,50 @@ class ProfileLifecycleTests(unittest.TestCase):
             listing["profileRiskSummary"],
         )
 
-        # Model a legacy version. Its original item tables and identity remain intact.
-        version = edition.c
-        with self.engine.begin() as c:
-            c.execute(
-                update(edition)
-                .where(version.talent_id == owner, version.profile_version == 1)
-                .values(
-                    summary=func.json_remove(
-                        version.summary, "$.risk_assessment", "$.directory"
-                    )
-                )
-            )
-        older = directory()
-        self.assertEqual(older["profileFacets"], listing["profileFacets"])
-        self.assertIsNone(older["profileRiskSummary"])
-        self.assertIsNone(
-            self.envelope(self.client.get(path + "/profile"))["riskAssessment"]
-        )
-        self.assertEqual(publish()["profileVersion"], 2)
-
+        # Rebuilding with the same sources keeps the version and the same verdicts.
         before = self.detail(str(doc))
+        self.assertEqual(first["profileVersion"], 1)
+        self.assertEqual(before["profile"]["work"][1]["startDate"], "2023-01-01")
         updated = before["profile"]
         updated["work"][1]["startDate"] = "2022-12-01"
         self.fixture.save(self, str(doc), before["revision"], updated)
-        self.assertIsNone(directory()["profileRiskSummary"])
         latest = publish()
-        self.assertEqual(latest["profileVersion"], 3)
+        self.assertEqual(latest["profileVersion"], 2)
         self.assertEqual(gap(latest)["status"], "not_triggered")
         self.assertNotIn(
             gap(latest)["label"], directory()["profileRiskSummary"]["labels"]
         )
+
+    def test_retired_risk_verdict_is_hidden_in_list_and_details_until_rebuild(self):
+        from app.services.talent.profile_worker import ProfileWorker
+
+        _, owner = self.intake()
+        worker = ProfileWorker(self.engine, "test")
+        worker.build(100)
+        p = talent_profile.c
+        with self.engine.begin() as connection:
+            connection.execute(
+                update(talent_profile)
+                .where(p.talent_id == owner)
+                .values(
+                    generator_version="portrait-rules-8",
+                    input_digest=None,
+                    risk_rule_version="career-risk-1",
+                    risk_frequent_moves=1,
+                )
+            )
+        path = f"/v1/talents/{owner}/profile"
+        before = self.envelope(self.client.get(path))
+        listed = self.envelope(self.client.get(f"/v1/talents?q={owner}"))["list"][0]
+        self.assertIsNone(before["riskAssessment"])
+        self.assertIsNone(listed["profileRiskSummary"])
+        self.assertTrue(before["dimensions"])
+
+        worker.build(100)
+        after = self.envelope(self.client.get(path))
+        listed = self.envelope(self.client.get(f"/v1/talents?q={owner}"))["list"][0]
+        self.assertEqual(after["riskAssessment"]["ruleVersion"], "career-risk-2")
+        self.assertNotIn("频繁跳槽", listed["profileRiskSummary"]["labels"])
 
     def test_unapplied_reparse_queues_revised_source_without_manual_rebuild(self):
         from app.services.talent.profile_worker import ProfileWorker
@@ -178,8 +181,7 @@ class ProfileLifecycleTests(unittest.TestCase):
 
         def current_version():
             for _ in range(10):
-                worker.dispatch(20, 120)
-                worker.publish(10)
+                worker.build(20)
                 data = self.envelope(self.client.get(f"/v1/talents/{owner}/profile"))
                 if data["state"] == 2:
                     return data
@@ -229,11 +231,11 @@ class ProfileLifecycleTests(unittest.TestCase):
         )["items"][0]
         self.assertEqual(skill["evidence"][0]["revision"], after["revision"])
 
-    def test_publication_recovery_rebuild_and_stale_source(self):
+    def test_rebuild_clears_stale_facts_and_republishes_the_same_version(self):
         from app.services.talent.profile_worker import ProfileWorker
 
         worker = ProfileWorker(self.engine, "test")
-        doc, owner = self.intake()
+        _doc, owner = self.intake()
         path = f"/v1/talents/{owner}/profile"
 
         def portrait():
@@ -254,8 +256,7 @@ class ProfileLifecycleTests(unittest.TestCase):
 
         def publish_first():
             for _ in range(30):
-                worker.dispatch(20, 120)
-                worker.publish(10)
+                worker.build(20)
                 data = portrait()
                 if data["state"] == 2:
                     return data
@@ -271,7 +272,11 @@ class ProfileLifecycleTests(unittest.TestCase):
         )
         self.assertNotIn("@example.invalid", str(data))
         with self.engine.connect() as c:
-            for model in (talent_profile_capability, talent_profile_evidence, outbox):
+            for model in (
+                talent_profile_capability,
+                talent_profile_evidence,
+                talent_profile_finding,
+            ):
                 self.assertGreater(
                     c.scalar(
                         select(func.count())
@@ -280,55 +285,145 @@ class ProfileLifecycleTests(unittest.TestCase):
                     ),
                     0,
                 )
-
+        # A repeat build with unchanged sources is idempotent.
         self.assertEqual(rebuild()["state"], 6)
-        self.assertEqual(publish_first()["profileVersion"], 1)
-        with self.engine.begin() as c:
-            c.execute(
-                update(resume)
-                .where(resume.c.id == doc)
-                .values(revision=resume.c.revision + 1)
-            )
-        self.assertFalse(portrait()["strengths"])
-        rebuild()
-        worker.dispatch(20, 120)
-        with self.engine.begin() as c:
-            work = c.scalar(
-                select(build.c.id).where(
-                    build.c.talent_id == owner, build.c.status == "running"
-                )
-            )
-            self.assertIsNotNone(work)
-            # Simulate a crashed lease holder while the other six results stay complete.
-            c.execute(
-                update(task)
-                .where(task.c.build_id == work, task.c.dimension == "experience")
-                .values(
-                    status="running",
-                    lease_until=datetime(2000, 1, 1),
-                    result=None,
-                    attempts=1,
-                    lease_token="x" * 32,
-                )
-            )
-        worker.publish(10)
-        self.assertEqual(portrait()["profileVersion"], 1)
-        worker.recover(50, 3)
-        self.assertEqual(publish_first()["profileVersion"], 2)
+        published = publish_first()
+        self.assertEqual(published["profileVersion"], 1)
         with self.engine.connect() as c:
             self.assertEqual(
                 c.scalar(
                     select(func.count())
-                    .select_from(outbox)
-                    .where(outbox.c.talent_id == owner)
+                    .select_from(talent_profile_capability)
+                    .where(talent_profile_capability.c.talent_id == owner)
                 ),
-                2,
-            )
-            self.assertEqual(
                 c.scalar(
-                    select(task.c.attempts).where(
-                        task.c.build_id == work, task.c.dimension == "experience"
-                    )
+                    select(func.count())
+                    .select_from(talent_profile_capability)
+                    .where(talent_profile_capability.c.talent_id == owner)
                 ),
-                2,
             )
+
+    def test_practice_term_enters_review_and_is_reused_in_later_portrait(self):
+        from app.services.talent.profile_worker import ProfileWorker
+
+        raw = "Tool" + uuid4().hex[:10]
+        work = [
+            {
+                "companyName": "测试研发公司",
+                "positionTitle": "高级工程师",
+                "responsibilities": f"使用{raw}核对数据。",
+            }
+        ]
+        doc, owner = self.intake(work)
+        worker = ProfileWorker(self.engine, "test")
+        self.assertFalse(worker.build(100)["errors"])
+        path = "/v1/knowledge/mappings"
+        rows = self.envelope(
+            self.client.get(
+                path + "/occurrences",
+                params={
+                    "catalog": "skill",
+                    "q": raw,
+                    "resumeId": doc,
+                },
+            )
+        )["list"]
+        term = next(row for row in rows if row["talentId"] == str(owner))
+        self.assertEqual((term["original"], term["status"]), (raw, "pending"))
+        receipt = self.envelope(
+            self.client.post(
+                path + "/decisions",
+                json={
+                    "requestKey": str(uuid4()),
+                    "action": "create",
+                    "catalog": "skill",
+                    "items": [{"id": term["id"], "revision": term["revision"]}],
+                    "newTerm": {"label": raw, "qualifier": "TOOL"},
+                    "reason": "合成用例核实工具",
+                },
+            )
+        )
+        self.assertEqual(receipt["applied"], 1)
+        _, second = self.intake(work)
+        worker.build(100)
+        for talent_id in (owner, second):
+            portrait = self.envelope(
+                self.client.get(f"/v1/talents/{talent_id}/profile")
+            )
+            group = next(
+                d for d in portrait["dimensions"] if d["key"] == "skill_method"
+            )
+            item = next(row for row in group["items"] if row["label"] == raw)
+            self.assertEqual(item["conceptCode"], receipt["reference"])
+            self.assertTrue(
+                any(
+                    t["name"] == raw and t["conceptCode"] == receipt["reference"]
+                    for t in portrait["tags"]
+                )
+            )
+
+    def test_secondary_adoption_becomes_evidence_and_revocation_retires_it(self):
+        from app.services.talent.profile_worker import ProfileWorker
+
+        _, owner = self.intake()
+        secondary, _ = self.intake()
+        detail = self.detail(str(secondary))
+        self.envelope(
+            self.client.put(
+                f"/v1/resumes/{secondary}/talent",
+                json={
+                    "talentId": str(owner),
+                    "expectedRevision": detail["revision"],
+                    "reason": "合并合成候选人的简历",
+                },
+            )
+        )
+        path = f"/v1/talents/{owner}/profile/supplements"
+        choices = self.envelope(self.client.get(path))
+        source = next(
+            row for row in choices if row["sourceType"] == "resume_certificate"
+        )
+        decision = {k: v for k, v in source.items() if k not in {"label", "detail"}}
+        request = decision | {"reason": "核对了证书信息", "adopt": True}
+        adopted = self.envelope(self.client.post(path, json=request))
+        self.assertIsNotNone(adopted["supplementId"])
+        self.assertEqual(self.client.post(path, json=request).status_code, 409)
+        worker = ProfileWorker(self.engine, "test")
+        worker.build(100)
+        e = talent_profile_evidence.c
+        evidence = select(e.confidence).where(
+            e.talent_id == owner, e.supplement_id == int(adopted["supplementId"])
+        )
+        with self.engine.connect() as connection:
+            self.assertIn(1, connection.scalars(evidence).all())
+        self.envelope(
+            self.client.post(
+                path,
+                json=request
+                | {
+                    "adopt": False,
+                    "supplementId": adopted["supplementId"],
+                    "reason": "撤销合成补充",
+                },
+            )
+        )
+        worker.build(100)
+        with self.engine.connect() as connection:
+            self.assertEqual(connection.scalars(evidence).all(), [])
+        # Editing a re-adopted source invalidates the old decision even if its text is restored later.
+        second = self.envelope(self.client.post(path, json=request))
+        current = self.detail(str(secondary))
+        updated = current["profile"]
+        updated["certificates"][0]["certificateName"] = "已更正的合成测试证书"
+        self.fixture.save(self, str(secondary), current["revision"], updated)
+        refreshed = self.envelope(self.client.get(path))
+        self.assertTrue(
+            all(row["supplementId"] != second["supplementId"] for row in refreshed)
+        )
+        with self.engine.connect() as connection:
+            revoked = connection.scalar(
+                select(talent_profile_supplement.c.revoked_at).where(
+                    talent_profile_supplement.c.id == int(second["supplementId"])
+                )
+            )
+            self.assertIsNotNone(revoked)

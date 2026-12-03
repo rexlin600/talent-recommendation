@@ -69,6 +69,7 @@ from app.dao.resume_projection import (
     resume_search_projection,
 )
 from app.dao.system import list_operation_logs, write_operation_log
+from app.dao.talent_profile import revoke_changed_supplements
 from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError
 from app.exception.resume_errors import resume_conflict, resume_not_found
@@ -429,6 +430,7 @@ class ArchiveService:
         # parse attempt leaves the previous confirmed structured facts in place.
         if row["confirmed_at"] is not None:
             construction.mark_revised_source_pending(connection, row["id"], self.actor)
+            revoke_changed_supplements(connection, row["id"], self.actor)
         connection.execute(
             update(model.resume)
             .where(model.resume.c.id == row["id"])

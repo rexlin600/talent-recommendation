@@ -120,6 +120,10 @@ def _set_comments(*, enabled: bool) -> None:
         existing = {
             col["name"]: col.get("comment") or "" for col in inspector.get_columns(name)
         }
+        # 20261207 creates these tables from application metadata. A fresh build
+        # can already contain the evidence pointer introduced by 20261220.
+        if name == "kb_mapping_occurrence":
+            existing.pop("source_resume_id", None)
         if set(existing) != set(column_comments):
             raise RuntimeError(f"Unexpected columns on {name} while updating comments")
 

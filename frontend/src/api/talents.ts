@@ -8,6 +8,9 @@ export type TalentList = components['schemas']['TalentList']
 export type TalentPortrait = components['schemas']['TalentPortrait']
 export type ProfileDimension = components['schemas']['ProfileDimension']
 export type ProfileItem = components['schemas']['ProfileItem']
+export type ProfileFacet = components['schemas']['ProfileFacet']
+export type ProfileRiskSummary = components['schemas']['ProfileRiskSummary']
+export type ProfileRiskCheck = components['schemas']['ProfileRiskCheck']
 export type ProfileFinding = components['schemas']['ProfileFinding']
 export type ProfileEvidence = components['schemas']['ProfileEvidence']
 export type ProfileFeature = components['schemas']['ProfileFeature']
@@ -15,6 +18,8 @@ export type ProfileFeatureGroup = components['schemas']['ProfileFeatureGroup']
 export type JobOption = components['schemas']['JobOption']
 export type JobComparison = components['schemas']['JobComparison']
 export type FitTarget = components['schemas']['CatalogTarget'] | components['schemas']['ManualTarget']
+export type SupplementCandidate = components['schemas']['SupplementCandidate']
+export type SupplementDecision = components['schemas']['SupplementDecision']
 export type RebuildPortrait = components['schemas']['RebuildPortrait']
 export type TalentSearch = NonNullable<operations['listTalents']['parameters']['query']>
 
@@ -27,6 +32,12 @@ export const talentApi = {
     request<TalentDetail>('/' + encodeURIComponent(id), { signal }, base),
   profile: (id: string, signal?: AbortSignal) =>
     request<TalentPortrait>('/' + encodeURIComponent(id) + '/profile', { signal }, base),
+  supplements: (id: string, signal?: AbortSignal) =>
+    request<SupplementCandidate[]>('/' + encodeURIComponent(id) + '/profile/supplements', { signal }, base),
+  decideSupplement: (id: string, body: SupplementDecision, signal?: AbortSignal) =>
+    request<SupplementCandidate>('/' + encodeURIComponent(id) + '/profile/supplements', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal,
+    }, base),
   jobOptions: (id: string, search: string, signal?: AbortSignal) =>
     request<JobOption[]>(withQuery('/' + encodeURIComponent(id) + '/profile/job-options', { search }), { signal }, base),
   compareJob: (id: string, target: FitTarget, signal?: AbortSignal) =>

@@ -1,19 +1,18 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, ref, useTemplateRef, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ArrowRight, DataAnalysis, Link } from '@element-plus/icons-vue'
-import { talentApi, talentErrorMessage, talentJobSearchLabel, talentJobSearchLabels, talentProfileStatus, talentStateLabels, type TalentList, type TalentSearch } from '../../api/talents'
+import { Link } from '@element-plus/icons-vue'
+import { talentApi, talentErrorMessage, talentJobSearchLabel, talentJobSearchLabels, talentStateLabels, type TalentList, type TalentSearch, type TalentSummary } from '../../api/talents'
 import FilterBar from '../../components/management/FilterBar.vue'
 import ManagementPage from '../../components/management/ManagementPage.vue'
 import RecordTable from '../../components/management/RecordTable.vue'
-import RecordStatus from '../../components/management/RecordStatus.vue'
-import RecordTime from '../../components/management/RecordTime.vue'
 import type { FilterField } from '../../components/management/useRegister'
 import { isTalentExampleView } from '../../router/workspaces'
-import { focusResumeTarget, resumeEducationLabel, resumeLocationLabel } from '../resumes/resumePresentation'
+import { focusResumeTarget, resumeEducationLabel } from '../resumes/resumePresentation'
 import TalentArchive from './TalentArchive.vue'
 import TalentListIdentity from './TalentListIdentity.vue'
-import TalentHighlights from './TalentHighlights.vue'
+import TalentRebuildDialog from './TalentRebuildDialog.vue'
+import TalentRiskTags from './TalentRiskTags.vue'
 import { salaryLabel, talentJobPeriod } from './talentPresentation'
 
 const TalentExampleWorkspace = defineAsyncComponent(() => import('./TalentExampleWorkspace.vue'))
@@ -30,6 +29,9 @@ const result = ref<TalentList>()
 const busy = ref(false)
 const error = ref('')
 const refresh = ref(0)
+const rebuildTarget = ref<TalentSummary>()
+const rebuildNotice = ref('')
+let rebuildTrigger: HTMLElement | null = null
 const states = [1, 2, 3, 4] as const
 const educationLevels = [1, 2, 3, 4, 5, 6].map(resumeEducationLabel)
 const quick: FilterField[] = [
@@ -45,16 +47,12 @@ const advanced: FilterField[] = [
   { key: 'jobSearchStatus', label: '求职状态', options: [...talentJobSearchLabels] },
 ]
 const columns = [
-  { key: 'candidate', label: '人才档案', width: 248, minWidth: 169, grow: true, required: true },
-  { key: 'work', label: '最近任职', width: 207, minWidth: 138, grow: true },
-  { key: 'portrait', label: '画像摘要', width: 360, minWidth: 215, grow: true, insertBefore: 'state' },
-  { key: 'state', label: '档案 / 画像', width: 108, minWidth: 91, required: true },
-  { key: 'actions', label: '操作', width: 92, minWidth: 80, required: true },
-  { key: 'intent', label: '求职意向', width: 148, minWidth: 118, defaultHidden: true },
-  { key: 'workYears', label: '累计工龄', width: 90, minWidth: 76, defaultHidden: true },
-  { key: 'location', label: '所在地', width: 90, minWidth: 76, defaultHidden: true },
-  { key: 'source', label: '主简历', width: 100, minWidth: 80, defaultHidden: true },
-  { key: 'updatedAt', label: '更新时间', width: 108, minWidth: 91, defaultHidden: true },
+  { key: 'candidate', label: '基本信息', width: 222, minWidth: 182, grow: true, required: true },
+  { key: 'intent', label: '求职意向', width: 157, minWidth: 124, grow: true },
+  { key: 'work', label: '最近任职', width: 199, minWidth: 157, grow: true },
+  { key: 'portrait', label: '个人优势', width: 274, minWidth: 196, grow: true },
+  { key: 'risk', label: '风险与冲突', width: 153, minWidth: 114 },
+  { key: 'actions', label: '操作', width: 122, minWidth: 108, required: true },
 ]
 const tabs = computed(() => {
   const counts = result.value?.stateCounts
@@ -62,17 +60,6 @@ const tabs = computed(() => {
     { value: '', label: '全部人才', count: states.reduce((total, state) => total + (counts?.[state] ?? 0), 0) },
     ...states.map(state => ({ value: String(state), label: talentStateLabels[state], count: counts?.[state] ?? 0 })),
   ]
-})
-const pageOverview = computed(() => {
-  const rows = result.value?.list ?? []
-  const published = rows.filter(row => row.profileState === 2 && (row.profileVersion ?? 0) > 0)
-  return {
-    total: rows.length,
-    published: published.length,
-    highlights: published.filter(row => row.profileHighlights?.length).length,
-    skills: published.filter(row => row.profileSkills?.length).length,
-    assessments: published.filter(row => row.profileRiskSummary != null).length,
-  }
 })
 const filtered = computed(() => Boolean(tab.value) || Object.values(filter.value).some(Boolean))
 const query = computed<TalentSearch>(() => {
@@ -105,7 +92,52 @@ function closeArchive() {
   void router.replace({ name: 'talents' })
 }
 
+function published(row: TalentSummary) {
+  return row.profileState === 2 && (row.profileVersion ?? 0) > 0
+}
+
+function canRequestRebuild(row: TalentSummary) {
+  return row.state === 1 && row.primaryResumeId && [2, 4, 6].includes(row.profileState ?? 0)
+}
+
+function intentFields(row: TalentSummary) {
+  return [
+    { label: '城市', value: row.expectedCity },
+    { label: '薪资', value: salaryLabel(row) },
+    { label: '到岗', value: row.noticePeriodDays == null ? '' : row.noticePeriodDays === 0 ? '随时' : row.noticePeriodDays + ' 天内' },
+    { label: '状态', value: row.jobSearchStatus ? talentJobSearchLabel(row.jobSearchStatus) : '' },
+  ].filter(field => field.value)
+}
+
+function requestRebuild(row: TalentSummary, event: MouseEvent) {
+  rebuildTrigger = event.currentTarget as HTMLElement
+  rebuildNotice.value = ''
+  rebuildTarget.value = row
+}
+
+async function closeRebuild(reload: boolean) {
+  const trigger = rebuildTrigger
+  rebuildTarget.value = undefined
+  rebuildTrigger = null
+  if (reload) refresh.value++
+  await nextTick()
+  if (trigger?.isConnected) trigger.focus({ preventScroll: true })
+  else {
+    const heading = findInDirectory<HTMLElement>('h1')
+    if (heading) focusResumeTarget(heading)
+  }
+}
+
+function rebuildSubmitted() {
+  rebuildNotice.value = '重建请求已登记。'
+  void closeRebuild(true)
+}
+
 watch([examples, talentId], ([demo, id], [wasDemo, previousId]) => {
+  if (demo || id) {
+    rebuildTarget.value = undefined
+    rebuildTrigger = null
+  }
   if (!demo && !id && (wasDemo || previousId) && document.activeElement === document.body) {
     const heading = findInDirectory<HTMLElement>('h1')
     if (heading) focusResumeTarget(heading)
@@ -144,121 +176,85 @@ watch([examples, query, refresh], async ([demo, params], _, cleanup) => {
     <div v-if="error" class="register-warning" role="alert">
       {{ error }}<button class="text-button" type="button" @click="refresh++">重新加载</button>
     </div>
+    <p v-if="rebuildNotice" class="drawer-note" role="status">{{ rebuildNotice }}</p>
     <FilterBar v-model="filter" :quick="quick" :advanced="advanced" quick-date-range
       :date-range="{ label: '更新时间', from: '更新时间（起）', to: '更新时间（止）' }" />
-    <section v-if="!busy && !error && pageOverview.total" class="portrait-page-overview" aria-label="本页画像概览">
-      <div class="overview-title"><DataAnalysis aria-hidden="true" /><h2>本页画像</h2></div>
-      <dl>
-        <div><dt>已发布</dt><dd>{{ pageOverview.published }}<small> / {{ pageOverview.total }} 人</small></dd></div>
-        <div><dt>有优势记录</dt><dd>{{ pageOverview.highlights }}<small> 人</small></dd></div>
-        <div><dt>有技能记录</dt><dd>{{ pageOverview.skills }}<small> 人</small></dd></div>
-        <div><dt>已评估风险</dt><dd>{{ pageOverview.assessments }}<small> 人</small></dd></div>
-      </dl>
-    </section>
     <RecordTable v-model:page="page" v-model:page-size="pageSize" table-id="talent-directory" enforce-min-widths label="人才档案"
       :columns="columns" :rows="busy || error ? [] : result?.list ?? []" :total="result?.total ?? 0" :busy="busy"
       :empty="error ? '暂时无法显示人才' : filtered ? '没有符合条件的人才' : '暂无人才档案'">
       <template #summary>人才档案</template>
       <template #cell="{ row, column }">
         <TalentListIdentity v-if="column === 'candidate'" :row="row" />
-        <span v-else-if="column === 'location'">{{ resumeLocationLabel(row.currentLocation) || '—' }}</span>
+        <div v-else-if="column === 'intent'" class="intent-facts">
+          <strong v-if="row.expectedTitle">{{ row.expectedTitle }}</strong>
+          <dl v-if="intentFields(row).length" class="intent-fields">
+            <div v-for="field in intentFields(row)" :key="field.label">
+              <dt>{{ field.label }}</dt><dd>{{ field.value }}</dd>
+            </div>
+          </dl>
+          <span v-else-if="!row.expectedTitle" class="secondary">未填写求职意向</span>
+        </div>
         <div v-else-if="column === 'work'" class="work-facts">
           <strong v-if="row.position">{{ row.position }}</strong>
           <span v-if="row.company" class="work-company">{{ row.company }}</span>
           <small v-if="talentJobPeriod(row, 'list')" :title="talentJobPeriod(row)">{{ talentJobPeriod(row, 'list') }}</small>
           <span v-if="!row.position && !row.company && !talentJobPeriod(row, 'list')" class="secondary">暂无已确认任职记录</span>
         </div>
-        <TalentHighlights v-else-if="column === 'portrait'" :row="row" />
-        <div v-else-if="column === 'intent'" class="cell-block talent-intent">
-          <strong v-if="row.expectedTitle">{{ row.expectedTitle }}</strong>
-          <small v-if="row.expectedCity">{{ row.expectedCity }}</small>
-          <small v-if="salaryLabel(row)">{{ salaryLabel(row) }}</small>
-          <small v-if="row.noticePeriodDays != null">{{ row.noticePeriodDays }} 天可到岗</small>
-          <small v-if="row.jobSearchStatus">{{ talentJobSearchLabel(row.jobSearchStatus) }}</small>
-          <span v-if="!row.expectedTitle && !row.expectedCity && !row.jobSearchStatus && !salaryLabel(row) && row.noticePeriodDays == null">—</span>
-        </div>
-        <span v-else-if="column === 'workYears'">{{ row.profileState === 2 && row.totalWorkYears != null ? row.totalWorkYears + ' 年' : '—' }}</span>
-        <div v-else-if="column === 'state'" class="cell-block talent-lifecycle">
-          <RecordStatus :status="talentStateLabels[row.state]" />
-          <span class="edition-state" :class="{ published: row.profileState === 2 }">
-            <span class="edition-dot" aria-hidden="true" />
-            画像{{ talentProfileStatus(row.profileState).status }}
-            <small v-if="row.profileVersion && row.profileState === 2">v{{ row.profileVersion }}</small>
-          </span>
-        </div>
-        <div v-else-if="column === 'source'" class="cell-block">
-          <RouterLink v-if="row.primaryResumeId" class="text-button talent-record-id"
-            :aria-label="'查看主简历 #' + row.primaryResumeId" :to="{ name: 'resumes', query: { id: row.primaryResumeId } }">
-            #{{ row.primaryResumeId }}
-          </RouterLink>
-          <span v-else class="secondary">未设置</span>
-        </div>
-        <RecordTime v-else-if="column === 'updatedAt'" :value="row.updatedAt ?? ''" />
-        <div v-else class="cell-actions talent-open">
-          <RouterLink class="text-button" :to="{ name: 'talents', query: { id: row.id } }">查看详情<ArrowRight aria-hidden="true" /></RouterLink>
-          <RouterLink v-if="row.primaryResumeId" class="talent-source-link" :aria-label="'查看主简历 #' + row.primaryResumeId"
-            :to="{ name: 'resumes', query: { id: row.primaryResumeId } }">主简历</RouterLink>
+        <template v-else-if="column === 'portrait'">
+          <ul v-if="published(row) && row.profileHighlights?.length" class="talent-advantages">
+            <li v-for="title in row.profileHighlights.slice(0, 2)" :key="title">{{ title }}</li>
+          </ul>
+          <span v-else class="secondary">{{ published(row) ? '暂无已提炼亮点' : '画像尚未发布' }}</span>
+        </template>
+        <template v-else-if="column === 'risk'">
+          <TalentRiskTags v-if="published(row) && row.profileRiskSummary?.labels.length" :labels="row.profileRiskSummary.labels" />
+          <span v-else class="secondary">—</span>
+        </template>
+        <div v-else-if="column === 'actions'" class="cell-actions talent-open">
+          <RouterLink class="text-button" :to="{ name: 'talents', query: { id: row.id } }">详情</RouterLink>
+          <button v-if="canRequestRebuild(row)" class="text-button talent-rebuild" type="button" :aria-label="'请求重新生成 ' + (row.name || '人才') + ' 的画像'"
+            aria-haspopup="dialog" @click="requestRebuild(row, $event)">重新生成</button>
         </div>
       </template>
       <template v-if="filtered && !error" #empty><button type="button" class="text-button" @click="clearSearch">查看全部人才</button></template>
     </RecordTable>
     <template #dialog>
       <TalentArchive v-if="talentId" :id="talentId" @close="closeArchive" @changed="refresh++" />
+      <TalentRebuildDialog v-else-if="rebuildTarget" :row="rebuildTarget" @close="closeRebuild" @submitted="rebuildSubmitted" />
     </template>
   </ManagementPage>
 </template>
 
 <style scoped>
-.portrait-page-overview { display: flex; align-items: stretch; gap: 18px; margin: 1px 12px 7px;
-  border: 1px solid var(--rule); border-radius: 7px; overflow: hidden; background: color-mix(in srgb, var(--accent-soft) 35%, var(--paper)); }
-.overview-title { display: flex; align-items: center; gap: 6px; padding: 7px 11px; background: var(--accent-soft); color: var(--accent); }
-.overview-title svg { width: 17px; height: 17px; }
-.overview-title h2 { margin: 0; font-size: var(--font-size-subheading); font-weight: var(--font-weight-bold); }
-.portrait-page-overview dl, .portrait-page-overview dl > div { display: flex; gap: 8px; align-items: baseline; }
-.portrait-page-overview dl { margin: 0; gap: clamp(14px, 3vw, 44px); padding: 7px 9px 7px 0; flex-wrap: wrap; }
-.portrait-page-overview dt, .portrait-page-overview small { color: var(--quiet); font-size: var(--font-size-meta); }
-.portrait-page-overview dd { margin: 0; font-variant-numeric: tabular-nums; color: var(--candidate-teal); font-size: var(--font-size-emphasis); font-weight: var(--font-weight-bold); }
-.portrait-page-overview dl > div:nth-child(2) dd { color: var(--candidate-orange); }
-.portrait-page-overview dl > div:nth-child(3) dd { color: var(--candidate-purple); }
-.portrait-page-overview small { font-weight: var(--font-weight-regular); }
 .talent-directory :deep(.register-actions > .register-button) { text-decoration: none; }
 .talent-directory :deep(:is(.record-name, .cell-actions a):not(:hover, :focus-visible)) { text-decoration: none; }
-.talent-record-id { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
-.talent-intent strong { color: var(--candidate-purple); font-weight: var(--font-weight-strong); }
-.talent-lifecycle { align-items: flex-start; gap: 6px; }
-.edition-state { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px; color: var(--quiet); font-size: var(--font-size-meta); }
-.edition-state.published { color: var(--candidate-teal); }
-.edition-dot { flex: 0 0 5px; height: 5px; background: currentColor; border-radius: 50%; }
-.edition-state small { font-size: var(--font-size-caption); font-variant-numeric: tabular-nums; }
+.intent-facts { display: grid; align-content: start; justify-items: start; gap: 4px; min-width: 0; }
+.intent-facts strong { color: var(--ink); font-weight: var(--font-weight-semibold); }
+.intent-fields { display: grid; gap: 2px; margin: 0; }
+.intent-fields div { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; gap: 6px; }
+.intent-fields dt { color: var(--quiet); font-size: var(--font-size-meta); }
+.intent-fields dd { margin: 0; }
+.talent-advantages { margin: 0; padding-inline-start: 1em; display: grid; gap: 5px; line-height: var(--line-height-body); }
+.talent-advantages li::marker { color: var(--candidate-teal); }
 .work-facts { display: grid; gap: 4px; line-height: var(--line-height-body); }
 .work-facts strong { font-size: var(--font-size-subheading); color: var(--ink); font-weight: var(--font-weight-bold); }
 .work-company { color: var(--candidate-teal); }
 .work-facts small { color: var(--quiet); font-size: var(--font-size-meta); font-variant-numeric: tabular-nums; }
-.talent-open { align-items: flex-start; flex-direction: column; gap: 7px; }
-.talent-open .text-button { display: inline-flex; align-items: center; gap: 3px; }
-.talent-open svg { width: 11px; height: 11px; }
-.talent-source-link { color: var(--quiet); font-size: var(--font-size-meta); text-decoration-thickness: 1px; text-underline-offset: 2px; }
-.talent-directory :deep(.register-table td[data-column='portrait']) {
-  background: color-mix(in srgb, var(--accent-soft) 24%, transparent);
-  border-inline: 1px solid var(--soft-rule);
-}
+.talent-open { align-items: center; flex-wrap: nowrap; gap: 10px; }
+.talent-rebuild { color: var(--quiet); }
+.talent-rebuild:hover { color: var(--accent); }
 @media (width > 880px) {
-  .talent-directory :deep(.register-table th) { color: var(--ink); background: #edf4f0; }
   .talent-directory :deep(.register-table td) { padding: 12px; height: 84px; }
-  .talent-directory :deep(.register-table td:is([data-column='candidate'], [data-column='work'])) { vertical-align: middle; }
-  .talent-directory :deep(.register-table th[data-column='portrait']) { color: var(--accent); background: #e1eee6; }
+  .talent-directory :deep(.register-table td:is([data-column='candidate'], [data-column='intent'], [data-column='work'])) { vertical-align: middle; }
 }
 @media (max-width: 880px) {
   .talent-directory :deep(.register-table tr) { gap: 8px 10px; padding: 12px; }
-  .talent-directory :deep(.register-table td[data-column='portrait']) { grid-column: 1 / -1; padding: 8px 10px; border: 0; border-radius: 6px; }
-  .talent-directory :deep(.register-table td[data-column='candidate']) { padding-bottom: 8px; border-bottom: 1px solid var(--soft-rule); }
-  .talent-directory .talent-open { align-items: center; flex-direction: row; gap: 18px; }
+  .talent-directory :deep(.register-table tbody tr) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .talent-directory :deep(.register-table td[data-column='portrait']) { grid-column: 1 / -1; }
+  .talent-directory :deep(.register-table td[data-column='risk']) { grid-column: 1 / -1; }
+  .talent-directory :deep(.register-table td[data-column='actions']) { border-top: 1px solid var(--soft-rule); padding-top: 7px; }
 }
 @media (max-width: 530px) {
-  .portrait-page-overview { gap: 8px; margin-inline: 4px; flex-direction: column; }
-  .overview-title { padding: 5px 9px; }
-  .portrait-page-overview dl { justify-content: space-between; gap: 6px; padding: 0 9px 8px; }
-  .portrait-page-overview dl > div { flex-direction: column; gap: 2px; }
   .talent-directory :deep(.register-pagination > div) { gap: 5px; }
 }
 </style>

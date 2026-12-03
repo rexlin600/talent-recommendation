@@ -562,9 +562,10 @@ def check_summary(summary, version):
         assert all(field["top"] - top <= 5 for field in fields), (
             f"{kind} fields should share one row."
         )
+        aligned_fields = fields[:1] if kind == "name" else fields
         assert all(
             abs(field["left"] - columns[index]) <= 1
-            for index, field in enumerate(fields)
+            for index, field in enumerate(aligned_fields)
         ), f"{kind} fields should align with the shared grid columns."
         previous_row_bottom = max(field["bottom"] for field in fields)
     profile = version["profile"]
@@ -596,6 +597,20 @@ def check_summary(summary, version):
             )
         duration = "-" if start_month is None else f"{(current_month - start_month) // 12} 年"
     check_work_years(summary, duration)
+    portrait = summary.locator('[data-summary-row="name"]').get_by_role(
+        "link", name="查看人才画像", exact=True
+    )
+    if talent_id := version.get("talentId"):
+        expect(portrait).to_be_visible()
+        expect(portrait.locator("xpath=preceding-sibling::*[1]")).to_have_text(
+            f"工作年限 {duration}"
+        )
+        expect(summary.locator('a[href^="/talents?"]')).to_have_count(1)
+        target = urlsplit(portrait.get_attribute("href"))
+        assert target.path == "/talents"
+        assert parse_qs(target.query) == {"id": [talent_id]}
+    else:
+        expect(portrait).to_have_count(0)
     year, month = basic.get("birthYear"), basic.get("birthMonth")
     birth = f"{year}.{month:02}" if year and month else str(year or "-")
     expect(summary.locator('[data-summary-row="demographics"] dd').nth(2)).to_have_text(
@@ -862,6 +877,9 @@ def check_reading_toolbar(dialog, record):
     expect(header.locator(".version-indicator, .type-subtitle")).to_have_count(0)
     expect(header.get_by_role("button", name="全屏查看", exact=True)).to_be_visible()
     expect(header.get_by_role("button", name="关闭面板", exact=True)).to_be_visible()
+    expect(header.get_by_role("button")).to_have_count(2)
+    expect(header.get_by_role("link", name="查看人才画像", exact=True)).to_have_count(0)
+    expect(dialog.get_by_role("heading", name="人才归属", exact=True)).to_have_count(0)
     assert header.evaluate(
         """node => {
           const controls = node.querySelector('.drawer-controls');
@@ -874,9 +892,34 @@ def check_reading_toolbar(dialog, record):
     actions = dialog.locator(".drawer-tabs").get_by_role("group", name="档案操作")
     expect(actions).to_have_count(int(status != 6))
     if status != 6:
-        expect(actions.get_by_role("button", name="修订档案", exact=True)).to_be_visible()
-        expect(actions.get_by_role("button", name="人工处理", exact=True)).to_have_count(int(status not in (1, 2)))
-        expect(actions.get_by_role("button", name="更改归属", exact=True)).to_have_count(int(bool(record.get("confirmedAt")) and status not in (1, 2)))
+        active = status in (1, 2)
+        confirmed = bool(record.get("confirmedAt"))
+        if active:
+            primary = "取消解析"
+        elif status == 5 and not confirmed:
+            primary = "人工处理"
+        else:
+            primary = "修订档案"
+        expect(actions.get_by_role("button", name=primary, exact=True)).to_be_visible()
+        expect(actions.get_by_role("button")).to_have_count(2)
+        more = actions.get_by_role("button", name="更多操作", exact=True)
+        expect(more).to_have_attribute("aria-expanded", "false")
+        more.press("Enter")
+        expect(more).to_have_attribute("aria-expanded", "true")
+        for label, visible in (
+            ("重新解析", not active),
+            ("更改归属", confirmed and not active),
+            ("人工处理", not active),
+            ("修订档案", True),
+            ("登记身份比对许可", status != 2 and not record.get("identityMatchAllowed")),
+            ("撤回身份比对许可", bool(record.get("identityMatchAllowed"))),
+        ):
+            expect(dialog.get_by_role("button", name=label, exact=True)).to_have_count(
+                int(visible)
+            )
+        more.press("Escape")
+        expect(more).to_have_attribute("aria-expanded", "false")
+        expect(more).to_be_focused()
         assert actions.evaluate(
             """node => {
               const bar = node.parentElement;
@@ -1177,11 +1220,14 @@ def check_synthetic_profile(page, url, endpoint, envelope):
             "node => node.getBoundingClientRect().height + 0.1 >= 3 * parseFloat(getComputedStyle(node).lineHeight)"
         ), f"Empty {key} body is shorter than three lines."
 
-    detail.update(name=None, profile=None, profileParseTaskId=None, confirmedAt=None)
+    detail.update(
+        name=None, profile=None, profileParseTaskId=None, confirmedAt=None, talentId=None
+    )
     page.goto(f"{url}/resumes?id={data['data']['id']}")
     check_work_years(summary, "-")
     check_origin(dialog, summary, data["data"])
     expect(summary.locator("[data-resume-unmatched]")).to_have_count(0)
+    expect(summary.get_by_role("link", name="查看人才画像", exact=True)).to_have_count(0)
     check_reading_toolbar(dialog, data["data"])
     page.unroute(endpoint)
 

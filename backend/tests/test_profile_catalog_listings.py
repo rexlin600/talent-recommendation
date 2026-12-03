@@ -3,12 +3,13 @@ import unittest
 from datetime import datetime
 from pathlib import Path
 
+from sqlalchemy import create_engine
+
+from app.common.constants.talent_constants import DIMENSION_KEYS
 from app.common.util.project_industry_context import work_industry_contexts
 from app.dao.talent_profile import _knowledge, input_digest
-from app.models.talent.profile_versioning import DIMENSION_TABLES
 from app.services.talent.profile_dimensions import generate_dimension
 from app.services.talent.profile_features import occupational_features
-from sqlalchemy import create_engine
 
 SEEDS = Path(__file__).resolve().parents[2] / "docs/种子数据"
 
@@ -22,7 +23,7 @@ def listing_seed(path):
 def features(knowledge, facts):
     frozen = {"primary_resume_id": 1, "facts": facts, "knowledge": knowledge}
     now = datetime(2026, 12, 3)
-    dims = {key: generate_dimension(key, frozen, now) for key in DIMENSION_TABLES}
+    dims = {key: generate_dimension(key, frozen, now) for key in DIMENSION_KEYS}
     return {
         g["key"]: g["items"]
         for g in occupational_features(frozen, dims, now.date())["feature_groups"]
@@ -40,7 +41,7 @@ def listing(name, rank, source):
 
 
 class PortraitCatalogTests(unittest.TestCase):
-    def test_only_exact_rank_and_official_edition_confers_top_100(self):
+    def test_only_exact_rank_and_official_edition_confers_qs_band(self):
         school = {
             "label": "示例学校",
             "reference": "1",
@@ -68,8 +69,23 @@ class PortraitCatalogTests(unittest.TestCase):
         self.assertEqual(
             {f["key"]: f["value"] for f in result["fields"]}["qsRank"], "并列第 100 名"
         )
+        for rank, band in (
+            (1, 10),
+            (10, 10),
+            (11, 50),
+            (50, 50),
+            (51, 100),
+            (100, 100),
+            (101, 500),
+            (500, 500),
+        ):
+            qs = listing("QS", rank, "https://www.topuniversities.com/qs-top-uni-wur")
+            self.assertEqual(
+                {f["key"]: f["value"] for f in attributes(qs)["fields"]}["qsBand"],
+                f"QS{band}",
+            )
         for qs in [
-            listing("QS", 101, "https://www.topuniversities.com/qs-top-uni-wur"),
+            listing("QS", 501, "https://www.topuniversities.com/qs-top-uni-wur"),
             listing("QS", 90, "https://topuniversities.com.invalid/test"),
             {},
         ]:
@@ -169,7 +185,10 @@ class PortraitCatalogTests(unittest.TestCase):
                 db.exec_driver_sql(
                     """INSERT INTO kb_industry(concept_code,concept_name,aliases,origin) VALUES ('HY999991','乳业验证','["奶制品行业","乳制品行业"]',1)"""
                 )
-                for filename in ("07-企业名录_kb_company.sql", "08-院校名录_kb_school.sql"):
+                for filename in (
+                    "07-企业名录_kb_company.sql",
+                    "08-院校名录_kb_school.sql",
+                ):
                     statement = listing_seed(SEEDS / filename)
                     db.exec_driver_sql(statement)
                     self.assertEqual(db.exec_driver_sql(statement).rowcount, 0)

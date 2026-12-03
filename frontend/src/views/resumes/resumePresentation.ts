@@ -16,13 +16,7 @@ export type ResumeChapterKey = typeof resumeProfileChapters[number]['key']
 export const resumeChapterForSection = (section: string) =>
   resumeProfileChapters.find(chapter => chapter.sections.some(key => key === section))
 
-export function focusResumeTarget(target: HTMLElement) {
-  if (!target.hasAttribute('tabindex')) {
-    target.tabIndex = -1
-    target.addEventListener('blur', () => target.removeAttribute('tabindex'), { once: true })
-  }
-  target.focus({ preventScroll: true })
-}
+export { focusReaderTarget as focusResumeTarget } from '../../components/management/useReaderDirectory'
 
 type Period = {
   startDate?: string | null

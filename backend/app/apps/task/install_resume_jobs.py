@@ -2,10 +2,10 @@
 
 from argparse import ArgumentParser
 
-from sqlalchemy import text
+from sqlalchemy import bindparam, text
 
 from app.apps.task.jobs.resume_jobs import RESUME_JOBS
-from app.apps.task.jobs.talent_jobs import TALENT_JOBS
+from app.apps.task.jobs.talent_jobs import RETIRED_TALENT_JOBS, TALENT_JOBS
 from app.common.util.database_util import database_lock
 from app.core.config import Settings
 from app.core.database.engine import database_engine
@@ -34,7 +34,13 @@ UPDATE_JOB_TITLE = text("""
     WHERE job_group = :group_id AND glue_type = 'BEAN'
       AND CAST(executor_handler AS BINARY) = :handler
       AND CAST(job_desc AS BINARY) <> :title
-""")
+""").bindparams(bindparam("handler"))
+
+DELETE_RETIRED_JOB = text("""
+    DELETE FROM xxl_job_info
+    WHERE job_group = :group_id
+      AND CAST(executor_handler AS BINARY) IN :handlers
+""").bindparams(bindparam("handlers", expanding=True))
 
 
 def install(engine, app_name: str) -> dict[str, int]:
@@ -98,7 +104,17 @@ def install(engine, app_name: str) -> dict[str, int]:
                     for handler, title in existing_titles.items()
                 ],
             ).rowcount
-    return {"added": added, "existing": existing, "renamed": renamed}
+            # A handler the executor no longer registers would fail on every trigger.
+            removed = connection.execute(
+                DELETE_RETIRED_JOB,
+                {"group_id": group_id, "handlers": list(RETIRED_TALENT_JOBS)},
+            ).rowcount
+    return {
+        "added": added,
+        "existing": existing,
+        "renamed": renamed,
+        "removed": removed,
+    }
 
 
 def main() -> None:
@@ -120,7 +136,8 @@ def main() -> None:
         print(
             f"安装 {result['added']} 条暂停的业务任务，"
             f"保留 {result['existing']} 条业务任务的调度配置，"
-            f"更新 {result['renamed']} 条任务名称。"
+            f"更新 {result['renamed']} 条任务名称，"
+            f"清理 {result['removed']} 条已下线任务。"
         )
     finally:
         engine.dispose()

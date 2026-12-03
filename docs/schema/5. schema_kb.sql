@@ -334,13 +334,13 @@ CREATE TABLE kb_ethnicity (
 CREATE TABLE kb_mapping_review (
   id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
   subject_type VARCHAR(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL
-    COMMENT '业务对象类型，当前为 resume 简历，预留 job 职位与 talent 人才',
+    COMMENT '业务对象类型，resume 简历、talent 人才画像',
   request_key VARCHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL
     COMMENT '按业务对象类型去重的请求 UUID',
   request_hash VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL
     COMMENT '审核请求参数的 SHA-256 摘要',
   catalog VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL
-    COMMENT '词库类型，school 院校、major 专业、company 企业、position 职位、industry 行业、function 职能、skill 技能、language 语言、certificate 证书资质',
+    COMMENT '词库类型，school 院校、major 专业、company 企业、position 职位、industry 行业、function 职能、skill 技能、language 语言、certificate 证书资质、ethnicity 民族',
   action VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL
     COMMENT '审核动作，bind 绑定已有词条、create 新增并绑定、ignore 忽略、defer 暂缓',
   reason VARCHAR(1000) NOT NULL COMMENT '脱敏审核理由',
@@ -356,13 +356,14 @@ CREATE TABLE kb_mapping_review (
 CREATE TABLE kb_mapping_occurrence (
   id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
   subject_type VARCHAR(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL
-    COMMENT '业务对象类型，当前为 resume 简历，预留 job 职位与 talent 人才',
+    COMMENT '业务对象类型，resume 简历、talent 人才画像',
   subject_id BIGINT NOT NULL COMMENT '所属业务对象 ID',
+  source_resume_id BIGINT NULL COMMENT '人才画像词条的证据简历 ID',
   path VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '标准引用字段路径，包含记录序号',
   source_field VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '原值字段路径，用于定位证据',
   parse_task_id BIGINT NULL COMMENT '来源解析任务 ID',
   catalog VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL
-    COMMENT '词库类型，school 院校、major 专业、company 企业、position 职位、industry 行业、function 职能、skill 技能、language 语言、certificate 证书资质',
+    COMMENT '词库类型，school 院校、major 专业、company 企业、position 职位、industry 行业、function 职能、skill 技能、language 语言、certificate 证书资质、ethnicity 民族',
   original VARCHAR(192) NOT NULL COMMENT '脱敏原词',
   term_key VARCHAR(512) COLLATE utf8mb4_bin NOT NULL COMMENT '原词规范化键，用于分组和检索',
   qualifiers JSON NOT NULL COMMENT '词条适用限定，如学历层次、技能类型或发证机构',

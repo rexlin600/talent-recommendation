@@ -110,13 +110,34 @@ def add_binding(
 
 def close_binding(connection, binding_id, actor):
     link = talent_resume.c
+    binding = one(
+        connection,
+        select(link.talent_id, link.resume_id)
+        .where(link.id == binding_id, link.is_deleted == 0)
+        .with_for_update(),
+    )
+    if not binding:
+        return False
+    s = talent_profile_supplement.c
+    connection.execute(
+        update(talent_profile_supplement)
+        .where(
+            s.talent_id == binding["talent_id"],
+            s.source_resume_id == binding["resume_id"],
+            s.is_deleted == 0,
+        )
+        .values(
+            is_deleted=s.id,
+            revoked_at=database_now(connection),
+            revoked_by=actor,
+            revoke_reason="来源简历已解除归属",
+            updated_by=actor,
+        )
+    )
     return bool(
         connection.execute(
             update(talent_resume)
-            .where(
-                link.id == binding_id,
-                link.is_deleted == 0,
-            )
+            .where(link.id == binding_id)
             .values(is_deleted=link.id, updated_by=actor)
         ).rowcount
     )
@@ -126,7 +147,7 @@ def active_sources(connection, talent_id):
     """Return confirmed documents for facts and ownership, independent of match permission."""
     return (
         connection.execute(
-            _confirmed_sources(talent_id, resume.c.id).order_by(
+            _confirmed_sources(talent_id, resume.c.id, resume.c.revision).order_by(
                 talent_resume.c.created_at, resume.c.id
             )
         )

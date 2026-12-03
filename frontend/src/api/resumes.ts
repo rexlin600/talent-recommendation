@@ -49,6 +49,9 @@ export const resumeChannelLabels: Record<ResumeChannel, string> = {
 export const resumeChannels = Object.entries(resumeChannelLabels).map(([value, label]) => ({
   value: Number(value) as ResumeChannel, label,
 }))
+export const resumeIngestMethodLabels: Record<Schema['IngestMethod'], string> = {
+  1: '手动上传', 2: '平台下载', 3: '自动化抓取', 4: '新媒体线索', 5: '其他',
+}
 
 export class ResumeApiError extends Error {
   constructor(

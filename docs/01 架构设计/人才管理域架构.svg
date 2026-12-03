@@ -501,7 +501,7 @@
     <text x="1622" y="751" class="flow-title" style="fill:#64518F">领取任务，冻结同一份输入</text>
     <text x="1622" y="786" class="lane-key">XXL-JOB 扫描状态 1 / 6，锁内复查后置 5 生成中</text>
     <text x="1622" y="819" class="lane-copy">冻结主简历、来源修订、逐行采纳记录及内容摘要。</text>
-    <text x="2394" y="786" class="lane-key">talent_profile_build 保存 input_digest</text>
+    <text x="2394" y="786" class="lane-key">talent_profile 保存 input_digest 与采用清单</text>
     <text x="2394" y="819" class="lane-copy">固定知识库取值、生成规则版本与评估时点。</text>
   </g>
   <g id="profile-build" data-graph-role="node" data-graph-bounds="1584,899,3136,1050" data-node-id="profile-build">
@@ -546,13 +546,13 @@
     <path d="M 1606,1540 v19" fill="none" stroke="#64518F" stroke-width="5.2" stroke-linecap="round" />
     <text x="1622" y="1559" class="flow-title" style="fill:#64518F">生成七个基础维度 · 共用事实与证据</text>
     <text x="1622" y="1592" class="flow-note">基本信息汇集教育与工龄；各维共用经历和证据标识，同一成果可跨维回查。</text>
-    <text x="1622" y="1621" class="flow-code">talentProfileDispatch  ·  同一 build_id / input_digest，有界并行，逐维领取独立租约</text>
+    <text x="1622" y="1621" class="flow-code">talentProfileBuild  ·  同一 input_digest 复用已发布版本，事务外生成、事务内发布</text>
   </g>
   <g id="profile-dim-7" data-graph-role="node" data-graph-bounds="1584,1870,3136,2248" data-node-id="profile-dim-7">
     <rect x="1585" y="1871" width="1550" height="376" rx="16" fill="#FFFCF7" stroke="#C6A571" stroke-width="1.8" />
     <path d="M 1606,1891 v19" fill="none" stroke="#8C5E21" stroke-width="5.2" stroke-linecap="round" />
     <text x="1622" y="1912" class="flow-title" style="fill:#78501E">第八维 · 风险与冲突</text>
-    <text x="1622" y="1942" class="flow-note">同版七维就绪后生成 risk_conflict，结果冻结于 talent_profile_version.summary.risk_assessment。</text>
+    <text x="1622" y="1942" class="flow-note">同版七维就绪后生成 risk_conflict，四项判定写入 talent_profile 的 risk_* 列。</text>
     <rect x="1622" y="1959" width="726" height="106" rx="10" fill="#FFFFFF" stroke="#E4D6C3" stroke-width="1.25" data-graph-role="decoration" data-owner="profile-dim-7" />
     <text x="1639" y="1990" class="detail-title" style="fill:#774D1C">履历空档（GAP） · 连续 ≥ 6 个完整月</text>
     <text x="1639" y="2021" class="flow-note">合并任职区间后，计算相邻两段之间未覆盖的完整月份。</text>
@@ -577,14 +577,14 @@
     <rect x="1585" y="1871" width="1550" height="122" rx="16" fill="#F0EBF9" stroke="#D5C9EA" stroke-width="1.7" />
     <path d="M 1606,1892 v19" fill="none" stroke="#64518F" stroke-width="5.2" stroke-linecap="round" />
     <text x="1622" y="1911" class="flow-title" style="fill:#64518F">八维聚合校验与发布判定</text>
-    <text x="1622" y="1948" class="flow-copy">talentProfilePublish 复查七个基础维、风险探测完成状态、来源和输入摘要。</text>
+    <text x="1622" y="1948" class="flow-copy">talentProfileBuild 发布前复查七个基础维、风险探测完成状态、来源和输入摘要。</text>
     <text x="1622" y="1978" class="flow-note">规则命中时附事实和引文；未命中与资料不足分别发布。执行失败则重试。</text>
   </g>
   <g id="profile-retry" data-graph-role="node" data-graph-bounds="1584,2042,2042,2186" data-node-id="profile-retry" transform="translate(0 426)">
     <rect x="1585" y="2043" width="456" height="142" rx="16" fill="#FFF9F4" stroke="#EBCFBE" stroke-width="1.7" />
     <path d="M 1606,2064 v19" fill="none" stroke="#9A593A" stroke-width="5.2" stroke-linecap="round" />
     <text x="1622" y="2083" class="flow-title" style="fill:#9A593A">构建失败或租约超时</text>
-    <text x="1622" y="2119" class="flow-code">talentProfileRecover</text>
+    <text x="1622" y="2119" class="flow-code">talentProfileBuild（失败重试）</text>
     <text x="1622" y="2148" class="flow-note">基础维独立重试；派生失败重试探测。</text>
     <text x="1622" y="2174" class="flow-note">达到上限置 4 生成失败。</text>
   </g>

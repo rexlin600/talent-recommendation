@@ -7,7 +7,7 @@ export const sourceTypeLabels: Record<ProfileEvidence['sourceType'], string> = {
   resume_award: '荣誉', resume_certificate: '证书', resume_intent: '求职意向', resume_self_evaluation: '自我评价',
 }
 export const categories = {
-  ...topicLabels, intent: '求职意向', strength: '优势', risk: '待核实', historical: '历史补充', catalog: '知识库与榜单',
+  ...topicLabels, intent: '求职意向', strength: '优势', risk: '待核实', historical: '历史补充', catalog: '知识库与榜单', tag: '画像标签',
 }
 export type Category = keyof typeof categories
 const dimensionTopics: Record<ProfileDimension['key'], Category> = {
@@ -116,6 +116,21 @@ export function buildSourceRegister(portrait: TalentPortrait | undefined): Sourc
       if (item.disclosedLevelText) fields.push({ label: '披露等级', value: item.disclosedLevelText })
       else if (item.disclosedLevel != null) fields.push({ label: '披露等级', value: String(item.disclosedLevel) })
       add(fact(item.label, item.detail, dimension.label, topics, fields), item.evidence)
+    }
+  }
+  for (const tag of portrait.tags ?? []) {
+    const catalogs = tag.conceptCode ? [{
+      key: JSON.stringify([tag.tagType, tag.conceptCode]),
+      label: tag.category + '词条 · ' + tag.name + ' #' + tag.conceptCode,
+    }] : []
+    for (const ref of tag.evidence) {
+      const topics: Category[] = ['tag']
+      if (ref.supplementId) topics.push('historical')
+      if (catalogs.length) topics.push('catalog')
+      const fields: Field[] = []
+      if (ref.supplementId) fields.push({ label: '补充采纳', value: '#' + ref.supplementId })
+      if (ref.confidence != null) fields.push({ label: '原文支持度', value: Number((ref.confidence * 100).toFixed(1)) + '%' })
+      add(fact(tag.name, '', tag.category + '标签', topics, fields, catalogs), [ref])
     }
   }
   for (const [key, rows] of [['strength', portrait.strengths], ['risk', portrait.risks]] as const) {

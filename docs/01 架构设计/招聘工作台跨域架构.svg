@@ -90,7 +90,7 @@
     <text x="813" y="273" class="card-title">人才管理</text>
     <text x="750" y="321" class="body">核验身份线索 → 绑定简历并选主</text>
     <text x="750" y="352" class="body">异步并行提取七维 · 每维一张版本表</text>
-    <text x="750" y="390" class="key">talent_resume / talent_profile_version</text>
+    <text x="750" y="390" class="key">talent_resume / talent_profile.source_manifest</text>
   </g>
   <g id="recommend" data-graph-role="node" data-graph-bounds="1380,214,1846,422">
     <rect x="1380" y="214" width="466" height="208" rx="15" fill="#f5f1fa" stroke="#a28cb8" stroke-width="2"/>

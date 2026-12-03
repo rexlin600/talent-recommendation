@@ -9,7 +9,6 @@ from app.core.config import Settings
 from app.core.database.engine import database_engine
 from app.models.resume import resume
 from app.models.talent import talent, talent_profile, talent_resume
-from app.models.talent.profile_versioning import talent_profile_version
 from fastapi.testclient import TestClient
 from sqlalchemy import delete, insert, update
 
@@ -74,11 +73,6 @@ class ProfileWebMySQLTests(unittest.TestCase):
     def remove_fixture(self):
         with self.engine.begin() as c:
             c.execute(
-                delete(talent_profile_version).where(
-                    talent_profile_version.c.talent_id == self.owner
-                )
-            )
-            c.execute(
                 delete(talent_profile).where(talent_profile.c.talent_id == self.owner)
             )
             c.execute(
@@ -87,7 +81,7 @@ class ProfileWebMySQLTests(unittest.TestCase):
             c.execute(delete(talent).where(talent.c.id == self.owner))
             c.execute(delete(resume).where(resume.c.id == self.resume_id))
 
-    def test_pending_projection_unchanged_by_rejected_rebuilds(self):
+    def test_pending_portrait_unchanged_by_rejected_rebuilds(self):
         original = self.client.get(self.path)
         self.assertEqual(original.status_code, 200, original.text)
         self.assertEqual(original.headers["Cache-Control"], "no-store")
@@ -106,9 +100,8 @@ class ProfileWebMySQLTests(unittest.TestCase):
                 self.assertEqual(response.status_code, 409, response.text)
                 self.assertEqual(self.client.get(self.path).json()["data"], body)
 
-    def test_superseded_source_revision_hides_published_highlight_in_directory_and_detail(
-        self,
-    ):
+    def test_stale_source_revision_hides_published_content_in_directory_and_detail(self):
+        """A manifest older than the live résumé revision must hide every stored fact."""
         with self.engine.begin() as c:
             c.execute(
                 update(talent_profile)
@@ -116,17 +109,8 @@ class ProfileWebMySQLTests(unittest.TestCase):
                 .values(
                     state=2,
                     profile_version=1,
-                )
-            )
-            c.execute(
-                insert(talent_profile_version).values(
-                    talent_id=self.owner,
-                    profile_version=1,
-                    # Synthetic header without a worker build. Real build IDs are positive.
-                    build_id=-self.owner,
-                    input_digest=b"a" * 32,
                     assessed_at=datetime(2026, 12, 1),
-                    summary={"strengths": [{"title": "old-revision-highlight"}]},
+                    summary_text="旧版摘要 old-revision-highlight",
                     source_manifest={
                         "primary_resume_id": self.resume_id,
                         "supplement_ids": [],

@@ -3,7 +3,7 @@ import { Close, FullScreen, ScaleToOriginal } from '@element-plus/icons-vue'
 import { computed, ref, useId } from 'vue'
 import { resumeApi } from '../../api/resumes'
 
-const props = defineProps<{ resumeId: string; fileName?: string }>()
+const props = defineProps<{ resumeId: string; fileName?: string; label?: string }>()
 
 const dialog = ref<HTMLDialogElement>()
 const trigger = ref<HTMLButtonElement>()
@@ -55,7 +55,7 @@ function onImageError() {
 
 <template>
   <button ref="trigger" type="button" class="register-button original-preview-trigger"
-    aria-haspopup="dialog" @click="showPreview">预览</button>
+    aria-haspopup="dialog" @click="showPreview">{{ label ?? '预览' }}</button>
   <Teleport to="body">
     <dialog ref="dialog" class="resume-original-preview" :class="{ 'original-preview-expanded': expanded }" :aria-labelledby="headingId"
       @close="onClose" @click.self="dialog?.close()">
