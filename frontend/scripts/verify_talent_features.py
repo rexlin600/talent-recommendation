@@ -295,6 +295,7 @@ def verify_career_records(page, portrait):
     expect(items).to_have_text(titles[:5])
     expect(drawer.get_by_text("独立改进交付流程。", exact=True)).to_have_count(0)
     qualifications = drawer.get_by_role("region", name="技能与资质", exact=True)
+    expect(qualifications.get_by_role("heading", level=4)).to_have_text(["专业技能", "证书 / 成果"])
     pills = qualifications.locator(".credential-pill")
     expect(pills).to_have_count(2)
     expect(pills.locator(".credential-title")).to_have_text(["Python", "CET-4"])

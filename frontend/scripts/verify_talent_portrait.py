@@ -543,6 +543,9 @@ def check_intent_table(page, drawer, portrait):
     expect(rows).to_have_count(len(intents))
     panel = drawer.get_by_role("region", name="求职意向", exact=True)
     expect(panel.locator("header small, h3 small")).to_contain_text(str(len(intents)))
+    navigation = drawer.get_by_role("navigation", name="人才画像目录", exact=True)
+    badge = navigation.get_by_role("button", name=re.compile(r"^求职意向")).locator("small")
+    expect(badge).to_have_text(str(len(intents)))
     resume = response_data(page.request, f'/v1/resumes/{portrait["primaryResumeId"]}')
     regions = (resume.get("dictionaryLabels") or {}).get("regionPath") or {}
     for i, intent in enumerate(intents):
