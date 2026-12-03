@@ -1,14 +1,16 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { Document, Location, OfficeBuilding, Reading, Refresh, User } from '@element-plus/icons-vue'
-import { ResumeApiError, resumeStatusLabels } from '../../api/resumes'
+import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { Location, OfficeBuilding, Reading, Refresh, User } from '@element-plus/icons-vue'
+import { ResumeApiError } from '../../api/resumes'
 import { talentApi, talentErrorMessage, talentJobSearchLabel, talentProfileStatus, talentStateLabel, type TalentDetail, type TalentPortrait } from '../../api/talents'
 import RecordDrawer from '../../components/management/RecordDrawer.vue'
 import RecordStatus from '../../components/management/RecordStatus.vue'
-import RecordTime from '../../components/management/RecordTime.vue'
 import { resumeEducationLabel, resumeLocationLabel } from '../resumes/resumePresentation'
-import { talentJobPeriod } from './talentPresentation'
 import PortraitReader from './PortraitReader.vue'
+import PortraitJobFit from './PortraitJobFit.vue'
+import PortraitSourceRegister from './PortraitSourceRegister.vue'
+import PortraitChart from './PortraitChart.vue'
 
 const props = defineProps<{ id: string }>()
 const emit = defineEmits<{ close: []; changed: [] }>()
@@ -18,7 +20,26 @@ const error = ref('')
 const profileError = ref('')
 const missing = ref(false)
 const refresh = ref(0)
-const tab = ref<'portrait' | 'archive'>('portrait')
+const route = useRoute()
+const router = useRouter()
+const panelId = useId()
+type Tab = 'portrait' | 'sources'
+const tab = computed<Tab>(() => route.query.tab === 'sources' ? 'sources' : 'portrait')
+const dossier = ref<HTMLElement>()
+const scrollPositions = { portrait: 0, sources: 0 }
+function chooseTab(value: Tab) {
+  if (value === tab.value) return
+  const query = { ...route.query }
+  if (value === 'sources') query.tab = value
+  else delete query.tab
+  void router.replace({ name: 'talents', query })
+}
+watch(tab, async (next, previous) => {
+  const scroller = dossier.value?.closest('.drawer-body')
+  if (scroller) scrollPositions[previous] = scroller.scrollTop
+  await nextTick()
+  if (scroller && tab.value === next) scroller.scrollTop = scrollPositions[next]
+})
 const editing = ref(false)
 const reason = ref('')
 const reasonInput = ref<HTMLTextAreaElement>()
@@ -32,7 +53,7 @@ const location = computed(() => detail.value && resumeLocationLabel(detail.value
 const canRebuild = computed(() => detail.value?.state === 1 && portrait.value?.primaryResumeId && [2, 4, 6].includes(portrait.value.state))
 watch(() => props.id, () => {
   mutation?.abort(); busy.value = false; editing.value = false; reason.value = ''; conflict.value = false
-  actionError.value = ''; notice.value = ''; tab.value = 'portrait'
+  actionError.value = ''; notice.value = ''; scrollPositions.portrait = 0; scrollPositions.sources = 0
 })
 watch([() => props.id, refresh], async ([id], _, cleanup) => {
   const request = new AbortController()
@@ -78,16 +99,16 @@ async function rebuild() {
   <RecordDrawer open wide class="talent-dossier" title="人才档案" :subtitle="'人才 #' + id" @close="emit('close')">
     <template #heading-actions><button class="register-button icon-button" type="button" aria-label="刷新人才画像" title="刷新人才画像" :disabled="busy" @click="reload"><Refresh /></button></template>
     <template v-if="detail" #tabs>
-      <button type="button" :aria-pressed="tab === 'portrait'" @click="tab = 'portrait'">人才画像</button>
-      <button type="button" :aria-pressed="tab === 'archive'" @click="tab = 'archive'">档案与来源（{{ detail.sources.length }}）</button>
+      <button type="button" :aria-pressed="tab === 'portrait'" :aria-controls="panelId + '-portrait'" @click="chooseTab('portrait')">人才画像</button>
+      <button type="button" :aria-pressed="tab === 'sources'" :aria-controls="panelId + '-sources'" @click="chooseTab('sources')">来源与证据</button>
     </template>
-    <div v-if="detail" class="dossier-body">
+    <div v-if="detail" ref="dossier" class="dossier-body">
       <section class="identity-band">
         <div class="initial" aria-hidden="true">{{ detail.name?.slice(-2) || '人' }}</div>
         <div class="identity-main">
           <div class="name-line"><h3>{{ detail.name || '姓名未披露' }}</h3><RecordStatus :status="talentStateLabel(detail.state)" /></div>
           <div v-if="detail.position || detail.company" class="employment"><OfficeBuilding aria-hidden="true" /><strong v-if="detail.position">{{ detail.position }}</strong><span v-if="detail.company">{{ detail.company }}</span></div>
-          <div v-if="location || degree || detail.school" class="identity-meta">
+          <div v-if="location || degree || detail.school || detail.workStartYear || detail.jobSearchStatus" class="identity-meta">
             <span v-if="location"><Location aria-hidden="true" />{{ location }}</span>
             <span v-if="degree || detail.school"><Reading aria-hidden="true" />{{ [degree, detail.school].filter(Boolean).join(' · ') }}</span>
             <span v-if="detail.workStartYear">{{ detail.workStartYear }} 年入行</span>
@@ -98,46 +119,26 @@ async function rebuild() {
           <RecordStatus v-bind="talentProfileStatus(portrait?.state ?? detail.profileState)" />
           <span v-if="portrait?.profileVersion">画像第 {{ portrait.profileVersion }} 版</span>
           <span v-else>尚无发布版本</span>
-          <button type="button" class="text-button source-count" @click="tab = 'archive'">{{ detail.sources.length }} 份关联简历</button>
         </div>
       </section>
 
-      <template v-if="tab === 'portrait'">
-        <p v-if="profileError" class="inline-error" role="alert">{{ profileError }} <button type="button" class="text-button" @click="reload">重新加载</button></p>
-        <p v-else-if="!portrait" class="empty-message" role="status">正在读取画像…</p>
-        <PortraitReader v-else-if="portrait.state === 2" :portrait="portrait" :source-count="detail.sources.length" @sources="tab = 'archive'" />
-        <section v-else class="empty-state">
-          <User aria-hidden="true" /><h3>{{ talentProfileStatus(portrait.state).status }}</h3><p>{{ portrait.message }}</p>
-          <button type="button" class="text-button" @click="tab = 'archive'">查看档案与来源</button>
-        </section>
-      </template>
-
-      <template v-else>
-        <section class="archive-panel"><h3>档案资料</h3>
-          <dl class="fact-grid">
-            <div><dt>所在地</dt><dd>{{ location || '—' }}</dd></div>
-            <div><dt>毕业院校</dt><dd>{{ detail.school || '—' }}</dd></div>
-            <div><dt>最高学历</dt><dd>{{ degree || '—' }}</dd></div>
-            <div><dt>任职公司</dt><dd>{{ detail.company || '—' }}</dd></div>
-            <div><dt>最近职位</dt><dd>{{ detail.position || '—' }}</dd></div>
-            <div><dt>最近任职时间</dt><dd>{{ talentJobPeriod(detail) || '—' }}</dd></div>
-            <div><dt>期望职位</dt><dd>{{ detail.expectedTitle || '—' }}</dd></div>
-            <div><dt>期望城市</dt><dd>{{ detail.expectedCity || '—' }}</dd></div>
-            <div><dt>求职状态</dt><dd>{{ talentJobSearchLabel(detail.jobSearchStatus) }}</dd></div>
-            <div><dt>首次工作</dt><dd>{{ detail.workStartYear ? detail.workStartYear + ' 年' : '—' }}</dd></div>
-            <div><dt>建档时间</dt><dd><RecordTime :value="detail.createdAt ?? ''" /></dd></div>
-            <div><dt>更新时间</dt><dd><RecordTime :value="detail.updatedAt ?? ''" /></dd></div>
-          </dl>
-        </section>
-        <section class="archive-panel"><h3>关联简历（{{ detail.sources.length }}）</h3>
-          <p v-if="!detail.sources.length" class="secondary">暂无有效关联简历。</p>
-          <ul v-else class="source-register"><li v-for="source in detail.sources" :key="source.resumeId">
-            <Document aria-hidden="true" /><div class="source-name"><strong>{{ source.fileName || '简历档案' }}</strong><small>简历 #{{ source.resumeId }} · 修订 {{ source.revision }}</small></div>
-            <span v-if="source.isPrimary" class="record-tag">主简历</span><RecordStatus :status="resumeStatusLabels[source.status]" />
-            <RouterLink class="text-button" :aria-label="'查看简历 #' + source.resumeId" :to="{ name: 'resumes', query: { id: source.resumeId } }">查看简历</RouterLink>
-          </li></ul>
-        </section>
-      </template>
+      <div :id="panelId + '-' + tab" class="dossier-panel">
+        <template v-if="tab === 'portrait' && portrait?.state !== 2">
+          <p v-if="profileError" class="inline-error" role="alert">{{ profileError }} <button type="button" class="text-button" @click="reload">重新加载</button></p>
+          <p v-else-if="!portrait" class="empty-message" role="status">正在读取画像…</p>
+          <section v-else class="empty-state"><User aria-hidden="true" /><h3>{{ talentProfileStatus(portrait.state).status }}</h3><p>{{ portrait.message }}</p></section>
+        </template>
+        <KeepAlive>
+          <PortraitReader v-if="tab === 'portrait' && portrait?.state === 2" :key="id + '-' + portrait.profileVersion" :portrait="portrait" :detail="detail">
+            <template #job-fit><PortraitJobFit :talent-id="id" :profile-version="portrait.profileVersion" @refresh="reload" /></template>
+          </PortraitReader>
+        </KeepAlive>
+        <KeepAlive>
+          <PortraitSourceRegister v-if="tab === 'sources'" :key="id" :detail="detail" :portrait="portrait" :profile-error="profileError" @retry="reload">
+            <template #coverage><PortraitChart v-if="portrait?.state === 2 && portrait.dimensions?.length" :dimensions="portrait.dimensions" /></template>
+          </PortraitSourceRegister>
+        </KeepAlive>
+      </div>
     </div>
     <p v-else-if="missing" class="empty-message" role="status">人才档案不存在或已无法访问。</p>
     <p v-else-if="error" class="inline-error" role="alert">{{ error }} <button type="button" class="text-button" @click="reload">重新加载</button></p>
@@ -168,19 +169,11 @@ async function rebuild() {
 .identity-meta span { gap: 4px; }
 .employment svg, .identity-meta svg { width: 13px; height: 13px; flex: none; }
 .publication { display: grid; justify-items: end; gap: 4px; color: var(--quiet); font-size: var(--font-size-caption); }
-.source-count { font-size: var(--font-size-caption); }
-.archive-panel h3, .empty-state h3 { margin: 0 0 4px; }
-.archive-panel, .empty-state { padding: 13px; border: 1px solid var(--rule); background: var(--paper); border-radius: 7px; }
+.dossier-panel { min-width: 0; }
+.empty-state h3 { margin: 0 0 4px; }
+.empty-state { padding: 13px; border: 1px solid var(--rule); background: var(--paper); border-radius: 7px; }
 .empty-message, .empty-state p { color: var(--quiet); }
 .empty-state svg { width: 24px; color: var(--candidate-teal); }
-.fact-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; }
-.fact-grid > div { padding: 7px 5px 6px 0; border-bottom: 1px solid var(--soft-rule); }
-.fact-grid dt, .source-name small { display: block; color: var(--quiet); font-size: var(--font-size-caption); }
-.fact-grid dd { margin: 3px 0 0; overflow-wrap: anywhere; }
-.source-register { padding: 0; margin: 0; list-style: none; }
-.source-register li { padding: 7px 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; border-top: 1px solid var(--soft-rule); }
-.source-register svg { width: 18px; color: var(--candidate-teal); }
-.source-name { flex: 1 1 135px; overflow-wrap: anywhere; }
 .rebuild-form { display: grid; gap: 5px; width: 100%; }
 .rebuild-form label { display: grid; gap: 4px; }
 .rebuild-form textarea { border: 1px solid var(--control-border); border-radius: 4px; padding: 4px 6px; font: inherit; }
@@ -188,6 +181,5 @@ async function rebuild() {
 @container (max-width: 500px) {
   .identity-band { padding: 10px; gap: 8px; }
   .initial { width: 36px; height: 36px; }
-  .fact-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 </style>

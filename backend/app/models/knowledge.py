@@ -2,7 +2,16 @@
 
 from dataclasses import dataclass
 
-from sqlalchemy import Column, Computed, Index, MetaData, Table, text
+from sqlalchemy import (
+    CheckConstraint,
+    Column,
+    Computed,
+    Index,
+    MetaData,
+    Table,
+    UniqueConstraint,
+    text,
+)
 from sqlalchemy.dialects import mysql
 
 from app.models.table_columns import (
@@ -45,6 +54,48 @@ _CATALOG_COMMENT = (
 
 def _ascii(length):
     return mysql.VARCHAR(length, charset="ascii", collation="ascii_bin")
+
+
+kb_entity_listing = Table(
+    "kb_entity_listing",
+    metadata,
+    primary_id(),
+    Column("catalog", _ascii(16), nullable=False),
+    Column("entity_id", mysql.BIGINT(), nullable=False),
+    Column("listing_key", _ascii(48), nullable=False),
+    Column("listing_name", mysql.VARCHAR(128), nullable=False),
+    Column("edition_year", mysql.SMALLINT(unsigned=True), nullable=False),
+    Column("rank_no", mysql.INTEGER(unsigned=True), nullable=False),
+    Column(
+        "is_tied",
+        mysql.TINYINT(unsigned=True),
+        nullable=False,
+        server_default=text("0"),
+    ),
+    Column("source_url", mysql.VARCHAR(512), nullable=False),
+    Column(
+        "state", mysql.TINYINT(unsigned=True), nullable=False, server_default=text("1")
+    ),
+    Column(
+        "is_deleted",
+        mysql.BIGINT(unsigned=True),
+        nullable=False,
+        server_default=text("0"),
+    ),
+    UniqueConstraint(
+        "catalog",
+        "entity_id",
+        "listing_key",
+        "edition_year",
+        "is_deleted",
+        name="uk_kb_entity_listing",
+    ),
+    CheckConstraint(
+        "rank_no > 0 AND edition_year >= 1900 AND is_tied IN (0, 1)",
+        name="ck_kb_entity_listing_rank",
+    ),
+    **MYSQL_TABLE_OPTIONS,
+)
 
 
 kb_mapping_occurrence = Table(

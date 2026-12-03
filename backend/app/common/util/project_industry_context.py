@@ -74,6 +74,39 @@ def project_contexts(row):
             yield clause, list(dict.fromkeys(names))
 
 
+_DAIRY_ACTIVITY = re.compile(
+    r"^(?:本人|我)?(?:曾|主要|长期|直接)?(?:负责|从事|开展|承担)(?:了)?"
+    r"(?:公司|本部门)?(?P<sector>乳制品|奶制品|乳业|乳品加工)(?:行业)?(?:的)?"
+    r"(?:渠道(?:销售|拓展|开发|运营)|品牌运营|市场(?:推广|营销)|生产|加工|销售|研发)"
+    r"(?=$|工作|业务|事宜|流程|管理|及|和|与|、)"
+)
+_IN_SECTOR = re.compile(
+    r"^(?:本人|我)?(?:曾|长期)?在(?P<sector>[㐀-鿿]{2,16}?)行业(?:任职|从事|工作)"
+)
+
+
+def work_industry_contexts(row):
+    """Accept an explicitly stated line of work, without broadening client or product mentions."""
+    for field in ("responsibilities", "work_content"):
+        text = row.get(field) or ""
+        requirements = re.search(
+            r"(?m)^\s*(?:岗位要求|任职资格|任职要求)\s*[：:]\s*$", text
+        )
+        if requirements:
+            text = text[: requirements.start()]
+        for sentence in _SENTENCE.split(text):
+            if _EXCLUDED.search(sentence) or re.search(
+                r"岗位职责要求|任职要求|客户(?:企业|所在行业)|意在|应聘|招聘|预计|经验(?:不足|为零)|暂缺",
+                sentence,
+            ):
+                continue
+            for clause in re.split(r"[,，]", sentence):
+                clause = clause.strip()
+                match = _DAIRY_ACTIVITY.match(clause) or _IN_SECTOR.match(clause)
+                if match:
+                    yield clause, match["sector"]
+
+
 def resolve_catalog_terms(phrases, entries):
     """Prefer an exact standard name; emit an alias only when it is unambiguous."""
     names, aliases = defaultdict(set), defaultdict(set)

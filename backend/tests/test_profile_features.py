@@ -185,6 +185,32 @@ class FeatureTests(unittest.TestCase):
         self.assertEqual(featured[0].basis, "people_management")
         self.assertIn("5名工程师", featured[0].evidence[0].snippet)
 
+    def test_people_actions_on_an_existing_edition_keep_the_original_evidence(self):
+        action = "指导三名员工使用工单管理系统"
+        groups, featured, edition = portrait(
+            {
+                "resume_work_experience": [
+                    row(
+                        1,
+                        position_title="实施专员",
+                        team_size=8,
+                        responsibilities=action
+                        + "。管理团队编制指导手册。与产品团队共同编制指南。",
+                    )
+                ]
+            }
+        )
+        facts = groups["management"]
+        self.assertEqual(
+            [fields(item).get("peopleActions") for item in facts],
+            [None, "人员带教", "团队管理", None],
+        )
+        self.assertEqual(fields(featured[0])["peopleActions"], "人员带教")
+        self.assertEqual(featured[0].evidence[0].snippet, action)
+        self.assertEqual(featured[0].evidence[0].revision, 2)
+        self.assertNotIn("peopleActions", str(edition))
+        self.assertEqual(_edition_contents(edition)["featured_features"], featured)
+
     def test_exam_skill_language_and_historical_grades_are_distinct(self):
         groups, featured, _ = portrait(
             {

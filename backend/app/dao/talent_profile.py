@@ -5,6 +5,7 @@ from collections import defaultdict
 from datetime import date, datetime
 from decimal import Decimal
 from hashlib import sha256
+from unicodedata import normalize
 
 from sqlalchemy import JSON, column, func, insert, or_, select, table
 from sqlalchemy.engine import Connection
@@ -14,12 +15,13 @@ from app.common.util.database_util import one
 from app.common.util.project_industry_context import (
     project_contexts,
     resolve_catalog_terms,
+    work_industry_contexts,
 )
 from app.common.util.resume_contact_mask import ResumeContactMask
 from app.common.util.resume_skill_levels import matched_skill_disclosures
 from app.dao.talent_construction import available_talent
 from app.models import resume as r
-from app.models.knowledge import CATALOGS
+from app.models.knowledge import CATALOGS, kb_entity_listing
 from app.models.talent import talent, talent_profile_supplement, talent_resume
 from app.models.talent.profile_versioning import (
     DIMENSION_TABLES,
@@ -131,7 +133,11 @@ def _read_catalog(connection: Connection, name: str, references: set) -> dict:
         keys.update(("is_985", "is_211", "is_double"))
     if name == "certificate":
         keys.add("certificate_type")
-    extra = [column("industry_json", JSON)] if name == "company" else []
+    extra = (
+        [column("industry_json", JSON), column("aliases", JSON)]
+        if name == "company"
+        else []
+    )
     model = table(spec.name, *(column(key) for key in sorted(keys)), *extra)
     c = model.c
     rows = connection.execute(
@@ -149,19 +155,87 @@ def _read_catalog(connection: Connection, name: str, references: set) -> dict:
             item.update({flag: row[flag] for flag in ("is_985", "is_211", "is_double")})
         if name == "company":
             item["industry_json"] = row["industry_json"]
+            item["aliases"] = row["aliases"]
         if name == "certificate":
             item["certificate_type"] = row["certificate_type"]
         entries[ref] = item
     return entries
 
 
-def _project_industry_terms(connection, projects):
+def _exact_work_employers(connection, rows):
     names = {
-        name
-        for row in projects
-        for _, phrases in project_contexts(row)
-        for name in phrases
+        row["company_name"]
+        for row in rows
+        if row.get("company_name") and not row.get("company_id")
     }
+    if not names:
+        return {}
+    # Database collation can equate more than legal names. Only equivalent
+    # full spellings (including width variants of parentheses) identify an employer.
+    spellings = {normalize("NFKC", name).strip() for name in names}
+    variants = spellings | {
+        name.replace("(", "（").replace(")", "）") for name in spellings
+    }
+    model = table(
+        "kb_company",
+        *(column(n) for n in ("id", "company_name", "state", "is_deleted")),
+    )
+    c = model.c
+    matches = defaultdict(set)
+    for entity, label in connection.execute(
+        select(c.id, c.company_name).where(
+            c.company_name.in_(variants), c.state == 1, c.is_deleted == 0
+        )
+    ):
+        matches[normalize("NFKC", label).strip()].add(entity)
+    return {
+        name: next(iter(ids))
+        for name in sorted(names)
+        if len(ids := matches[normalize("NFKC", name).strip()]) == 1
+    }
+
+
+def _freeze_listings(connection, knowledge):
+    entries = [(name, list(knowledge.get(name, {}))) for name in ("school", "company")]
+    c = kb_entity_listing.c
+    filters = [
+        (c.catalog == name) & c.entity_id.in_(ids) for name, ids in entries if ids
+    ]
+    if not filters:
+        return
+    rows = connection.execute(
+        select(
+            c.catalog,
+            c.entity_id,
+            c.listing_key,
+            c.listing_name,
+            c.edition_year,
+            c.rank_no,
+            c.is_tied,
+            c.source_url,
+        )
+        .where(or_(*filters), c.is_deleted == 0, c.state == 1)
+        .order_by(c.catalog, c.entity_id, c.listing_key, c.edition_year.desc())
+    ).mappings()
+    for entry in rows:
+        entity = knowledge[entry["catalog"]][str(entry["entity_id"])]
+        listings = entity.setdefault("listings", {})
+        listings.setdefault(
+            entry["listing_key"],
+            {
+                k: entry[k]
+                for k in (
+                    "listing_name",
+                    "edition_year",
+                    "rank_no",
+                    "is_tied",
+                    "source_url",
+                )
+            },
+        )
+
+
+def _industry_terms(connection, names):
     if not names:
         return {}
     industry = table(
@@ -201,21 +275,47 @@ def _knowledge(connection: Connection, facts: dict) -> dict:
                     source_type
                 ]
                 refs[name].add(row["concept_code"])
+    work = facts.get("resume_work_experience", ())
+    employers = _exact_work_employers(connection, work)
+    refs["company"].update(employers.values())
     result = {
         "company": _read_catalog(connection, "company", refs.pop("company", set()))
     }
-    contexts = _project_industry_terms(
-        connection, facts.get("resume_project_experience", ())
+    if employers:
+        result["work_employer_ids"] = employers
+    project_names = {
+        name
+        for project in facts.get("resume_project_experience", ())
+        for _, names in project_contexts(project)
+        for name in names
+    }
+    work_names = {
+        row["industry_name"].strip()
+        for row in work
+        if row.get("industry_name") and not row.get("industry_concept_code")
+    }
+    work_names.update(
+        name
+        for row in work
+        if not row.get("industry_name") and not row.get("industry_concept_code")
+        for _, name in work_industry_contexts(row)
     )
-    if contexts:
-        result["project_industry_terms"] = contexts
-        refs["industry"].update(contexts.values())
+    terms = _industry_terms(connection, project_names | work_names)
+    for key, names in (
+        ("project_industry_terms", project_names),
+        ("work_industry_terms", work_names),
+    ):
+        matched = {name: code for name, code in terms.items() if name in names}
+        if matched:
+            result[key] = matched
+    refs["industry"].update(terms.values())
     for company in result["company"].values():
         items = company["industry_json"]
         if isinstance(items, list):
             refs["industry"].update(code for code in items if isinstance(code, str))
     for name, values in sorted(refs.items()):
         result[name] = _read_catalog(connection, name, values)
+    _freeze_listings(connection, result)
     return result
 
 

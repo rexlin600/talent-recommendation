@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { ProfileDimension } from '../../api/talents'
-import PortraitEvidence from './PortraitEvidence.vue'
 
 const props = defineProps<{ dimensions: ProfileDimension[] }>()
 const selected = ref('')
@@ -9,7 +8,6 @@ const active = computed(() => props.dimensions.find(row => row.key === selected.
 const colors = ['#26698d', '#35766b', '#755598', '#a24e53', '#886321', '#436fa3', '#407943']
 const surface = ref<HTMLCanvasElement>()
 const diagram = ref<HTMLElement>()
-const showAll = ref(false)
 const axisButtons = ref<HTMLButtonElement[]>([])
 let observer: ResizeObserver | undefined
 
@@ -25,7 +23,6 @@ function select(i: number, focus = false) {
   const row = props.dimensions[i]
   if (!row) return
   selected.value = row.key
-  showAll.value = false
   if (focus) axisButtons.value[i]?.focus()
 }
 function keydown(event: KeyboardEvent, index: number) {
@@ -85,7 +82,7 @@ function draw() {
 watch(() => props.dimensions, dims => {
   const preferred = dims.find(d => d.key === 'skill_method' && d.items.length)
     ?? dims.find(d => d.key === 'experience' && d.items.length) ?? dims.find(d => d.items.length) ?? dims[0]
-  selected.value = preferred?.key ?? ''; showAll.value = false
+  selected.value = preferred?.key ?? ''
   void nextTick(draw)
 }, { immediate: true })
 watch(selected, () => void nextTick(draw))
@@ -98,8 +95,8 @@ onBeforeUnmount(() => observer?.disconnect())
 </script>
 
 <template>
-  <section class="portrait-chart" aria-labelledby="portrait-chart-heading">
-    <div class="chart-heading"><h3 id="portrait-chart-heading">七维证据覆盖</h3><span>1–5 级 · 每条来源明细计一次</span></div>
+  <section class="portrait-chart" aria-label="七维资料覆盖图">
+    <div class="chart-heading"><span>每条来源明细计一次 · 覆盖等级 1–5</span></div>
     <div class="plot-and-facts">
       <div ref="diagram" class="diagram" role="group" aria-label="选择画像维度">
         <canvas ref="surface" aria-hidden="true"></canvas>
@@ -114,19 +111,7 @@ onBeforeUnmount(() => observer?.disconnect())
       <div v-if="active" :key="active.key" class="axis-detail" aria-live="polite">
         <div class="axis-heading"><h4>{{ active.label }}</h4><span>{{ active.items.length }} 项</span></div>
         <p class="basis">{{ active.basis }}</p>
-        <ul v-if="active.items.length" class="fact-list">
-          <li v-for="(fact, index) in (showAll ? active.items : active.items.slice(0, 2))" :key="index">
-            <strong>{{ fact.label }}</strong><small v-if="fact.historical" class="historical">历史</small>
-            <details v-if="fact.detail.length > 150" class="long-fact">
-              <summary>{{ fact.detail.slice(0, 100) }}… <span>阅读完整记录</span></summary><p>{{ fact.detail }}</p>
-            </details>
-            <p v-else-if="fact.detail && fact.detail !== fact.label">{{ fact.detail }}</p>
-            <details><summary>来源证据（{{ fact.evidence.length }}）</summary><PortraitEvidence :evidence="fact.evidence" /></details>
-          </li>
-        </ul>
-        <button v-if="active.items.length > 2" type="button" class="text-button more" :aria-expanded="showAll" @click="showAll = !showAll">
-          {{ showAll ? '收起其余条目' : '查看其余 ' + (active.items.length - 2) + ' 项' }}
-        </button>
+        <p v-if="active.items.length" class="coverage-note">在上方证据记录中可按关键词查找相关材料。</p>
       </div>
     </div>
   </section>
@@ -146,17 +131,7 @@ onBeforeUnmount(() => observer?.disconnect())
 .axis-button small { font-size: var(--font-size-caption); font-weight: var(--font-weight-medium); }
 .axis-detail { min-width: 0; padding: 13px; border-inline-start: 1px solid var(--soft-rule); }
 .basis { margin: 3px 0 8px; }
-.fact-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.fact-list li { padding-top: 6px; border-top: 1px solid var(--soft-rule); overflow-wrap: anywhere; }
-.fact-list strong { color: var(--candidate-purple); font-size: var(--font-size-body); }
-.fact-list p { margin: 3px 0; white-space: pre-line; }
-.long-fact { margin: 4px 0; }
-.long-fact summary { color: var(--ink); font-size: var(--font-size-body); }
-.long-fact summary span { color: var(--accent); font-size: var(--font-size-meta); }
-.long-fact[open] summary { color: var(--quiet); }
-.historical { color: var(--quiet); margin-left: 6px; }
-summary, .more { color: var(--accent); font-size: var(--font-size-meta); cursor: pointer; }
-.more { margin-top: 7px; }
+.coverage-note { margin: 6px 0 0; font-size: var(--font-size-meta); color: var(--quiet); }
 @container (max-width: 600px) {
   .plot-and-facts { grid-template-columns: minmax(0, 1fr); }
   .axis-detail { border: 0; border-top: 1px solid var(--soft-rule); }

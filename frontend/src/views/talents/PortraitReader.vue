@@ -1,73 +1,48 @@
 <script setup lang="ts">
-import { ref } from 'vue'
-import type { ProfileFeatureGroup, TalentPortrait } from '../../api/talents'
-import RecordTime from '../../components/management/RecordTime.vue'
+import { computed } from 'vue'
+import type { TalentDetail, TalentPortrait } from '../../api/talents'
 import PortraitDirectory from './PortraitDirectory.vue'
 import PortraitOverview from './PortraitOverview.vue'
-import PortraitFeatureRows from './PortraitFeatureRows.vue'
-import PortraitEvidence from './PortraitEvidence.vue'
-import PortraitCapabilities from './PortraitCapabilities.vue'
-import PortraitFindings from './PortraitFindings.vue'
-import PortraitChart from './PortraitChart.vue'
-import { chapters } from './portraitFeatures'
+import { buildPortraitBrief } from './portraitBrief'
 
-const props = defineProps<{ portrait: TalentPortrait; sourceCount: number }>()
-defineEmits<{ sources: [] }>()
-const directory = ref<InstanceType<typeof PortraitDirectory>>()
-const groupedChapters = chapters.filter(section => section.groups.length || section.key === 'intent')
-const dimensions: Record<string, string[]> = {
-  education: ['education'], career: ['industry_company', 'position_function'], skill: ['skill_method'],
-  language: ['credential_language'], experience: ['experience'], intent: ['intent'],
-}
-function groupsFor(keys: readonly ProfileFeatureGroup['key'][]) {
-  return (props.portrait.featureGroups ?? []).filter(group => keys.includes(group.key))
-}
-function dimsFor(section: string) {
-  return (props.portrait.dimensions ?? []).filter(group => dimensions[section]?.includes(group.key))
-}
+const props = defineProps<{ portrait: TalentPortrait; detail: TalentDetail }>()
+const brief = computed(() => buildPortraitBrief(props.portrait, props.detail))
+const chapters = computed(() => [
+  { key: 'overview', title: '画像概览' },
+  { key: 'job-fit', title: '岗位要求对照' },
+  ...(brief.value.practices.length ? [{ key: 'experience', title: '代表实践' }] : []),
+  ...(brief.value.questions.length ? [{ key: 'questions', title: '待核实事项' }] : []),
+])
 </script>
 
 <template>
-  <PortraitDirectory ref="directory">
-    <template #overview><PortraitOverview :portrait="portrait" @navigate="directory?.go($event)" /></template>
-    <template v-for="section in groupedChapters" :key="section.key" #[section.key]>
-      <div class="chapter-content">
-        <template v-if="portrait.featureGroups?.length && section.key !== 'intent'">
-          <PortraitFeatureRows v-for="group in groupsFor(section.groups)" :key="group.key" :group="group" :chapter-title="section.title" />
-        </template>
-        <template v-else>
-          <div v-for="dim in dimsFor(section.key)" :key="dim.key" class="dimension-records">
-            <h4 v-if="dimsFor(section.key).length > 1">{{ dim.label }}</h4>
-            <p v-if="!dim.items.length" class="quiet">{{ dim.basis || '此版本暂无已确认记录。' }}</p>
-            <article v-for="(fact, index) in dim.items" :key="index" class="legacy-record">
-              <strong>{{ fact.label }}</strong><small v-if="fact.historical">历史补充</small>
-              <p v-if="fact.detail !== fact.label">{{ fact.detail }}</p>
-              <details><summary>来源依据（{{ fact.evidence.length }}）</summary><PortraitEvidence :evidence="fact.evidence" /></details>
-            </article>
-          </div>
-          <p v-if="!dimsFor(section.key).length" class="quiet">此版本暂无已确认记录。</p>
-        </template>
-        <PortraitCapabilities v-if="section.key === 'skill'" :dimensions="portrait.dimensions ?? []" />
-      </div>
+  <PortraitDirectory :chapters="chapters">
+    <template #overview><PortraitOverview :brief="brief" /></template>
+    <template #job-fit><slot name="job-fit" /></template>
+    <template #experience>
+      <ul class="practices">
+        <li v-for="p in brief.practices" :key="p.source + p.label">
+          <div><strong>{{ p.label }}</strong><small v-if="p.context">{{ p.context }}</small></div>
+          <p>{{ p.text }}</p>
+        </li>
+      </ul>
     </template>
-    <template #findings>
-      <PortraitFindings :portrait="portrait" />
-      <div class="source-archive">
-        <span v-if="portrait.generatedAt">发布时间 <RecordTime :value="portrait.generatedAt" /></span>
-        <button type="button" class="text-button" @click="$emit('sources')">查看关联简历（{{ sourceCount }}）</button>
-      </div>
+    <template #questions>
+      <ul class="questions">
+        <li v-for="q in brief.questions" :key="q.title + q.text"><strong>{{ q.title }}</strong><span>{{ q.text }}</span></li>
+      </ul>
     </template>
-    <template #coverage><PortraitChart :dimensions="portrait.dimensions ?? []" /></template>
   </PortraitDirectory>
 </template>
 
 <style scoped>
-.chapter-content { display: grid; gap: 12px; }
-.dimension-records h4, .quiet { margin: 0; }
-.legacy-record { padding: 6px 0; border-bottom: 1px solid var(--soft-rule); overflow-wrap: anywhere; }
-.legacy-record p { margin: 3px 0; white-space: pre-line; }
-.legacy-record summary { cursor: pointer; color: var(--accent); font-size: var(--font-size-meta); }
-.legacy-record small { margin-inline-start: 6px; }
-.quiet, .legacy-record small, .source-archive { color: var(--quiet); }
-.source-archive { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; padding-top: 10px; font-size: var(--font-size-caption); }
+.practices, .questions { list-style: none; padding: 0; margin: 0; display: grid; gap: 0; }
+.practices li, .questions li { min-width: 0; padding: 8px 0; border-top: 1px solid var(--soft-rule); overflow-wrap: anywhere; }
+.practices li:first-child, .questions li:first-child { border-top: 0; padding-top: 0; }
+.practices li:last-child, .questions li:last-child { padding-bottom: 0; }
+.practices li div, .questions li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 9px; }
+.practices strong { color: var(--candidate-teal); }
+.practices small { color: var(--quiet); font-size: var(--font-size-meta); }
+.practices p { margin: 3px 0 0; }
+.questions strong { color: var(--candidate-orange); }
 </style>

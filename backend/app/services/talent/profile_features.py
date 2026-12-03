@@ -2,7 +2,17 @@
 
 import re
 from collections import defaultdict
+from unicodedata import normalize
+from urllib.parse import urlsplit
 
+from app.common.util.people_actions import (
+    DIRECT_REPORTS,
+    PERSON_COUNT,
+    STAFF,
+    TEAM,
+    TEAM_ARTIFACT,
+    TEAM_RESPONSIBILITY,
+)
 from app.common.util.resume_contact_mask import ResumeContactMask
 from app.services.talent.profile_dimensions import experience_period
 
@@ -33,22 +43,12 @@ _MASK = ResumeContactMask([])
 
 # The subject must be the résumé author. Job titles, team size and object management
 # (e.g. 管理仓库) alone do not provide team leadership evidence.
-_COUNT = r"[一二两三四五六七八九十百\d]+(?:[-至到～~][一二两三四五六七八九十百\d]+)?\s*(?:余|多)?\s*(?:名|人|位)"
-_STAFF = r"(?:工程师|设计师|开发人员|技术人员|员工|成员|同事|销售人员|下属|实习生|业务员|专员|学员)"
-_TEAM = r"(?:[\u4e00-\u9fff]{0,5}?(?:团队成员|团队|小组|班组)|下属|部门员工)"
 _MANAGES = re.compile(
     rf"^(?:本人|我)?(?:曾|独立|直接|全面|主要|牵头|负责|日常)*"
     rf"(?:管理|带领|带教|领导|组建并管理|指导)(?:了|过)?\s*"
-    rf"(?P<target>(?:{_COUNT}\s*(?:的?{_TEAM}|{_STAFF})|{_TEAM}(?:[共约近有\s]*(?:{_COUNT}))?))"
+    rf"(?P<target>(?:{PERSON_COUNT}\s*(?:的?{TEAM}|{STAFF})|{TEAM}(?:[共约近有\s]*(?:{PERSON_COUNT}))?))"
 )
-_TEAM_RESPONSIBILITY = re.compile(
-    rf"^(?:本人|我)?(?:主要|曾|全面)?负责(?P<target>(?:{_COUNT}的?)?{_TEAM})(?:的)?(?:日常|人员|绩效)?管理(?:工作)?(?:$|[，,。])"
-)
-_REPORTS = re.compile(rf"^(?:本人|我的)?直接下属[为共约有：:\s]*(?P<count>{_COUNT})")
-_SCOPE = re.compile(_COUNT)
-_TEAM_ARTIFACT = re.compile(
-    r"^(?:的)?(?:负责人|主管|经理|设备|工具|文件|文档|档案|资料|名单|日程|日历|账号|帐号|邮箱|会议|数据|群聊|经费|预算|资产|考勤记录|招聘需求|管理系统|协作平台)"
-)
+_SCOPE = re.compile(PERSON_COUNT)
 _PROJECT_LEAD = re.compile(
     r"^(?:本人|我)?(?:独立|主要|全程|牵头|全面)*(?:牵头|主导|统筹)(?:了|开展)?[^，,；;。]{0,14}(?:项目|上线|交付|实施|活动)"
 )
@@ -108,6 +108,27 @@ def _catalog(frozen, name, key):
     return term, refs
 
 
+def _official_listing(entity, key, limit, domains):
+    listing = entity.get("listings", {}).get(key, {})
+    if not listing or not 1 <= listing["rank_no"] <= limit:
+        return None
+    try:
+        url = urlsplit(listing["source_url"])
+    except ValueError:
+        return None
+    if (
+        url.scheme != "https"
+        or url.username
+        or url.password
+        or not any(
+            url.hostname == domain or (url.hostname or "").endswith("." + domain)
+            for domain in domains
+        )
+    ):
+        return None
+    return listing
+
+
 def _education(item, row, frozen):
     school, refs = _catalog(frozen, "school", row.get("school_id"))
     major, major_refs = _catalog(frozen, "major", row.get("major_concept_code"))
@@ -130,26 +151,79 @@ def _education(item, row, frozen):
         fields=fields,
         refs=refs + major_refs,
     )
-    if attributes:
+    qs = _official_listing(school, "QS_WUR", 100, ("topuniversities.com",))
+    if attributes or qs:
         value = "、".join(attributes)
+        fields = _fields(("schoolAttributes", "院校目录属性", value))
+        if qs:
+            rank = ("并列" if qs["is_tied"] else "") + f"第 {qs['rank_no']} 名"
+            fields.extend(
+                _fields(
+                    ("qsRank", "QS 世界排名", rank),
+                    ("qsEdition", "QS 榜单届次", qs["edition_year"]),
+                    ("qsSource", "QS 排名来源", qs["source_url"]),
+                )
+            )
+            value = "、".join(
+                filter(
+                    None, (value, f"QS 世界前100（{qs['edition_year']} 年，{rank}）")
+                )
+            )
         yield _feature(
-            "education",
-            "school_directory",
-            item,
-            value,
-            fields=_fields(("schoolAttributes", "院校目录属性", value)),
-            refs=refs,
+            "education", "school_directory", item, value, fields=fields, refs=refs
         )
 
 
+def _employer(item, row, company, refs):
+    if item["evidence"][0]["source_type"] != "resume_work_experience" or not company:
+        return
+    raw = row.get("company_name")
+    known_names = {
+        normalize("NFKC", n).strip()
+        for n in [company["label"], *(company.get("aliases") or ())]
+        if isinstance(n, str)
+    }
+    if raw and normalize("NFKC", raw).strip() not in known_names:
+        return
+    for key in ("FORTUNE_CN_500", "FORTUNE_GLOBAL_500"):
+        listing = _official_listing(
+            company, key, 500, ("fortune.com", "fortunechina.com")
+        )
+        if listing:
+            name, year, rank = (
+                listing["listing_name"],
+                listing["edition_year"],
+                listing["rank_no"],
+            )
+            yield _feature(
+                "industry",
+                "employer_distinction",
+                item,
+                f"{year} 年{name}第 {rank} 名",
+                fields=_fields(
+                    ("company", "任职企业", company["label"]),
+                    ("listing", "榜单", name),
+                    ("listingYear", "榜单届次", year),
+                    ("listingRank", "企业排名", rank),
+                    ("listingSource", "发布方来源", listing["source_url"]),
+                ),
+                refs=refs,
+            )
+
+
 def _industry(item, row, frozen):
+    company, company_refs = _catalog(
+        frozen, "company", item["facts"].get("company_id") or row.get("company_id")
+    )
+    if item.get("kind") == "company":
+        yield from _employer(item, row, company, company_refs)
+        return
     if item.get("kind") != "industry":
         return
     facts = item["facts"]
     origin = facts["origin"]
     catalog = origin == "company_directory"
     _, term_refs = _catalog(frozen, "industry", item.get("concept_code"))
-    company, company_refs = _catalog(frozen, "company", row.get("company_id"))
     name = row.get("company_name") or company.get("label")
     yield _feature(
         "industry",
@@ -172,7 +246,7 @@ def _industry(item, row, frozen):
             (
                 "rawIndustry",
                 "经历记载的行业",
-                row.get("industry_name") if origin == "experience" else None,
+                facts.get("raw") if origin == "experience" else None,
             ),
         ),
     )
@@ -312,16 +386,16 @@ def _management(item, row, descriptions):
                 seen.add(phrase)
                 scope = None
                 if direct := _MANAGES.match(phrase):
-                    if _TEAM_ARTIFACT.match(phrase[direct.end() :]):
+                    if TEAM_ARTIFACT.match(phrase[direct.end() :]):
                         continue
                     count = _SCOPE.search(direct["target"])
                     scope = count.group() if count else None
                     basis, label = "people_management", "带队或带教"
-                elif assigned := _TEAM_RESPONSIBILITY.match(phrase):
+                elif assigned := TEAM_RESPONSIBILITY.match(phrase):
                     count = _SCOPE.search(assigned["target"])
                     scope = count.group() if count else None
                     basis, label = "people_management", "团队管理"
-                elif reports := _REPORTS.match(phrase):
+                elif reports := DIRECT_REPORTS.match(phrase):
                     basis, label, scope = (
                         "people_management",
                         "直接下属",

@@ -46,6 +46,7 @@ FeatureBasis = Literal[
     "resume_industry",
     "project_context",
     "company_directory",
+    "employer_distinction",
     "role_record",
     "skill_declared",
     "skill_practice",

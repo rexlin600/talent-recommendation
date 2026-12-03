@@ -7,14 +7,17 @@ Use --api-only to check the public data before starting browser acceptance.
 import argparse
 import re
 from collections import Counter
+from copy import deepcopy
 from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 from verify_talent_portrait import (
     body_fits,
     browser_errors,
+    envelope,
     mock_profile,
     response_data,
+    tab,
 )
 
 GROUPS = {
@@ -25,17 +28,6 @@ GROUPS = {
     "language",
     "management",
     "experience",
-}
-CHAPTERS = {
-    "overview": "画像概览",
-    "education": "教育背景",
-    "career": "行业与岗位",
-    "skill": "技能与方法",
-    "language": "语言与资质",
-    "experience": "管理与经历",
-    "intent": "求职意向",
-    "findings": "待核实与来源",
-    "coverage": "七维证据覆盖",
 }
 
 
@@ -93,50 +85,6 @@ def verify_published(request):
     return profiles
 
 
-def verify_navigation(drawer, page, width):
-    nav = drawer.get_by_role("navigation", name="人才画像目录", exact=True)
-    expect(nav).to_be_visible()
-    buttons = nav.locator("button[data-target]")
-    assert buttons.evaluate_all(
-        "buttons => buttons.map(b => b.dataset.target)"
-    ) == list(CHAPTERS)
-    box = nav.bounding_box()
-    first = drawer.locator('[data-portrait-section="overview"]').bounding_box()
-    assert box and first
-    if width >= 1024:
-        assert first["x"] + first["width"] <= box["x"] + 2, (
-            "Desktop chapters need the right-side directory"
-        )
-    for key, label in CHAPTERS.items():
-        button = nav.locator(f'button[data-target="{key}"]')
-        button.focus()
-        button.press("Enter")
-        expect(button).to_have_attribute("aria-current", "location")
-        expect(nav.locator('[aria-current="location"]')).to_have_count(1)
-        if width < 600:
-            assert button.evaluate("""b => {
-                const r = b.getBoundingClientRect(), n = b.closest('nav').getBoundingClientRect();
-                return r.left >= n.left - 1 && r.right <= n.right + 1;
-            }"""), "Active narrow-screen chapter is outside the scrollable directory"
-        chapter = drawer.locator(f'[data-portrait-section="{key}"]')
-        heading = chapter.get_by_role("heading", name=label, exact=True).first
-        expect(heading).to_be_focused()
-        assert heading.evaluate("""h => {
-            const r = h.getBoundingClientRect(), b = h.closest('.drawer-body').getBoundingClientRect();
-            return r.top >= b.top - 1 && r.bottom <= b.bottom + 1
-        }"""), "Directory selected an off-screen heading"
-    scroll = drawer.locator(".drawer-body")
-    scroll.evaluate("e => e.scrollTop = 0")
-    expect(nav.locator('button[data-target="overview"]')).to_have_attribute(
-        "aria-current", "location"
-    )
-    scroll.evaluate("e => e.scrollTop = e.scrollHeight")
-    expect(nav.locator('button[data-target="coverage"]')).to_have_attribute(
-        "aria-current", "location"
-    )
-    assert body_fits(page)
-
-
 def open_profile(page, portrait):
     page.goto(f"/talents?id={portrait['talentId']}", wait_until="networkidle")
     drawer = page.get_by_role("dialog")
@@ -144,203 +92,405 @@ def open_profile(page, portrait):
     return drawer
 
 
+def verify_navigation(drawer, page, width):
+    nav = drawer.get_by_role("navigation", name="人才画像目录")
+    buttons = nav.locator("button[data-target]")
+    keys = buttons.evaluate_all("bs => bs.map(b => b.dataset.target)")
+    assert keys[0] == "overview" and "job-fit" in keys
+    sections = drawer.locator("[data-portrait-section]")
+    assert sections.evaluate_all("es => es.map(e => e.dataset.portraitSection)") == keys
+    box = nav.bounding_box()
+    first = sections.first.bounding_box()
+    assert box and first
+    if width >= 1024:
+        assert first["x"] + first["width"] <= box["x"] + 2
+    for key in keys:
+        button = nav.locator(f'button[data-target="{key}"]')
+        button.press("Enter")
+        expect(button).to_have_attribute("aria-current", "location")
+        expect(nav.locator('[aria-current="location"]')).to_have_count(1)
+        heading = (
+            drawer.locator(f'[data-portrait-section="{key}"]')
+            .get_by_role("heading")
+            .first
+        )
+        expect(heading).to_be_focused()
+        assert heading.evaluate("""h => {
+          const r=h.getBoundingClientRect(), s=h.closest('.drawer-body').getBoundingClientRect();
+          return r.top >= s.top-1 && r.bottom <= s.bottom+1;
+        }""")
+        if width < 600:
+            assert button.evaluate("""b => {
+              const r=b.getBoundingClientRect(), n=b.closest('nav').getBoundingClientRect();
+              return r.left >= n.left-1 && r.right <= n.right+1;
+            }""")
+    assert body_fits(page)
+
+
+def sample_for(profiles, basis, predicate=lambda i: True):
+    for portrait in profiles:
+        for group in portrait["featureGroups"]:
+            for item in group["items"]:
+                if (
+                    item["basis"] == basis
+                    and not item["historical"]
+                    and predicate(item)
+                ):
+                    return portrait, item
+    raise AssertionError(f"Published samples require a matching {basis} fact")
+
+
+def qs_100(item):
+    return any(f["key"] == "qsRank" for f in item["fields"])
+
+
+def normalized(value):
+    return re.sub(r"\s+", "", value).casefold()
+
+
 def verify_real_facts(page, profiles):
-    cases = {
-        "985 attribute": (
+    cases = [
+        ("education", "school_directory", qs_100, ("QS",)),
+        (
             "education",
             "school_directory",
-            lambda i: "985" in i["value"],
+            lambda i: "211" in i["value"] and "985" not in i["value"],
+            ("211",),
         ),
-        "industry": ("career", "project_context", lambda i: bool(i["catalogRefs"])),
-        "language grade": (
-            "language",
-            "language_record",
-            lambda i: "二级甲等" in i["value"],
+        (
+            "industry",
+            "project_context",
+            lambda i: i["label"] == "化妆品",
+            ("化妆品", "项目"),
         ),
-        "English exam": (
-            "language",
-            "exam_certificate",
-            lambda i: "英语四级" in i["label"] or "CET-4" in i["label"],
-        ),
-        "management": ("experience", "people_management", lambda i: True),
-        "disclosed skill": (
+        (
             "skill",
             "skill_declared",
             lambda i: i["label"].casefold() == "excel" and "熟练" in i["value"],
+            ("Excel", "熟练"),
         ),
-        "unknown skill grade": (
-            "skill",
-            "skill_declared",
-            lambda i: not any(f["key"] == "level" for f in i["fields"]),
+        (
+            "language",
+            "language_record",
+            lambda i: "二级甲等" in i["value"],
+            ("普通话", "二级甲等"),
         ),
-    }
-    for name, (chapter, basis, accepts) in cases.items():
-        match = next(
-            (
-                (p, i)
-                for p in profiles
-                for g in p["featureGroups"]
-                for i in g["items"]
-                if i["basis"] == basis and accepts(i)
-            ),
-            None,
-        )
-        assert match is not None, f"Missing local sample for {name}"
-        portrait, item = match
+        (
+            "language",
+            "exam_certificate",
+            lambda i: "英语专业四级" in i["label"],
+            ("TEM-4",),
+        ),
+        ("management", "people_management", lambda i: True, ()),
+    ]
+    for facet, basis, matches, tokens in cases:
+        portrait, item = sample_for(profiles, basis, matches)
         drawer = open_profile(page, portrait)
-        drawer.get_by_role("navigation", name="人才画像目录").locator(
-            f'button[data-target="{chapter}"]'
-        ).click()
-        group = drawer.locator(
-            f'[data-portrait-section="{chapter}"] [data-group="{item["groupKey"]}"]'
-        )
-        more = group.get_by_role("button", name=re.compile(r"查看全部 \d+ 项"))
+        supported_roles = {
+            field["value"]
+            for group in portrait["featureGroups"]
+            for fact in group["items"]
+            if fact["basis"] == "role_record" and not fact["historical"]
+            for field in fact["fields"]
+            if field["key"] == "rawRole"
+        }
+        directions = drawer.locator(
+            "[data-role-directions] .direction-name"
+        ).all_text_contents()
+        assert len(directions) <= 3 and set(directions) <= supported_roles
+        more = drawer.get_by_role("button", name=re.compile(r"展开其余 \d+ 项特征"))
         if more.count():
             more.click()
-        entries = group.locator("article").filter(
-            has=page.locator(".fact-identity strong").filter(
-                has_text=re.compile("^" + re.escape(item["label"]))
-            )
-        )
-        entry = next(
-            (
-                article
-                for article in entries.all()
-                if item["value"] in article.inner_text()
-            ),
-            None,
-        )
-        assert entry is not None, f"Published {name} was missing from its chapter"
-        proof = entry.locator("details.feature-evidence")
-        proof.locator("summary").press("Enter")
-        expect(proof.get_by_role("blockquote").first).to_have_text(
-            item["evidence"][0]["snippet"]
-        )
-        if item["catalogRefs"]:
-            expect(proof.get_by_role("list", name="知识库依据")).to_contain_text(
-                item["catalogRefs"][0]["label"]
-            )
         expect(
-            proof.get_by_role(
-                "link", name=f"简历 #{item['evidence'][0]['resumeId']}"
-            ).first
-        ).to_be_visible()
+            drawer.locator(
+                "blockquote, details.source-record, .feature-evidence, .fact-list"
+            )
+        ).to_have_count(0)
+        chips = drawer.locator(f'[data-facet="{facet}"]')
+        texts = [normalized(t) for t in chips.all_text_contents()]
+        assert texts and len(set(texts)) == len(texts), (
+            f"Duplicate or missing {facet} chip"
+        )
+        merged = " ".join(texts)
+        if facet == "education" and qs_100(item):
+            tokens = (
+                *tokens,
+                *(
+                    f["value"]
+                    for f in item["fields"]
+                    if f["key"] in {"qsEdition", "qsRank"}
+                ),
+            )
+        assert all(normalized(s) in merged for s in tokens), (
+            f"Missing published {basis} chip qualifier"
+        )
+        if facet == "education" and not qs_100(item):
+            assert not any(x in merged for x in ("qs100", "qs世界前100", "985"))
+        if facet == "skill":
+            assert sum("excel" in t for t in texts) == 1
+        if facet == "management":
+            assert not re.search(r"管理\d+人|带领\d+人", merged)
 
 
-def verify_sample_states(page, portrait):
-    path = f"/v1/talents/{portrait['talentId']}/profile"
-    groups = {g["key"]: {**g, "items": []} for g in portrait["featureGroups"]}
-
-    def fact(key, basis, label, value, table, fields=(), refs=()):
-        ref = {
-            "resumeId": portrait["primaryResumeId"],
-            "revision": 1,
-            "sourceType": table,
-            "recordId": "9001",
-            "snippet": f"浏览器合成样例，{label}：{value}。",
-        }
-        item = {
-            "groupKey": key,
-            "basis": basis,
-            "label": label,
-            "value": value,
-            "historical": False,
-            "fields": list(fields),
-            "catalogRefs": list(refs),
-            "evidence": [ref],
-        }
-        groups[key]["items"].append(item)
-        return item
-
-    field = {"key": "level", "label": "披露的熟练度", "value": "熟练"}
-    skill = fact(
-        "skill", "skill_declared", "Excel", "熟练", "resume_skill", fields=[field]
+def verify_single_source(page, profiles):
+    portrait, skill = sample_for(
+        profiles,
+        "skill_declared",
+        lambda i: i["label"].lower() == "excel" and "熟练" in i["value"],
     )
-    school = fact(
-        "education",
-        "school_directory",
-        "测试院校甲",
-        "985 工程",
-        "resume_education",
-        refs=[{"catalog": "school", "reference": "SYNTHETIC", "label": "测试院校甲"}],
-    )
-    fact(
-        "education",
-        "education_record",
-        "测试院校甲独立学院",
-        "本科",
-        "resume_education",
-    )
-    fact("language", "exam_certificate", "CET-4", "大学英语四级", "resume_certificate")
-    fact(
-        "management",
-        "team_context",
-        "项目团队",
-        "项目团队共有 12 人",
-        "resume_project_experience",
-    )
-    fixture = {
-        **portrait,
-        "featureGroups": list(groups.values()),
-        "featuredFeatures": [school, skill],
-        "strengths": [],
-        "risks": [],
-        "summaryText": None,
+    fixture = deepcopy(portrait)
+    group = next(g for g in fixture["featureGroups"] if g["key"] == "skill")
+    skill = next(i for i in group["items"] if i["label"] == skill["label"])
+    first = {**skill["evidence"][0], "snippet": "浏览器核对同一行原文甲"}
+    second = {**first, "snippet": "浏览器核对同一行原文乙"}
+    skill["evidence"] = [first, second]
+    group["items"].append({**deepcopy(skill), "label": skill["label"].swapcase()})
+    industry_group = next(g for g in fixture["featureGroups"] if g["key"] == "industry")
+    employer = {
+        **skill,
+        "groupKey": "industry",
+        "basis": "employer_distinction",
+        "label": "验收上市企业",
+        "value": "《财富》中国企业榜单",
+        "catalogRefs": [
+            {"catalog": "company", "reference": "92011", "label": "验收上市企业"}
+        ],
+        "evidence": [
+            {
+                **first,
+                "sourceType": "resume_work_experience",
+                "recordId": "92011",
+                "snippet": "于验收上市企业任职",
+            }
+        ],
+        "fields": [
+            {"key": key, "label": label, "value": v}
+            for key, label, v in (
+                ("company", "任职企业", "验收上市企业"),
+                ("listing", "具名榜单", "《财富》中国企业榜单"),
+                ("listingYear", "年份", "2024"),
+                ("listingRank", "企业排名", "28"),
+                ("listingSource", "榜单来源", "https://www.fortunechina.com/fixture"),
+            )
+        ],
     }
-    page.route("**" + path, mock_profile(fixture), times=1)
-    drawer = open_profile(page, portrait)
-    for chapter, words in (
-        ("education", ("985 工程", "测试院校甲独立学院")),
-        ("skill", ("Excel", "熟练")),
-        ("language", ("CET-4",)),
-        ("experience", ("项目团队共有 12 人",)),
-    ):
-        region = drawer.locator(f'[data-portrait-section="{chapter}"]')
-        for word in words:
-            expect(region).to_contain_text(word)
-    management = drawer.locator('[data-portrait-section="experience"]')
-    ordinary_school = drawer.locator('[data-group="education"] article').filter(
-        has=page.get_by_text("测试院校甲独立学院", exact=True)
+    industry_group["items"] = [
+        employer,
+        {
+            **employer,
+            "label": "过往企业",
+            "historical": True,
+            "catalogRefs": [
+                {"catalog": "company", "reference": "92012", "label": "过往企业"}
+            ],
+            "evidence": [
+                {
+                    **first,
+                    "sourceType": "resume_work_experience",
+                    "recordId": "92012",
+                    "snippet": "于过往企业任职",
+                }
+            ],
+            "fields": [
+                {**f, "value": "过往企业"} if f["key"] == "company" else f
+                for f in employer["fields"]
+            ],
+        },
+    ]
+    education = next(g for g in fixture["featureGroups"] if g["key"] == "education")
+    education["items"] = [
+        {
+            **skill,
+            "groupKey": "education",
+            "basis": "education_record",
+            "label": "验收院校独立学院",
+            "value": "本科",
+            "fields": [],
+            "catalogRefs": [],
+            "evidence": [
+                {
+                    **first,
+                    "sourceType": "resume_education",
+                    "recordId": "92013",
+                    "snippet": "毕业于验收院校独立学院",
+                }
+            ],
+        }
+    ]
+    fixture.update(featuredFeatures=[], dimensions=[], strengths=[], risks=[])
+    page.route(
+        f"**/v1/talents/{portrait['talentId']}/profile", mock_profile(fixture), times=1
     )
-    expect(ordinary_school).not_to_contain_text("985")
+    drawer = open_profile(page, fixture)
+    expect(drawer.locator("blockquote, .source-record")).to_have_count(0)
+    company = drawer.locator('[data-facet="employer"]')
+    expect(company).to_have_count(1)
+    for field in ("验收上市企业", "2024", "《财富》中国企业榜单", "28"):
+        expect(company).to_contain_text(field)
+    expect(drawer.locator('[data-facet="education"]')).to_have_count(0)
     assert (
-        "直属下属" not in management.inner_text()
-        and "管理 12 人" not in management.inner_text()
+        sum(
+            c.lower().count("excel")
+            for c in drawer.locator('[data-facet="skill"]').all_text_contents()
+        )
+        == 1
     )
-    evidence = drawer.locator('[data-portrait-section="skill"] details').first
-    evidence.locator("summary").press("Enter")
-    expect(evidence).to_contain_text(skill["evidence"][0]["snippet"])
+    tab(drawer, "来源与证据").click()
+    search = drawer.get_by_role("searchbox", name="查找来源与证据")
+    search.fill("浏览器核对同一行")
+    records = drawer.locator("details.source-record")
+    expect(records).to_have_count(1)
+    record = records.first
+    record.locator("summary").press("Enter")
+    for snippet in (first["snippet"], second["snippet"]):
+        expect(record.get_by_text(snippet, exact=True)).to_have_count(1)
     expect(
-        evidence.get_by_role("link", name=f"简历 #{portrait['primaryResumeId']}").first
+        record.locator(
+            f'a[href="/resumes?id={first["resumeId"]}&fromTalent={portrait["talentId"]}"]'
+        ).first
     ).to_be_visible()
+    categories = drawer.get_by_label("筛选证据类别")
+    search.fill("验收上市企业")
+    expect(records).to_have_count(1)
+    record.locator("summary").press("Enter")
+    expect(record.get_by_role("link", name=re.compile("财富"))).to_have_attribute(
+        "href", "https://www.fortunechina.com/fixture"
+    )
+    search.fill("过往企业")
+    categories.select_option("historical")
+    expect(records).to_have_count(1)
+    categories.select_option("education")
+    expect(records).to_have_count(0)
+    search.fill("验收院校独立学院")
+    expect(records).to_have_count(1)
 
-    legacy = {
-        k: v
-        for k, v in portrait.items()
-        if k not in {"featuredFeatures", "featureGroups"}
+
+def verify_job_fit(page, profiles):
+    portrait, _ = sample_for(
+        profiles,
+        "skill_declared",
+        lambda i: i["label"].lower() == "excel" and "熟练" in i["value"],
+    )
+    drawer = open_profile(page, portrait)
+    panel = drawer.locator("[data-job-fit]")
+    trigger = panel.get_by_role("button", name="对照岗位要求")
+    trigger.press("Enter")
+    title = panel.get_by_label("岗位名称")
+    expect(title).to_be_focused()
+    submit = panel.get_by_role("button", name="开始对照")
+    expect(submit).to_be_disabled()
+    title.fill("表格与沟通岗位")
+    required = panel.get_by_label("必要条件")
+    required.fill("熟练Excel\n精通Excel\n熟练Excel")
+    panel.get_by_label("优先条件").fill("Excel 或 SQL")
+    submit.click()
+    result = panel.locator("[data-fit-result]")
+    expect(result.get_by_role("heading")).to_be_focused()
+    for state, text, priority in (
+        ("supported", "熟练Excel", "必要"),
+        ("gap", "精通Excel", "必要"),
+        ("unknown", "Excel 或 SQL", "优先"),
+    ):
+        row = result.locator(f'[data-fit-state="{state}"]')
+        expect(row).to_have_count(1)
+        expect(row).to_contain_text(text)
+        expect(row).to_contain_text(priority)
+    expect(required).not_to_be_visible()
+    panel.get_by_role("button", name="修改岗位要求").click()
+    expect(required).to_have_value("熟练Excel\n精通Excel\n熟练Excel")
+    expect(result).to_have_count(0)
+    required.fill("普通话二级甲等")
+    expect(result).to_have_count(0)
+    catalog = panel.get_by_role("button", name="招聘中岗位")
+    catalog.click()
+    options_url = f"**/v1/talents/{portrait['talentId']}/profile/job-options*"
+    options = response_data(
+        page.request, f"/v1/talents/{portrait['talentId']}/profile/job-options"
+    )
+    if not options:
+        expect(
+            panel.get_by_text("当前没有已确认的招聘中岗位。", exact=False)
+        ).to_be_visible()
+    else:
+        expect(panel.get_by_label("选择岗位")).to_be_visible()
+
+    # Simulate a confirmed job locally. No job is created or compared in the real database.
+    option = {
+        "id": "92001",
+        "title": "隔离验收岗位",
+        "version": 7,
+        "company": "验收企业",
     }
-    page.route("**" + path, mock_profile(legacy), times=1)
-    fallback = open_profile(page, portrait)
-    expect(fallback.get_by_role("heading", name="七维证据覆盖").first).to_be_visible()
-    expect(fallback.get_by_text("测试院校甲独立学院", exact=True)).to_have_count(0)
-    original = next(d["items"][0] for d in portrait["dimensions"] if d["items"])
-    expect(
-        fallback.locator(".legacy-record").filter(has_text=original["label"]).first
-    ).to_be_visible()
+    page.route(options_url, mock_profile([option]))
+    panel.get_by_label("查找招聘中岗位").fill("隔离验收")
+    panel.get_by_label("选择岗位").select_option(option["id"])
+    url = f"**/v1/talents/{portrait['talentId']}/profile/job-comparison"
+    payloads = []
+
+    def comparison(route):
+        payloads.append(route.request.post_data_json)
+        mock_profile(
+            {
+                "title": option["title"],
+                "jobVersion": 7,
+                "profileVersion": portrait["profileVersion"],
+                "results": [
+                    {
+                        "requirement": "熟练Excel",
+                        "required": True,
+                        "state": "supported",
+                        "observation": "简历披露 Excel 熟练",
+                    }
+                ],
+            }
+        )(route)
+
+    page.route(url, comparison, times=1)
+    submit.click()
+    expect(result).to_contain_text("第 7 版")
+    expect(result.locator('[data-fit-state="supported"]')).to_contain_text("必要")
+    assert payloads == [
+        {
+            "kind": "catalog",
+            "jobId": "92001",
+            "jobVersion": 7,
+            "expectedProfileVersion": portrait["profileVersion"],
+        }
+    ]
+    panel.get_by_role("button", name="修改岗位要求").click()
+    page.route(
+        url, lambda route: envelope(route, 409, "岗位版本已更新", 40901), times=1
+    )
+    submit.click()
+    expect(panel.get_by_role("alert")).to_contain_text("岗位版本已更新")
+    expect(result).to_have_count(0)
+    expect(submit).to_be_disabled()
+    page.unroute(options_url)
+    panel.get_by_role("button", name="收起岗位对照").click()
+    expect(trigger).to_be_focused()
+    assert body_fits(page)
 
 
-def verify_empty_profile(page, profiles):
+def verify_empty_and_legacy(page, profiles):
     empty = next(
         (p for p in profiles if not any(g["items"] for g in p["featureGroups"])), None
     )
-    if empty is None:
-        return
-    drawer = open_profile(page, empty)
-    expect(drawer.locator("[data-topic]")).to_have_count(0)
-    expect(drawer.locator("[data-group] .feature-row")).to_have_count(0)
-    expect(drawer.locator('[data-portrait-section="education"]')).to_contain_text(
-        "暂无"
+    if empty:
+        drawer = open_profile(page, empty)
+        expect(drawer.locator("[data-facet], .direction-name")).to_have_count(0)
+    portrait, _ = sample_for(profiles, "skill_practice")
+    legacy = {
+        k: v
+        for k, v in portrait.items()
+        if k not in {"featureGroups", "featuredFeatures"}
+    }
+    page.route(
+        f"**/v1/talents/{portrait['talentId']}/profile", mock_profile(legacy), times=1
     )
+    drawer = open_profile(page, portrait)
+    expect(drawer.locator("blockquote")).to_have_count(0)
+    tab(drawer, "来源与证据").click()
+    expect(drawer.locator("details.source-record").first).to_be_visible()
 
 
 def verify_examples(page):
@@ -381,8 +531,9 @@ def main():
                     drawer = open_profile(page, portrait)
                     verify_navigation(drawer, page, width)
                     verify_real_facts(page, profiles)
-                    verify_empty_profile(page, profiles)
-                    verify_sample_states(page, portrait)
+                    verify_single_source(page, profiles)
+                    verify_empty_and_legacy(page, profiles)
+                    verify_job_fit(page, profiles)
                     verify_examples(page)
                     assert not errors, f"{len(errors)} uncaught browser errors"
                     print(f"{width} × {height} passed")

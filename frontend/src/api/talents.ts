@@ -12,6 +12,9 @@ export type ProfileFinding = components['schemas']['ProfileFinding']
 export type ProfileEvidence = components['schemas']['ProfileEvidence']
 export type ProfileFeature = components['schemas']['ProfileFeature']
 export type ProfileFeatureGroup = components['schemas']['ProfileFeatureGroup']
+export type JobOption = components['schemas']['JobOption']
+export type JobComparison = components['schemas']['JobComparison']
+export type FitTarget = components['schemas']['CatalogTarget'] | components['schemas']['ManualTarget']
 export type RebuildPortrait = components['schemas']['RebuildPortrait']
 export type TalentSearch = NonNullable<operations['listTalents']['parameters']['query']>
 
@@ -24,6 +27,12 @@ export const talentApi = {
     request<TalentDetail>('/' + encodeURIComponent(id), { signal }, base),
   profile: (id: string, signal?: AbortSignal) =>
     request<TalentPortrait>('/' + encodeURIComponent(id) + '/profile', { signal }, base),
+  jobOptions: (id: string, search: string, signal?: AbortSignal) =>
+    request<JobOption[]>(withQuery('/' + encodeURIComponent(id) + '/profile/job-options', { search }), { signal }, base),
+  compareJob: (id: string, target: FitTarget, signal?: AbortSignal) =>
+    request<JobComparison>('/' + encodeURIComponent(id) + '/profile/job-comparison', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(target), signal,
+    }, base),
   rebuild: (id: string, body: RebuildPortrait, signal?: AbortSignal) =>
     request<TalentPortrait>('/' + encodeURIComponent(id) + '/profile/rebuild', {
       method: 'POST',

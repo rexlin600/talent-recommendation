@@ -1,10 +1,11 @@
 """Read the current visible edition and request a rebuild under the talent lock."""
 
-from sqlalchemy import Engine
+from sqlalchemy import Connection, Engine
 
 from app.common.enums.talent_enums import ProfileState, TalentState
 from app.common.util.database_util import one
 from app.common.util.datetime_util import api_time
+from app.common.util.people_actions import people_actions
 from app.common.util.resume_contact_mask import ResumeContactMask
 from app.dao.system import write_operation_log
 from app.dao.talent_construction import lock_talents, mark_profile_pending
@@ -137,16 +138,33 @@ def _edition_contents(edition: dict) -> dict:
                 score=metric["score"] if items else None,
             )
         )
+
+    def feature(item):
+        fields = item.get("fields", [])
+        if item["basis"] == "people_management":
+            action = next(
+                (field["value"] for field in fields if field["key"] == "action"), ""
+            )
+            labels = people_actions(action or item["value"])
+            # Recompute when reading an edition to keep existing editions and current JD rules aligned.
+            fields = [field for field in fields if field["key"] != "peopleActions"]
+            if labels:
+                fields.append(
+                    {
+                        "key": "peopleActions",
+                        "label": "人员行动",
+                        "value": "、".join(labels),
+                    }
+                )
+        return ProfileFeature.model_validate(
+            item | {"fields": fields, "evidence": evidence(item["evidence"])}
+        )
+
     groups = {
         row["key"]: ProfileFeatureGroup(
             key=row["key"],
             label=row["label"],
-            items=[
-                ProfileFeature.model_validate(
-                    item | {"evidence": evidence(item["evidence"])}
-                )
-                for item in row["items"]
-            ],
+            items=[feature(item) for item in row["items"]],
         )
         for row in summary.get("feature_groups", [])
     }
@@ -167,16 +185,20 @@ def _edition_contents(edition: dict) -> dict:
 
 def get_profile(engine: Engine, talent_id: int) -> TalentPortrait:
     with engine.connect() as connection:
-        row = _row(connection, talent_id)
-        response = _base(row)
-        if response.state != ProfileState.AVAILABLE:
-            return response
-        if talent_id not in current_editions(connection, [row]):
-            response.state = ProfileState.UPDATE_PENDING
-            response.message = _MESSAGES[response.state]
-            return response
-        edition = read_version(connection, talent_id, response.profile_version)
-        return response.model_copy(update=_edition_contents(edition))
+        return read_current_profile(connection, talent_id)
+
+
+def read_current_profile(connection: Connection, talent_id: int) -> TalentPortrait:
+    row = _row(connection, talent_id)
+    response = _base(row)
+    if response.state != ProfileState.AVAILABLE:
+        return response
+    if talent_id not in current_editions(connection, [row]):
+        response.state = ProfileState.UPDATE_PENDING
+        response.message = _MESSAGES[response.state]
+        return response
+    edition = read_version(connection, talent_id, response.profile_version)
+    return response.model_copy(update=_edition_contents(edition))
 
 
 def rebuild_profile(

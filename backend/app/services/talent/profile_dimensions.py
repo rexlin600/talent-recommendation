@@ -4,7 +4,10 @@ import re
 from collections.abc import Iterator
 from datetime import datetime
 
-from app.common.util.project_industry_context import project_contexts
+from app.common.util.project_industry_context import (
+    project_contexts,
+    work_industry_contexts,
+)
 from app.common.util.resume_text_util import resume_lookup_key
 from app.services.talent.practice_labels import practice_labels
 
@@ -124,7 +127,14 @@ def _positions(frozen):
 def _industries(frozen):
     for table, row in _rows(frozen, WORK, PROJECT):
         exp = _experience_ref(table, row)
-        company = _entry(frozen, "company", row.get("company_id"))
+        company_id = row.get("company_id")
+        if table == WORK and not company_id:
+            company_id = (
+                frozen["knowledge"]
+                .get("work_employer_ids", {})
+                .get(row.get("company_name"))
+            )
+        company = _entry(frozen, "company", company_id)
         name = company.get("label") or row.get("company_name")
         if name:
             yield _item(
@@ -145,7 +155,14 @@ def _industries(frozen):
                     "raw": row.get("company_name"),
                 },
             )
-        industry = _entry(frozen, "industry", row.get("industry_concept_code"))
+        industry_code = row.get("industry_concept_code")
+        if not industry_code and table == WORK:
+            industry_code = (
+                frozen["knowledge"]
+                .get("work_industry_terms", {})
+                .get((row.get("industry_name") or "").strip())
+            )
+        industry = _entry(frozen, "industry", industry_code)
         label = industry.get("label") or row.get("industry_name")
         if label:
             yield _item(
@@ -164,6 +181,29 @@ def _industries(frozen):
                 },
                 projections=[_tag(4, label, industry.get("reference"))],
             )
+        if table == WORK and not label and not row.get("industry_concept_code"):
+            seen = set()
+            for quote, raw in work_industry_contexts(row):
+                code = frozen["knowledge"].get("work_industry_terms", {}).get(raw)
+                term = _entry(frozen, "industry", code)
+                if term and code not in seen:
+                    seen.add(code)
+                    yield _item(
+                        frozen,
+                        table,
+                        row,
+                        kind="industry",
+                        label=term["label"],
+                        detail=_join("任职原文", raw, row.get("company_name")),
+                        quote=quote,
+                        code=code,
+                        facts={
+                            "experience_ref": exp,
+                            "origin": "experience",
+                            "raw": raw,
+                        },
+                        projections=[_tag(4, term["label"], code)],
+                    )
         directory = company.get("industry_json")
         if isinstance(directory, list):
             for code in dict.fromkeys(x for x in directory if isinstance(x, str)):

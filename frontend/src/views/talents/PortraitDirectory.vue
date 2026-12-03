@@ -3,12 +3,12 @@ import { Collection } from '@element-plus/icons-vue'
 import { computed, ref, useId } from 'vue'
 import { useReaderDirectory } from '../../components/management/useReaderDirectory'
 import { focusResumeTarget } from '../resumes/resumePresentation'
-import { chapters } from './portraitFeatures'
+const props = defineProps<{ chapters: { key: string; title: string }[] }>()
 
 const root = ref<HTMLElement>()
 const navigation = ref<HTMLElement>()
 const headingPrefix = useId()
-const { active, go } = useReaderDirectory(root, navigation, computed(() => chapters), focusResumeTarget)
+const { active, go } = useReaderDirectory(root, navigation, computed(() => props.chapters), focusResumeTarget)
 defineExpose({ go })
 </script>
 
@@ -23,13 +23,13 @@ defineExpose({ go })
       </button>
     </nav>
     <div class="portrait-sections">
-      <component :is="chapter.key === 'coverage' ? 'div' : 'section'" v-for="chapter in chapters" :key="chapter.key"
+      <section v-for="chapter in chapters" :key="chapter.key"
         :id="headingPrefix + '-' + chapter.key" class="portrait-chapter"
         :data-reader-section="chapter.key" :data-portrait-section="chapter.key"
-        :aria-labelledby="chapter.key === 'coverage' ? undefined : headingPrefix + '-title-' + chapter.key">
-        <h3 v-if="chapter.key !== 'coverage'" :id="headingPrefix + '-title-' + chapter.key" class="chapter-heading">{{ chapter.title }}</h3>
+        :aria-labelledby="headingPrefix + '-title-' + chapter.key">
+        <h3 :id="headingPrefix + '-title-' + chapter.key" class="chapter-heading">{{ chapter.title }}</h3>
         <slot :name="chapter.key" />
-      </component>
+      </section>
     </div>
   </div>
 </template>
@@ -94,7 +94,6 @@ defineExpose({ go })
   font-weight: var(--font-weight-bold);
 }
 .portrait-chapter[data-portrait-section='overview'] { border-color: #b5cec2; }
-.portrait-chapter[data-portrait-section='coverage'] { padding: 0; border: 0; background: transparent; }
 .portrait-chapter :deep(h3:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
 
 @container (max-width: 600px) {

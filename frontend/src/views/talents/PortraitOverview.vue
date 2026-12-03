@@ -1,106 +1,86 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { ArrowRight, Briefcase, Collection, Flag, OfficeBuilding, Reading, Suitcase, Tools } from '@element-plus/icons-vue'
-import type { ProfileFeature, ProfileFeatureGroup, TalentPortrait } from '../../api/talents'
-import { basisLabels, chapters, featureLabel, overviewFacts, topicLabels } from './portraitFeatures'
-import PortraitFeatureEvidence from './PortraitFeatureEvidence.vue'
+import { computed, ref, watch } from 'vue'
+import { Compass } from '@element-plus/icons-vue'
+import { facetLabels, type Facet, type PortraitBrief } from './portraitBrief'
 
-const props = defineProps<{ portrait: TalentPortrait }>()
-const emit = defineEmits<{ navigate: [key: string] }>()
-const icons = { education: Reading, industry: OfficeBuilding, role: Briefcase, skill: Tools, language: Collection, management: Flag, experience: Suitcase }
-const boards = computed(() => chapters.flatMap(chapter => {
-  const keys: readonly ProfileFeatureGroup['key'][] = chapter.groups
-  return (props.portrait.featureGroups ?? []).filter(group => keys.includes(group.key) && group.items.length)
-    .map(group => ({ topic: group.key, facts: overviewFacts(group), target: chapter.key }))
-}))
-function subline(item: ProfileFeature) {
-  if (item.basis === 'project_context') return item.fields.find(f => f.key === 'project')?.value || item.value
-  if (['language_record', 'skill_declared'].includes(item.basis) && !item.fields.some(field => field.key === 'level')) {
-    return '等级未披露'
-  }
-  if (item.value !== item.label) return item.value.replace(item.label + '：', '')
-  return item.fields.find(f => f.value !== item.label)?.value
-}
-function matches(a: ProfileFeature, b: ProfileFeature) {
-  return a.groupKey === b.groupKey && a.basis === b.basis && a.label === b.label && a.value === b.value && a.historical === b.historical
-}
-const additions = computed(() => {
-  const visible = boards.value.flatMap(board => board.facts)
-  return (props.portrait.featuredFeatures ?? []).filter(item => !visible.some(fact => matches(fact, item)))
+const props = defineProps<{ brief: PortraitBrief }>()
+const expanded = ref(false)
+watch(() => props.brief, () => { expanded.value = false })
+const themes: Facet[] = ['education', 'industry', 'employer', 'management', 'skill', 'language', 'credential']
+const groups = computed(() => {
+  const available = themes.map(key => ({ key, items: props.brief.features.filter(f => f.facet === key) })).filter(g => g.items.length)
+  if (expanded.value) return available
+  return available.slice(0, 5).map(g => ({ ...g, items: g.items.slice(0, 1) }))
 })
-function emphasized(item: ProfileFeature) {
-  return item.basis === 'school_directory' || item.fields.some(field => field.key === 'level')
-}
+const omitted = computed(() => props.brief.features.length - groups.value.reduce((n, g) => n + g.items.length, 0))
 </script>
 
 <template>
-  <div v-if="boards.length" class="fact-board">
-    <article v-for="board in boards" :key="board.topic" class="topic" :data-theme="board.topic">
-      <button type="button" class="topic-link" :data-topic="board.topic" @click="emit('navigate', board.target)">
-        <span class="topic-heading"><component :is="icons[board.topic]" aria-hidden="true" />{{ topicLabels[board.topic] }}<ArrowRight class="next" aria-hidden="true" /></span>
-        <span v-for="(item, index) in board.facts" :key="index" class="signal">
-          <strong>{{ featureLabel(item) }}</strong>
-          <span v-if="subline(item)" class="signal-value" :class="{ emphasized: emphasized(item) }">{{ subline(item) }}</span>
-          <small>{{ item.historical ? '历史补充 · ' : '' }}{{ basisLabels[item.basis] }}</small>
-        </span>
-      </button>
-      <details class="topic-source"><summary>查看依据</summary>
-        <div v-for="(item, i) in board.facts" :key="i">
-          <strong v-if="board.facts.length > 1">{{ featureLabel(item) }}</strong>
-          <PortraitFeatureEvidence :item="item" expanded />
+  <div class="overview">
+    <div class="direction-panel" data-role-directions>
+      <h4><Compass aria-hidden="true" />岗位方向</h4>
+      <div v-if="brief.roles.length" class="directions">
+        <div v-for="role in brief.roles" :key="role.name" class="direction">
+          <strong class="direction-name">{{ role.name }}</strong>
+          <span class="role-context">{{ role.context }}</span>
+          <p v-if="role.action">{{ role.action }}</p>
         </div>
-      </details>
-    </article>
-  </div>
-  <p v-else class="quiet">{{ portrait.summaryText || '此版本尚无可展示的结构化特征。' }}</p>
-  <div v-if="additions.length" class="highlights">
-    <h4>精选事实</h4>
-    <details v-for="(item, i) in additions" :key="i" class="selected-fact">
-      <summary><span class="lead">{{ basisLabels[item.basis] }}</span> <strong>{{ featureLabel(item) }}</strong><span v-if="item.value !== item.label"> · {{ item.value }}</span><span v-if="item.historical"> · 历史补充</span></summary>
-      <PortraitFeatureEvidence :item="item" expanded />
-    </details>
-  </div>
-  <div v-else-if="!boards.length && portrait.strengths?.length" class="highlights">
-    <h4>已发布的职业优势</h4><p v-for="item in portrait.strengths.slice(0, 2)" :key="item.title">{{ item.title }}</p>
-    <button type="button" class="text-button" @click="emit('navigate', 'findings')">查看职业优势与依据</button>
+      </div>
+      <p v-else class="muted">现有资料还不足以确认具体岗位方向。</p>
+      <p v-if="brief.intent" class="intent"><span>求职意向</span>{{ brief.intent }}</p>
+    </div>
+    <div v-if="brief.features.length" class="strengths" data-highlights>
+      <h4>优势特征</h4>
+      <ul class="facets">
+        <li v-for="group in groups" :key="group.key" :data-facet="group.key">
+          <span class="facet-name">{{ facetLabels[group.key] }}</span>
+          <div class="group-facts">
+            <div v-for="item in group.items" :key="item.label + item.note" class="facet-fact">
+              <template v-if="item.tags.length">
+                <strong class="school">{{ item.label }}</strong><b v-for="tag in item.tags" :key="tag" class="chip">{{ tag }}</b>
+                <small v-if="item.note" class="annotation">{{ item.note }}</small>
+              </template>
+              <span v-else class="chip"><strong>{{ item.label }}</strong><span v-if="item.note" class="facet-value">{{ item.note }}</span></span>
+            </div>
+          </div>
+        </li>
+      </ul>
+      <button v-if="omitted || expanded" type="button" class="text-button more" :aria-expanded="expanded" @click="expanded = !expanded">{{ expanded ? '收起其余特征' : '展开其余 ' + omitted + ' 项特征' }}</button>
+    </div>
+    <p v-else-if="!brief.practices.length" class="muted empty">当前资料尚无可确认的优势特征。</p>
   </div>
 </template>
 
 <style scoped>
-.fact-board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-.topic {
-  --tone: #276b63; --tint: #edf6f3;
-  min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 4px;
-  padding: 0; border: 1px solid var(--soft-rule); border-top: 2px solid var(--tone);
-  border-radius: 4px; background: linear-gradient(145deg,var(--tint),var(--paper) 90%); text-align: start; color: var(--ink);
+.overview { display: grid; gap: 14px; min-width: 0; }
+.overview h4 { margin: 0; font-size: var(--font-size-subheading); color: var(--ink); }
+.direction-panel { background: linear-gradient(110deg,#e9f4ef,#f8fbf9); border-inline-start: 3px solid #35745d; border-radius: 0 5px 5px 0; padding: 10px 14px 12px; }
+.direction-panel h4 { display: flex; align-items: center; gap: 5px; color: var(--candidate-teal); }
+.direction-panel h4 svg { width: 15px; height: 15px; }
+.directions { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,220px),1fr)); gap: 8px 18px; margin-top: 4px; }
+.direction { min-width: 0; overflow-wrap: anywhere; }
+.direction-name { display: block; color: var(--candidate-teal); font-weight: var(--font-weight-bold); font-size: var(--font-size-emphasis); }
+.role-context { display: block; color: var(--quiet); font-size: var(--font-size-meta); }
+.direction p, .intent, .muted { margin: 3px 0 0; }
+.intent { display: flex; gap: 6px; align-items: baseline; padding-top: 6px; }
+.intent span, .muted { color: var(--quiet); }
+.facets { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 7px 12px; padding: 0; margin: 8px 0 0; list-style: none; }
+.facets li {
+  --tone: #3b6859; --fill: #f0f6f2; --rule: #ccdfd4;
+  display: flex; align-items: baseline; gap: 5px 8px; min-width: 0; color: var(--tone); overflow-wrap: anywhere;
 }
-.topic[data-theme='education'], .topic[data-theme='skill'] { --tone: #6a5289; --tint: #f5f1fa; }
-.topic[data-theme='role'], .topic[data-theme='experience'] { --tone: #38687f; --tint: #edf5f8; }
-.topic[data-theme='language'] { --tone: #94642a; --tint: #fbf6ed; }
-.topic[data-theme='management'] { --tone: #87535c; --tint: #faf0f2; }
-.topic:focus-within, .topic:hover { border-color: var(--tone); }
-.topic-link { flex: 1; align-content: start; display: grid; gap: 5px; width: 100%; min-width: 0; text-align: start; background: transparent; border: 0; padding: 9px 10px 0; color: var(--ink); }
-.topic-source { margin: 0 10px 6px; }
-.topic-source > summary { width: fit-content; cursor: pointer; color: var(--tone); font-size: var(--font-size-caption); }
-.topic-source > div { margin: 5px 0; overflow-wrap: anywhere; }
-.topic:has(.topic-source[open]) { grid-column: 1 / -1; }
-.topic-heading { display: flex; align-items: center; gap: 4px; color: var(--tone); font-size: var(--font-size-caption); font-weight: var(--font-weight-semibold); }
-.topic-heading svg { flex: none; width: 13px; height: 13px; }
-.topic-heading .next { margin-left: auto; width: 11px; }
-.signal { display: flex; align-items: baseline; flex-wrap: wrap; gap: 1px 4px; overflow-wrap: anywhere; }
-.signal strong, .signal-value { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; -webkit-line-clamp: 2; }
-.signal strong { font-size: var(--font-size-subheading); }
-.signal-value { color: var(--ink); font-size: var(--font-size-meta); }
-.signal-value.emphasized { font-size: var(--font-size-subheading); font-weight: var(--font-weight-bold); color: var(--tone); }
-.signal small { width: 100%; color: var(--quiet); font-size: var(--font-size-caption); }
-.highlights { margin-top: 12px; }
-.highlights h4 { margin: 0 0 5px; color: var(--ink); }
-.selected-fact { border-top: 1px solid var(--soft-rule); padding: 5px 0; overflow-wrap: anywhere; }
-.selected-fact > summary { cursor: pointer; }
-.selected-fact > summary::marker { color: var(--candidate-teal); }
-.selected-fact > .feature-evidence { margin: 4px 0 2px 14px; }
-.lead { color: var(--candidate-teal); margin-right: 5px; font-size: var(--font-size-caption); }
-.quiet { color: var(--quiet); }
-@container (max-width: 720px) { .fact-board { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@container (max-width: 450px) { .topic-link { padding: 7px 7px 0; }.topic-source { margin-inline: 7px; } }
+.facets li[data-facet='education'] { grid-column: 1 / -1; }
+.facets li[data-facet='education'], .facets li[data-facet='skill'] { --tone: #604b83; --fill: #f5f1fa; --rule: #ded2ec; }
+.facets li[data-facet='employer'], .facets li[data-facet='industry'] { --tone: #295d78; --fill: #eff6fa; --rule: #ccdeeb; }
+.facets li[data-facet='credential'], .facets li[data-facet='language'] { --tone: #79551d; --fill: #fcf6e9; --rule: #ebdcb8; }
+.facets li[data-facet='management'] { --tone: #854f5a; --fill: #f9f0f2; --rule: #ecd6db; }
+.facet-name { flex: none; color: var(--quiet); font-size: var(--font-size-meta); }
+.group-facts, .facet-fact, .chip { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 4px; min-width: 0; }
+.chip { color: var(--tone); padding: 2px 8px; border: 1px solid var(--rule); border-radius: 14px; background: var(--fill); font-size: var(--font-size-body); }
+.chip strong, .chip { font-weight: var(--font-weight-semibold); }
+.school { color: var(--ink); font-size: var(--font-size-body); margin-right: 2px; }
+.annotation, .facet-value { font-size: var(--font-size-meta); font-weight: var(--font-weight-regular); }
+.annotation { color: var(--quiet); }
+.strengths .more { margin-top: 6px; }
+@container (max-width: 530px) { .facets { grid-template-columns: 1fr; }.directions { grid-template-columns: 1fr; }.direction + .direction { border-top: 1px solid #cddecf; padding-top: 5px; }.direction-panel { padding: 8px 10px; } }
 </style>

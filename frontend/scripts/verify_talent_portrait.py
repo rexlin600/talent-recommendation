@@ -2,7 +2,6 @@
 
 import argparse
 import re
-from copy import deepcopy
 from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
@@ -27,49 +26,6 @@ def sample(request):
             return row, portrait
     raise AssertionError(
         "Test dataset needs a published profile with strengths and a verification item"
-    )
-
-
-def ability_samples(request, practice_id, language_id):
-    ids = [practice_id, language_id]
-    if not all(ids):
-        ids += [
-            row["id"]
-            for row in response_data(request, "/v1/talents?pageSize=100")["list"]
-            if row["profileState"] == 2
-        ]
-    found = {}
-    for talent_id in dict.fromkeys(filter(None, ids)):
-        portrait = response_data(request, f"/v1/talents/{talent_id}/profile")
-        for dimension in portrait["dimensions"]:
-            for item in dimension["items"]:
-                types = {e["sourceType"] for e in item["evidence"]}
-                if (
-                    dimension["key"] == "skill_method"
-                    and not item["historical"]
-                    and types & {"resume_work_experience", "resume_project_experience"}
-                    and not item["disclosedLevel"]
-                    and not item["disclosedLevelText"]
-                    and practice_id in (None, talent_id)
-                ):
-                    found.setdefault("practice", (portrait, item))
-                if (
-                    "resume_language" in types
-                    and item["disclosedLevelText"]
-                    and language_id in (None, talent_id)
-                ):
-                    found.setdefault("language", (portrait, item))
-                if (
-                    dimension["key"] == "skill_method"
-                    and "resume_skill" in types
-                    and not item["historical"]
-                    and language_id in (None, talent_id)
-                ):
-                    found.setdefault("declared", (portrait, item))
-        if len(found) == 3:
-            return found
-    raise AssertionError(
-        "Test dataset needs a practiced skill, a declared skill and a language grade"
     )
 
 
@@ -123,7 +79,7 @@ def browser_errors(page):
 
 
 def check_chart(drawer, portrait):
-    chart = drawer.get_by_role("region", name="七维证据覆盖")
+    chart = drawer.get_by_role("region", name="七维资料覆盖图")
     expect(chart).to_be_visible()
     axes = chart.get_by_role("group", name="选择画像维度").get_by_role("button")
     expect(axes).to_have_count(7)
@@ -166,24 +122,6 @@ def check_chart(drawer, portrait):
     )
     axes.last.press("ArrowRight")
     expect(axes.first).to_be_focused()
-    dim_index = next(i for i, dim in enumerate(portrait["dimensions"]) if dim["items"])
-    dim = portrait["dimensions"][dim_index]
-    axes.nth(dim_index).click()
-    fact = dim["items"][0]
-    proof = chart.locator(".fact-list details").first
-    toggle = proof.locator("summary")
-    toggle.focus()
-    toggle.press("Enter")
-    expect(proof).to_have_attribute("open", "")
-    link = proof.get_by_role(
-        "link", name="简历 #" + fact["evidence"][0]["resumeId"], exact=True
-    ).first
-    expect(link).to_be_visible()
-    expect(proof).to_contain_text(fact["evidence"][0]["snippet"])
-    toggle.press("Enter")
-    expect(link).not_to_be_visible()
-    toggle.press("Enter")
-    return link
 
 
 def envelope(route, status, message, code):
@@ -204,23 +142,6 @@ def mock_profile(payload):
     return lambda route: route.fulfill(
         json={"status": "ok", "msg": "", "data": payload}
     )
-
-
-def check_findings(drawer, portrait):
-    for css_class, field in (("strengths", "strengths"), ("risks", "risks")):
-        item = portrait[field][0]
-        finding = drawer.locator(f".finding-pane.{css_class} details").first
-        toggle = finding.locator("summary")
-        toggle.focus()
-        toggle.press("Enter")
-        expect(finding).to_have_attribute("open", "")
-        expect(finding).to_contain_text(item["title"])
-        expect(finding).to_contain_text(item["detail"])
-        expect(finding.locator("blockquote").first).to_have_text(
-            item["evidence"][0]["snippet"]
-        )
-        toggle.press("Enter")
-        expect(finding.locator("blockquote").first).not_to_be_visible()
 
 
 def check_rebuild_conflict(page, drawer, portrait):
@@ -278,107 +199,95 @@ def check_unavailable_states(page, drawer, portrait, profile_url):
         drawer.get_by_role("button", name="刷新人才画像").click()
         expect(drawer.get_by_role("heading", name=label, exact=True)).to_be_visible()
         expect(drawer.get_by_text(message, exact=True)).to_be_visible()
-        expect(drawer.get_by_role("region", name="七维证据覆盖")).to_have_count(0)
+        expect(drawer.get_by_role("region", name="七维资料覆盖图")).to_have_count(0)
+        expect(drawer.locator("[data-facet]")).to_have_count(0)
+        expect(drawer.get_by_role("button", name="对照岗位要求")).to_have_count(0)
         rebuild = drawer.get_by_role("button", name="重新生成画像")
         if state in (4, 6):
             expect(rebuild).to_be_visible()
         else:
             expect(rebuild).to_have_count(0)
+        if state in (3, 6):
+            tab(drawer, "来源与证据").click()
+            expect(drawer.locator("details.source-record")).to_have_count(0)
+            expect(
+                drawer.get_by_role(
+                    "link", name=f"查看简历 #{portrait['primaryResumeId']}"
+                )
+            ).to_be_visible()
+            tab(drawer, "人才画像").click()
+            expect(
+                drawer.get_by_role("heading", name=label, exact=True)
+            ).to_be_visible()
     drawer.get_by_role("button", name="刷新人才画像").click()
-    expect(drawer.get_by_role("region", name="七维证据覆盖")).to_be_visible()
+    expect(drawer.get_by_role("navigation", name="人才画像目录")).to_be_visible()
 
 
-def capability_row(region, label):
-    return region.get_by_role("row").filter(
-        has=region.page.get_by_role("rowheader", name=label, exact=True)
-    )
+def tab(drawer, label):
+    return drawer.get_by_role("button", name=label, exact=True)
 
 
-def check_capabilities(page, profiles):
-    region = page.get_by_role("region", name="能力表现")
-    for kind, (portrait, item) in profiles.items():
-        page.goto(f"/talents?id={portrait['talentId']}", wait_until="networkidle")
-        expect(region.get_by_role("columnheader", name="披露的熟练度")).to_be_visible()
-        all_items = region.get_by_role(
-            "button", name=re.compile(r"查看全部 \d+ 项能力")
-        )
-        if all_items.count():
-            all_items.click()
-        row = capability_row(region, item["label"])
-        expect(row).to_be_visible()
-        if item["disclosedLevel"]:
-            expect(row.get_by_role("meter")).to_have_attribute(
-                "aria-valuenow", str(item["disclosedLevel"])
-            )
-        else:
-            expect(row.get_by_role("meter")).to_have_count(0)
-            expect(row).to_contain_text(item["disclosedLevelText"] or "未披露")
-        origin = row.get_by_role("button", name=f"查看{item['label']}的来源证据")
-        expect(origin).to_contain_text("实践" if kind == "practice" else "自述")
-        origin.press("Enter")
-        expect(origin).to_have_attribute("aria-expanded", "true")
-        expect(region.get_by_role("blockquote").first).to_have_text(
-            item["evidence"][0]["snippet"]
-        )
-        origin.press("Enter")
-        expect(origin).to_have_attribute("aria-expanded", "false")
-        assert body_fits(page)
-
-    portrait, declared = profiles["declared"]
-    fixture = deepcopy(portrait)
-    dimension = next(d for d in fixture["dimensions"] if d["key"] == "skill_method")
-    item = next(i for i in dimension["items"] if i["label"] == declared["label"])
-    # The intentionally different values catch a meter that reuses evidence coverage.
-    dimension["score"] = 1
-    item["disclosedLevel"] = 4
-    path = f"/v1/talents/{portrait['talentId']}/profile"
-    page.route(
-        "**" + path,
-        mock_profile(fixture),
-        times=1,
-    )
-    page.goto(f"/talents?id={portrait['talentId']}", wait_until="networkidle")
-    row = capability_row(region, item["label"])
-    meter = row.get_by_role("meter", name=item["label"] + "熟练度")
-    expect(meter).to_have_attribute("aria-valuenow", "4")
-    expect(meter).to_have_attribute("aria-valuetext", "精通")
-    axis = page.get_by_role(
-        "button", name=dimension["label"] + "，证据覆盖 1 级", exact=True
-    )
-    expect(axis).to_be_visible()
-
-
-def verify_portrait(page, drawer, row, portrait):
-    talent_id = row["id"]
-    chart = drawer.get_by_role("region", name="七维证据覆盖")
-    check_findings(drawer, portrait)
-    link = check_chart(drawer, portrait)
+def check_evidence_page(page, drawer, portrait):
+    tab(drawer, "来源与证据").press("Enter")
+    search = drawer.get_by_role("searchbox", name="查找来源与证据")
+    expect(search).to_be_visible()
+    records = drawer.locator("details.source-record")
+    expect(records.first).to_be_visible()
+    facts = [
+        i
+        for g in portrait["featureGroups"] + portrait["dimensions"]
+        for i in g["items"]
+    ]
+    keys = {
+        (e["resumeId"], e["revision"], e["sourceType"], e["recordId"])
+        for fact in facts + portrait["strengths"] + portrait["risks"]
+        for e in fact["evidence"]
+    }
+    more = drawer.get_by_role("button", name="显示更多证据")
+    while more.count():
+        more.click()
+    assert records.count() >= len(keys)
+    search.fill("acceptance-no-such-proof-f953")
+    expect(records).to_have_count(0)
+    search.fill("")
+    record = records.first
+    record.locator("summary").press("Enter")
+    expect(record).to_have_attribute("open", "")
+    expect(record.locator("blockquote").first).to_be_visible()
+    link = record.locator('a[href*="/resumes?id="]').first
     source = link.get_attribute("href")
-    assert source and "/resumes?id=" in source
+    assert source
     link.click()
     expect(page).to_have_url(re.compile(re.escape(source) + "$"))
     resume = page.get_by_role("dialog")
     expect(resume.get_by_role("region", name="档案摘要")).to_be_visible()
-    resume.locator(f'a[href="/talents?id={talent_id}"]').first.click()
-    expect(page).to_have_url(re.compile(rf"/talents\?id={talent_id}$"))
-    expect(chart).to_be_visible()
+    resume.get_by_role("link", name="查看人才画像", exact=True).click()
+    expect(page).to_have_url(
+        re.compile(rf"/talents\?id={portrait['talentId']}&tab=sources$")
+    )
+    expect(tab(drawer, "来源与证据")).to_have_attribute("aria-pressed", "true")
+    radar = drawer.get_by_role("region", name="七维资料覆盖图")
+    open_chart = drawer.locator("summary").filter(has_text="七维证据覆盖")
+    if not radar.is_visible():
+        open_chart.press("Enter")
+    check_chart(drawer, portrait)
+    tab(drawer, "人才画像").click()
 
-    tabs = drawer.get_by_role("button", name=re.compile("^档案与来源"))
-    tabs.click()
-    expect(tabs).to_have_attribute("aria-pressed", "true")
-    expect(drawer.get_by_role("heading", name="档案资料")).to_be_visible()
-    expect(
-        drawer.get_by_role("link", name=f"查看简历 #{row['primaryResumeId']}")
-    ).to_be_visible()
-    drawer.get_by_role("button", name="人才画像", exact=True).click()
-    expect(chart).to_be_visible()
+
+def verify_portrait(page, drawer, row, portrait):
+    talent_id = row["id"]
+    nav = drawer.get_by_role("navigation", name="人才画像目录")
+    expect(nav).to_be_visible()
+    expect(drawer.locator("blockquote, details.source-record")).to_have_count(0)
+    expect(drawer.get_by_role("region", name="七维资料覆盖图")).to_have_count(0)
+    check_evidence_page(page, drawer, portrait)
+
     expand = drawer.get_by_role("button", name="全屏查看")
     if expand.is_visible():
         expand.click()
         restore = drawer.get_by_role("button", name="恢复侧栏")
         expect(restore).to_be_visible()
         restore.click()
-
     profile_url = re.compile(rf"/v1/talents/{talent_id}/profile(?:\?.*)?$")
     page.route(
         profile_url, lambda route: envelope(route, 503, "暂时无法读取", 503), times=1
@@ -387,14 +296,37 @@ def verify_portrait(page, drawer, row, portrait):
     error = drawer.get_by_role("alert")
     expect(error).to_contain_text("无法读取画像")
     error.get_by_role("button", name="重新加载").click()
-    expect(chart).to_be_visible()
+    expect(nav).to_be_visible(timeout=15000)
     check_unavailable_states(page, drawer, portrait, profile_url)
     check_rebuild_conflict(page, drawer, portrait)
-    expect(drawer.get_by_role("region", name="七维证据覆盖")).to_be_visible()
+    expect(nav).to_be_visible()
     drawer.get_by_role("button", name="关闭面板").press("Escape")
     expect(drawer).not_to_be_visible()
     expect(page).to_have_url(re.compile(r"/talents$"))
     assert body_fits(page), "Directory overflows after closing the profile"
+
+
+def check_selected_source(page, request, talent_id, group_key, basis):
+    if not talent_id:
+        return
+    portrait = response_data(request, f"/v1/talents/{talent_id}/profile")
+    group = next(g for g in portrait["featureGroups"] if g["key"] == group_key)
+    item = next(
+        i for i in group["items"] if i["basis"] == basis and not i["historical"]
+    )
+    page.goto(f"/talents?id={talent_id}", wait_until="networkidle")
+    drawer = page.get_by_role("dialog")
+    tab(drawer, "来源与证据").click()
+    search = drawer.get_by_role("searchbox", name="查找来源与证据")
+    search.fill(item["evidence"][0]["snippet"][:24])
+    records = drawer.locator("details.source-record")
+    expect(records.first).to_be_visible()
+    records.first.locator("summary").press("Enter")
+    expect(
+        records.first.locator("blockquote")
+        .filter(has_text=item["evidence"][0]["snippet"])
+        .first
+    ).to_be_visible()
 
 
 def main():
@@ -402,11 +334,11 @@ def main():
     parser.add_argument("--url", default="http://localhost:5173")
     parser.add_argument("--channel", default="chrome")
     parser.add_argument(
-        "--practice-id", help="Verify the practiced skill on this local talent"
+        "--practice-id", help="Check a real skill practice in the source register"
     )
     parser.add_argument(
         "--language-id",
-        help="Verify the language grade and declared skill on this local talent",
+        help="Check a real disclosed language grade in the source register",
     )
     args = parser.parse_args()
     if urlsplit(args.url).hostname not in {"localhost", "127.0.0.1", "::1"}:
@@ -416,7 +348,6 @@ def main():
         try:
             request = driver.request.new_context(base_url=args.url)
             row, portrait = sample(request)
-            capabilities = ability_samples(request, args.practice_id, args.language_id)
             for width, height in ((1440, 900), (390, 844)):
                 context = browser.new_context(
                     base_url=args.url, viewport={"width": width, "height": height}
@@ -427,7 +358,12 @@ def main():
                     drawer = directory_flow(page, row)
                     assert body_fits(page), "Workspace overflows the viewport"
                     verify_portrait(page, drawer, row, portrait)
-                    check_capabilities(page, capabilities)
+                    check_selected_source(
+                        page, request, args.practice_id, "skill", "skill_practice"
+                    )
+                    check_selected_source(
+                        page, request, args.language_id, "language", "language_record"
+                    )
                     assert not errors, f"{len(errors)} uncaught browser error(s)"
                     print(f"{width} × {height} passed")
                 finally:
