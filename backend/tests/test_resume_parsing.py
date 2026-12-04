@@ -21,9 +21,11 @@ from sqlalchemy import create_engine
 from app.common.constants.resume_parser_constants import DO_NOT_PREDICT
 from app.common.util.resume_file_util import SourceText, docx_text
 from app.common.util.resume_mapping_util import (
+    application_header_intent_indexes,
     map_local_profile,
     mapping_instruction,
     validate_mapped_profile,
+    validate_structured_mapping,
 )
 from app.core.config import Settings
 from app.exception.resume_errors import CloudError
@@ -590,10 +592,235 @@ class ResumeParsingTests(unittest.TestCase):
         self.assertTrue(all(proof.quote in source.value for proof in evidence))
         self.assertTrue(warnings)
 
+    def test_cloud_mapping_keeps_intent_evidence_in_the_candidates_own_option(self):
+        applied = "应聘职位：合成航空接待\n应聘企业：合成机场\n工作地点：杭州"
+        education = "期望职位：小学教师\n期望行业：学校教育\n工作性质：全职\n可到岗：2027年2月1日"
+        front_desk = "期望职位：前台\n期望行业：办公设备\n工作性质：全职"
+        source = SourceText(
+            f"{applied}\n求职意向\n{education}\n{front_desk}\n教育经历\n专业：小学教育"
+        )
+        rows = [
+            (
+                {
+                    "expectedTitle": "合成航空接待",
+                    "expectedIndustry": "学校教育",
+                    "expectedCity": "杭州",
+                },
+                {
+                    "expectedTitle": "合成航空接待",
+                    "expectedIndustry": education,
+                    "expectedCity": "工作地点：杭州",
+                },
+            ),
+            (
+                {
+                    "expectedTitle": "小学教师",
+                    "expectedIndustry": "学校教育",
+                    "expectedJobType": 1,
+                    "availableOn": "2027-02-01",
+                },
+                {
+                    "expectedTitle": education,
+                    "expectedIndustry": education,
+                    "expectedJobType": "工作性质：全职",
+                    "availableOn": "可到岗：2027年2月1日",
+                },
+            ),
+            (
+                {
+                    "expectedTitle": "前台",
+                    "expectedIndustry": "办公设备",
+                    "expectedJobType": 1,
+                    "availableOn": "2027-02-01",
+                    "expectedFunction": "小学教育",
+                },
+                {
+                    "expectedTitle": front_desk,
+                    "expectedIndustry": front_desk,
+                    "expectedJobType": "工作性质：全职",
+                    "availableOn": education + "\n" + front_desk,
+                    "expectedFunction": "专业：小学教育",
+                },
+            ),
+        ]
+        payload = {
+            "profile": {"intents": [values for values, _ in rows]},
+            "evidence": [
+                {"field": f"intents.{index}.{key}", "quote": quote}
+                for index, (_, quotes) in enumerate(rows)
+                for key, quote in quotes.items()
+            ],
+        }
+
+        result = validate_structured_mapping(json.dumps(payload), source)
+
+        teacher, reception = result.profile.intents
+        self.assertEqual(
+            (teacher.expected_title, teacher.expected_industry),
+            ("小学教师", "学校教育"),
+        )
+        self.assertEqual(teacher.available_on, date(2027, 2, 1))
+        self.assertEqual(
+            (reception.expected_title, reception.expected_industry),
+            ("前台", "办公设备"),
+        )
+        self.assertEqual(
+            (teacher.expected_job_type, reception.expected_job_type), (1, 1)
+        )
+        self.assertIsNone(reception.available_on)
+        self.assertIsNone(reception.expected_function)
+        proof = {item.field: item for item in result.evidence}
+        self.assertEqual(proof["intents.0.expectedJobType"].location, "第 7 行")
+        self.assertEqual(proof["intents.1.expectedJobType"].location, "第 11 行")
+        self.assertNotIn("intents.2.expectedTitle", proof)
+
+    def test_local_mapping_excludes_the_application_header_from_intents(self):
+        source = (
+            "应聘职位：合成航空接待\n应聘企业：合成机场\n工作地点：杭州\n"
+            "求职意向\n期望职位：小学教师\n期望行业：学校教育\n"
+            "期望工作性质：全职\n到岗时间：随时到岗"
+        )
+
+        profile, evidence, _ = map_local_profile(SourceText(source))
+
+        (intent,) = profile.intents
+        self.assertEqual(intent.expected_title, "小学教师")
+        self.assertEqual(intent.expected_industry, "学校教育")
+        self.assertEqual((intent.expected_job_type, intent.notice_period_days), (1, 0))
+        self.assertIsNone(intent.expected_city)
+        self.assertNotIn("工作地点：杭州", [item.quote for item in evidence])
+
+    def test_legacy_application_intent_metadata_requires_exact_and_unchanged_proof(
+        self,
+    ):
+        applied = "应聘职位：前台"
+        declared = "期望职位：前台"
+        body = f"{applied}\n应聘企业：合成机场\n求职意向\n{declared}"
+        profile = ResumeProfile.model_validate(
+            {"intents": [{"expectedTitle": "前台"}, {"expectedTitle": "前台"}]}
+        )
+        parsed = {
+            "profile": {
+                "intents": [{"expected_title": "前台"}, {"expectedTitle": "前台"}]
+            },
+            "evidence": [
+                {"field": "intents.0.expectedTitle", "quote": applied},
+                {"field": "intents.1.expectedTitle", "quote": declared},
+            ],
+        }
+
+        self.assertEqual(application_header_intent_indexes(profile, body, parsed), [0])
+        self.assertEqual(len(profile.intents), 2)
+
+        parsed["evidence"][0]["quote"] = "前台"
+        self.assertEqual(application_header_intent_indexes(profile, body, parsed), [])
+        parsed["evidence"][0]["quote"] = body
+        self.assertEqual(application_header_intent_indexes(profile, body, parsed), [])
+        parsed["evidence"][0]["quote"] = applied
+        profile.intents[0].expected_title = "人工确认的意向"
+        self.assertEqual(application_header_intent_indexes(profile, body, parsed), [])
+
     def test_resume_markdown_prompts_are_loadable(self):
         for name in get_args(ResumePrompt):
             with self.subTest(prompt=name):
                 self.assertTrue(read_prompt(name))
+
+    def test_structured_mapping_retains_exact_certificate_and_award_dates(self):
+        certificate = "2024年2月3日取得合成培训证书。"
+        award = "2024年5月1日获得合成优秀奖。"
+        payload = {
+            "profile": {
+                "certificates": [
+                    {"certificateName": "合成培训证书", "issuedOn": "2024-02-03"}
+                ],
+                "awards": [{"awardName": "合成优秀奖", "awardedOn": "2024-05-01"}],
+            },
+            "evidence": [
+                {"field": "certificates.0.certificateName", "quote": certificate},
+                {"field": "certificates.0.issuedOn", "quote": certificate},
+                {"field": "awards.0.awardName", "quote": award},
+                {"field": "awards.0.awardedOn", "quote": award},
+            ],
+        }
+        result = validate_structured_mapping(
+            json.dumps(payload), SourceText(f"{certificate}\n{award}")
+        )
+        self.assertEqual(result.warnings, [])
+        self.assertEqual(result.profile.certificates[0].issued_on, date(2024, 2, 3))
+        self.assertEqual(result.profile.awards[0].awarded_on, date(2024, 5, 1))
+
+    def test_standard_mapping_keeps_explicit_work_facts_in_one_call(self):
+        self.parser.settings.resume_parser_cloud_enabled = True
+        self.parser.cloud = Mock()
+        responsibilities = "本人使用 Excel 处理售后咨询。"
+        source = f"姓名：合成候选人\n原职称：销售专员\n{responsibilities}"
+        payload = {
+            "profile": {
+                "basic": {"name": "合成候选人"},
+                "work": [
+                    {"positionTitle": "销售专员", "responsibilities": responsibilities}
+                ],
+            },
+            "evidence": [
+                {"field": "basic.name", "quote": "姓名：合成候选人"},
+                {"field": "work.0.positionTitle", "quote": "原职称：销售专员"},
+                {"field": "work.0.responsibilities", "quote": responsibilities},
+            ],
+            "multiplePeople": False,
+            "notResume": False,
+        }
+        self.parser.cloud.mapping.return_value = (json.dumps(payload), False)
+
+        result = self.parse(source.encode(), "txt")
+
+        self.parser.cloud.mapping.assert_called_once()
+        self.assertFalse(self.parser.cloud.mapping.call_args.kwargs["repair"])
+        self.assertIsNone(result.failure_code)
+        self.assertEqual(result.profile.work[0].position_title, "销售专员")
+        self.assertEqual(result.profile.work[0].responsibilities, responsibilities)
+        self.assertIsNone(result.profile.work[0].function_name)
+        self.assertIsNone(result.profile.work[0].industry_name)
+        self.assertEqual(
+            {(item.field, item.quote) for item in result.evidence},
+            {(item["field"], item["quote"]) for item in payload["evidence"]},
+        )
+
+    def test_evidence_and_project_link_follow_verified_work_index(self):
+        source = SourceText("公司：合成科技\n协助处理客诉。\n为合成科技部署业务系统。")
+        payload = {
+            "profile": {
+                "work": [
+                    {"positionTitle": "无证据的岗位"},
+                    {"companyName": "合成科技", "responsibilities": "协助处理客诉。"},
+                ],
+                "projects": [
+                    {"projectContent": "为合成科技部署业务系统。", "workIndex": 1},
+                ],
+            },
+            "evidence": [
+                {"field": "work.1.companyName", "quote": "公司：合成科技"},
+                {"field": "work.1.responsibilities", "quote": "协助处理客诉。"},
+                {
+                    "field": "projects.0.projectContent",
+                    "quote": "为合成科技部署业务系统。",
+                },
+                {"field": "projects.0.workIndex", "quote": "为合成科技部署业务系统。"},
+            ],
+        }
+
+        result = validate_structured_mapping(json.dumps(payload), source)
+
+        self.assertEqual(len(result.profile.work), 1)
+        self.assertEqual(result.profile.projects[0].work_index, 0)
+        self.assertEqual(
+            {item.field: item.quote for item in result.evidence},
+            {
+                "work.0.companyName": "公司：合成科技",
+                "work.0.responsibilities": "协助处理客诉。",
+                "projects.0.projectContent": "为合成科技部署业务系统。",
+                "projects.0.workIndex": "为合成科技部署业务系统。",
+            },
+        )
 
     def test_cloud_mapping_keeps_independent_fields_with_invalid_contacts_and_extra_keys(
         self,
@@ -709,6 +936,10 @@ class ResumeParsingTests(unittest.TestCase):
             with self.subTest(source=source.value):
                 profile, evidence, warnings = validate_mapped_profile(response, source)
                 expected = json.loads(response)
+                self.assertEqual(
+                    set(expected),
+                    {"profile", "evidence", "multiplePeople", "notResume"},
+                )
                 self.assertEqual(warnings, [])
                 self.assertEqual(
                     profile.model_dump(
@@ -802,6 +1033,7 @@ class ResumeCloudFilesContractTests(unittest.TestCase):
             cloud.vision(7, b"test image", "image/jpeg")
             cloud.document({"id": 12}, 7, b"test document", "pdf")
             cloud.mapping(7, "synthetic instruction", "synthetic source")
+            cloud.mapping(7, "synthetic instruction", "synthetic source", repair=True)
 
         self.assertEqual(
             [(payload["model"], payload["max_tokens"]) for payload in payloads],
@@ -809,14 +1041,31 @@ class ResumeCloudFilesContractTests(unittest.TestCase):
                 ("synthetic-vision", 101),
                 ("synthetic-document", 202),
                 ("synthetic-mapping", 303),
+                ("synthetic-mapping", 303),
             ],
         )
-        vision, document, mapping = payloads
+        vision, document, mapping, repair = payloads
         self.assertEqual(vision["messages"][0]["content"][0]["type"], "image_url")
-        self.assertEqual(document["messages"][1]["content"], "fileid://file-upload")
+        self.assertEqual(
+            vision["messages"][0]["content"][1]["text"], read_prompt("parse_visual")
+        )
+        self.assertEqual(
+            document["messages"],
+            [
+                {"role": "system", "content": read_prompt("parse_file")},
+                {"role": "system", "content": "fileid://file-upload"},
+                {"role": "user", "content": "请转写本次附带简历文档的可读原文。"},
+            ],
+        )
         self.assertEqual(mapping["temperature"], 0.4)
         self.assertIs(mapping["enable_thinking"], True)
         self.assertEqual(mapping["response_format"], {"type": "json_object"})
+        self.assertEqual(mapping["messages"][0]["content"], "synthetic instruction")
+        self.assertEqual(
+            repair["messages"][0]["content"],
+            "synthetic instruction\n\n" + read_prompt("struct_mapping_additional"),
+        )
+        self.assertEqual(repair["messages"][1:], mapping["messages"][1:])
 
     def test_resume_cloud_timeout_honors_configuration_and_lease(self):
         cases = (

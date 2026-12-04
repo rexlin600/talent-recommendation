@@ -2,12 +2,11 @@ import unittest
 from datetime import datetime, timedelta
 from unittest.mock import MagicMock, Mock, patch
 
-from pyxxl.executor import JobHandler
-
-from app.apps.task.jobs.talent_jobs import TALENT_JOBS
+from app.apps.task.jobs.talent_jobs import PROFILE_BUILD
 from app.apps.task.main import register_business_jobs
 from app.services.talent import profile_worker as worker
-from app.services.talent.profile_career import _work_years
+from app.services.talent.profile_career import _archived_work_months
+from pyxxl.executor import JobHandler
 
 
 class ProfileWorkerRules(unittest.TestCase):
@@ -19,19 +18,21 @@ class ProfileWorkerRules(unittest.TestCase):
         self.assertNotEqual(digest, worker.build_digest(base, now + timedelta(days=1)))
         self.assertNotEqual(digest, worker.build_digest({"knowledge": {}}, now))
 
-    def test_work_years_uses_only_primary_months_and_preserves_unknown(self):
+    def test_archived_work_months_uses_only_the_primary_source_and_preserves_unknown(
+        self,
+    ):
         basic = [
             {"id": 1, "resume_id": 2, "total_work_months": 150},
             {"id": 2, "resume_id": 1, "total_work_months": 30},
         ]
         inputs = {"primary_resume_id": 1, "facts": {"resume_basic": basic}}
-        self.assertEqual(_work_years(inputs), 2.5)
+        self.assertEqual(_archived_work_months(inputs), 30)
         basic[1]["total_work_months"] = None
-        self.assertIsNone(_work_years(inputs))
+        self.assertIsNone(_archived_work_months(inputs))
         basic[1]["total_work_months"] = 0
-        self.assertEqual(_work_years(inputs), 0)
+        self.assertEqual(_archived_work_months(inputs), 0)
         basic[1]["total_work_months"] = 65535
-        self.assertIsNone(_work_years(inputs))
+        self.assertIsNone(_archived_work_months(inputs))
 
     def test_invalid_dimensions_are_rejected_before_publication(self):
         with (
@@ -57,8 +58,9 @@ class ProfileWorkerBindingTests(unittest.IsolatedAsyncioTestCase):
             factory.assert_called_once_with(
                 service.engine, service.settings.resume_actor
             )
-            (spec,) = TALENT_JOBS
             instance.build.return_value = {"published": 0}
             # start(2) is the handler's sleep budget, not the batch limit; defaults apply.
-            self.assertEqual(await handler.get(spec.name).start(2), "published=0")
+            self.assertEqual(
+                await handler.get(PROFILE_BUILD.name).start(2), "published=0"
+            )
             instance.build.assert_called_once_with(20)

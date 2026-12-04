@@ -128,6 +128,168 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
                 )
             ).one()
 
+    def test_region_review_is_scoped_and_preserves_original_across_confirmation(self):
+        raw_location = f"合成待复核地区 {uuid4().hex}"
+        with self.engine.begin() as connection:
+            connection.execute(
+                text(
+                    "INSERT IGNORE INTO kb_region "
+                    "(region_code, region_name, parent_code, level_no) VALUES "
+                    "('110000', '北京市', NULL, 1), ('110105', '朝阳区', '110000', 3)"
+                )
+            )
+        receipt = self.structured(
+            f"region-review-{uuid4().hex}",
+            {
+                "basic": {
+                    "name": f"地区复核合成候选人 {uuid4().hex}",
+                    "currentLocation": raw_location,
+                },
+                "intents": [{"expectedCity": raw_location}],
+            },
+        )
+        (draft,) = self.parse([receipt["resumeId"]])
+        pending = self.page("occurrences", catalog="region", resumeId=draft["id"])
+        self.assertEqual(pending["total"], 2)
+        selected = next(
+            item for item in pending["list"] if item["path"] == "basic.currentCityCode"
+        )
+        self.assertEqual(selected["sourceField"], "basic.currentLocation")
+        self.assertEqual(selected["original"], raw_location)
+        options = self.page("terms", catalog="region", q="110105")
+        self.assertEqual(
+            [(term["reference"], term["label"]) for term in options["list"]],
+            [("110105", "北京市/朝阳区")],
+        )
+
+        result = self.decide(
+            self.request("bind", selected, catalog="region", targetReference="110105")
+        )
+        self.assertEqual((result["applied"], result["conflicts"]), (1, []))
+        confirmed = self.confirm(self.detail(draft["id"]))
+        edited = confirmed["profile"]
+        edited["basic"]["reportedAge"] = 28
+        saved = self.save(confirmed["id"], confirmed["revision"], edited)
+        basic = saved["profile"]["basic"]
+        self.assertEqual(
+            (
+                basic["currentLocationRaw"],
+                basic["currentLocation"],
+                basic["currentCityCode"],
+            ),
+            (raw_location, "朝阳区", "110105"),
+        )
+        self.assertEqual(
+            saved["dictionaryLabels"]["regionPath"]["110105"], "北京市/朝阳区"
+        )
+        self.assertIsNone(saved["profile"]["intents"][0]["expectedCityCode"])
+        mapped = self.page(
+            "occurrences", catalog="region", resumeId=draft["id"], status="mapped"
+        )
+        self.assertEqual([item["id"] for item in mapped["list"]], [selected["id"]])
+        remaining = self.page("occurrences", catalog="region", resumeId=draft["id"])
+        (intent,) = remaining["list"]
+        self.assertEqual(intent["path"], "intents.0.expectedCityCode")
+        self.decide(
+            self.request(
+                "bind",
+                intent,
+                catalog="region",
+                targetReference="110105",
+                publishAlias=True,
+            )
+        )
+        later_receipt = self.structured(
+            f"region-alias-{uuid4().hex}",
+            {
+                "basic": {
+                    "name": f"地区别名合成候选人 {uuid4().hex}",
+                    "currentLocation": raw_location,
+                }
+            },
+        )
+        (later_draft,) = self.parse([later_receipt["resumeId"]])
+        self.assertEqual(later_draft["profile"]["basic"]["currentCityCode"], "110105")
+
+    def test_disclosed_ethnicity_uses_one_archive_review_and_frozen_code(self):
+        from app.services.talent.profile_worker import ProfileWorker
+
+        with self.engine.begin() as connection:
+            connection.execute(
+                text(
+                    "INSERT IGNORE INTO kb_ethnicity (ethnicity_code, ethnicity_name, aliases) "
+                    "VALUES ('HA', '汉族', JSON_ARRAY('汉'))"
+                )
+            )
+
+        def create_profile(basic):
+            source = self.structured(
+                f"ethnicity-review-{uuid4().hex}",
+                {"basic": {"name": f"民族词条合成候选人 {uuid4().hex}", **basic}},
+            )
+            (draft,) = self.parse([source["resumeId"]])
+            return draft
+
+        def publish(resume):
+            worker = ProfileWorker(self.engine, "ethnicity-test")
+            for _ in range(10):
+                worker.build(30)
+                portrait = self.envelope(
+                    self.client.get(f"/v1/talents/{resume['talentId']}/profile")
+                )
+                if portrait["state"] == 2:
+                    return portrait
+            self.fail("民族资料未发布")
+
+        raw = f"合成待复核资料 {uuid4().hex}"
+        draft = create_profile({"ethnicity": raw})
+        confirmed = self.confirm(draft)
+        self.assertEqual(draft["profile"]["basic"]["ethnicityRaw"], raw)
+        self.assertIsNone(draft["profile"]["basic"]["ethnicityCode"])
+        occurrence = self.page("occurrences", catalog="ethnicity", resumeId=draft["id"])
+        (item,) = occurrence["list"]
+        self.assertEqual(
+            (item["sourceField"], item["path"]),
+            ("basic.ethnicity", "basic.ethnicityCode"),
+        )
+        before = publish(confirmed)
+        raw_tag = next(tag for tag in before["tags"] if tag["tagType"] == 16)
+        self.assertEqual(
+            (raw_tag["name"], raw_tag["review"]["path"]), (raw, item["path"])
+        )
+        self.assertEqual(
+            self.page("occurrences", catalog="ethnicity", resumeId=draft["id"])[
+                "total"
+            ],
+            1,
+        )
+        outcome = self.decide(
+            self.request("bind", item, catalog="ethnicity", targetReference="HA")
+        )
+        self.assertEqual((outcome["applied"], outcome["conflicts"]), (1, []))
+        saved = self.detail(draft["id"])
+        self.assertEqual(
+            tuple(
+                saved["profile"]["basic"][key]
+                for key in ("ethnicity", "ethnicityCode", "ethnicityRaw")
+            ),
+            ("汉族", "HA", raw),
+        )
+        after = publish(confirmed)
+        tag = next(tag for tag in after["tags"] if tag["tagType"] == 16)
+        self.assertEqual((tag["name"], tag["conceptCode"]), ("汉族", "HA"))
+        self.assertEqual(after["risks"], before["risks"])
+        named = create_profile({"ethnicity": "汉"})
+        self.assertEqual(named["profile"]["basic"]["ethnicityCode"], "HA")
+        absent = create_profile({"nativePlace": "北京"})
+        self.assertIsNone(absent["profile"]["basic"]["ethnicityCode"])
+        self.assertEqual(
+            self.page("occurrences", catalog="ethnicity", resumeId=absent["id"])[
+                "total"
+            ],
+            0,
+        )
+
     def test_local_binding_survives_confirmation_without_changing_another_resume(self):
         original = f"合成待绑定词 {uuid4().hex}"
         first, second = self.create_resumes(original, count=2)
@@ -456,7 +618,7 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
         self.assertEqual(self.page("terms", catalog="skill", q=original)["total"], 1)
 
     def test_portrait_extracted_tool_enters_review_and_published_alias_is_reused(self):
-        from app.models.talent import talent_profile, talent_profile_capability
+        from app.models.talent import talent_profile, talent_profile_signal
         from app.services.talent.profile_worker import ProfileWorker
         from tests.test_profile_worker_workflow import ProfileLifecycleTests
 
@@ -480,12 +642,23 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
                     return
             self.fail("画像未发布")
 
-        def capability(owner, label):
-            table = talent_profile_capability
+        def practiced_tool(owner, label):
+            table = talent_profile_signal.c
+            profile = talent_profile.c
             with self.engine.connect() as connection:
                 return connection.scalar(
-                    select(table.c.concept_code).where(
-                        table.c.talent_id == owner, table.c.capability_name == label
+                    select(table.concept_code)
+                    .select_from(
+                        talent_profile_signal.join(
+                            talent_profile,
+                            table.profile_id == profile.id,
+                        )
+                    )
+                    .where(
+                        profile.talent_id == owner,
+                        table.profile_version == profile.profile_version,
+                        table.relation_type == "practiced_skill",
+                        table.details_json["name"].as_string() == label,
                     )
                 )
 
@@ -507,7 +680,7 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
         self.assertTrue(code)
         self.assertEqual(self.detail(str(rid))["revision"], before)
         publish(owner)
-        self.assertEqual(capability(owner, standard), code)
+        self.assertEqual(practiced_tool(owner, standard), code)
         reviewed = self.page(
             "occurrences", resumeId=str(rid), q=token, status="mapped"
         )["list"]
@@ -517,7 +690,7 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
         self.assertIn(token.casefold(), self.aliases(code))
         later_id, later = ProfileLifecycleTests.intake(self, work)
         publish(later)
-        self.assertEqual(capability(later, standard), code)
+        self.assertEqual(practiced_tool(later, standard), code)
         self.assertEqual(
             self.page("occurrences", resumeId=str(later_id), q=token)["total"], 0
         )
@@ -588,24 +761,32 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
         )
         self.assertEqual(self.occurrence(newest, raw)["path"], occurrence["path"])
 
-        # The original archive decision is read-only. After its target is
-        # disabled an explicit rebuild must create a new, editable portrait task.
+        # Rebuilding a portrait from the same source must preserve its frozen
+        # decision. A new archive revision can observe the disabled target.
         self.envelope(
             self.client.post(
                 f"/v1/talents/{first['talentId']}/profile/rebuild",
                 json={
                     "expectedTalentVersion": rebuilt["talentVersion"],
                     "expectedProfileVersion": rebuilt["profileVersion"],
-                    "reason": "按当前词库重建",
+                    "reason": "按当前简历档案重建",
                 },
             )
         )
         after_disable = publish(first)
-        raw_tag = next(t for t in after_disable["tags"] if t["name"] == raw)
+        self.assertIn(
+            (name, code), [(t["name"], t["conceptCode"]) for t in after_disable["tags"]]
+        )
+        current = self.detail(first["id"])
+        edited = current["profile"]
+        edited["basic"]["reportedAge"] = 28
+        self.save(first["id"], current["revision"], edited)
+        changed_source = publish(first)
+        raw_tag = next(t for t in changed_source["tags"] if t["name"] == raw)
         self.assertIsNone(raw_tag["conceptCode"])
         replacement = self.occurrence(first, raw)
         self.assertTrue(replacement["editable"])
-        self.assertEqual(replacement["talentId"], first["talentId"])
+        self.assertIsNone(replacement["talentId"])
         self.assertEqual(raw_tag["review"]["path"], replacement["path"])
         new_code, new_name = self.seed_skill()
         self.assertEqual(

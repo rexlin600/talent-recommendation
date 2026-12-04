@@ -256,63 +256,6 @@ def decode_education_flag(value: int | None) -> bool | None:
     return bool(value) if value in (0, 1) else None
 
 
-def talent_profile_fields(profile: ResumeProfile | None) -> dict:
-    education = (
-        max(profile.education, key=lambda item: item.education_level or 0, default=None)
-        if profile
-        else None
-    )
-    work = (
-        max(
-            profile.work,
-            key=lambda item: (
-                bool(item.is_ongoing),
-                item.start_date is not None,
-                item.start_date,
-            ),
-            default=None,
-        )
-        if profile
-        else None
-    )
-    intent = (
-        next((item for item in profile.intents if item.is_primary), None)
-        if profile
-        else None
-    )
-    basic = profile.basic if profile else None
-    return detail_database_fields(
-        {
-            "name": basic.name if basic else None,
-            "gender_code": basic.gender_code if basic else None,
-            "birth_year": basic.birth_year if basic else None,
-            "birth_month": basic.birth_month if basic else None,
-            "current_location": basic.current_location if basic else None,
-            "work_start_year": basic.work_start_year if basic else None,
-            "graduated_school_id": education.school_id if education else None,
-            "graduated_school_name": education.school_name if education else None,
-            "highest_degree_name": education.degree_name if education else None,
-            "highest_education_level": education.education_level if education else None,
-            "latest_company_id": work.company_id if work else None,
-            "latest_company_name": work.company_name if work else None,
-            "latest_position_title": work.position_title if work else None,
-            "latest_job_start_date": work.start_date if work else None,
-            "latest_job_start_precision": work.start_precision if work else None,
-            "latest_job_end_date": work.end_date if work else None,
-            "latest_job_end_precision": work.end_precision if work else None,
-            "latest_job_is_ongoing": work.is_ongoing if work else None,
-            "expected_title": intent.expected_title if intent else None,
-            "expected_city": intent.expected_city if intent else None,
-            "salary_text": intent.salary_text if intent else None,
-            "salary_min": intent.salary_min if intent else None,
-            "salary_max": intent.salary_max if intent else None,
-            "salary_currency": intent.salary_currency if intent else None,
-            "salary_period": intent.salary_period if intent else None,
-            "notice_period_days": intent.notice_period_days if intent else None,
-        }
-    )
-
-
 def normalize_profile_contacts(
     profile: ResumeProfile, *, strict: bool
 ) -> ResumeProfile:

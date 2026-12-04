@@ -39,8 +39,6 @@ class ProfileWebMySQLTests(unittest.TestCase):
                 insert(talent).values(
                     resume_primary_id=self.resume_id,
                     version=7,
-                    phone_cipher=b"private-test-only",
-                    name="测试档案",
                 )
             ).inserted_primary_key[0]
             c.execute(
@@ -54,7 +52,6 @@ class ProfileWebMySQLTests(unittest.TestCase):
             c.execute(
                 insert(talent_profile).values(
                     talent_id=self.owner,
-                    resume_primary_id=self.resume_id,
                     profile_version=0,
                     state=1,
                 )
@@ -91,7 +88,6 @@ class ProfileWebMySQLTests(unittest.TestCase):
         )
         self.assertFalse(body["strengths"])
         self.assertFalse(body["risks"])
-        self.assertNotIn("private-test-only", original.text)
         for mutation in ({"expectedTalentVersion": 6}, {"expectedProfileVersion": 1}):
             with self.subTest(mutation=mutation):
                 response = self.client.post(
@@ -100,7 +96,9 @@ class ProfileWebMySQLTests(unittest.TestCase):
                 self.assertEqual(response.status_code, 409, response.text)
                 self.assertEqual(self.client.get(self.path).json()["data"], body)
 
-    def test_stale_source_revision_hides_published_content_in_directory_and_detail(self):
+    def test_stale_source_revision_hides_published_content_in_directory_and_detail(
+        self,
+    ):
         """A manifest older than the live résumé revision must hide every stored fact."""
         with self.engine.begin() as c:
             c.execute(
@@ -109,6 +107,8 @@ class ProfileWebMySQLTests(unittest.TestCase):
                 .values(
                     state=2,
                     profile_version=1,
+                    published_resume_id=self.resume_id,
+                    published_resume_revision=0,
                     assessed_at=datetime(2026, 12, 1),
                     summary_text="旧版摘要 old-revision-highlight",
                     source_manifest={

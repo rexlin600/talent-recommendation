@@ -32,6 +32,7 @@ class Catalog:
 
 
 CATALOGS = {
+    "region": Catalog("kb_region", "region_code", "region_name"),
     "ethnicity": Catalog("kb_ethnicity", "ethnicity_code", "ethnicity_name"),
     "school": Catalog("kb_school", "id", "school_name"),
     "major": Catalog("kb_major", "major_code", "major_name", "catalog_kind"),
@@ -50,7 +51,8 @@ TALENT_MAPPING_SUBJECT = "talent"
 _SUBJECT_TYPE_COMMENT = "业务对象类型，resume 简历、talent 人才画像"
 _CATALOG_COMMENT = (
     "词库类型，school 院校、major 专业、company 企业、position 职位、"
-    "industry 行业、function 职能、skill 技能、language 语言、certificate 证书资质、ethnicity 民族"
+    "industry 行业、function 职能、skill 技能、language 语言、certificate 证书资质、"
+    "ethnicity 民族、region 地区"
 )
 
 

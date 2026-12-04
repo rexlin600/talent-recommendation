@@ -179,6 +179,10 @@ class MatchCandidate(ResumeData):
 class ResumeDetail(ResumeItem):
     revision: int
     profile: ResumeProfile | None = None
+    application_header_intent_indexes: list[int] = Field(
+        default_factory=list,
+        description="可核实来自平台投递页首的历史意向下标，从 0 开始，仅供读取展示",
+    )
     profile_parse_task_id: RecordId | None = None
     backfill_review_task_id: RecordId | None = None
     talent_id: RecordId | None = None

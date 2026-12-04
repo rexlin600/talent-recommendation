@@ -30,6 +30,7 @@ from app.common.util.resume_contact_mask import ResumeContactMask
 from app.common.util.resume_crypto_util import ResumeCrypto
 from app.common.util.resume_file_util import SourceText
 from app.common.util.resume_manual_protection import ManualEditProtection
+from app.common.util.resume_mapping_util import application_header_intent_indexes
 from app.common.util.resume_profile_util import (
     decode_education_flag,
     derive_resume_work_duration,
@@ -40,7 +41,6 @@ from app.common.util.resume_profile_util import (
     normalize_contact_value,
     normalize_profile_contacts,
     redact_resume_text,
-    talent_profile_fields,
 )
 from app.common.util.resume_response_util import (
     parse_attempt_response,
@@ -69,7 +69,11 @@ from app.dao.resume_projection import (
     resume_search_projection,
 )
 from app.dao.system import list_operation_logs, write_operation_log
-from app.dao.talent_profile import revoke_changed_supplements
+from app.dao.talent_profile import (
+    refresh_resume_portrait_knowledge,
+    revoke_changed_supplements,
+)
+from app.dao.talent_sources import primary_resume_city, primary_resume_source
 from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError
 from app.exception.resume_errors import resume_conflict, resume_not_found
@@ -77,6 +81,7 @@ from app.models import resume as model
 from app.models.system import sys_operation_log
 from app.models.talent import talent
 from app.schemas.common.response import Page
+from app.schemas.resume.parsing import ParseOutcome
 from app.schemas.resume.profile import Contact, ResumeProfile
 from app.schemas.resume.request import (
     ConfirmResume,
@@ -258,6 +263,9 @@ class ArchiveService:
             if row["backfill_review_task_id"]
             else None,
             profile=profile,
+            application_header_intent_indexes=self._application_header_intents(
+                dao, row, profile
+            ),
             profile_parse_task_id=str(row["profile_parse_task_id"])
             if row["profile_parse_task_id"]
             else None,
@@ -272,6 +280,24 @@ class ArchiveService:
             dictionary_labels=resume_dictionary_labels(connection, profile)
             if profile
             else {},
+        )
+
+    @staticmethod
+    def _application_header_intents(dao, row, profile):
+        task_id = row["profile_parse_task_id"]
+        if (
+            not profile
+            or not profile.intents
+            or not task_id
+            or row.get("manual_profile_protection")
+            or row.get("structured_content") is not None
+        ):
+            return []
+        snapshot = dao.snapshot(task_id)
+        if not snapshot:
+            return []
+        return application_header_intent_indexes(
+            profile, snapshot["raw_text"], snapshot["parsed_json"]
         )
 
     def detail(self, resume_id: str) -> ResumeDetail:
@@ -441,7 +467,7 @@ class ArchiveService:
         return self._detail(dao, self._record(dao, resume_id))
 
     def manual_protection(
-        self, dao, row, current: ResumeProfile
+        self, dao, row, current: ResumeProfile, *, persist=True
     ) -> ManualEditProtection:
         """Called under the résumé lock, before replacing its applied source."""
         stored = row.get("manual_profile_protection")
@@ -489,7 +515,8 @@ class ArchiveService:
             # Historical logs did not store field changes. Multiple edits may
             # have added and then deleted a fact absent from both endpoints.
             guard.unknown_history = True
-        self._store_manual_protection(dao, row["id"], guard)
+        if persist:
+            self._store_manual_protection(dao, row["id"], guard)
         return guard
 
     def _store_manual_protection(self, dao, resume_id, guard):
@@ -530,20 +557,26 @@ class ArchiveService:
                     raise BusinessError(
                         ErrorCode.INVALID_REQUEST, "已确认简历必须填写姓名"
                     )
+            reviewed = (
+                dao.snapshot(int(body.reviewed_parse_task_id))["parsed_json"]
+                if body.reviewed_parse_task_id is not None
+                else None
+            )
             before = self.current_profile(dao, row) or ResumeProfile()
             guard = self.manual_protection(dao, row, before)
             guard.record(before, profile)
             self._store_manual_protection(dao, row["id"], guard)
             self.write_profile(
-                dao, dict(row) | {"manual_profile_protection": guard.payload()}, profile
+                dao,
+                dict(row) | {"manual_profile_protection": guard.payload()},
+                profile,
             )
             if row["confirmed_at"] is None and row["status"] not in (
                 ResumeStatus.PENDING,
                 ResumeStatus.PARSING,
             ):
                 dao.change_status(row["id"], ResumeStatus.REVIEW, self.actor)
-            if body.reviewed_parse_task_id is not None:
-                reviewed = dao.snapshot(int(body.reviewed_parse_task_id))["parsed_json"]
+            if reviewed is not None:
                 previous = reviewed.get("previous_review_task_id")
                 connection.execute(
                     update(model.resume)
@@ -560,12 +593,16 @@ class ArchiveService:
             return self._result(dao, row["id"])
 
     def talent_options(self, params: TalentSearch) -> Page[TalentOption]:
-        t = talent.c
+        t, basic = talent.c, model.resume_basic.c
+        source = primary_resume_source()
+        location = primary_resume_city(
+            basic.current_city_code, basic.current_location_raw, basic.current_location
+        )
         filters = [t.tenant_id == 0, t.is_deleted == 0, construction.available_talent()]
         if params.q:
             lookup = [
-                t.name.contains(params.q, autoescape=True),
-                t.current_location.contains(params.q, autoescape=True),
+                basic.name.contains(params.q, autoescape=True),
+                location.contains(params.q, autoescape=True),
             ]
             if (
                 params.q.isascii()
@@ -577,12 +614,13 @@ class ArchiveService:
             filters.append(or_(*lookup))
         with self.engine.connect() as connection:
             total = connection.scalar(
-                select(func.count()).select_from(talent).where(*filters)
+                select(func.count()).select_from(source).where(*filters)
             )
             rows = connection.execute(
-                select(t.id, t.name, t.current_location)
+                select(t.id, basic.name, location.label("current_location"))
+                .select_from(source)
                 .where(*filters)
-                .order_by(t.name, t.id)
+                .order_by(basic.name, t.id)
                 .offset(params.offset)
                 .limit(params.page_size)
             ).mappings()
@@ -611,9 +649,7 @@ class ArchiveService:
             ),
             sources[0] if sources else None,
         )
-        profile = self.current_profile(dao, primary) if primary else None
-        fields = talent_profile_fields(profile)
-        fields["resume_primary_id"] = primary["id"] if primary else None
+        fields = {"resume_primary_id": primary["id"] if primary else None}
         contacts = construction.active_contact_sources(
             connection, talent_id, fields["resume_primary_id"]
         )
@@ -627,7 +663,6 @@ class ArchiveService:
                 choices[0] if choices else None,
             )
             fields[id_field] = contact["id"] if contact else None
-            fields[f"{name}_cipher"] = contact["value_cipher"] if contact else None
         connection.execute(
             update(talent)
             .where(talent.c.id == talent_id)
@@ -729,7 +764,12 @@ class ArchiveService:
             owner = construction.lock_talents(connection, [binding["talent_id"]]).get(
                 binding["talent_id"]
             )
-            self._store_profile(dao, row, profile, backfill_task_id=backfill_task_id)
+            self._store_profile(
+                dao,
+                row,
+                profile,
+                backfill_task_id=backfill_task_id,
+            )
             if owner is not None:
                 if identity_changed:
                     self._sync_source_identity(
@@ -743,7 +783,12 @@ class ArchiveService:
         else:
             if identity_changed:
                 construction.expire_candidates(connection, row["id"], None, self.actor)
-            self._store_profile(dao, row, profile, backfill_task_id=backfill_task_id)
+            self._store_profile(
+                dao,
+                row,
+                profile,
+                backfill_task_id=backfill_task_id,
+            )
 
     def _derive_saved_duration(self, dao, row, profile, as_of):
         stored = row.get("manual_profile_protection")
@@ -809,6 +854,12 @@ class ArchiveService:
             parse_task_id=parse_task_id,
             backfill_parse_task_id=backfill_task_id,
         )
+        refresh_resume_portrait_knowledge(
+            connection,
+            row["id"],
+            contacts=profile.contacts,
+            candidate_name=profile.basic.name,
+        )
 
     def _confirm_ownership(
         self,
@@ -831,9 +882,7 @@ class ArchiveService:
             raise resume_conflict("简历已有其他归属，请先处理当前关联")
         outcome = "existing" if owner is not None else "new"
         if owner is None:
-            talent_id = inserted(
-                connection, talent, name=profile.basic.name, **actor_fields(self.actor)
-            )
+            talent_id = inserted(connection, talent, **actor_fields(self.actor))
             owner = construction.lock_talents(connection, [talent_id])[talent_id]
         talent_id = owner["id"]
         if binding is None:
@@ -865,7 +914,11 @@ class ArchiveService:
                 connection, resume_id, talent_id, method, basis, self.actor
             )
         self._store_profile(
-            dao, row, profile, parse_task_id=parse_task_id, confirmed_at=now
+            dao,
+            row,
+            profile,
+            parse_task_id=parse_task_id,
+            confirmed_at=now,
         )
         dao.change_status(resume_id, ResumeStatus.PARSED, self.actor)
         self._sync_source_identity(
@@ -1125,6 +1178,9 @@ class ArchiveService:
             for owner in owners.values():
                 self._refresh_owner(dao, owner)
             self._advance(connection, row)
+            refresh_resume_portrait_knowledge(
+                connection, row["id"], contacts=profile.contacts if profile else ()
+            )
             self._log(connection, row["id"], "人工关联人才", body.reason)
             return self._result(dao, row["id"])
 
@@ -1162,6 +1218,12 @@ class ArchiveService:
                 construction.close_binding(connection, binding["id"], self.actor)
             self._sync_source_identity(dao, row, None, old, allowed=False)
             construction.expire_candidates(connection, row["id"], None, self.actor)
+            if (row["portrait_knowledge_snapshot"] or {}).get("semantic"):
+                from app.services.resume.archive_semantics_review import (
+                    sync_archive_semantic_occurrences,
+                )
+
+                sync_archive_semantic_occurrences(connection, row["id"], None)
             for owner in owners.values():
                 self._refresh_owner(dao, owner)
             self._advance(connection, row)
@@ -1305,13 +1367,15 @@ class ArchiveService:
         dao.change_status(row["id"], ResumeStatus.PENDING, self.actor)
         self._log(dao.connection, row["id"], "百炼解析等待重试", CLOUD_RETRY_REASON)
 
-    def _confirmed_backfill(self, dao, row, binding, candidate, evidence, outcome):
+    def _plan_confirmed_backfill(
+        self, dao, row, candidate, evidence, outcome, *, persist_guard
+    ):
         current = self.current_profile(dao, row)
         if current is None:
             return None
         if any("多人合件" in w or "疑似非简历" in w for w in outcome.warnings):
-            return BackfillResult(current, (), ("basic.name",), {})
-        guard = self.manual_protection(dao, row, current)
+            return current, None, BackfillResult(current, (), ("basic.name",), {})
+        guard = self.manual_protection(dao, row, current, persist=persist_guard)
         _, name_and_contact_proven = identity_match_profile(
             candidate, evidence, outcome.raw_text, ()
         )
@@ -1327,7 +1391,16 @@ class ArchiveService:
             allow_new_contacts=same_name and name_and_contact_proven,
         )
         if "basic.name" in result.conflicts and not same_name:
-            return BackfillResult(current, (), ("basic.name",), {})
+            result = BackfillResult(current, (), ("basic.name",), {})
+        return current, guard, result
+
+    def _confirmed_backfill(self, dao, row, binding, candidate, evidence, outcome):
+        planned = self._plan_confirmed_backfill(
+            dao, row, candidate, evidence, outcome, persist_guard=True
+        )
+        if planned is None:
+            return None
+        current, guard, result = planned
         if not result.filled:
             return result
         lock_identity_changes(dao.connection, row, self.crypto, result.profile)
@@ -1411,7 +1484,12 @@ class ArchiveService:
         return previous.get("previous_review_task_id") if repeated else pending_task_id
 
     def finish(
-        self, resume_id: int, task_id: int, owner: str, claimed_revision: int, outcome
+        self,
+        resume_id: int,
+        task_id: int,
+        owner: str,
+        claimed_revision: int,
+        outcome: ParseOutcome,
     ) -> bool:
         with construction.matching_transaction(self.engine) as connection:
             dao = ResumeDAO(connection)
@@ -1635,7 +1713,12 @@ class ArchiveService:
                     decision=decision,
                 )
             elif applied is not None:
-                self.write_profile(dao, row, applied, backfill_task_id=task_id)
+                self.write_profile(
+                    dao,
+                    row,
+                    applied,
+                    backfill_task_id=task_id,
+                )
             elif same_revision and row["confirmed_at"] is None:
                 if decision is not None:
                     construction.refresh_candidates(
@@ -1645,7 +1728,13 @@ class ArchiveService:
                         RULE_VERSION,
                         self.actor,
                     )
-                self._store_profile(dao, row, profile, parse_task_id=task_id, now=now)
+                self._store_profile(
+                    dao,
+                    row,
+                    profile,
+                    parse_task_id=task_id,
+                    now=now,
+                )
             else:
                 self._advance(connection, row)
             if pending_review != row["backfill_review_task_id"]:

@@ -14,8 +14,8 @@ export type MappingQuery = NonNullable<operations['mappingGroups']['parameters']
 type TermQuery = NonNullable<operations['mappingTerms']['parameters']['query']>
 
 export const catalogLabels: Record<CatalogName, string> = {
-  ethnicity: '民族', school: '院校', major: '专业', company: '企业', position: '职位', industry: '行业',
-  function: '职能', skill: '技能与工具', language: '语言', certificate: '证书资质',
+  ethnicity: '民族词库', school: '院校词库', major: '专业词库', company: '企业词库', position: '职位词库', industry: '行业词库',
+  function: '职能词库', skill: '技能与工具词库', language: '语言词库', certificate: '证书资质词库', region: '地区词库',
 }
 export const mappingStatuses = { pending: '待审核', deferred: '暂缓', ignored: '已忽略', mapped: '人工已绑定' } as const
 

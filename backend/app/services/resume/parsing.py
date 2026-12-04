@@ -40,7 +40,7 @@ from app.common.util.resume_mapping_util import (
     map_local_profile,
     mapping_instruction,
     parse_structured_profile,
-    validate_mapped_profile,
+    validate_structured_mapping,
 )
 from app.common.util.resume_pdf import pdf_source
 from app.common.util.resume_profile_util import profile_has_sufficient_evidence
@@ -48,7 +48,6 @@ from app.core.config import Settings
 from app.exception.resume_errors import CloudError, ParseFailure
 from app.schemas.resume.parsing import ParseOutcome, ResumeFormat
 from app.schemas.resume.profile import ResumeProfile
-from app.schemas.resume.response import EvidenceItem
 from app.services.resume.cloud import CloudResume
 
 logger = getLogger(__name__)
@@ -72,6 +71,7 @@ class Parser:
     ) -> ParseOutcome:
         version = LOCAL_VERSION
         source = None
+        mapped = None
         try:
             content = record.get("structured_content")
             if content is not None:
@@ -114,8 +114,10 @@ class Parser:
             if self.settings.resume_parser_cloud_enabled:
                 version = self.settings.resume_mapping_model[:64]
                 try:
-                    profile, evidence, warnings = self._map_cloud(task_id, source)
-                    mapped_by_cloud = True
+                    mapped = self._map_cloud(task_id, source)
+                    profile = mapped.profile
+                    evidence, warnings = mapped.evidence, mapped.warnings
+                    assert profile is not None
                 except ParseFailure as error:
                     if error.code != "STRUCTURE_INVALID":
                         raise
@@ -134,7 +136,6 @@ class Parser:
                     ):
                         raise
                     version = LOCAL_VERSION
-                    mapped_by_cloud = False
                     warnings.append(REVIEW_PROOF)
                 recover_header_identity(profile, evidence, source)
                 data = profile.model_dump(mode="json", by_alias=True, exclude_none=True)
@@ -144,7 +145,7 @@ class Parser:
                 local_paths = {f"basic.{field}" for field in locally_validated}
                 evidence = [item for item in evidence if item.field not in local_paths]
                 apply_source_demographics(data, source, evidence, warnings)
-                if mapped_by_cloud:
+                if mapped is not None:
                     apply_html_template_fields(
                         data, source, evidence, cloud_result=True
                     )
@@ -242,15 +243,14 @@ class Parser:
             source.pages = [(0, len(source.value), 1)]
         return source
 
-    def _map_cloud(
-        self, task_id: int, source: SourceText
-    ) -> tuple[ResumeProfile, list[EvidenceItem], list[str]]:
+    def _map_cloud(self, task_id: int, source: SourceText) -> ParseOutcome:
         incomplete = None
+        instruction = mapping_instruction()
         for repair in (False, True):
             operation = "mapping_repair" if repair else "mapping"
             raw, truncated = self.cloud.mapping(
                 task_id,
-                mapping_instruction(),
+                instruction,
                 source.value,
                 repair=repair,
                 layout=source.layout_lines or None,
@@ -263,7 +263,7 @@ class Parser:
                 )
                 continue
             try:
-                result = validate_mapped_profile(raw, source)
+                result = validate_structured_mapping(raw, source)
             except (ValueError, TypeError, RecursionError) as error:
                 reasons = (
                     ",".join(
@@ -288,24 +288,27 @@ class Parser:
                     reasons,
                 )
                 continue
-            invalid_contacts = REVIEW_INVALID_CONTACT in result[2]
-            unsupported_fields = REVIEW_UNSUPPORTED_FIELDS in result[2]
-            incomplete_proof = REVIEW_PROOF in result[2]
-            if invalid_contacts or unsupported_fields or incomplete_proof:
+            invalid_contacts = REVIEW_INVALID_CONTACT in result.warnings
+            unsupported_fields = REVIEW_UNSUPPORTED_FIELDS in result.warnings
+            complete_proof = REVIEW_PROOF not in result.warnings
+            if invalid_contacts or unsupported_fields or not complete_proof:
                 logger.warning(
                     "Resume mapping validation task_id=%d operation=%s outcome=partial "
-                    "invalid_contacts=%s unsupported_fields=%s incomplete_proof=%s evidence_count=%d",
+                    "invalid_contacts=%s unsupported_fields=%s incomplete_proof=%s "
+                    "evidence_count=%d",
                     task_id,
                     operation,
                     invalid_contacts,
                     unsupported_fields,
-                    incomplete_proof,
-                    len(result[1]),
+                    not complete_proof,
+                    len(result.evidence),
                 )
-            if REVIEW_PROOF not in result[2]:
+            if complete_proof:
                 return result
-            if incomplete is None or len(result[1]) > len(incomplete[1]):
+            if result.evidence and (
+                incomplete is None or len(result.evidence) > len(incomplete.evidence)
+            ):
                 incomplete = result
-        if incomplete is not None and incomplete[1]:
+        if incomplete is not None:
             return incomplete
         raise ParseFailure("STRUCTURE_INVALID", source)

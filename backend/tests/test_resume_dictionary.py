@@ -7,8 +7,9 @@ from app.schemas.resume.profile import Intent, ResumeProfile
 from app.services.resume.dictionary import (
     normalize_resume_dictionaries,
     resume_dictionary_labels,
+    write_reviewed_demographics,
 )
-from app.services.resume.mapping_index import occurrence_values
+from app.services.resume.mapping_index import occurrence_values, same_occurrence
 
 
 class ResumeDictionaryTests(unittest.TestCase):
@@ -198,6 +199,7 @@ class ResumeDictionaryTests(unittest.TestCase):
             "[北京-朝阳区]": "110105",
             "［长春－朝阳区］": "220104",
             "广东 — 深圳市 — 龙华区": "440309",
+            "广东/深圳市/龙华区": "440309",
             "深圳-龙华区": "440309",
             "北京-龙华区": None,
             "北京-深圳市": None,
@@ -213,8 +215,65 @@ class ResumeDictionaryTests(unittest.TestCase):
         )
         self.assertEqual(
             [item.expected_city for item in result.intents],
-            ["朝阳区", "朝阳区", "龙华区", "龙华区", None, None, None],
+            ["朝阳区", "朝阳区", "龙华区", "龙华区", "龙华区", None, None, None],
         )
+
+    def test_scoped_region_review_persists_without_overwriting_source(self):
+        entries = {
+            "kb_region": [
+                {
+                    "region_code": "110000",
+                    "region_name": "北京市",
+                    "aliases": ["北京"],
+                    "parent_code": None,
+                },
+                {
+                    "region_code": "110105",
+                    "region_name": "朝阳区",
+                    "aliases": [],
+                    "parent_code": "110000",
+                },
+                {
+                    "region_code": "220104",
+                    "region_name": "朝阳区",
+                    "aliases": [],
+                    "parent_code": "220100",
+                },
+                {
+                    "region_code": "510100",
+                    "region_name": "成都市",
+                    "aliases": ["成都", "四川成都"],
+                    "parent_code": "510000",
+                },
+            ]
+        }
+        profile = self.normalize(
+            {
+                "basic": {"currentLocation": "朝阳区"},
+                "intents": [{"expectedCity": "朝阳区"}, {"expectedCity": "四川成都"}],
+            },
+            entries,
+        )
+        before = list(occurrence_values(profile))
+        self.assertEqual(
+            [(row["path"], row["status"]) for row in before],
+            [
+                ("basic.currentCityCode", "pending"),
+                ("intents.0.expectedCityCode", "pending"),
+                ("intents.1.expectedCityCode", "mapped"),
+            ],
+        )
+        write_reviewed_demographics(
+            profile, {"basic.currentCityCode"}, "110105", "朝阳区"
+        )
+        saved = self.normalize(
+            profile.model_dump(), entries, {"basic.currentCityCode": "110105"}
+        )
+        self.assertEqual(saved.basic.current_city_code, "110105")
+        self.assertEqual(saved.basic.current_location_raw, "朝阳区")
+        self.assertIsNone(saved.intents[0].expected_city_code)
+        self.assertEqual(saved.intents[1].expected_city, "成都市")
+        self.assertTrue(same_occurrence(before[0], next(occurrence_values(saved))))
 
     def test_demographics_normalize_without_losing_originals_on_roundtrip(self):
         raw_location = "北京 朝阳区（住址距工作地 1.2km）"
@@ -223,7 +282,9 @@ class ResumeDictionaryTests(unittest.TestCase):
             "intents": [{"expectedTitle": "运维", "expectedCity": "[北京-朝阳区]"}],
         }
         entries = {
-            "kb_ethnicity": [{"ethnicity_name": "汉族", "aliases": ["汉"]}],
+            "kb_ethnicity": [
+                {"ethnicity_code": "HA", "ethnicity_name": "汉族", "aliases": ["汉"]}
+            ],
             "kb_region": [
                 {
                     "region_code": "110000",
@@ -243,15 +304,24 @@ class ResumeDictionaryTests(unittest.TestCase):
         self.assertEqual(
             (result.basic.ethnicity, result.basic.ethnicity_raw), ("汉族", " 汉 ")
         )
+        self.assertEqual(result.basic.ethnicity_code, "HA")
         self.assertEqual(
             (result.basic.current_location, result.basic.current_city_code),
             ("朝阳区", "110105"),
         )
         self.assertEqual(result.basic.current_location_raw, raw_location)
         self.assertEqual(self.normalize(result.model_dump(), entries), result)
+        before = list(occurrence_values(ResumeProfile.model_validate(source)))
+        after = list(occurrence_values(result))
+        self.assertTrue(
+            all(
+                same_occurrence(old, new)
+                for old, new in zip(before, after, strict=True)
+            )
+        )
+        self.assertEqual([row["status"] for row in before], ["pending"] * 4)
         self.assertEqual(
-            list(occurrence_values(ResumeProfile.model_validate(source))),
-            list(occurrence_values(result)),
+            [row["status"] for row in after], ["pending", "mapped", "mapped", "mapped"]
         )
 
         edited = result.model_dump()
@@ -264,6 +334,40 @@ class ResumeDictionaryTests(unittest.TestCase):
         self.assertIsNone(result.intents[0].expected_city)
         self.assertIsNone(result.intents[0].expected_city_raw)
         self.assertIsNone(result.intents[0].expected_city_code)
+
+    def test_ethnicity_requires_source_and_resolves_human_review_by_path(self):
+        raw = "合成多义名称"
+        entries = {
+            "kb_ethnicity": [
+                {"ethnicity_code": "HA", "ethnicity_name": "汉族", "aliases": [raw]},
+                {"ethnicity_code": "HU", "ethnicity_name": "回族", "aliases": [raw]},
+            ]
+        }
+        source = {
+            "basic": {"ethnicity": raw, "ethnicityCode": "HA", "nativePlace": "北京"}
+        }
+        pending = self.normalize(source, entries)
+        self.assertEqual(
+            (pending.basic.ethnicity, pending.basic.ethnicity_raw), (None, raw)
+        )
+        self.assertIsNone(pending.basic.ethnicity_code)
+        (before,) = occurrence_values(pending)
+        self.assertEqual(
+            (before["source_field"], before["status"]), ("basic.ethnicity", "pending")
+        )
+        reviewed = self.normalize(
+            pending.model_dump(), entries, {"basic.ethnicityCode": "HU"}
+        )
+        self.assertEqual(
+            (reviewed.basic.ethnicity, reviewed.basic.ethnicity_code), ("回族", "HU")
+        )
+        (after,) = occurrence_values(reviewed)
+        self.assertTrue(same_occurrence(before, after))
+        absent = self.normalize(
+            {"basic": {"nativePlace": "北京", "ethnicityCode": "HA"}}, entries
+        )
+        self.assertIsNone(absent.basic.ethnicity_code)
+        self.assertEqual(list(occurrence_values(absent)), [])
 
     def test_region_lookup_is_optional_and_exposes_canonical_label(self):
         profile = ResumeProfile.model_validate(
@@ -290,7 +394,9 @@ class ResumeDictionaryTests(unittest.TestCase):
                 )
             )
             connection.execute(
-                text("INSERT INTO kb_region VALUES ('440300', '深圳市', '440000', 2, 1, 0)")
+                text(
+                    "INSERT INTO kb_region VALUES ('440300', '深圳市', '440000', 2, 1, 0)"
+                )
             )
             self.assertEqual(
                 resume_dictionary_labels(connection, profile),
@@ -317,9 +423,7 @@ class ResumeDictionaryTests(unittest.TestCase):
             profile.basic.current_city_code = "320106"
             profile.intents.extend(
                 Intent(expected_city_code=code)
-                for code in (
-                    "320000", "350102", "110108", "469001", "440309", "999999"
-                )
+                for code in ("320000", "350102", "110108", "469001", "440309", "999999")
             )
             labels = resume_dictionary_labels(connection, profile)
             self.assertEqual(

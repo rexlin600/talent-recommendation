@@ -3,17 +3,19 @@
 from sqlalchemy import String, and_, case, cast, func, or_, select
 from sqlalchemy.engine import Engine
 
+from app.common.constants.resume_constants import SEMANTIC_OCCURRENCE_PREFIX
 from app.common.enums.resume_enums import ResumeStatus
 from app.common.enums.talent_enums import ProfileState
 from app.common.util.datetime_util import api_time
 from app.dao.talent_construction import available_talent
+from app.dao.talent_sources import primary_resume_source
 from app.models.knowledge import (
     RESUME_MAPPING_SUBJECT,
     TALENT_MAPPING_SUBJECT,
     kb_mapping_occurrence,
     kb_mapping_review,
 )
-from app.models.resume import resume
+from app.models.resume import resume, resume_basic
 from app.models.talent import talent, talent_profile, talent_resume
 from app.schemas.common.response import Page
 from app.schemas.resume.mapping import (
@@ -27,7 +29,9 @@ from app.schemas.resume.mapping import (
 def _selection(params: MappingQuery):
     o, r = kb_mapping_occurrence.c, resume.c
     portrait = o.subject_type == TALENT_MAPPING_SUBJECT
-    source = (
+    primary = resume.alias("primary_resume")
+    primary_basic = resume_basic.alias("primary_resume_basic")
+    source = primary_resume_source(
         kb_mapping_occurrence.join(
             resume, r.id == func.coalesce(o.source_resume_id, o.subject_id)
         )
@@ -49,7 +53,9 @@ def _selection(params: MappingQuery):
                 talent_resume.c.resume_id == r.id,
                 talent_resume.c.is_deleted == 0,
             ),
-        )
+        ),
+        document=primary,
+        basic=primary_basic,
     )
     filters = [
         or_(
@@ -81,7 +87,7 @@ def _selection(params: MappingQuery):
     if params.path:
         filters.append(o.path == params.path)
     if params.q:
-        fields = [o.original, o.candidate_name, talent.c.name, r.file_name]
+        fields = [o.original, o.candidate_name, primary_basic.c.name, r.file_name]
         matches = [field.contains(params.q, autoescape=True) for field in fields]
         if (
             params.q.isascii()
@@ -93,7 +99,7 @@ def _selection(params: MappingQuery):
         filters.append(or_(*matches))
     name = func.coalesce(
         func.nullif(o.candidate_name, ""),
-        talent.c.name,
+        primary_basic.c.name,
         r.file_name,
         cast(r.id, String),
     )
@@ -158,7 +164,10 @@ def mapping_occurrences(
             talent.c.id.label("talent_id"),
             case(
                 (
-                    o.subject_type == TALENT_MAPPING_SUBJECT,
+                    or_(
+                        o.subject_type == TALENT_MAPPING_SUBJECT,
+                        o.path.startswith(SEMANTIC_OCCURRENCE_PREFIX),
+                    ),
                     func.coalesce(o.review_id, 0),
                 ),
                 else_=resume.c.revision,

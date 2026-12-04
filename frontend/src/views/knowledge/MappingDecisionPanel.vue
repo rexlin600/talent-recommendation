@@ -9,7 +9,7 @@ import RecordDrawer from '../../components/management/RecordDrawer.vue'
 import { evidenceFieldLabel } from '../resumes/ResumeProfileEditor.vue'
 import MappingEvidence from './MappingEvidence.vue'
 
-const props = defineProps<{ items: MappingOccurrence[]; fromPortrait?: boolean }>()
+const props = defineProps<{ items: MappingOccurrence[] }>()
 const emit = defineEmits<{ close: []; applied: [receipt: MappingReceipt] }>()
 
 const actions = [
@@ -32,7 +32,8 @@ const codeRules: Partial<Record<CatalogName, { pattern: string; length: number; 
 
 const formId = useId()
 const action = ref<MappingDecision['action']>('bind')
-const reason = ref('')
+const defaultReason = '人工审核'
+const reason = ref(defaultReason)
 const label = ref('')
 const code = ref('')
 const qualifier = ref('')
@@ -58,7 +59,9 @@ const catalog = computed(() => {
   const first = props.items[0]?.catalog
   return props.items.every(item => item.catalog === first) ? first : undefined
 })
-const catalogLabel = computed(() => catalog.value ? catalogLabels[catalog.value] + '词库' : '')
+const catalogLabel = computed(() => catalog.value ? catalogLabels[catalog.value] : '')
+const availableActions = computed(() => catalog.value === 'region'
+  ? actions.filter(item => item.value !== 'create') : actions)
 const isBinding = computed(() => action.value === 'bind' || action.value === 'create')
 const hasPortrait = computed(() => props.items.some(item => item.talentId))
 const actionEffect = computed(() => {
@@ -187,11 +190,7 @@ async function submit() {
     action: action.value, catalog: currentCatalog,
     items: props.items.map(item => ({ id: item.id, revision: item.revision })),
     targetReference: action.value === 'bind' ? chosen.value?.reference : undefined,
-    newTerm, publishAlias: isBinding.value && publishAlias.value, reason: reason.value.trim(),
-  }
-  if (!body.reason) {
-    showIssue('请填写处理理由。')
-    return
+    newTerm, publishAlias: isBinding.value && publishAlias.value, reason: reason.value.trim() || defaultReason,
   }
   const payload = JSON.stringify(body)
   if (previousSubmission?.payload !== payload) previousSubmission = { payload, key: requestKey() }
@@ -214,7 +213,7 @@ function close() {
 watch([action, catalog], () => {
   issue.value = ''
   chosen.value = null
-  publishAlias.value = hasPortrait.value || !!props.fromPortrait
+  publishAlias.value = false
   searchPage.value = 1
   searchDraft.value = action.value === 'bind' ? commonOriginal.value : ''
   searchQuery.value = searchDraft.value
@@ -232,9 +231,9 @@ onBeforeUnmount(() => searchRequest?.abort())
 <template>
   <RecordDrawer open title="处理词条映射" @close="close">
     <form :id="formId" class="drawer-stack mapping-decision" :aria-busy="busy" @submit.prevent="submit">
-      <section class="detail-section">
+      <section class="detail-section" :aria-labelledby="formId + '-scope'">
         <div class="detail-section-heading scope-heading">
-          <h3>本次处理范围</h3>
+          <h3 :id="formId + '-scope'">处理范围</h3>
           <span>{{ items.length }} 处字段，涉及 {{ resumeCount }} 份简历</span>
         </div>
         <dl v-if="catalogLabel" class="scope-catalog">
@@ -246,7 +245,7 @@ onBeforeUnmount(() => searchRequest?.abort())
           <li v-for="item in items" :key="item.id">
             <dl class="detail-facts scope-fields">
               <div><dt>字段原文</dt><dd class="scope-original">{{ item.original }}</dd></div>
-              <div><dt>{{ item.talentId ? '映射到的画像' : '映射到的简历字段' }}</dt><dd>{{ item.talentId ? '人才画像 #' + item.talentId : evidenceFieldLabel(item.path) }}</dd></div>
+              <div><dt>{{ item.talentId ? '映射到的画像' : '映射到简历字段' }}</dt><dd>{{ item.talentId ? '人才画像 #' + item.talentId : evidenceFieldLabel(item.path) }}</dd></div>
             </dl>
             <div class="scope-source">
               <span>{{ item.candidateName }} #{{ item.resumeId }} · {{ item.confirmed ? '已确认' : '待复核' }}</span>
@@ -260,93 +259,91 @@ onBeforeUnmount(() => searchRequest?.abort())
       </section>
 
       <fieldset v-if="!invalidScope" class="form-fieldset" :disabled="busy">
-        <fieldset class="detail-section decision-options">
-          <legend>处理方式</legend>
-          <label v-for="item in actions" :key="item.value">
-            <input v-model="action" type="radio" :name="formId + '-action'" :value="item.value">
-            {{ item.label }}
-          </label>
+        <section class="detail-section" :aria-labelledby="formId + '-method'">
+          <h3 :id="formId + '-method'">处理方式</h3>
+          <div class="decision-options" role="radiogroup" aria-label="审核选项">
+            <label v-for="item in availableActions" :key="item.value">
+              <input v-model="action" type="radio" :name="formId + '-action'" :value="item.value">
+              {{ item.label }}
+            </label>
+          </div>
           <p class="decision-effect" aria-live="polite">{{ actionEffect }}</p>
-        </fieldset>
-
-        <p v-if="incompatibleScope" class="inline-error" role="alert">所选字段的适用限定不同，请按限定分别绑定。</p>
-
-        <section v-if="action === 'create' && !incompatibleScope" class="detail-section">
-          <h3>向{{ catalogLabel }}新增词条</h3>
-          <div class="form-grid">
-            <label class="form-field">
-              <span>标准名称 *</span>
-              <input v-model="label" maxlength="192" required>
-            </label>
-            <label v-if="catalog !== 'certificate'" class="form-field">
-              <span>{{ catalog === 'company' ? '统一社会信用代码 *' : '词条编码' }}</span>
-              <input v-model.trim="code" :maxlength="codeRule?.length ?? 64" :pattern="codeRule?.pattern"
-                :required="catalog === 'company' || catalog === 'ethnicity'" :placeholder="codeRule?.hint || '留空时由系统分配'">
-            </label>
-            <label v-if="qualifierLabel" class="form-field">
-              <span>{{ qualifierLabel }}{{ catalog === 'major' && !qualifierOptions.length ? '' : ' *' }}</span>
-              <select v-if="qualifierOptions.length" v-model="qualifier" required>
-                <option value="" disabled>请选择</option>
-                <option v-for="value in qualifierOptions" :key="value" :value="value">
-                  {{ catalog === 'skill' ? skillKinds[value] || value : value }}
-                </option>
-              </select>
-              <input v-else v-model.trim="qualifier" :maxlength="catalog === 'certificate' ? 192 : 32" :required="catalog === 'certificate'">
-            </label>
-            <label v-if="catalog === 'certificate'" class="form-field">
-              <span>证书类型 *</span>
-              <select v-model="certificateType" required>
-                <option value="" disabled>请选择</option>
-                <option :value="1">职业资格</option>
-                <option :value="2">专业认证</option>
-                <option :value="3">其他证书</option>
-              </select>
-            </label>
+          <p v-if="incompatibleScope" class="inline-error" role="alert">所选字段的适用限定不同，请按限定分别绑定。</p>
+          <div v-else-if="isBinding" class="decision-target">
+            <template v-if="action === 'create'">
+              <h4>向「{{ catalogLabel }}」新增词条</h4>
+              <div class="form-grid">
+                <label class="form-field">
+                  <span>标准名称 *</span>
+                  <input v-model="label" maxlength="192" required>
+                </label>
+                <label v-if="catalog !== 'certificate'" class="form-field">
+                  <span>{{ catalog === 'company' ? '统一社会信用代码 *' : '词条编码' }}</span>
+                  <input v-model.trim="code" :maxlength="codeRule?.length ?? 64" :pattern="codeRule?.pattern"
+                    :required="catalog === 'company' || catalog === 'ethnicity'" :placeholder="codeRule?.hint || '留空时由系统分配'">
+                </label>
+                <label v-if="qualifierLabel" class="form-field">
+                  <span>{{ qualifierLabel }}{{ catalog === 'major' && !qualifierOptions.length ? '' : ' *' }}</span>
+                  <select v-if="qualifierOptions.length" v-model="qualifier" required>
+                    <option value="" disabled>请选择</option>
+                    <option v-for="value in qualifierOptions" :key="value" :value="value">
+                      {{ catalog === 'skill' ? skillKinds[value] || value : value }}
+                    </option>
+                  </select>
+                  <input v-else v-model.trim="qualifier" :maxlength="catalog === 'certificate' ? 192 : 32" :required="catalog === 'certificate'">
+                </label>
+                <label v-if="catalog === 'certificate'" class="form-field">
+                  <span>证书类型 *</span>
+                  <select v-model="certificateType" required>
+                    <option value="" disabled>请选择</option>
+                    <option :value="1">职业资格</option>
+                    <option :value="2">专业认证</option>
+                    <option :value="3">其他证书</option>
+                  </select>
+                </label>
+              </div>
+            </template>
+            <div v-if="picker" class="decision-picker">
+              <h4>{{ action === 'bind' ? `从「${catalogLabel}」选择标准词条` : `从「${catalogLabels.industry}」选择职位所属行业 *` }}</h4>
+              <div class="term-search">
+                <input v-model="searchDraft" type="search" aria-label="搜索标准词条" placeholder="名称、编码或别名" maxlength="256" @keydown.enter.prevent="findTerms">
+                <button class="register-button" type="button" @click="findTerms">搜索词条</button>
+              </div>
+              <p v-if="chosen" class="drawer-note chosen-term">已选择 {{ chosen.label }} · {{ chosen.reference }}<span v-if="chosen.qualifier"> · {{ chosen.qualifier }}</span></p>
+              <p v-if="termsBusy" role="status" class="secondary">正在读取词条…</p>
+              <div v-else-if="termsIssue" class="term-search-error">
+                <p class="inline-error" role="alert">{{ termsIssue }}</p>
+                <button class="text-button" type="button" @click="loadTerms">重试</button>
+              </div>
+              <ul v-else-if="terms.length" class="drawer-list term-choices" aria-label="标准词条结果">
+                <li v-for="term in terms" :key="term.reference">
+                  <label>
+                    <input type="radio" :name="formId + '-term'" :checked="chosen?.reference === term.reference"
+                      :disabled="action === 'bind' && !qualifies(term.qualifier)" @change="chosen = term">
+                    <span><strong>{{ term.label }}</strong><small>{{ term.reference }}<template v-if="term.qualifier"> · {{ term.qualifier }}</template><template v-if="action === 'bind' && !qualifies(term.qualifier)"> · 限定不符</template></small></span>
+                  </label>
+                </li>
+              </ul>
+              <p v-else class="secondary">没有匹配的启用词条。</p>
+              <div v-if="searchPages > 1 && !termsIssue" class="term-pagination" aria-label="词条分页">
+                <button class="register-button" type="button" :disabled="termsBusy || searchPage <= 1" @click="searchPage--">上一页</button>
+                <span>第 {{ searchPage }} / {{ searchPages }} 页</span>
+                <button class="register-button" type="button" :disabled="termsBusy || searchPage >= searchPages" @click="searchPage++">下一页</button>
+              </div>
+            </div>
           </div>
         </section>
 
-        <section v-if="picker" class="detail-section">
-          <h3>{{ action === 'bind' ? `从${catalogLabel}选择标准词条` : '从行业词库选择职位所属行业 *' }}</h3>
-          <div class="term-search">
-            <input v-model="searchDraft" type="search" aria-label="搜索标准词条" placeholder="名称、编码或别名" maxlength="256" @keydown.enter.prevent="findTerms">
-            <button class="register-button" type="button" @click="findTerms">搜索词条</button>
-          </div>
-          <p v-if="chosen" class="drawer-note chosen-term">已选择 {{ chosen.label }} · {{ chosen.reference }}<span v-if="chosen.qualifier"> · {{ chosen.qualifier }}</span></p>
-          <p v-if="termsBusy" role="status" class="secondary">正在读取词条…</p>
-          <div v-else-if="termsIssue" class="term-search-error">
-            <p class="inline-error" role="alert">{{ termsIssue }}</p>
-            <button class="text-button" type="button" @click="loadTerms">重试</button>
-          </div>
-          <ul v-else-if="terms.length" class="drawer-list term-choices" aria-label="标准词条结果">
-            <li v-for="term in terms" :key="term.reference">
-              <label>
-                <input type="radio" :name="formId + '-term'" :checked="chosen?.reference === term.reference"
-                  :disabled="action === 'bind' && !qualifies(term.qualifier)" @change="chosen = term">
-                <span><strong>{{ term.label }}</strong><small>{{ term.reference }}<template v-if="term.qualifier"> · {{ term.qualifier }}</template><template v-if="action === 'bind' && !qualifies(term.qualifier)"> · 限定不符</template></small></span>
-              </label>
-            </li>
-          </ul>
-          <p v-else class="secondary">没有匹配的启用词条。</p>
-          <div v-if="searchPages > 1 && !termsIssue" class="term-pagination" aria-label="词条分页">
-            <button class="register-button" type="button" :disabled="termsBusy || searchPage <= 1" @click="searchPage--">上一页</button>
-            <span>第 {{ searchPage }} / {{ searchPages }} 页</span>
-            <button class="register-button" type="button" :disabled="termsBusy || searchPage >= searchPages" @click="searchPage++">下一页</button>
-          </div>
-        </section>
-
-        <section class="detail-section">
-          <h3>处理理由</h3>
+        <section class="detail-section" :aria-labelledby="formId + '-settings'">
+          <h3 :id="formId + '-settings'">提交设置</h3>
           <label class="form-field">
-            <span>理由 *</span>
-            <textarea v-model="reason" rows="3" maxlength="1000" required placeholder="记录本次决定的依据" />
+            <span>处理理由（可选）</span>
+            <textarea v-model="reason" rows="2" maxlength="1000" :placeholder="defaultReason" />
           </label>
-          <template v-if="isBinding && !incompatibleScope">
-            <label class="check-label">
-              <input v-model="publishAlias" type="checkbox" :aria-describedby="formId + '-alias'">
-              将所选原词发布为{{ catalogLabel }}词条的别名
-            </label>
-            <p :id="formId + '-alias'" class="secondary">发布后，后续简历解析和画像构建均可按该别名自动匹配。</p>
-          </template>
+          <label v-if="isBinding && !incompatibleScope" class="check-label">
+            <input v-model="publishAlias" type="checkbox">
+            将原词作为别名，后续简历解析和画像构建均可按此别名自动匹配
+          </label>
         </section>
       </fieldset>
       <p v-if="issue" ref="issueElement" class="inline-error submit-issue" tabindex="-1" role="alert">{{ issue }}</p>
@@ -375,10 +372,11 @@ onBeforeUnmount(() => searchRequest?.abort())
 .scope-fields { grid-template-columns: repeat(auto-fit, minmax(min(100%, 174px), 1fr)); }
 .scope-original { font-weight: var(--font-weight-semibold); }
 .scope-source { display: grid; gap: 2px; margin-top: 5px; color: var(--quiet); font-size: var(--font-size-caption); }
-.decision-options { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; }
-.decision-options legend { padding: 0 4px; color: var(--ink); font-weight: var(--font-weight-semibold); }
+.decision-options { display: flex; flex-wrap: wrap; gap: 6px 14px; }
 .decision-options label { display: inline-flex; align-items: center; gap: 5px; font-size: var(--font-size-meta); }
-.decision-options .decision-effect { flex-basis: 100%; margin: 0; color: var(--quiet); font-size: var(--font-size-meta); }
+.detail-section .decision-effect { margin-top: 5px; color: var(--quiet); font-size: var(--font-size-meta); }
+.decision-target { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--soft-rule); }
+.decision-picker:not(:first-child) { margin-top: 8px; }
 .mapping-decision input:is([type='radio'], [type='checkbox']) { accent-color: var(--accent); }
 .term-search, .term-search-error, .term-pagination { display: flex; align-items: center; gap: 6px; }
 .term-search input { flex: 1; min-width: 0; }

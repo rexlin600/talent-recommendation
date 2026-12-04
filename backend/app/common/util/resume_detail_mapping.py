@@ -10,6 +10,7 @@ from decimal import Decimal
 from typing import TYPE_CHECKING, Protocol
 from urllib.parse import urlsplit
 
+from app.common.util.credential_privacy import mask_credential_identifiers
 from app.common.util.resume_text_util import resume_lookup_key, resume_text
 
 if TYPE_CHECKING:
@@ -28,6 +29,29 @@ DETAIL_ALIASES = {
     "certificate_valid_from": ("证书有效期起始", "有效期起始", "生效日期"),
     "certificate_validity": ("证书有效期", "有效期"),
     "detail_expiry": ("证书有效期截止", "有效期截止", "有效期至", "到期日期", "有效至"),
+    "certificate_scope": (
+        "证书许可范围",
+        "证照范围",
+        "许可范围",
+        "执业范围",
+        "执业地区",
+        "执业地域",
+        "适用范围",
+        "适用地区",
+        "发证辖区",
+        "准驾车型",
+        "准驾类别",
+        "驾驶证类别",
+    ),
+    "certificate_validity_note": (
+        "证书有效期说明",
+        "证照有效期说明",
+        "有效期说明",
+        "证书状态",
+        "证照状态",
+        "驾驶证状态",
+        "驾照状态",
+    ),
     "award_issuer": ("奖项授予单位", "授予单位", "颁奖单位", "颁奖机构"),
     "award_date": ("获得奖项日期", "获奖日期", "获奖时间", "颁奖日期"),
     "award_expiry": ("奖项有效期", "奖项有效期截止", "奖项有效至"),
@@ -92,11 +116,20 @@ DETAIL_FAMILIES = (
             "certificate_issued",
             "certificate_valid_from",
             "certificate_validity",
+            "certificate_scope",
+            "certificate_validity_note",
             "detail_expiry",
         }
     ),
     frozenset(
-        {"award", "award_issuer", "award_date", "award_expiry", "award_description", "detail_expiry"}
+        {
+            "award",
+            "award_issuer",
+            "award_date",
+            "award_expiry",
+            "award_description",
+            "detail_expiry",
+        }
     ),
     frozenset(
         {
@@ -139,6 +172,10 @@ _DESCRIPTION_FIELDS = {
     "award_issuer": ("awards", "issuerName", 192),
     "award_description": ("awards", "description", 1000),
     "link_title": ("links", "title", 192),
+}
+_CERTIFICATE_TEXT_FIELDS = {
+    "certificate_scope": "credentialScope",
+    "certificate_validity_note": "validityNote",
 }
 _DATE_FIELDS = {
     "certificate_issued": ("certificates", "issuedOn"),
@@ -258,14 +295,30 @@ def _proficiency(value: str, group: str, grade: bool) -> dict[str, object]:
 
 def _supplement(tag: MappingTag, group: str) -> dict[str, object]:
     key, value = tag.key, tag.value
+    if field := _CERTIFICATE_TEXT_FIELDS.get(key):
+        return (
+            {field: mask_credential_identifiers(value)[:128]}
+            if group == "certificates"
+            else {}
+        )
     if key in _DESCRIPTION_FIELDS:
         owner, name, limit = _DESCRIPTION_FIELDS[key]
+        if group == "certificates":
+            value = mask_credential_identifiers(value)
         return {name: value[:limit]} if owner == group else {}
     if key in _DATE_FIELDS:
         owner, name = _DATE_FIELDS[key]
-        return {name: parsed} if owner == group and (parsed := _day(value)) else {}
+        if owner == group and (parsed := _day(value)):
+            return {name: parsed}
+        if group == "certificates" and key == "certificate_valid_from":
+            note = f"有效期起始：{mask_credential_identifiers(value)}"
+            return {"validityNote": note[:128]}
+        return {}
     if key in {"detail_expiry", "certificate_validity"}:
-        return _date_window(value, group, range_allowed=key == "certificate_validity")
+        parsed = _date_window(value, group, range_allowed=key == "certificate_validity")
+        if not parsed and group == "certificates":
+            return {"validityNote": mask_credential_identifiers(value)[:128]}
+        return parsed
     if key in {"detail_proficiency", "language_grade"}:
         return _proficiency(value, group, grade=key == "language_grade")
     if (
@@ -323,6 +376,8 @@ def _new_entries(tag: MappingTag) -> list[_Entry]:
         if not value:
             continue
         value, details = _qualifying_name(value, group)
+        if group == "certificates":
+            value = mask_credential_identifiers(value)
         entry = _Entry()
         if group == "skills":
             details["skillType"] = 2 if tag.key == "tool" else 1
@@ -356,6 +411,15 @@ def _apply_detail(entry: _Entry, values: dict[str, object], tag: MappingTag) -> 
     end = entry.fields.get("validUntil") or values.get("validUntil")
     if isinstance(start, date) and isinstance(end, date) and start > end:
         return
+    previous_note = entry.proofs.get("validityNote")
+    if (
+        tag.key == "certificate_validity_note"
+        and "validityNote" in values
+        and previous_note is not None
+        and previous_note.key != tag.key
+    ):
+        del entry.fields["validityNote"]
+        del entry.proofs["validityNote"]
     entry.apply(values, tag)
 
 
@@ -420,6 +484,12 @@ def apply_resume_details(
                 offset = len(rows)
                 rows.append(entry.fields)
                 evidence.extend(
-                    source.evidence(f"{group}.{offset}.{name}", tag.quote, tag.offset)
+                    source.evidence(
+                        f"{group}.{offset}.{name}",
+                        mask_credential_identifiers(tag.quote)
+                        if group == "certificates"
+                        else tag.quote,
+                        tag.offset,
+                    )
                     for name, tag in entry.proofs.items()
                 )

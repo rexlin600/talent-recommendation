@@ -1,5 +1,7 @@
 """Read the current portrait and request a rebuild under the talent lock."""
 
+from decimal import ROUND_HALF_UP, Decimal
+
 from sqlalchemy import Connection, Engine
 
 from app.common.constants.talent_constants import PROFILE_GENERATOR_VERSION
@@ -28,18 +30,23 @@ from app.schemas.talent_profile import (
     RebuildPortrait,
     TalentPortrait,
 )
-from app.services.resume.dictionary import region_dictionary_labels
 from app.services.talent.directory import _select_summary, _visible_talents
 from app.services.talent.profile_coverage import coverage_scores
 from app.services.talent.profile_dimensions import generate_dimensions
 from app.services.talent.profile_display import (
-    CAREER_FIELDS,
     DIMENSION_LABELS,
     item_fields,
-    published_tags_and_strengths,
+    portrait_tags,
+    published_findings,
+    restore_published_semantics,
 )
 from app.services.talent.profile_findings import summarize
-from app.services.talent.profile_visibility import current_publications
+from app.services.talent.profile_occupational_facts import occupational_facts
+from app.services.talent.profile_risk import TIMELINE_RISK_PRODUCERS
+from app.services.talent.profile_visibility import (
+    current_publications,
+    published_risk_verdicts,
+)
 
 _MESSAGES = {
     ProfileState.PENDING: "已进入画像生成队列",
@@ -97,6 +104,7 @@ def _portrait_contents(
     supplements=None,
     *,
     region_paths=None,
+    risk_items=None,
 ) -> dict:
     """Shape the recomputed rules for the page; evidence revisions come from the stored manifest."""
     revisions = {
@@ -112,6 +120,7 @@ def _portrait_contents(
                 source_type=ref["source_type"],
                 record_id=str(ref["source_record_id"]),
                 snippet=_MASK.text(ref["snippet"]),
+                confidence=ref.get("confidence"),
                 supplement_id=(supplements or {}).get(
                     (
                         ref["source_type"],
@@ -199,9 +208,7 @@ def _portrait_contents(
     }
     assessment = summary.get("risk_assessment")
     risk_assessment = None
-    if assessment is not None and assessment["rule_version"] == publication.get(
-        "risk_rule_version"
-    ):
+    if assessment is not None and (verdicts := published_risk_verdicts(publication)):
         risk_assessment = ProfileRiskAssessment(
             rule_version=assessment["rule_version"],
             assessed_on=assessment["assessed_on"],
@@ -209,22 +216,21 @@ def _portrait_contents(
                 {
                     "key": check["key"],
                     "label": check["label"],
-                    "status": check["status"],
+                    "status": verdicts[check["key"]].name.lower()
+                    if check["key"] in verdicts
+                    else check["status"],
                     "basis": _MASK.text(check["basis"]),
-                    "items": findings(check["items"]),
+                    "items": (risk_items or {}).get(check["key"], [])
+                    if check["key"] in verdicts
+                    else findings(check["items"]),
                     "context_items": findings(check.get("context_items", [])),
                 }
                 for check in assessment["checks"]
+                if check["key"] in verdicts or check["key"] in TIMELINE_RISK_PRODUCERS
             ],
         )
     return {
-        **{
-            key: float(publication[key])
-            if key.endswith(("years", "months"))
-            else publication[key]
-            for key in CAREER_FIELDS
-            if publication.get(key) is not None
-        },
+        **_career_display(publication),
         "feature_groups": list(feature_groups.values()),
         "featured_features": [
             feature_groups[ref["group"]].items[ref["index"]]
@@ -246,6 +252,29 @@ def _portrait_contents(
         "strengths": findings(summary["strengths"]),
         "risks": findings(summary["risks"]),
         "risk_assessment": risk_assessment,
+    }
+
+
+def _career_display(publication):
+    def years(months):
+        return (
+            float(
+                (Decimal(months) / 12).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
+            )
+            if months is not None
+            else None
+        )
+
+    return {
+        "total_work_years": years(publication.get("total_work_months")),
+        "management_years": years(publication.get("management_months")),
+        **{
+            key: float(publication[key])
+            if key == "avg_tenure_months"
+            else publication[key]
+            for key in ("seniority_level", "avg_tenure_months", "job_change_count")
+            if publication.get(key) is not None
+        },
     }
 
 
@@ -272,6 +301,7 @@ def read_current_profile(connection: Connection, talent_id: int) -> TalentPortra
         response.state = ProfileState.UPDATE_PENDING
         response.message = _MESSAGES[response.state]
         return response
+    inputs = restore_published_semantics(connection, publication, inputs)
     assessed_at = publication["assessed_at"]
     dimensions = generate_dimensions(inputs, assessed_at)
     summary = summarize(inputs, dimensions, assessed_at)
@@ -281,37 +311,41 @@ def read_current_profile(connection: Connection, talent_id: int) -> TalentPortra
         for row in rows
         if row.get("supplement_id")
     }
-    expected_regions = {
-        code
-        for item in dimensions["intent"]
-        if (code := item.get("facts", {}).get("expected_city_code"))
-    }
-    region_paths = region_dictionary_labels(connection, expected_regions).get(
-        "regionPath", {}
+    region_paths = inputs["knowledge"].get("region_paths", {})
+    manifest = publication["source_manifest"]
+    strengths, risks, risk_items, assistance = published_findings(
+        connection, publication
     )
     contents = _portrait_contents(
-        publication, dimensions, summary, supplements, region_paths=region_paths
+        publication,
+        dimensions,
+        summary,
+        supplements,
+        region_paths=region_paths,
+        risk_items=risk_items,
     )
-    scores = publication["source_manifest"].get("coverage_scores") or coverage_scores(
-        inputs, dimensions
-    )
+    scores = (publication.get("build_meta") or {}).get(
+        "coverage_scores"
+    ) or coverage_scores(inputs, dimensions)
     contents["coverage_scores"] = [
         ProfileCoverageScore.model_validate(score) for score in scores
     ]
-    tags, strengths = published_tags_and_strengths(
-        connection, talent_id, publication["source_manifest"]
+    contents["occupational_facts"] = occupational_facts(inputs, dimensions, assessed_at)
+    contents["model_assistance"] = assistance
+    contents["tags"] = portrait_tags(
+        connection,
+        talent_id,
+        manifest,
+        dimensions,
+        summary,
+        supplements,
     )
-    contents["tags"] = tags
     if publication.get("generator_version") != PROFILE_GENERATOR_VERSION:
         # The same frozen source can be rendered with the latest wording until the worker republishes it.
         contents["summary_text"] = _MASK.text(summary["summary_text"])
-    elif strengths or "knowledge" in publication["source_manifest"]:
-        order = {
-            (rec["code"], rec["title"]): i for i, rec in enumerate(summary["strengths"])
-        }
-        contents["strengths"] = sorted(
-            strengths, key=lambda rec: order.get((rec.code, rec.title), len(order))
-        )
+    else:
+        contents["strengths"] = strengths
+        contents["risks"] = risks
     return response.model_copy(update=contents)
 
 

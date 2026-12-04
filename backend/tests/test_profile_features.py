@@ -1,13 +1,12 @@
 import unittest
 from datetime import datetime
 
-from sqlalchemy import create_engine
-
 from app.common.constants.talent_constants import DIMENSION_KEYS
 from app.dao.talent_profile import _read_catalog, input_digest
 from app.services.talent.profile import _portrait_contents
 from app.services.talent.profile_dimensions import generate_dimension
 from app.services.talent.profile_findings import summarize
+from sqlalchemy import create_engine
 
 AS_OF = datetime(2026, 12, 3)
 
@@ -105,13 +104,20 @@ class FeatureTests(unittest.TestCase):
     def test_context_badges_keep_selected_primary_records_and_resume_evidence(self):
         facts = {
             "resume_education": [
-                row(1, school_id=1, school_name="甲校", education_level=2),
+                row(
+                    1,
+                    school_id=1,
+                    school_name="甲校",
+                    education_level=4,
+                    start_date="2018-09-01",
+                ),
                 row(
                     2,
                     school_id=2,
                     school_name="乙校",
                     major_name="专业",
-                    education_level=3,
+                    start_date="2022-09-01",
+                    is_ongoing=1,
                 ),
             ],
             "resume_work_experience": [
@@ -137,12 +143,18 @@ class FeatureTests(unittest.TestCase):
             ],
         }
         knowledge = {"school": {"2": term("2", "乙校", school_level="本科", is_985=1)}}
-        _, _, result = portrait(facts, knowledge)
+        groups, _, result = portrait(facts, knowledge)
         school = result["education_summary"]
         self.assertEqual((school["school"], school["major"]), ("乙校", "专业"))
         self.assertEqual(
             [attr["label"] for attr in school["attributes"]], ["本科", "985"]
         )
+        degrees = [
+            fields(item).get("degree")
+            for item in groups["education"]
+            if item.basis == "education_record"
+        ]
+        self.assertEqual(degrees, ["硕士", None])
         work = result["latest_employment_attributes"]
         self.assertEqual(
             [attr["label"] for attr in work],

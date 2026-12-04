@@ -1,32 +1,120 @@
 import os
 import unittest
 from datetime import date, datetime
-from unittest.mock import Mock
+from unittest.mock import patch
 
-from sqlalchemy import insert, select, update
-from sqlalchemy.pool import NullPool
-
+from app.common.constants.talent_constants import DIMENSION_KEYS
 from app.core.config import Settings
 from app.core.database.engine import database_engine
 from app.dao import talent_profile as dao
 from app.dao.talent_construction import mark_revised_source_pending
 from app.models import resume as r
+from app.models.knowledge import kb_mapping_occurrence
+from app.models.system import sys_talent_search_refresh
 from app.models.talent import (
     talent,
     talent_profile,
+    talent_profile_evidence,
+    talent_profile_finding,
+    talent_profile_signal,
     talent_profile_supplement,
     talent_resume,
 )
-from app.common.constants.talent_constants import DIMENSION_KEYS
+from app.services.talent.profile_assistance import _display_value, _safe_text
 from app.services.talent.profile_dimensions import generate_dimensions
 from app.services.talent.profile_facts import write_facts
 from app.services.talent.profile_findings import summarize
-
+from app.services.talent.profile_semantics import _row_clips
+from sqlalchemy import insert, select, update
+from sqlalchemy.pool import NullPool
 
 DIMENSION_KEYS_SET = {key: [] for key in DIMENSION_KEYS}
 
 
 class ProfilePersistenceRules(unittest.TestCase):
+    def test_archived_candidates_respect_the_exact_source_and_adoption(self):
+        def episode(row_id, status="completed"):
+            return {
+                "sourceTable": dao.WORK,
+                "sourceRowId": str(row_id),
+                "status": status,
+                "candidates": [],
+            }
+
+        def snapshot(episodes):
+            return {
+                "format": dao._KNOWLEDGE_SNAPSHOT_FORMAT,
+                "knowledge": {},
+                "catalog_fields": {},
+                "portrait_terms": [],
+                "portrait_references": [],
+                "semantic": {"version": 1, "experiences": episodes},
+            }
+
+        frozen = {
+            "primary_resume_id": 11,
+            "sources": [{"resume_id": 11}, {"resume_id": 12}],
+            "facts": {
+                dao.WORK: [
+                    {"id": 3, "resume_id": 11},
+                    {"id": 4, "resume_id": 11},
+                    {"id": 5, "resume_id": 12, "supplement_id": 7},
+                ]
+            },
+        }
+        dao._restore_source_knowledge(
+            frozen,
+            {
+                11: snapshot([episode(3), episode(4, "failed"), episode(5)]),
+                12: snapshot([episode(5), episode(6)]),
+            },
+        )
+        self.assertEqual(
+            frozen["knowledge"]["archived_semantics"],
+            {f"11/{dao.WORK}/3": [], f"12/{dao.WORK}/5": []},
+        )
+
+    def test_original_experience_quote_requires_the_same_applied_fact_and_period(self):
+        original = {
+            "company_name": "甲公司",
+            "position_title": "技术工程师",
+            "responsibilities": "交付车载充电模块",
+            "start_date": "2023-04-01",
+        }
+        applied = {"id": 25, "resume_id": 21, **original}
+        item = {
+            "field": "work.0.responsibilities",
+            "quote": "交付车载充电模块。联系人电话 13812345678。",
+            "location": "第 2 页",
+        }
+        matched = dao._match_original_experience_evidence(
+            {dao.WORK: [applied]}, [original], [], [None, item | {"quote": True}, item]
+        )
+        self.assertEqual(len(matched["21/resume_work_experience/25"]), 1)
+        evidence = matched["21/resume_work_experience/25"][0]
+        self.assertEqual(evidence["field"], "responsibilities")
+        self.assertEqual(evidence["location"], "第 2 页")
+        self.assertNotIn("13812345678", evidence["quote"])
+        captured = _row_clips(
+            applied | {"original_evidence": [evidence]},
+            ("responsibilities",),
+            safe_text=_safe_text,
+            display_value=_display_value,
+        )
+        self.assertEqual(captured[0]["quote"], evidence["quote"])
+        self.assertEqual(captured[0]["location"], "第 2 页")
+        for edits in (
+            {"start_date": "2024-04-01"},
+            {"responsibilities": "交付换电站"},
+        ):
+            with self.subTest(edits=edits):
+                self.assertEqual(
+                    dao._match_original_experience_evidence(
+                        {dao.WORK: [applied | edits]}, [original], [], [item]
+                    ),
+                    {},
+                )
+
     def test_hash_tracks_business_values_and_ignores_reorder_or_audits(self):
         row = {
             "certificate_name": "职业证书",
@@ -47,6 +135,31 @@ class ProfilePersistenceRules(unittest.TestCase):
             dao.source_content_hash(
                 "resume_certificate", row | {"certificate_name": "证书 B"}
             ),
+        )
+
+    def test_new_certificate_disclosures_keep_the_hash_of_unchanged_adoptions(self):
+        row = {"certificate_name": "机动车驾驶证", "certificate_id": 10}
+        legacy = dao.input_digest(
+            {
+                **row,
+                "issuer_name": None,
+                "issued_on": None,
+                "valid_from": None,
+                "valid_until": None,
+            }
+        )
+        self.assertEqual(
+            dao.source_content_hash(
+                "resume_certificate",
+                row | {"credential_scope": None, "validity_note": None},
+            ),
+            legacy,
+        )
+        self.assertNotEqual(
+            dao.source_content_hash(
+                "resume_certificate", row | {"credential_scope": "准驾 C1"}
+            ),
+            legacy,
         )
 
     def test_rejects_incomplete_dimensions_or_foreign_evidence_before_any_write(self):
@@ -94,9 +207,14 @@ class PortraitDAOMySQLTests(unittest.TestCase):
             talent,
             talent_resume,
             talent_profile,
+            talent_profile_evidence,
+            talent_profile_finding,
+            talent_profile_signal,
+            sys_talent_search_refresh,
             r.resume,
             *dao._FACT_COLUMNS,
             talent_profile_supplement,
+            kb_mapping_occurrence,
         ]
         for name in [model.name for model in models] + ["kb_skill"]:
             ddl = self.c.exec_driver_sql(f"SHOW CREATE TABLE `{name}`").one()[1]
@@ -164,7 +282,6 @@ class PortraitDAOMySQLTests(unittest.TestCase):
                 talent_id=1,
                 supplement_type=1,
                 fact_key="cert",
-                fact_label="证书甲",
                 source_type="resume_certificate",
                 source_record_id=102,
                 source_resume_id=22,
@@ -176,12 +293,15 @@ class PortraitDAOMySQLTests(unittest.TestCase):
                 adoption_reason="校验通过",
             )
         )
+        for doc_id in (21, 22, 23):
+            dao.refresh_resume_portrait_knowledge(self.c, doc_id)
 
     def _profile(self, owner, primary):
         self.c.execute(
             insert(talent_profile).values(
                 talent_id=owner,
-                resume_primary_id=primary,
+                published_resume_id=primary,
+                published_resume_revision=primary,
                 profile_version=2,
                 state=2,
             )
@@ -227,9 +347,18 @@ class PortraitDAOMySQLTests(unittest.TestCase):
             dao.input_digest(frozen), dao.input_digest(dao.freeze_inputs(self.c, 1))
         )
         self.c.exec_driver_sql("UPDATE kb_skill SET state=2")
-        changed = dao.freeze_inputs(self.c, 1)
-        self.assertEqual(changed["knowledge"]["skill"], {})
-        self.assertNotEqual(dao.input_digest(changed), dao.input_digest(frozen))
+        with (
+            patch.object(dao, "_knowledge", side_effect=AssertionError("live KB read")),
+            patch.object(
+                dao, "resolve_fact_fields", side_effect=AssertionError("repeat binding")
+            ),
+        ):
+            unchanged = dao.freeze_inputs(self.c, 1)
+            self.assertEqual(dao.input_digest(unchanged), dao.input_digest(frozen))
+        dao.refresh_resume_portrait_knowledge(self.c, 21)
+        refreshed = dao.freeze_inputs(self.c, 1)
+        self.assertEqual(refreshed["knowledge"]["skill"], {})
+        self.assertNotEqual(dao.input_digest(refreshed), dao.input_digest(frozen))
         self.c.execute(
             update(r.resume_certificate)
             .where(r.resume_certificate.c.id == 102)
@@ -264,51 +393,77 @@ class PortraitDAOMySQLTests(unittest.TestCase):
         dimensions = generate_dimensions(frozen, assessed)
         dao.validate_evidence(frozen, dimensions)
         summary = summarize(frozen, dimensions, assessed)
-        from app.models.talent import (
-            talent_profile_capability,
-            talent_profile_evidence,
-            talent_profile_finding,
-        )
+        from app.services.talent.profile_occupational_facts import occupational_facts
 
-        write_facts(self.c, frozen, dimensions, summary, "test")
-        capabilities = list(
-            self.c.execute(
-                select(talent_profile_capability.c.capability_name).where(
-                    talent_profile_capability.c.is_deleted == 0
-                )
-            ).scalars()
+        self._profile(1, 21)
+        profile_id = self.c.scalar(
+            select(talent_profile.c.id).where(talent_profile.c.talent_id == 1)
         )
-        self.assertIn("标准技能", capabilities)
-        evidence = list(
-            self.c.execute(
-                select(talent_profile_evidence.c.source_record_id)
-            ).scalars()
-        )
-        self.assertIn(101, evidence)
-        findings = list(
-            self.c.execute(
-                select(
-                    talent_profile_finding.c.finding_type,
-                    talent_profile_finding.c.finding_code,
-                ).where(talent_profile_finding.c.is_deleted == 0)
+        occupation = occupational_facts(frozen, dimensions, assessed)
+
+        def publish(version):
+            write_facts(
+                self.c,
+                frozen,
+                summary,
+                "test",
+                profile_id=profile_id,
+                profile_version=version,
+                occupational_facts=occupation,
             )
+
+        publish(3)
+        t = talent_profile_signal.c
+        self.assertIn(
+            "credential_validity",
+            self.c.scalars(
+                select(t.signal_type).where(t.profile_id == profile_id)
+            ).all(),
         )
-        self.assertTrue(findings)
-        # A second publication with the same findings keeps one reviewable row each.
-        reviewed = self.c.execute(
+        e = talent_profile_evidence.c
+        evidence = self.c.execute(
+            select(e.source_record_id, e.source_revision).where(
+                e.profile_id == profile_id
+            )
+        ).all()
+        self.assertIn((102, 22), evidence)
+        f = talent_profile_finding.c
+        self.assertEqual(
+            self.c.scalar(
+                select(f.verdict).where(
+                    f.profile_id == profile_id,
+                    f.finding_type == 3,
+                    f.finding_code == "employment_gap",
+                )
+            ),
+            "triggered",
+        )
+        first = self.c.execute(
+            select(f.id, f.finding_key)
+            .where(
+                f.profile_id == profile_id,
+                f.finding_type == 2,
+                f.evidence_digest.is_not(None),
+            )
+            .limit(1)
+        ).one()
+        self.c.execute(
             update(talent_profile_finding)
-            .where(talent_profile_finding.c.finding_code == findings[0][1])
+            .where(f.id == first.id)
             .values(review_status=1)
         )
-        self.assertGreater(reviewed.rowcount, 0)
-        write_facts(self.c, frozen, dimensions, summary, "test")
-        kept = self.c.execute(
-            select(talent_profile_finding.c.review_status).where(
-                talent_profile_finding.c.finding_code == findings[0][1],
-                talent_profile_finding.c.is_deleted == 0,
-            )
-        ).scalars()
-        self.assertIn(1, list(kept))
+        publish(4)
+        self.assertEqual(
+            self.c.execute(
+                select(f.profile_version, f.review_status)
+                .where(
+                    f.profile_id == profile_id,
+                    f.finding_key == first.finding_key,
+                )
+                .order_by(f.profile_version)
+            ).all(),
+            [(3, 1), (4, 1)],
+        )
 
     def test_source_manifest_names_primary_sources_and_supplements(self):
         frozen = dao.freeze_inputs(self.c, 1)
@@ -319,10 +474,37 @@ class PortraitDAOMySQLTests(unittest.TestCase):
             [{"resume_id": 21, "revision": 21}, {"resume_id": 22, "revision": 22}],
         )
         self.assertEqual(manifest["supplement_ids"], [7])
-        self.c.exec_driver_sql("UPDATE kb_skill SET concept_name='后来审核的名称' WHERE concept_code='skill-test'")
+        self.c.exec_driver_sql(
+            "UPDATE kb_skill SET concept_name='后来审核的名称' WHERE concept_code='skill-test'"
+        )
         published = dao.freeze_inputs(self.c, 1, published_manifest=manifest)
-        self.assertEqual(published["knowledge"]["skill"]["skill-test"]["label"], "标准技能")
+        self.assertEqual(
+            published["knowledge"]["skill"]["skill-test"]["label"], "标准技能"
+        )
+        self.assertEqual(
+            dao.freeze_inputs(self.c, 1)["knowledge"]["skill"]["skill-test"]["label"],
+            "标准技能",
+        )
+        dao.refresh_resume_portrait_knowledge(self.c, 21)
         self.assertEqual(
             dao.freeze_inputs(self.c, 1)["knowledge"]["skill"]["skill-test"]["label"],
             "后来审核的名称",
+        )
+
+    def test_old_publication_is_readable_until_missing_resume_snapshot_is_backfilled(
+        self,
+    ):
+        manifest = dao.source_manifest(dao.freeze_inputs(self.c, 1))
+        self.c.execute(
+            update(r.resume)
+            .where(r.resume.c.id == 21)
+            .values(portrait_knowledge_snapshot=None)
+        )
+        with self.assertRaises(dao.MissingResumeKnowledgeSnapshot):
+            dao.freeze_inputs(self.c, 1)
+        unchanged = dao.freeze_inputs(self.c, 1, published_manifest=manifest)
+        self.assertEqual(unchanged["knowledge"], manifest["knowledge"])
+        dao.refresh_resume_portrait_knowledge(self.c, 21)
+        self.assertEqual(
+            dao.freeze_inputs(self.c, 1)["knowledge"], manifest["knowledge"]
         )

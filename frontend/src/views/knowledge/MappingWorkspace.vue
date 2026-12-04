@@ -36,7 +36,7 @@ const selected = ref<MappingOccurrence[]>([])
 const decisionItems = ref<MappingOccurrence[]>()
 const receipt = ref<MappingReceipt>()
 const receiptElement = ref<HTMLElement>()
-const groupSize = 12
+const groupSize = 20
 const fieldSize = 10
 const statusTitle = computed(() => status.value === 'all' ? '全部审核项' : mappingStatuses[status.value || 'pending'])
 const scopedResume = computed(() => queryText('resumeId') || undefined)
@@ -225,7 +225,7 @@ function pageLabel(page: number, total: number, size: number) {
         <header class="card-header field-header">
           <div><h2>{{ activeGroup?.label || '字段出现位置' }}</h2>
             <p v-if="activeGroup">{{ view === 'resume' ? '简历 #' + activeGroup.resumeId : catalogLabels[activeGroup.catalog!] + ' · ' + activeGroup.resumeCount + ' 份简历' }} <i>·</i> {{ activeGroup.occurrenceCount }} 处字段</p></div>
-          <div class="review-action"><span v-if="selected.length">已选{{ catalogLabels[selected[0]!.catalog] }} {{ selected.length }} 处 · {{ selectedPeople }} 份简历</span>
+          <div v-if="view === 'term'" class="review-action"><span v-if="selectionCatalog">目标知识库 <strong>{{ catalogLabels[selectionCatalog] }}</strong> · 已选 {{ selected.length }} 处 · {{ selectedPeople }} 份简历</span>
             <button v-if="selected.length" class="text-button" @click="selected = []">清空</button>
             <button type="button" class="register-button primary" :disabled="!selected.length" @click="openDecision(selected, $event)">审核所选</button>
           </div>
@@ -235,16 +235,24 @@ function pageLabel(page: number, total: number, size: number) {
         <p v-else-if="!occurrences?.list.length" class="board-empty">没有可展示的字段。</p>
         <div v-else class="field-table-scroll">
           <table class="field-table" aria-label="字段出现位置">
-            <thead><tr><th scope="col" class="check-column">
-              <input type="checkbox" aria-label="选择本页同词库字段" title="选择本页同词库字段；混合词库时先选一项"
-                :checked="checkedPage" :disabled="!pageSelection.length" @change="togglePage" />
-            </th><th scope="col">字段原文</th><th scope="col">来源与上下文</th><th scope="col">映射状态</th><th scope="col">操作</th></tr></thead>
+            <thead><tr>
+              <th v-if="view === 'term'" scope="col" class="check-column">
+                <input type="checkbox" aria-label="选择本页同词库字段" title="选择本页同词库字段；混合词库时先选一项"
+                  :checked="checkedPage" :disabled="!pageSelection.length" @change="togglePage" />
+              </th>
+              <th scope="col" class="original-column">字段原文</th>
+              <th scope="col" class="catalog-column">目标知识库</th>
+              <th scope="col">来源与上下文</th>
+              <th scope="col" class="status-column">映射状态</th>
+              <th scope="col" class="action-column">操作</th>
+            </tr></thead>
             <tbody><tr v-for="item in occurrences.list" :key="item.id" :data-occurrence-id="item.id">
-              <td><input type="checkbox" :aria-label="'选择 ' + item.original + ' · ' + item.id" :checked="selectedIds.has(item.id)"
+              <td v-if="view === 'term'"><input type="checkbox" :aria-label="'选择 ' + item.original + ' · ' + item.id" :checked="selectedIds.has(item.id)"
                 :disabled="!item.editable || !!(selectionCatalog && selectionCatalog !== item.catalog) || (selected.length >= 200 && !selectedIds.has(item.id))"
                 :title="!item.editable ? '此记录仅供查看' : selectionCatalog && selectionCatalog !== item.catalog ? '本次审核仅处理同一词库的字段' : undefined" @change="toggle(item)" /></td>
-              <td><strong class="original">{{ item.original }}</strong><small>{{ catalogLabels[item.catalog] }} <i>·</i> {{ item.talentId ? '人才画像' : evidenceFieldLabel(item.sourceField) }}</small>
+              <td><strong class="original">{{ item.original }}</strong><small>{{ item.talentId ? '人才画像' : evidenceFieldLabel(item.sourceField) }}</small>
                 <small v-if="item.qualifiers.length">限定 {{ item.qualifiers.join(' / ') }}</small></td>
+              <td><span class="catalog-name">{{ catalogLabels[item.catalog] }}</span></td>
               <td><template v-if="view === 'term'"><strong class="candidate">{{ item.candidateName }}</strong> <span class="row-meta">#{{ item.resumeId }}</span></template>
                 <span v-if="item.context" class="context-text">{{ item.context }}</span>
                 <span v-else-if="!item.parseTaskId && view === 'resume'" class="row-meta">当前档案</span>
@@ -252,10 +260,10 @@ function pageLabel(page: number, total: number, size: number) {
                 <MappingEvidence :item="item" /></td>
               <td><span class="mapping-state" :data-status="item.status">{{ mappingStatuses[item.status] }}</span>
                 <small v-if="item.reference">{{ item.reference }}</small><small v-if="item.decisionReason" :title="item.reviewedBy || undefined">{{ item.decisionReason }}</small></td>
-              <td>
-                <button v-if="view === 'resume' && item.editable" type="button" class="text-button" @click="openDecision([item], $event)">审核</button>
-                <RouterLink v-else class="text-button source-link" :to="resumeLink(item)">查看简历</RouterLink>
-              </td>
+              <td><div class="cell-actions">
+                <button type="button" class="text-button" :disabled="!item.editable" :title="item.editable ? undefined : '此记录仅供查看'" @click="openDecision([item], $event)">审核</button>
+                <RouterLink class="text-button" :to="resumeLink(item)">查看简历</RouterLink>
+              </div></td>
             </tr></tbody>
           </table>
         </div>
@@ -265,7 +273,7 @@ function pageLabel(page: number, total: number, size: number) {
         </nav>
       </section>
     </div>
-    <MappingDecisionPanel v-if="decisionItems" :items="decisionItems" :from-portrait="queryText('origin') === 'portrait'" @close="decisionItems = undefined" @applied="applied" />
+    <MappingDecisionPanel v-if="decisionItems" :items="decisionItems" @close="decisionItems = undefined" @applied="applied" />
   </section>
 </template>
 
@@ -301,7 +309,9 @@ function pageLabel(page: number, total: number, size: number) {
 .field-header p { margin: 3px 0 0; }
 .field-header { align-items: center; }
 .review-action { flex-wrap: wrap; justify-content: flex-end; flex-shrink: 0; }
+.group-list { max-height: max(240px, calc(100dvh - 192px)); overflow: auto; }
 .group-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 44px; padding: 5px 12px; border: 0; border-inline-start: 3px solid transparent; border-bottom: 1px solid var(--soft-rule); background: transparent; color: var(--ink); font: inherit; text-align: start; cursor: pointer; }
+.group-row:last-child { border-bottom: 0; }
 .group-row:hover { background: var(--desk); }
 .group-row[aria-pressed=true] { border-inline-start-color: var(--accent); background: var(--accent-soft); }
 .group-label { display: grid; gap: 2px; min-width: 0; }
@@ -309,21 +319,24 @@ function pageLabel(page: number, total: number, size: number) {
 .group-label small, .row-count, .field-table small { color: var(--quiet); font-size: var(--font-size-caption); }
 .row-count { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .board-pager { justify-content: flex-end; padding: 6px 10px; }
+.group-card .board-pager { border-top: 1px solid var(--soft-rule); }
 .board-pager .icon-button { min-height: 24px; height: 24px; width: 24px; }
 .field-table-scroll { overflow: auto; }
 .field-table { border-collapse: collapse; width: 100%; min-width: 550px; font-size: var(--font-size-body); table-layout: fixed; }
 .field-table th, .field-table td { padding: 8px 10px; text-align: start; overflow-wrap: anywhere; vertical-align: top; }
 .field-table thead th { padding-block: 5px; color: var(--quiet); background: var(--desk); font-size: var(--font-size-meta); font-weight: var(--font-weight-semibold); }
 .field-table .check-column { width: 44px; }
-.field-table th:nth-child(2) { width: 34%; }
-.field-table th:nth-child(4) { width: 16%; }
-.field-table th:last-child { width: 72px; }
+.field-table .original-column { width: 27%; }
+.field-table .catalog-column { width: 108px; }
+.field-table .status-column { width: 15%; }
+.field-table .action-column { width: 108px; }
+.field-table .cell-actions { flex-wrap: nowrap; align-items: baseline; }
 .field-table tbody td { border-bottom: 1px solid var(--soft-rule); }
 .field-table tbody tr:last-child td { border-bottom: 0; }
 .field-table tbody tr:has(input:checked) { background: var(--accent-soft); }
 .field-table input { margin: 2px 0; accent-color: var(--accent); }
 .field-table small { display: block; margin-top: 3px; line-height: var(--line-height-body); }
-.original { font-weight: var(--font-weight-semibold); }
+.original, .catalog-name { font-weight: var(--font-weight-semibold); }
 .context-text { display: block; }
 .candidate { color: var(--candidate-blue); font-weight: var(--font-weight-semibold); }
 .source-link { white-space: nowrap; }
@@ -334,6 +347,7 @@ function pageLabel(page: number, total: number, size: number) {
 
 @media (max-width: 880px) {
   .review-columns { grid-template-columns: minmax(0, 1fr); }
+  .group-list { max-height: 42dvh; }
   .field-header { flex-wrap: wrap; }
   .review-action { min-width: 0; flex-shrink: 1; justify-content: flex-start; }
   .search-control { max-width: 100%; }

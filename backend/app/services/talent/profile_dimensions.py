@@ -7,8 +7,8 @@ from datetime import datetime
 
 from app.common.constants.talent_constants import DIMENSION_KEYS
 from app.common.util.project_industry_context import (
-    explicit_project_industries,
-    project_contexts,
+    employer_nature_label,
+    resolved_project_contexts,
     work_industry_contexts,
 )
 from app.common.util.resume_text_util import resume_lookup_key
@@ -93,6 +93,97 @@ def _experience_ref(table, row):
     return f"{row['resume_id']}/{table}/{row['id']}"
 
 
+def _archived_candidates(frozen, table, row):
+    return (
+        frozen.get("knowledge", {})
+        .get("archived_semantics", {})
+        .get(_experience_ref(table, row))
+    )
+
+
+def _completed_archive(frozen, table, row):
+    return _archived_candidates(frozen, table, row) is not None and (
+        _experience_ref(table, row)
+        not in frozen["knowledge"].get("partial_archive_semantics", ())
+    )
+
+
+def _semantic_items(frozen, catalogs):
+    """Project same-source candidates using the current portrait result first."""
+    for table, row in _rows(frozen, WORK, PROJECT):
+        ref = _experience_ref(table, row)
+        new = frozen["knowledge"].get("talent_semantics", {}).get(ref, ())
+        candidates = [(candidate, "talent_semantic") for candidate in new] + [
+            (candidate, "archive_semantic")
+            for candidate in _archived_candidates(frozen, table, row) or ()
+        ]
+        seen = set()
+        for candidate, origin in candidates:
+            catalog = candidate["catalog"]
+            relation = candidate["relation"]
+            key = catalog, candidate["conceptCode"], relation
+            if catalog not in catalogs or relation == "team_environment" or key in seen:
+                continue
+            seen.add(key)
+            label, code = candidate["name"], candidate["conceptCode"]
+            tag_type = {
+                "position": 2,
+                "industry": 5 if relation == "employer_industry" else 4,
+                "function": 6,
+                "skill": 11,
+            }[catalog]
+            proofs = candidate["evidence"]
+            kind = catalog
+            if catalog == "skill":
+                kind = (
+                    "skill_use" if relation == "practiced_skill" else "skill_declared"
+                )
+            item = _item(
+                frozen,
+                table,
+                row,
+                kind=kind,
+                label=label,
+                detail=_join(
+                    row.get("company_name"),
+                    row.get("project_name"),
+                    proofs[0]["snippet"],
+                ),
+                quote=proofs[0]["snippet"],
+                code=code,
+                facts={
+                    "experience_ref": ref,
+                    "origin": origin,
+                    "relationship": relation,
+                    "usage": proofs[0]["snippet"],
+                },
+                projections=[_tag(tag_type, label, code)],
+            )
+            locator = item["evidence"][0]
+            item["evidence"] = [
+                locator
+                | {"snippet": proof["snippet"], "confidence": candidate["confidence"]}
+                for proof in proofs
+            ]
+            if catalog == "skill":
+                capability_type = {"SKILL": 1, "TOOL": 2, "METHOD": 3}.get(
+                    candidate.get("qualifier"), 1
+                )
+                item["projections"].append(
+                    {
+                        "kind": "capability",
+                        "values": {
+                            "capability_type": capability_type,
+                            "capability_name": label,
+                            "concept_code": code,
+                            "proficiency_code": 0,
+                            "is_historical": int(item["historical"]),
+                        },
+                    }
+                )
+            yield item
+
+
 def _positions(frozen):
     for table, row in _rows(frozen, WORK, PROJECT):
         for kind, field, code_field, tag in (
@@ -112,6 +203,13 @@ def _positions(frozen):
                 raw,
                 row.get("role_name"),
             )
+            projections = [_tag(tag, label, term.get("reference"))]
+            role = row.get("role_name") if kind == "position" else None
+            if role and resume_lookup_key(role) not in {
+                resume_lookup_key(raw or ""),
+                resume_lookup_key(label),
+            }:
+                projections.append(_tag(tag, role, snippet=role))
             yield _item(
                 frozen,
                 table,
@@ -126,8 +224,9 @@ def _positions(frozen):
                     "raw": raw,
                     "role_name": row.get("role_name"),
                 },
-                projections=[_tag(tag, label, term.get("reference"))],
+                projections=projections,
             )
+    yield from _semantic_items(frozen, {"position", "function"})
 
 
 def _industries(frozen):
@@ -163,41 +262,51 @@ def _industries(frozen):
                 },
                 projections=[_tag(10, name, company.get("reference"))],
             )
+        raw_industry = row.get("industry_name")
+        if employer_nature_label(raw_industry):
+            raw_industry = None
         industry_code = row.get("industry_concept_code")
         if not industry_code and table == WORK:
             industry_code = (
                 frozen["knowledge"]
                 .get("work_industry_terms", {})
-                .get((row.get("industry_name") or "").strip())
+                .get((raw_industry or "").strip())
             )
         industry = _entry(frozen, "industry", industry_code)
-        label = industry.get("label") or row.get("industry_name")
-        if label:
+        label = industry.get("label") or raw_industry
+        if label and not employer_nature_label(label):
             yield _item(
                 frozen,
                 table,
                 row,
                 kind="industry",
                 label=label,
-                detail=_join("经历原文", name, row.get("industry_name")),
-                quote=row.get("industry_name") or row["industry_concept_code"],
+                detail=_join("经历原文", name, raw_industry),
+                quote=raw_industry or row["industry_concept_code"],
                 code=industry.get("reference"),
                 facts={
                     "experience_ref": exp,
                     "origin": "experience",
-                    "raw": row.get("industry_name"),
+                    "raw": raw_industry,
                 },
                 projections=[_tag(4, label, industry.get("reference"))],
             )
-        if table == WORK and not label and not row.get("industry_concept_code"):
+        if (
+            table == WORK
+            and not label
+            and not row.get("industry_concept_code")
+            and not _completed_archive(frozen, table, row)
+        ):
             seen = set()
             for quote, raw in work_industry_contexts(row):
+                if employer_nature_label(raw):
+                    continue
                 code = row.get("context_industry_codes", {}).get(raw) or frozen[
                     "knowledge"
                 ].get("work_industry_terms", {}).get(raw)
                 term = _entry(frozen, "industry", code)
                 label = term.get("label") or raw
-                if label not in seen:
+                if label not in seen and not employer_nature_label(label):
                     seen.add(label)
                     yield _item(
                         frozen,
@@ -219,7 +328,7 @@ def _industries(frozen):
         if isinstance(directory, list):
             for code in dict.fromkeys(x for x in directory if isinstance(x, str)):
                 term = _entry(frozen, "industry", code)
-                if term:
+                if term and not employer_nature_label(term["label"]):
                     yield _item(
                         frozen,
                         table,
@@ -238,17 +347,13 @@ def _industries(frozen):
                     )
 
     contexts = frozen["knowledge"].get("project_industry_terms", {})
+    catalog = frozen["knowledge"].get("industry", {})
     for table, row in _rows(frozen, PROJECT):
-        seen = set()
-        explicit_quotes = set()
-        for quote, raw in explicit_project_industries(row):
-            explicit_quotes.add(quote)
-            code = row.get("context_industry_codes", {}).get(raw, contexts.get(raw))
-            term = _entry(frozen, "industry", code)
-            label = term.get("label") or raw
-            if (code or label) in seen:
-                continue
-            seen.add(code or label)
+        if _completed_archive(frozen, table, row):
+            continue
+        for quote, raw, code, label in resolved_project_contexts(
+            row, contexts, catalog
+        ):
             yield _item(
                 frozen,
                 table,
@@ -265,35 +370,7 @@ def _industries(frozen):
                 },
                 projections=[_tag(4, label, code)],
             )
-        if contexts:
-            for quote, names in project_contexts(row):
-                if quote in explicit_quotes:
-                    continue
-                # Prefer a more specific expression within the same clause.
-                for raw in sorted(names, key=len, reverse=True):
-                    code = contexts.get(raw)
-                    term = _entry(frozen, "industry", code)
-                    if not term:
-                        continue
-                    if code not in seen:
-                        seen.add(code)
-                        yield _item(
-                            frozen,
-                            table,
-                            row,
-                            kind="industry",
-                            label=term["label"],
-                            detail=_join("项目业务场景", row.get("project_name"), raw),
-                            quote=quote,
-                            code=code,
-                            facts={
-                                "experience_ref": _experience_ref(table, row),
-                                "origin": "project_context",
-                                "raw": raw,
-                            },
-                            projections=[_tag(4, term["label"], code)],
-                        )
-                    break
+    yield from _semantic_items(frozen, {"industry"})
 
 
 def _date_text(row, field):
@@ -353,6 +430,8 @@ def _experience(frozen):
             else None
         )
         extras = {"experience_ref": _experience_ref(table, row)}
+        if nature := employer_nature_label(row.get("industry_name")):
+            extras.update(employer_nature=nature, industry_name=None)
         if parent:
             extras["parent_experience_ref"] = _experience_ref(WORK, parent)
             if parent.get("company_name"):
@@ -566,6 +645,9 @@ def intent_detail(row):
         f"{row['notice_period_days']} 天可到岗"
         if row.get("notice_period_days") is not None
         else None,
+        row.get("available_on"),
+        row.get("work_arrangement"),
+        row.get("preference_note"),
     )
 
 
@@ -623,6 +705,12 @@ _DRIVING = re.compile(
 _NON_USE = re.compile(
     r"尚未|没有|未曾|未能|未(?:实际|使用|运用|操作|驾驶|采用)|无需|不能|不会|不熟悉|不使用|不负责|计划|希望|学习使用|要求|需具备"
 )
+_TEAM_USAGE = re.compile(
+    r"(?:团队|小组|同事|客户|他人)[^，,。]{0,14}(?:使用|运用|采用|操作)"
+)
+_DIRECT_ACTOR = re.compile(
+    r"(?:本人|我|个人|亲自|独立)[^，,。]{0,14}(?:使用|运用|采用|操作)"
+)
 _STACK_SEPARATORS = re.compile(r"[,，、;；|\n]+")
 _UNNAMED_TOOL = re.compile(
     r"(?:各种|各类|多种|不同|多款|若干|一些|其他|其它)(?:作图|办公|绘图)(?:工具|软件)|"
@@ -634,6 +722,13 @@ _UNNAMED_TOOL = re.compile(
 def skill_mentions(frozen):
     """Yield each performed or self-reported skill with its own source quote and grade."""
     for table, row in _rows(frozen, WORK, PROJECT):
+        if _completed_archive(frozen, table, row):
+            continue
+        blockers = (
+            frozen.get("knowledge", {})
+            .get("talent_nonpractice_terms", {})
+            .get(_experience_ref(table, row), ())
+        )
         if table == PROJECT:
             for token in _STACK_SEPARATORS.split(row.get("tech_stack") or ""):
                 token = token.strip()
@@ -642,6 +737,7 @@ def skill_mentions(frozen):
                     and len(token) <= 80
                     and not _NON_USE.search(token)
                     and not _UNNAMED_TOOL.fullmatch(token)
+                    and resume_lookup_key(token) not in blockers
                 ):
                     yield table, row, token, token, 1, 0
         for field in (
@@ -653,16 +749,28 @@ def skill_mentions(frozen):
         ):
             if field in {"responsibilities", "work_content", "project_content"}:
                 for label, excerpt in practice_labels(row.get(field) or ""):
-                    if not _NON_USE.search(excerpt):
+                    if not _NON_USE.search(excerpt) and (
+                        resume_lookup_key(label) not in blockers
+                        or _DIRECT_ACTOR.search(excerpt)
+                    ):
                         yield table, row, label, excerpt, 3, 0
             for clause in re.split(r"[。！？；;\n]", row.get(field) or ""):
                 clause = clause.strip()
                 if _NON_USE.search(clause):
                     continue
+                direct_actor = _DIRECT_ACTOR.search(clause)
+                if not direct_actor and _TEAM_USAGE.search(clause):
+                    continue
                 for match in _USE.finditer(clause):
                     for token in re.split(r"[、/和与及,，]", match["object"]):
                         value = token.strip().rstrip(".")
-                        if value and not _UNNAMED_TOOL.fullmatch(value):
+                        if (
+                            value
+                            and not _UNNAMED_TOOL.fullmatch(value)
+                            and (
+                                resume_lookup_key(value) not in blockers or direct_actor
+                            )
+                        ):
                             yield table, row, value, clause, 1, 0
                 for match in _DRIVING.finditer(clause):
                     yield table, row, match.group(), clause, 1, 0
@@ -791,6 +899,8 @@ def _skills(frozen):
                 _tag(11, label, code),
             ],
         )
+
+    yield from _semantic_items(frozen, {"skill"})
 
 
 def generate_dimension(key: str, frozen: dict, assessed_at: datetime) -> list[dict]:

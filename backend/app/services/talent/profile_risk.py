@@ -14,16 +14,35 @@ from app.common.util.project_industry_context import (
 )
 from app.common.util.resume_contact_mask import ResumeContactMask
 from app.common.util.resume_profile_util import _whole_months
+from app.services.talent.profile_credential_facts import credential_facts
 from app.services.talent.profile_dimensions import PROJECT, WORK, experience_period
 
-RULE_VERSION = "career-risk-2"
-# Rule keys in display order with their public names. Each key names one
-# talent_profile.risk_* column that stores the published verdict.
-RISK_CHECKS = (
+RULE_VERSION = "career-risk-3"
+EDUCATION_OVERLAP_RULE_VERSION = "education-overlap-1"
+EDUCATION_OVERLAP_KEY = "education_period_overlap"
+EDUCATION_OVERLAP_LABEL = "教育经历时间重叠"
+CAREER_OVERLAP_KEY = "career_period_overlap"
+CAREER_OVERLAP_LABEL = "经历时间重叠"
+TIMELINE_RISK_PRODUCERS = {
+    EDUCATION_OVERLAP_KEY: EDUCATION_OVERLAP_RULE_VERSION,
+    CAREER_OVERLAP_KEY: "career-overlap-1",
+}
+LEGACY_RISK_CHECKS = (
     ("employment_gap", "GAP期长"),
     ("date_conflict", "时间冲突"),
     ("industry_change", "跨行/跨岗"),
     ("frequent_moves", "频繁跳槽"),
+)
+BASE_RISK_CHECKS = LEGACY_RISK_CHECKS + (
+    ("project_period_conflict", "项目任职日期矛盾"),
+    ("ongoing_date_conflict", "至今日期矛盾"),
+    ("employment_type_conflict", "任职性质矛盾"),
+    ("certificate_expired", "披露证照已到期"),
+)
+RISK_CHECKS = (
+    *BASE_RISK_CHECKS,
+    (EDUCATION_OVERLAP_KEY, EDUCATION_OVERLAP_LABEL),
+    (CAREER_OVERLAP_KEY, CAREER_OVERLAP_LABEL),
 )
 _MASK = ResumeContactMask([])
 _EMPLOYMENT = {1: "全职", 2: "兼职", 3: "实习", 4: "外包或派遣", 5: "自由职业"}
@@ -73,9 +92,10 @@ def _item(code, title, detail, refs):
             ref["source_record_id"],
             ref["snippet"],
         ] = ref
+    safe_title = _MASK.text(title)
     return {
         "code": code,
-        "title": _MASK.text(title),
+        "title": safe_title if len(safe_title) <= 150 else safe_title[:149] + "…",
         "detail": _MASK.text(detail),
         "evidence": list(unique.values()),
     }
@@ -168,11 +188,20 @@ def _disjoint(a, b):
     return a and b and (a[1] < b[0] or b[1] < a[0])
 
 
+def _appointment_role(period):
+    row = period.row
+    return _name(
+        row.get("position_concept_code")
+        or row.get("position_title")
+        or row.get("role_name")
+    )
+
+
 def _conflicts(periods, assessed=None):
     items, disputed = [], set()
     groups = defaultdict(list)
     for p in periods:
-        if p.inverted:
+        if p.inverted and p.row.get("end_date"):
             disputed.add(p.source_key)
             items.append(
                 _item(
@@ -182,14 +211,8 @@ def _conflicts(periods, assessed=None):
                     [p.ref],
                 )
             )
-        if p.table == WORK and p.employer:
-            role = _name(
-                p.row.get("position_concept_code")
-                or p.row.get("position_title")
-                or p.row.get("role_name")
-            )
-            if role:
-                groups[p.employer, role].append(p)
+        if p.table == WORK and p.employer and (role := _appointment_role(p)):
+            groups[p.employer, role].append(p)
     for group in groups.values():
         for a, b in combinations(group, 2):
             if a.row["resume_id"] == b.row["resume_id"] or a.inverted or b.inverted:
@@ -642,6 +665,349 @@ def _target_change(work, disputed, frozen, dimensions, assessed):
     )
 
 
+def _linked_project_period(periods, work, disputed, assessed):
+    appointments = {(p.row["resume_id"], p.row["id"]): p for p in work}
+    items, evaluated = [], False
+    for project in periods:
+        if project.table != PROJECT or not project.start or not project.end:
+            continue
+        job = appointments.get(
+            (project.row["resume_id"], project.row.get("work_experience_id"))
+        )
+        if (
+            not job
+            or not job.start
+            or not job.end
+            or job.source_key in disputed
+            or project.source_key in disputed
+            or project.end[1] > assessed
+        ):
+            continue
+        evaluated = True
+        if project.end[1] < job.start[0] or project.start[0] > job.end[1]:
+            items.append(
+                _item(
+                    "PROJECT_OUTSIDE_LINKED_WORK",
+                    f"核对{project.label}与关联任职的日期",
+                    "按已披露的日期精度，项目和其明确关联的任职仍完全处于不同时间段。",
+                    [project.ref, job.ref],
+                )
+            )
+    return _check(
+        "project_period_conflict",
+        "项目任职日期矛盾",
+        items,
+        evaluated,
+        "比较明确关联的项目与任职，两个可证期间完全不相交时提示核对。",
+        "缺少明确的任职关联或可比较的项目和任职日期。",
+    )
+
+
+def _ongoing_date(periods, primary, assessed):
+    ongoing = [
+        p
+        for p in periods
+        if p.row["resume_id"] == primary and p.row.get("is_ongoing") and p.start
+    ]
+    items = [
+        _item(
+            "ONGOING_NOT_STARTED",
+            f"核对{p.label}的至今标记",
+            f"材料标为至今，但最早可能开始日 {p.start[0]} 晚于评估日 {assessed}。",
+            [p.ref],
+        )
+        for p in ongoing
+        if p.start[0] > assessed
+    ]
+    return _check(
+        "ongoing_date_conflict",
+        "至今日期矛盾",
+        items,
+        bool(ongoing),
+        "检查主简历标为至今的经历是否明确始于评估日之后。",
+        "没有可用来核对至今标记的起始日期。",
+    )
+
+
+def _employment_type_conflict(work, disputed, assessed):
+    groups = defaultdict(list)
+    for p in work:
+        row = p.row
+        if (
+            p.source_key not in disputed
+            and p.employer
+            and p.start
+            and p.end
+            and p.start[1] <= p.end[0]
+            and p.end[1] <= assessed
+            and not row.get("is_ongoing")
+            and row.get("start_precision") in (2, 3)
+            and row.get("end_precision") in (2, 3)
+            and row.get("employment_type") in (1, 2)
+            and (role := _appointment_role(p))
+        ):
+            groups[p.employer, role, p.start, p.end].append(p)
+    items, evaluated = [], False
+    for group in groups.values():
+        for a, b in combinations(group, 2):
+            if a.row["resume_id"] == b.row["resume_id"]:
+                continue
+            evaluated = True
+            if a.row["employment_type"] != b.row["employment_type"]:
+                items.append(
+                    _item(
+                        "APPOINTMENT_EMPLOYMENT_TYPE_CONFLICT",
+                        f"核对{a.label}同次任职的用工性质",
+                        "两份已采用来源记录相同雇主、岗位、入职和离职期间，分别标为全职与兼职。",
+                        [a.ref, b.ref],
+                    )
+                )
+    return _check(
+        "employment_type_conflict",
+        "任职性质矛盾",
+        items,
+        evaluated,
+        "核对多来源中雇主、岗位与起止日期相同的全职或兼职记录。",
+        "缺少可确认属于同次任职的多来源用工性质。",
+    )
+
+
+def _credential_keys(fact):
+    keys = [("name", _name(fact["name"]))]
+    if reference := fact.get("certificateId"):
+        keys.append(("catalog", reference))
+    if fact["family"] == "driver_license":
+        keys.append(("family", fact["family"]))
+    return keys
+
+
+def _expired_certificate(frozen, assessed):
+    # Check alternative adopted disclosures before flagging an old certificate.
+    # A recorded expiry describes one document, including before a renewal.
+    by_key, structured = defaultdict(list), []
+    for fact in credential_facts(frozen, assessed):
+        for key in _credential_keys(fact):
+            by_key[key].append(fact)
+        if fact["source"]["sourceType"] == "resume_certificate":
+            structured.append(fact)
+    items = []
+    for fact in structured:
+        if fact["validityStatus"] != "expired" or any(
+            other["validityStatus"] != "expired"
+            for key in _credential_keys(fact)
+            for other in by_key[key]
+        ):
+            continue
+        source = fact["source"]
+        expiry = fact["validUntil"]
+        date_note = f"披露到期日为 {expiry}" if expiry else "材料标注该证照已到期"
+        items.append(
+            _item(
+                "CERTIFICATE_EXPIRED",
+                f"核对{fact['name']}的续期情况",
+                f"{date_note}，评估日为 {assessed}。核对当前有效证件。",
+                [
+                    {
+                        "source_type": source["sourceType"],
+                        "source_resume_id": int(source["resumeId"]),
+                        "source_record_id": int(source["recordId"]),
+                        "snippet": f"{source['snippet']} · {expiry or fact['validityNote'] or '已到期'}"[
+                            :500
+                        ],
+                    },
+                ],
+            )
+        )
+    return _check(
+        "certificate_expired",
+        "披露证照已到期",
+        items,
+        any(fact["validityStatus"] != "unknown" for fact in structured),
+        "证照已明确到期，且已采用资料中相同资质没有其他可能有效的披露。",
+        "未发现有效期限可核对的证照记录。",
+    )
+
+
+def next_risk_assessment_on(frozen, certificates, assessed):
+    """First date that can change a date-sensitive verdict on the same facts."""
+    boundaries = [
+        period.start[0]
+        for period in _periods(frozen, assessed)
+        if period.row["resume_id"] == frozen["primary_resume_id"]
+        and period.row.get("is_ongoing")
+        and period.start
+        and period.start[0] > assessed
+    ]
+    for certificate in certificates:
+        if (
+            certificate["source"]["sourceType"] != "resume_certificate"
+            or certificate["validityStatus"] in ("revoked", "suspended")
+            or not (value := certificate.get("validUntil"))
+        ):
+            continue
+        expires = date.fromisoformat(value)
+        if assessed <= expires < date.max:
+            boundaries.append(expires + timedelta(days=1))
+    return min(boundaries, default=None)
+
+
+def _timeline_identity_name(value):
+    return "".join(character for character in _name(value) if character.isalnum())
+
+
+def _distinct_education(left, right):
+    # Prefer standard references and compare names only when a reference is absent.
+    # Extra detail on one otherwise compatible record can describe the same study.
+    for code, name in (
+        ("school_id", "school_name"),
+        ("major_concept_code", "major_name"),
+        ("education_level", "degree_name"),
+    ):
+        a, b = left.get(code), right.get(code)
+        if code == "education_level":
+            a = a if a in range(1, 6) else None
+            b = b if b in range(1, 6) else None
+        if not (a and b):
+            a, b = (_timeline_identity_name(row.get(name)) for row in (left, right))
+        if a and b and a != b:
+            return True
+    return False
+
+
+def _education_period_ref(row):
+    title = (
+        "／".join(
+            dict.fromkeys(
+                row[field].strip()
+                for field in ("school_name", "major_name", "degree_name")
+                if row.get(field) and row[field].strip()
+            )
+        )
+        or "教育经历"
+    )
+    period = experience_period(row)
+    ref = _evidence("resume_education", row, f"{title} · {period}")
+    return title, ref | {"evidence_role": "comparison"}
+
+
+def _timeline_period(table, row, assessed):
+    start = date_bounds(row.get("start_date"), row.get("start_precision"))
+    end = date_bounds(row.get("end_date"), row.get("end_precision"))
+    if end is None and not row.get("end_date") and row.get("is_ongoing") == 1:
+        end = (assessed, assessed)
+    entity = row.get("company_id")
+    employer = f"id:{entity}" if entity else _name(row.get("company_name"))
+    return Period(row, table, employer, start, end)
+
+
+def _distinct_timeline_periods(left, right):
+    if left.table != right.table:
+        return True
+    if left.table == "resume_education":
+        return _distinct_education(left.row, right.row)
+    if _different_employers(left, right):
+        return True
+    a, b = left.row, right.row
+    roles = a.get("position_concept_code"), b.get("position_concept_code")
+    if not all(roles):
+        roles = tuple(
+            _timeline_identity_name(row.get("position_title") or row.get("role_name"))
+            for row in (a, b)
+        )
+    types = a.get("employment_type"), b.get("employment_type")
+    return bool(all(roles) and roles[0] != roles[1]) or (
+        all(kind in _EMPLOYMENT for kind in types) and types[0] != types[1]
+    )
+
+
+def _timeline_ref(period):
+    if period.table == "resume_education":
+        return _education_period_ref(period.row)
+    kind = "实习" if period.row.get("employment_type") == 3 else "工作"
+    return f"{period.label}（{kind}）", period.ref | {"evidence_role": "comparison"}
+
+
+def _timeline_overlap(periods, assessed, *, education_only, covered_work_pairs=()):
+    available = [
+        period
+        for period in periods
+        if period.start and period.end and not period.inverted
+    ]
+    incomplete = len(available) != len(periods)
+    items = []
+    for left, right in combinations(available, 2):
+        if not education_only and left.table == right.table == "resume_education":
+            continue
+        if (
+            not _distinct_timeline_periods(left, right)
+            or frozenset((left.source_key, right.source_key)) in covered_work_pairs
+        ):
+            continue
+        # Use the latest possible start and earliest possible end. Equality can be
+        # a normal handover, and an ambiguous month/year does not prove overlap.
+        start = max(left.start[1], right.start[1])
+        end = min(left.end[0], right.end[0], assessed)
+        if start >= end:
+            incomplete |= max(left.start[0], right.start[0]) < min(
+                left.end[1], right.end[1], assessed
+            )
+            continue
+        left_title, left_ref = _timeline_ref(left)
+        right_title, right_ref = _timeline_ref(right)
+        detail = "学习方式与时间" if education_only else "各段的时间和实际安排"
+        items.append(
+            _item(
+                "EDUCATION_PERIOD_OVERLAP"
+                if education_only
+                else "CAREER_PERIOD_OVERLAP",
+                f"{left_title}与{right_title}的时间重叠",
+                f"按已披露的日期精度，两段经历至少在 {start} 至 {end} 同期，请核对{detail}。",
+                [left_ref, right_ref],
+            )
+        )
+    key, label, scope = (
+        (EDUCATION_OVERLAP_KEY, EDUCATION_OVERLAP_LABEL, "教育经历")
+        if education_only
+        else (CAREER_OVERLAP_KEY, CAREER_OVERLAP_LABEL, "教育、工作和实习经历")
+    )
+    return _check(
+        key,
+        label,
+        items,
+        bool(available) and not incomplete,
+        f"比较主简历中可区分的{scope}，仅提示按已披露日期可确定的时间重叠。",
+        f"主简历的{scope}缺少可比较的起止日期，或日期精度不足以确认是否重叠。",
+    )
+
+
+def timeline_overlap_checks(education, work, assessed, *, covered_work_pairs=()):
+    """Assess primary-resume timelines; project work can be concurrent."""
+    schooling = [
+        _timeline_period("resume_education", row, assessed) for row in education
+    ]
+    appointments = [_timeline_period(WORK, row, assessed) for row in work]
+    return (
+        _timeline_overlap(schooling, assessed, education_only=True),
+        _timeline_overlap(
+            schooling + appointments,
+            assessed,
+            education_only=False,
+            covered_work_pairs=covered_work_pairs,
+        ),
+    )
+
+
+def _full_time_overlap_pairs(conflicts):
+    return {
+        frozenset(
+            (ref["source_type"], ref["source_resume_id"], ref["source_record_id"])
+            for ref in item["evidence"]
+        )
+        for item in conflicts["items"]
+        if item["code"] == "OVERLAPPING_FULL_TIME"
+    }
+
+
 def assess_career_risks(frozen, dimensions, assessed):
     periods = list(_periods(frozen, assessed))
     disputed, conflicts = _conflicts(periods, assessed)
@@ -655,5 +1021,24 @@ def assess_career_risks(frozen, dimensions, assessed):
             conflicts,
             _target_change(work, disputed, frozen, dimensions, assessed),
             _moves(work, disputed, assessed),
+            _linked_project_period(periods, work, disputed, assessed),
+            _ongoing_date(periods, frozen["primary_resume_id"], assessed),
+            _employment_type_conflict(work, disputed, assessed),
+            _expired_certificate(frozen, assessed),
+            *timeline_overlap_checks(
+                (
+                    row
+                    for row in frozen["facts"].get("resume_education", ())
+                    if row["resume_id"] == frozen["primary_resume_id"]
+                ),
+                (
+                    period.row
+                    for period in periods
+                    if period.table == WORK
+                    and period.row["resume_id"] == frozen["primary_resume_id"]
+                ),
+                assessed,
+                covered_work_pairs=_full_time_overlap_pairs(conflicts),
+            ),
         ],
     }

@@ -16,6 +16,7 @@ from app.common.util.people_actions import (
     people_actions,
 )
 from app.common.util.resume_contact_mask import ResumeContactMask
+from app.common.util.resume_education_order import education_recency_key
 from app.services.talent.profile_dimensions import experience_period
 
 GROUPS = {
@@ -282,6 +283,8 @@ def _industry(item, row, frozen):
             "experience": "resume_industry",
             "company_directory": "company_directory",
             "project_context": "project_context",
+            "archive_semantic": "archive_industry",
+            "talent_semantic": "talent_industry",
         }[origin],
         item,
         (facts.get("raw") if origin == "project_context" else name) or item["label"],
@@ -611,7 +614,7 @@ def _context_attributes(frozen, rows, grouped):
     primary = frozen["primary_resume_id"]
     education = max(
         (loc for loc in rows if loc[:2] == ("resume_education", primary)),
-        key=lambda loc: rows[loc].get("education_level") or 0,
+        key=lambda loc: education_recency_key(rows[loc]),
         default=None,
     )
     education_summary = None

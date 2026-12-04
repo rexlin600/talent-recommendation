@@ -23,7 +23,7 @@ class PortraitJobReadTests(unittest.TestCase):
                 confirmed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, valid_until TIMESTAMP, is_deleted INTEGER DEFAULT 0)""",
             """CREATE TABLE job_requirement (id INTEGER PRIMARY KEY, job_profile_id INTEGER,
                 requirement_type INTEGER, concept_code TEXT, certificate_id INTEGER, requirement_name TEXT,
-                evidence_origin INTEGER, evidence_text TEXT, evidence_locator JSON, is_must_have INTEGER,
+                evidence_origin INTEGER, evidence_text TEXT, evidence_locator JSON, experience_group TEXT, is_must_have INTEGER,
                 min_proficiency_code INTEGER, min_years NUMERIC, weight INTEGER, is_deleted INTEGER DEFAULT 0)""",
         ):
             self.db.exec_driver_sql(ddl)

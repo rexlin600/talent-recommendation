@@ -32,9 +32,11 @@ const birth = computed(() => {
   const { birthYear, birthMonth } = props.detail
   return birthYear ? birthMonth ? `${birthYear}.${String(birthMonth).padStart(2, '0')}` : String(birthYear) : ''
 })
-const education = computed(() => resumeEducationLabel(props.detail.educationLevel) || props.detail.degree)
-const school = computed(() => [published.value?.educationSummary?.school || props.detail.school, published.value?.educationSummary?.major]
-  .filter(Boolean).join('/'))
+const education = computed(() => resumeEducationLabel(props.detail.educationLevel))
+const school = computed(() => {
+  const summary = published.value?.educationSummary
+  return summary ? [summary.school, summary.major].filter(Boolean).join('/') : props.detail.school
+})
 const location = computed(() => resumeLocationLabel(props.detail.currentLocation))
 const employment = computed(() => [props.detail.company, props.detail.position].filter(Boolean).join('/'))
 </script>
@@ -81,12 +83,12 @@ const employment = computed(() => [props.detail.company, props.detail.position].
         </div>
       </div>
       <PortraitChart v-if="scores.length" :scores="scores" class="identity-chart" />
+      <section v-if="risks.length" class="risk-line" aria-label="风险与冲突">
+        <h5>风险与冲突</h5>
+        <TalentRiskTags :labels="risks" />
+      </section>
     </div>
     <ResumeMappingSummary v-if="primaryResumeId" class="identity-mapping" :resume-id="primaryResumeId" :review="mappingReview" />
-    <section v-if="risks.length" class="risk-line" aria-label="风险与冲突">
-      <h5>风险与冲突</h5>
-      <TalentRiskTags :labels="risks" />
-    </section>
   </div>
 </template>
 
@@ -121,7 +123,10 @@ const employment = computed(() => [props.detail.company, props.detail.position].
 .education { color: var(--candidate-purple); }
 .employment { color: var(--candidate-teal); }
 .identity-chart { align-self: stretch; padding-inline-start: 10px; border-inline-start: 1px solid var(--rule); }
-.risk-line { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 8px; padding: 5px 8px 0; }
+.risk-line {
+  grid-column: 1 / -1; display: flex; align-items: center; flex-wrap: wrap; gap: 5px 8px;
+  padding-block-start: 6px; border-block-start: 1px solid var(--rule);
+}
 .risk-line h5 { margin: 0; color: var(--quiet); font-size: var(--font-size-meta); }
 
 @container talent-basics (max-width: 880px) {

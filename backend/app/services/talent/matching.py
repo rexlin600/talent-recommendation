@@ -14,6 +14,8 @@ from app.common.util.resume_crypto_util import ResumeCrypto
 from app.common.util.resume_profile_util import normalize_contact_value
 from app.common.util.resume_text_util import resume_compact_key
 from app.dao import talent_construction as dao
+from app.dao.talent_sources import primary_resume_source
+from app.models.resume import resume_basic
 from app.models.talent import talent
 from app.schemas.resume.profile import ResumeProfile
 from app.schemas.resume.response import (
@@ -249,9 +251,11 @@ def _public_people(connection, ids):
     records = connection.execute(
         select(
             t.id,
-            case((retained, t.name)).label("name"),
+            case((retained, resume_basic.c.name)).label("name"),
             dao.available_talent().label("available"),
-        ).where(t.id.in_(ids), t.tenant_id == 0, t.is_deleted == 0)
+        )
+        .select_from(primary_resume_source())
+        .where(t.id.in_(ids), t.tenant_id == 0, t.is_deleted == 0)
     ).mappings()
     return {row["id"]: row for row in records}
 

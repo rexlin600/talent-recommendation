@@ -63,11 +63,11 @@ class ResumeContactMask:
                     values.add(value)
         self.known = (
             re.compile(
-                r"(?<![\w.-])(?:"
+                r"(?<![A-Za-z0-9_.-])(?:"
                 + "|".join(
                     re.escape(value) for value in sorted(values, key=len, reverse=True)
                 )
-                + r")(?![\w.-])",
+                + r")(?![A-Za-z0-9_.-])",
                 re.IGNORECASE,
             )
             if values

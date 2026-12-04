@@ -18,9 +18,17 @@ def role(key, company, start, end, title="工程师", **values):
     } | values
 
 
-def assess(rows, actions=()):
+def assess(rows, actions=(), archived_months=None):
     return career_metrics(
-        {"primary_resume_id": 1, "facts": {"resume_work_experience": rows}},
+        {
+            "primary_resume_id": 1,
+            "facts": {
+                "resume_work_experience": rows,
+                "resume_basic": [
+                    {"resume_id": 1, "total_work_months": archived_months}
+                ],
+            },
+        },
         {
             "feature_groups": [
                 {
@@ -61,8 +69,9 @@ class CareerMetricTests(unittest.TestCase):
             result,
             {
                 "seniority_level": 3,
-                "total_work_years": 5,
-                "management_years": 2,
+                "total_work_months": 60,
+                "total_work_basis": "MERGED_PERIODS",
+                "management_months": 24,
                 "avg_tenure_months": 20,
                 "job_change_count": 2,
             },
@@ -75,9 +84,9 @@ class CareerMetricTests(unittest.TestCase):
         ]
         result = assess(rows)
         self.assertIsNone(result["job_change_count"])
-        self.assertIsNone(result["management_years"])
+        self.assertIsNone(result["management_months"])
         self.assertEqual(result["avg_tenure_months"], Decimal("5.5"))
-        self.assertEqual(result["total_work_years"], Decimal("0.5"))
+        self.assertEqual(result["total_work_months"], 6)
         self.assertIsNone(
             assess([rows[0] | {"start_precision": 1}])["avg_tenure_months"]
         )
@@ -120,12 +129,20 @@ class CareerMetricTests(unittest.TestCase):
             assess([row], actions),
             {
                 "seniority_level": 5,
-                "management_years": 1,
+                "management_months": 12,
                 "avg_tenure_months": 12,
-                "total_work_years": 1,
+                "total_work_months": 12,
+                "total_work_basis": "MERGED_PERIODS",
                 "job_change_count": 0,
             },
         )
         self.assertIsNone(
-            assess([row | {"start_date": None}], actions)["management_years"]
+            assess([row | {"start_date": None}], actions)["management_months"]
         )
+
+    def test_primary_archive_fallback_preserves_months_without_inventing_dates(self):
+        partial = role(1, "甲", "2024-01-01", None)
+        result = assess([partial], archived_months=17)
+        self.assertEqual(result["total_work_months"], 17)
+        self.assertEqual(result["total_work_basis"], "RESUME_ARCHIVE")
+        self.assertIsNone(assess([partial])["total_work_basis"])

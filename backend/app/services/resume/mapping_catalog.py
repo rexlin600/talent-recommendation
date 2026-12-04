@@ -29,10 +29,11 @@ from app.common.util.resume_text_util import resume_lookup_key, resume_text
 from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError
 from app.exception.resume_errors import resume_conflict, resume_not_found
+from app.models.knowledge import CATALOGS
 from app.schemas.common.request import PageRequest
 from app.schemas.common.response import Page
 from app.schemas.resume.mapping import NewTerm, StandardTerm
-from app.models.knowledge import CATALOGS
+from app.services.resume.dictionary import region_dictionary_labels
 
 Qualifiers = Sequence[set[str] | None]
 
@@ -87,7 +88,10 @@ def _catalog(name: str):
 
 
 def _active(kb):
-    return kb.c.is_deleted == 0, kb.c.state == 1
+    filters = [kb.c.is_deleted == 0, kb.c.state == 1]
+    if "review_status" in kb.c:
+        filters.append(kb.c.review_status != 2)
+    return filters
 
 
 def _id(value: str) -> int | None:
@@ -179,17 +183,28 @@ def search_terms(
     cols = [kb.c[spec.reference], kb.c[spec.label]]
     if spec.qualifier:
         cols.append(kb.c[spec.qualifier])
-    entries = connection.execute(
-        select(*cols)
-        .where(*filters)
-        .order_by(kb.c[spec.label], kb.c.id)
-        .offset(page.offset)
-        .limit(page.page_size)
-    ).mappings()
+    entries = (
+        connection.execute(
+            select(*cols)
+            .where(*filters)
+            .order_by(kb.c[spec.label], kb.c.id)
+            .offset(page.offset)
+            .limit(page.page_size)
+        )
+        .mappings()
+        .all()
+    )
+    paths = (
+        region_dictionary_labels(
+            connection, {row[spec.reference] for row in entries}
+        ).get("regionPath", {})
+        if catalog == "region"
+        else {}
+    )
     terms = [
         StandardTerm(
             reference=str(row[spec.reference]),
-            label=row[spec.label],
+            label=paths.get(row[spec.reference], row[spec.label]),
             qualifier=row[spec.qualifier] if spec.qualifier else None,
         )
         for row in entries
@@ -215,7 +230,12 @@ def resolve_target(
     connection: Connection, catalog: str, reference: str, qualifiers: Qualifiers
 ) -> str:
     spec, kb, _ = _catalog(catalog)
-    return str(_target(connection, spec, kb, reference, qualifiers)[spec.reference])
+    target = str(_target(connection, spec, kb, reference, qualifiers)[spec.reference])
+    if catalog == "region" and target not in region_dictionary_labels(
+        connection, {target}
+    ).get("regionPath", {}):
+        raise _invalid("目标地区的上级行政区划不完整或尚未启用")
+    return target
 
 
 def _matching_entries(connection, spec, kb, key: str):
@@ -312,6 +332,8 @@ def create_term(
     actor: str,
 ) -> str:
     """Create a term inside a transaction holding its catalog writer lock."""
+    if catalog == "region":
+        raise _invalid("请绑定现有行政区划词条")
     spec, kb, code_column = _catalog(catalog)
     label = resume_text(new_term.label).strip()
     if not label or len(label) > 192:
@@ -375,6 +397,8 @@ def publish_alias(
     key = resume_lookup_key(original)
     if not key or len(key) > 192:
         raise _invalid("别名不能为空或超过 192 字符")
+    if catalog == "region" and re.search(r"[/、,，;；|｜]", key):
+        raise _invalid("仅单个地区名称可发布为别名，请取消发布别名后绑定")
     target = _target(connection, spec, kb, reference, qualifiers)
     target_reference = target[spec.reference]
     aliases = target["aliases"]

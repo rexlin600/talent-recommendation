@@ -13,6 +13,7 @@ from app.common.util.resume_file_util import (
 )
 from app.common.util.resume_html_mapping import HtmlObservation, apply_html_mapping
 from app.core.config import Settings
+from app.schemas.resume.parsing import ParseOutcome
 from app.schemas.resume.profile import ResumeProfile
 from app.services.resume.parsing import Parser
 
@@ -40,6 +41,7 @@ class ResumeHTMLMappingTests(unittest.TestCase):
             "evidence": [
                 {"field": path, "quote": text} for path, text in quotes.items()
             ],
+            "semanticCandidates": [],
         }
         with (
             patch.object(self.parser.settings, "resume_parser_cloud_enabled", True),
@@ -200,12 +202,25 @@ class ResumeHTMLMappingTests(unittest.TestCase):
 </body></html>
 """)
         self.assertEqual(
-            [(r.language_name, r.ability_name, r.proficiency_text, r.proficiency_code)
-             for r in result.profile.languages],
-            [("英语", "读写能力", "熟练", 3), ("英语", "听说能力", "良好", 0),
-             ("英语", None, "CET-6", 0), ("日语", None, "JLPT N2", 0)],
+            [
+                (
+                    r.language_name,
+                    r.ability_name,
+                    r.proficiency_text,
+                    r.proficiency_code,
+                )
+                for r in result.profile.languages
+            ],
+            [
+                ("英语", "读写能力", "熟练", 3),
+                ("英语", "听说能力", "良好", 0),
+                ("英语", None, "CET-6", 0),
+                ("日语", None, "JLPT N2", 0),
+            ],
         )
-        evidence = {item.field: " ".join(item.quote.split()) for item in result.evidence}
+        evidence = {
+            item.field: " ".join(item.quote.split()) for item in result.evidence
+        }
         for index, quote in enumerate(("读写能力 熟练", "听说能力 良好")):
             self.assertEqual(evidence[f"languages.{index}.abilityName"], quote)
             self.assertEqual(evidence[f"languages.{index}.proficiencyText"], quote)
@@ -243,18 +258,31 @@ class ResumeHTMLMappingTests(unittest.TestCase):
 </div>
 """
         cloud_profile = ResumeProfile.model_validate(
-            {"languages": [{"languageName": "英语", "proficiencyText": "读写能力 熟练 听说能力 良好"}]}
+            {
+                "languages": [
+                    {
+                        "languageName": "英语",
+                        "proficiencyText": "读写能力 熟练 听说能力 良好",
+                    }
+                ]
+            }
         )
         with (
             patch.object(self.parser.settings, "resume_parser_cloud_enabled", True),
-            patch.object(self.parser, "_map_cloud", return_value=(cloud_profile, [], [])),
+            patch.object(
+                self.parser,
+                "_map_cloud",
+                return_value=ParseOutcome(profile=cloud_profile),
+            ),
         ):
             result = self.parse(markup)
         self.assertEqual(
             [(r.ability_name, r.proficiency_text) for r in result.profile.languages],
             [("读写能力", "熟练"), ("听说能力", "良好")],
         )
-        self.assertIn("languages.1.abilityName", [item.field for item in result.evidence])
+        self.assertIn(
+            "languages.1.abilityName", [item.field for item in result.evidence]
+        )
 
     def test_cloud_mapping_recovers_education_and_work_from_screen_and_print_copies(
         self,

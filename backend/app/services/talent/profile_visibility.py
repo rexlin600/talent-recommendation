@@ -2,84 +2,43 @@
 
 from collections import defaultdict
 
-from sqlalchemy import JSON, func, or_, select
+from sqlalchemy import JSON, and_, func, or_, select, tuple_
 
 from app.common.enums.resume_enums import ResumeStatus
 from app.common.enums.talent_enums import ProfileState, RiskStatus, TalentState
 from app.common.util.resume_contact_mask import ResumeContactMask
-from app.dao.talent_profile import _read_catalog
-from app.models.resume import (
-    resume,
-    resume_education,
-    resume_intent,
-    resume_project_experience,
-    resume_work_experience,
-)
+from app.dao.talent_profile import freeze_inputs
+from app.models.resume import resume, resume_education, resume_work_experience
 from app.models.talent import (
     talent_profile,
-    talent_profile_capability,
+    talent_profile_evidence,
     talent_profile_finding,
-    talent_profile_qualification,
     talent_profile_supplement,
-    talent_profile_tag,
     talent_resume,
 )
-from app.services.talent.profile_dimensions import (
-    education_label,
-    education_quote,
-    experience_label,
-    experience_quote,
-    intent_detail,
-    intent_label,
-)
+from app.services.talent.profile_dimensions import WORK, generate_dimensions
 from app.services.talent.profile_display import (
     CAREER_FIELDS,
     DIMENSION_LABELS,
-    FACET_LIMIT,
-    TAG_CATEGORIES,
+    occupation_preview,
+    restore_published_semantics,
 )
-from app.services.talent.profile_risk import RISK_CHECKS, RULE_VERSION
+from app.services.talent.profile_features import occupational_features
+from app.services.talent.profile_risk import (
+    BASE_RISK_CHECKS,
+    CAREER_OVERLAP_KEY,
+    RISK_CHECKS,
+    RULE_VERSION,
+    TIMELINE_RISK_PRODUCERS,
+    timeline_overlap_checks,
+)
 
 _MASK = ResumeContactMask([])
-_RISK_COLUMNS = {key: talent_profile.c[f"risk_{key}"] for key, _ in RISK_CHECKS}
-_WORK_COLUMNS = (
-    "company_name",
-    "role_name",
-    "responsibilities",
-    "position_title",
-    "work_content",
-    "work_achievements",
-)
-_PROJECT_COLUMNS = (
-    "company_name",
-    "role_name",
-    "responsibilities",
-    "project_name",
-    "project_content",
-    "project_achievements",
-)
-_INTENT_COLUMNS = (
-    "expected_title",
-    "expected_position_concept_code",
-    "expected_city",
-    "expected_industry",
-    "expected_function",
-    "expected_job_type",
-    "salary_text",
-    "salary_min",
-    "salary_max",
-    "salary_currency",
-    "salary_period",
-    "notice_period_days",
-)
-_EDUCATION_COLUMNS = (
-    "school_id",
-    "school_name",
-    "degree_name",
-    "education_level",
-    "major_name",
-    "coursework",
-)
+_VERDICTS = {
+    "triggered": RiskStatus.TRIGGERED,
+    "not_triggered": RiskStatus.NOT_TRIGGERED,
+    "insufficient": RiskStatus.INSUFFICIENT,
+}
 
 
 def current_publications(connection, rows, *, for_directory=False):
@@ -115,6 +74,11 @@ def current_publications(connection, rows, *, for_directory=False):
     stored = connection.execute(
         select(
             p.talent_id,
+            p.id.label("profile_id"),
+            p.profile_version,
+            p.published_resume_id,
+            p.published_resume_revision,
+            p.build_meta,
             manifest,
             p.assessed_at,
             p.generated_at,
@@ -127,9 +91,6 @@ def current_publications(connection, rows, *, for_directory=False):
                     *(p[name] for name in CAREER_FIELDS),
                 ]
             ),
-            p.risk_rule_version,
-            p.risk_assessed_on,
-            *_RISK_COLUMNS.values(),
         ).where(
             p.talent_id.in_(ids), p.is_deleted == 0, p.state == ProfileState.AVAILABLE
         )
@@ -163,8 +124,15 @@ def current_publications(connection, rows, *, for_directory=False):
         primary = manifest.get("primary_resume_id")
         sources = manifest.get("sources") or []
         if (
-            primary == candidates[owner]["primary_resume_id"]
-            and any(source["resume_id"] == primary for source in sources)
+            row["profile_version"] == candidates[owner]["profile_version"]
+            and primary
+            == row["published_resume_id"]
+            == candidates[owner]["primary_resume_id"]
+            and any(
+                source["resume_id"] == primary
+                and source["revision"] == row["published_resume_revision"]
+                for source in sources
+            )
             and all(
                 (owner, source["resume_id"], source["revision"]) in live_sources
                 for source in sources
@@ -175,222 +143,296 @@ def current_publications(connection, rows, *, for_directory=False):
             )
         ):
             current[owner] = dict(row)
+    if current:
+        owners = {
+            (row["profile_id"], row["profile_version"]): row for row in current.values()
+        }
+        f = talent_profile_finding.c
+        career_verdict = (f.producer_key == RULE_VERSION) & f.finding_code.in_(
+            [key for key, _ in BASE_RISK_CHECKS]
+        )
+        timeline_verdict = or_(
+            *(
+                and_(f.producer_key == producer, f.finding_code == key)
+                for key, producer in TIMELINE_RISK_PRODUCERS.items()
+            )
+        )
+        for row in connection.execute(
+            select(
+                f.profile_id,
+                f.profile_version,
+                f.finding_code,
+                f.finding_type,
+                f.verdict,
+                f.title,
+            )
+            .where(
+                tuple_(f.profile_id, f.profile_version).in_(list(owners)),
+                f.is_deleted == 0,
+            )
+            .where(
+                (f.finding_type == 1)
+                | ((f.finding_type == 3) & (career_verdict | timeline_verdict))
+            )
+            .order_by(f.profile_id, f.display_order, f.id)
+        ).mappings():
+            publication = owners[(row["profile_id"], row["profile_version"])]
+            if row["finding_type"] == 3:
+                publication.setdefault("risks", {})[row["finding_code"]] = row[
+                    "verdict"
+                ]
+            else:
+                publication.setdefault("highlights", []).append(
+                    _MASK.text(row["title"])
+                )
     return current
 
 
-def _facet(key, labels):
-    values = list(dict.fromkeys(_MASK.text(label) for label in labels))
-    return {
-        "key": key,
-        "label": DIMENSION_LABELS[key],
-        "count": len(labels),
-        "values": values[:FACET_LIMIT],
-        # 与画像详情同一口径：来源明细数封顶 5 级；列表雷达只用它表达资料多少。
-        "score": min(5, len(labels)) if labels else None,
-    }
+def published_risk_verdicts(publication):
+    statuses = publication.get("risks", {})
+    verdicts = {key: _VERDICTS.get(statuses.get(key)) for key, _ in BASE_RISK_CHECKS}
+    if not all(verdicts.values()):
+        return None
+    verdicts.update(
+        {
+            key: status
+            for key in TIMELINE_RISK_PRODUCERS
+            if (status := _VERDICTS.get(statuses.get(key)))
+        }
+    )
+    return verdicts
 
 
 def _risk(publication):
-    if publication.get("risk_rule_version") != RULE_VERSION:
-        return None
-    verdicts = {key: publication[f"risk_{key}"] for key, _ in RISK_CHECKS}
-    if any(value is None for value in verdicts.values()):
+    if not (verdicts := published_risk_verdicts(publication)):
         return None
     labels = [
-        label for key, label in RISK_CHECKS if verdicts[key] == RiskStatus.TRIGGERED
+        label for key, label in RISK_CHECKS if verdicts.get(key) == RiskStatus.TRIGGERED
+    ]
+    insufficient_labels = [
+        label
+        for key, label in RISK_CHECKS
+        if verdicts.get(key) == RiskStatus.INSUFFICIENT
     ]
     return {
-        "assessed_on": publication["risk_assessed_on"],
+        "assessed_on": publication["assessed_at"].date(),
         "triggered_count": len(labels),
-        "insufficient_count": sum(
-            value == RiskStatus.INSUFFICIENT for value in verdicts.values()
-        ),
+        "insufficient_count": len(insufficient_labels),
         "labels": labels,
-        "insufficient_labels": [
-            label
-            for key, label in RISK_CHECKS
-            if verdicts[key] == RiskStatus.INSUFFICIENT
-        ],
+        "insufficient_labels": insufficient_labels,
     }
 
 
-def _typed_rows(connection, model, owners, *columns):
-    c = model.c
-    return connection.execute(
-        select(c.talent_id, *columns)
-        .where(c.talent_id.in_(owners), c.is_deleted == 0)
-        .order_by(c.talent_id, c.id)
-    ).mappings()
+def _preview(connection, owner, publication):
+    preview = (publication["build_meta"] or {}).get("preview")
+    if preview and "profile_role_tags" in preview:
+        return preview
+    p = talent_profile.c
+    manifest = connection.scalar(
+        select(p.source_manifest).where(
+            p.id == publication["profile_id"],
+            p.profile_version == publication["profile_version"],
+            p.state == ProfileState.AVAILABLE,
+            p.is_deleted == 0,
+        )
+    )
+    inputs = (
+        freeze_inputs(connection, owner, published_manifest=manifest)
+        if manifest is not None
+        else None
+    )
+    if inputs is None:
+        return preview
+    inputs = restore_published_semantics(connection, publication, inputs)
+    dimensions = generate_dimensions(inputs, publication["assessed_at"])
+    features = occupational_features(
+        inputs, dimensions, publication["assessed_at"].date()
+    )
+    occupation = occupation_preview(dimensions, features)
+    if preview:
+        return preview | occupation
+    return {
+        **occupation,
+        "skills": list(
+            dict.fromkeys(
+                _MASK.text(item["label"]) for item in dimensions["skill_method"]
+            )
+        )[:3],
+        "facets": {
+            key: {
+                "values": list(
+                    dict.fromkeys(_MASK.text(item["label"]) for item in items)
+                )[:2],
+                "count": len(items),
+                "score": min(
+                    5,
+                    len(
+                        {
+                            (
+                                ref["source_type"],
+                                ref["source_resume_id"],
+                                ref["source_record_id"],
+                            )
+                            for item in items
+                            for ref in item["evidence"]
+                        }
+                    ),
+                )
+                or None,
+            }
+            for key, items in dimensions.items()
+        },
+    }
 
 
-def _resume_rows(connection, model, primary, adopted, columns):
-    """Read the primary rows plus the adopted records of one résumé detail table."""
+def _timeline_source_rows(connection, model, resume_ids, identity_fields):
     c = model.c
-    scope = c.resume_id.in_(primary)
-    records = [record for table, record in adopted if table == model.name]
-    if records:
-        scope = or_(scope, c.id.in_(records))
-    return connection.execute(
-        select(c.id, c.resume_id, *(c[name] for name in columns))
-        .where(c.is_deleted == 0, scope)
+    rows = connection.execute(
+        select(
+            c.resume_id,
+            c.id,
+            c.start_date,
+            c.start_precision,
+            c.end_date,
+            c.end_precision,
+            c.is_ongoing,
+            *(c[field] for field in identity_fields),
+        )
+        .where(c.resume_id.in_(resume_ids), c.is_deleted == 0)
         .order_by(c.resume_id, c.sort_no, c.id)
     ).mappings()
+    by_resume = defaultdict(list)
+    for row in rows:
+        by_resume[row["resume_id"]].append(row)
+    return by_resume
+
+
+def _published_full_time_pairs(connection, publications):
+    sources = {
+        (publication["profile_id"], publication["profile_version"]): publication
+        for publication in publications
+        if publication["risks"]["date_conflict"] == "triggered"
+    }
+    covered = defaultdict(set)
+    if not sources:
+        return covered
+    f, e = talent_profile_finding.c, talent_profile_evidence.c
+    rows = connection.execute(
+        select(
+            f.profile_id,
+            f.profile_version,
+            f.id,
+            e.source_resume_id,
+            e.source_revision,
+            e.source_record_id,
+        )
+        .join(
+            talent_profile_evidence,
+            and_(
+                e.profile_id == f.profile_id,
+                e.profile_version == f.profile_version,
+                e.target_kind == "finding",
+                e.target_id == f.id,
+                e.is_deleted == 0,
+            ),
+        )
+        .where(
+            tuple_(f.profile_id, f.profile_version).in_(list(sources)),
+            f.finding_type == 2,
+            f.finding_code == "OVERLAPPING_FULL_TIME",
+            f.verdict == "date_conflict",
+            f.producer_key == RULE_VERSION,
+            f.is_deleted == 0,
+            e.source_type == WORK,
+        )
+    )
+    pairs = defaultdict(set)
+    for profile_id, version, finding, source, revision, record in rows:
+        publication = sources[profile_id, version]
+        if (
+            source == publication["published_resume_id"]
+            and revision == publication["published_resume_revision"]
+        ):
+            pairs[profile_id, finding].add((WORK, source, record))
+    for (profile_id, _), pair in pairs.items():
+        if len(pair) == 2:
+            covered[profile_id].add(frozenset(pair))
+    return covered
+
+
+def _add_timeline_overlap_previews(connection, publications):
+    # A current publication already verified the primary résumé and revision.
+    legacy = {
+        publication["published_resume_id"]: publication
+        for publication in publications
+        if (verdicts := published_risk_verdicts(publication))
+        and TIMELINE_RISK_PRODUCERS.keys() - verdicts.keys()
+    }
+    if not legacy:
+        return
+    schools = _timeline_source_rows(
+        connection,
+        resume_education,
+        legacy,
+        (
+            "school_id",
+            "school_name",
+            "major_concept_code",
+            "major_name",
+            "education_level",
+            "degree_name",
+        ),
+    )
+    work = _timeline_source_rows(
+        connection,
+        resume_work_experience,
+        legacy,
+        (
+            "company_id",
+            "company_name",
+            "position_concept_code",
+            "position_title",
+            "role_name",
+            "employment_type",
+        ),
+    )
+    covered = _published_full_time_pairs(
+        connection,
+        (
+            publication
+            for publication in legacy.values()
+            if CAREER_OVERLAP_KEY not in published_risk_verdicts(publication)
+        ),
+    )
+    for resume_id, publication in legacy.items():
+        checks = timeline_overlap_checks(
+            schools[resume_id],
+            work[resume_id],
+            publication["assessed_at"].date(),
+            covered_work_pairs=covered[publication["profile_id"]],
+        )
+        for check in checks:
+            if publication["risks"].get(check["key"]) not in _VERDICTS:
+                publication["risks"][check["key"]] = check["status"]
 
 
 def published_previews(connection, rows):
-    """Read the typed facts behind every current talent on one directory page."""
+    """Return a compact projection of each visible portrait's publication."""
     current = current_publications(connection, rows, for_directory=True)
-    if not current:
-        return {}
-    snapshots = {
+    _add_timeline_overlap_previews(connection, current.values())
+    return {
         owner: {
-            "highlights": [],
-            "skills": publication["source_manifest"]["preview"]["skills"],
+            "highlights": publication.get("highlights", [])[:2],
+            "skills": preview["skills"],
             "facets": [
-                {
-                    "key": key,
-                    "label": label,
-                    **publication["source_manifest"]["preview"]["facets"][key],
-                }
+                {"key": key, "label": label, **preview["facets"][key]}
                 for key, label in DIMENSION_LABELS.items()
             ],
             "risk": _risk(publication),
+            "industries": preview.get("industries", []),
+            "positions": preview.get("positions", []),
+            "profile_role_tags": preview.get("profile_role_tags", []),
         }
         for owner, publication in current.items()
-        if publication["source_manifest"].get("preview")
-    }
-    f = talent_profile_finding.c
-    highlights = defaultdict(list)
-    for row in connection.execute(
-        select(f.talent_id, f.title)
-        .where(f.talent_id.in_(current), f.finding_type == 1, f.is_deleted == 0)
-        .order_by(f.talent_id, f.id)
-    ).mappings():
-        if len(highlights[row["talent_id"]]) < 2:
-            highlights[row["talent_id"]].append(_MASK.text(row["title"]))
-    for owner, snapshot in snapshots.items():
-        snapshot["highlights"] = highlights[owner]
-    current = {owner: item for owner, item in current.items() if owner not in snapshots}
-    if not current:
-        return snapshots
-    owners = list(current)
-    labels = {owner: defaultdict(list) for owner in owners}
-
-    # Certificates and awards precede languages inside the credential dimension.
-    for row in _typed_rows(
-        connection,
-        talent_profile_qualification,
-        owners,
-        talent_profile_qualification.c.qualification_name,
-    ):
-        labels[row["talent_id"]]["credential_language"].append(
-            row["qualification_name"]
-        )
-    for row in _typed_rows(
-        connection,
-        talent_profile_capability,
-        owners,
-        talent_profile_capability.c.capability_type,
-        talent_profile_capability.c.capability_name,
-    ):
-        key = "credential_language" if row["capability_type"] == 4 else "skill_method"
-        labels[row["talent_id"]][key].append(row["capability_name"])
-    for row in _typed_rows(
-        connection,
-        talent_profile_tag,
-        owners,
-        talent_profile_tag.c.tag_type,
-        talent_profile_tag.c.tag_name,
-    ):
-        _, key = TAG_CATEGORIES.get(row["tag_type"], ("其他", None))
-        if key:
-            labels[row["talent_id"]][key].append(row["tag_name"])
-
-    # Experience, education and intent stay in the résumé rows they were read from.
-    primary = {
-        item["source_manifest"]["primary_resume_id"]: owner
-        for owner, item in current.items()
-    }
-    supplement_ids = [
-        key
-        for item in current.values()
-        for key in item["source_manifest"].get("supplement_ids", [])
-    ]
-    adopted = {}
-    if supplement_ids:
-        s = talent_profile_supplement.c
-        adopted = {
-            (row["source_type"], row["source_record_id"]): row["talent_id"]
-            for row in connection.execute(
-                select(s.talent_id, s.source_type, s.source_record_id).where(
-                    s.id.in_(supplement_ids),
-                    s.talent_id.in_(owners),
-                    s.is_deleted == 0,
-                    s.revoked_at.is_(None),
-                )
-            ).mappings()
-        }
-
-    def owner_of(table, row):
-        return primary.get(row["resume_id"]) or adopted.get((table, row["id"]))
-
-    for model, columns, is_job in (
-        (resume_work_experience, _WORK_COLUMNS, True),
-        (resume_project_experience, _PROJECT_COLUMNS, False),
-    ):
-        for row in _resume_rows(connection, model, primary, adopted, columns):
-            owner = owner_of(model.name, row)
-            if owner and experience_quote(row, is_job):
-                labels[owner]["experience"].append(experience_label(row, is_job))
-
-    schools = list(
-        _resume_rows(
-            connection,
-            resume_education,
-            primary,
-            adopted,
-            _EDUCATION_COLUMNS,
-        )
-    )
-    knowledge = _read_catalog(
-        connection, "school", {row["school_id"] for row in schools if row["school_id"]}
-    )
-    for row in schools:
-        owner = owner_of(resume_education.name, row)
-        if owner and education_quote(row):
-            school = knowledge.get(str(row["school_id"]), {})
-            labels[owner]["education"].append(education_label(row, school))
-
-    c = resume_intent.c
-    intents = list(
-        connection.execute(
-            select(c.id, c.resume_id, *(c[name] for name in _INTENT_COLUMNS))
-            .where(c.is_deleted == 0, c.resume_id.in_(primary), c.is_primary == 1)
-            .order_by(c.resume_id, c.sort_no, c.id)
-        ).mappings()
-    )
-    knowledge = _read_catalog(
-        connection,
-        "position",
-        {
-            row["expected_position_concept_code"]
-            for row in intents
-            if row["expected_position_concept_code"]
-        },
-    )
-    for row in intents:
-        if row["expected_title"] or intent_detail(row):
-            position = knowledge.get(str(row["expected_position_concept_code"]), {})
-            labels[primary[row["resume_id"]]]["intent"].append(
-                intent_label(row, position)
-            )
-
-    return snapshots | {
-        owner: {
-            "highlights": highlights[owner],
-            "skills": labels[owner]["skill_method"][:3],
-            "facets": [_facet(key, labels[owner][key]) for key in DIMENSION_LABELS],
-            "risk": _risk(item),
-        }
-        for owner, item in current.items()
+        if (preview := _preview(connection, owner, publication))
     }

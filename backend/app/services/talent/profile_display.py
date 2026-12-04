@@ -2,6 +2,7 @@
 
 from sqlalchemy import and_, or_, select
 
+from app.common.constants.talent_constants import CONFIDENCE_ONLY_EXPERIENCE_CATALOGS
 from app.common.util.resume_contact_mask import ResumeContactMask
 from app.common.util.resume_text_util import resume_lookup_key
 from app.models.knowledge import (
@@ -12,13 +13,18 @@ from app.models.knowledge import (
 from app.models.talent import (
     talent_profile_evidence,
     talent_profile_finding,
-    talent_profile_tag,
+    talent_profile_signal,
 )
 from app.schemas.talent_profile import (
     ProfileEvidence,
     ProfileFinding,
     ProfileTag,
     ProfileTagReview,
+)
+from app.schemas.talent_profile_assistance import (
+    AssistanceEvidence,
+    AssistanceItem,
+    ProfileAssistance,
 )
 from app.services.talent.profile_dimensions import experience_period
 
@@ -31,7 +37,6 @@ DIMENSION_LABELS = {
     "credential_language": "证书与语言",
     "skill_method": "技能与方法",
 }
-FACET_LIMIT = 2
 TAG_CATEGORIES = {
     1: ("兴趣爱好", None),
     2: ("岗位", "position_function"),
@@ -52,11 +57,13 @@ TAG_CATEGORIES = {
     17: ("用工形式", "experience"),
     18: ("协作与交付", "experience"),
     19: ("成果", "experience"),
+    20: ("岗位实践", "experience"),
 }
 CAREER_FIELDS = (
     "seniority_level",
-    "total_work_years",
-    "management_years",
+    "total_work_months",
+    "total_work_basis",
+    "management_months",
     "avg_tenure_months",
     "job_change_count",
 )
@@ -75,6 +82,9 @@ _TAG_CATALOG = {
     13: "certificate",
     16: "ethnicity",
 }
+_RECALL_TAG_CATALOG = {
+    kind: _TAG_CATALOG[kind] for kind in (2, 3, 4, 5, 6, 7, 9, 11, 12, 13)
+} | {18: "experience", 20: "experience"}
 _MASK = ResumeContactMask([])
 _KINDS = {
     "position": "岗位",
@@ -110,6 +120,7 @@ _FIELDS = {
     "position_title": "职位",
     "role_name": "承担角色",
     "industry_name": "行业",
+    "employer_nature": "企业性质",
     "function_name": "职能",
     "work_city": "工作城市",
     "team_size": "团队人数",
@@ -148,6 +159,10 @@ _FIELDS = {
     "salary_period": "计薪周期",
     "salary_months": "计薪月数",
     "notice_period_days": "到岗所需天数",
+    "available_on": "最早到岗日期",
+    "work_arrangement": "工作安排",
+    "preference_note": "限制与偏好",
+    "reported_on": "意向披露日期",
     "expected_position_concept_code": "期望岗位编码",
     "expected_industry_concept_code": "期望行业编码",
     "expected_function_concept_code": "期望职能编码",
@@ -176,6 +191,8 @@ _CHOICES = {
         "experience": "经历原文",
         "company_directory": "企业目录",
         "project_context": "项目业务场景",
+        "archive_semantic": "归档语义候选",
+        "talent_semantic": "画像语义候选",
     },
 }
 
@@ -201,73 +218,99 @@ def item_fields(item, *, region_paths=None):
     ]
 
 
-def published_tags_and_strengths(connection, owner, manifest):
-    """Read each published label and statement with its target-specific evidence."""
-    revisions = {row["resume_id"]: row["revision"] for row in manifest["sources"]}
-    proof = talent_profile_evidence.c
-
-    def records(model, columns, *filters):
-        c = model.c
-        query = (
-            select(
-                c.id,
-                *columns,
-                proof.source_type,
-                proof.source_record_id,
-                proof.source_resume_id,
-                proof.evidence_snippet,
-                proof.supplement_id,
-                proof.confidence,
-            )
-            .select_from(
-                model.outerjoin(
-                    talent_profile_evidence,
-                    and_(
-                        proof.talent_id == c.talent_id,
-                        proof.item_type == model.name,
-                        proof.item_id == c.id,
-                        proof.is_deleted == 0,
-                    ),
-                )
-            )
-            .where(c.talent_id == owner, c.is_deleted == 0, *filters)
-            .order_by(c.id, proof.id)
-        )
-        entries = {}
-        for row in connection.execute(query).mappings():
-            _, evidence = entries.setdefault(row["id"], (row, []))
-            resume_id = row["source_resume_id"]
-            if resume_id in revisions and row["evidence_snippet"]:
-                evidence.append(
-                    ProfileEvidence(
-                        resume_id=str(resume_id),
-                        revision=revisions[resume_id],
-                        source_type=row["source_type"],
-                        record_id=str(row["source_record_id"]),
-                        snippet=_MASK.text(row["evidence_snippet"]),
-                        supplement_id=str(row["supplement_id"])
-                        if row["supplement_id"]
-                        else None,
-                        confidence=row["confidence"],
-                    )
-                )
-        return entries.values()
-
-    t = talent_profile_tag.c
-    tags = [
-        ProfileTag(
-            tag_type=row["tag_type"],
-            category=TAG_CATEGORIES.get(row["tag_type"], ("其他", None))[0],
-            name=_MASK.text(row["tag_name"]),
-            concept_code=row["concept_code"],
-            evidence=evidence,
-            attributes=row["attribute_json"] or [],
-        )
-        for row, evidence in records(
-            talent_profile_tag,
-            (t.tag_type, t.tag_name, t.concept_code, t.attribute_json),
-        )
+def _tag_groups(dimensions, summary):
+    """Group display labels across their source-backed dimension entries."""
+    groups = {}
+    projections = [
+        (projection["values"], item["evidence"], projection.get("snippet"))
+        for items in dimensions.values()
+        for item in items
+        for projection in item.get("projections", ())
+        if projection["kind"] == "tag"
     ]
+    projections.extend(
+        (tag["values"], tag["evidence"], None)
+        for tag in summary.get("derived_tags", ())
+    )
+    for values, refs, snippet in projections:
+        code = values.get("concept_code")
+        key = values["tag_type"], code, None if code else values["tag_name"].casefold()
+        _, evidence, attributes = groups.setdefault(key, (values, {}, []))
+        for ref in refs:
+            location = (
+                ref["source_type"],
+                ref["source_resume_id"],
+                ref["source_record_id"],
+            )
+            if location not in evidence:
+                evidence[location] = ref | {"snippet": snippet} if snippet else ref
+        attributes.extend(
+            attr for attr in values.get("attribute_json", ()) if attr not in attributes
+        )
+    return groups.values()
+
+
+def occupation_preview(dimensions, summary):
+    """Project the published occupational labels into three compact directory cells."""
+    by_type = {}
+    for values, evidence, _ in _tag_groups(dimensions, summary):
+        if evidence:
+            by_type.setdefault(values["tag_type"], []).append(
+                _MASK.text(values["tag_name"])
+            )
+
+    def labels(types, limit):
+        return list(
+            dict.fromkeys(label for kind in types for label in by_type.get(kind, ()))
+        )[:limit]
+
+    return {
+        "industries": labels((4, 5), 2),
+        "positions": labels((2,), 2),
+        "profile_role_tags": labels((3, 6, 7, 18, 19, 17, 11, 13, 12), 4),
+    }
+
+
+def recall_tags(dimensions, summary):
+    """Return source-backed occupational labels for candidate retrieval."""
+    for values, evidence, _ in _tag_groups(dimensions, summary):
+        if evidence and (catalog := _RECALL_TAG_CATALOG.get(values["tag_type"])):
+            yield catalog, values, evidence
+
+
+def portrait_tags(connection, owner, manifest, dimensions, summary, supplements):
+    revisions = {row["resume_id"]: row["revision"] for row in manifest["sources"]}
+    tags = []
+    for values, evidence, attributes in _tag_groups(dimensions, summary):
+        proofs = [
+            ProfileEvidence(
+                resume_id=str(resume_id),
+                revision=revisions[resume_id],
+                source_type=source_type,
+                record_id=str(record_id),
+                snippet=_MASK.text(ref["snippet"]),
+                supplement_id=supplements.get((source_type, resume_id, record_id)),
+                confidence=ref.get("confidence"),
+            )
+            for (source_type, resume_id, record_id), ref in evidence.items()
+            if resume_id in revisions
+        ]
+        if proofs:
+            tags.append(
+                ProfileTag(
+                    tag_type=values["tag_type"],
+                    category=TAG_CATEGORIES.get(values["tag_type"], ("其他", None))[0],
+                    name=_MASK.text(values["tag_name"]),
+                    concept_code=values.get("concept_code"),
+                    evidence=proofs,
+                    attributes=attributes,
+                )
+            )
+    _tag_reviews(connection, owner, manifest, revisions, tags)
+    return tags
+
+
+def _tag_reviews(connection, owner, manifest, revisions, tags):
     if "knowledge" in manifest and any(not tag.concept_code for tag in tags):
         c = kb_mapping_occurrence.c
         origins = manifest.get("resume_review_sources", {})
@@ -321,19 +364,197 @@ def published_tags_and_strengths(connection, owner, manifest):
                 if key in review_by_source:
                     tag.review = review_by_source[key]
                     break
+
+
+def _published_records(connection, model, kind, publication, *filters):
+    proof, c = talent_profile_evidence.c, model.c
+    revisions = {
+        row["resume_id"]: row["revision"]
+        for row in publication["source_manifest"]["sources"]
+    }
+    supplements = set(publication["source_manifest"].get("supplement_ids", ()))
+    entries = {}
+    query = (
+        select(
+            *c,
+            proof.source_type,
+            proof.source_record_id,
+            proof.source_resume_id,
+            proof.source_revision,
+            proof.redacted_snippet,
+            proof.supplement_id,
+            proof.source_field,
+            proof.source_locator,
+            proof.evidence_role,
+        )
+        .select_from(
+            model.outerjoin(
+                talent_profile_evidence,
+                and_(
+                    proof.profile_id == c.profile_id,
+                    proof.profile_version == c.profile_version,
+                    proof.target_kind == kind,
+                    proof.target_id == c.id,
+                    proof.is_deleted == 0,
+                ),
+            )
+        )
+        .where(
+            c.profile_id == publication["profile_id"],
+            c.profile_version == publication["profile_version"],
+            c.is_deleted == 0,
+            *filters,
+        )
+        .order_by(c.id, proof.id)
+    )
+    for row in connection.execute(query).mappings():
+        _, evidence = entries.setdefault(row["id"], (row, []))
+        resume_id = row["source_resume_id"]
+        if (
+            resume_id in revisions
+            and row["source_revision"] == revisions[resume_id]
+            and (row["supplement_id"] is None or row["supplement_id"] in supplements)
+            and row["redacted_snippet"]
+        ):
+            evidence.append(row)
+    return entries.values()
+
+
+def _public_evidence(row):
+    return {
+        "resume_id": str(row["source_resume_id"]),
+        "revision": row["source_revision"],
+        "record_id": str(row["source_record_id"]),
+        "source_type": row["source_type"],
+        "supplement_id": str(row["supplement_id"]) if row["supplement_id"] else None,
+        "snippet": _MASK.text(row["redacted_snippet"]),
+    }
+
+
+def restore_published_semantics(connection, publication, inputs):
+    """Reattach only the accepted experience signals of this publication."""
+    s = talent_profile_signal.c
+    candidates, blockers = {}, {}
+    for row, evidence in _published_records(
+        connection,
+        talent_profile_signal,
+        "signal",
+        publication,
+        s.method == "LLM",
+    ):
+        if not evidence:
+            continue
+        key, details = row["scope_key"], row["details_json"] or {}
+        relation, catalog, code = (
+            row["relation_type"],
+            row["catalog_type"],
+            row["concept_code"],
+        )
+        if row["signal_type"] == "skill_context" or relation == "team_environment":
+            terms = {
+                resume_lookup_key(details[name])
+                for name in ("rawTerm", "lookupTerm", "name")
+                if details.get(name)
+            }
+            blockers.setdefault(key, set()).update(terms)
+        if row["publish_status"] != "published" or not code:
+            continue
+        scores = {"confidence": float(row["confidence"])}
+        if catalog not in CONFIDENCE_ONLY_EXPERIENCE_CATALOGS:
+            scores["relevance"] = float(row["relevance"])
+        candidates.setdefault(key, []).append(
+            details
+            | {
+                "catalog": catalog,
+                "conceptCode": code,
+                "relation": relation,
+                **scores,
+                "evidence": [
+                    {
+                        "field": ref["source_field"],
+                        "location": ref["source_locator"],
+                        "origin": "original"
+                        if ref["evidence_role"] == "original"
+                        else "structured",
+                        "snippet": ref["redacted_snippet"],
+                    }
+                    for ref in evidence
+                ],
+            }
+        )
+    knowledge = dict(inputs["knowledge"])
+    if candidates:
+        knowledge["talent_semantics"] = candidates
+        for entries in candidates.values():
+            for item in entries:
+                lane, code = item["catalog"], item["conceptCode"]
+                knowledge[lane] = dict(knowledge.get(lane, {}))
+                knowledge[lane].setdefault(
+                    code,
+                    {
+                        "label": item["name"],
+                        "reference": code,
+                        "qualifier": item.get("qualifier"),
+                    },
+                )
+    if blockers:
+        knowledge["talent_nonpractice_terms"] = {
+            key: sorted(values) for key, values in blockers.items()
+        }
+    return inputs | {"knowledge": knowledge}
+
+
+def published_findings(connection, publication):
+    """Read versioned findings and reconstruct the existing public assistance envelope."""
     f = talent_profile_finding.c
-    strengths = [
-        ProfileFinding(
+    records = sorted(
+        _published_records(
+            connection,
+            talent_profile_finding,
+            "finding",
+            publication,
+            f.finding_type.in_((1, 2, 4)),
+        ),
+        key=lambda entry: (entry[0]["display_order"] or 0, entry[0]["id"]),
+    )
+    strengths, risks, risk_items, advice = [], [], {}, []
+    for row, evidence in records:
+        if not evidence:
+            continue
+        kind = row["finding_type"]
+        if kind == 4:
+            refs = [
+                AssistanceEvidence(
+                    **_public_evidence(ref),
+                    field=ref["source_field"] or "description",
+                    location=ref["source_locator"],
+                )
+                for ref in evidence[:4]
+            ]
+            advice.append(
+                AssistanceItem(
+                    task=row["producer_key"],
+                    category=row["finding_code"],
+                    title=_MASK.text(row["title"]),
+                    detail=_MASK.text(row["finding_text"]),
+                    evidence=refs,
+                )
+            )
+            continue
+        finding = ProfileFinding(
             code=row["finding_code"],
             title=_MASK.text(row["title"]),
             detail=_MASK.text(row["finding_text"]),
-            evidence=evidence,
+            evidence=[ProfileEvidence(**_public_evidence(ref)) for ref in evidence],
         )
-        for row, evidence in records(
-            talent_profile_finding,
-            (f.finding_code, f.title, f.finding_text),
-            f.finding_type == 1,
-        )
-        if evidence
-    ]
-    return tags, strengths
+        if kind == 1:
+            strengths.append(finding)
+        elif row["verdict"]:
+            risk_items.setdefault(row["verdict"], []).append(finding)
+        else:
+            risks.append(finding)
+    meta = (publication.get("build_meta") or {}).get("model_assistance")
+    assistance = (
+        ProfileAssistance.model_validate(meta | {"items": advice}) if meta else None
+    )
+    return strengths, risks, risk_items, assistance

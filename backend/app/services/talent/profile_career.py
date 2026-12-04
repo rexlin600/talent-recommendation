@@ -15,7 +15,7 @@ def _rounded(value, maximum):
     return result if 0 <= result <= maximum else None
 
 
-def _work_years(inputs):
+def _archived_work_months(inputs):
     months = next(
         (
             r.get("total_work_months")
@@ -24,9 +24,7 @@ def _work_years(inputs):
         ),
         None,
     )
-    return (
-        _rounded(Decimal(months) / 12, Decimal("999.9")) if months is not None else None
-    )
+    return months if months is not None and 0 <= months < 12000 else None
 
 
 def _span(period, assessed):
@@ -126,20 +124,19 @@ def career_metrics(frozen, summary, assessed):
         p.source_key: _span(p, assessed) for p in work if p.source_key not in disputed
     }
     managed = [spans.get(key) for key in management]
+    archived_months = _archived_work_months(frozen)
     metrics = {
         "seniority_level": _seniority(work, management, frozen["primary_resume_id"]),
-        "total_work_years": _work_years(frozen),
-        "management_years": _rounded(Decimal(_months(managed)) / 12, Decimal("999.9"))
-        if managed and all(managed)
-        else None,
+        "total_work_months": archived_months,
+        "total_work_basis": "RESUME_ARCHIVE" if archived_months is not None else None,
+        "management_months": _months(managed) if managed and all(managed) else None,
         "avg_tenure_months": None,
         "job_change_count": None,
     }
     if not work or not all(spans.get(p.source_key) for p in work):
         return metrics
-    metrics["total_work_years"] = _rounded(
-        Decimal(_months(spans.values())) / 12, Decimal("999.9")
-    )
+    metrics["total_work_months"] = _months(spans.values())
+    metrics["total_work_basis"] = "MERGED_PERIODS"
     if not all(p.employer for p in work):
         return metrics
     events = _events(work, disputed, assessed)

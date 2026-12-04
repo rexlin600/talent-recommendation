@@ -10,12 +10,6 @@ const intents = computed(() => props.rows ?? talentIntentRows(props.detail, prop
 </script>
 
 <template>
-  <div v-if="intents.length" class="talent-intent-table">
-    <ResumeIntentTable :rows="intents" additional-fields />
-  </div>
+  <ResumeIntentTable v-if="intents.length" :rows="intents" />
   <p v-else class="portrait-empty">暂未填写求职意向</p>
 </template>
-
-<style scoped>
-.talent-intent-table { overflow-x: auto; }
-</style>

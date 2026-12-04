@@ -1,28 +1,53 @@
 <script setup lang="ts">
 import { computed, ref, useId } from 'vue'
+import type { ResumeDetail } from '../../api/resumes'
 import type { ProfileItem, TalentDetail, TalentPortrait } from '../../api/talents'
-import CredentialPill from '../../components/management/CredentialPill.vue'
+import CredentialGroup, { credentialGroups, type CredentialKind } from '../../components/management/CredentialGroup.vue'
 import PortraitSections from './PortraitSections.vue'
+import PortraitAssistance from './PortraitAssistance.vue'
 import PortraitTags from './PortraitTags.vue'
 import TalentArchiveFacts from './TalentArchiveFacts.vue'
 import TalentExperienceSection from './TalentExperienceSection.vue'
 import { talentIntentRows } from './talentIntents'
 import { portraitExperienceCount } from './talentPresentation'
 
-const props = defineProps<{ portrait?: TalentPortrait; detail: TalentDetail }>()
+const props = defineProps<{ portrait?: TalentPortrait; detail: TalentDetail; resume?: ResumeDetail }>()
 const strengths = computed(() => props.portrait?.strengths ?? [])
 const strengthLimit = 5
 const expandStrengths = ref(false)
 const strengthListId = useId()
-const intentRows = computed(() => talentIntentRows(props.detail, props.portrait))
+const intentRows = computed(() => talentIntentRows(props.detail, props.portrait, props.resume))
 const proficiency = ['未知', '了解', '掌握', '熟练', '精通', '专家']
-const qualifications = computed(() => ['skill_method', 'credential_language'].flatMap(key => {
-  const items = props.portrait?.dimensions?.find(item => item.key === key)?.items ?? []
-  return items.map(qualification)
-}))
-const qualificationGroups = computed(() => ['专业技能', '证书 / 成果', '工具', '语言', '奖项'].map(title => ({
-  title, items: qualifications.value.filter(item => item.group === title),
-})).filter(group => group.items.length))
+const credentialFacts = computed(() => props.portrait?.occupationalFacts?.credentials ?? [])
+const certificates = computed(() => credentialFacts.value.filter(item => item.source.sourceType === 'resume_certificate'))
+const disclosures = computed(() => new Map(certificates.value.map(item => [
+  `${item.source.resumeId}:${item.source.recordId}`, item,
+])))
+const narrativeCertificates = computed(() => {
+  const distinct = new Map<string, ReturnType<typeof qualification>>()
+  for (const item of credentialFacts.value) {
+    if (item.source.sourceType === 'resume_certificate' || certificates.value.some(certificate =>
+      item.family === certificate.family && item.possessionStatus === certificate.possessionStatus
+      && item.licenseClasses.every(value => certificate.licenseClasses.includes(value))
+      && (!item.validityNote || item.validityNote === certificate.validityNote))) continue
+    const license = [...item.licenseClasses].sort().join('、')
+    const key = JSON.stringify([item.name, license, item.validityNote, item.possessionStatus])
+    distinct.set(key, {
+      label: item.name, group: 'certificates', historical: item.possessionStatus === 'historical',
+      ability: license ? `准驾 ${license}` : undefined, value: item.validityNote || '未知',
+    })
+  }
+  return [...distinct.values()]
+})
+const qualifications = computed(() => [
+  ...['skill_method', 'credential_language'].flatMap(key =>
+    props.portrait?.dimensions?.find(item => item.key === key)?.items.map(qualification) ?? []),
+  ...narrativeCertificates.value,
+])
+const qualificationGroups = computed(() => credentialGroups.map(({ key }) => ({
+  key, items: qualifications.value.filter(item => item.group === key),
+})))
+const assistance = computed(() => props.portrait?.modelAssistance)
 const chapters = computed(() => [
   { key: 'basic', title: '基本信息' },
   { key: 'strengths', title: '个人优势' },
@@ -31,6 +56,9 @@ const chapters = computed(() => [
   { key: 'work', title: '工作经历', count: portraitExperienceCount('work', props.portrait, props.detail), unit: '段' },
   { key: 'project', title: '项目经历', count: portraitExperienceCount('project', props.portrait, props.detail), unit: '段' },
   { key: 'qualifications', title: '技能与资质', count: qualifications.value.length },
+  ...(assistance.value?.items?.length
+    ? [{ key: 'assistance', title: '模型辅助复核', count: assistance.value.items.length }]
+    : []),
   { key: 'tags', title: '岗位画像标签' },
 ])
 
@@ -38,17 +66,19 @@ function qualification(item: ProfileItem) {
   const fields = Object.fromEntries((item.fields ?? []).map(field => [field.key, field.value]))
   const sources = new Set(item.evidence?.map(ref => ref.sourceType))
   const isAward = ['荣誉', '奖项'].includes(fields.kind ?? '') || sources.has('resume_award')
-  const hasExpiry = isAward || fields.kind === '证书' || sources.has('resume_certificate')
   const isLanguage = fields.kind === '语言' || sources.has('resume_language')
-  const isTool = fields.kind === '工具'
-  const ability = isLanguage && fields.ability_name !== item.label ? fields.ability_name : undefined
-  const value = hasExpiry
-    ? fields.valid_until
+  const source = item.evidence?.find(ref => ref.sourceType === 'resume_certificate')
+  const certificate = source ? disclosures.value.get(`${source.resumeId}:${source.recordId}`) : undefined
+  const group: CredentialKind = isAward ? 'awards'
+    : fields.kind === '证书' || source ? 'certificates'
+    : isLanguage ? 'languages' : fields.kind === '工具' ? 'tools' : 'skills'
+  const scope = certificate?.licenseClasses.length ? `准驾 ${certificate.licenseClasses.join('、')}` : certificate?.credentialScope
+  const ability = isLanguage && fields.ability_name !== item.label ? fields.ability_name : scope
+  const value = group === 'certificates' || group === 'awards'
+    ? fields.valid_until || certificate?.validityNote
     : item.disclosedLevelText || proficiency[item.disclosedLevel ?? 0]
   return {
-    ...item, ability, value: value || '未知', valueLabel: hasExpiry ? '有效期' : '熟练度',
-    group: isAward ? '奖项' : hasExpiry ? '证书 / 成果' : isLanguage ? '语言' : isTool ? '工具' : '专业技能',
-    tone: isLanguage || isTool ? 'teal' as const : 'purple' as const,
+    label: item.label, historical: item.historical, ability, value: value || '未知', group,
   }
 }
 </script>
@@ -71,23 +101,16 @@ function qualification(item: ProfileItem) {
     <template #project><TalentExperienceSection kind="project" :portrait="portrait" :detail="detail" /></template>
     <template #education><TalentExperienceSection kind="education" :portrait="portrait" :detail="detail" /></template>
     <template #qualifications>
-      <template v-if="qualificationGroups.length">
-        <div v-for="group in qualificationGroups" :key="group.title" class="qualification-group">
-          <h4>{{ group.title }}</h4>
-          <ul class="qualification-list" role="list">
-            <li v-for="(item, index) in group.items" :key="index">
-              <CredentialPill :value-label="item.valueLabel" :tone="item.tone">
-                <template #name>
-                  <span>{{ item.label }}</span><span v-if="item.ability">·{{ item.ability }}</span>
-                  <small v-if="item.historical">历史记录</small>
-                </template>
-                {{ item.value }}
-              </CredentialPill>
-            </li>
-          </ul>
-        </div>
-      </template>
-      <p v-else class="portrait-empty">暂无技能与资质</p>
+      <CredentialGroup v-for="group in qualificationGroups" :key="group.key" :kind="group.key" :items="group.items">
+        <template #name="{ item }">
+          <span>{{ item.label }}</span><span v-if="item.ability">·{{ item.ability }}</span>
+          <small v-if="item.historical" class="historical-credential">历史记录</small>
+        </template>
+        <template #default="{ item }">{{ item.value }}</template>
+      </CredentialGroup>
+    </template>
+    <template #assistance>
+      <PortraitAssistance v-if="assistance?.items?.length" :assistance="assistance" :detail="detail" />
     </template>
     <template #tags><PortraitTags :portrait="portrait" /></template>
   </PortraitSections>
@@ -97,9 +120,5 @@ function qualification(item: ProfileItem) {
 .statements { display: grid; gap: 4px; margin: 0; padding-inline-start: 1.25em; list-style: disc; overflow-wrap: anywhere; }
 .statements li::marker { color: var(--accent); }
 .strengths-toggle { margin-block-start: 5px; }
-.qualification-group + .qualification-group { margin-block-start: 7px; padding-block-start: 7px; border-block-start: 1px solid var(--soft-rule); }
-.qualification-group h4 { margin: 0 0 4px; color: var(--quiet); font-size: var(--font-size-meta); }
-.qualification-list { display: flex; flex-wrap: wrap; align-items: start; gap: 7px 8px; margin: 0; padding: 0; list-style: none; }
-.qualification-list li { min-width: 0; max-width: 100%; }
-.qualification-list small { margin-inline-start: 6px; color: var(--quiet); font-size: var(--font-size-caption); }
+.historical-credential { margin-inline-start: 6px; color: var(--quiet); font-size: var(--font-size-caption); }
 </style>

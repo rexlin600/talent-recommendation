@@ -2,6 +2,8 @@ import unittest
 from datetime import datetime
 
 from app.common.constants.talent_constants import DIMENSION_KEYS
+from app.services.talent.profile_dimensions import generate_dimensions
+from app.services.talent.profile_display import portrait_tags
 from app.services.talent.profile_findings import summarize
 
 
@@ -67,13 +69,15 @@ class ProfileFindingsTests(unittest.TestCase):
                 ]
             }
         )
-        first, other = result["strengths"]
+        (first,) = result["strengths"]
         self.assertIn("4% 降到 2%", first["title"])
         self.assertEqual(
             first["evidence"],
-            [ref("resume_work_experience", 3, snippet=row["work_achievements"])],
+            [
+                ref("resume_work_experience", 3, snippet=row["work_achievements"]),
+                ref("resume_work_experience", 5, 12, snippet=row["work_achievements"]),
+            ],
         )
-        self.assertIn("历史", other["title"])
         self.assertNotIn("未采纳", str(result))
 
     def test_skill_without_usage_and_current_vs_historical_levels(self):
@@ -117,10 +121,10 @@ class ProfileFindingsTests(unittest.TestCase):
                         "certificate_name": "技术认证",
                         "valid_until": "2026-12-02",
                     },
-                    base | {"id": 3},
+                    base | {"id": 3, "certificate_name": "特种作业证"},
                     base | {"id": 4, "certificate_name": "课程结业证书"},
                 ]
-            }
+            },
         )
         self.assertEqual(
             [r["code"] for r in result["risks"]],
@@ -149,6 +153,67 @@ class ProfileFindingsTests(unittest.TestCase):
         )
         self.assertEqual(result["strengths"], [])
 
+    def test_occupational_labels_include_distinct_roles_and_supported_practice(self):
+        table = "resume_work_experience"
+        work = {
+            "id": 1,
+            "resume_id": 11,
+            "position_title": "采购专员",
+            "role_name": "供应商管理负责人",
+            "responsibilities": (
+                "负责供应商评估、合同谈判；协助库存盘点、编制盘点报告；未曾参与设备检验；"
+                "团队负责质量审核；岗位要求：掌握成本核算"
+            ),
+            "work_content": "供应商评估；编制采购预算",
+        }
+        frozen = {
+            "primary_resume_id": 11,
+            "facts": {
+                table: [
+                    work,
+                    {
+                        "id": 2,
+                        "resume_id": 12,
+                        "responsibilities": "负责供应商评估",
+                        "supplement_id": 5,
+                    },
+                    {
+                        "id": 3,
+                        "resume_id": 13,
+                        "responsibilities": "负责原材料检验",
+                    },
+                ]
+            },
+            "knowledge": {},
+        }
+        assessed = datetime(2026, 12, 4)
+        dimensions = generate_dimensions(frozen, assessed)
+        tags = portrait_tags(
+            None,
+            1,
+            {
+                "sources": [
+                    {"resume_id": 11, "revision": 1}, {"resume_id": 12, "revision": 2}
+                ]
+            },
+            dimensions,
+            summarize(frozen, dimensions, assessed),
+            {(table, 12, 2): "5"},
+        )
+        self.assertEqual(
+            {tag.name for tag in tags if tag.tag_type == 2},
+            {"采购专员", "供应商管理负责人"},
+        )
+        practices = {tag.name: tag for tag in tags if tag.tag_type == 20}
+        self.assertEqual(
+            practices.keys(),
+            {"供应商评估", "合同谈判", "协助库存盘点、编制盘点报告", "编制采购预算"},
+        )
+        evidence = practices["供应商评估"].evidence
+        self.assertEqual(len(evidence), 2)
+        self.assertEqual(evidence[0].snippet, "负责供应商评估、合同谈判")
+        self.assertEqual((evidence[1].revision, evidence[1].supplement_id), (2, "5"))
+
     def test_work_duties_become_distinct_experience_statements_with_original_evidence(
         self,
     ):
@@ -174,7 +239,7 @@ class ProfileFindingsTests(unittest.TestCase):
                         "work_content": work,
                     }
                 ]
-            }
+            },
         )
         titles = {row["title"]: row for row in result["strengths"]}
         self.assertEqual(
@@ -183,16 +248,14 @@ class ProfileFindingsTests(unittest.TestCase):
                 "超2年口腔科工作经验",
                 "具备口腔科患者邀约经验",
                 "具备种植配台经验",
-                "具备正畸复诊（粘托槽、附件、换丝、制作保持器等）经验",
+                "具备正畸复诊经验",
                 "具备拔牙、简单根管经验",
-                "具备病历书写经验",
-                "熟练操作数字化设备",
             ],
         )
         self.assertEqual(len(titles), len(result["strengths"]))
         self.assertEqual(
-            titles["具备病历书写经验"]["evidence"],
-            [ref("resume_work_experience", 6, snippet="病例书写")],
+            titles["具备种植配台经验"]["evidence"],
+            [ref("resume_work_experience", 6, snippet="种植配台")],
         )
         self.assertIn(
             "某门诊部", titles["超2年口腔科工作经验"]["evidence"][0]["snippet"]
@@ -237,6 +300,22 @@ class ProfileFindingsTests(unittest.TestCase):
         )
         self.assertEqual(len(result["risks"]), 1)
         self.assertEqual(result["risks"][0]["evidence"][0]["source_record_id"], 2)
+
+    def test_practice_compaction_preserves_the_claimed_role_scope(self):
+        result = generate(
+            facts={
+                "resume_work_experience": [
+                    {
+                        "id": 4,
+                        "resume_id": 11,
+                        "responsibilities": "进行牙周评估（协助主诊医生）",
+                    }
+                ]
+            }
+        )
+        self.assertEqual(
+            result["strengths"][0]["title"], "具备进行牙周评估（协助主诊医生）经验"
+        )
 
     def test_private_demographics_and_language_dimension_are_not_ability_facts(self):
         result = generate(

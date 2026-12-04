@@ -9,6 +9,7 @@ MAX_PARSE_WORKERS = 10
 RESUME_DOMAIN = "resume"
 RESUME_INTAKE_LOCK = "resume-intake"
 DEFAULT_RESUME_ACTOR = "9527"
+SEMANTIC_OCCURRENCE_PREFIX = "semantic."
 
 CONTACT_FIELD_NAMES = {1: "phone", 2: "email", 3: "wechat"}
 TRANSIENT_PARSE_REASON = "可暂时恢复的解析异常"

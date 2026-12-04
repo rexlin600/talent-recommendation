@@ -1,324 +1,241 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="2520" height="1778" viewBox="0 0 2520 1778"
-    role="img" aria-labelledby="diagram-title diagram-description" data-diagram-type="architecture"
-    data-quality-profile="showcase" data-min-node-gap="40" data-min-container-gutter="20"
-    data-max-total-bends="8" data-max-bends-per-edge="2" data-max-route-stretch="1.35"
-    data-max-bridged-crossings="0" data-min-label-clearance="4" data-min-segment-length="16">
-  <title id="diagram-title">人才推荐管理域架构</title>
-  <desc id="diagram-description">样例为新能源汽车销售经验优先、高中学历及以上、会开车、有驾照。MySQL 基础池按硬条件分段核验和续页，增强通道使用 Elasticsearch 与 DashVector 找优先证据。高中及以下混桶待补证，驾驶实操与驾照各自核验，三项 AND。通过硬门槛的普通候选进入基础池，同段新能源与本人销售证据确认才优先。窗口按稳定次序补位。预算和权重均为联调样例。</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2448 1704" width="2448" height="1704" role="img" aria-labelledby="title desc" data-diagram-type="architecture" data-style-id="1" data-quality-profile="showcase" data-min-node-gap="40" data-max-bends-per-edge="2" data-max-bridged-crossings="0">
+  <title id="title">人才推荐管理域架构</title>
+  <desc id="desc">目标设计。Elasticsearch 用已配置的结构化条件执行第一层硬过滤，再在同一范围内执行六维词法和向量召回。MySQL 提供异步投影数据。候选合并后复核画像必备条件，以证据维度加权打分，按总分降序发布。下方用制造改善人才画像示例验证硬筛、召回后过滤和最终顺序。</desc>
+  <style>
+text{font-family:'Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif;fill:#183138}
+.heading{font-size:49px;font-weight:700}.subtitle{font-size:23px;fill:#3d565b}
+.section,.component{font-size:28px;font-weight:700}.copy,.muted,.primary,.stop,.key,.table-head{font-size:21px}
+.copy{fill:#244047}.muted{fill:#405a60}.primary{fill:#225b60;font-weight:700}.stop{fill:#8b3e2c;font-weight:600}
+.key{fill:#254f51;font-weight:700}.table-head{font-weight:700}
+</style>
   <defs>
-    <marker id="arrow-main" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="17" markerHeight="17" markerUnits="userSpaceOnUse" orient="auto">
-      <path d="M1 1 L11 6 L1 11 Z" fill="#23484d"/>
-    </marker>
-    <marker id="arrow-dependency" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto">
-      <path d="M1 1 L11 6 L1 11 Z" fill="#446c6d"/>
-    </marker>
-    <marker id="arrow-lexical" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="13" markerHeight="13" markerUnits="userSpaceOnUse" orient="auto">
-      <path d="M1 1 L11 6 L1 11 Z" fill="#2f687c"/>
-    </marker>
-    <marker id="arrow-vector" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="13" markerHeight="13" markerUnits="userSpaceOnUse" orient="auto">
-      <path d="M1 1 L11 6 L1 11 Z" fill="#654796"/>
+    <marker id="arrow" viewBox="0 0 10 10" markerWidth="8" markerHeight="8" refX="9" refY="5" orient="auto">
+      <path d="M 0 1 L 9 5 L 0 9 Z" fill="#28565f" />
     </marker>
   </defs>
-  <style>
-    text {fill:#243638;font-family:"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;}
-    .headline {font-size:54px;font-weight:780;letter-spacing:1.1px;}
-    .subtitle {font-size:22px;fill:#485f62;}
-    .section-title {font-size:22px;font-weight:740;}
-    .card-title {font-size:27px;font-weight:740;}
-    .stage-title {font-size:28px;font-weight:780;}
-    .body {font-size:19px;}
-    .table-title {font-size:30px;font-weight:780;}
-    .table-header {font-size:18px;font-weight:720;}
-    .table-data {font-size:20px;}
-    .table-number {font-family:Menlo,Consolas,monospace;font-size:19px;font-weight:650;}
-    .caption {font-size:17px;fill:#455d61;}
-    .formula {font-size:21px;font-weight:720;}
-    .step {fill:currentColor;font-family:"Bradley Hand","Chalkboard",sans-serif;font-size:25px;font-weight:700;}
-    .callout-title {font-size:23px;font-weight:760;}
-    .callout-body {font-size:18px;}
-    .footnote {font-size:18px;fill:#425b5e;}
-  </style>
-  <rect data-graph-role="background" width="2520" height="1778" fill="#fffefd"/>
-  <g id="title-block" data-graph-role="reserved" data-graph-bounds="48,26,2000,125">
-    <path d="M52 89 Q274 97 517 87" fill="none" stroke="#e9d599" stroke-width="8" stroke-linecap="round" opacity=".85"/>
-    <text x="48" y="80" class="headline">人才推荐管理域架构</text>
-    <text x="49" y="118" class="subtitle">以岗找人 · 新能源汽车销售经验优先、高中学历及以上、会开车、有驾照</text>
+  <rect x="0" y="0" width="2448" height="1704" fill="#fff" data-graph-role="background" />
+  <g id="heading" data-graph-role="reserved" data-graph-bounds="48 29 2400 131">
+    <text x="48" y="79" class="heading">人才推荐管理域架构</text>
+    <text x="48" y="119" class="subtitle">目标设计 · ES 硬条件过滤、多维召回、画像过滤与加权排序</text>
   </g>
-  <g id="source-panel" data-graph-role="container" data-graph-bounds="24,141,2496,371">
-    <rect x="25" y="142" width="2470" height="228" rx="12" fill="#f2f8f6" stroke="#608981" stroke-width="1.5" stroke-dasharray="3 3"/>
+  <rect x="28" y="151" width="2392" height="212" rx="14" fill="#f5f9f7" stroke="#b9ceca" stroke-width="1.5" stroke-dasharray="5 5" />
+  <g id="relationships">
+    <path id="target-profile--compile" data-graph-role="edge" data-source="target-profile" data-target="compile" d="M 546 262 L 666 262" fill="none" stroke="#28565f" stroke-width="2.6" marker-end="url(#arrow)" />
+    <path id="compile--prefilter" data-graph-role="edge" data-source="compile" data-target="prefilter" d="M 1164 262 L 1284 262" fill="none" stroke="#28565f" stroke-width="2.6" marker-end="url(#arrow)" />
+    <path id="index--prefilter" data-graph-role="edge" data-source="index" data-target="prefilter" d="M 1902 262 L 1782 262" fill="none" stroke="#28565f" stroke-width="2.6" marker-end="url(#arrow)" />
+    <path id="prefilter--lexical" data-graph-role="edge" data-source="prefilter" data-target="lexical" d="M 1398 339 L 1398 397 L 1080 397 L 1080 466" fill="none" stroke="#28565f" stroke-width="2.6" marker-end="url(#arrow)" />
+    <path id="prefilter--vector" data-graph-role="edge" data-source="prefilter" data-target="vector" d="M 1652 339 L 1652 466" fill="none" stroke="#28565f" stroke-width="2.6" marker-end="url(#arrow)" />
+    <path id="lexical--merge" data-graph-role="edge" data-source="lexical" data-target="merge" d="M 618 823 L 618 883" fill="none" stroke="#28565f" stroke-width="2.6" marker-end="url(#arrow)" />
+    <path id="vector--merge" data-graph-role="edge" data-source="vector" data-target="merge" d="M 1830 823 L 1830 883" fill="none" stroke="#28565f" stroke-width="2.6" marker-end="url(#arrow)" />
+    <path id="merge--verify" data-graph-role="edge" data-source="merge" data-target="verify" d="M 297 986 L 297 1066" fill="none" stroke="#28565f" stroke-width="2.6" marker-end="url(#arrow)" />
+    <path id="verify--dimensions" data-graph-role="edge" data-source="verify" data-target="dimensions" d="M 546 1160 L 666 1160" fill="none" stroke="#28565f" stroke-width="2.6" marker-end="url(#arrow)" />
+    <path id="dimensions--score" data-graph-role="edge" data-source="dimensions" data-target="score" d="M 1164 1160 L 1284 1160" fill="none" stroke="#28565f" stroke-width="2.6" marker-end="url(#arrow)" />
+    <path id="score--publish" data-graph-role="edge" data-source="score" data-target="publish" d="M 1782 1160 L 1902 1160" fill="none" stroke="#28565f" stroke-width="2.6" marker-end="url(#arrow)" />
   </g>
-  <g id="source-panel-title" data-graph-role="reserved" data-graph-bounds="49,155,610,183">
-    <text x="49" y="179" class="section-title">跨域输入与检索条件</text>
+  <g id="input-heading" data-graph-role="reserved" data-graph-bounds="48 157 482 185">
+    <text x="48" y="179" class="table-head">检索输入与第一层过滤</text>
   </g>
-  <path id="job-input-to-compile-filter" data-graph-role="edge" data-edge-id="job-input-to-compile-filter" data-source="job-input" data-target="compile-filter" d="M 492,266 L 543,266" fill="none" stroke="#23484d" stroke-width="4.5" stroke-linecap="round" marker-end="url(#arrow-main)"/>
-  <path id="compile-filter-to-parallel" data-graph-role="edge" data-edge-id="compile-filter-to-parallel" data-source="compile-filter" data-target="parallel" d="M 987,266 L 1038,266" fill="none" stroke="#23484d" stroke-width="4.5" stroke-linecap="round" marker-end="url(#arrow-main)"/>
-  <path id="resume-input-to-talent-input" data-graph-role="edge" data-edge-id="resume-input-to-talent-input" data-source="resume-input" data-target="talent-input" d="M 2028,266 L 1977,266" fill="none" stroke="#446c6d" stroke-width="2.3" stroke-linecap="round" marker-end="url(#arrow-dependency)"/>
-  <path id="talent-input-to-parallel" data-graph-role="edge" data-edge-id="talent-input-to-parallel" data-source="talent-input" data-target="parallel" d="M 1533,266 L 1482,266" fill="none" stroke="#446c6d" stroke-width="2.3" stroke-linecap="round" marker-end="url(#arrow-dependency)"/>
-  <path id="job-input-to-base-pool" data-graph-role="edge" data-edge-id="job-input-to-base-pool" data-source="job-input" data-target="base-pool" d="M 223,343 L 223,453" fill="none" stroke="#23484d" stroke-width="4.5" stroke-linecap="round" marker-end="url(#arrow-main)"/>
-  <path id="parallel-to-lexical" data-graph-role="edge" data-edge-id="parallel-to-lexical" data-source="parallel" data-target="lexical" d="M 1103,343 L 1103,453" fill="none" stroke="#2f687c" stroke-width="2.7" stroke-linecap="round" marker-end="url(#arrow-lexical)"/>
-  <path id="parallel-to-vector" data-graph-role="edge" data-edge-id="parallel-to-vector" data-source="parallel" data-target="vector" d="M 1417,343 L 1417,453" fill="none" stroke="#654796" stroke-width="2.7" stroke-linecap="round" marker-end="url(#arrow-vector)"/>
-  <path id="base-pool-to-merge" data-graph-role="edge" data-edge-id="base-pool-to-merge" data-source="base-pool" data-target="merge" d="M 223,865 L 223,925" fill="none" stroke="#23484d" stroke-width="4.5" stroke-linecap="round" marker-end="url(#arrow-main)"/>
-  <path id="lexical-to-merge" data-graph-role="edge" data-edge-id="lexical-to-merge" data-source="lexical" data-target="merge" d="M 1103,865 L 1103,925" fill="none" stroke="#2f687c" stroke-width="2.7" stroke-linecap="round" marker-end="url(#arrow-lexical)"/>
-  <path id="vector-to-merge" data-graph-role="edge" data-edge-id="vector-to-merge" data-source="vector" data-target="merge" d="M 1417,865 L 1417,925" fill="none" stroke="#654796" stroke-width="2.7" stroke-linecap="round" marker-end="url(#arrow-vector)"/>
-  <path id="merge-to-authoritative" data-graph-role="edge" data-edge-id="merge-to-authoritative" data-source="merge" data-target="authoritative" d="M 270,1055 L 270,1116" fill="none" stroke="#23484d" stroke-width="4.5" stroke-linecap="round" marker-end="url(#arrow-main)"/>
-  <path id="authoritative-to-fusion" data-graph-role="edge" data-edge-id="authoritative-to-fusion" data-source="authoritative" data-target="fusion" d="M 492,1196 L 543,1196" fill="none" stroke="#23484d" stroke-width="4.5" stroke-linecap="round" marker-end="url(#arrow-main)"/>
-  <path id="fusion-to-preference" data-graph-role="edge" data-edge-id="fusion-to-preference" data-source="fusion" data-target="preference" d="M 987,1196 L 1038,1196" fill="none" stroke="#23484d" stroke-width="4.5" stroke-linecap="round" marker-end="url(#arrow-main)"/>
-  <path id="preference-to-rerank" data-graph-role="edge" data-edge-id="preference-to-rerank" data-source="preference" data-target="rerank" d="M 1482,1196 L 1533,1196" fill="none" stroke="#23484d" stroke-width="4.5" stroke-linecap="round" marker-end="url(#arrow-main)"/>
-  <path id="rerank-to-window" data-graph-role="edge" data-edge-id="rerank-to-window" data-source="rerank" data-target="window" d="M 1977,1196 L 2028,1196" fill="none" stroke="#23484d" stroke-width="4.5" stroke-linecap="round" marker-end="url(#arrow-main)"/>
-  <path id="preference-to-example" data-graph-role="edge" data-edge-id="preference-to-example" data-source="preference" data-target="example" d="M 1260,1325 L 1260,1390" fill="none" stroke="#446c6d" stroke-width="2.3" stroke-linecap="round" marker-end="url(#arrow-dependency)" stroke-dasharray="5 5"/>
-  <path id="window-to-feedback" data-graph-role="edge" data-edge-id="window-to-feedback" data-source="window" data-target="feedback" d="M 2250,1325 L 2250,1390" fill="none" stroke="#446c6d" stroke-width="2.3" stroke-linecap="round" marker-end="url(#arrow-dependency)" stroke-dasharray="5 5"/>
-  <g id="job-input" data-graph-role="node" data-node-id="job-input" data-graph-bounds="48,198,492,343">
-    <rect x="49" y="199" width="442" height="143" rx="12" fill="#fff4dc" stroke="#e9d09f" stroke-width="1.6"/>
-    <text x="70" y="237" class="card-title">职位 · 冻结会话</text>
-    <text x="70" y="271" class="body">FastAPI · 招聘中、已确认职位画像</text>
-    <text x="70" y="297" class="body">冻结职位、规则与知识库映射版本</text>
-    <text x="70" y="323" class="body">固定索引代次、窗口容量和预算</text>
+  <g id="target-profile" data-graph-role="node" data-node-id="target-profile" data-graph-bounds="48 193 546 339">
+    <rect x="48" y="193" width="498" height="146" rx="12" fill="#fcf3dd" stroke="#dec58b" stroke-width="1.5" />
+    <text x="72" y="235" class="component">已确认的岗位画像要求</text>
+    <text x="72" y="267" class="copy">声明硬条件、必备项和可选项</text>
+    <text x="72" y="295" class="copy">指定各维度的匹配目标</text>
+    <text x="72" y="323" class="copy">选择参与评分的维度与初始权重</text>
   </g>
-  <g id="compile-filter" data-graph-role="node" data-node-id="compile-filter" data-graph-bounds="543,198,987,343">
-    <rect x="544" y="199" width="442" height="143" rx="12" fill="#fcefe8" stroke="#e5c2b0" stroke-width="1.6"/>
-    <text x="565" y="237" class="card-title">条件编译与预过滤</text>
-    <text x="565" y="271" class="body">负责人确认范围、证据与必需条件</text>
-    <text x="565" y="297" class="body">硬性三项 AND · 优先单独配置</text>
-    <text x="565" y="323" class="body">可证硬冲突才下推，缺值保留</text>
+  <g id="compile" data-graph-role="node" data-node-id="compile" data-graph-bounds="666 193 1164 339">
+    <rect x="666" y="193" width="498" height="146" rx="12" fill="#f9eee7" stroke="#e5bfa9" stroke-width="1.5" />
+    <text x="690" y="235" class="component">编译检索请求</text>
+    <text x="690" y="267" class="copy">从硬条件生成结构化过滤约束</text>
+    <text x="690" y="295" class="copy">按维生成标准编码、检索词或查询向量</text>
+    <text x="690" y="323" class="copy">固定画像与匹配规则版本</text>
   </g>
-  <g id="parallel" data-graph-role="node" data-node-id="parallel" data-graph-bounds="1038,198,1482,343">
-    <rect x="1039" y="199" width="442" height="143" rx="12" fill="#eaf6fb" stroke="#9fc6d5" stroke-width="1.6"/>
-    <text x="1060" y="237" class="card-title">分维度并行请求</text>
-    <text x="1060" y="271" class="body">按岗位输入选择词法与向量通道</text>
-    <text x="1060" y="297" class="body">同一范围、检索代次和硬条件</text>
-    <text x="1060" y="323" class="body">XXL-JOB · 限流与租约</text>
+  <g id="prefilter" data-graph-role="node" data-node-id="prefilter" data-graph-bounds="1284 193 1782 339">
+    <rect x="1284" y="193" width="498" height="146" rx="12" fill="#e8f4f1" stroke="#a9cfc5" stroke-width="1.5" />
+    <text x="1308" y="235" class="component">第一层 · ES 硬性过滤</text>
+    <text x="1308" y="267" class="copy">年龄、性别、学历、当前所在地</text>
+    <text x="1308" y="295" class="copy">仅对已配置条件逐项 AND</text>
+    <text x="1308" y="323" class="copy">确认不符排除，必要字段缺失待核验</text>
   </g>
-  <g id="talent-input" data-graph-role="node" data-node-id="talent-input" data-graph-bounds="1533,198,1977,343">
-    <rect x="1534" y="199" width="442" height="143" rx="12" fill="#e9f6f1" stroke="#a1cdbf" stroke-width="1.6"/>
-    <text x="1555" y="237" class="card-title">人才 · 可用画像版本</text>
-    <text x="1555" y="271" class="body">talent_profile.source_manifest + 来源清单</text>
-    <text x="1555" y="297" class="body">发布事件驱动推荐索引投影</text>
-    <text x="1555" y="323" class="body">检索特征采用字段白名单</text>
+  <g id="index" data-graph-role="node" data-node-id="index" data-graph-bounds="1902 193 2400 339">
+    <rect x="1902" y="193" width="498" height="146" rx="12" fill="#edf4e9" stroke="#b9d2b2" stroke-width="1.5" />
+    <text x="1926" y="235" class="component">ES 人才检索索引</text>
+    <text x="1926" y="267" class="copy">从 MySQL 已发布画像和证据异步投影</text>
+    <text x="1926" y="295" class="copy">写入结构化事实、词法文本和分段向量</text>
+    <text x="1926" y="323" class="copy">保留人才 ID、画像版本和来源引用</text>
   </g>
-  <g id="resume-input" data-graph-role="node" data-node-id="resume-input" data-graph-bounds="2028,198,2472,343">
-    <rect x="2029" y="199" width="442" height="143" rx="12" fill="#f3edfa" stroke="#c7b3e1" stroke-width="1.6"/>
-    <text x="2050" y="237" class="card-title">简历 · 已确认原始证据</text>
-    <text x="2050" y="271" class="body">有效归属 + 当前确认版本</text>
-    <text x="2050" y="297" class="body">权限、保留期限与证据片段</text>
-    <text x="2050" y="323" class="body">贡献到被采用的人才画像</text>
+  <g id="recall-heading" data-graph-role="reserved" data-graph-bounds="48 383 1048 454">
+    <text x="48" y="416" class="section">第二层 · 多维并行召回</text>
+    <text x="48" y="448" class="subtitle">两路共享第一层的 ES 硬过滤条件，按需启用维度并独立取 TopK。</text>
   </g>
-  <g id="base-pool" data-graph-role="node" data-node-id="base-pool" data-graph-bounds="48,453,350,865">
-    <rect x="49" y="454" width="300" height="410" rx="12" fill="#edf5e8" stroke="#b4ceb2" stroke-width="1.6"/>
-    <text x="69" y="493" class="callout-title">MySQL 资格基础池</text>
-    <text x="69" y="543" class="table-header">按硬条件扫描</text>
-    <text x="69" y="573" class="callout-body">同范围、授权、当前画像</text>
-    <text x="69" y="598" class="callout-body">三项独立证据 · 查询可分页</text>
-    <line x1="69" y1="614" x2="329" y2="614" stroke="#b4ceb2" stroke-width="1.2"/>
-    <text x="69" y="650" class="table-header">保留普通候选</text>
-    <text x="69" y="680" class="callout-body">硬合格即可入基础候选</text>
-    <text x="69" y="705" class="callout-body">燃油销售、售后可保留</text>
-    <line x1="69" y1="721" x2="329" y2="721" stroke="#b4ceb2" stroke-width="1.2"/>
-    <text x="69" y="757" class="table-header">游标继续补池</text>
-    <text x="69" y="787" class="callout-body">保存人才 ID 与扫描上界</text>
-    <text x="69" y="812" class="callout-body">首窗未满或补位不足续扫</text>
+  <g id="lexical" data-graph-role="node" data-node-id="lexical" data-graph-bounds="48 466 1188 823">
+    <rect x="48" y="466" width="1140" height="357" rx="12" fill="#eaf4f9" stroke="#accfdf" stroke-width="1.5" />
+    <text x="72" y="508" class="component">Elasticsearch · 词法与结构化召回</text>
+    <text x="72" y="542" class="muted">用标准字段和明确词项找人，硬条件沿用 bool.filter。</text>
+    <rect x="64" y="558" width="1108" height="38" rx="5" fill="#dceef6" stroke="none" stroke-width="1.5" />
+    <text x="72" y="583" class="table-head">维度</text>
+    <text x="286" y="583" class="table-head">定位</text>
+    <text x="404" y="583" class="table-head">检索线索与适用问题</text>
+    <text x="72" y="621" class="table-head">求职意向</text>
+    <text x="286" y="621" class="primary">主用</text>
+    <text x="404" y="621" class="copy">明确的目标岗位、行业和期望地编码，薪资按区间匹配</text>
+    <path d="M 64 632 H 1172" fill="none" stroke="#c2dce8" />
+    <text x="72" y="656" class="table-head">行业相关性</text>
+    <text x="286" y="656" class="primary">主用</text>
+    <text x="404" y="656" class="copy">行业分类、产品名和已归一别名</text>
+    <path d="M 64 667 H 1172" fill="none" stroke="#c2dce8" />
+    <text x="72" y="691" class="table-head">岗位相关性</text>
+    <text x="286" y="691" class="primary">主用</text>
+    <text x="404" y="691" class="copy">职位名称、标准职能编码和同义岗位名</text>
+    <path d="M 64 702 H 1172" fill="none" stroke="#c2dce8" />
+    <text x="72" y="726" class="table-head">经验与经历</text>
+    <text x="286" y="726" class="muted">补充</text>
+    <text x="404" y="726" class="copy">项目名称、工具词和行动词，年限按结构化值比较</text>
+    <path d="M 64 737 H 1172" fill="none" stroke="#c2dce8" />
+    <text x="72" y="761" class="table-head">个人优势</text>
+    <text x="286" y="761" class="muted">补充</text>
+    <text x="404" y="761" class="copy">有证据的优势标签、能力词和明确成果词</text>
+    <path d="M 64 772 H 1172" fill="none" stroke="#c2dce8" />
+    <text x="72" y="796" class="table-head">加分项</text>
+    <text x="286" y="796" class="primary">主用</text>
+    <text x="404" y="796" class="copy">证书与资质、语言、技能、学校和专业的标准词条</text>
   </g>
-  <g id="lexical" data-graph-role="node" data-node-id="lexical" data-graph-bounds="408,453,1177,865">
-    <rect x="409" y="454" width="767" height="410" rx="12" fill="#eaf6fb" stroke="#9fc6d5" stroke-width="1.6"/>
-    <text x="434" y="500" class="table-title">Elasticsearch 词法增强</text>
-    <text x="434" y="539" class="table-header">召回维度</text>
-    <text x="650" y="539" class="table-header">本例归一词与字段</text>
-    <text x="990" y="539" class="table-header" text-anchor="end">TopK</text>
-    <text x="1150" y="539" class="table-header" text-anchor="end">示例维度权重</text>
-    <rect x="426" y="555" width="733" height="31" fill="#ffffff" fill-opacity="0.65" rx="5"/>
-    <text x="434" y="579" class="table-data">岗位与职能</text>
-    <text x="650" y="579" class="table-data">销售顾问、汽车销售编码</text>
-    <text x="990" y="579" class="table-number" text-anchor="end">40</text>
-    <text x="1150" y="579" class="table-number" text-anchor="end">15%</text>
-    <text x="434" y="613" class="table-data">行业与企业</text>
-    <text x="650" y="613" class="table-data">新能源行业及产品别名</text>
-    <text x="990" y="613" class="table-number" text-anchor="end">40</text>
-    <text x="1150" y="613" class="table-number" text-anchor="end">15%</text>
-    <rect x="426" y="623" width="733" height="31" fill="#ffffff" fill-opacity="0.65" rx="5"/>
-    <text x="434" y="647" class="table-data">技能与方法</text>
-    <text x="650" y="647" class="table-data">停用 · 驾驶实操用于硬核验</text>
-    <text x="990" y="647" class="table-number" text-anchor="end">—</text>
-    <text x="1150" y="647" class="table-number" text-anchor="end">—</text>
-    <text x="434" y="681" class="table-data">经历与项目</text>
-    <text x="650" y="681" class="table-data">同段产品词与本人销售动作</text>
-    <text x="990" y="681" class="table-number" text-anchor="end">80</text>
-    <text x="1150" y="681" class="table-number" text-anchor="end">70%</text>
-    <rect x="426" y="691" width="733" height="31" fill="#ffffff" fill-opacity="0.65" rx="5"/>
-    <text x="434" y="715" class="table-data">教育与专业</text>
-    <text x="650" y="715" class="table-data">停用 · 学历用于硬核验</text>
-    <text x="990" y="715" class="table-number" text-anchor="end">—</text>
-    <text x="1150" y="715" class="table-number" text-anchor="end">—</text>
-    <text x="434" y="749" class="table-data">证书与语言</text>
-    <text x="650" y="749" class="table-data">停用 · 驾照用于硬核验</text>
-    <text x="990" y="749" class="table-number" text-anchor="end">—</text>
-    <text x="1150" y="749" class="table-number" text-anchor="end">—</text>
-    <rect x="426" y="759" width="733" height="31" fill="#ffffff" fill-opacity="0.65" rx="5"/>
-    <text x="434" y="783" class="table-data">求职意向</text>
-    <text x="650" y="783" class="table-data">停用 · 无意向条件</text>
-    <text x="990" y="783" class="table-number" text-anchor="end">—</text>
-    <text x="1150" y="783" class="table-number" text-anchor="end">—</text>
-    <line x1="431" y1="807" x2="1154" y2="807" stroke="#9fc6d5" stroke-width="1.4"/>
-    <text x="434" y="839" class="body">共 160 个名次 · 岗位、行业、经历三路启用</text>
+  <g id="vector" data-graph-role="node" data-node-id="vector" data-graph-bounds="1260 466 2400 823">
+    <rect x="1260" y="466" width="1140" height="357" rx="12" fill="#f1ebf8" stroke="#ccb9e2" stroke-width="1.5" />
+    <text x="1284" y="508" class="component">Elasticsearch · 向量语义召回</text>
+    <text x="1284" y="542" class="muted">用分段职业语义补召表达差异，硬条件作为 kNN 的预过滤。</text>
+    <rect x="1276" y="558" width="1108" height="38" rx="5" fill="#e8def3" stroke="none" stroke-width="1.5" />
+    <text x="1284" y="583" class="table-head">维度</text>
+    <text x="1498" y="583" class="table-head">定位</text>
+    <text x="1616" y="583" class="table-head">检索线索与适用问题</text>
+    <text x="1284" y="621" class="table-head">求职意向</text>
+    <text x="1498" y="621" class="muted">可选</text>
+    <text x="1616" y="621" class="copy">补充本人表达的相近求职方向</text>
+    <path d="M 1276 632 H 2384" fill="none" stroke="#dacde9" />
+    <text x="1284" y="656" class="table-head">行业相关性</text>
+    <text x="1498" y="656" class="muted">补充</text>
+    <text x="1616" y="656" class="copy">补召相似业务、产品和客户场景</text>
+    <path d="M 1276 667 H 2384" fill="none" stroke="#dacde9" />
+    <text x="1284" y="691" class="table-head">岗位相关性</text>
+    <text x="1498" y="691" class="muted">补充</text>
+    <text x="1616" y="691" class="copy">补召名称不同、职责相近的人才</text>
+    <path d="M 1276 702 H 2384" fill="none" stroke="#dacde9" />
+    <text x="1284" y="726" class="table-head">经验与经历</text>
+    <text x="1498" y="726" class="primary">主用</text>
+    <text x="1616" y="726" class="copy">按任职或项目分段，查找相似任务、本人行动和成果</text>
+    <path d="M 1276 737 H 2384" fill="none" stroke="#dacde9" />
+    <text x="1284" y="761" class="table-head">个人优势</text>
+    <text x="1498" y="761" class="primary">主用</text>
+    <text x="1616" y="761" class="copy">捕捉业绩与能力的不同表达，并保留同段证据引用</text>
+    <path d="M 1276 772 H 2384" fill="none" stroke="#dacde9" />
+    <text x="1284" y="796" class="table-head">加分项</text>
+    <text x="1498" y="796" class="muted">可选</text>
+    <text x="1616" y="796" class="copy">补召技能实践或专业异写，资格细项回查结构化证据</text>
   </g>
-  <g id="vector" data-graph-role="node" data-node-id="vector" data-graph-bounds="1343,453,2112,865">
-    <rect x="1344" y="454" width="767" height="410" rx="12" fill="#f3edfa" stroke="#c7b3e1" stroke-width="1.6"/>
-    <text x="1369" y="500" class="table-title">DashVector 语义增强</text>
-    <text x="1369" y="539" class="table-header">召回维度</text>
-    <text x="1585" y="539" class="table-header">本例语义片段</text>
-    <text x="1925" y="539" class="table-header" text-anchor="end">TopK</text>
-    <text x="2085" y="539" class="table-header" text-anchor="end">示例维度权重</text>
-    <rect x="1361" y="555" width="733" height="31" fill="#ffffff" fill-opacity="0.65" rx="5"/>
-    <text x="1369" y="579" class="table-data">岗位与职能</text>
-    <text x="1585" y="579" class="table-data">停用 · 岗位语义重复</text>
-    <text x="1925" y="579" class="table-number" text-anchor="end">—</text>
-    <text x="2085" y="579" class="table-number" text-anchor="end">—</text>
-    <text x="1369" y="613" class="table-data">行业与企业</text>
-    <text x="1585" y="613" class="table-data">停用 · 由经历路验证场景</text>
-    <text x="1925" y="613" class="table-number" text-anchor="end">—</text>
-    <text x="2085" y="613" class="table-number" text-anchor="end">—</text>
-    <rect x="1361" y="623" width="733" height="31" fill="#ffffff" fill-opacity="0.65" rx="5"/>
-    <text x="1369" y="647" class="table-data">技能与方法</text>
-    <text x="1585" y="647" class="table-data">停用 · 无优先技能</text>
-    <text x="1925" y="647" class="table-number" text-anchor="end">—</text>
-    <text x="2085" y="647" class="table-number" text-anchor="end">—</text>
-    <text x="1369" y="681" class="table-data">经历与项目</text>
-    <text x="1585" y="681" class="table-data">续航、报价、促成订单等异写</text>
-    <text x="1925" y="681" class="table-number" text-anchor="end">100</text>
-    <text x="2085" y="681" class="table-number" text-anchor="end">70%</text>
-    <rect x="1361" y="691" width="733" height="31" fill="#ffffff" fill-opacity="0.65" rx="5"/>
-    <text x="1369" y="715" class="table-data">教育与专业</text>
-    <text x="1585" y="715" class="table-data">停用 · 无专业条件</text>
-    <text x="1925" y="715" class="table-number" text-anchor="end">—</text>
-    <text x="2085" y="715" class="table-number" text-anchor="end">—</text>
-    <text x="1369" y="749" class="table-data">证书与语言</text>
-    <text x="1585" y="749" class="table-data">停用 · 无语言条件</text>
-    <text x="1925" y="749" class="table-number" text-anchor="end">—</text>
-    <text x="2085" y="749" class="table-number" text-anchor="end">—</text>
-    <rect x="1361" y="759" width="733" height="31" fill="#ffffff" fill-opacity="0.65" rx="5"/>
-    <text x="1369" y="783" class="table-data">求职意向</text>
-    <text x="1585" y="783" class="table-data">停用 · 无意向条件</text>
-    <text x="1925" y="783" class="table-number" text-anchor="end">—</text>
-    <text x="2085" y="783" class="table-number" text-anchor="end">—</text>
-    <line x1="1366" y1="807" x2="2089" y2="807" stroke="#c7b3e1" stroke-width="1.4"/>
-    <text x="1369" y="839" class="body">共 100 个名次 · 经历一路启用</text>
+  <g id="merge" data-graph-role="node" data-node-id="merge" data-graph-bounds="48 883 2400 986">
+    <rect x="48" y="883" width="2352" height="103" rx="12" fill="#e8f4f1" stroke="#a9cfc5" stroke-width="1.5" />
+    <text x="72" y="924" class="component">合并候选与召回证据</text>
+    <text x="72" y="959" class="copy">按人才 ID 与画像版本合并，保留命中维度、经历范围和来源。各路检索分用于选候选，画像匹配分在核验后统一计算。</text>
   </g>
-  <g id="projection-notes" data-graph-role="node" data-node-id="projection-notes" data-graph-bounds="2170,453,2472,865">
-    <rect x="2171" y="454" width="300" height="410" rx="12" fill="#fcefe8" stroke="#e5c2b0" stroke-width="1.6"/>
-    <text x="2191" y="493" class="callout-title">硬性下推边界</text>
-    <text x="2191" y="543" class="table-header">学历混桶</text>
-    <text x="2191" y="573" class="callout-body">高中及以下需细分证据</text>
-    <text x="2191" y="598" class="callout-body">确认初中低于高中线</text>
-    <line x1="2191" y1="614" x2="2451" y2="614" stroke="#e5c2b0" stroke-width="1.2"/>
-    <text x="2191" y="650" class="table-header">实操与驾照独立</text>
-    <text x="2191" y="680" class="callout-body">仅持证时实操待核验</text>
-    <text x="2191" y="705" class="callout-body">失效旧证待核当前持证</text>
-    <line x1="2191" y1="721" x2="2451" y2="721" stroke="#e5c2b0" stroke-width="1.2"/>
-    <text x="2191" y="757" class="table-header">安全预过滤</text>
-    <text x="2191" y="787" class="callout-body">仅排除可证明的硬冲突</text>
-    <text x="2191" y="812" class="callout-body">缺值留给 MySQL 核验</text>
+  <g id="ranking-heading" data-graph-role="reserved" data-graph-bounds="48 1008 282 1048">
+    <text x="48" y="1039" class="section">画像过滤与排序</text>
   </g>
-  <g id="merge" data-graph-role="node" data-node-id="merge" data-graph-bounds="48,925,2472,1055">
-    <rect x="49" y="926" width="2422" height="128" rx="12" fill="#e9f6f1" stroke="#a1cdbf" stroke-width="1.6"/>
-    <text x="71" y="969" class="card-title">合并基础扫描与优先增强 · 按人才和当前画像去重</text>
-    <text x="71" y="1009" class="body">基础候选按扫描页保留，优先词和 TopK 仅作用于增强。</text>
-    <text x="870" y="1009" class="body">各增强路有界取片段，按当前画像及人才 ID 保留名次。</text>
-    <text x="1650" y="1009" class="body">保存基础游标、通道实际命中、融合权重和来源引用。</text>
+  <g id="verify" data-graph-role="node" data-node-id="verify" data-graph-bounds="48 1066 546 1255">
+    <rect x="48" y="1066" width="498" height="189" rx="12" fill="#e8f4f1" stroke="#a9cfc5" stroke-width="1.5" />
+    <text x="72" y="1108" class="component">召回后 · 画像过滤</text>
+    <text x="72" y="1141" class="copy">复核岗位必备项、同段约束及证据有效性</text>
+    <text x="72" y="1170" class="copy">证书、语言、技能、院校或专业可设必备</text>
+    <text x="72" y="1199" class="copy">明确不符剔除，证据不足进入待核验</text>
+    <text x="72" y="1228" class="copy">通过资格核验后进入维度评分</text>
   </g>
-  <g id="authoritative" data-graph-role="node" data-node-id="authoritative" data-graph-bounds="48,1116,492,1325">
-    <rect x="49" y="1117" width="442" height="207" rx="12" fill="#e9f6f1" stroke="#a1cdbf" stroke-width="1.6"/>
-    <text x="72" y="1149" class="step" color="#1e7566">01</text>
-    <g transform="translate(67 1166)" color="#1e7566" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 5.4h17.2l7.5 7.1v6.4M26.5 5.6l-.2 7.5 7.6-.3M10 5.6l-.2 36 16.9-.3M15 17l12-.2m-12 5.4 6.9.1m-6.9 5.4 5.6-.2m-5.6 5.4 6.2-.2"/><circle cx="32" cy="28.9" r="7.4"/><path d="m37 34.4 6.1 6.4"/></g>
-    <text x="127" y="1198" class="stage-title">权威核验三项 AND</text>
-    <text x="72" y="1239" class="body">MySQL · 学历、驾驶实操、驾照</text>
-    <text x="72" y="1265" class="body">全通过 → 合格 · 已证不符 → 剔除</text>
-    <text x="72" y="1291" class="body">其余 → 待核验 · 授权与版本复查</text>
+  <g id="dimensions" data-graph-role="node" data-node-id="dimensions" data-graph-bounds="666 1066 1164 1255">
+    <rect x="666" y="1066" width="498" height="189" rx="12" fill="#eaf4f9" stroke="#accfdf" stroke-width="1.5" />
+    <text x="690" y="1108" class="component">归一维度得分</text>
+    <text x="690" y="1141" class="copy">逐维核验画像要求和已确认的候选证据</text>
+    <text x="690" y="1170" class="copy">将维度匹配度换算为 sᵢ ∈ [0, 1]</text>
+    <text x="690" y="1199" class="copy">可选项缺证记 0，标记待补</text>
+    <text x="690" y="1228" class="copy">同一维度内按证据去重</text>
   </g>
-  <g id="fusion" data-graph-role="node" data-node-id="fusion" data-graph-bounds="543,1116,987,1325">
-    <rect x="544" y="1117" width="442" height="207" rx="12" fill="#eaf6fb" stroke="#9fc6d5" stroke-width="1.6"/>
-    <text x="567" y="1149" class="step" color="#2f687c">02</text>
-    <g transform="translate(562 1166)" color="#2f687c" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10.1 26a14 14 0 0 1 21.4-11.4l4.3 3.3m-8.3.8 8.7-.7-1.3-8.9m3.1 13A14 14 0 0 1 16.8 34l-4.6-3.5m8.3-.7-8.7.6 1.2 8.9"/><path d="m21 19.3 7.2.1 2.1 2.4-.1 6.1-9.3-.1z"/></g>
-    <text x="622" y="1198" class="stage-title">优先增强融合</text>
-    <text x="567" y="1239" class="body">F = Σ α维 × β路 / (20 + 名次)</text>
-    <text x="567" y="1265" class="body">经历双路各 0.5 · 单路维度取 1</text>
-    <text x="567" y="1291" class="body">增强分控制核验顺序及预算</text>
+  <g id="score" data-graph-role="node" data-node-id="score" data-graph-bounds="1284 1066 1782 1255">
+    <rect x="1284" y="1066" width="498" height="189" rx="12" fill="#fcf3dd" stroke="#dec58b" stroke-width="1.5" />
+    <text x="1308" y="1108" class="component">计算画像匹配分</text>
+    <text x="1308" y="1141" class="key">S = 100 × Σ(wᵢ × sᵢ)   ·   wᵢ ≥ 0，Σwᵢ = 1</text>
+    <text x="1308" y="1170" class="copy">首期使用可配置的归一化维度权重</text>
+    <text x="1308" y="1199" class="copy">后续由模型根据画像要求建议各维占比</text>
+    <text x="1308" y="1228" class="copy">确认后固化为权重版本，同批统一使用</text>
   </g>
-  <g id="preference" data-graph-role="node" data-node-id="preference" data-graph-bounds="1038,1116,1482,1325">
-    <rect x="1039" y="1117" width="442" height="207" rx="12" fill="#f3edfa" stroke="#c7b3e1" stroke-width="1.6"/>
-    <text x="1062" y="1149" class="step" color="#654796">03</text>
-    <g transform="translate(1057 1166)" color="#654796" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5.5 29 5l8.8 8.8-.2 28.9-25.8-.5zM28.8 5.6l-.1 8.4 8.8-.3M17 21.1l15-.4m-15 6.9 14.8-.5m-14.8 7 9.6-.2"/></g>
-    <text x="1117" y="1198" class="stage-title">同段优先证据</text>
-    <text x="1062" y="1239" class="body">同一经历及期间内的新能源场景</text>
-    <text x="1062" y="1265" class="body">候选人本人销售动作 · 复合组计一次</text>
-    <text x="1062" y="1291" class="body">词法或语义命中均回查确认档案</text>
+  <g id="publish" data-graph-role="node" data-node-id="publish" data-graph-bounds="1902 1066 2400 1255">
+    <rect x="1902" y="1066" width="498" height="189" rx="12" fill="#edf4e9" stroke="#b9d2b2" stroke-width="1.5" />
+    <text x="1926" y="1108" class="component">按分数发布推荐</text>
+    <text x="1926" y="1141" class="key">总分降序，同分按人才 ID 升序</text>
+    <text x="1926" y="1170" class="copy">输出综合分、维度分和证据依据</text>
+    <text x="1926" y="1199" class="copy">保存画像、规则和权重版本以便复算</text>
+    <text x="1926" y="1228" class="copy">需要补位时按候补分序或扩大 ES 召回</text>
   </g>
-  <g id="rerank" data-graph-role="node" data-node-id="rerank" data-graph-bounds="1533,1116,1977,1325">
-    <rect x="1534" y="1117" width="442" height="207" rx="12" fill="#fff4dc" stroke="#e9d09f" stroke-width="1.6"/>
-    <text x="1557" y="1149" class="step" color="#a27326">04</text>
-    <g transform="translate(1552 1166)" color="#a27326" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="20.6" cy="20.3" rx="11.7" ry="11.8"/><path d="m29.4 29 10.4 10.8m-10.5-8.7 9 9.8M16 18l9-.2m-9 5.6 6-.2"/></g>
-    <text x="1612" y="1198" class="stage-title">证据分层与重排</text>
-    <text x="1557" y="1239" class="body">确认优先 100 · 普通合格保持 0</text>
-    <text x="1557" y="1265" class="body">硬条件仅判资格，普通候选可发布</text>
-    <text x="1557" y="1291" class="body">已核验候选分层，同层人才 ID 升序</text>
+  <path d="M 48 1288 H 2400" fill="none" stroke="#cbd7d9" />
+  <g id="example-heading" data-graph-role="reserved" data-graph-bounds="48 1299 2400 1375">
+    <text x="48" y="1331" class="section">画像算例 · 制造改善人才</text>
+    <text x="48" y="1364" class="subtitle">第一层要求当前所在地在苏州或无锡、学历大专及以上，年龄和性别不限。召回后核验有效低压电工作业证。</text>
   </g>
-  <g id="window" data-graph-role="node" data-node-id="window" data-graph-bounds="2028,1116,2472,1325">
-    <rect x="2029" y="1117" width="442" height="207" rx="12" fill="#edf5e8" stroke="#b4ceb2" stroke-width="1.6"/>
-    <text x="2052" y="1149" class="step" color="#42694a">05</text>
-    <g transform="translate(2047 1166)" color="#42694a" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 13.5 14.2 7l17.4-.2 5.8 5.6-.2 22-5.4.4M10 13.5l15.6-.1 6.4 6.4-.3 21.6-21.5.4zM25.5 13.9v6.2l6.4-.4"/><path d="m15.5 28.4 3.7 3.7 6.7-7.2M14.8 36.2l11.5-.3"/></g>
-    <text x="2107" y="1198" class="stage-title">发布与基础池补位</text>
-    <text x="2052" y="1239" class="body">发布、读端实时复核版本及证据</text>
-    <text x="2052" y="1265" class="body">按冻结候补顺序 · 人才 ID 去重</text>
-    <text x="2052" y="1291" class="body">候补不足时从基础池游标续页</text>
+  <g id="example-cases" data-graph-role="reserved" data-graph-bounds="48 1390 1188 1655">
+    <rect x="48" y="1390" width="1140" height="265" rx="12" fill="#f1ebf8" stroke="#ccb9e2" stroke-width="1.5" />
+    <text x="72" y="1427" class="component">逐阶段判定</text>
+    <text x="72" y="1460" class="table-head">候选资料</text>
+    <text x="614" y="1460" class="table-head">处理结果</text>
+    <path d="M 64 1473 H 1172" fill="none" stroke="#dacde9" />
+    <text x="72" y="1497" class="copy">甲 · 优化换型，耗时从 40 分钟降至 20 分钟</text>
+    <text x="614" y="1497" class="copy">经历语义命中，必备证照有效，进入评分</text>
+    <path d="M 64 1507 H 1172" fill="none" stroke="#dacde9" />
+    <text x="72" y="1531" class="copy">乙 · 履历写有生产工程、精益改善</text>
+    <text x="614" y="1531" class="copy">岗位和技能词法命中，必备证照有效，进入评分</text>
+    <path d="M 64 1541 H 1172" fill="none" stroke="#dacde9" />
+    <text x="72" y="1565" class="copy">丙 · 当前所在地为宁波</text>
+    <text x="614" y="1565" class="stop">第一层已证不符，直接排除</text>
+    <path d="M 64 1575 H 1172" fill="none" stroke="#dacde9" />
+    <text x="72" y="1599" class="copy">丁 · 换型经历命中，电工作业证已注销</text>
+    <text x="614" y="1599" class="stop">召回后复核不符，剔除</text>
+    <path d="M 64 1609 H 1172" fill="none" stroke="#dacde9" />
+    <text x="72" y="1633" class="copy">戊 · 当前所在地缺失</text>
+    <text x="614" y="1633" class="muted">第一层待核验，暂缓进入推荐</text>
   </g>
-  <g id="example" data-graph-role="node" data-node-id="example" data-graph-bounds="48,1390,1482,1716">
-    <rect x="49" y="1391" width="1432" height="324" rx="12" fill="#f3edfa" stroke="#c7b3e1" stroke-width="1.6"/>
-    <text x="71" y="1432" class="card-title">主案例 · 资格与优先逐项判定</text>
-    <text x="71" y="1465" class="table-header">候选资料（假定权限有效）</text>
-    <text x="900" y="1465" class="table-header">硬条件</text>
-    <text x="1113" y="1465" class="table-header">排序与去向</text>
-    <rect x="66" y="1475" width="1397" height="24" fill="#ffffff" fill-opacity="0.65" rx="4"/>
-    <text x="71" y="1494" class="caption">甲 · 高中、会开车、有驾照 · 新能源门店本人签约</text>
-    <text x="900" y="1494" class="caption">通过</text>
-    <text x="1113" y="1494" class="caption">同段确证，优先 100</text>
-    <text x="71" y="1519" class="caption">乙 · 大专、会开车、有驾照 · 仅燃油车销售</text>
-    <text x="900" y="1519" class="caption">通过</text>
-    <text x="1113" y="1519" class="caption">普通合格，0</text>
-    <rect x="66" y="1525" width="1397" height="24" fill="#ffffff" fill-opacity="0.65" rx="4"/>
-    <text x="71" y="1544" class="caption">丙 · 本科、会开车、有驾照 · 仅新能源售后</text>
-    <text x="900" y="1544" class="caption">通过</text>
-    <text x="1113" y="1544" class="caption">普通合格，0</text>
-    <text x="71" y="1569" class="caption">丁 · 高中、持证，驾驶实操未知</text>
-    <text x="900" y="1569" class="caption">待核验</text>
-    <text x="1113" y="1569" class="caption">补驾驶实操证据</text>
-    <rect x="66" y="1575" width="1397" height="24" fill="#ffffff" fill-opacity="0.65" rx="4"/>
-    <text x="71" y="1594" class="caption">戊 · 高中及以下混桶、会开车、有驾照</text>
-    <text x="900" y="1594" class="caption">待核验</text>
-    <text x="1113" y="1594" class="caption">补细分学历证据</text>
-    <text x="71" y="1619" class="caption">己 · 确认初中、会开车、有驾照</text>
-    <text x="900" y="1619" class="caption">不通过</text>
-    <text x="1113" y="1619" class="caption">低于高中线</text>
-    <rect x="66" y="1625" width="1397" height="24" fill="#ffffff" fill-opacity="0.65" rx="4"/>
-    <text x="71" y="1644" class="caption">庚 · 三项硬合格 · 新能源与本人销售位于不同工作</text>
-    <text x="900" y="1644" class="caption">通过</text>
-    <text x="1113" y="1644" class="caption">普通合格，0</text>
-    <text x="71" y="1669" class="caption">辛 · 三项硬合格 · 写作核算补能、介绍续航并成交</text>
-    <text x="900" y="1669" class="caption">通过</text>
-    <text x="1113" y="1669" class="caption">向量补召，同段确证 100</text>
-    <rect x="66" y="1675" width="1397" height="24" fill="#ffffff" fill-opacity="0.65" rx="4"/>
-    <text x="71" y="1694" class="caption">壬 · 高中、已核验实操，持证状态未知</text>
-    <text x="900" y="1694" class="caption">待核验</text>
-    <text x="1113" y="1694" class="caption">单独核验驾照</text>
-  </g>
-  <g id="feedback" data-graph-role="node" data-node-id="feedback" data-graph-bounds="1533,1390,2472,1716">
-    <rect x="1534" y="1391" width="937" height="324" rx="12" fill="#edf5e8" stroke="#b4ceb2" stroke-width="1.6"/>
-    <text x="1555" y="1429" class="card-title">通道算例、窗口与离线校准</text>
-    <text x="1555" y="1463" class="body">甲：岗位词法 2、行业词法 1、经历词法 1、经历向量 2 → F 0.046537。</text>
-    <text x="1555" y="1489" class="body">丙：行业词法 2、经历向量 1 → F 0.023485，核验后仍为普通合格。</text>
-    <text x="1555" y="1515" class="body">辛：仅经历向量 3 → F 0.015217。确认同段本人销售后优先 100。</text>
-    <text x="1555" y="1541" class="body">硬误放行目标 0 · 优先证据精度 · 各路新增覆盖、P50 / P95 时延。</text>
-    <text x="1555" y="1567" class="body">对照同一版本与固定样本，逐路关闭并比较，初始权重随规则版本冻结。</text>
-    <text x="1555" y="1593" class="body">续页可补普通与已确证优先。首次推荐时间、席位、匹配同提交。</text>
-    <text x="1555" y="1619" class="body">职位失效关闭窗口。人工评价按首次推荐时间及最近反馈汇总。</text>
-  </g>
-  <g id="parameter-note" data-graph-role="reserved" data-graph-bounds="48,1733,2471,1764">
-    <text x="49" y="1756" class="footnote">预算和权重是联调示例。TopK 下的优先排序覆盖已获检索或基础扫描、且通过权威核验的候选，基础池可继续分页补位。</text>
+  <g id="example-scores" data-graph-role="reserved" data-graph-bounds="1260 1390 2400 1655">
+    <rect x="1260" y="1390" width="1140" height="265" rx="12" fill="#edf4e9" stroke="#b9d2b2" stroke-width="1.5" />
+    <text x="1284" y="1427" class="component">通过者评分 · 六维权重与排名</text>
+    <text x="1284" y="1460" class="table-head">候选</text>
+    <text x="1468" y="1460" class="table-head" text-anchor="middle">求职意向</text>
+    <text x="1582" y="1460" class="table-head" text-anchor="middle">行业</text>
+    <text x="1696" y="1460" class="table-head" text-anchor="middle">岗位</text>
+    <text x="1810" y="1460" class="table-head" text-anchor="middle">经历</text>
+    <text x="1924" y="1460" class="table-head" text-anchor="middle">优势</text>
+    <text x="2056" y="1460" class="table-head" text-anchor="middle">加分项</text>
+    <text x="2250" y="1460" class="table-head" text-anchor="middle">总分</text>
+    <path d="M 1276 1473 H 2384" fill="none" stroke="#cddfc7" />
+    <text x="1284" y="1497" class="copy">示例权重</text>
+    <text x="1468" y="1497" class="copy" text-anchor="middle">10%</text>
+    <text x="1582" y="1497" class="copy" text-anchor="middle">15%</text>
+    <text x="1696" y="1497" class="copy" text-anchor="middle">10%</text>
+    <text x="1810" y="1497" class="copy" text-anchor="middle">30%</text>
+    <text x="1924" y="1497" class="copy" text-anchor="middle">20%</text>
+    <text x="2056" y="1497" class="copy" text-anchor="middle">15%</text>
+    <text x="2250" y="1497" class="copy" text-anchor="middle">100%</text>
+    <path d="M 1276 1507 H 2384" fill="none" stroke="#cddfc7" />
+    <text x="1284" y="1531" class="key">第 1 名 · 甲</text>
+    <text x="1468" y="1531" class="key" text-anchor="middle">1</text>
+    <text x="1582" y="1531" class="key" text-anchor="middle">1</text>
+    <text x="1696" y="1531" class="key" text-anchor="middle">0.5</text>
+    <text x="1810" y="1531" class="key" text-anchor="middle">1</text>
+    <text x="1924" y="1531" class="key" text-anchor="middle">0.5</text>
+    <text x="2056" y="1531" class="key" text-anchor="middle">0.5</text>
+    <text x="2250" y="1531" class="key" text-anchor="middle">77.50</text>
+    <path d="M 1276 1541 H 2384" fill="none" stroke="#cddfc7" />
+    <text x="1284" y="1565" class="copy">第 2 名 · 乙</text>
+    <text x="1468" y="1565" class="copy" text-anchor="middle">0.5</text>
+    <text x="1582" y="1565" class="copy" text-anchor="middle">0.5</text>
+    <text x="1696" y="1565" class="copy" text-anchor="middle">1</text>
+    <text x="1810" y="1565" class="copy" text-anchor="middle">0.5</text>
+    <text x="1924" y="1565" class="copy" text-anchor="middle">1</text>
+    <text x="2056" y="1565" class="copy" text-anchor="middle">1</text>
+    <text x="2250" y="1565" class="copy" text-anchor="middle">72.50</text>
+    <text x="1284" y="1601" class="muted">证据刻度为充分 1、部分 0.5、未支持 0。必备证照只用于资格判定。</text>
+    <text x="1284" y="1633" class="key">甲的经历维度贡献 30 分，乙贡献 15 分。加权汇总后，甲排在乙前。</text>
   </g>
 </svg>

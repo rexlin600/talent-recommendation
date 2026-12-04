@@ -59,7 +59,7 @@ def terms(
 @router.post(
     "/decisions",
     operation_id="decideMapping",
-    summary="提交审核决定并回填选中的简历字段",
+    summary="提交简历字段或语义候选的词条审核决定",
 )
 def decide(
     body: MappingDecision, service: Service, request_id: RequestId

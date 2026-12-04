@@ -206,7 +206,9 @@ class ResumeService:
         active: dict[Future[bool], int] = {}
         with database_lock(self.engine, "resume-parse-dispatch") as acquired:
             if not acquired:
-                log_job_step("Resume parse dispatch skipped reason=dispatcher_lock_busy")
+                log_job_step(
+                    "Resume parse dispatch skipped reason=dispatcher_lock_busy"
+                )
                 return counts
             try:
                 while True:
@@ -351,7 +353,15 @@ class ResumeService:
         return self.parser.parse(record, task_id, blob)
 
     def recover_parse(self, limit: int, max_attempts: int) -> dict[str, int]:
-        return self.archive.recover(limit, max_attempts)
+        counts = self.archive.recover(limit, max_attempts)
+        from app.services.resume.archive_semantics_review import (
+            recover_archive_semantic_reviews,
+        )
+
+        recover_archive_semantic_reviews(
+            self.engine, self.settings.resume_actor, limit=min(3, limit)
+        )
+        return counts
 
     def cleanup_cloud(self, limit: int) -> dict[str, int]:
         return self.parser.cleanup(limit)

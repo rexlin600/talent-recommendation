@@ -5,20 +5,29 @@ import re
 from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
-
+from verify_resume_detail import check_intent_presentation
 
 PORTRAIT_CHAPTERS = [
     "基本信息", "个人优势", "求职意向", "教育经历", "工作经历", "项目经历", "技能与资质", "岗位画像标签",
 ]
+SUMMARY_COLUMNS = (
+    ("industry", "行业", "industries"),
+    ("position", "职位", "positions"),
+    ("roleTags", "岗位标签", "profileRoleTags"),
+)
+DIRECTORY_LAYOUT_KEY = "recruitment-table-talent-directory"
 
 
-def expect_portrait_chapters(drawer):
+def expect_portrait_chapters(drawer, portrait):
+    reviews = (portrait.get("modelAssistance") or {}).get("items")
+    enabled = ["模型辅助复核"] if reviews else []
+    chapters = [*PORTRAIT_CHAPTERS[:-1], *enabled, PORTRAIT_CHAPTERS[-1]]
     navigation = drawer.get_by_role("navigation", name="人才画像目录", exact=True)
     expect(navigation).to_be_visible()
-    expect(navigation.get_by_role("button")).to_have_count(len(PORTRAIT_CHAPTERS))
-    for index, chapter in enumerate(PORTRAIT_CHAPTERS):
+    expect(navigation.get_by_role("button")).to_have_count(len(chapters))
+    for index, chapter in enumerate(chapters):
         expect(navigation.get_by_role("button").nth(index)).to_contain_text(chapter)
-    expect(drawer.locator(".portrait-chapter > header > h3")).to_have_text(PORTRAIT_CHAPTERS)
+    expect(drawer.locator(".portrait-chapter > header > h3")).to_have_text(chapters)
 
 
 def check_chapter_navigation(page, drawer):
@@ -65,19 +74,100 @@ def sample(request):
     raise AssertionError("A published portrait is required")
 
 
+def check_summary_cells(record, row):
+    for column, label, field in SUMMARY_COLUMNS:
+        cell = record.locator(f'[data-column="{column}"]')
+        values = row[field]
+        if values:
+            for value in values:
+                expect(cell).to_contain_text(value, use_inner_text=True)
+        else:
+            expect(cell).to_have_text(
+                re.compile(rf"^(?:{label}\s*)?—$"), use_inner_text=True
+            )
+
+
+def column_keys(table):
+    return table.locator("thead th[data-column]").evaluate_all(
+        "items => items.map(item => item.dataset.column)"
+    )
+
+
+def check_directory_summary_columns(page, row):
+    populated = {
+        **row,
+        "industries": ["测试新能源制造", "测试商用设备"],
+        "positions": ["测试区域销售", "测试售前顾问"],
+        "profileRoleTags": ["测试续约管理", "测试团队统筹"],
+    }
+    empty = {
+        **row,
+        "id": str(int(row["id"]) + 1),
+        "industries": [],
+        "positions": [],
+        "profileRoleTags": [],
+    }
+    directory = {
+        "list": [populated, empty],
+        "total": 2,
+        "pageNo": 1,
+        "pageSize": 10,
+        "stateCounts": {str(row["state"]): 2},
+    }
+    directory_url = re.compile(r"/v1/talents(?:\?.*)?$")
+    page.route(
+        directory_url,
+        lambda route: route.fulfill(json={"status": "ok", "msg": "", "data": directory}),
+    )
+    try:
+        page.goto("/talents", wait_until="networkidle")
+        table = page.get_by_role("table", name="人才档案", exact=True)
+        expect(table.locator("tbody tr")).to_have_count(2)
+        for column, label, _ in SUMMARY_COLUMNS:
+            expect(table.locator(f'thead th[data-column="{column}"]')).to_have_text(label)
+        columns = column_keys(table)
+        new_columns = [column for column, _, _ in SUMMARY_COLUMNS]
+        advantage = columns.index("portrait")
+        assert columns[max(0, advantage - len(new_columns)):advantage] == new_columns
+        for index, example in enumerate(directory["list"]):
+            check_summary_cells(table.locator("tbody tr").nth(index), example)
+
+        if page.viewport_size["width"] >= 1000:
+            legacy = ["candidate", "portrait", "work", "intent", "risk", "actions"]
+            saved = {"order": legacy, "widths": {"intent": 150}, "hidden": ["risk"]}
+            page.evaluate(
+                "([key, layout]) => localStorage.setItem(key, JSON.stringify(layout))",
+                [DIRECTORY_LAYOUT_KEY, saved],
+            )
+            page.reload(wait_until="networkidle")
+            restored = column_keys(table)
+            assert [column for column in restored if column not in new_columns] == [
+                column for column in legacy if column != "risk"
+            ]
+            advantage = restored.index("portrait")
+            assert restored[max(0, advantage - len(new_columns)):advantage] == new_columns
+            expect(
+                table.get_by_role("separator", name="调整求职意向列宽", exact=True)
+            ).to_have_attribute("aria-valuenow", "150")
+    finally:
+        page.unroute(directory_url)
+        page.evaluate("key => localStorage.removeItem(key)", DIRECTORY_LAYOUT_KEY)
+
+
 def check_list_primary_resume_projection(page):
     directory = response_data(page.request, "/v1/talents?pageSize=10")
     table = page.get_by_role("table", name="人才档案", exact=True)
     for talent in directory["list"]:
+        record = table.locator("tbody tr").filter(
+            has=page.locator(f'a[href="/talents?id={talent["id"]}"]')
+        )
+        check_summary_cells(record, talent)
         if not talent.get("primaryResumeId"):
             continue
         resume = response_data(page.request, f'/v1/resumes/{talent["primaryResumeId"]}')
         profile = resume.get("profile") or {}
         paths = (resume.get("dictionaryLabels") or {}).get("regionPath") or {}
         location = paths.get((profile.get("basic") or {}).get("currentCityCode"))
-        record = table.locator("tbody tr").filter(
-            has=page.locator(f'a[href="/talents?id={talent["id"]}"]')
-        )
         if location:
             expect(record.locator('[data-column="candidate"]')).to_contain_text(location)
         disclosed = profile.get("intents") or []
@@ -340,7 +430,7 @@ def check_unavailable_states(page, drawer, portrait, profile_url):
             tab(drawer, "人才画像").click()
             expect(drawer.get_by_text(message, exact=True)).to_be_visible()
     drawer.get_by_role("button", name="刷新人才画像").click()
-    expect_portrait_chapters(drawer)
+    expect_portrait_chapters(drawer, portrait)
 
 
 def tab(drawer, label):
@@ -382,17 +472,6 @@ def experience_field_styles(drawer):
     return styles
 
 
-def intent_table_styles(drawer):
-    table = drawer.get_by_role("table", name="求职意向列表", exact=True)
-    if not table.count():
-        return None
-    expect(table).to_be_visible()
-    return table.locator("thead th").evaluate_all("""nodes => nodes.map(node => {
-        const style = getComputedStyle(node);
-        return [node.textContent.trim(), style.color, style.padding, getComputedStyle(node.closest('thead')).backgroundColor];
-    })""")
-
-
 def check_primary_resume(page, drawer, portrait):
     basics = drawer.get_by_role("region", name="基本信息", exact=True)
     primary = basics.get_by_role("link", name="查看主简历", exact=True)
@@ -414,7 +493,6 @@ def check_primary_resume(page, drawer, portrait):
 def check_linked_resumes(page, drawer, portrait):
     portrait_styles = chapter_styles(drawer)
     portrait_fields = experience_field_styles(drawer)
-    intent_style = intent_table_styles(drawer)
     basics = drawer.get_by_role("region", name="基本信息", exact=True)
     portrait_details = basics.inner_text()
     page.goto(
@@ -467,8 +545,6 @@ def check_linked_resumes(page, drawer, portrait):
             assert matching, f"{chapter} should share field rows with its primary résumé"
         for key in matching:
             assert fields[key] == resume_fields[chapter][key], f"{chapter}: {key} has inconsistent presentation"
-    if intent_style and intent_table_styles(drawer):
-        assert intent_table_styles(drawer) == intent_style
     summary = drawer.get_by_role("region", name="档案摘要", exact=True)
     summary.get_by_role("link", name="查看人才画像", exact=True).click()
     expect(tab(drawer, "人才画像")).to_have_attribute("aria-pressed", "true")
@@ -534,14 +610,83 @@ def check_basic_layout(page, drawer, row, portrait):
     assert basic.evaluate("node => node.scrollWidth <= node.clientWidth + 1")
 
 
-def check_intent_table(page, drawer, portrait):
+def check_timeline_overlaps(drawer, portrait):
+    assessment = portrait.get("riskAssessment") or {}
+    codes = {"EDUCATION_PERIOD_OVERLAP", "CAREER_PERIOD_OVERLAP", "OVERLAPPING_FULL_TIME"}
+    evidence = set()
+    for check in assessment.get("checks", []):
+        overlaps = [item for item in check["items"] if item["code"] in codes]
+        if check["status"] != "triggered" or not overlaps:
+            continue
+        risks = drawer.get_by_role("region", name="风险与冲突", exact=True)
+        badge = risks.locator('li[data-tone="conflict"]').filter(
+            has_text=re.compile(rf'^{re.escape(check["label"])}$')
+        )
+        expect(badge).to_have_count(1)
+        evidence.update(
+            (ref["sourceType"], ref["resumeId"], ref["revision"], ref["recordId"])
+            for item in overlaps for ref in item["evidence"]
+        )
+    dimensions = {group["key"]: group["items"] for group in portrait["dimensions"]}
+    for key, title, source in (
+        ("education", "教育经历", "resume_education"),
+        ("experience", "工作经历", "resume_work_experience"),
+        ("experience", "项目经历", "resume_project_experience"),
+    ):
+        count = sum(
+            any(
+                ref["sourceType"] == source
+                and (source, ref["resumeId"], ref["revision"], ref["recordId"]) in evidence
+                for ref in item["evidence"]
+            )
+            for item in dimensions[key]
+        )
+        chapter = drawer.get_by_role("region", name=title, exact=True)
+        expect(chapter.get_by_text("时间重叠 · 待核对", exact=True)).to_have_count(count)
+
+
+def check_latest_education(page, drawer, detail, profile_url, portrait):
+    detail_url = re.compile(rf'/v1/talents/{detail["id"]}(?:\?.*)?$')
+    school, major = "合成最近院校标准名", "合成最近专业"
+    refresh = drawer.get_by_role("button", name="刷新人才画像")
+    education = drawer.get_by_role("region", name="基本信息", exact=True).locator(
+        ".education-facts"
+    )
+    education_profile = mock_profile({
+        **portrait,
+        "educationSummary": {"school": school, "major": major, "attributes": []},
+    })
+    for level, degree in ((4, "硕士"), (None, "—")):
+        education_detail = mock_profile({
+            **detail,
+            "educationLevel": level,
+            "degree": "合成旧学历",
+            "school": "合成近期院校原词",
+        })
+        page.route(detail_url, education_detail, times=1)
+        page.route(profile_url, education_profile, times=1)
+        try:
+            refresh.click()
+            expect(education.locator("dd").nth(0)).to_have_text(degree)
+            expect(education.locator("dd").nth(1)).to_have_text(f"{school}/{major}")
+            expect(education.get_by_text("合成旧学历", exact=True)).to_have_count(0)
+        finally:
+            page.unroute(detail_url, education_detail)
+            page.unroute(profile_url, education_profile)
+    with page.expect_response(profile_url) as restored:
+        refresh.click()
+    assert restored.value.ok
+
+
+def check_intent_list(page, drawer, portrait):
     intents = next(item for item in portrait["dimensions"] if item["key"] == "intent")["items"]
     if not intents:
         return
-    table = drawer.get_by_role("table", name="求职意向列表", exact=True)
-    rows = table.locator("tbody tr")
+    intent_list = drawer.get_by_role("list", name="求职意向列表", exact=True)
+    rows = intent_list.locator("li[data-intent-index]")
     expect(rows).to_have_count(len(intents))
     panel = drawer.get_by_role("region", name="求职意向", exact=True)
+    expect(panel.get_by_text("安排与偏好", exact=True)).to_have_count(0)
     expect(panel.locator("header small, h3 small")).to_contain_text(str(len(intents)))
     navigation = drawer.get_by_role("navigation", name="人才画像目录", exact=True)
     badge = navigation.get_by_role("button", name=re.compile(r"^求职意向")).locator("small")
@@ -551,23 +696,115 @@ def check_intent_table(page, drawer, portrait):
     for i, intent in enumerate(intents):
         fields = {field["key"]: field["value"] for field in intent.get("fields", [])}
         row = rows.nth(i)
+        expect(row).to_have_attribute("data-intent-index", str(i + 1))
+        check_intent_presentation(row)
         if title := fields.get("expected_title"):
             expect(row.locator('[data-field-key="expectedTitle"]')).to_contain_text(title)
         if city := regions.get(fields.get("expected_city_code")):
             expect(row.locator('[data-field-key="expectedCity"]')).to_contain_text(city)
         if salary := fields.get("salary_text"):
             expect(row.locator('[data-field-key="salaryText"]')).to_contain_text(salary)
+        if industry := fields.get("expected_industry"):
+            expect(row.locator('[data-field-key="expectedIndustry"]')).to_contain_text(industry)
+        if available_on := fields.get("available_on"):
+            expect(row.locator('[data-field-key="noticePeriodDays"]')).to_contain_text(available_on)
+
+
+def check_intent_wrapping(page, drawer, portrait, profile_url):
+    title = "跨区域企业客户交付与数据治理顾问" + "EnterpriseDeliveryConsulting" * 7
+    primary_values = {
+        "expectedCity": "北京市、天津市",
+        "salaryText": "28–35 千元/月，可面议",
+        "noticePeriodDays": "15 天 · 2027-01-15",
+    }
+    secondary_values = {
+        "expectedIndustry": "企业服务",
+        "expectedTitle": title,
+    }
+    fields = {
+        "expected_title": title,
+        "expected_city": primary_values["expectedCity"],
+        "salary_text": primary_values["salaryText"],
+        "notice_period_days": "15",
+        "available_on": "2027-01-15",
+        "expected_job_type": "全职",
+        "expected_industry": secondary_values["expectedIndustry"],
+        "expected_function": "合成不可显示期望职能",
+        "work_arrangement": "合成不可显示工作安排",
+        "preference_note": "合成不可显示偏好",
+        "reported_on": "2039-12-29",
+    }
+    intents = [
+        {
+            "label": "求职意向",
+            "fields": [{"key": key, "value": value} for key, value in values.items()],
+        }
+        for values in (fields, {"expected_title": "独立的第二意向", "notice_period_days": "0"})
+    ]
+    mocked = {
+        **portrait,
+        "dimensions": [
+            {**dimension, "items": intents} if dimension["key"] == "intent" else dimension
+            for dimension in portrait["dimensions"]
+        ],
+    }
+    handler = mock_profile(mocked)
+    refresh = drawer.get_by_role("button", name="刷新人才画像")
+    page.route(profile_url, handler, times=1)
+    try:
+        refresh.click()
+        intent_list = drawer.get_by_role("list", name="求职意向列表", exact=True)
+        expect(intent_list.locator("li[data-intent-index]")).to_have_count(2)
+        first = intent_list.locator('li[data-intent-index="1"]')
+        second = intent_list.locator('li[data-intent-index="2"]')
+        expect(first.locator(".talent-intent-number")).to_have_text("1")
+        expect(second.locator(".talent-intent-number")).to_have_text("2")
+        check_intent_presentation(first)
+        check_intent_presentation(second)
+        primary = first.locator(".talent-intent-primary")
+        secondary = first.locator(".talent-intent-secondary")
+        for group, values in ((primary, primary_values), (secondary, secondary_values)):
+            for key, value in values.items():
+                expect(group.locator(f'[data-field-key="{key}"]')).to_contain_text(value)
+        for text in (
+            "安排与偏好", "合成不可显示工作安排", "合成不可显示偏好",
+            "2039-12-29", "全职", "合成不可显示期望职能",
+        ):
+            expect(intent_list).not_to_contain_text(text)
+        expect(second.locator('[data-field-key="expectedTitle"]')).to_contain_text(
+            "独立的第二意向"
+        )
+        expect(second.locator('[data-field-key="noticePeriodDays"]')).to_contain_text("随时")
+        expect(second.locator('[data-field-key="expectedIndustry"] dd')).to_have_text("—")
+
+        assert first.get_by_text(title, exact=True).evaluate("""element => {
+            const range = document.createRange();
+            range.selectNodeContents(element);
+            return new Set([...range.getClientRects()].map(rect => Math.round(rect.top))).size > 1;
+        }"""), "Long intent title should wrap onto multiple visible lines"
+        assert intent_list.evaluate("node => node.scrollWidth <= node.clientWidth + 1")
+        assert body_fits(page), "Long talent intent content overflows the page"
+    finally:
+        page.unroute(profile_url, handler)
+        with page.expect_response(profile_url) as restored:
+            refresh.click()
+        assert restored.value.ok
 
 
 def verify_portrait(page, drawer, row, portrait):
     talent_id = row["id"]
-    expect_portrait_chapters(drawer)
+    expect_portrait_chapters(drawer, portrait)
     check_chapter_navigation(page, drawer)
-    expect(drawer.locator("blockquote, details.source-record")).to_have_count(0)
+    expect(drawer.locator("blockquote:visible, details.source-record:visible")).to_have_count(0)
     check_basic_layout(page, drawer, row, portrait)
-    check_intent_table(page, drawer, portrait)
+    check_timeline_overlaps(drawer, portrait)
+    check_intent_list(page, drawer, portrait)
     check_primary_resume(page, drawer, portrait)
     check_linked_resumes(page, drawer, portrait)
+    profile_url = re.compile(rf"/v1/talents/{talent_id}/profile(?:\?.*)?$")
+    detail = response_data(page.request, f"/v1/talents/{talent_id}")
+    check_latest_education(page, drawer, detail, profile_url, portrait)
+    check_intent_wrapping(page, drawer, portrait, profile_url)
 
     expand = drawer.get_by_role("button", name="全屏查看")
     if expand.is_visible():
@@ -575,7 +812,6 @@ def verify_portrait(page, drawer, row, portrait):
         restore = drawer.get_by_role("button", name="恢复侧栏")
         expect(restore).to_be_visible()
         restore.click()
-    profile_url = re.compile(rf"/v1/talents/{talent_id}/profile(?:\?.*)?$")
     page.route(
         profile_url, lambda route: envelope(route, 503, "暂时无法读取", 503), times=1
     )
@@ -586,7 +822,7 @@ def verify_portrait(page, drawer, row, portrait):
     expect(drawer.get_by_role("alert")).to_have_count(0, timeout=15000)
     check_unavailable_states(page, drawer, portrait, profile_url)
     check_rebuild_conflict(page, drawer, portrait)
-    expect_portrait_chapters(drawer)
+    expect_portrait_chapters(drawer, portrait)
     drawer.get_by_role("button", name="关闭面板").press("Escape")
     expect(drawer).not_to_be_visible()
     expect(page).to_have_url(re.compile(r"/talents$"))
@@ -597,8 +833,10 @@ def check_selected_record(page, talent_id):
     if talent_id:
         page.goto(f"/talents?id={talent_id}", wait_until="networkidle")
         drawer = page.get_by_role("dialog")
-        expect_portrait_chapters(drawer)
-        expect(drawer.locator("blockquote, details.source-record")).to_have_count(0)
+        portrait = response_data(page.request, f"/v1/talents/{talent_id}/profile")
+        expect_portrait_chapters(drawer, portrait)
+        check_timeline_overlaps(drawer, portrait)
+        expect(drawer.locator("blockquote:visible, details.source-record:visible")).to_have_count(0)
 
 
 def main():
@@ -627,6 +865,7 @@ def main():
                 page = context.new_page()
                 errors = browser_errors(page)
                 try:
+                    check_directory_summary_columns(page, row)
                     check_list_actions(page, row, portrait)
                     drawer = directory_flow(page, row)
                     assert body_fits(page), "Workspace overflows the viewport"

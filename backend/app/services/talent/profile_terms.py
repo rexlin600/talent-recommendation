@@ -7,12 +7,17 @@ from pydantic.alias_generators import to_camel
 
 from app.common.util.people_actions import MANAGEMENT, people_actions
 from app.common.util.project_industry_context import (
+    employer_nature_label,
     explicit_project_industries,
     work_industry_contexts,
 )
 from app.common.util.resume_text_util import resume_lookup_key
 from app.services.resume.dictionary import mapped_fields
-from app.services.resume.portrait_mapping import PortraitTerm, resolve_portrait_terms
+from app.services.resume.portrait_mapping import (
+    PortraitTerm,
+    _shared_resume_fields,
+    resolve_portrait_terms,
+)
 from app.services.talent.profile_dimensions import (
     PROJECT,
     WORK,
@@ -32,8 +37,8 @@ _SECTIONS = {
 _SKILL_KINDS = ("METHOD", "SKILL", "TOOL")
 
 
-def resolve_fact_fields(connection, frozen):
-    """Bind exact results into the frozen copy and keep the candidates for publication."""
+def resolve_fact_fields(connection, frozen, *, include_context=True):
+    """Resolve direct source bindings and optionally enrich selected portrait facts."""
     bindings = []
     terms = {}
 
@@ -70,13 +75,25 @@ def resolve_fact_fields(connection, frozen):
     declared = {}
     for table, rows in frozen["facts"].items():
         for row in rows:
+            if include_context:
+                for key in (
+                    "context_industry_codes",
+                    "management_concept_code",
+                    "practice_skill_codes",
+                ):
+                    row.pop(key, None)
             for raw, field, catalog, choices in mapped_fields(
                 _SECTIONS.get(table), SimpleNamespace(**row)
             ):
                 name = row.get(raw)
-                if catalog == "position" and not name and table in (WORK, PROJECT):
+                if (
+                    include_context
+                    and catalog == "position"
+                    and not name
+                    and table in (WORK, PROJECT)
+                ):
                     name = row.get("role_name")
-                if not name:
+                if not name or catalog == "industry" and employer_nature_label(name):
                     continue
                 context = (
                     row.get("project_name")
@@ -101,16 +118,31 @@ def resolve_fact_fields(connection, frozen):
             if table == "resume_basic":
                 name = row.get("ethnicity_raw") or row.get("ethnicity")
                 if name:
-                    add(table, row, "ethnicity", name, "ethnicity_code", quote=name)
-            if table not in (WORK, PROJECT):
+                    add(
+                        table,
+                        row,
+                        "ethnicity",
+                        name,
+                        "ethnicity_code",
+                        quote=name,
+                        resume_field="basic.ethnicityCode",
+                    )
+            if not include_context or table not in (WORK, PROJECT):
                 continue
-            if table == PROJECT or not row.get("industry_name"):
+            raw_industry = row.get("industry_name")
+            if (
+                table == PROJECT
+                or not raw_industry
+                or employer_nature_label(raw_industry)
+            ):
                 contexts = (
                     explicit_project_industries(row)
                     if table == PROJECT
                     else work_industry_contexts(row)
                 )
                 for quote, name in contexts:
+                    if employer_nature_label(name):
+                        continue
                     add(
                         table,
                         row,
@@ -132,28 +164,37 @@ def resolve_fact_fields(connection, frozen):
                         choices=("EXPERIENCE",),
                     )
                     break
-    for table, row, name, quote, typ, _ in skill_mentions(frozen):
-        key = resume_lookup_key(name)
-        known = declared.get(key, set())
-        add(
-            table,
-            row,
-            "skill",
-            name,
-            "practice_skill_codes",
-            key=key,
-            quote=quote,
-            choices={2: ("TOOL",), 3: ("METHOD",)}.get(typ, _SKILL_KINDS),
-            reference=next(iter(known)) if len(known) == 1 else None,
-        )
-    shared_origins = {}
+    if include_context:
+        for table, row, name, quote, typ, _ in skill_mentions(frozen):
+            key = resume_lookup_key(name)
+            known = declared.get(key, set())
+            add(
+                table,
+                row,
+                "skill",
+                name,
+                "practice_skill_codes",
+                key=key,
+                quote=quote,
+                choices={2: ("TOOL",), 3: ("METHOD",)}.get(typ, _SKILL_KINDS),
+                reference=next(iter(known)) if len(known) == 1 else None,
+            )
+    direct = [term for term in terms.values() if term.resume_field]
+    derived = [term for term in terms.values() if not term.resume_field]
+    shared_origins = {
+        path: occurrence["id"]
+        for path, occurrence in _shared_resume_fields(connection, direct).items()
+    }
     resolved = resolve_portrait_terms(
         connection,
         frozen["talent_id"],
-        list(terms.values()),
-        shared_origins=shared_origins,
+        derived,
     )
-    by_path = dict(zip(terms, resolved, strict=True))
+    by_path = {term.path: term.reference for term in direct}
+    by_path.update(
+        (term.path, reference)
+        for term, reference in zip(derived, resolved, strict=True)
+    )
     for row, field, key, path in bindings:
         reference = by_path[path]
         if key is not None:
@@ -162,12 +203,8 @@ def resolve_fact_fields(connection, frozen):
             row[field] = int(reference)
         else:
             row[field] = reference
-    frozen["portrait_terms"] = [
-        asdict(term) for path, term in terms.items() if path not in shared_origins
-    ]
-    frozen["portrait_references"] = [
-        ref for path, ref in by_path.items() if path not in shared_origins
-    ]
+    frozen["portrait_terms"] = [asdict(term) for term in derived]
+    frozen["portrait_references"] = resolved
     frozen["resume_review_sources"] = {
         str(occurrence_id): f"{terms[path].source_type}.{terms[path].source_record_id}"
         for path, occurrence_id in shared_origins.items()

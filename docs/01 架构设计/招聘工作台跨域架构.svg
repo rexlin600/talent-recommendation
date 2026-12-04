@@ -4,7 +4,7 @@
     data-max-total-bends="8" data-max-bends-per-edge="2" data-max-route-stretch="1.35"
     data-max-bridged-crossings="0" data-min-label-clearance="4" data-min-segment-length="16">
   <title id="diagram-title">招聘工作台跨域架构</title>
-  <desc id="diagram-description">目标架构。所有 KB 表共用缺词流程，先用工具搜索公开依据，由决策模型认可后直接新增，否决或无法核实时进人工队列。归属使用已核验的联系线索与经历佐证，多义和冲突人工处理。后台并行抽取七维，每维一张版本化的数据表，汇总后统一发布。推荐以已确认的硬条件建立基础池，并行进行优先增强召回，回查证据后排序。发布、读取与补位复核资格。</desc>
+  <desc id="diagram-description">目标架构。所有 KB 表共用缺词流程，先用工具搜索公开依据，由决策模型认可后直接新增，否决或无法核实时进人工队列。归属使用已核验的联系线索与经历佐证，多义和冲突人工处理。后台以规则基线和按经历触发的模型任务构建画像，并原子发布信号、发现和证据。推荐以已确认的硬条件建立基础池，并行进行优先增强召回，回查证据后排序。发布、读取与补位复核资格。</desc>
   <defs>
     <marker id="arrow-data" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="14" markerHeight="14" markerUnits="userSpaceOnUse" orient="auto">
       <path d="M1 1 L11 6 L1 11 Z" fill="#23484d"/>
@@ -52,7 +52,7 @@
     <text x="632" y="285" text-anchor="middle" class="edge-text">归属与确认版本</text>
   </g>
   <g data-graph-role="label" data-owner="talent-to-recommend" data-graph-bounds="1213,265,1359,290">
-    <text x="1286" y="285" text-anchor="middle" class="edge-text">七维表与证据</text>
+    <text x="1286" y="285" text-anchor="middle" class="edge-text">画像信号与证据</text>
   </g>
   <g data-graph-role="label" data-owner="job-to-recommend" data-graph-bounds="1630,468,1815,494">
     <text x="1630" y="488" class="edge-text">已确认门槛与偏好</text>
@@ -78,7 +78,7 @@
     <text x="159" y="273" class="card-title">简历管理</text>
     <text x="96" y="321" class="body">字段和技能证据提取、归一、确认</text>
     <text x="96" y="352" class="body">所有 kb_* 词库共用缺词扩充流程</text>
-    <text x="96" y="390" class="key">resume / resume_archive_version</text>
+    <text x="96" y="390" class="key">resume / resume_parse_snapshot</text>
   </g>
   <g id="talent" data-graph-role="node" data-graph-bounds="726,214,1192,422">
     <rect x="726" y="214" width="466" height="208" rx="15" fill="#eff7f2" stroke="#7ca994" stroke-width="2"/>
@@ -89,8 +89,8 @@
     </g>
     <text x="813" y="273" class="card-title">人才管理</text>
     <text x="750" y="321" class="body">核验身份线索 → 绑定简历并选主</text>
-    <text x="750" y="352" class="body">异步并行提取七维 · 每维一张版本表</text>
-    <text x="750" y="390" class="key">talent_resume / talent_profile.source_manifest</text>
+    <text x="750" y="352" class="body">规则基线 · 按经历补充信号</text>
+    <text x="750" y="390" class="key">talent_profile / signal / evidence</text>
   </g>
   <g id="recommend" data-graph-role="node" data-graph-bounds="1380,214,1846,422">
     <rect x="1380" y="214" width="466" height="208" rx="15" fill="#f5f1fa" stroke="#a28cb8" stroke-width="2"/>
@@ -101,7 +101,7 @@
     <text x="1467" y="273" class="card-title">人才推荐管理</text>
     <text x="1404" y="321" class="body">硬条件基础池＋优先增强召回</text>
     <text x="1404" y="352" class="body">逐项复核证据，再按优先项排序补位</text>
-    <text x="1404" y="390" class="key">talent_job_match · 版本、漏斗与反馈</text>
+    <text x="1404" y="390" class="key">talent_job_match / recommend_window</text>
   </g>
   <g id="knowledge" data-graph-role="node" data-graph-bounds="72,572,538,774">
     <rect x="72" y="572" width="466" height="202" rx="15" fill="#f1f6f5" stroke="#a3bab7" stroke-width="2"/>
@@ -150,6 +150,6 @@
     <text x="690" y="929" class="foot-body">从 MySQL 实时复查当前版本、证据及授权</text>
     <text x="1260" y="865" class="foot-title">撤权与对账</text>
     <text x="1260" y="900" class="foot-body">当前结果同步过滤，变更待办与业务状态同提交</text>
-    <text x="1260" y="929" class="foot-body">domain_change_outbox 驱动索引与窗口对账</text>
+    <text x="1260" y="929" class="foot-body">sys_talent_search_refresh 驱动检索同步</text>
   </g>
 </svg>

@@ -9,6 +9,7 @@ PDF_WATERMARK = re.compile(r"(?=.*[A-Za-z])(?=.*\d)[A-Za-z0-9_-]{32,}~{0,2}")
 MAX_PIXELS = 28_000_000
 MAX_VISION_IMAGE = 6 * 1024 * 1024
 LOCAL_VERSION = "resume-local-v13"
+STRUCTURED_PROFILE_PARSER_VERSION = "resume-structured-v1"
 IMAGE_SUFFIXES = {"jpg", "jpeg", "png", "gif", "bmp"}
 IMAGE_ENCODING_NOTICE = "图片扩展名与实际编码不同，已按照识别到的图片格式解析。"
 WORK_SECTION_HEADINGS = {
@@ -115,6 +116,7 @@ DO_NOT_PREDICT = {
     "companyId",
     "certificateId",
     "currentCityCode",
+    "ethnicityCode",
     "majorConceptCode",
     "conceptCode",
     "expectedPositionConceptCode",
@@ -227,7 +229,30 @@ LABELS = {
     "project_achievements": ("项目成果", "项目业绩"),
     "expected_function": ("期望职能", "意向职能"),
     "expected_job_type": ("期望工作性质", "求职类型", "意向工作性质"),
-    "intent_notice": ("到岗时间", "到岗周期", "到岗所需天数", "可到岗时间"),
+    "intent_notice": (
+        "到岗时间",
+        "到岗周期",
+        "到岗所需天数",
+        "可到岗时间",
+        "最早到岗时间",
+    ),
+    "intent_available_on": (
+        "到岗日期",
+        "可到岗日期",
+        "最早到岗日期",
+        "预计到岗日期",
+        "可入职日期",
+    ),
+    "intent_reported_on": ("求职意向日期", "求职意向披露日期", "意向披露日期"),
+    "intent_work_arrangement": ("期望工作安排", "意向工作安排", "工作安排", "工作方式"),
+    "intent_preference_note": (
+        "求职偏好",
+        "求职限制",
+        "求职备注",
+        "意向偏好",
+        "意向限制",
+        "意向备注",
+    ),
     "primary_intent": ("是否主要意向", "主要意向", "是否主意向"),
     "education_mode": ("就读形式", "学习方式", "培养方式"),
     "responsibilities": ("岗位职责", "工作职责", "职责"),

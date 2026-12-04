@@ -35,6 +35,11 @@ resume_basic = Table(
     Column("total_work_months", mysql.SMALLINT(unsigned=True)),
     Column("work_start_month", mysql.TINYINT(unsigned=True)),
     Column("ethnicity_raw", mysql.VARCHAR(64)),
+    Column(
+        "ethnicity_code",
+        mysql.CHAR(2, charset="ascii", collation="ascii_bin"),
+        comment="民族知识库标准编码",
+    ),
     Column("current_location_raw", mysql.VARCHAR(128)),
     CheckConstraint("gender_code IN (1, 2, 3)", name="ck_resume_basic_gender_code"),
     **MYSQL_TABLE_OPTIONS,

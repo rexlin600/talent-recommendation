@@ -8,6 +8,10 @@ from datetime import datetime
 from threading import Barrier
 from uuid import uuid4
 
+from cryptography.fernet import Fernet
+from pydantic import SecretStr
+from sqlalchemy import text
+
 from app.common.constants.resume_parser_constants import REVIEW_PROOF
 from app.common.enums.resume_enums import ResumeStatus
 from app.common.enums.talent_enums import MatchStatus, ProfileState
@@ -15,9 +19,6 @@ from app.common.util.resume_crypto_util import ResumeCrypto
 from app.common.util.resume_mapping_util import parse_structured_profile
 from app.schemas.resume.profile import Contact
 from app.services.talent.identity import contact_prints, month_bounds
-from cryptography.fernet import Fernet
-from pydantic import SecretStr
-from sqlalchemy import text
 from tests import test_resume_workflow
 
 RESUMES = "/v1/resumes"
@@ -132,7 +133,7 @@ class TalentConstructionTests(unittest.TestCase):
 
     def profile_header(self, talent_id):
         (header,) = self.rows(
-            "SELECT resume_primary_id, state, profile_version, generated_at "
+            "SELECT published_resume_id, state, profile_version, generated_at "
             "FROM talent_profile WHERE talent_id=:id AND is_deleted=0",
             id=talent_id,
         )
@@ -148,11 +149,18 @@ class TalentConstructionTests(unittest.TestCase):
 
     def projection(self, talent_id):
         (value,) = self.rows(
-            "SELECT resume_primary_id, latest_position_title, resume_contact_phone_id, "
+            "SELECT resume_primary_id, resume_contact_phone_id, "
             "resume_contact_email_id, resume_contact_wechat_id FROM talent WHERE id=:id",
             id=talent_id,
         )
-        return value
+        detail = self.envelope(self.client.get(f"{TALENTS}/{talent_id}"))
+        return {
+            "resume_primary_id": value["resume_primary_id"],
+            "position": detail["position"],
+            "resume_contact_phone_id": value["resume_contact_phone_id"],
+            "resume_contact_email_id": value["resume_contact_email_id"],
+            "resume_contact_wechat_id": value["resume_contact_wechat_id"],
+        }
 
     def contact_ids(self, resume_id):
         return {
@@ -277,7 +285,7 @@ class TalentConstructionTests(unittest.TestCase):
             (header["state"], header["profile_version"], header["generated_at"]),
             (1, 0, None),
         )
-        self.assertEqual(str(header["resume_primary_id"]), resume_id)
+        self.assertIsNone(header["published_resume_id"])
         detail = self.client.get(f"{TALENTS}/{talent_id}")
         self.assertIn("no-store", detail.headers["Cache-Control"])
         person = self.envelope(detail)
@@ -360,9 +368,15 @@ class TalentConstructionTests(unittest.TestCase):
         with self.engine.begin() as connection:
             connection.execute(
                 text(
-                    "UPDATE talent_profile SET state=2, profile_version=7 WHERE talent_id=:id"
+                    "UPDATE talent_profile SET state=2, profile_version=7, "
+                    "published_resume_id=:resume_id, published_resume_revision=:revision "
+                    "WHERE talent_id=:id"
                 ),
-                {"id": talent_id},
+                {
+                    "id": talent_id,
+                    "resume_id": original["id"],
+                    "revision": original["revision"],
+                },
             )
         second = self.facts()
         second["contacts"][0]["value"] = source["contacts"][0]["value"].lower()
@@ -387,7 +401,7 @@ class TalentConstructionTests(unittest.TestCase):
         header = self.profile_header(talent_id)
         self.assertEqual(
             (
-                str(header["resume_primary_id"]),
+                str(header["published_resume_id"]),
                 header["state"],
                 header["profile_version"],
             ),
@@ -553,8 +567,8 @@ class TalentConstructionTests(unittest.TestCase):
         )
         header = self.profile_header(talent_id)
         self.assertEqual(
-            (header["resume_primary_id"], header["state"]),
-            (int(other["id"]), ProfileState.PENDING),
+            (header["published_resume_id"], header["state"]),
+            (None, ProfileState.PENDING),
         )
 
         self.action(other, "invalidate")
@@ -670,7 +684,7 @@ class TalentConstructionTests(unittest.TestCase):
                 )
                 self.assertGreater(edited["revision"], source["revision"])
                 self.assertEqual(
-                    self.projection(edited["talentId"])["latest_position_title"],
+                    self.projection(edited["talentId"])["position"],
                     "编辑后岗位",
                 )
                 new_marks = {

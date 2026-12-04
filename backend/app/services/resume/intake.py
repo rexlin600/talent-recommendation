@@ -374,6 +374,13 @@ class IntakeService:
                 "workStartMonth",
             ),
             "education": ("coursework", "activityDescription"),
+            "intents": (
+                "workArrangement",
+                "preferenceNote",
+                "availableOn",
+                "reportedOn",
+            ),
+            "certificates": ("credentialScope", "validityNote"),
             "languages": ("abilityName",),
             "awards": ("validUntil",),
             "evaluation": ("summary",),

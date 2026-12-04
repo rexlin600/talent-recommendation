@@ -5,7 +5,7 @@ import type { TalentPortrait } from '../../api/talents'
 const props = defineProps<{ portrait?: TalentPortrait }>()
 
 type Tag = NonNullable<TalentPortrait['tags']>[number]
-const occupationalTypes = new Set([3, 4, 5, 6, 7, 11, 12, 13, 17, 18, 19])
+const occupationalTypes = new Set([2, 3, 4, 5, 6, 7, 11, 12, 13, 17, 18, 19, 20])
 const categories = computed(() => {
   const groups = new Map<number, { type: number; name: string; tags: Map<string, Tag> }>()
   for (const tag of props.portrait?.tags ?? []) {
@@ -52,6 +52,7 @@ const categories = computed(() => {
   border: 1px solid color-mix(in srgb, var(--tag-color) 27%, var(--paper));
   background: color-mix(in srgb, var(--tag-color) 8%, var(--paper));
 }
+.tag-category[data-tag-type='2'] { --tag-color: #304895; }
 .tag-category[data-tag-type='3'] { --tag-color: #304895; }
 .tag-category[data-tag-type='4'] { --tag-color: var(--candidate-orange); }
 .tag-category[data-tag-type='5'] { --tag-color: #795018; }
@@ -63,4 +64,5 @@ const categories = computed(() => {
 .tag-category[data-tag-type='17'] { --tag-color: var(--candidate-purple); }
 .tag-category[data-tag-type='18'] { --tag-color: var(--candidate-teal); }
 .tag-category[data-tag-type='19'] { --tag-color: #8d3e5c; }
+.tag-category[data-tag-type='20'] { --tag-color: #2c546f; }
 </style>

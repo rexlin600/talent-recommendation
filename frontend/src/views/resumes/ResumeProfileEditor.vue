@@ -15,6 +15,7 @@ type Field = {
   min?: number
   max?: number
   required?: boolean
+  displayOnly?: boolean
   pattern?: string
   dictionary?: { sourceKey: string; catalog: CatalogName }
 }
@@ -37,6 +38,11 @@ const dates = [
   day('startDate', '开始日期'), select('startPrecision', '开始精度', precision),
   day('endDate', '结束日期'), select('endPrecision', '结束精度', precision),
 ]
+const sourceFields: Record<string, string> = {
+  ethnicity: 'ethnicityRaw',
+  currentLocation: 'currentLocationRaw',
+  expectedCity: 'expectedCityRaw',
+}
 const experienceDictionary = [
   id('companyId', '标准公司编号', 'companyName', 'company'),
   code('positionConceptCode', '标准职位编码', 'positionTitle', 'position', 8, 'ZW[0-9]{6}'),
@@ -49,9 +55,10 @@ export const resumeProfileGroups: Group[] = [
     text('name', '姓名', 128), select('genderCode', '性别', choice('男', '女', '未知')),
     num('reportedAge', '简历原文年龄（岁）', 0, 120),
     num('birthYear', '出生年份', 1900, 2100), num('birthMonth', '出生月份', 1, 12), num('birthDay', '出生日期（日）', 1, 31),
-    text('ethnicity', '民族', 64), text('nativePlace', '籍贯', 128), text('politicalStatus', '政治面貌', 64),
+    text('ethnicity', '民族', 64), { ...code('ethnicityCode', '民族标准编码', 'ethnicity', 'ethnicity', 2), displayOnly: true },
+    text('nativePlace', '籍贯', 128), text('politicalStatus', '政治面貌', 64),
     text('currentLocation', '当前所在地', 128),
-    { ...text('currentCityCode', '城市行政区划代码', 12), pattern: '[0-9]{1,12}' },
+    code('currentCityCode', '所在地行政区划代码', 'currentLocation', 'region', 12, '[0-9]{1,12}'),
     text('sourceLocationNote', '地点原文（用途待核对）', 128), num('workStartYear', '首次工作年份', 1900, 2100),
     num('workStartMonth', '首次工作月份', 1, 12),
   ] },
@@ -80,6 +87,7 @@ export const resumeProfileGroups: Group[] = [
   ] },
   { key: 'intents', title: '求职意向', defaults: { isPrimary: false }, limit: 30, fields: [
     text('expectedTitle', '期望职位'), text('expectedCity', '期望城市', 128),
+    code('expectedCityCode', '期望城市行政区划代码', 'expectedCity', 'region', 12, '[0-9]{1,12}'),
     text('expectedIndustry', '期望行业', 128), text('expectedFunction', '期望职能', 128),
     code('expectedPositionConceptCode', '标准职位编码', 'expectedTitle', 'position', 8, 'ZW[0-9]{6}'),
     code('expectedIndustryConceptCode', '标准行业编码', 'expectedIndustry', 'industry', 8, 'HY[0-9]{6}'),
@@ -92,6 +100,8 @@ export const resumeProfileGroups: Group[] = [
     { ...text('salaryCurrency', '币种代码', 3), pattern: '[A-Z]{3}' },
     select('salaryPeriod', '周期', choice('按月', '按年', '按日', '按小时')),
     num('salaryMonths', '年薪月数', 1, 255), num('noticePeriodDays', '到岗所需天数', 0, 65535),
+    day('availableOn', '最早到岗日期'), day('reportedOn', '意向披露日期'),
+    text('workArrangement', '工作安排原文', 128), notes('preferenceNote', '限制与偏好原文', 500),
   ] },
   { key: 'skills', title: '技能与工具', defaults: { skillType: 1, skillName: '', proficiencyCode: 0 }, limit: 150, fields: [
     text('skillName', '技能或工具名称', 192, true), select('skillType', '类型', choice('专业技能', '工具'), true),
@@ -105,6 +115,7 @@ export const resumeProfileGroups: Group[] = [
   { key: 'certificates', title: '证书与资质', defaults: { certificateName: '' }, limit: 100, fields: [
     text('certificateName', '证书名称', 192, true), text('issuerName', '颁发机构'), day('issuedOn', '取得日期'),
     day('validFrom', '有效期起始'), day('validUntil', '有效期截止'), id('certificateId', '标准证书编号', 'certificateName', 'certificate'),
+    text('credentialScope', '证照范围原文', 128), text('validityNote', '有效期说明原文', 128),
   ] },
   { key: 'awards', title: '奖项与荣誉', defaults: { awardName: '' }, limit: 100, fields: [
     text('awardName', '奖项名称', 192, true), text('issuerName', '授予单位'), day('awardedOn', '获奖日期'),
@@ -150,13 +161,18 @@ function fieldValue(profile: ResumeProfile, group: Group, row: Entry, field: Fie
 
 export function displayedResumeFields(profile: ResumeProfile) {
   return resumeProfileGroups.flatMap(group => entries(profile, group).flatMap((row, index) =>
-    group.fields.filter(field => visibleValue(row[field.key])).map(field => ({
-      key: `${group.key}.${index}.${field.key}`,
-      label: [group.title, group.defaults && entries(profile, group).length > 1 ? index + 1 : null, field.label].filter(Boolean).join(' / '),
-      value: fieldValue(profile, group, row, field),
-      comparisonValue: row[field.key],
-      privateContact: group.key === 'contacts' && field.key === 'value',
-    })),
+    group.fields.flatMap(field => {
+      const source = sourceFields[field.key]
+      const original = source && row[source]
+      if (!visibleValue(row[field.key]) && !visibleValue(original)) return []
+      return [{
+        key: `${group.key}.${index}.${field.key}`,
+        label: [group.title, group.defaults && entries(profile, group).length > 1 ? index + 1 : null, field.label].filter(Boolean).join(' / '),
+        value: visibleValue(original) ? String(original) : fieldValue(profile, group, row, field),
+        comparisonValue: visibleValue(original) ? original : row[field.key],
+        privateContact: group.key === 'contacts' && field.key === 'value',
+      }]
+    }),
   ))
 }
 
@@ -166,13 +182,15 @@ export function resumeDictionaryRows(profile: ResumeProfile) {
     if (!fields.length) return []
     const rows = entries(profile, group)
     return rows.flatMap((row, index) => fields.flatMap(field => {
-      const { sourceKey } = field.dictionary!
-      const value = row[sourceKey]
+      const { sourceKey, catalog } = field.dictionary!
+      const raw = sourceFields[sourceKey]
+      const value = raw ? row[raw] ?? row[sourceKey] : row[sourceKey]
       const matched = visibleValue(row[field.key])
       if (!visibleValue(value) && !matched) return []
+      const prefix = group.key === 'basic' ? group.key : `${group.key}.${index}`
       return [{
-        key: `${group.key}.${index}.${field.key}`,
-        sourceField: `${group.key}.${index}.${sourceKey}`,
+        key: `${prefix}.${field.key}`,
+        sourceField: `${prefix}.${sourceKey}`,
         original: String(value ?? ''),
         matched,
       }]
@@ -242,6 +260,7 @@ const props = defineProps<{
   regionPaths?: Record<string, string>
   dictionaryLabels?: ResumeDetail['dictionaryLabels']
   unmatchedFields?: ReadonlySet<string>
+  applicationHeaderIntentIndexes?: number[]
 }>()
 const selected = ref<keyof ResumeProfile>(props.initialGroup || 'basic')
 watch(() => props.initialGroup, group => { if (group) selected.value = group })
@@ -252,31 +271,33 @@ const editingSections = computed(() => chapter.value.sections.map(key => resumeP
 const populated = computed<ResumeReadSection[]>(() => resumeProfileGroups.flatMap(section => {
   const dictionaryFields = section.fields.filter(field => field.dictionary)
   const rows = entries(model.value, section).flatMap((entry, index) => {
-    const expectedCityPath = section.key === 'intents' && typeof entry.expectedCityCode === 'string'
-      ? props.regionPaths?.[entry.expectedCityCode] : undefined
+    if (section.key === 'intents' && props.applicationHeaderIntentIndexes?.includes(index)) return []
     const standardNames = new Map(dictionaryFields.flatMap(field => {
       const { sourceKey, catalog } = field.dictionary!
       const reference = entry[field.key]
-      const name = visibleValue(reference) && props.dictionaryLabels?.[catalog]?.[String(reference)]
+      const name = visibleValue(reference) && (catalog === 'region'
+        ? props.regionPaths?.[String(reference)] : props.dictionaryLabels?.[catalog]?.[String(reference)])
       return name ? [[sourceKey, name] as const] : []
     }))
     const fields = section.fields.flatMap(field => {
       if (field.dictionary) return []
-      const isExpectedCity = section.key === 'intents' && field.key === 'expectedCity'
-      const location = isExpectedCity ? expectedCityPath || String(entry.expectedCityRaw ?? '').trim() : ''
-      const original = fieldValue(model.value, section, entry, field)
-      const value = location || standardNames.get(field.key) || original
-      const path = `${section.key}.${index}.${field.key}`
+      const raw = sourceFields[field.key]
+      const original = String((raw ? entry[raw] : null) ?? fieldValue(model.value, section, entry, field)).trim()
+      const canonical = standardNames.get(field.key)
+      const value = canonical || fieldValue(model.value, section, entry, field) || original
+      const path = section.key === 'basic' && ['currentLocation', 'ethnicity'].includes(field.key)
+        ? `basic.${field.key}` : `${section.key}.${index}.${field.key}`
       return value ? [{
         key: field.key, path, label: field.label,
-        value, long: field.kind === 'textarea', wrap: isExpectedCity && Boolean(expectedCityPath),
+        value, long: field.kind === 'textarea', wrap: field.key === 'expectedCity' && Boolean(canonical),
         unmatched: props.unmatchedFields?.has(path),
-        original: standardNames.has(field.key) && value !== original ? original : undefined,
+        original: value !== original ? original : undefined,
       }] : []
     })
     if (!fields.length && section.key !== 'intents') return []
     return [{
       fields,
+      intentIndex: section.key === 'intents' ? index : undefined,
       period: formatResumePeriod({
         startDate: fields.find(field => field.key === 'startDate')?.value,
         endDate: fields.find(field => field.key === 'endDate')?.value,
@@ -290,11 +311,6 @@ const populated = computed<ResumeReadSection[]>(() => resumeProfileGroups.flatMa
 }))
 
 const working = computed(() => entries(model.value, group.value))
-const sourceFields: Record<string, string> = {
-  ethnicity: 'ethnicityRaw',
-  currentLocation: 'currentLocationRaw',
-  expectedCity: 'expectedCityRaw',
-}
 function editableText(row: Entry, field: Field) {
   const rawField = sourceFields[field.key]
   return String((rawField ? row[rawField] : null) ?? row[field.key] ?? '')
@@ -379,7 +395,7 @@ watch(group, item => {
           <button type="button" class="text-button" :aria-label="`移除${group.title} ${index + 1}`" @click="remove(index)">移除</button>
         </div>
         <div class="form-grid">
-          <label v-for="field in group.fields" v-show="!(row.isOngoing && (field.key === 'endDate' || field.key === 'endPrecision')) && (field.key !== 'workStartMonth' || row.workStartYear)"
+          <label v-for="field in group.fields.filter(item => !item.displayOnly)" v-show="!(row.isOngoing && (field.key === 'endDate' || field.key === 'endPrecision')) && (field.key !== 'workStartMonth' || row.workStartYear)"
             :key="field.key" class="form-field" :class="{ 'full-field': field.kind === 'textarea' }">
             <span>{{ field.label }}{{ field.required ? ' *' : '' }}</span>
             <select v-if="field.kind === 'select' || field.kind === 'association'" :value="String(row[field.key] ?? '')" :required="field.required"

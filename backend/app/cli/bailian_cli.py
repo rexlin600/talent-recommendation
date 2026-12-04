@@ -1,3 +1,4 @@
+from math import isfinite
 from typing import Any, Literal
 
 import httpx
@@ -12,11 +13,17 @@ class BailianClient:
             raise MissingSetting("DASHSCOPE_API_KEY")
         self.settings = settings
         self.http = http
-        self.headers = {"Authorization": f"Bearer {settings.dashscope_api_key.get_secret_value()}"}
+        self.headers = {
+            "Authorization": f"Bearer {settings.dashscope_api_key.get_secret_value()}"
+        }
 
-    def chat(self, messages: list[dict[str, Any]], *, max_tokens: int, vision: bool = False) -> str:
+    def chat(
+        self, messages: list[dict[str, Any]], *, max_tokens: int, vision: bool = False
+    ) -> str:
         model = (
-            self.settings.dashscope_vision_model if vision else self.settings.dashscope_chat_model
+            self.settings.dashscope_vision_model
+            if vision
+            else self.settings.dashscope_chat_model
         )
         result = self._post(
             self.settings.dashscope_compatible_base_url,
@@ -41,24 +48,68 @@ class BailianClient:
             },
         )
         choice = result["choices"][0]
-        return choice["message"].get("content"), choice.get("finish_reason")
+        message = choice["message"]
+        if not isinstance(message, dict):
+            raise TypeError("Invalid chat response message")
+        content = message.get("content")
+        finish_reason = choice.get("finish_reason")
+        if (content is not None and not isinstance(content, str)) or (
+            finish_reason is not None and not isinstance(finish_reason, str)
+        ):
+            raise TypeError("Invalid chat response content")
+        return content, finish_reason
 
-    def embed(self, text: str, *, text_type: Literal["query", "document"]) -> list[float]:
+    def embed(
+        self, text: str, *, text_type: Literal["query", "document"]
+    ) -> list[float]:
+        return self.embed_many([text], text_type=text_type)[0]
+
+    def embed_many(
+        self, texts: list[str], *, text_type: Literal["query", "document"]
+    ) -> list[list[float]]:
+        if not 1 <= len(texts) <= 10:
+            raise ValueError("The embedding request must contain one to ten texts")
         result = self._post(
             self.settings.dashscope_http_base_url,
             "services/embeddings/text-embedding/text-embedding",
             {
                 "model": self.settings.dashscope_embedding_model,
-                "input": {"texts": [text]},
+                "input": {"texts": texts},
                 "parameters": {
                     "dimension": self.settings.dashscope_embedding_dimension,
                     "text_type": text_type,
                 },
             },
         )
-        return result["output"]["embeddings"][0]["embedding"]
+        embeddings = result["output"]["embeddings"]
+        if (
+            not isinstance(embeddings, list)
+            or len(embeddings) != len(texts)
+            or not all(isinstance(row, dict) for row in embeddings)
+        ):
+            raise ValueError("Embedding response count does not match the request")
+        indexes = [row.get("text_index") for row in embeddings]
+        if any(index is not None for index in indexes):
+            if not all(type(index) is int for index in indexes) or set(indexes) != set(
+                range(len(texts))
+            ):
+                raise ValueError("Embedding response has invalid text indexes")
+            embeddings = sorted(embeddings, key=lambda row: row["text_index"])
+        vectors = [row["embedding"] for row in embeddings]
+        if any(
+            not isinstance(vector, list)
+            or len(vector) != self.settings.dashscope_embedding_dimension
+            or not all(
+                type(value) in (int, float) and isfinite(value) for value in vector
+            )
+            for vector in vectors
+        ):
+            raise ValueError("Embedding response has an incompatible vector")
+        return vectors
 
-    def rerank(self, query: str, documents: list[str], *, top_n: int) -> list[dict[str, Any]]:
+    def rerank(
+        self, query: str, documents: list[str], *, top_n: int
+    ) -> list[dict[str, Any]]:
         result = self._post(
             self.settings.dashscope_http_base_url,
             "services/rerank/text-rerank/text-rerank",
@@ -70,7 +121,9 @@ class BailianClient:
         )
         return result["output"]["results"]
 
-    def _post(self, base_url: str, path: str, payload: dict[str, Any]) -> dict[str, Any]:
+    def _post(
+        self, base_url: str, path: str, payload: dict[str, Any]
+    ) -> dict[str, Any]:
         response = self.http.post(
             f"{base_url.rstrip('/')}/{path}",
             headers=self.headers,

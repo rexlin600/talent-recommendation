@@ -22,6 +22,8 @@ resume_certificate = Table(
     Column("issued_on", mysql.DATE()),
     Column("valid_from", mysql.DATE()),
     Column("valid_until", mysql.DATE()),
+    Column("credential_scope", mysql.VARCHAR(128)),
+    Column("validity_note", mysql.VARCHAR(128)),
     *audit_columns(),
     **MYSQL_TABLE_OPTIONS,
 )

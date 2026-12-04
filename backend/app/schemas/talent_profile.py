@@ -6,6 +6,8 @@ from pydantic import Field
 from app.common.enums.talent_enums import ProfileState
 from app.schemas.resume.mapping import ReviewStatus
 from app.schemas.resume.profile import Reason, RecordId, ResumeData
+from app.schemas.talent_occupational_facts import OccupationalFacts
+from app.schemas.talent_profile_assistance import ProfileAssistance
 
 DimensionKey = Literal[
     "position_function",
@@ -78,6 +80,8 @@ FeatureBasis = Literal[
     "education_record",
     "school_directory",
     "resume_industry",
+    "archive_industry",
+    "talent_industry",
     "project_context",
     "company_directory",
     "employer_distinction",
@@ -185,7 +189,18 @@ class ProfileFinding(ResumeData):
 
 
 class ProfileRiskCheck(ResumeData):
-    key: Literal["employment_gap", "date_conflict", "industry_change", "frequent_moves"]
+    key: Literal[
+        "employment_gap",
+        "date_conflict",
+        "industry_change",
+        "frequent_moves",
+        "project_period_conflict",
+        "ongoing_date_conflict",
+        "employment_type_conflict",
+        "certificate_expired",
+        "education_period_overlap",
+        "career_period_overlap",
+    ]
     label: str
     status: Literal["triggered", "not_triggered", "insufficient"]
     basis: str
@@ -223,6 +238,8 @@ class TalentPortrait(ResumeData):
     strengths: list[ProfileFinding] = Field(default_factory=list)
     risks: list[ProfileFinding] = Field(default_factory=list)
     risk_assessment: ProfileRiskAssessment | None = None
+    occupational_facts: OccupationalFacts | None = None
+    model_assistance: ProfileAssistance | None = None
     message: str | None = None
 
 

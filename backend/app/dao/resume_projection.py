@@ -15,6 +15,7 @@ from sqlalchemy import (
 from app.common.constants.resume_constants import RESUME_DOMAIN
 from app.common.enums.resume_enums import ParseStatus, ResumeStatus
 from app.common.util.datetime_util import database_time
+from app.common.util.resume_education_order import education_recency_order
 from app.models import resume as model
 from app.models.system import sys_operation_log
 from app.models.talent import talent, talent_resume
@@ -47,10 +48,8 @@ def resume_page_previews(connection, rows):
     if not resume_ids:
         return {}, {}
     education = model.resume_education
-    level = education.c.education_level
     education_order = (
-        case((level.between(1, 5), level), else_=0).desc(),
-        education.c.start_date.desc(),
+        *education_recency_order(education.c),
         *_summary_order(education),
     )
     work = model.resume_work_experience

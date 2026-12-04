@@ -20,26 +20,32 @@ const props = defineProps<{
 const profile = computed(() => {
   const dossier = props.row.profile
   const basic = dossier?.basic
-  const locationPath = basic?.currentCityCode ? props.row.dictionaryLabels?.regionPath?.[basic.currentCityCode] : undefined
+  const labels = props.row.dictionaryLabels
+  const ethnicityLabel = basic?.ethnicityCode ? labels?.ethnicity?.[basic.ethnicityCode] : undefined
+  const locationPath = basic?.currentCityCode ? labels?.regionPath?.[basic.currentCityCode] : undefined
   const location = resumeLocationLabel(basic?.currentLocationRaw) || resumeLocationLabel(dossier ? basic?.currentLocation : props.row.currentLocation)
   const age = resumeSummaryAge(props.row)
-  const rank = (level?: number | null) => level && level < 6 ? level : 0
   const education = dossier?.education?.map((entry, index) => ({ entry, index }))
-    .sort((a, b) => rank(b.entry.educationLevel) - rank(a.entry.educationLevel)
-      || (b.entry.startDate || '').localeCompare(a.entry.startDate || ''))[0]
+    .sort((a, b) => Number(b.entry.isOngoing === true) - Number(a.entry.isOngoing === true)
+      || (b.entry.startDate || b.entry.endDate || '').localeCompare(a.entry.startDate || a.entry.endDate || '')
+      || (b.entry.endDate || '').localeCompare(a.entry.endDate || ''))[0]
   const school = education?.entry
   const job = dossier?.work?.slice().sort((a, b) => Number(b.isOngoing === true) - Number(a.isOngoing === true)
     || (b.startDate || '').localeCompare(a.startDate || ''))[0]
+  const standardSchool = school?.schoolId ? labels?.school?.[school.schoolId] : undefined
   return {
     ...blankProfile(),
     name: (dossier ? basic?.name : props.row.name) || '',
     gender: resumeGenderLabel(dossier ? basic?.genderCode : props.row.genderCode),
     age: age == null ? '' : String(age),
-    ethnicity: basic?.ethnicity?.trim() || basic?.ethnicityRaw?.trim(),
+    ethnicity: ethnicityLabel || (basic?.ethnicityCode ? basic.ethnicity?.trim() : undefined) || basic?.ethnicityRaw?.trim() || basic?.ethnicity?.trim(),
+    ethnicityOriginal: ethnicityLabel && ethnicityLabel !== basic?.ethnicityRaw ? basic?.ethnicityRaw : undefined,
     nativePlace: basic?.nativePlace?.trim(),
     politicalStatus: basic?.politicalStatus?.trim(),
     city: locationPath || location,
-    school: (dossier ? school?.schoolName : props.row.school) || '',
+    locationOriginal: locationPath && location !== locationPath ? location : undefined,
+    school: standardSchool || (dossier ? school?.schoolName : props.row.school) || '',
+    schoolOriginal: standardSchool && school?.schoolName !== standardSchool ? school?.schoolName : undefined,
     unmatchedSchool: education && props.unmatchedFields.has(`education.${education.index}.schoolName`),
     degree: resumeEducationLabel(dossier ? school?.educationLevel : props.row.educationLevel),
     role: (dossier ? job?.positionTitle : props.row.position) || '',
@@ -81,8 +87,8 @@ const fileName = computed(() => props.row.fileName?.trim())
         <dl class="dossier-facts" data-summary-row="origin">
           <div>
             <dt>民族</dt>
-            <dd :data-resume-field="profile.ethnicity ? 'basic.0.ethnicity' : undefined">
-              <ResumeMatchValue :unmatched="unmatchedFields.has('basic.0.ethnicity')">{{ profile.ethnicity || '-' }}</ResumeMatchValue>
+            <dd :data-resume-field="profile.ethnicity ? 'basic.ethnicity' : undefined">
+              <ResumeMatchValue :unmatched="unmatchedFields.has('basic.ethnicity')" :title="profile.ethnicityOriginal || undefined">{{ profile.ethnicity || '-' }}</ResumeMatchValue>
             </dd>
           </div>
           <div>
@@ -95,16 +101,16 @@ const fileName = computed(() => props.row.fileName?.trim())
           </div>
           <div>
             <dt>所在地</dt>
-            <dd :data-resume-field="profile.city ? 'basic.0.currentLocation' : undefined">
-              <ResumeMatchValue :unmatched="unmatchedFields.has('basic.0.currentLocation')">{{ profile.city || '-' }}</ResumeMatchValue>
+            <dd :data-resume-field="profile.city ? 'basic.currentLocation' : undefined" :title="profile.locationOriginal">
+              <ResumeMatchValue :unmatched="unmatchedFields.has('basic.currentLocation')">{{ profile.city || '-' }}</ResumeMatchValue>
             </dd>
           </div>
         </dl>
         <dl class="dossier-facts" data-summary-row="education">
           <div><dt>学历</dt><dd class="dossier-degree">{{ profile.degree || '-' }}</dd></div>
           <div class="dossier-school">
-            <dt>毕业院校</dt>
-            <dd><ResumeMatchValue :unmatched="profile.unmatchedSchool">{{ profile.school || '-' }}</ResumeMatchValue></dd>
+            <dt>院校</dt>
+            <dd><ResumeMatchValue :unmatched="profile.unmatchedSchool" :title="profile.schoolOriginal || undefined">{{ profile.school || '-' }}</ResumeMatchValue></dd>
           </div>
         </dl>
         <ResumeContactList :key="row.revision" :contacts="contacts" data-summary-row="contacts" fixed />

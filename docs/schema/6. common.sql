@@ -1,7 +1,7 @@
 -- 共用业务表建表脚本 适用于 MySQL 8.0 / PolarDB MySQL 8.0 兼容库。
 -- domain 区分业务域 subject_id 在所属业务域内解释。
--- alembic_version 由 Alembic 维护。
-use talent_recommendation;
+-- alembic_version 由 Alembic 维护，记录当前数据库迁移版本。
+-- 连接时选择目标业务库。
 
 SET NAMES utf8mb4;
 SET time_zone = '+08:00';
@@ -55,3 +55,20 @@ CREATE TABLE sys_operation_log (
   PRIMARY KEY (id),
   KEY idx_sys_operation_subject (domain, subject_id, id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='跨业务域操作日志';
+
+CREATE TABLE sys_talent_search_refresh (
+  talent_id BIGINT NOT NULL,
+  generation BIGINT UNSIGNED NOT NULL DEFAULT 1,
+  applied_generation BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '词法索引已应用的代次',
+  vector_applied_generation BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '向量索引已应用的代次',
+  next_check_on DATE,
+  retry_at DATETIME(3),
+  failures SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+  vector_retry_at DATETIME(3),
+  vector_failures SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (talent_id),
+  KEY idx_sys_talent_search_due (next_check_on),
+  KEY idx_sys_talent_search_retry (retry_at, updated_at),
+  KEY idx_sys_talent_vector_retry (vector_retry_at, updated_at)
+)ENGINE=InnoDB CHARSET=utf8mb4 COMMENT='人才检索索引同步状态，记录待办版本、失败重试和到期复查' COLLATE utf8mb4_0900_ai_ci;

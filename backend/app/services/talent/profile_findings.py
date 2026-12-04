@@ -6,7 +6,9 @@ from datetime import date, datetime
 from unicodedata import normalize
 
 from app.common.constants.talent_constants import DIMENSION_KEYS
+from app.common.util.credential_privacy import mask_credential_identifiers
 from app.common.util.resume_contact_mask import ResumeContactMask
+from app.common.util.resume_text_util import resume_lookup_key
 from app.services.talent.profile_career import _months, _span
 from app.services.talent.profile_features import occupational_features
 from app.services.talent.profile_risk import (
@@ -28,6 +30,7 @@ _DUTY_SEPARATOR = re.compile(
 _DUTY_PREFIX = re.compile(
     r"^(?:本人|我)?(?:曾|主要|日常|具体|直接)*(?:负责|承担|从事)(?:了)?\s*"
 )
+_ROLE_QUALIFIER = re.compile(r"仅|协助|协同|配合|辅助|参与|见习|实习|跟随|团队")
 _REQUIREMENTS = re.compile(
     r"(?:^|[\n。；;])\s*(?:招聘要求|岗位要求|任职要求|任职资格)\s*[:：]"
 )
@@ -37,6 +40,24 @@ _UNPERFORMED = re.compile(
     r"不(?:太|够)?(?:擅长|熟悉|熟练|精通|了解|掌握|会)|不能独立"
 )
 _STATED_STRENGTH = ("擅长", "熟悉", "熟练", "精通", "掌握", "具备", "能够", "拥有")
+_PRACTICE_ACTION = re.compile(
+    r"管理|分析|评估|评审|审核|审计|核算|结算|对账|盘点|采购|谈判|接待|邀约|"
+    r"拓展|运营|投放|回访|测试|质检|巡检|抽样|检验|排产|调度|研发|设计|开发|建模|"
+    r"优化|部署|实施|交付|维护|调试|验收|排查|测绘|监测|校准|护理|诊疗|复诊|配台|"
+    r"消毒|急救|培训|授课|撰写|招募|招聘|策划|编制|剪辑|翻译|制图|上架|跟单"
+)
+_PRACTICE_CONTEXT = re.compile(
+    r"^(?:由)?(?:团队|项目组|同事|客户|供应商|合作方|甲方|公司|部门)"
+    r"(?:主要|共同|直接|独立|已|曾)*(?:负责|承担|参与|完成|主导|使用|提供|开展)"
+    r"|招聘要求|岗位描述|职位要求|需熟悉|要求熟悉|计划(?:参与|负责|实施)|尚不|仅了解"
+)
+_PRACTICE_LABEL = re.compile(r"[\w /+#.、\-]{2,24}")
+_GENERIC_DUTIES = re.compile(
+    r"(?:其他|相关|日常|常规|各项|协助|参与|负责|支持|配合|项目|工作)*"
+    r"(?:管理|分析|评估|审核|开发|测试|运营|维护|策划|培训|实施|宣传|服务|交付|跟进)"
+    r"(?:等|相关|工作|事项|任务|活动|事宜)*"
+)
+_MAX_PRACTICES_PER_EXPERIENCE = 12
 _SPECIALTY = re.compile(
     r"(?:^|[\s(])(?P<name>[㐀-鿿]{2,8}?科)(?:的)?"
     r"(?:副主任|主任|主治|执业|住院|助理)?(?:医生|医师|护士|护师|技师)(?=$|[\s)])"
@@ -52,6 +73,15 @@ _MISSING = {
     "intent": "未确认主意向或其他求职意向",
 }
 _PROFICIENCY = {1: "了解", 2: "掌握", 3: "熟练", 4: "精通", 5: "专家"}
+_STRENGTH_LIMIT = 5
+_STRENGTH_ASPECTS = {
+    "DOCUMENTED_OUTCOME": "outcome",
+    "ROLE_EXPERIENCE_DURATION": "tenure",
+    "DOCUMENTED_PRACTICE": "practice",
+    "SKILL_IN_PRACTICE": "practice",
+    "SELF_REPORTED_STRENGTH": "self_report",
+    "DECLARED_SKILL": "self_report",
+}
 
 
 def _excerpt(value, limit):
@@ -78,7 +108,7 @@ class _Findings:
     def __init__(self):
         self.entries = {}
 
-    def add(self, priority, code, title, detail, evidence):
+    def add(self, priority, code, title, detail, evidence, *, verified_months=None):
         if not evidence:
             return
         title = _excerpt(title, 150)
@@ -92,6 +122,7 @@ class _Findings:
                     "title": title,
                     "detail": detail,
                     "evidence": [],
+                    **({"verified_months": verified_months} if verified_months else {}),
                 },
             )
         stored = self.entries[key][1]["evidence"]
@@ -105,6 +136,57 @@ class _Findings:
         return [
             row for _, row in sorted(self.entries.values(), key=lambda value: value[0])
         ]
+
+
+def _strength_topic(title):
+    clean = normalize("NFKC", title).casefold()
+    clean = re.sub(r"^(?:历史自述|自述|历史成果|具备|曾积累)\s*[：:·]?\s*", "", clean)
+    clean = re.sub(
+        r"\([^)]*\)",
+        lambda match: match.group() if _ROLE_QUALIFIER.search(match.group()) else "",
+        clean,
+    )
+    clean = re.sub(r"(?:工作|实践)?经验$", "", clean)
+    return re.sub(r"[\W_]", "", clean)
+
+
+def _strength_candidates(rows):
+    candidates = {}
+    for row in rows:
+        title = row["title"]
+        topic = _strength_topic(title)
+        if not topic:
+            continue
+        current = candidates.setdefault(topic, row)
+        if current is not row:
+            refs = {_locator(ref): ref for ref in current["evidence"]}
+            for ref in row["evidence"]:
+                refs.setdefault(_locator(ref), ref)
+            current["evidence"] = list(refs.values())
+    return candidates.values()
+
+
+def _select_strengths(candidates):
+    """Choose a short list and keep the strongest available mix of evidence."""
+    counts = defaultdict(int)
+    preferred, remaining = [], []
+    for candidate in candidates:
+        aspect = _STRENGTH_ASPECTS.get(candidate["code"], "credential")
+        target = preferred if counts[aspect] < 2 else remaining
+        target.append(candidate)
+        counts[aspect] += 1
+    return (preferred + remaining)[:_STRENGTH_LIMIT]
+
+
+def _strength_summary(highlights, dimensions):
+    if highlights:
+        return "；".join(row["title"] for row in highlights[:2]) + "。"
+    labels = [dim[0]["label"] for dim in dimensions.values() if dim]
+    return (
+        "已确认资料涉及" + "、".join(labels[:3]) + "。"
+        if labels
+        else "当前七个维度均缺少可用的已确认职业记录。"
+    )
 
 
 def _coverage(dimensions):
@@ -171,7 +253,29 @@ def _duty_phrase(clause, role, specialty):
     return phrase
 
 
-def _experience_findings(frozen, strengths, risks):
+def _practice_labels(clause):
+    if _UNPERFORMED.search(clause) or _PRACTICE_CONTEXT.search(clause):
+        return
+    text = re.split(r"[（(]", clause, maxsplit=1)[0]
+    for part in re.split(r"[，,]", text):
+        part = part.strip(" \t·•●◆-")
+        if part.startswith(_STATED_STRENGTH) or _PRACTICE_CONTEXT.search(part):
+            continue
+        # A headed entry already names the practice. Keep qualifiers on a shared list.
+        label = _DUTY_PREFIX.sub("", re.split(r"[：:]", part, maxsplit=1)[0]).strip()
+        items = [label] if _ROLE_QUALIFIER.search(label) else label.split("、")
+        for name in items:
+            name = name.strip().removesuffix("等").strip()
+            if (
+                _PRACTICE_LABEL.fullmatch(name)
+                and _PRACTICE_ACTION.search(name)
+                and not _GENERIC_DUTIES.fullmatch(name)
+                and mask_credential_identifiers(_MASK.text(name)) == name
+            ):
+                yield name
+
+
+def _experience_findings(frozen, strengths, risks, practice_tags):
     for table, kind, activity, achievement in (
         (
             "resume_project_experience",
@@ -193,10 +297,13 @@ def _experience_findings(frozen, strengths, risks):
             historical = row["resume_id"] != frozen["primary_resume_id"]
             result = row.get(achievement)
             if result and not _UNPERFORMED.search(result):
+                concise = next(
+                    (clause for clause in _duty_clauses(result) if clause), ""
+                )
                 strengths.add(
-                    1,
+                    2 if historical else 1,
                     "DOCUMENTED_OUTCOME",
-                    f"{'历史' if historical else ''}{kind}中取得的成果：{_excerpt(result, 80)}",
+                    (f"{'历史成果 · ' if historical else ''}{_excerpt(concise, 56)}"),
                     f"简历记录的{kind}成果：{result}",
                     [_ref(table, row, result)],
                 )
@@ -205,14 +312,24 @@ def _experience_findings(frozen, strengths, risks):
             descriptions = dict.fromkeys(
                 (row.get("responsibilities"), row.get(activity))
             )
+            practice = {}
             for description in filter(None, descriptions):
                 for clause in _duty_clauses(description):
+                    if len(practice) < _MAX_PRACTICES_PER_EXPERIENCE:
+                        for name in _practice_labels(clause):
+                            practice.setdefault(resume_lookup_key(name), (name, clause))
                     phrase = _duty_phrase(clause, role, specialty)
                     if not phrase:
                         continue
-                    experience = phrase.removesuffix("经验")
+                    original = phrase.removesuffix("经验")
+                    focus, *tail = re.split(r"[，,(（]", original, maxsplit=1)
+                    experience = (
+                        original if tail and _ROLE_QUALIFIER.search(tail[0]) else focus
+                    ).strip()
+                    if not 2 <= len(experience) <= 42:
+                        continue
                     if phrase.startswith(_STATED_STRENGTH):
-                        title = f"历史自述：{phrase}" if historical else phrase
+                        title = f"历史自述：{experience}" if historical else experience
                     else:
                         title = f"{'曾积累' if historical else '具备'}{experience}经验"
                     strengths.add(
@@ -222,6 +339,14 @@ def _experience_findings(frozen, strengths, risks):
                         "简历的任职或项目经历记载了这项实践。",
                         [_ref(table, row, clause)],
                     )
+            practice_tags.extend(
+                {
+                    "kind": "tag",
+                    "values": {"tag_type": 20, "tag_name": name},
+                    "evidence": [_ref(table, row, clause)],
+                }
+                for name, clause in list(practice.values())[:_MAX_PRACTICES_PER_EXPERIENCE]
+            )
             start = _date_edge(row.get("start_date"), row.get("start_precision"), False)
             end = _date_edge(row.get("end_date"), row.get("end_precision"), True)
             if start and end and start > end:
@@ -346,11 +471,12 @@ def _duration_findings(frozen, assessed, strengths):
             title,
             f"按有明确日期的任职经历去除重叠时段后，{scope}工作经验累计{duration}。",
             refs,
+            verified_months=months,
         )
 
 
 _SELF_DESCRIPTION = re.compile(
-    r"(?:擅长|熟悉|熟练|精通|掌握|具备|拥有|曾从事|工作经验|能力|有.{1,36}经验)"
+    r"(?:擅长|熟悉|熟练|精通|掌握|具备|拥有|曾从事|工作经验|有.{1,36}经验)"
 )
 _UNREALIZED = re.compile(
     r"招聘|任职要求|岗位要求|希望|意向|计划|目标是|尚未|暂未|缺少|没有|并无|不具备|不擅长|不熟悉"
@@ -369,7 +495,7 @@ def _self_findings(frozen, strengths):
                 strengths.add(
                     4,
                     "SELF_REPORTED_STRENGTH",
-                    f"自述：{_excerpt(text, 80)}",
+                    f"自述：{_excerpt(text, 48)}",
                     text,
                     [_ref("resume_self_evaluation", row, text)],
                 )
@@ -383,13 +509,6 @@ def _credential_findings(frozen, assessment, strengths, risks):
         expiry = row.get("valid_until")
         reference = _ref("resume_certificate", row, f"{name} {expiry or ''}".strip())
         if expiry and date.fromisoformat(str(expiry)) < assessment:
-            risks.add(
-                1,
-                "CERTIFICATE_EXPIRED",
-                f"核对{name}的续期情况",
-                f"简历记载到期日为 {expiry}，评估日为 {assessment.isoformat()}。",
-                [reference],
-            )
             continue
         strengths.add(
             4,
@@ -445,30 +564,27 @@ def _credential_findings(frozen, assessment, strengths, risks):
             )
 
 
-def summarize(frozen: dict, dimensions: dict, assessed_at: date) -> dict:
+def summarize(
+    frozen: dict,
+    dimensions: dict,
+    assessed_at: date,
+) -> dict:
     """Summarize a portrait from the same frozen input as all seven dimensions."""
     assessment = (
         assessed_at.date() if isinstance(assessed_at, datetime) else assessed_at
     )
     strengths, risks = _Findings(), _Findings()
-    _experience_findings(frozen, strengths, risks)
+    practice_tags = []
+    _experience_findings(frozen, strengths, risks, practice_tags)
     _duration_findings(frozen, assessment, strengths)
     _self_findings(frozen, strengths)
     skill_names = _skill_findings(
         dimensions["skill_method"], frozen["primary_resume_id"], strengths, risks
     )
     _credential_findings(frozen, assessment, strengths, risks)
-    highlights = strengths.ordered()
-    if highlights:
-        summary = "；".join(row["title"] for row in highlights[:2]) + "。"
-    else:
-        labels = [dim[0]["label"] for dim in dimensions.values() if dim]
-        summary = (
-            "已确认资料涉及" + "、".join(labels[:3]) + "。"
-            if labels
-            else "当前七个维度均缺少可用的已确认职业记录。"
-        )
+    highlights = _select_strengths(_strength_candidates(strengths.ordered()))
     features = occupational_features(frozen, dimensions, assessment)
+    features["derived_tags"].extend(practice_tags)
     for row in _adopted_rows(frozen, "resume_basic"):
         raw = row.get("ethnicity_raw") or row.get("ethnicity")
         if raw:
@@ -488,10 +604,15 @@ def summarize(frozen: dict, dimensions: dict, assessed_at: date) -> dict:
                     "evidence": [_ref("resume_basic", row, raw)],
                 }
             )
+    risk_assessment = assess_career_risks(frozen, dimensions, assessment)
+    for check in risk_assessment["checks"]:
+        if check["key"] == "certificate_expired":
+            for item in check["items"]:
+                risks.add(1, **item)
     return {
         **features,
-        "risk_assessment": assess_career_risks(frozen, dimensions, assessment),
-        "summary_text": summary,
+        "risk_assessment": risk_assessment,
+        "summary_text": _strength_summary(highlights, dimensions),
         "skills": skill_names,
         "strengths": highlights,
         "risks": risks.ordered(),

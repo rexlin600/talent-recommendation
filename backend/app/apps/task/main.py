@@ -10,14 +10,16 @@ from app.apps.task.jobs.resume_jobs import (
     PARSE_RECOVERY,
 )
 from app.apps.task.jobs.smoke_job import smoke_job
-from app.apps.task.jobs.talent_jobs import PROFILE_BUILD
+from app.apps.task.jobs.talent_jobs import PROFILE_BUILD, SEARCH_REFRESH
 from app.core.config import Settings
 from app.core.database.engine import database_engine
 from app.core.task.job_contract import bind_job
 from app.core.task.xxl_job import run_executor
 from app.exception.errors import MissingSetting
 from app.services.resume.service import ResumeService
+from app.services.talent.profile_assistance import ProfileAssistanceService
 from app.services.talent.profile_worker import ProfileWorker
+from app.services.talent.search_projection import sync_search_projections
 
 
 def register_business_jobs(handler: JobHandler, service: ResumeService) -> None:
@@ -61,11 +63,24 @@ def register_business_jobs(handler: JobHandler, service: ResumeService) -> None:
         ),
     )
 
-    portraits = ProfileWorker(service.engine, service.settings.resume_actor)
+    options = {}
+    if (
+        service.settings.talent_profile_model_enabled is True
+        and service.settings.dashscope_api_key
+    ):
+        options["assistance"] = ProfileAssistanceService(service.settings)
+    portraits = ProfileWorker(service.engine, service.settings.resume_actor, **options)
     bind_job(
         handler,
         PROFILE_BUILD,
         lambda p: to_thread(portraits.build, p.limit),
+    )
+    bind_job(
+        handler,
+        SEARCH_REFRESH,
+        lambda p: to_thread(
+            sync_search_projections, service.engine, service.settings, p.limit
+        ),
     )
 
 

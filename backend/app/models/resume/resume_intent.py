@@ -40,6 +40,10 @@ resume_intent = Table(
     Column("expected_function_concept_code", mysql.CHAR(8, collation="utf8mb4_bin")),
     Column("expected_city_code", mysql.CHAR(6, charset="ascii", collation="ascii_bin")),
     Column("expected_city_raw", mysql.VARCHAR(128)),
+    Column("work_arrangement", mysql.VARCHAR(128)),
+    Column("preference_note", mysql.VARCHAR(500)),
+    Column("available_on", mysql.DATE()),
+    Column("reported_on", mysql.DATE()),
     **MYSQL_TABLE_OPTIONS,
 )
 Index(

@@ -1,5 +1,6 @@
+import type { ResumeDetail } from '../../api/resumes'
 import { talentJobSearchLabel, type TalentDetail, type TalentPortrait } from '../../api/talents'
-import type { ResumeReadRow } from '../resumes/resumePresentation'
+import { resumeNoticeLabel, type ResumeReadRow } from '../resumes/resumePresentation'
 import { salaryLabel } from './talentPresentation'
 
 function intentSalary(values: Record<string, string>) {
@@ -10,25 +11,35 @@ function intentSalary(values: Record<string, string>) {
   return [range, values.salary_currency, values.salary_period].filter(Boolean).join(' ')
 }
 
-function notice(days: string | number | null | undefined) {
-  if (days == null) return ''
-  return String(days) === '0' ? '随时' : `${days} 天`
-}
-
 type Field = [key: string, value: string | null | undefined, unmatched?: boolean]
 
 function readIntent(entries: Field[], index: number): ResumeReadRow {
   return {
     period: '', fields: entries.flatMap(([key, value, unmatched]) => value ? [{
       key, value, unmatched, path: `portrait.intent.${index}.${key}`, label: '', long: false,
-      wrap: key === 'expectedCity',
     }] : []),
   }
 }
 
-export function talentIntentRows(detail: TalentDetail, portrait?: TalentPortrait): ResumeReadRow[] {
+export function talentIntentRows(detail: TalentDetail, portrait?: TalentPortrait, resume?: ResumeDetail): ResumeReadRow[] {
   const intents = portrait?.dimensions?.find(item => item.key === 'intent')?.items ?? []
   const status = detail.jobSearchStatus ? talentJobSearchLabel(detail.jobSearchStatus) : null
+  const archived = resume?.profile?.intents
+  const applicationHeaders = resume?.applicationHeaderIntentIndexes ?? []
+  if ((!intents.length || applicationHeaders.length) && archived?.length) {
+    const labels = resume?.dictionaryLabels
+    const workTypes = ['', '全职', '兼职', '实习', '不限']
+    const visible = archived.filter((_, index) => !applicationHeaders.includes(index))
+    return visible.sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary)).map((record, index) => readIntent([
+      ['expectedTitle', (record.expectedPositionConceptCode && labels?.position?.[record.expectedPositionConceptCode]) || record.expectedTitle],
+      ['expectedCity', (record.expectedCityCode && labels?.regionPath?.[record.expectedCityCode]) || record.expectedCityRaw || record.expectedCity],
+      ['expectedIndustry', (record.expectedIndustryConceptCode && labels?.industry?.[record.expectedIndustryConceptCode]) || record.expectedIndustry],
+      ['expectedFunction', (record.expectedFunctionConceptCode && labels?.function?.[record.expectedFunctionConceptCode]) || record.expectedFunction],
+      ['expectedJobType', workTypes[record.expectedJobType ?? 0]],
+      ['salaryText', salaryLabel(record)], ['noticePeriodDays', resumeNoticeLabel(record.noticePeriodDays)], ['availableOn', record.availableOn],
+      ['jobSearchStatus', index === 0 ? status : null],
+    ], index)).filter(row => row.fields.length)
+  }
   const rows = intents.length ? intents.map((intent, index) => {
     const values = Object.fromEntries((intent.fields ?? []).map(field => [field.key, field.value]))
     const title = ['主求职意向', '求职意向'].includes(intent.label) ? values.expected_title : intent.label
@@ -36,12 +47,12 @@ export function talentIntentRows(detail: TalentDetail, portrait?: TalentPortrait
       ['expectedTitle', title, Boolean(values.expected_title && !values.expected_position_concept_code)],
       ['expectedCity', values.expected_city], ['expectedIndustry', values.expected_industry],
       ['expectedFunction', values.expected_function], ['expectedJobType', values.expected_job_type],
-      ['salaryText', intentSalary(values)], ['noticePeriodDays', notice(values.notice_period_days)],
+      ['salaryText', intentSalary(values)], ['noticePeriodDays', resumeNoticeLabel(values.notice_period_days)], ['availableOn', values.available_on],
       ['jobSearchStatus', index === 0 ? status : null],
     ], index)
   }) : [readIntent([
     ['expectedTitle', detail.expectedTitle], ['expectedCity', detail.expectedCity], ['salaryText', salaryLabel(detail)],
-    ['noticePeriodDays', notice(detail.noticePeriodDays)], ['jobSearchStatus', status],
+    ['noticePeriodDays', resumeNoticeLabel(detail.noticePeriodDays)], ['jobSearchStatus', status],
   ], 0)]
   return rows.filter(row => row.fields.length)
 }

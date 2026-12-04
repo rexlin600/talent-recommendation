@@ -68,7 +68,10 @@ export function dimensionColor(key: string) {
   return portraitDimensionPalette[portraitDimensions.findIndex(d => d.key === key) % portraitDimensionPalette.length] ?? '#526963'
 }
 
-export function salaryLabel(row: TalentSummary) {
+export function salaryLabel(row: Pick<TalentSummary, 'salaryText' | 'salaryCurrency' | 'salaryPeriod'> & {
+  salaryMin?: string | number | null
+  salaryMax?: string | number | null
+}) {
   if (row.salaryText) return row.salaryText
   const low = row.salaryMin, high = row.salaryMax
   if (low == null && high == null) return ''

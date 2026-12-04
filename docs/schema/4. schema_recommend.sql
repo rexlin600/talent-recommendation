@@ -2,7 +2,7 @@
 -- 在同一新库按文件编号执行建表脚本。
 -- 审计时间和应用连接统一使用东八区（UTC+08:00）。逻辑删除时将 is_deleted 更新为该行 ID。
 -- 首期 tenant_id 固定为 0。应用在写入事务中校验职位、人才、匹配结果的归属及数据范围。
-use talent_recommendation;
+-- 连接时选择目标业务库。
 
 SET NAMES utf8mb4;
 SET time_zone = '+08:00';
@@ -39,3 +39,36 @@ CREATE TABLE talent_job_match (
   KEY idx_talent_job_match_talent (talent_id, is_deleted, status),
   KEY idx_talent_job_match_recommended (first_recommended_at, is_deleted)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='职位与人才的推荐匹配结果';
+
+CREATE TABLE recommend_window (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  job_id BIGINT NOT NULL,
+  job_version INTEGER UNSIGNED NOT NULL,
+  model_version VARCHAR(64) COLLATE utf8mb4_bin NOT NULL,
+  upper_talent_id BIGINT NOT NULL,
+  after_talent_id BIGINT NOT NULL DEFAULT 0,
+  scan_complete TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  window_size SMALLINT UNSIGNED NOT NULL,
+  unknown_count INTEGER UNSIGNED NOT NULL DEFAULT 0,
+  excluded_count INTEGER UNSIGNED NOT NULL DEFAULT 0,
+  created_by VARCHAR(64) NOT NULL DEFAULT '9527',
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_by VARCHAR(64) NOT NULL DEFAULT '9527',
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  is_deleted BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  PRIMARY KEY (id),
+  KEY idx_recommend_window_job (job_id, job_version, is_deleted, id)
+)ENGINE=InnoDB CHARSET=utf8mb4 COMMENT='按已确认岗位版本生成的推荐窗口和资格扫描游标' COLLATE utf8mb4_0900_ai_ci;
+
+CREATE TABLE recommend_window_item (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  window_id BIGINT NOT NULL,
+  talent_id BIGINT NOT NULL,
+  match_id BIGINT,
+  decision VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  position INTEGER UNSIGNED,
+  PRIMARY KEY (id),
+  CONSTRAINT uk_recommend_window_talent UNIQUE (window_id, talent_id),
+  CONSTRAINT uk_recommend_window_position UNIQUE (window_id, position),
+  KEY idx_recommend_window_item_match (match_id)
+)ENGINE=InnoDB CHARSET=utf8mb4 COMMENT='推荐窗口的人才去重、匹配结果和可见状态' COLLATE utf8mb4_0900_ai_ci;

@@ -175,3 +175,51 @@ class ResumeDetailMappingTests(unittest.TestCase):
         self.assertEqual(profile.work[0].role_name, "流程负责人")
         self.assertEqual(profile.intents[0].notice_period_days, 14)
         self.assertTrue(all(item.quote in source.value for item in evidence))
+
+    def test_local_parser_attaches_labelled_credential_scope_and_validity(self):
+        source = SourceText(
+            "姓名：合成候选人\n证书与资质\n"
+            "证书：机动车驾驶证  准驾车型：C1\n"
+            "有效期：至2028年2月\n"
+            "证书：另一资质\n"
+            "执业地域：中国\n"
+            "有效期：2028年2月\n"
+            "证照状态：已吊销\n"
+            "语言：英语\n"
+            "准驾车型：C2\n"
+        )
+        profile, evidence, _ = map_local_profile(source)
+        license_, other = profile.certificates
+        self.assertEqual(license_.credential_scope, "C1")
+        self.assertEqual(license_.validity_note, "至2028年2月")
+        self.assertIsNone(license_.valid_until)
+        self.assertEqual(other.credential_scope, "中国")
+        self.assertEqual(other.validity_note, "已吊销")
+        quotes = {item.field: item.quote for item in evidence}
+        self.assertEqual(quotes["certificates.0.credentialScope"], "准驾车型：C1")
+        self.assertEqual(quotes["certificates.1.validityNote"], "证照状态：已吊销")
+
+    def test_local_credential_values_and_evidence_mask_document_numbers(self):
+        source = SourceText(
+            "姓名：合成候选人\n证书与资质\n"
+            "证书：机动车驾驶证（证号：AB-123456789）\n"
+            "证照范围：中国（身份证号码：11010119900101123X）\n"
+            "有效期说明：长期有效（驾驶证号码：AB-123456789）\n"
+        )
+        profile, evidence, _ = map_local_profile(source)
+        (certificate,) = profile.certificates
+        self.assertEqual(
+            (
+                certificate.certificate_name,
+                certificate.credential_scope,
+                certificate.validity_note,
+            ),
+            (
+                "机动车驾驶证（证号：****）",
+                "中国（身份证号码：****）",
+                "长期有效（驾驶证号码：****）",
+            ),
+        )
+        quotes = " ".join(item.quote for item in evidence or ())
+        self.assertNotIn("AB-123456789", quotes)
+        self.assertNotIn("11010119900101123X", quotes)

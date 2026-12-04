@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="diagram-title diagram-desc" data-style-id="1" data-diagram-type="er" data-quality-profile="standard" data-min-node-gap="40" data-min-segment-length="16" data-max-bridged-crossings="0" viewBox="0 0 1650 1037" width="1650" height="1037">
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="diagram-title diagram-desc" data-style-id="1" data-diagram-type="er" data-quality-profile="showcase" data-min-node-gap="40" data-min-segment-length="16" data-max-bridged-crossings="0" viewBox="0 0 1650 1085" width="1650" height="1085">
   <title id="diagram-title">职位ER图</title>
-  <desc id="diagram-desc">岗位原文、解析快照、已确认画像与结构化要求。资料来源 docs/schema/3. schema_job.sql。虚线表示应用层逻辑关联。</desc>
+  <desc id="diagram-desc">职位主表 job 关联来源版本及职位画像。解析任务与快照独立成组，结构化要求随画像版本保存。资料来源 docs/schema/3. schema_job.sql。虚线表示应用层逻辑关联。</desc>
   <style>
     text { font-family: "Helvetica Neue", Helvetica, Arial, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; }
     .title, .table, .column { fill: #111827; }
@@ -19,15 +19,25 @@
     .section { font-size: 14px; font-weight: 600; fill: #334155; }
     .body, .source { font-size: 13px; }
     .logic { fill: none; stroke: #2563eb; stroke-width: 1.5; stroke-dasharray: 5 4; }
-    .json { stroke: #15803d; }
+    .group-title { font-size: 18px; font-weight: 700; }
 </style>
-  <rect x="0" y="0" width="1650" height="1037" fill="#ffffff" data-graph-role="background" />
+  <rect x="0" y="0" width="1650" height="1085" fill="#ffffff" data-graph-role="background" />
   <g id="heading" data-graph-role="reserved" data-graph-bounds="48 29 1602 98">
     <text x="48" y="62" class="title">职位ER图</text>
     <text x="49" y="91" class="subtitle">岗位原文、解析快照、已确认画像与结构化要求</text>
   </g>
   <line x1="48" y1="110" x2="1602" y2="110" stroke="#e2e8f0" />
-  <g id="relationships">
+  <g id="sections" transform="translate(0 34)">
+    <rect id="job-main" x="24" y="96" width="494" height="300" fill="#f5f9ff" stroke="#bfdbfe" rx="12" data-graph-role="container" />
+    <text x="48" y="126" class="group-title" fill="#1e40af" data-graph-role="reserved" data-graph-bounds="48 109 125 131">职位主表</text>
+    <rect id="source-versions" x="578" y="96" width="494" height="300" fill="#f8fafc" stroke="#dbe4ee" rx="12" data-graph-role="container" />
+    <text x="602" y="126" class="group-title" fill="#334155" data-graph-role="reserved" data-graph-bounds="602 109 679 131">来源版本</text>
+    <rect id="parse-records" x="1132" y="96" width="494" height="685" fill="#faf8ff" stroke="#ddd6fe" rx="12" data-graph-role="container" />
+    <text x="1156" y="126" class="group-title" fill="#5b21b6" data-graph-role="reserved" data-graph-bounds="1156 109 1287 131">解析任务与快照</text>
+    <rect id="profile-details" x="24" y="500" width="1048" height="437" fill="#f5faf9" stroke="#c7e2de" rx="12" data-graph-role="container" />
+    <text x="48" y="531" class="group-title" fill="#115e59" data-graph-role="reserved" data-graph-bounds="48 514 233 536">职位画像与结构化要求</text>
+  </g>
+  <g id="relationships" transform="translate(0 34)">
     <path id="job--job_source--job_id" d="M 494 226 L 602 226" class="logic" data-graph-role="edge" data-source="job" data-target="job_source" data-relation-field="job_id" data-source-cardinality="1" data-target-cardinality="0..*" />
     <path id="job--job_source--latest_source_id" d="M 494 289 L 602 289" class="logic" data-graph-role="edge" data-source="job" data-target="job_source" data-relation-field="latest_source_id" data-source-cardinality="0..1" data-target-cardinality="0..1" />
     <path id="job_source--job_parse_task--job_source_id" d="M 1048 225 L 1156 225" class="logic" data-graph-role="edge" data-source="job_source" data-target="job_parse_task" data-relation-field="job_source_id" data-source-cardinality="1" data-target-cardinality="0..*" />
@@ -37,12 +47,12 @@
     <path id="job--job_profile--job_id" d="M 235 372 L 235 445 L 725 445 L 725 548" class="logic" data-graph-role="edge" data-source="job" data-target="job_profile" data-relation-field="job_id" data-source-cardinality="1" data-target-cardinality="0..*" />
     <path id="job--job_profile--current_profile_version" d="M 355 372 L 355 412 L 910 412 L 910 548" class="logic" data-graph-role="edge" data-source="job" data-target="job_profile" data-relation-field="current_profile_version" data-source-cardinality="0..1" data-target-cardinality="0..1" />
   </g>
-  <g id="entities">
-    <g id="job" data-graph-role="node" data-node-id="job" data-graph-bounds="48 146 494 372" data-schema="3. schema_job.sql" data-domain="local">
+  <g id="entities" transform="translate(0 34)">
+    <g id="job" data-graph-role="node" data-node-id="job" data-graph-bounds="48 146 494 372" data-schema="3. schema_job.sql" data-domain="local" data-section="job-main">
       <title>job · 岗位及当前生效指针</title>
       <rect x="48" y="146" width="446" height="226" fill="#ffffff" rx="8" />
-      <path d="M 48 194 V 154 Q 48 146 56 146 H 486 Q 494 146 494 154 V 194 Z" fill="#eff6ff" />
-      <rect x="48" y="146" width="446" height="226" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
+      <path d="M 48 194 V 154 Q 48 146 56 146 H 486 Q 494 146 494 154 V 194 Z" fill="#dbeafe" />
+      <rect x="48" y="146" width="446" height="226" fill="none" stroke="#60a5fa" stroke-width="2" rx="8" />
       <line x1="49" y1="194" x2="493" y2="194" stroke="#e2e8f0" />
       <text x="63" y="167" class="table">job</text>
       <text x="63" y="185" class="caption" fill="#1e40af">岗位及当前生效指针</text>
@@ -67,14 +77,14 @@
       <text x="63" y="359" class="uk-tag">UK</text>
       <text x="90" y="359" class="unique">tenant_id, source_system, source_job_key</text>
     </g>
-    <g id="job_source" data-graph-role="node" data-node-id="job_source" data-graph-bounds="602 146 1048 372" data-schema="3. schema_job.sql" data-domain="local">
+    <g id="job_source" data-graph-role="node" data-node-id="job_source" data-graph-bounds="602 146 1048 372" data-schema="3. schema_job.sql" data-domain="local" data-section="source-versions">
       <title>job_source · 岗位来源 · 一版原文一行</title>
       <rect x="602" y="146" width="446" height="226" fill="#ffffff" rx="8" />
-      <path d="M 602 194 V 154 Q 602 146 610 146 H 1040 Q 1048 146 1048 154 V 194 Z" fill="#eff6ff" />
+      <path d="M 602 194 V 154 Q 602 146 610 146 H 1040 Q 1048 146 1048 154 V 194 Z" fill="#eaf0f6" />
       <rect x="602" y="146" width="446" height="226" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
       <line x1="603" y1="194" x2="1047" y2="194" stroke="#e2e8f0" />
       <text x="617" y="167" class="table">job_source</text>
-      <text x="617" y="185" class="caption" fill="#1e40af">岗位来源 · 一版原文一行</text>
+      <text x="617" y="185" class="caption" fill="#334155">岗位来源 · 一版原文一行</text>
       <text x="617" y="213" class="pk-tag">PK</text>
       <text x="644" y="213" class="column pk" data-column="id" data-nullable="false">id</text>
       <text x="1033" y="213" class="type" text-anchor="end">BIGINT</text>
@@ -96,14 +106,14 @@
       <text x="617" y="359" class="uk-tag">UK</text>
       <text x="644" y="359" class="unique">job_id, source_version</text>
     </g>
-    <g id="job_parse_task" data-graph-role="node" data-node-id="job_parse_task" data-graph-bounds="1156 146 1602 355" data-schema="3. schema_job.sql" data-domain="local">
+    <g id="job_parse_task" data-graph-role="node" data-node-id="job_parse_task" data-graph-bounds="1156 146 1602 355" data-schema="3. schema_job.sql" data-domain="local" data-section="parse-records">
       <title>job_parse_task · 解析尝试</title>
       <rect x="1156" y="146" width="446" height="209" fill="#ffffff" rx="8" />
-      <path d="M 1156 194 V 154 Q 1156 146 1164 146 H 1594 Q 1602 146 1602 154 V 194 Z" fill="#eff6ff" />
+      <path d="M 1156 194 V 154 Q 1156 146 1164 146 H 1594 Q 1602 146 1602 154 V 194 Z" fill="#ede9fe" />
       <rect x="1156" y="146" width="446" height="209" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
       <line x1="1157" y1="194" x2="1601" y2="194" stroke="#e2e8f0" />
       <text x="1171" y="167" class="table">job_parse_task</text>
-      <text x="1171" y="185" class="caption" fill="#1e40af">解析尝试</text>
+      <text x="1171" y="185" class="caption" fill="#5b21b6">解析尝试</text>
       <text x="1171" y="213" class="pk-tag">PK</text>
       <text x="1198" y="213" class="column pk" data-column="id" data-nullable="false">id</text>
       <text x="1587" y="213" class="type" text-anchor="end">BIGINT</text>
@@ -123,14 +133,14 @@
       <text x="1171" y="342" class="uk-tag">UK</text>
       <text x="1198" y="342" class="unique">job_source_id, attempt_no</text>
     </g>
-    <g id="job_requirement" data-graph-role="node" data-node-id="job_requirement" data-graph-bounds="48 548 494 890" data-schema="3. schema_job.sql" data-domain="local">
+    <g id="job_requirement" data-graph-role="node" data-node-id="job_requirement" data-graph-bounds="48 548 494 890" data-schema="3. schema_job.sql" data-domain="local" data-section="profile-details">
       <title>job_requirement · 岗位画像的结构化要求</title>
       <rect x="48" y="548" width="446" height="342" fill="#ffffff" rx="8" />
-      <path d="M 48 596 V 556 Q 48 548 56 548 H 486 Q 494 548 494 556 V 596 Z" fill="#f0fdf4" />
+      <path d="M 48 596 V 556 Q 48 548 56 548 H 486 Q 494 548 494 556 V 596 Z" fill="#e0f2f1" />
       <rect x="48" y="548" width="446" height="342" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
       <line x1="49" y1="596" x2="493" y2="596" stroke="#e2e8f0" />
       <text x="63" y="569" class="table">job_requirement</text>
-      <text x="63" y="587" class="caption" fill="#166534">岗位画像的结构化要求</text>
+      <text x="63" y="587" class="caption" fill="#115e59">岗位画像的结构化要求</text>
       <text x="63" y="615" class="pk-tag">PK</text>
       <text x="90" y="615" class="column pk" data-column="id" data-nullable="false">id</text>
       <text x="479" y="615" class="type" text-anchor="end">BIGINT</text>
@@ -162,14 +172,14 @@
       <text x="63" y="863" class="note">6 → kb_industry，7 → kb_function，9 → kb_major.major_code</text>
       <text x="63" y="880" class="note">5 通过 certificate_id → kb_certificate.id</text>
     </g>
-    <g id="job_profile" data-graph-role="node" data-node-id="job_profile" data-graph-bounds="602 548 1048 913" data-schema="3. schema_job.sql" data-domain="local">
+    <g id="job_profile" data-graph-role="node" data-node-id="job_profile" data-graph-bounds="602 548 1048 913" data-schema="3. schema_job.sql" data-domain="local" data-section="profile-details">
       <title>job_profile · 岗位画像 · 确认后冻结</title>
       <rect x="602" y="548" width="446" height="365" fill="#ffffff" rx="8" />
-      <path d="M 602 596 V 556 Q 602 548 610 548 H 1040 Q 1048 548 1048 556 V 596 Z" fill="#faf5ff" />
-      <rect x="602" y="548" width="446" height="365" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
+      <path d="M 602 596 V 556 Q 602 548 610 548 H 1040 Q 1048 548 1048 556 V 596 Z" fill="#e0f2f1" />
+      <rect x="602" y="548" width="446" height="365" fill="none" stroke="#79b8ad" stroke-width="2" rx="8" />
       <line x1="603" y1="596" x2="1047" y2="596" stroke="#e2e8f0" />
       <text x="617" y="569" class="table">job_profile</text>
-      <text x="617" y="587" class="caption" fill="#6b21a8">岗位画像 · 确认后冻结</text>
+      <text x="617" y="587" class="caption" fill="#115e59">岗位画像 · 确认后冻结</text>
       <text x="617" y="615" class="pk-tag">PK</text>
       <text x="644" y="615" class="column pk" data-column="id" data-nullable="false">id</text>
       <text x="1033" y="615" class="type" text-anchor="end">BIGINT</text>
@@ -202,14 +212,14 @@
       <text x="617" y="876" class="note">company_id → kb_company.id</text>
       <text x="617" y="893" class="note">industry_concept_code → kb_industry.concept_code</text>
     </g>
-    <g id="job_parse_snapshot" data-graph-role="node" data-node-id="job_parse_snapshot" data-graph-bounds="1156 548 1602 757" data-schema="3. schema_job.sql" data-domain="local">
+    <g id="job_parse_snapshot" data-graph-role="node" data-node-id="job_parse_snapshot" data-graph-bounds="1156 548 1602 757" data-schema="3. schema_job.sql" data-domain="local" data-section="parse-records">
       <title>job_parse_snapshot · 原始解析产出与质量快照</title>
       <rect x="1156" y="548" width="446" height="209" fill="#ffffff" rx="8" />
-      <path d="M 1156 596 V 556 Q 1156 548 1164 548 H 1594 Q 1602 548 1602 556 V 596 Z" fill="#faf5ff" />
+      <path d="M 1156 596 V 556 Q 1156 548 1164 548 H 1594 Q 1602 548 1602 556 V 596 Z" fill="#ede9fe" />
       <rect x="1156" y="548" width="446" height="209" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
       <line x1="1157" y1="596" x2="1601" y2="596" stroke="#e2e8f0" />
       <text x="1171" y="569" class="table">job_parse_snapshot</text>
-      <text x="1171" y="587" class="caption" fill="#6b21a8">原始解析产出与质量快照</text>
+      <text x="1171" y="587" class="caption" fill="#5b21b6">原始解析产出与质量快照</text>
       <text x="1171" y="615" class="pk-tag">PK</text>
       <text x="1198" y="615" class="column pk" data-column="id" data-nullable="false">id</text>
       <text x="1587" y="615" class="type" text-anchor="end">BIGINT</text>
@@ -230,7 +240,7 @@
       <text x="1198" y="744" class="unique">parse_task_id</text>
     </g>
   </g>
-  <g id="annotations">
+  <g id="annotations" transform="translate(0 34)">
     <text x="503" y="219" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="job--job_source--job_id">1</text>
     <text x="593" y="219" class="cardinality" text-anchor="end" font-size="12" data-graph-role="label" data-owner="job--job_source--job_id">0..*</text>
     <text x="548" y="245" class="edge-label" text-anchor="middle" font-size="12" data-graph-role="label" data-owner="job--job_source--job_id">全部来源</text>
@@ -240,6 +250,7 @@
     <text x="1057" y="218" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="job_source--job_parse_task--job_source_id">1</text>
     <text x="1147" y="218" class="cardinality" text-anchor="end" font-size="12" data-graph-role="label" data-owner="job_source--job_parse_task--job_source_id">0..*</text>
     <text x="1386" y="374" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="job_parse_task--job_parse_snapshot--parse_task_id">1</text>
+    <text x="1391" y="453" class="edge-label" font-size="12" data-graph-role="label" data-owner="job_parse_task--job_parse_snapshot--parse_task_id">解析结果</text>
     <text x="1386" y="537" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="job_parse_task--job_parse_snapshot--parse_task_id">0..1</text>
     <text x="1147" y="656" class="cardinality" text-anchor="end" font-size="12" data-graph-role="label" data-owner="job_parse_snapshot--job_profile--parse_snapshot_id">1</text>
     <text x="1057" y="656" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="job_parse_snapshot--job_profile--parse_snapshot_id">0..*</text>
@@ -247,12 +258,12 @@
     <text x="503" y="656" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="job_profile--job_requirement--job_profile_id">0..*</text>
     <text x="242" y="391" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="job--job_profile--job_id">1</text>
     <text x="732" y="537" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="job--job_profile--job_id">0..*</text>
-    <text x="461" y="433" class="edge-label" text-anchor="middle" font-size="12" data-graph-role="label" data-owner="job--job_profile--job_id">全部画像版本</text>
+    <text x="461" y="464" class="edge-label" text-anchor="middle" font-size="12" data-graph-role="label" data-owner="job--job_profile--job_id">全部画像版本</text>
     <text x="362" y="391" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="job--job_profile--current_profile_version">0..1</text>
     <text x="917" y="537" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="job--job_profile--current_profile_version">0..1</text>
-    <text x="595" y="400" class="edge-label" text-anchor="middle" font-size="12" data-graph-role="label" data-owner="job--job_profile--current_profile_version">当前已确认画像（job_id + 版本号）</text>
+    <text x="595" y="431" class="edge-label" text-anchor="middle" font-size="12" data-graph-role="label" data-owner="job--job_profile--current_profile_version">当前已确认画像（job_id + 版本号）</text>
   </g>
-  <g id="legend" data-graph-role="reserved" data-graph-bounds="48 947 1602 1019">
+  <g id="legend" transform="translate(0 48)" data-graph-role="reserved" data-graph-bounds="48 947 1602 1019">
     <line x1="48" y1="947" x2="1602" y2="947" stroke="#e2e8f0" />
     <line x1="48" y1="970" x2="79" y2="970" class="logic" />
     <text x="89" y="975" class="body">应用层逻辑关联，DDL 未声明外键</text>

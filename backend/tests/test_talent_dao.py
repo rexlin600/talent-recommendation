@@ -7,6 +7,10 @@ from queue import Queue
 from time import monotonic, sleep
 from unittest.mock import patch
 
+from sqlalchemy import insert, inspect, select, text, update
+from sqlalchemy.exc import TimeoutError as DatabaseTimeout
+from sqlalchemy.pool import NullPool
+
 from app.common.enums.resume_enums import ResumeChannel, ResumeStatus
 from app.common.enums.talent_enums import BindingMethod, MatchStatus
 from app.core.config import Settings
@@ -20,9 +24,6 @@ from app.models.talent import (
     talent_match_candidate,
     talent_resume,
 )
-from sqlalchemy import insert, inspect, select, text, update
-from sqlalchemy.exc import TimeoutError as DatabaseTimeout
-from sqlalchemy.pool import NullPool
 from tests.test_resume_dao import assert_mysql_table_matches
 
 TALENT_TABLES = {
@@ -30,12 +31,10 @@ TALENT_TABLES = {
     "talent_identity",
     "talent_match_candidate",
     "talent_profile",
-    "talent_profile_capability",
     "talent_profile_evidence",
     "talent_profile_finding",
-    "talent_profile_qualification",
+    "talent_profile_signal",
     "talent_profile_supplement",
-    "talent_profile_tag",
     "talent_resume",
 }
 

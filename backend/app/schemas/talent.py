@@ -73,6 +73,9 @@ class TalentSummary(ResumeData):
     state: TalentState
     profile_state: ProfileState | None
     profile_version: int | None
+    industries: list[str] = Field(default_factory=list, max_length=2)
+    positions: list[str] = Field(default_factory=list, max_length=2)
+    profile_role_tags: list[str] = Field(default_factory=list, max_length=4)
     profile_highlights: list[str] = Field(default_factory=list, max_length=2)
     profile_skills: list[str] = Field(default_factory=list, max_length=3)
     profile_facets: list[ProfileFacet] = Field(default_factory=list)

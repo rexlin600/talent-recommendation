@@ -1,18 +1,31 @@
 """Follow a real structured intake through the build worker and the public web reads."""
 
+import json
 import os
 import unittest
+from datetime import datetime
+from unittest.mock import patch
 from uuid import uuid4
 
-from sqlalchemy import func, select, update
+import httpx
+from pydantic import SecretStr
+from sqlalchemy import delete, func, select, text, update
 
+from app.common.enums.talent_enums import ProfileState
 from app.common.util.resume_mapping_util import parse_structured_profile
 from app.models.talent import (
     talent_profile,
-    talent_profile_capability,
     talent_profile_evidence,
     talent_profile_finding,
+    talent_profile_signal,
     talent_profile_supplement,
+)
+from app.services.talent.profile_risk import (
+    CAREER_OVERLAP_KEY,
+    EDUCATION_OVERLAP_KEY,
+    RISK_CHECKS,
+    RULE_VERSION,
+    TIMELINE_RISK_PRODUCERS,
 )
 from tests import test_resume_workflow
 
@@ -30,7 +43,465 @@ class ProfileLifecycleTests(unittest.TestCase):
     wait_for = fixture.wait_for
     detail = fixture.detail
 
-    def intake(self, work=None):
+    def test_intake_stores_facts_and_talent_build_interprets_vocational_evidence(
+        self,
+    ):
+        from app.common.constants.resume_constants import SEMANTIC_OCCURRENCE_PREFIX
+        from app.common.util.resume_mapping_util import mapping_instruction
+        from app.models.knowledge import kb_mapping_occurrence
+        from app.models.resume import resume, resume_parse_snapshot
+        from app.prompts.talent import read_prompt as portrait_prompt
+        from app.services.resume.cloud import CloudResume
+        from app.services.resume.parsing import Parser
+        from app.services.talent.profile_assistance import ProfileAssistanceService
+        from app.services.talent.profile_worker import ProfileWorker
+
+        terms = {
+            "智慧仓储试验": ("HY987641", "direct_business", 0.88),
+            "智慧诊疗试验": ("HY987642", "customer_industry", 0.78),
+            "特种农艺机器人": (None, "project_context", 0.87),
+        }
+        with self.engine.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO kb_industry (concept_code, concept_name) VALUES (:code, :name)"
+                ),
+                [
+                    {"code": values[0], "name": name}
+                    for name, values in terms.items()
+                    if values[0]
+                ],
+            )
+            conn.execute(
+                text(
+                    "INSERT INTO kb_position "
+                    "(concept_code, concept_name, industry_json, parent_code, level_no) VALUES "
+                    "('ZW987640', '智能仓储岗位', JSON_ARRAY('HY987641'), NULL, 1), "
+                    "('ZW987641', '仓储试验专员', JSON_ARRAY('HY987641'), 'ZW987640', 2)"
+                ),
+            )
+            conn.execute(
+                text(
+                    "INSERT INTO kb_skill (concept_code, concept_name, skill_kind) "
+                    "VALUES ('qa.boundary.delivery_tool', '验收核对台', 'TOOL')"
+                ),
+            )
+        settings = self.settings.model_copy(
+            update={
+                "dashscope_api_key": SecretStr("mock-dashscope"),
+                "resume_parser_cloud_enabled": True,
+            }
+        )
+        mapping_calls, portrait_calls = [], []
+        company, title = "画像验收企业", "项目专员"
+        work = (
+            "负责智慧仓储试验。服务智慧诊疗试验客户。参与特种农艺机器人项目联调。"
+            "我用验收核对台核对出库单。"
+        )
+        email = f"{uuid4().hex}@example.invalid"
+        source = (
+            f"姓名：画像验收\n电子邮箱：{email}\n工作经历\n{company}｜{title}\n{work}"
+        )
+
+        def response(reply):
+            return httpx.Response(
+                200,
+                json={"choices": [{"message": {"content": json.dumps(reply)}}]},
+            )
+
+        def request_message(request):
+            system, user = json.loads(request.content)["messages"]
+            return system["content"], json.loads(user["content"])
+
+        def mapping_provider(request):
+            prompt, payload = request_message(request)
+            self.assertEqual(prompt, mapping_instruction())
+            self.assertEqual(payload["sourceText"].strip(), source)
+            mapping_calls.append("struct_mapping")
+            return response(
+                {
+                    "profile": {
+                        "basic": {"name": "画像验收"},
+                        "contacts": [{"contactType": 2, "value": email}],
+                        "work": [
+                            {
+                                "companyName": company,
+                                "positionTitle": title,
+                                "workContent": work,
+                            }
+                        ],
+                    },
+                    "evidence": [
+                        {"field": "basic.name", "quote": "姓名：画像验收"},
+                        {
+                            "field": "contacts.0.contactType",
+                            "quote": f"电子邮箱：{email}",
+                        },
+                        {"field": "contacts.0.value", "quote": f"电子邮箱：{email}"},
+                        {"field": "work.0.companyName", "quote": company},
+                        {"field": "work.0.positionTitle", "quote": title},
+                        {"field": "work.0.workContent", "quote": work},
+                    ],
+                    "multiplePeople": False,
+                    "notResume": False,
+                }
+            )
+
+        parser = Parser(settings, self.engine)
+        parser.cloud = CloudResume(
+            settings, self.engine, transport=httpx.MockTransport(mapping_provider)
+        )
+        with patch.object(self.service, "parser", parser):
+            (item,) = self.fixture.upload(
+                self, [("fact-intake.txt", source.encode(), "text/plain")]
+            )["items"]
+            (doc,) = self.parse([item["resumeId"]])
+            if doc["talentId"] is None:
+                doc = self.fixture.confirm(self, doc)
+        resume_id, owner = int(doc["id"]), int(doc["talentId"])
+        self.assertEqual(mapping_calls, ["struct_mapping"])
+        self.assertEqual(portrait_calls, [])
+        with self.engine.connect() as conn:
+            snapshot, parse_task_id = conn.execute(
+                select(
+                    resume.c.portrait_knowledge_snapshot, resume.c.profile_parse_task_id
+                ).where(resume.c.id == resume_id)
+            ).one()
+            parsed = conn.scalar(
+                select(resume_parse_snapshot.c.parsed_json).where(
+                    resume_parse_snapshot.c.parse_task_id == parse_task_id
+                )
+            )
+            occurrence = kb_mapping_occurrence.c
+            pending = conn.execute(
+                select(
+                    occurrence.original, occurrence.status, occurrence.source_field
+                ).where(
+                    occurrence.subject_type == "resume",
+                    occurrence.subject_id == resume_id,
+                    occurrence.path.startswith(SEMANTIC_OCCURRENCE_PREFIX),
+                    occurrence.is_active == 1,
+                )
+            ).all()
+        self.assertEqual(pending, [])
+        self.assertNotIn("semantic", snapshot)
+        self.assertNotIn("experience_classification", snapshot["knowledge"])
+        self.assertTrue(
+            all(
+                "practice_skill_codes" not in fields
+                for fields in snapshot["catalog_fields"][
+                    "resume_work_experience"
+                ].values()
+            )
+        )
+        self.assertNotIn("semanticCandidates", parsed)
+        self.assertEqual(parsed["profile"]["work"][0]["position_title"], title)
+        self.assertEqual(parsed["profile"]["work"][0]["work_content"], work)
+
+        def portrait_provider(request):
+            prompt, payload = request_message(request)
+            if prompt == portrait_prompt("experience"):
+                portrait_calls.append("experience")
+                (episode,) = payload["experiences"]
+                self.assertNotIn(email, json.dumps(payload))
+                original = next(
+                    item
+                    for item in episode["evidence"]
+                    if item.get("origin") == "original"
+                    and "智慧仓储试验" in item["quote"]
+                )
+                return response(
+                    {
+                        "experiences": [
+                            {
+                                "experienceRef": episode["experienceRef"],
+                                "candidates": [
+                                    *[
+                                        {
+                                            "catalog": "industry",
+                                            "rawTerm": name,
+                                            "lookupTerm": name,
+                                            "relation": term[1],
+                                            "evidenceIds": [original["id"]],
+                                            "basis": "本段原文保留了本人业务、服务客户及项目场景。",
+                                            "confidence": 0.99,
+                                        }
+                                        for name, term in terms.items()
+                                    ],
+                                    {
+                                        "catalog": "position",
+                                        "lookupTerm": "仓储试验专员",
+                                        "relation": "owned_role",
+                                        "evidenceIds": [original["id"]],
+                                        "basis": "职责包含本人负责仓储试验。",
+                                        "confidence": 0.99,
+                                    },
+                                    {
+                                        "catalog": "skill",
+                                        "rawTerm": "验收核对台",
+                                        "lookupTerm": "验收核对台",
+                                        "relation": "practiced_skill",
+                                        "evidenceIds": [original["id"]],
+                                        "basis": "本人使用工具核对出库单。",
+                                        "relevance": 0.96,
+                                        "confidence": 0.99,
+                                        "skillKind": "TOOL",
+                                        "usage": "resume_performed",
+                                        "polarity": "positive",
+                                    },
+                                ],
+                            }
+                        ]
+                    }
+                )
+            self.fail(f"不应调用本案例之外的模型提示词：{prompt[:30]}")
+
+        assistance = ProfileAssistanceService(
+            settings, transport=httpx.MockTransport(portrait_provider)
+        )
+        worker = ProfileWorker(self.engine, "test", assistance=assistance)
+        self.publish_owner(worker, owner)
+        portrait_url = f"/v1/talents/{owner}/profile"
+        portrait = self.envelope(self.client.get(portrait_url))
+        self.assertEqual(portrait["state"], ProfileState.AVAILABLE)
+        self.assertEqual(portrait_calls, ["experience"])
+        (review,) = portrait["modelAssistance"]["items"]
+        self.assertEqual(review["category"], "catalog_mapping")
+        self.assertIn("特种农艺机器人", review["title"])
+        self.assertEqual(review["evidence"][0]["resumeId"], str(resume_id))
+        self.assertIn("特种农艺机器人", review["evidence"][0]["snippet"])
+        (published,) = portrait["occupationalFacts"]["experiences"]
+        self.assertEqual(published["position"], "项目专员")
+        self.assertIn(
+            "ZW987641",
+            {item["conceptCode"] for item in published["positionCandidates"]},
+        )
+        self.assertEqual(
+            {
+                (
+                    item["conceptCode"],
+                    item["relationship"],
+                    item["confidence"],
+                )
+                for item in published["industryCandidates"]
+                if item["conceptCode"] in {"HY987641", "HY987642"}
+            },
+            {values for values in terms.values() if values[0]},
+        )
+        for lane in ("industryCandidates", "positionCandidates"):
+            for item in published[lane]:
+                self.assertNotIn("relevance", item)
+                self.assertNotIn("weight", item)
+        self.assertEqual(
+            {
+                item["conceptCode"]: item["evidence"][0]["confidence"]
+                for item in portrait["tags"]
+                if item.get("conceptCode") in {"HY987641", "HY987642"}
+            },
+            {"HY987641": 0.88, "HY987642": 0.78},
+        )
+        with self.engine.connect() as conn:
+            self.assertEqual(
+                conn.scalar(
+                    select(resume.c.portrait_knowledge_snapshot).where(
+                        resume.c.id == resume_id
+                    )
+                ),
+                snapshot,
+            )
+            signal, profile = talent_profile_signal.c, talent_profile.c
+            stored = {
+                code: (relevance, float(confidence))
+                for code, relevance, confidence in conn.execute(
+                    select(signal.concept_code, signal.relevance, signal.confidence)
+                    .join(talent_profile, signal.profile_id == profile.id)
+                    .where(
+                        profile.talent_id == owner,
+                        signal.catalog_type == "industry",
+                        signal.method == "LLM",
+                    )
+                )
+            }
+            capabilities = set(
+                conn.scalars(
+                    select(signal.concept_code)
+                    .join(talent_profile, signal.profile_id == profile.id)
+                    .where(profile.talent_id == owner, signal.catalog_type == "skill")
+                )
+            )
+        self.assertEqual(stored, {"HY987641": (None, 0.88), "HY987642": (None, 0.78)})
+        self.assertIn("qa.boundary.delivery_tool", capabilities)
+
+        with self.engine.connect() as conn:
+            profile_columns = conn.execute(
+                select(
+                    talent_profile.c.source_manifest, talent_profile.c.build_meta
+                ).where(talent_profile.c.talent_id == owner)
+            ).one()
+        self.assertNotIn("talent_semantics", profile_columns.source_manifest)
+        self.assertNotIn("特种农艺机器人", stored)
+        self.assertTrue(profile_columns.build_meta["model_catalog_digest"])
+
+    def test_date_sensitive_risks_are_rechecked_without_editing_sources(self):
+        from app.services.talent.profile_worker import ProfileWorker
+
+        _, owner = self.intake(
+            work=[
+                {
+                    "companyName": "未来任职测试公司",
+                    "positionTitle": "设备工程师",
+                    "startDate": "2026-12-04",
+                    "startPrecision": 3,
+                    "isOngoing": True,
+                }
+            ],
+            certificates=[
+                {"certificateName": "测试职业资格", "validUntil": "2026-12-03"}
+            ],
+        )
+        _, control = self.intake(certificates=[])
+        worker = ProfileWorker(self.engine, "test")
+
+        def get(owner_id):
+            return self.envelope(self.client.get(f"/v1/talents/{owner_id}/profile"))
+
+        def checks(profile):
+            return {
+                rule["key"]: rule["status"]
+                for rule in profile["riskAssessment"]["checks"]
+            }
+
+        clock = "app.services.talent.profile_worker.database_now"
+        with patch(clock, return_value=datetime(2026, 12, 3, 12)):
+            worker.build(200)
+        before, control_version = get(owner), get(control)["profileVersion"]
+        self.assertEqual(checks(before)["ongoing_date_conflict"], "triggered")
+        self.assertEqual(checks(before)["certificate_expired"], "not_triggered")
+
+        with patch(clock, return_value=datetime(2026, 12, 4, 12)):
+            worker.build(200)
+            after = get(owner)
+            worker.build(200)
+        self.assertEqual(after["profileVersion"], before["profileVersion"] + 1)
+        self.assertEqual(get(owner)["profileVersion"], after["profileVersion"])
+        self.assertEqual(get(control)["profileVersion"], control_version)
+        self.assertEqual(checks(after)["ongoing_date_conflict"], "not_triggered")
+        self.assertEqual(checks(after)["certificate_expired"], "triggered")
+
+    def test_rules_publish_when_conditional_model_response_is_malformed(self):
+        from app.services.talent.profile_assistance import ProfileAssistanceService
+        from app.services.talent.profile_worker import ProfileWorker
+
+        account = "wxCandidate_17"
+        original = f"使用SQL核对交易流水，联络渠道{account}。"
+        resume_id, owner = self.intake(
+            work=[
+                {
+                    "companyName": "合成公司",
+                    "positionTitle": "数据库工程师",
+                    "responsibilities": original,
+                }
+            ],
+            contacts=[
+                {"contactType": 2, "value": f"{uuid4().hex}@example.invalid"},
+                {"contactType": 3, "value": account},
+            ],
+        )
+        requests = []
+
+        def provider(request):
+            requests.append(request.content)
+            return httpx.Response(200, json={"choices": [{"message": None}]})
+
+        settings = self.settings.model_copy(
+            update={"dashscope_api_key": SecretStr("test")}
+        )
+        assistance = ProfileAssistanceService(
+            settings, transport=httpx.MockTransport(provider)
+        )
+        worker = ProfileWorker(self.engine, "test", assistance=assistance)
+        self.publish_owner(worker, owner)
+        path = f"/v1/talents/{owner}/profile"
+        result = self.envelope(self.client.get(path))
+        self.assertEqual(result["state"], ProfileState.AVAILABLE)
+        self.assertEqual(
+            self.detail(str(resume_id))["profile"]["work"][0]["responsibilities"],
+            original,
+        )
+        self.assertEqual(len(requests), 1)
+        self.assertTrue(all(account.encode() not in payload for payload in requests))
+        suggestions = result["modelAssistance"]
+        statuses = {run["task"]: run["status"] for run in suggestions["runs"]}
+        self.assertEqual(
+            statuses,
+            {"experience": "unavailable", "conflicts": "insufficient"},
+        )
+        self.assertEqual(suggestions["items"], [])
+        self.assertTrue(result["strengths"])
+        with self.engine.connect() as conn:
+            meta = conn.scalar(
+                select(talent_profile.c.build_meta).where(
+                    talent_profile.c.talent_id == owner
+                )
+            )
+        self.assertEqual(meta["model_signature"], worker.model_signature)
+        self.assertNotIn("items", meta["model_assistance"])
+
+    def test_rule_ranked_strengths_are_published_in_the_same_order_in_both_reads(
+        self,
+    ):
+        from app.services.talent.profile_assistance import ProfileAssistanceService
+        from app.services.talent.profile_worker import ProfileWorker
+
+        _, owner = self.intake(
+            work=[
+                {
+                    "companyName": "合成公司",
+                    "responsibilities": "核对交易流水。维护退款台账。编制月度回款表。",
+                }
+            ]
+        )
+
+        def provider(request):
+            messages = json.loads(request.content)["messages"]
+            payload = json.loads(messages[1]["content"])
+            (episode,) = payload["experiences"]
+            reply = {
+                "experiences": [
+                    {"experienceRef": episode["experienceRef"], "candidates": []}
+                ]
+            }
+            return httpx.Response(
+                200, json={"choices": [{"message": {"content": json.dumps(reply)}}]}
+            )
+
+        path = f"/v1/talents/{owner}/profile"
+        self.publish_owner(ProfileWorker(self.engine, "test"), owner)
+        previous = self.envelope(self.client.get(path))
+        self.assertEqual(previous["strengths"][0]["title"], "具备核对交易流水经验")
+        settings = self.settings.model_copy(
+            update={"dashscope_api_key": SecretStr("test")}
+        )
+        assistance = ProfileAssistanceService(
+            settings, transport=httpx.MockTransport(provider)
+        )
+        self.publish_owner(
+            ProfileWorker(self.engine, "test", assistance=assistance), owner
+        )
+        result = self.envelope(self.client.get(path))
+        self.assertEqual(result["strengths"], previous["strengths"])
+        listed = self.envelope(self.client.get(f"/v1/talents?q={owner}"))["list"][0]
+        self.assertEqual(
+            listed["profileHighlights"],
+            [item["title"] for item in result["strengths"][:2]],
+        )
+
+    def publish_owner(self, worker, owner):
+        state, staged = worker._stage(owner)
+        self.assertEqual(state, "staged")
+        self.assertEqual(worker._publish(staged, worker._generate(staged)), "published")
+
+    def intake(self, work=None, **additional_profile):
         marker = uuid4().hex
         receipt = self.envelope(
             self.client.post(
@@ -64,7 +535,8 @@ class ProfileLifecycleTests(unittest.TestCase):
                                 "validUntil": "2020-01-01",
                             }
                         ],
-                    },
+                    }
+                    | additional_profile,
                 },
             ),
             202,
@@ -72,6 +544,175 @@ class ProfileLifecycleTests(unittest.TestCase):
         (doc,) = self.parse([receipt["resumeId"]])
         self.assertIsNotNone(doc["talentId"])
         return int(doc["id"]), int(doc["talentId"])
+
+    def test_occupational_facts_publish_with_the_current_resume_revision(self):
+        from app.services.talent.profile_worker import ProfileWorker
+
+        doc, owner = self.intake(
+            work=[
+                {
+                    "companyName": "示例设备公司",
+                    "positionTitle": "设备工程师",
+                    "industryName": "新能源",
+                    "employmentType": 1,
+                    "startDate": "2024-01-01",
+                    "endDate": "2024-12-31",
+                    "startPrecision": 3,
+                    "endPrecision": 3,
+                    "workContent": "面向医疗行业客户",
+                }
+            ],
+            certificates=[
+                {
+                    "certificateName": "机动车驾驶证",
+                    "credentialScope": "准驾车型 C1",
+                    "validityNote": "长期有效",
+                }
+            ],
+            intents=[
+                {
+                    "expectedTitle": "设备技术员",
+                    "isPrimary": True,
+                    "workArrangement": "远程可协商",
+                    "preferenceNote": "只考虑白班",
+                    "availableOn": "2027-01-10",
+                    "reportedOn": "2026-12-01",
+                },
+                {"expectedTitle": "设备销售"},
+            ],
+        )
+        worker = ProfileWorker(self.engine, "test")
+        path = f"/v1/talents/{owner}/profile"
+
+        def publish():
+            worker.build(200)
+            return self.envelope(self.client.get(path))["occupationalFacts"]
+
+        facts = publish()
+        experience = facts["experiences"][0]
+        self.assertEqual(experience["source"]["resumeId"], str(doc))
+        self.assertEqual(
+            experience["source"]["revision"], self.detail(str(doc))["revision"]
+        )
+        self.assertEqual(
+            {industry["relationship"] for industry in experience["industries"]},
+            {"work_industry", "customer_industry"},
+        )
+        self.assertEqual(facts["industryDurations"][0]["minMonths"], 12)
+        self.assertEqual(len(facts["industryDurations"]), 1)
+        credential = facts["credentials"][0]
+        self.assertEqual(credential["licenseClasses"], ["C1"])
+        self.assertEqual(credential["verificationStatus"], "unverified")
+        intent, alternative = facts["jobIntentOptions"]
+        self.assertEqual(intent["preferenceNote"], "只考虑白班")
+        self.assertEqual(intent["availableOn"], "2027-01-10")
+        self.assertEqual(intent["reportedOn"], "2026-12-01")
+        self.assertIsNone(alternative["isPrimary"])
+        self.assertIsNone(alternative["workArrangement"])
+        with self.engine.connect() as connection:
+            p = talent_profile.c
+            manifest, revision, resume_id = connection.execute(
+                select(
+                    p.source_manifest,
+                    p.published_resume_revision,
+                    p.published_resume_id,
+                ).where(p.talent_id == owner)
+            ).one()
+        self.assertEqual(
+            (resume_id, revision),
+            (doc, experience["source"]["revision"]),
+        )
+        self.assertIn({"resume_id": doc, "revision": revision}, manifest["sources"])
+        self.assertNotIn("occupational_facts", manifest)
+
+        before = self.detail(str(doc))
+        before["profile"]["certificates"][0]["validityNote"] = "已吊销"
+        self.fixture.save(self, str(doc), before["revision"], before["profile"])
+        self.assertIsNone(self.envelope(self.client.get(path))["occupationalFacts"])
+        updated = publish()["credentials"][0]
+        self.assertEqual(updated["validityStatus"], "revoked")
+        self.assertGreater(
+            updated["source"]["revision"], experience["source"]["revision"]
+        )
+
+    def test_work_and_project_publish_ranked_standard_codes(self):
+        from app.services.talent.profile_worker import ProfileWorker
+
+        with self.engine.begin() as connection:
+            connection.execute(
+                text("""
+                INSERT INTO kb_industry (concept_code, concept_name, source, aliases, review_status)
+                VALUES ('HY903900', '微雾设备制造', 10, JSON_ARRAY('微雾制造'), 1)
+            """)
+            )
+            connection.execute(
+                text("""
+                INSERT INTO kb_position (concept_code, concept_name, aliases, industry_json, parent_code, level_no)
+                VALUES
+                    ('ZW903902', '微雾设备岗位', JSON_ARRAY(), JSON_ARRAY('HY903900'), NULL, 1),
+                    ('ZW903901', '微雾设备工程师', JSON_ARRAY('微雾设施调试员'), JSON_ARRAY('HY903900'), 'ZW903902', 2)
+            """)
+            )
+        doc, owner = self.intake(
+            work=[
+                {
+                    "companyName": "示例设备企业",
+                    "positionTitle": "微雾设施调试员",
+                    "startDate": "2024-01-01",
+                    "endDate": "2024-12-31",
+                    "startPrecision": 3,
+                    "endPrecision": 3,
+                }
+            ],
+            projects=[
+                {
+                    "workIndex": 0,
+                    "projectName": "微雾产线改造",
+                    "roleName": "微雾设施调试员",
+                    "projectContent": "项目领域：微雾设备制造。负责设备调试。",
+                }
+            ],
+        )
+        worker = ProfileWorker(self.engine, "test")
+        worker.build(200)
+        portrait = self.envelope(self.client.get(f"/v1/talents/{owner}/profile"))
+        facts = portrait["occupationalFacts"]
+        work, project = facts["experiences"]
+        for experience in (work, project):
+            self.assertEqual(experience["source"]["resumeId"], str(doc))
+            self.assertEqual(
+                experience["positionCandidates"][0]["conceptCode"], "ZW903901"
+            )
+            self.assertEqual(
+                experience["industryCandidates"][0]["conceptCode"], "HY903900"
+            )
+        self.assertGreater(
+            project["industryCandidates"][0]["confidence"],
+            work["industryCandidates"][0]["confidence"],
+        )
+        self.assertTrue(
+            any(
+                proof["basis"] == "position_industry"
+                and proof["viaConceptCode"] == "ZW903901"
+                for proof in work["industryCandidates"][0]["evidence"]
+            )
+        )
+        self.assertEqual(project["parentWork"]["recordId"], work["source"]["recordId"])
+        self.assertEqual(facts["industryDurations"], [])
+        with self.engine.connect() as connection:
+            s, p = talent_profile_signal.c, talent_profile.c
+            codes = connection.scalars(
+                select(s.concept_code)
+                .join(talent_profile, p.id == s.profile_id)
+                .where(
+                    p.talent_id == owner,
+                    s.scope_key
+                    == (
+                        f"{doc}/resume_project_experience/{project['source']['recordId']}"
+                    ),
+                )
+            ).all()
+        self.assertIn("HY903900", codes)
 
     def test_risk_evidence_and_directory_follow_source_edit_and_rebuild(self):
         from app.services.talent.profile_worker import ProfileWorker
@@ -122,6 +763,26 @@ class ProfileLifecycleTests(unittest.TestCase):
         listing = directory()
         self.assertEqual(len(listing["profileFacets"]), 7)
         self.assertIn(gap(first)["label"], listing["profileRiskSummary"]["labels"])
+        self.assertEqual(len(first["riskAssessment"]["checks"]), len(RISK_CHECKS))
+        first_expiry = next(
+            check
+            for check in first["riskAssessment"]["checks"]
+            if check["key"] == "certificate_expired"
+        )
+        self.assertEqual(first_expiry["status"], "triggered")
+        self.assertIn(first_expiry["label"], listing["profileRiskSummary"]["labels"])
+        with self.engine.connect() as connection:
+            f, p = talent_profile_finding.c, talent_profile.c
+            verdict = connection.scalar(
+                select(f.verdict)
+                .join(talent_profile, p.id == f.profile_id)
+                .where(
+                    p.talent_id == owner,
+                    f.finding_type == 3,
+                    f.finding_code == "certificate_expired",
+                )
+            )
+        self.assertEqual(verdict, "triggered")
         self.assertEqual(
             self.envelope(self.client.get(path))["profileRiskSummary"],
             listing["profileRiskSummary"],
@@ -133,6 +794,7 @@ class ProfileLifecycleTests(unittest.TestCase):
         self.assertEqual(before["profile"]["work"][1]["startDate"], "2023-01-01")
         updated = before["profile"]
         updated["work"][1]["startDate"] = "2022-12-01"
+        updated["certificates"][0]["validUntil"] = "2099-12-31"
         self.fixture.save(self, str(doc), before["revision"], updated)
         latest = publish()
         self.assertEqual(latest["profileVersion"], 2)
@@ -140,6 +802,128 @@ class ProfileLifecycleTests(unittest.TestCase):
         self.assertNotIn(
             gap(latest)["label"], directory()["profileRiskSummary"]["labels"]
         )
+        self.assertNotIn(
+            first_expiry["label"], directory()["profileRiskSummary"]["labels"]
+        )
+
+    def test_timeline_overlap_persists_both_evidence_rows_and_reads_legacy_publications(
+        self,
+    ):
+        from app.services.talent.profile_worker import ProfileWorker
+
+        def period(start, end):
+            return {
+                "startDate": start,
+                "endDate": end,
+                "startPrecision": 2,
+                "endPrecision": 2,
+            }
+
+        _, owner = self.intake(
+            [
+                {
+                    "companyName": "合成实习单位",
+                    "positionTitle": "助理",
+                    "employmentType": 3,
+                    **period("2020-01-01", "2020-06-01"),
+                },
+                {
+                    "companyName": "合成全职甲",
+                    "positionTitle": "工程师",
+                    "employmentType": 1,
+                    **period("2023-03-01", "2024-05-01"),
+                },
+                {
+                    "companyName": "合成全职乙",
+                    "positionTitle": "工程师",
+                    "employmentType": 1,
+                    **period("2023-08-01", "2024-03-01"),
+                },
+            ],
+            education=[
+                {"schoolName": "合成院校甲", **period("2019-09-01", "2022-06-01")},
+                {"schoolName": "合成院校乙", **period("2019-09-01", "2022-07-01")},
+            ],
+        )
+        self.publish_owner(ProfileWorker(self.engine, "test"), owner)
+        path = f"/v1/talents/{owner}"
+        profile = self.envelope(self.client.get(path + "/profile"))
+        listed = self.envelope(self.client.get(f"/v1/talents?q={owner}"))["list"][0]
+        checks = {item["key"]: item for item in profile["riskAssessment"]["checks"]}
+        for key, expected in ((EDUCATION_OVERLAP_KEY, 1), (CAREER_OVERLAP_KEY, 2)):
+            self.assertEqual(
+                (checks[key]["status"], len(checks[key]["items"])),
+                ("triggered", expected),
+            )
+            self.assertIn(checks[key]["label"], listed["profileRiskSummary"]["labels"])
+        self.assertTrue(
+            any(
+                item["code"] == "OVERLAPPING_FULL_TIME"
+                for item in checks["date_conflict"]["items"]
+            )
+        )
+        f, e = talent_profile_finding.c, talent_profile_evidence.c
+        p = talent_profile.c
+        with self.engine.begin() as c:
+            profile_id = c.scalar(select(p.id).where(p.talent_id == owner))
+            stored = c.execute(
+                select(f.id, f.verdict, func.count(e.id))
+                .join(
+                    talent_profile_evidence,
+                    (e.target_id == f.id)
+                    & (e.target_kind == "finding")
+                    & (e.profile_version == f.profile_version),
+                )
+                .where(
+                    f.profile_id == profile_id,
+                    f.finding_type == 2,
+                    f.verdict.in_(TIMELINE_RISK_PRODUCERS),
+                )
+                .group_by(f.id, f.verdict)
+            ).all()
+            self.assertCountEqual(
+                [(row.verdict, row[2]) for row in stored],
+                [
+                    (EDUCATION_OVERLAP_KEY, 2),
+                    (CAREER_OVERLAP_KEY, 2),
+                    (CAREER_OVERLAP_KEY, 2),
+                ],
+            )
+            new_findings = select(f.id).where(
+                f.profile_id == profile_id,
+                f.producer_key.in_(TIMELINE_RISK_PRODUCERS.values()),
+            )
+            c.execute(
+                delete(talent_profile_evidence).where(
+                    e.profile_id == profile_id,
+                    e.target_kind == "finding",
+                    e.target_id.in_(new_findings),
+                )
+            )
+            c.execute(
+                delete(talent_profile_finding).where(
+                    f.profile_id == profile_id,
+                    f.producer_key.in_(TIMELINE_RISK_PRODUCERS.values()),
+                )
+            )
+        legacy = self.envelope(self.client.get(path + "/profile"))
+        legacy_listed = self.envelope(self.client.get(f"/v1/talents?q={owner}"))[
+            "list"
+        ][0]
+        self.assertEqual(legacy["profileVersion"], profile["profileVersion"])
+        self.assertEqual(legacy["riskAssessment"], profile["riskAssessment"])
+        self.assertEqual(
+            legacy_listed["profileRiskSummary"], listed["profileRiskSummary"]
+        )
+        with self.engine.connect() as c:
+            self.assertIsNone(
+                c.scalar(
+                    select(f.id).where(
+                        f.profile_id == profile_id,
+                        f.producer_key.in_(TIMELINE_RISK_PRODUCERS.values()),
+                    )
+                )
+            )
 
     def test_retired_risk_verdict_is_hidden_in_list_and_details_until_rebuild(self):
         from app.services.talent.profile_worker import ProfileWorker
@@ -149,15 +933,23 @@ class ProfileLifecycleTests(unittest.TestCase):
         worker.build(100)
         p = talent_profile.c
         with self.engine.begin() as connection:
+            profile_id, meta = connection.execute(
+                select(p.id, p.build_meta).where(p.talent_id == owner)
+            ).one()
             connection.execute(
                 update(talent_profile)
                 .where(p.talent_id == owner)
                 .values(
                     generator_version="portrait-rules-8",
                     input_digest=None,
-                    risk_rule_version="career-risk-1",
-                    risk_frequent_moves=1,
+                    build_meta=meta | {"rule_versions": {"risk": "career-risk-1"}},
                 )
+            )
+            f = talent_profile_finding.c
+            connection.execute(
+                update(talent_profile_finding)
+                .where(f.profile_id == profile_id, f.finding_type == 3)
+                .values(producer_key="career-risk-1")
             )
         path = f"/v1/talents/{owner}/profile"
         before = self.envelope(self.client.get(path))
@@ -169,7 +961,7 @@ class ProfileLifecycleTests(unittest.TestCase):
         worker.build(100)
         after = self.envelope(self.client.get(path))
         listed = self.envelope(self.client.get(f"/v1/talents?q={owner}"))["list"][0]
-        self.assertEqual(after["riskAssessment"]["ruleVersion"], "career-risk-2")
+        self.assertEqual(after["riskAssessment"]["ruleVersion"], RULE_VERSION)
         self.assertNotIn("频繁跳槽", listed["profileRiskSummary"]["labels"])
 
     def test_unapplied_reparse_queues_revised_source_without_manual_rebuild(self):
@@ -272,36 +1064,35 @@ class ProfileLifecycleTests(unittest.TestCase):
         )
         self.assertNotIn("@example.invalid", str(data))
         with self.engine.connect() as c:
+            profile_id = c.scalar(
+                select(talent_profile.c.id).where(talent_profile.c.talent_id == owner)
+            )
+            counts = {}
             for model in (
-                talent_profile_capability,
+                talent_profile_signal,
                 talent_profile_evidence,
                 talent_profile_finding,
             ):
-                self.assertGreater(
-                    c.scalar(
-                        select(func.count())
-                        .select_from(model)
-                        .where(model.c.talent_id == owner)
-                    ),
-                    0,
+                counts[model] = c.scalar(
+                    select(func.count())
+                    .select_from(model)
+                    .where(model.c.profile_id == profile_id)
                 )
+                self.assertGreater(counts[model], 0)
         # A repeat build with unchanged sources is idempotent.
         self.assertEqual(rebuild()["state"], 6)
         published = publish_first()
         self.assertEqual(published["profileVersion"], 1)
         with self.engine.connect() as c:
-            self.assertEqual(
-                c.scalar(
-                    select(func.count())
-                    .select_from(talent_profile_capability)
-                    .where(talent_profile_capability.c.talent_id == owner)
-                ),
-                c.scalar(
-                    select(func.count())
-                    .select_from(talent_profile_capability)
-                    .where(talent_profile_capability.c.talent_id == owner)
-                ),
-            )
+            for model, count in counts.items():
+                self.assertEqual(
+                    c.scalar(
+                        select(func.count())
+                        .select_from(model)
+                        .where(model.c.profile_id == profile_id)
+                    ),
+                    count,
+                )
 
     def test_practice_term_enters_review_and_is_reused_in_later_portrait(self):
         from app.services.talent.profile_worker import ProfileWorker
@@ -390,12 +1181,16 @@ class ProfileLifecycleTests(unittest.TestCase):
         self.assertEqual(self.client.post(path, json=request).status_code, 409)
         worker = ProfileWorker(self.engine, "test")
         worker.build(100)
-        e = talent_profile_evidence.c
-        evidence = select(e.confidence).where(
-            e.talent_id == owner, e.supplement_id == int(adopted["supplementId"])
+        e, p = talent_profile_evidence.c, talent_profile.c
+        evidence = (
+            select(e.source_revision)
+            .join(talent_profile, p.id == e.profile_id)
+            .where(
+                p.talent_id == owner, e.supplement_id == int(adopted["supplementId"])
+            )
         )
         with self.engine.connect() as connection:
-            self.assertIn(1, connection.scalars(evidence).all())
+            self.assertIn(source["revision"], connection.scalars(evidence).all())
         self.envelope(
             self.client.post(
                 path,

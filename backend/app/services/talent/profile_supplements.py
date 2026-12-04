@@ -198,7 +198,6 @@ def decide_supplement(connection, owner, decision, actor):
             talent_id=owner,
             supplement_type=_SUPPLEMENT_KIND[table.name],
             fact_key="row",
-            fact_label=candidate.label,
             source_type=table.name,
             source_record_id=row["id"],
             source_resume_id=rid,

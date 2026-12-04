@@ -34,7 +34,7 @@ from app.core.config import Settings
 from app.core.task.job_logging import log_job_step
 from app.exception.resume_errors import CloudError
 from app.models.resume import resume_parse_task
-from app.prompts.resume import read_prompt
+from app.prompts.resume import mapping_system_instruction, read_prompt
 from app.services.resume.cloud_diagnostics import (
     RequestTimings,
     error_request_id,
@@ -276,7 +276,7 @@ class CloudResume:
                                 "type": "image_url",
                                 "image_url": {"url": f"data:{mime};base64,{encoded}"},
                             },
-                            {"type": "text", "text": read_prompt("transcription")},
+                            {"type": "text", "text": read_prompt("parse_visual")},
                         ],
                     }
                 ],
@@ -295,8 +295,6 @@ class CloudResume:
         layout: list[str] | None = None,
     ) -> tuple[str, bool]:
         deadline = self._deadline(task_id)
-        if repair:
-            instruction += "\n\n" + read_prompt("profile_repair")
         document = {"sourceText": source}
         if layout:
             document["layoutText"] = "\n".join(layout)
@@ -306,7 +304,12 @@ class CloudResume:
                 deadline,
                 self.settings.resume_mapping_model,
                 [
-                    {"role": "system", "content": instruction},
+                    {
+                        "role": "system",
+                        "content": mapping_system_instruction(
+                            instruction, repair=repair
+                        ),
+                    },
                     {
                         "role": "user",
                         "content": json.dumps(document, ensure_ascii=False),
@@ -365,11 +368,11 @@ class CloudResume:
                         deadline,
                         self.settings.resume_document_model,
                         [
-                            {"role": "system", "content": read_prompt("transcription")},
+                            {"role": "system", "content": read_prompt("parse_file")},
                             {"role": "system", "content": f"fileid://{remote_id}"},
                             {
                                 "role": "user",
-                                "content": read_prompt("document_request"),
+                                "content": "请转写本次附带简历文档的可读原文。",
                             },
                         ],
                         task_id=task_id,

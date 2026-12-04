@@ -3,6 +3,42 @@
 import re
 from collections import defaultdict
 
+from app.common.util.resume_text_util import resume_lookup_key
+
+_EMPLOYER_NATURES = frozenset(
+    {
+        "国有企业",
+        "国企",
+        "国营企业",
+        "国有独资",
+        "央企",
+        "中央企业",
+        "国有控股",
+        "民营企业",
+        "民企",
+        "私营企业",
+        "集体企业",
+        "股份制企业",
+        "事业单位",
+        "政府机关",
+        "党政机关",
+        "外资企业",
+        "外企",
+        "外商独资",
+        "外商独资企业",
+        "合资企业",
+        "中外合资企业",
+    }
+)
+
+
+def employer_nature_label(value: str | None) -> str | None:
+    """Preserve an exact ownership label sometimes found in a résumé's industry field."""
+    if value and resume_lookup_key(value) in _EMPLOYER_NATURES:
+        return value.strip()
+    return None
+
+
 _SENTENCE = re.compile(r"[。；;！？!?\n]")
 _EXCLUDED = re.compile(
     r"并非|不是|并不|未曾|不涉及|未涉及|非本项目|未来|计划|打算|希望|"
@@ -84,6 +120,40 @@ def explicit_project_industries(row):
                 name = (match[1] or match[2]).strip()
                 if name:
                     yield clause.strip(), name
+
+
+def resolved_project_contexts(row, mapped_terms, catalog):
+    """Resolve explicit project industry terms and the best mapped phrase per clause."""
+    seen, explicit_quotes = set(), set()
+    field_mappings = row.get("context_industry_codes", {})
+    for quote, raw in explicit_project_industries(row):
+        explicit_quotes.add(quote)
+        code = field_mappings.get(raw, mapped_terms.get(raw))
+        label = catalog.get(str(code), {}).get("label") or raw
+        identity = code or label
+        if (
+            identity in seen
+            or employer_nature_label(raw)
+            or employer_nature_label(label)
+        ):
+            continue
+        seen.add(identity)
+        yield quote, raw, code, label
+
+    if not mapped_terms:
+        return
+    for quote, names in project_contexts(row):
+        if quote in explicit_quotes:
+            continue
+        for raw in sorted(names, key=len, reverse=True):
+            code = mapped_terms.get(raw)
+            term = catalog.get(str(code))
+            if not term or employer_nature_label(term["label"]):
+                continue
+            if code not in seen:
+                seen.add(code)
+                yield quote, raw, code, term["label"]
+            break
 
 
 _DAIRY_ACTIVITY = re.compile(

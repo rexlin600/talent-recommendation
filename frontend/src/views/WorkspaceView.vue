@@ -6,7 +6,6 @@ import { useRoute } from 'vue-router'
 defineProps<{ title: string; icon: Component }>()
 const route = useRoute()
 const modules = {
-  recommendations: { text: '推荐服务待接入。可先在职位管理核对岗位和招聘要求。', destination: 'jobs', action: '查看职位' },
   evaluations: { text: '评测服务待接入。可先在人才管理查看画像和任职依据。', destination: 'talents', action: '查看人才' },
 } as const
 const module = computed(() => modules[route.name as keyof typeof modules])

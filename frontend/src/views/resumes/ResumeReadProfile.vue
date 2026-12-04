@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed, useSlots } from 'vue'
 import ArchiveReaderLayout from '../../components/management/ArchiveReaderLayout.vue'
-import CredentialPill from '../../components/management/CredentialPill.vue'
+import CredentialGroup, { credentialGroups, type CredentialKind } from '../../components/management/CredentialGroup.vue'
 import GenderSymbol from '../../components/management/GenderSymbol.vue'
 import ResumeContactList from './ResumeContactList.vue'
 import ResumeIntentTable from './ResumeIntentTable.vue'
 import ResumeFieldValue from './ResumeFieldValue.vue'
-import { resumeProfileChapters, type ResumeReadField, type ResumeReadRow, type ResumeReadSection } from './resumePresentation'
+import { resumeNoticeLabel, resumeProfileChapters, type ResumeReadField, type ResumeReadRow, type ResumeReadSection } from './resumePresentation'
 
 const props = defineProps<{
   sections: ResumeReadSection[]; directory?: boolean
@@ -14,13 +14,6 @@ const props = defineProps<{
 const slots = useSlots()
 const experienceSections = new Set(['education', 'work', 'projects'])
 const languageLevels = new Set(['入门', '初级', '了解', '一般', '掌握', '良好', '熟练', '精通', '专家', '母语'])
-const credentialSections = [
-  { key: 'skills', title: '专业技能', nameKey: 'skillName' },
-  { key: 'certificates', title: '证书 / 成果', nameKey: 'certificateName' },
-  { key: 'tools', title: '工具', nameKey: 'skillName' },
-  { key: 'languages', title: '语言', nameKey: 'languageName' },
-  { key: 'awards', title: '奖项', nameKey: 'awardName' },
-] as const
 type ReadPart = {
   key: ResumeReadSection['key']
   title: string
@@ -32,7 +25,7 @@ const chapters = computed(() => resumeProfileChapters.map(chapter => {
   const sections = chapter.sections.flatMap<ReadPart>(key => {
     if (chapter.key === 'basic' && slots.identity) return []
     const section = props.sections.find(item => item.key === key)
-    const nameKey = credentialSections.find(group => group.key === key)?.nameKey
+    const nameKey = credentialGroups.find(group => group.key === key)?.nameKey
     const rows = (section?.rows || []).map(row => {
       const fields = readFields(row, key)
       const interval = experience ? fields.find(field => field.key === 'period') : undefined
@@ -51,7 +44,7 @@ const chapters = computed(() => resumeProfileChapters.map(chapter => {
     return [{ key, title: section?.title || chapter.title, rows, viewKey: key }]
   })
   const parts = chapter.key === 'credentials'
-    ? credentialSections.map(({ key, title }) => ({ ...sections.find(item => item.viewKey === key)!, title }))
+    ? credentialGroups.map(({ key, title }) => ({ ...sections.find(item => item.viewKey === key)!, title }))
     : sections.filter(part => part.rows.length || experience)
   return { ...chapter, experience, parts, count: parts.reduce((total, part) => total + part.rows.length, 0) }
 }))
@@ -160,7 +153,7 @@ function readFields(row: ResumeReadRow, section: ResumeReadSection['key']) {
     if (dateFields.has(field.key)) return field === firstDate && time ? [time] : []
     if (salaryFields.has(field.key)) return field === firstSalary && salary ? [salary] : []
     if (section === 'intents' && field.key === 'noticePeriodDays') {
-      return [{ ...field, value: field.value === '0' ? '随时' : `${field.value} 天` }]
+      return [{ ...field, value: resumeNoticeLabel(field.value) }]
     }
     return [field]
   })
@@ -189,26 +182,23 @@ function readContacts(rows: ResumeReadRow[]) {
         <slot v-if="chapter.key === 'basic'" name="identity" />
         <p v-if="!chapter.count && !chapter.experience && chapter.key !== 'credentials' && !(chapter.key === 'basic' && $slots.identity)"
           class="secondary read-section-empty">当前档案无记录</p>
-        <div v-for="section in chapter.parts" :key="section.viewKey" class="read-subsection" :data-profile-subsection="section.viewKey"
-          :class="{ 'read-credential-group': chapter.key === 'credentials' }"
-          :data-kind="chapter.key === 'credentials' ? section.viewKey : undefined">
+        <template v-if="chapter.key === 'credentials'">
+          <CredentialGroup v-for="section in chapter.parts" :key="section.viewKey" :kind="section.viewKey as CredentialKind" :items="section.rows">
+            <template #name="{ item }">
+              <ResumeFieldValue :field="item.name" fallback="名称未记录" /><span v-if="item.ability" :data-resume-field="item.ability.path">·{{ item.ability.value }}</span>
+            </template>
+            <template #default="{ item }"><span :data-resume-field="item.credentialValue?.path">{{ item.credentialValue?.value || '未知' }}</span></template>
+          </CredentialGroup>
+        </template>
+        <div v-else v-for="section in chapter.parts" :key="section.viewKey" class="read-subsection" :data-profile-subsection="section.viewKey">
           <h4 v-if="chapter.sections.length > 1 && section.key !== 'basic'">{{ section.title }}</h4>
           <div v-if="chapter.experience && !section.rows.length" class="resume-experience-row">
             <div class="resume-experience-period"><span class="sr-only">时间</span>—</div>
             <p class="resume-experience-content secondary">当前档案无记录</p>
           </div>
-          <p v-else-if="!section.rows.length" class="secondary subsection-empty"
-            :class="{ 'resume-credential-pill credential-empty': chapter.key === 'credentials' }">当前档案无记录</p>
+          <p v-else-if="!section.rows.length" class="secondary subsection-empty">当前档案无记录</p>
           <ResumeContactList v-else-if="section.key === 'contacts'" :contacts="readContacts(section.rows)" />
           <ResumeIntentTable v-else-if="section.key === 'intents'" :rows="section.rows" />
-          <div v-else-if="chapter.key === 'credentials'" class="credential-records" role="list">
-            <CredentialPill v-for="(row, index) in section.rows" :key="index" class="resume-credential-pill" role="listitem"
-              :tone="section.viewKey === 'tools' || section.key === 'languages' ? 'teal' : 'purple'"
-              :value-label="section.key === 'certificates' || section.key === 'awards' ? '有效期' : '熟练度'">
-              <template #name><ResumeFieldValue :field="row.name" fallback="名称未记录" /><span v-if="row.ability" :data-resume-field="row.ability.path">·{{ row.ability.value }}</span></template>
-              <span :data-resume-field="row.credentialValue?.path">{{ row.credentialValue?.value || '未知' }}</span>
-            </CredentialPill>
-          </div>
           <div v-else class="read-records">
             <div v-for="(row, index) in section.rows" :key="index" :class="{ 'resume-experience-row': chapter.experience }">
               <div v-if="chapter.experience" class="resume-experience-period">
@@ -251,15 +241,7 @@ function readContacts(rows: ResumeReadRow[]) {
 .empty-section .read-heading { margin-bottom: 0; }
 .read-section .read-section-empty { margin: 5px 0 0; font-size: var(--font-size-body); }
 .read-subsection .subsection-empty { margin: 0; }
-.read-credential-group + .read-credential-group { padding-top: 7px; border-top: 1px solid var(--soft-rule); }
 .read-section-empty { min-height: 3lh; }
-.credential-records { display: flex; flex-wrap: wrap; align-items: start; gap: 7px 8px; }
-.read-credential-group .credential-empty {
-  display: inline-flex; align-items: baseline; gap: 6px;
-  box-sizing: border-box; min-width: 0; max-width: 100%; padding: 4px 10px;
-  border: 1px solid var(--soft-rule); border-radius: 14px; background: var(--desk);
-  color: var(--quiet); font-size: var(--font-size-meta); overflow-wrap: anywhere;
-}
 @container (max-width: 580px) {
   .read-section { padding: 10px; }
 }

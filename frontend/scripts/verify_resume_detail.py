@@ -44,10 +44,11 @@ CREDENTIAL_GROUPS = (
     ("awards", "奖项"),
 )
 INTENT_FIELDS = (
-    ("expectedTitle", "期望职位"),
     ("expectedCity", "期望城市"),
     ("salaryText", "期望薪资"),
     ("noticePeriodDays", "到岗时间"),
+    ("expectedIndustry", "期望行业"),
+    ("expectedTitle", "期望职位"),
 )
 EXPERIENCES = (
     ("education", "教育经历"),
@@ -57,6 +58,7 @@ EXPERIENCES = (
 SIZES = (*DESKTOP_SIZES, (1024, 576))
 CONTACT_TYPES = ((1, "手机"), (3, "微信"), (2, "邮箱"))
 MAPPING_REVIEW_LABEL = re.compile(r"^查看词条审核$")
+HIDDEN_INTENT_MAPPING = re.compile(r"intents\.(\d+)\.expectedFunction")
 
 
 def nav_button(directory, title):
@@ -127,15 +129,18 @@ def verify_mapping_entry(dialog, resume_id, occurrences):
     query = parse_qs(urlsplit(summary.get_attribute("href")).query)
     assert query["resumeId"] == [resume_id] and query["status"] == ["pending"]
     for item in occurrences:
-        value = dialog.locator(f'[data-resume-field="{item["sourceField"]}"]')
-        expect(value).to_have_count(1)
+        if item.get("talentId"):
+            continue
+        source_field = item["sourceField"]
+        value = dialog.locator(f'[data-resume-field="{source_field}"]')
+        expect(value).to_have_count(0 if HIDDEN_INTENT_MAPPING.fullmatch(source_field) else 1)
         expect(dialog.locator(f'[data-resume-field="{item["path"]}"]')).to_have_count(0)
 
 
 def source_occurrence(page, url, resume_id, occurrences):
     for occurrence in occurrences:
         task = occurrence["parseTaskId"]
-        if not task or not occurrence["sourceField"]:
+        if occurrence.get("talentId") or not task or not occurrence["sourceField"]:
             continue
         path = f"/v1/resumes/{resume_id}/parse-tasks/{task}/evidence"
         response = page.request.get(url + path)
@@ -179,15 +184,14 @@ def verify_mapping_deep_link(page, url, resume_id, occurrences):
     page.on("request", evidence_request)
     page.goto(f"{url}/resumes?{urlencode(query)}")
     original = dialog.locator(f'[data-resume-field="{occurrence["sourceField"]}"]')
-    intent = re.fullmatch(
-        r"intents\.(\d+)\.expectedFunction", occurrence["sourceField"]
-    )
+    intent = HIDDEN_INTENT_MAPPING.fullmatch(occurrence["sourceField"])
     target = (
         dialog.locator(f'[data-intent-index="{int(intent[1]) + 1}"]')
         if intent else original
     )
     expect(target).to_be_focused()
-    assert has_target_fill(target), "The target in the archive lost its indicator."
+    has_indicator = has_focus_ring if intent else has_target_fill
+    assert has_indicator(target), "The target in the archive lost its indicator."
     expect(
         dialog.get_by_role("status").filter(has_text="无法核对指定解析任务")
     ).to_be_visible()
@@ -220,7 +224,8 @@ def fake_profile(envelope):
         name=EXAMPLE, status=5, confirmedAt=None, fileName=None, fileAvailable=False
     )
     detail["dictionaryLabels"] = {
-        "regionPath": {"320106": "江苏省/南京市/鼓楼区"}
+        "regionPath": {"320106": "江苏省/南京市/鼓楼区"},
+        "ethnicity": {"HA": "汉族"},
     }
     detail["profile"]["basic"].update(
         name=EXAMPLE,
@@ -229,6 +234,7 @@ def fake_profile(envelope):
         birthDay=None,
         reportedAge=None,
         ethnicity="汉族",
+        ethnicityCode="HA",
         ethnicityRaw="汉",
         nativePlace="广东广州",
         politicalStatus="群众",
@@ -253,6 +259,12 @@ def fake_profile(envelope):
             "salaryPeriod": 1,
             "salaryMonths": 13,
             "noticePeriodDays": 14,
+            "availableOn": "2027-01-15",
+            "expectedJobType": 1,
+            "expectedIndustry": "合成信息服务",
+            "workArrangement": "合成不可显示工作安排",
+            "preferenceNote": "合成不可显示偏好",
+            "reportedOn": "2039-12-29",
         }
     ]
     detail["profile"]["intents"].extend(
@@ -280,14 +292,30 @@ def fake_profile(envelope):
             },
         )
     )
-    detail["profile"]["education"].append(
+    detail["profile"]["education"] = [
+        {
+            "schoolName": "合成较早院校",
+            "educationLevel": 5,
+            "startDate": "2010-09-01",
+            "startPrecision": 2,
+            "endDate": "2014-06-01",
+            "endPrecision": 2,
+        },
         {
             "startDate": "2017-09-01",
             "startPrecision": 2,
             "endDate": "2020-06-01",
             "endPrecision": 2,
-        }
-    )
+        },
+        {
+            "schoolName": "合成最近披露院校",
+            "majorName": "合成最近专业",
+            "startDate": "2022-09-01",
+            "startPrecision": 2,
+            "endDate": "2025-06-01",
+            "endPrecision": 2,
+        },
+    ]
     detail["profile"]["work"].append(
         {
             "companyName": "合成时间校验公司",
@@ -355,47 +383,90 @@ def experience_section(dialog, key):
 
 
 def intent_value(row, field):
-    return row.locator(f'[data-field-key="{field}"] .compact-field-value')
+    return row.locator(f'[data-field-key="{field}"] .resume-field-value')
 
 
-def check_intent_table(section, version):
-    records = version["profile"].get("intents") or []
-    table = section.locator(".resume-intent-table")
+def check_intent_presentation(row):
+    primary = row.locator(".talent-intent-primary")
+    secondary = row.locator(".talent-intent-secondary")
+    for group, fields in ((primary, INTENT_FIELDS[:3]), (secondary, INTENT_FIELDS[3:])):
+        expect(group.locator("dt")).to_have_text([label for _, label in fields])
+        cells = group.locator("[data-field-key]")
+        assert cells.evaluate_all(
+            "cells => cells.map(cell => cell.dataset.fieldKey)"
+        ) == [key for key, _ in fields]
+        assert not has_target_fill(group), "Intent groups should have a transparent background."
+        assert cells.evaluate_all("""cells => cells.every(cell => {
+            const label = cell.querySelector("dt");
+            const value = cell.querySelector("dd");
+            const labelBox = label.getBoundingClientRect();
+            const valueBox = value.getBoundingClientRect();
+            return labelBox.right <= valueBox.left + 1
+                && labelBox.bottom > valueBox.top && valueBox.bottom > labelBox.top
+                && labelBox.width > 0 && valueBox.width > 0
+                && parseFloat(getComputedStyle(label).fontSize) < parseFloat(getComputedStyle(value).fontSize);
+        })"""), "Every intent field should have a smaller label to the left of its value."
+        assert cells.evaluate_all("""cells => {
+            const list = cells[0].closest(".talent-intents");
+            const width = parseFloat(getComputedStyle(list).inlineSize);
+            const columns = width > 540 ? cells.length : width > 350 ? 2 : 1;
+            const boxes = cells.map(cell => cell.getBoundingClientRect());
+            return boxes.slice(1).every((box, index) => {
+                const previous = boxes[index];
+                if ((index + 1) % columns === 0) return previous.bottom <= box.top + 1;
+                return Math.abs(previous.top - box.top) <= 1 && previous.right <= box.left + 1;
+            });
+        }"""), "Intent pairs should flow left to right and wrap between pairs on narrow panels."
+    primary_box, secondary_box = primary.bounding_box(), secondary.bounding_box()
+    assert primary_box and secondary_box
+    assert primary_box["y"] + primary_box["height"] <= secondary_box["y"] + 1
+    assert not has_target_fill(row), "Intent rows should have a transparent background."
+
+
+def check_intent_list(section, version):
+    excluded = set(version.get("applicationHeaderIntentIndexes") or [])
+    records = [
+        (index, record)
+        for index, record in enumerate(version["profile"].get("intents") or [], start=1)
+        if index - 1 not in excluded
+    ]
+    intents = section.get_by_role("list", name="求职意向列表", exact=True)
+    rows = intents.locator("li[data-intent-index]")
     expect(section.get_by_text("查看补充信息", exact=True)).to_have_count(0)
+    expect(section.get_by_text("安排与偏好", exact=True)).to_have_count(0)
     if not records:
-        expect(table).to_have_count(0)
+        expect(intents).to_have_count(0)
         expect(section.get_by_text("当前档案无记录", exact=True)).to_be_visible()
-        return table.locator("[data-intent-index]")
-    headers = table.get_by_role("columnheader")
-    fields = INTENT_FIELDS + (("expectedIndustry", "期望行业"),) if any(
-        (item.get("expectedIndustry") or "").strip() for item in records
-    ) else INTENT_FIELDS
-    expect(headers).to_have_text(["序号", *(label for _, label in fields)])
-    rows = table.locator("tbody > tr[data-intent-index]")
+        return rows
+
     expect(rows).to_have_count(len(records))
-    for index, (row, item) in enumerate(zip(rows.all(), records, strict=True), start=1):
-        expect(row).to_have_attribute("data-intent-index", str(index))
-        expect(row.locator(":scope > :is(th, td)").first).to_have_text(str(index))
-        for column, (field, _) in enumerate(fields, start=1):
-            cell = row.locator(f':scope > [data-field-key="{field}"]')
-            expect(cell).to_be_visible()
-            bounds = cell.bounding_box()
-            header = headers.nth(column).bounding_box()
-            assert abs(bounds["x"] - header["x"]) <= 1
+    assert intents.evaluate("node => node.scrollWidth <= node.clientWidth + 1")
+    for index, (row, (source_index, item)) in enumerate(
+        zip(rows.all(), records, strict=True), start=1
+    ):
+        expect(row).to_have_attribute("data-intent-index", str(source_index))
+        expect(row.locator(".talent-intent-number")).to_have_text(str(index))
+        check_intent_presentation(row)
+        for field, _ in INTENT_FIELDS:
+            cell = row.locator(f'[data-field-key="{field}"]')
             value = intent_value(row, field)
             expected = item.get(field)
-            region = None
             if field == "expectedCity":
                 region = region_path(version, item.get("expectedCityCode"))
                 expected = region or item.get("expectedCityRaw") or expected
             if field == "noticePeriodDays":
-                if expected is None:
-                    expect(value).to_have_count(0)
-                else:
-                    expected = f"{expected} 天" if expected else "随时"
+                available = item.get("availableOn")
+                notice = (
+                    None if expected is None else "随时" if expected == 0 else f"{expected} 天"
+                )
+                combined = " · ".join(filter(None, (notice, available)))
+                expect(cell.locator("dd")).to_have_text(combined or "—")
+                if available:
+                    expect(cell.locator('[data-resume-field$=".availableOn"]')).to_have_text(available)
+                continue
             if not value.count():
                 assert not expected, f"Intent {index} lost {field}."
-                expect(cell).to_have_text(re.compile(r"^[-—]$"))
+                expect(cell.locator("dd")).to_have_text(re.compile(r"^[-—]$"))
                 continue
             if expected and field != "salaryText":
                 expect(value).to_have_text(expected.strip())
@@ -404,11 +475,10 @@ def check_intent_table(section, version):
             raw = value.text_content()
             if value.get_attribute("data-resume-unmatched") is not None:
                 expect(value).to_have_attribute("title", re.compile("未匹配"))
-                expect(value).to_have_attribute("title", re.compile(re.escape(raw)))
-            else:
-                expect(value).to_have_attribute("title", raw)
-            expect(value).to_have_css("white-space", "normal" if region else "nowrap")
-            expect(value).to_have_css("text-overflow", "clip" if region else "ellipsis")
+            elif (original := item.get("expectedCityRaw") if field == "expectedCity" else None) and original != raw:
+                expect(value).to_have_attribute(
+                    "title", f"简历原词 {original}"
+                )
     return rows
 
 
@@ -494,7 +564,9 @@ def check_left_labels(dialog):
             '[data-profile-section] [data-field-key="startPrecision"], [data-profile-section] [data-field-key="endPrecision"]'
         )
     ).to_have_count(0)
-    fields = dialog.locator("[data-profile-section] dt:not(.sr-only)").evaluate_all(
+    fields = dialog.locator(
+        "[data-profile-section] dt:not(.sr-only, .talent-intents dt)"
+    ).evaluate_all(
         """labels=>labels.flatMap(label=>{
           const value=label.nextElementSibling;
           if (!value || value.tagName!=='DD' || !label.getClientRects().length) return [];
@@ -522,7 +594,7 @@ def check_summary(summary, version):
     pairs = {
         "demographics": ["性别", "年龄", "出生年月"],
         "origin": ["民族", "籍贯", "政治面貌", "所在地"],
-        "education": ["学历", "毕业院校"],
+        "education": ["学历", "院校"],
         "contacts": ["手机", "微信", "邮箱"],
     }
     rows = summary.locator("[data-summary-row]")
@@ -624,7 +696,8 @@ def check_summary(summary, version):
         fact = facts.nth(index)
         expect(fact).to_have_text(value or "-")
         if value:
-            expect(fact).to_have_attribute("data-resume-field", f"basic.0.{key}")
+            path = "basic.ethnicity" if key == "ethnicity" else f"basic.0.{key}"
+            expect(fact).to_have_attribute("data-resume-field", path)
     location = region_path(version, basic.get("currentCityCode")) or re.sub(
         r"\s*[（(]住址距工作地\s*[\d.]+\s*(?:km|公里|米)[）)]\s*$",
         "",
@@ -1022,7 +1095,7 @@ def check_real_profile(page, url, record, output=None):
     for title in CHAPTERS[1:]:
         section = open_chapter(dialog, directory, title)
         if title == CHAPTERS[1]:
-            check_intent_table(section, record)
+            check_intent_list(section, record)
             if output:
                 page.evaluate("document.activeElement?.blur()")
                 section.screenshot(
@@ -1087,15 +1160,23 @@ def check_synthetic_profile(page, url, endpoint, envelope):
         "The summary must use the current fields."
     )
     check_summary(summary, detail)
-    for key in ("ethnicity", "currentLocation", "nativePlace"):
-        check_unmatched_text(summary.locator(f'[data-resume-field="basic.0.{key}"]'), False)
+    latest_education = summary.locator('[data-summary-row="education"]')
+    expect(latest_education.locator(".dossier-degree")).to_have_text(
+        re.compile(r"^[-—]$")
+    )
+    expect(latest_education.locator(".dossier-school dd")).to_have_text("合成最近披露院校")
+    expect(latest_education).not_to_contain_text("合成较早院校")
+    for path in ("basic.ethnicity", "basic.currentLocation", "basic.0.nativePlace"):
+        check_unmatched_text(summary.locator(f'[data-resume-field="{path}"]'), False)
     expect(basic.locator("[data-profile-subsection]")).to_have_count(0)
     expect(basic.get_by_text("出生日期（日）", exact=True)).to_have_count(0)
     check_contact_summary(summary, detail, exercise=True)
     check_origin(dialog, summary, data["data"])
     expect(summary.get_by_text(re.compile(rf"^{calculated}\s*岁$"))).to_be_visible()
     city_section = open_chapter(dialog, directory, CHAPTERS[1])
-    intents = check_intent_table(city_section, detail)
+    intents = check_intent_list(city_section, detail)
+    for text in ("合成不可显示工作安排", "合成不可显示偏好", "2039-12-29"):
+        expect(city_section).not_to_contain_text(text)
     for index, unmatched in ((0, False), (2, True)):
         check_unmatched_text(intent_value(intents.nth(index), "expectedCity"), unmatched)
     check_unmatched_text(intents.nth(1).locator('[data-field-key="expectedCity"]'), False)
@@ -1123,9 +1204,11 @@ def check_synthetic_profile(page, url, endpoint, envelope):
     expect(ambiguous_salary).to_contain_text(re.compile(r"≤\s*15,?000"))
     for field in ("expectedTitle", "expectedCity", "salaryText", "expectedIndustry"):
         long_value = intent_value(intents.nth(4), field)
-        assert long_value.evaluate(
-            "node => node.scrollWidth > node.clientWidth && getComputedStyle(node).overflowX === 'hidden'"
-        ), f"Long {field} should visually truncate within its cell."
+        assert long_value.evaluate("""element => {
+            const range = document.createRange();
+            range.selectNodeContents(element);
+            return new Set([...range.getClientRects()].map(rect => Math.round(rect.top))).size > 1;
+        }"""), f"Long {field} should wrap onto multiple visible lines."
     check_experiences(dialog, detail)
     education = open_chapter(dialog, directory, CHAPTERS[2])
     time_only = education.locator(".resume-experience-row").filter(
@@ -1193,13 +1276,14 @@ def check_synthetic_profile(page, url, endpoint, envelope):
     page.goto(f"{url}/resumes?{query}")
     intent = dialog.locator('[data-intent-index="1"]')
     expect(intent).to_be_focused()
-    assert has_target_fill(intent), "The intent row lost its mapping indicator."
+    assert has_focus_ring(intent), "The intent row lost its mapping indicator."
     expect(dialog.get_by_text("合成期望职能", exact=True)).to_have_count(0)
 
     detail["profile"].update(intents=[], evaluation={"summary": " \n "})
     detail["profile"]["basic"].update(
         totalWorkMonths=0,
         ethnicity=None,
+        ethnicityCode=None,
         ethnicityRaw="民族原词待核对",
         currentLocation=None,
         currentLocationRaw="广州市番禺大石",
@@ -1208,10 +1292,10 @@ def check_synthetic_profile(page, url, endpoint, envelope):
     page.goto(f"{url}/resumes?id={detail['id']}", wait_until="networkidle")
     check_work_years(summary, "0 年")
     for key, value in (("ethnicity", "民族原词待核对"), ("currentLocation", "广州市番禺大石")):
-        field = summary.locator(f'[data-resume-field="basic.0.{key}"]')
+        field = summary.locator(f'[data-resume-field="basic.{key}"]')
         expect(field).to_have_text(value)
         check_unmatched_text(field, True)
-    check_intent_table(dialog.locator('[data-profile-section="intents"]'), detail)
+    check_intent_list(dialog.locator('[data-profile-section="intents"]'), detail)
     for key in ("intents", "evaluation"):
         body = dialog.locator(f'[data-profile-section="{key}"] > p')
         expect(body).to_have_text("当前档案无记录")

@@ -86,7 +86,7 @@ def verify_published(request):
 def open_profile(page, portrait):
     page.goto(f"/talents?id={portrait['talentId']}", wait_until="networkidle")
     drawer = page.get_by_role("dialog")
-    expect_portrait_chapters(drawer)
+    expect_portrait_chapters(drawer, portrait)
     return drawer
 
 
@@ -180,6 +180,24 @@ def verify_career_records(page, portrait):
         "resume_certificate", "CET-4", 6,
         {"certificate_name": "CET-4", "kind": "证书", "valid_until": "2030-12-31"},
     )
+    driver_license = {
+        "family": "driver_license", "licenseClasses": ["C1"], "name": "机动车驾驶证",
+        "validityStatus": "unknown", "possessionStatus": "reported", "verificationStatus": "unverified",
+        "source": {**certificate["evidence"][0], "sourceType": "resume_self_evaluation"},
+    }
+    data["occupationalFacts"] = {
+        "experiences": [], "industryDurations": [], "jobIntentOptions": [],
+        "credentials": [
+            {
+                "family": "other", "licenseClasses": [], "name": "CET-4",
+                "validUntil": "2030-12-31", "validityStatus": "valid",
+                "possessionStatus": "reported", "verificationStatus": "unverified",
+                "source": certificate["evidence"][0],
+            },
+            driver_license,
+            {**driver_license, "source": {**driver_license["source"], "sourceType": "resume_work_experience"}},
+        ],
+    }
     data["dimensions"] = [
         dimension("experience", [old_work, work, project]),
         dimension("education", [education]),
@@ -211,6 +229,18 @@ def verify_career_records(page, portrait):
     data["avgTenureMonths"] = 11.9
     data["jobChangeCount"] = 4
     data["tags"] = [
+        {
+            "tagType": 2,
+            "category": "岗位",
+            "name": "交付负责人",
+            "evidence": work["evidence"],
+        },
+        {
+            "tagType": 20,
+            "category": "岗位实践",
+            "name": "配置联调",
+            "evidence": work["evidence"],
+        },
         {
             "tagType": 17,
             "category": "用工形式",
@@ -295,12 +325,12 @@ def verify_career_records(page, portrait):
     expect(items).to_have_text(titles[:5])
     expect(drawer.get_by_text("独立改进交付流程。", exact=True)).to_have_count(0)
     qualifications = drawer.get_by_role("region", name="技能与资质", exact=True)
-    expect(qualifications.get_by_role("heading", level=4)).to_have_text(["专业技能", "证书 / 成果"])
+    expect(qualifications.get_by_role("heading", level=4)).to_have_text(["专业技能", "证书 / 成果", "工具", "语言", "奖项"])
     pills = qualifications.locator(".credential-pill")
-    expect(pills).to_have_count(2)
-    expect(pills.locator(".credential-title")).to_have_text(["Python", "CET-4"])
-    expect(pills.locator(".credential-separator")).to_have_text(["/", "/"])
-    expect(pills.locator(".credential-value")).to_have_text(["熟练度 熟练", "有效期 2030-12-31"])
+    expect(pills).to_have_count(3)
+    expect(pills.locator(".credential-title")).to_have_text(["Python", "CET-4", "机动车驾驶证·准驾 C1"])
+    expect(pills.locator(".credential-separator")).to_have_text(["/", "/", "/"])
+    expect(pills.locator(".credential-value")).to_have_text(["熟练度 熟练", "有效期 2030-12-31", "有效期 未知"])
     basics = drawer.get_by_role("region", name="基本信息", exact=True)
     education_line = basics.locator(".education-facts")
     expect(education_line.get_by_text("合成院校/计算机科学与技术", exact=True)).to_be_visible()
@@ -321,6 +351,9 @@ def verify_career_records(page, portrait):
         return getComputedStyle(node).color === red;
     })"""), "Both short tenure and frequent job changes should use red text."
     tags = drawer.get_by_role("region", name="岗位画像标签", exact=True)
+    expect(tags.get_by_text("交付负责人", exact=True)).to_be_visible()
+    expect(tags.get_by_text("岗位实践", exact=True)).to_be_visible()
+    expect(tags.get_by_text("配置联调", exact=True)).to_be_visible()
     expect(tags.get_by_text("全职", exact=True)).to_be_visible()
     expect(tags.get_by_text("合成院校", exact=True)).to_have_count(0)
     expect(tags.get_by_text("合成交付企业", exact=True)).to_have_count(0)

@@ -4,9 +4,11 @@ defineProps<{ labels: string[] }>()
 // Published portraits can carry earlier display names for the same rule.
 const tones: Record<string, string> = {
   'GAP期长': 'gap', '履历空档': 'gap',
-  '时间冲突': 'conflict', '时间或经历冲突': 'conflict',
+  '时间冲突': 'conflict', '时间或经历冲突': 'conflict', '教育经历时间重叠': 'conflict', '经历时间重叠': 'conflict',
   '跨行/跨岗': 'career-change', '跨行业': 'career-change',
   '频繁跳槽': 'short-tenure', '频繁跳槽提示': 'short-tenure',
+  '项目任职日期矛盾': 'conflict', '至今日期矛盾': 'conflict', '任职性质矛盾': 'conflict',
+  '披露证照已到期': 'short-tenure',
 }
 </script>
 

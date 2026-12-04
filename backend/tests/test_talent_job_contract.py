@@ -3,19 +3,21 @@ import unittest
 from dataclasses import replace
 from unittest.mock import AsyncMock, Mock, patch
 
-from app.apps.task.jobs.resume_jobs import RESUME_JOBS
-from app.apps.task.jobs.talent_jobs import PROFILE_BUILD, TALENT_JOBS
-from app.core.task.job_contract import bind_job, parse_job_params
 from pyxxl.ctx import g
 from pyxxl.executor import JobHandler
 from pyxxl.schema import RunData
+
+from app.apps.task.jobs.resume_jobs import RESUME_JOBS
+from app.apps.task.jobs.talent_jobs import PROFILE_BUILD, SEARCH_REFRESH, TALENT_JOBS
+from app.core.task.job_contract import bind_job, parse_job_params
 
 BOUNDS = {"limit": (1, 200)}
 
 
 class TalentJobContractTests(unittest.TestCase):
     def test_handler_schedule_does_not_overlap_resume_handlers(self):
-        self.assertCountEqual(TALENT_JOBS, [PROFILE_BUILD])
+        self.assertCountEqual(TALENT_JOBS, [PROFILE_BUILD, SEARCH_REFRESH])
+        self.assertEqual(json.loads(SEARCH_REFRESH.default_params()), {"limit": 50})
         self.assertEqual(
             (PROFILE_BUILD.name, PROFILE_BUILD.cron, PROFILE_BUILD.timeout_seconds),
             ("talentProfileBuild", "20/30 * * * * ?", 180),

@@ -55,6 +55,7 @@ class Basic(ResumeData):
     )
     ethnicity: str | None = Field(default=None, max_length=64)
     ethnicity_raw: str | None = Field(default=None, max_length=64)
+    ethnicity_code: str | None = Field(default=None, pattern=r"^[A-Z]{2}$")
     birth_year: int | None = Field(default=None, ge=1900, le=2100)
     birth_month: int | None = Field(default=None, ge=1, le=12)
     current_location: str | None = Field(default=None, max_length=128)
@@ -172,6 +173,10 @@ class Intent(ResumeData):
     salary_period: Literal[1, 2, 3, 4] | None = None
     salary_months: int | None = Field(default=None, ge=1, le=255)
     notice_period_days: int | None = Field(default=None, ge=0, le=65535)
+    work_arrangement: str | None = Field(default=None, max_length=128)
+    preference_note: str | None = Field(default=None, max_length=500)
+    available_on: date | None = None
+    reported_on: date | None = None
 
     @model_validator(mode="after")
     def valid_salary(self):
@@ -228,6 +233,8 @@ class Certificate(ResumeData):
     issued_on: date | None = None
     valid_from: date | None = None
     valid_until: date | None = None
+    credential_scope: str | None = Field(default=None, max_length=128)
+    validity_note: str | None = Field(default=None, max_length=128)
 
     @model_validator(mode="after")
     def valid_period(self):

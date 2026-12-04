@@ -3,19 +3,23 @@ from datetime import date
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
+from pydantic import ValidationError
+
 from app.exception.errors import BusinessError
 from app.schemas.portrait_fit import CatalogTarget, ManualTarget
+from app.schemas.talent_occupational_facts import OccupationalFacts
+from app.schemas.talent_profile import ProfileEvidence
 from app.services.talent.job_fit import (
     Criterion,
     assess,
     catalog_criteria,
+    compare_criteria,
     compare_job,
     manual_criterion,
 )
-from pydantic import ValidationError
 
 
-def fact(label, basis, historical=False, refs=(), **fields):
+def fact(label, basis, historical=False, refs=(), evidence=(), **fields):
     return SimpleNamespace(
         label=label,
         basis=basis,
@@ -23,6 +27,7 @@ def fact(label, basis, historical=False, refs=(), **fields):
         value=label,
         fields=[SimpleNamespace(key=k, value=v) for k, v in fields.items()],
         catalog_refs=[SimpleNamespace(catalog=c, reference=r) for c, r in refs],
+        evidence=list(evidence),
     )
 
 
@@ -71,6 +76,242 @@ class JobFitRules(unittest.TestCase):
             "熟悉 Excel 宏",
         ):
             self.assertEqual(self.result(text), "unknown", text)
+
+    def test_grouped_mandatory_requirements_share_the_same_source_episode(self):
+        today = date(2026, 12, 3)
+        proof = ProfileEvidence(
+            resume_id="3",
+            record_id="11",
+            revision=1,
+            source_type="resume_work_experience",
+            snippet="医院信息化项目使用 SQL",
+        )
+        other = proof.model_copy(update={"record_id": "12"})
+        industry = fact(
+            "医疗行业",
+            "resume_industry",
+            refs=[("industry", "HY000123")],
+            evidence=[proof],
+        )
+        skill = fact("SQL", "skill_practice", refs=[("skill", "S1")], evidence=[other])
+        portrait = SimpleNamespace(
+            feature_groups=[SimpleNamespace(items=[industry, skill])]
+        )
+        criteria = list(
+            catalog_criteria(
+                {},
+                [
+                    catalog_row(
+                        "医疗行业",
+                        requirement_type=6,
+                        concept_code="HY000123",
+                        experience_group="clinical",
+                    ),
+                    catalog_row("SQL", concept_code="S1", experience_group="clinical"),
+                ],
+            )
+        )
+        partial = compare_criteria(portrait, criteria, None, today)
+        self.assertEqual([item.state for item in partial], ["unknown", "unknown"])
+        self.assertTrue(all(item.experience_group == "clinical" for item in partial))
+        skill.evidence = [proof]
+        complete = compare_criteria(portrait, criteria, None, today)
+        self.assertEqual([item.state for item in complete], ["supported", "supported"])
+        self.assertEqual(
+            [item.evidence[0].record_id for item in complete], ["11", "11"]
+        )
+
+    def test_model_skill_supports_preference_only_with_personal_practice(self):
+        today = date(2026, 12, 3)
+        record = {
+            "resumeId": "3",
+            "revision": 1,
+            "sourceType": "resume_project_experience",
+            "recordId": "11",
+        }
+
+        def comparison(relation, required):
+            occupation = OccupationalFacts.model_validate(
+                {
+                    "experiences": [
+                        {
+                            "kind": "project",
+                            "source": record,
+                            "historical": False,
+                            "industries": [],
+                            "skills": [],
+                            "skillCandidates": [
+                                {
+                                    "conceptCode": "S1",
+                                    "name": "SQL",
+                                    "weight": 0.9,
+                                    "relevance": 0.9,
+                                    "confidence": 0.9,
+                                    "relationship": relation,
+                                    "evidence": [
+                                        {
+                                            "basis": "talent_semantic",
+                                            "snippet": "SQL 查订单",
+                                        }
+                                    ],
+                                }
+                            ],
+                        }
+                    ],
+                    "industryDurations": [],
+                    "credentials": [],
+                    "jobIntentOptions": [],
+                }
+            )
+            portrait = SimpleNamespace(feature_groups=[], occupational_facts=occupation)
+            rule = Criterion(
+                "SQL", required, "SQL", "skill", ref="S1", experience_group="data"
+            )
+            return compare_criteria(portrait, [rule], None, today)[0]
+
+        self.assertEqual(comparison("team_environment", False).state, "unknown")
+        self.assertEqual(comparison("practiced_skill", True).state, "unknown")
+        positive = comparison("practiced_skill", False)
+        self.assertEqual(
+            (positive.state, positive.evidence[0].record_id), ("supported", "11")
+        )
+
+    def test_industry_preference_uses_semantic_confidence_and_relationship(self):
+        def comparison(basis, relation):
+            occupation = OccupationalFacts.model_validate(
+                {
+                    "experiences": [
+                        {
+                            "kind": "work",
+                            "source": {
+                                "resumeId": "3",
+                                "revision": 1,
+                                "sourceType": "resume_work_experience",
+                                "recordId": "11",
+                            },
+                            "historical": False,
+                            "industries": [],
+                            "skills": [],
+                            "industryCandidates": [
+                                {
+                                    "conceptCode": "DAIRY",
+                                    "name": "乳制品",
+                                    "confidence": 0.88,
+                                    "relationship": relation,
+                                    "evidence": [{"basis": basis, "snippet": "乳制品"}],
+                                }
+                            ],
+                        }
+                    ],
+                    "industryDurations": [],
+                    "credentials": [],
+                    "jobIntentOptions": [],
+                }
+            )
+            portrait = SimpleNamespace(feature_groups=[], occupational_facts=occupation)
+            rule = Criterion(
+                "乳制品行业经验", False, "乳制品行业经验", "industry", ref="DAIRY"
+            )
+            return compare_criteria(portrait, [rule], None, date(2026, 12, 3))[0]
+
+        self.assertEqual(comparison("industry_claim", "work_industry").state, "unknown")
+        self.assertEqual(
+            comparison("talent_semantic", "customer_industry").state, "unknown"
+        )
+        semantic = comparison("talent_semantic", "work_industry")
+        self.assertEqual(
+            (semantic.state, semantic.evidence[0].confidence), ("supported", 0.88)
+        )
+
+    def test_strict_does_not_equate_driving_practice_with_title_or_certificate(self):
+        proof = ProfileEvidence(
+            resume_id="3",
+            revision=1,
+            record_id="11",
+            source_type="resume_work_experience",
+            snippet="配送驾驶员",
+        )
+        occupation = fact(
+            "配送驾驶员",
+            "work_record",
+            evidence=[proof],
+            responsibilities="培训司机驾驶厢式货车",
+        )
+        documents = SimpleNamespace(
+            feature_groups=[SimpleNamespace(items=[occupation])]
+        )
+        rule = Criterion("驾驶实操", True, "驾驶实操", "experience")
+        today = date(2026, 12, 3)
+        self.assertEqual(
+            compare_criteria(documents, [rule], None, today, strict=True)[0].state,
+            "unknown",
+        )
+        occupation.fields[0].value = "持有驾驶证并开展车辆巡视"
+        self.assertEqual(
+            compare_criteria(documents, [rule], None, today, strict=True)[0].state,
+            "unknown",
+        )
+        occupation.fields[0].value = "独立驾驶厢式货车完成配送"
+        result = compare_criteria(documents, [rule], None, today, strict=True)[0]
+        self.assertEqual(
+            (result.state, result.evidence[0].snippet),
+            ("supported", "独立驾驶厢式货车完成配送"),
+        )
+
+    def test_strict_valid_license_requires_validity_evidence_and_correct_class(self):
+        credential = {
+            "family": "driver_license",
+            "name": "机动车驾驶证 C1",
+            "licenseClasses": ["C1"],
+            "possessionStatus": "reported",
+            "validityStatus": "unknown",
+            "verificationStatus": "unverified",
+            "source": {
+                "resumeId": "3",
+                "revision": 1,
+                "recordId": "8",
+                "sourceType": "resume_certificate",
+                "snippet": "机动车驾驶证 C1",
+            },
+        }
+        rule = Criterion("有效C1驾照", True, "有效C1驾照", "certificate")
+        today = date(2026, 12, 3)
+
+        def comparison(**changes):
+            occupation = OccupationalFacts.model_validate(
+                {
+                    "experiences": [],
+                    "industryDurations": [],
+                    "jobIntentOptions": [],
+                    "credentials": [credential | changes],
+                }
+            )
+            docs = SimpleNamespace(feature_groups=[], occupational_facts=occupation)
+            return compare_criteria(docs, [rule], None, today, strict=True)[0]
+
+        self.assertEqual(comparison().state, "unknown")
+        self.assertEqual(comparison(validUntil="2025-01-01").state, "gap")
+        self.assertEqual(
+            comparison(validUntil="2028-01-01", licenseClasses=["C2"]).state, "unknown"
+        )
+        valid = comparison(validUntil="2028-01-01")
+        self.assertEqual(valid.state, "supported")
+        self.assertIn("2028-01-01", valid.evidence[0].snippet)
+
+    def test_strict_scoped_practice_is_distinct_from_disclosed_skill_grade(self):
+        item = fact("SQL", "skill_declared", refs=[("skill", "S1")], level="熟练")
+        docs = SimpleNamespace(feature_groups=[SimpleNamespace(items=[item])])
+        today = date(2026, 12, 3)
+        grade = Criterion("熟练SQL", True, "SQL", "skill", level=3, ref="S1")
+        practice = Criterion("SQL实操", True, "SQL实操", "skill", ref="S1")
+        self.assertEqual(
+            compare_criteria(docs, [grade], None, today, strict=True)[0].state,
+            "supported",
+        )
+        self.assertEqual(
+            compare_criteria(docs, [practice], None, today, strict=True)[0].state,
+            "unknown",
+        )
 
     def test_education_school_background_and_duration_criteria(self):
         self.assertEqual(self.result("本科及以上"), "gap")

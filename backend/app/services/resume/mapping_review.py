@@ -19,6 +19,7 @@ from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError
 from app.exception.resume_errors import resume_conflict
 from app.models.knowledge import (
+    CATALOGS,
     RESUME_MAPPING_SUBJECT,
     TALENT_MAPPING_SUBJECT,
     kb_mapping_occurrence,
@@ -27,7 +28,16 @@ from app.models.knowledge import (
 from app.models.talent import talent_profile
 from app.schemas.resume.profile import ResumeProfile
 from app.services.resume import mapping_catalog
-from app.services.resume.dictionary import _links
+from app.services.resume.archive_semantics_review import (
+    apply_archive_semantic_review,
+    current_archive_semantic_fields,
+    is_archive_semantic_path,
+)
+from app.services.resume.dictionary import (
+    _catalog_entries,
+    _links,
+    write_reviewed_demographics,
+)
 from app.services.resume.mapping_index import (
     occurrence_values,
     same_occurrence,
@@ -260,6 +270,7 @@ class MappingReviewService:
                 if profile
                 else {}
             )
+            semantic_fields = current_archive_semantic_fields(document)
             current = {
                 str(row["id"]): row
                 for row in connection.execute(
@@ -272,10 +283,13 @@ class MappingReviewService:
             for item in selections:
                 row = current.get(item.id)
                 is_portrait = initial[item.id][1] == TALENT_MAPPING_SUBJECT
+                is_semantic = (
+                    row and not is_portrait and is_archive_semantic_path(row["path"])
+                )
                 owner = initial[item.id][2]
                 revision = (
                     (row["review_id"] or 0)
-                    if row and is_portrait
+                    if row and (is_portrait or is_semantic)
                     else document["revision"]
                 )
                 if not row or not row["is_active"] or item.revision != revision:
@@ -291,7 +305,11 @@ class MappingReviewService:
                 elif row["status"] not in ("pending", "deferred", "ignored"):
                     reason = "词条出现项已经完成审核"
                 elif not is_portrait and (
-                    not (field := fields.get(row["path"]))
+                    not (
+                        field := (semantic_fields if is_semantic else fields).get(
+                            row["path"]
+                        )
+                    )
                     or not same_occurrence(row, field)
                 ):
                     reason = "原值或限定条件已变更，请刷新后重新选择"
@@ -378,7 +396,16 @@ class MappingReviewService:
         occurrence = kb_mapping_occurrence
         status = "ignored" if body.action == "ignore" else "deferred"
         resume_items = [
-            row for row in items if row["subject_type"] == RESUME_MAPPING_SUBJECT
+            row
+            for row in items
+            if row["subject_type"] == RESUME_MAPPING_SUBJECT
+            and not is_archive_semantic_path(row["path"])
+        ]
+        semantic_items = [
+            row
+            for row in items
+            if row["subject_type"] == RESUME_MAPPING_SUBJECT
+            and is_archive_semantic_path(row["path"])
         ]
         portrait_ids = {
             row["subject_id"]
@@ -387,9 +414,14 @@ class MappingReviewService:
         }
         if target is not None and resume_items:
             paths = {row["path"] for row in resume_items}
-            for link in _links(profile):
-                if link.path in paths:
-                    setattr(link.item, link.field, target)
+            if body.catalog in {"region", "ethnicity"}:
+                spec = CATALOGS[body.catalog]
+                (term,) = _catalog_entries(connection, spec, references={target})
+                write_reviewed_demographics(profile, paths, target, term[spec.label])
+            else:
+                for link in _links(profile):
+                    if link.path in paths:
+                        setattr(link.item, link.field, target)
             try:
                 profile = ResumeProfile.model_validate(profile.model_dump())
             except ValidationError:
@@ -410,12 +442,33 @@ class MappingReviewService:
             )
         elif resume_items:
             archive._advance(connection, document)
-        if resume_items:
+        elif target is not None and portrait_ids:
+            from app.dao.talent_profile import refresh_resume_portrait_knowledge
+
+            if profile is None:
+                profile = archive.current_profile(ResumeDAO(connection), document)
+            refresh_resume_portrait_knowledge(
+                connection, resume_id, contacts=profile.contacts if profile else ()
+            )
+        revision = document["revision"] + bool(resume_items)
+        if target is not None:
+            for row in semantic_items:
+                apply_archive_semantic_review(
+                    connection,
+                    dict(row)
+                    | {
+                        "reference": target,
+                        "review_id": review_id,
+                        "revision": revision,
+                    },
+                    archive.actor,
+                )
+        if resume_items or semantic_items:
             archive._log(connection, resume_id, _ACTIONS[body.action], body.reason)
         for owner in sorted(portrait_ids):
             if target is not None:
                 construction.mark_profile_pending(connection, owner, archive.actor)
         return {
             "resumeId": str(resume_id),
-            "revision": document["revision"] + bool(resume_items),
+            "revision": revision,
         }

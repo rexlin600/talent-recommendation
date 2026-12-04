@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="diagram-title diagram-desc" data-style-id="1" data-diagram-type="er" data-quality-profile="standard" data-min-node-gap="40" data-min-segment-length="16" data-max-bridged-crossings="0" viewBox="0 0 2326 1460" width="2326" height="1460">
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="diagram-title diagram-desc" data-style-id="1" data-diagram-type="er" data-quality-profile="standard" data-min-node-gap="40" data-min-segment-length="16" data-max-bridged-crossings="0" viewBox="0 0 2440 1454" width="2440" height="1454">
   <title id="diagram-title">简历ER图</title>
-  <desc id="diagram-desc">来源文档、解析尝试、解析快照与当前结构化档案。资料来源 docs/schema/1. schema_resume.sql。虚线表示应用层逻辑关联。</desc>
+  <desc id="diagram-desc">resume 是简历主表，关联右侧的解析任务与快照组，以及下方的十二张当前档案明细表。解析快照保存明示字段和逐字段原文证据，主表的词库快照保存确定性引用、目录属性及可用引文。资料来源 docs/schema/1. schema_resume.sql。虚线表示应用层逻辑关联。</desc>
   <style>
     text { font-family: "Helvetica Neue", Helvetica, Arial, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; }
     .title, .table, .column { fill: #111827; }
@@ -19,521 +19,538 @@
     .section { font-size: 14px; font-weight: 600; fill: #334155; }
     .body, .source { font-size: 13px; }
     .logic { fill: none; stroke: #2563eb; stroke-width: 1.5; stroke-dasharray: 5 4; }
-    .json { stroke: #15803d; }
+    .group-title { font-size: 18px; font-weight: 700; }
+    .group-detail { font-size: 14px; fill: #475569; }
 </style>
-  <rect x="0" y="0" width="2326" height="1460" fill="#ffffff" data-graph-role="background" />
-  <g id="heading" data-graph-role="reserved" data-graph-bounds="48 29 2278 98">
-    <text x="48" y="62" class="title">简历ER图</text>
-    <text x="49" y="91" class="subtitle">来源文档、解析尝试与当前结构化档案</text>
+  <rect x="0" y="0" width="2440" height="1454" fill="#ffffff" data-graph-role="background" />
+  <g id="heading" data-graph-role="reserved" data-graph-bounds="40 29 2400 98">
+    <text x="40" y="62" class="title">简历ER图</text>
+    <text x="41" y="91" class="subtitle">来源文档、解析证据与当前档案</text>
   </g>
-  <line x1="48" y1="110" x2="2278" y2="110" stroke="#e2e8f0" />
+  <line x1="40" y1="110" x2="2400" y2="110" stroke="#e2e8f0" />
+  <g id="sections">
+    <rect id="resume-main" x="922" y="130" width="510" height="380" fill="#f5f9ff" stroke="#bfdbfe" rx="12" data-graph-role="container" />
+    <text x="948" y="161" class="group-title" fill="#1e40af" data-graph-role="reserved">简历主表</text>
+    <rect id="parse-records" x="1520" y="130" width="880" height="332" fill="#faf8ff" stroke="#ddd6fe" rx="12" data-graph-role="container" />
+    <text x="1552" y="161" class="group-title" fill="#5b21b6" data-graph-role="reserved">解析任务与快照</text>
+    <rect id="archive-details" x="40" y="534" width="2360" height="820" fill="#f5faf9" stroke="#c7e2de" rx="12" data-graph-role="container" />
+    <g id="archive-heading" data-graph-role="reserved" data-graph-bounds="62 546 416 586">
+      <text x="62" y="563" class="group-title" fill="#115e59">当前档案明细</text>
+      <text x="62" y="584" class="group-detail">12 张明细表通过 resume_id 归属同一份简历</text>
+    </g>
+  </g>
   <g id="relationships">
-    <path id="resume--resume_basic--resume_id" d="M 1058 638 L 1058 597 L 213 597 L 213 455" class="logic" data-graph-role="edge" data-source="resume" data-target="resume_basic" data-relation-field="resume_id" data-source-cardinality="1" data-target-cardinality="0..1" />
-    <path id="resume--resume_contact--resume_id" d="M 1100 638 L 1100 571 L 593 571 L 593 306" class="logic" data-graph-role="edge" data-source="resume" data-target="resume_contact" data-relation-field="resume_id" data-source-cardinality="1" data-target-cardinality="0..*" />
-    <path id="resume--resume_education--resume_id" d="M 1142 638 L 1142 545 L 973 545 L 973 350" class="logic" data-graph-role="edge" data-source="resume" data-target="resume_education" data-relation-field="resume_id" data-source-cardinality="1" data-target-cardinality="0..*" />
-    <path id="resume--resume_intent--resume_id" d="M 1184 638 L 1184 545 L 1353 545 L 1353 438" class="logic" data-graph-role="edge" data-source="resume" data-target="resume_intent" data-relation-field="resume_id" data-source-cardinality="1" data-target-cardinality="0..*" />
-    <path id="resume--resume_work_experience--resume_id" d="M 1226 638 L 1226 571 L 1733 571 L 1733 404" class="logic" data-graph-role="edge" data-source="resume" data-target="resume_work_experience" data-relation-field="resume_id" data-source-cardinality="1" data-target-cardinality="0..*" />
-    <path id="resume--resume_project_experience--resume_id" d="M 1268 638 L 1268 597 L 2113 597 L 2113 404" class="logic" data-graph-role="edge" data-source="resume" data-target="resume_project_experience" data-relation-field="resume_id" data-source-cardinality="1" data-target-cardinality="0..*" />
-    <path id="resume--resume_certificate--resume_id" d="M 1058 945 L 1058 986 L 213 986 L 213 1113" class="logic" data-graph-role="edge" data-source="resume" data-target="resume_certificate" data-relation-field="resume_id" data-source-cardinality="1" data-target-cardinality="0..*" />
-    <path id="resume--resume_award--resume_id" d="M 1100 945 L 1100 1012 L 593 1012 L 593 1113" class="logic" data-graph-role="edge" data-source="resume" data-target="resume_award" data-relation-field="resume_id" data-source-cardinality="1" data-target-cardinality="0..*" />
-    <path id="resume--resume_language--resume_id" d="M 1142 945 L 1142 1038 L 973 1038 L 973 1113" class="logic" data-graph-role="edge" data-source="resume" data-target="resume_language" data-relation-field="resume_id" data-source-cardinality="1" data-target-cardinality="0..*" />
-    <path id="resume--resume_skill--resume_id" d="M 1184 945 L 1184 1038 L 1353 1038 L 1353 1113" class="logic" data-graph-role="edge" data-source="resume" data-target="resume_skill" data-relation-field="resume_id" data-source-cardinality="1" data-target-cardinality="0..*" />
-    <path id="resume--resume_self_evaluation--resume_id" d="M 1226 945 L 1226 1012 L 1733 1012 L 1733 1113" class="logic" data-graph-role="edge" data-source="resume" data-target="resume_self_evaluation" data-relation-field="resume_id" data-source-cardinality="1" data-target-cardinality="0..1" />
-    <path id="resume--resume_link--resume_id" d="M 1268 945 L 1268 986 L 2113 986 L 2113 1113" class="logic" data-graph-role="edge" data-source="resume" data-target="resume_link" data-relation-field="resume_id" data-source-cardinality="1" data-target-cardinality="0..*" />
-    <path id="resume_work_experience--resume_project_experience--work_experience_id" d="M 1898 247 L 1948 247" class="logic" data-graph-role="edge" data-source="resume_work_experience" data-target="resume_project_experience" data-relation-field="work_experience_id" data-source-cardinality="0..1" data-target-cardinality="0..*" />
-    <path id="resume--resume_parse_task--resume_id" d="M 1392 749 L 1531 749" class="logic" data-graph-role="edge" data-source="resume" data-target="resume_parse_task" data-relation-field="resume_id" data-source-cardinality="1" data-target-cardinality="0..*" />
-    <path id="resume_parse_task--resume_parse_snapshot--parse_task_id" d="M 1861 749 L 1948 749" class="logic" data-graph-role="edge" data-source="resume_parse_task" data-target="resume_parse_snapshot" data-relation-field="parse_task_id" data-source-cardinality="1" data-target-cardinality="0..1" />
-    <path id="resume_parse_task--resume--profile_parse_task_id" d="M 1531 808 L 1392 808" class="logic" data-graph-role="edge" data-source="resume_parse_task" data-target="resume" data-relation-field="profile_parse_task_id" data-source-cardinality="0..1" data-target-cardinality="0..1" />
+    <path id="resume--resume_parse_task--resume_id" d="M 1406 286 H 1552" class="logic" data-graph-role="edge" data-source="resume" data-target="resume_parse_task" data-relation-field="resume_id" data-source-cardinality="1" data-target-cardinality="0..*" />
+    <path id="resume_parse_task--resume--profile_parse_task_id" d="M 1552 348 H 1406" class="logic" data-graph-role="edge" data-source="resume_parse_task" data-target="resume" data-relation-field="profile_parse_task_id" data-source-cardinality="0..1" data-target-cardinality="0..1" />
+    <path id="resume_parse_task--resume_parse_snapshot--parse_task_id" d="M 1882 286 H 2020" class="logic" data-graph-role="edge" data-source="resume_parse_task" data-target="resume_parse_snapshot" data-relation-field="parse_task_id" data-source-cardinality="1" data-target-cardinality="0..1" />
+    <path id="resume_work_experience--resume_project_experience--work_experience_id" d="M 1180 847 H 1230" class="logic" data-graph-role="edge" data-source="resume_work_experience" data-target="resume_project_experience" data-relation-field="work_experience_id" data-source-cardinality="0..1" data-target-cardinality="0..*" />
+    <path id="resume--resume_certificate--resume_id" d="M 968 485 V 604 H 70 V 1100" class="logic" data-graph-role="edge" data-source="resume" data-target="resume_certificate" data-relation-field="resume_id" data-source-cardinality="1" data-target-cardinality="0..*" />
+    <path id="resume--resume_basic--resume_id" d="M 1006 485 V 624 H 255 V 744" class="logic" data-graph-role="edge" data-source="resume" data-target="resume_basic" data-relation-field="resume_id" data-source-cardinality="1" data-target-cardinality="0..1" />
+    <path id="resume--resume_award--resume_id" d="M 1044 485 V 644 H 445 V 1100" class="logic" data-graph-role="edge" data-source="resume" data-target="resume_award" data-relation-field="resume_id" data-source-cardinality="1" data-target-cardinality="0..*" />
+    <path id="resume--resume_contact--resume_id" d="M 1082 485 V 664 H 635 V 744" class="logic" data-graph-role="edge" data-source="resume" data-target="resume_contact" data-relation-field="resume_id" data-source-cardinality="1" data-target-cardinality="0..*" />
+    <path id="resume--resume_language--resume_id" d="M 1120 485 V 684 H 825 V 1100" class="logic" data-graph-role="edge" data-source="resume" data-target="resume_language" data-relation-field="resume_id" data-source-cardinality="1" data-target-cardinality="0..*" />
+    <path id="resume--resume_work_experience--resume_id" d="M 1158 485 V 704 H 1015 V 744" class="logic" data-graph-role="edge" data-source="resume" data-target="resume_work_experience" data-relation-field="resume_id" data-source-cardinality="1" data-target-cardinality="0..*" />
+    <path id="resume--resume_project_experience--resume_id" d="M 1196 485 V 704 H 1395 V 744" class="logic" data-graph-role="edge" data-source="resume" data-target="resume_project_experience" data-relation-field="resume_id" data-source-cardinality="1" data-target-cardinality="0..*" />
+    <path id="resume--resume_skill--resume_id" d="M 1234 485 V 684 H 1585 V 1100" class="logic" data-graph-role="edge" data-source="resume" data-target="resume_skill" data-relation-field="resume_id" data-source-cardinality="1" data-target-cardinality="0..*" />
+    <path id="resume--resume_education--resume_id" d="M 1272 485 V 664 H 1775 V 744" class="logic" data-graph-role="edge" data-source="resume" data-target="resume_education" data-relation-field="resume_id" data-source-cardinality="1" data-target-cardinality="0..*" />
+    <path id="resume--resume_self_evaluation--resume_id" d="M 1310 485 V 644 H 1965 V 1100" class="logic" data-graph-role="edge" data-source="resume" data-target="resume_self_evaluation" data-relation-field="resume_id" data-source-cardinality="1" data-target-cardinality="0..1" />
+    <path id="resume--resume_intent--resume_id" d="M 1348 485 V 624 H 2165 V 744" class="logic" data-graph-role="edge" data-source="resume" data-target="resume_intent" data-relation-field="resume_id" data-source-cardinality="1" data-target-cardinality="0..*" />
+    <path id="resume--resume_link--resume_id" d="M 1386 485 V 604 H 2360 V 1100" class="logic" data-graph-role="edge" data-source="resume" data-target="resume_link" data-relation-field="resume_id" data-source-cardinality="1" data-target-cardinality="0..*" />
   </g>
   <g id="entities">
-    <g id="resume_basic" data-graph-role="node" data-node-id="resume_basic" data-graph-bounds="48 144 378 455" data-schema="1. schema_resume.sql" data-domain="local">
-      <title>resume_basic · 基本信息</title>
-      <rect x="48" y="144" width="330" height="311" fill="#ffffff" rx="8" />
-      <path d="M 48 192 V 152 Q 48 144 56 144 H 370 Q 378 144 378 152 V 192 Z" fill="#eff6ff" />
-      <rect x="48" y="144" width="330" height="311" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
-      <line x1="49" y1="192" x2="377" y2="192" stroke="#e2e8f0" />
-      <text x="63" y="165" class="table">resume_basic</text>
-      <text x="63" y="183" class="caption" fill="#1e40af">基本信息</text>
-      <text x="63" y="211" class="pk-tag">PK</text>
-      <text x="90" y="211" class="column pk" data-column="id" data-nullable="false">id</text>
-      <text x="363" y="211" class="type" text-anchor="end">BIGINT</text>
-      <text x="90" y="228" class="column ref" data-column="resume_id" data-nullable="false">resume_id</text>
-      <text x="363" y="228" class="type" text-anchor="end">BIGINT</text>
-      <text x="90" y="245" class="column" data-column="name" data-nullable="true">name</text>
-      <text x="363" y="245" class="type" text-anchor="end">VARCHAR(128) ?</text>
-      <text x="90" y="262" class="column" data-column="ethnicity_raw" data-nullable="true">ethnicity_raw</text>
-      <text x="363" y="262" class="type" text-anchor="end">VARCHAR(64) ?</text>
-      <text x="90" y="279" class="column ref" data-column="ethnicity" data-nullable="true">ethnicity</text>
-      <text x="363" y="279" class="type" text-anchor="end">VARCHAR(64) ?</text>
-      <text x="90" y="296" class="column" data-column="current_location_raw" data-nullable="true">current_location_raw</text>
-      <text x="363" y="296" class="type" text-anchor="end">VARCHAR(128) ?</text>
-      <text x="90" y="313" class="column" data-column="current_location" data-nullable="true">current_location</text>
-      <text x="363" y="313" class="type" text-anchor="end">VARCHAR(128) ?</text>
-      <text x="90" y="330" class="column ref" data-column="current_city_code" data-nullable="true">current_city_code</text>
-      <text x="363" y="330" class="type" text-anchor="end">VARCHAR(12) ?</text>
-      <text x="90" y="347" class="column" data-column="reported_age" data-nullable="true">reported_age</text>
-      <text x="363" y="347" class="type" text-anchor="end">TINYINT UNSIGNED ?</text>
-      <text x="90" y="364" class="column" data-column="work_start_year" data-nullable="true">work_start_year</text>
-      <text x="363" y="364" class="type" text-anchor="end">SMALLINT UNSIGNED ?</text>
-      <text x="90" y="381" class="column" data-column="work_start_month" data-nullable="true">work_start_month</text>
-      <text x="363" y="381" class="type" text-anchor="end">TINYINT UNSIGNED ?</text>
-      <text x="90" y="398" class="column" data-column="total_work_months" data-nullable="true">total_work_months</text>
-      <text x="363" y="398" class="type" text-anchor="end">SMALLINT UNSIGNED ?</text>
-      <text x="90" y="415" class="column" data-column="is_deleted" data-nullable="false">is_deleted</text>
-      <text x="363" y="415" class="type" text-anchor="end">BIGINT UNSIGNED</text>
-      <line x1="63" y1="426" x2="363" y2="426" stroke="#e2e8f0" />
-      <text x="63" y="442" class="uk-tag">UK</text>
-      <text x="90" y="442" class="unique">resume_id, is_deleted</text>
+    <g id="resume" data-graph-role="node" data-node-id="resume" data-graph-bounds="948 178 1406 485" data-section="resume-main" data-schema="1. schema_resume.sql" data-domain="local">
+      <title>resume · 来源文档与当前档案状态</title>
+      <rect x="948" y="178" width="458" height="307" fill="#ffffff" rx="8" />
+      <path d="M 948 226 V 186 Q 948 178 956 178 H 1398 Q 1406 178 1406 186 V 226 Z" fill="#dbeafe" />
+      <rect x="948" y="178" width="458" height="307" fill="none" stroke="#60a5fa" stroke-width="2" rx="8" />
+      <line x1="949" y1="226" x2="1405" y2="226" stroke="#e2e8f0" />
+      <text x="963" y="199" class="table">resume</text>
+      <text x="963" y="217" class="caption" fill="#1e40af">来源文档与当前档案状态</text>
+      <text x="963" y="245" class="pk-tag">PK</text>
+      <text x="990" y="245" class="column pk" data-column="id" data-nullable="false">id</text>
+      <text x="1391" y="245" class="type" text-anchor="end">BIGINT</text>
+      <text x="990" y="262" class="column" data-column="channel_code" data-nullable="false">channel_code</text>
+      <text x="1391" y="262" class="type" text-anchor="end">SMALLINT UNSIGNED</text>
+      <text x="990" y="279" class="column" data-column="source_key" data-nullable="false">source_key</text>
+      <text x="1391" y="279" class="type" text-anchor="end">VARCHAR(256)</text>
+      <text x="990" y="296" class="column" data-column="sha256" data-nullable="false">sha256</text>
+      <text x="1391" y="296" class="type" text-anchor="end">CHAR(64)</text>
+      <text x="990" y="313" class="column" data-column="status" data-nullable="false">status</text>
+      <text x="1391" y="313" class="type" text-anchor="end">TINYINT UNSIGNED</text>
+      <text x="990" y="330" class="column" data-column="file_id" data-nullable="true">file_id</text>
+      <text x="1391" y="330" class="type" text-anchor="end">VARCHAR(128) ?</text>
+      <text x="990" y="347" class="column" data-column="structured_content" data-nullable="true">structured_content</text>
+      <text x="1391" y="347" class="type" text-anchor="end">JSON ?</text>
+      <text x="990" y="364" class="column" data-column="credentials" data-nullable="true">credentials</text>
+      <text x="1391" y="364" class="type" text-anchor="end">JSON ?</text>
+      <text x="990" y="381" class="column" data-column="revision" data-nullable="false">revision</text>
+      <text x="1391" y="381" class="type" text-anchor="end">INT UNSIGNED</text>
+      <text x="990" y="398" class="column" data-column="confirmed_at" data-nullable="true">confirmed_at</text>
+      <text x="1391" y="398" class="type" text-anchor="end">DATETIME(3) ?</text>
+      <text x="990" y="415" class="column ref" data-column="profile_parse_task_id" data-nullable="true">profile_parse_task_id</text>
+      <text x="1391" y="415" class="type" text-anchor="end">BIGINT ?</text>
+      <text x="990" y="432" class="column" data-column="portrait_knowledge_snapshot" data-nullable="true">portrait_knowledge_snapshot</text>
+      <text x="1391" y="432" class="type" text-anchor="end">JSON ?</text>
+      <line x1="963" y1="441" x2="1391" y2="441" stroke="#e2e8f0" />
+      <text x="963" y="456" class="uk-tag">UK</text>
+      <text x="990" y="456" class="unique">channel_code, source_key, sha256</text>
+      <line x1="963" y1="462" x2="1391" y2="462" stroke="#e2e8f0" />
+      <text x="963" y="476" class="note">词库快照保存确定性引用、目录属性及可用引文。</text>
     </g>
-    <g id="resume_contact" data-graph-role="node" data-node-id="resume_contact" data-graph-bounds="428 144 758 306" data-schema="1. schema_resume.sql" data-domain="local">
-      <title>resume_contact · 联系方式</title>
-      <rect x="428" y="144" width="330" height="162" fill="#ffffff" rx="8" />
-      <path d="M 428 192 V 152 Q 428 144 436 144 H 750 Q 758 144 758 152 V 192 Z" fill="#eff6ff" />
-      <rect x="428" y="144" width="330" height="162" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
-      <line x1="429" y1="192" x2="757" y2="192" stroke="#e2e8f0" />
-      <text x="443" y="165" class="table">resume_contact</text>
-      <text x="443" y="183" class="caption" fill="#1e40af">联系方式</text>
-      <text x="443" y="211" class="pk-tag">PK</text>
-      <text x="470" y="211" class="column pk" data-column="id" data-nullable="false">id</text>
-      <text x="743" y="211" class="type" text-anchor="end">BIGINT</text>
-      <text x="470" y="228" class="column ref" data-column="resume_id" data-nullable="false">resume_id</text>
-      <text x="743" y="228" class="type" text-anchor="end">BIGINT</text>
-      <text x="470" y="245" class="column" data-column="contact_type" data-nullable="false">contact_type</text>
-      <text x="743" y="245" class="type" text-anchor="end">TINYINT UNSIGNED</text>
-      <text x="470" y="262" class="column" data-column="value_cipher" data-nullable="false">value_cipher</text>
-      <text x="743" y="262" class="type" text-anchor="end">VARBINARY(2048)</text>
-      <text x="470" y="279" class="column" data-column="value_hash" data-nullable="false">value_hash</text>
-      <text x="743" y="279" class="type" text-anchor="end">BINARY(32)</text>
-      <text x="470" y="296" class="column" data-column="key_version" data-nullable="false">key_version</text>
-      <text x="743" y="296" class="type" text-anchor="end">SMALLINT UNSIGNED</text>
-    </g>
-    <g id="resume_education" data-graph-role="node" data-node-id="resume_education" data-graph-bounds="808 144 1138 350" data-schema="1. schema_resume.sql" data-domain="local">
-      <title>resume_education · 教育经历</title>
-      <rect x="808" y="144" width="330" height="206" fill="#ffffff" rx="8" />
-      <path d="M 808 192 V 152 Q 808 144 816 144 H 1130 Q 1138 144 1138 152 V 192 Z" fill="#eff6ff" />
-      <rect x="808" y="144" width="330" height="206" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
-      <line x1="809" y1="192" x2="1137" y2="192" stroke="#e2e8f0" />
-      <text x="823" y="165" class="table">resume_education</text>
-      <text x="823" y="183" class="caption" fill="#1e40af">教育经历</text>
-      <text x="823" y="211" class="pk-tag">PK</text>
-      <text x="850" y="211" class="column pk" data-column="id" data-nullable="false">id</text>
-      <text x="1123" y="211" class="type" text-anchor="end">BIGINT</text>
-      <text x="850" y="228" class="column ref" data-column="resume_id" data-nullable="false">resume_id</text>
-      <text x="1123" y="228" class="type" text-anchor="end">BIGINT</text>
-      <text x="850" y="245" class="column ref" data-column="school_id" data-nullable="true">school_id</text>
-      <text x="1123" y="245" class="type" text-anchor="end">BIGINT ?</text>
-      <text x="850" y="262" class="column" data-column="school_name" data-nullable="true">school_name</text>
-      <text x="1123" y="262" class="type" text-anchor="end">VARCHAR(192) ?</text>
-      <text x="850" y="279" class="column ref" data-column="major_concept_code" data-nullable="true">major_concept_code</text>
-      <text x="1123" y="279" class="type" text-anchor="end">CHAR(8) ?</text>
-      <text x="850" y="296" class="column" data-column="education_level" data-nullable="true">education_level</text>
-      <text x="1123" y="296" class="type" text-anchor="end">TINYINT UNSIGNED ?</text>
-      <line x1="823" y1="307" x2="1123" y2="307" stroke="#e2e8f0" />
-      <text x="823" y="323" class="note">school_id → kb_school.id</text>
-      <text x="823" y="340" class="note">major_concept_code → kb_major.major_code</text>
-    </g>
-    <g id="resume_intent" data-graph-role="node" data-node-id="resume_intent" data-graph-bounds="1178 144 1528 438" data-schema="1. schema_resume.sql" data-domain="local">
-      <title>resume_intent · 求职意向</title>
-      <rect x="1178" y="144" width="350" height="294" fill="#ffffff" rx="8" />
-      <path d="M 1178 192 V 152 Q 1178 144 1186 144 H 1520 Q 1528 144 1528 152 V 192 Z" fill="#eff6ff" />
-      <rect x="1178" y="144" width="350" height="294" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
-      <line x1="1179" y1="192" x2="1527" y2="192" stroke="#e2e8f0" />
-      <text x="1193" y="165" class="table">resume_intent</text>
-      <text x="1193" y="183" class="caption" fill="#1e40af">求职意向</text>
-      <text x="1193" y="211" class="pk-tag">PK</text>
-      <text x="1220" y="211" class="column pk" data-column="id" data-nullable="false">id</text>
-      <text x="1513" y="211" class="type" text-anchor="end">BIGINT</text>
-      <text x="1220" y="228" class="column ref" data-column="resume_id" data-nullable="false">resume_id</text>
-      <text x="1513" y="228" class="type" text-anchor="end">BIGINT</text>
-      <text x="1220" y="245" class="column" data-column="is_primary" data-nullable="false">is_primary</text>
-      <text x="1513" y="245" class="type" text-anchor="end">TINYINT UNSIGNED</text>
-      <text x="1220" y="262" class="column" data-column="expected_title" data-nullable="true">expected_title</text>
-      <text x="1513" y="262" class="type" text-anchor="end">VARCHAR(192) ?</text>
-      <text x="1220" y="279" class="column ref" data-column="expected_position_concept_code" data-nullable="true">expected_position_concept_code</text>
-      <text x="1513" y="279" class="type" text-anchor="end">CHAR(8) ?</text>
-      <text x="1220" y="296" class="column" data-column="expected_city_raw" data-nullable="true">expected_city_raw</text>
-      <text x="1513" y="296" class="type" text-anchor="end">VARCHAR(128) ?</text>
-      <text x="1220" y="313" class="column" data-column="expected_city" data-nullable="true">expected_city</text>
-      <text x="1513" y="313" class="type" text-anchor="end">VARCHAR(128) ?</text>
-      <text x="1220" y="330" class="column ref" data-column="expected_city_code" data-nullable="true">expected_city_code</text>
-      <text x="1513" y="330" class="type" text-anchor="end">CHAR(6) ?</text>
-      <text x="1220" y="347" class="column ref" data-column="expected_industry_concept_code" data-nullable="true">expected_industry_concept_code</text>
-      <text x="1513" y="347" class="type" text-anchor="end">CHAR(8) ?</text>
-      <text x="1220" y="364" class="column ref" data-column="expected_function_concept_code" data-nullable="true">expected_function_concept_code</text>
-      <text x="1513" y="364" class="type" text-anchor="end">CHAR(8) ?</text>
-      <text x="1220" y="381" class="column" data-column="salary_min" data-nullable="true">salary_min</text>
-      <text x="1513" y="381" class="type" text-anchor="end">DECIMAL(12,2) ?</text>
-      <text x="1220" y="398" class="column" data-column="salary_max" data-nullable="true">salary_max</text>
-      <text x="1513" y="398" class="type" text-anchor="end">DECIMAL(12,2) ?</text>
-      <line x1="1193" y1="409" x2="1513" y2="409" stroke="#e2e8f0" />
-      <text x="1193" y="422" class="note">每份简历最多一条有效主意向（应用校验）</text>
-    </g>
-    <g id="resume_work_experience" data-graph-role="node" data-node-id="resume_work_experience" data-graph-bounds="1568 144 1898 404" data-schema="1. schema_resume.sql" data-domain="local">
-      <title>resume_work_experience · 工作经历</title>
-      <rect x="1568" y="144" width="330" height="260" fill="#ffffff" rx="8" />
-      <path d="M 1568 192 V 152 Q 1568 144 1576 144 H 1890 Q 1898 144 1898 152 V 192 Z" fill="#eff6ff" />
-      <rect x="1568" y="144" width="330" height="260" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
-      <line x1="1569" y1="192" x2="1897" y2="192" stroke="#e2e8f0" />
-      <text x="1583" y="165" class="table">resume_work_experience</text>
-      <text x="1583" y="183" class="caption" fill="#1e40af">工作经历</text>
-      <text x="1583" y="211" class="pk-tag">PK</text>
-      <text x="1610" y="211" class="column pk" data-column="id" data-nullable="false">id</text>
-      <text x="1883" y="211" class="type" text-anchor="end">BIGINT</text>
-      <text x="1610" y="228" class="column ref" data-column="resume_id" data-nullable="false">resume_id</text>
-      <text x="1883" y="228" class="type" text-anchor="end">BIGINT</text>
-      <text x="1610" y="245" class="column ref" data-column="company_id" data-nullable="true">company_id</text>
-      <text x="1883" y="245" class="type" text-anchor="end">BIGINT ?</text>
-      <text x="1610" y="262" class="column" data-column="company_name" data-nullable="true">company_name</text>
-      <text x="1883" y="262" class="type" text-anchor="end">VARCHAR(192) ?</text>
-      <text x="1610" y="279" class="column" data-column="position_title" data-nullable="true">position_title</text>
-      <text x="1883" y="279" class="type" text-anchor="end">VARCHAR(192) ?</text>
-      <text x="1610" y="296" class="column" data-column="is_ongoing" data-nullable="true">is_ongoing</text>
-      <text x="1883" y="296" class="type" text-anchor="end">TINYINT UNSIGNED ?</text>
-      <text x="1610" y="313" class="column" data-column="start_date" data-nullable="true">start_date</text>
-      <text x="1883" y="313" class="type" text-anchor="end">DATE ?</text>
-      <text x="1610" y="330" class="column" data-column="start_precision" data-nullable="true">start_precision</text>
-      <text x="1883" y="330" class="type" text-anchor="end">TINYINT UNSIGNED ?</text>
-      <text x="1610" y="347" class="column" data-column="end_date" data-nullable="true">end_date</text>
-      <text x="1883" y="347" class="type" text-anchor="end">DATE ?</text>
-      <text x="1610" y="364" class="column" data-column="end_precision" data-nullable="true">end_precision</text>
-      <text x="1883" y="364" class="type" text-anchor="end">TINYINT UNSIGNED ?</text>
-      <line x1="1583" y1="375" x2="1883" y2="375" stroke="#e2e8f0" />
-      <text x="1583" y="388" class="note">company_id → kb_company.id</text>
-    </g>
-    <g id="resume_project_experience" data-graph-role="node" data-node-id="resume_project_experience" data-graph-bounds="1948 144 2278 404" data-schema="1. schema_resume.sql" data-domain="local">
-      <title>resume_project_experience · 项目经历</title>
-      <rect x="1948" y="144" width="330" height="260" fill="#ffffff" rx="8" />
-      <path d="M 1948 192 V 152 Q 1948 144 1956 144 H 2270 Q 2278 144 2278 152 V 192 Z" fill="#eff6ff" />
-      <rect x="1948" y="144" width="330" height="260" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
-      <line x1="1949" y1="192" x2="2277" y2="192" stroke="#e2e8f0" />
-      <text x="1963" y="165" class="table">resume_project_experience</text>
-      <text x="1963" y="183" class="caption" fill="#1e40af">项目经历</text>
-      <text x="1963" y="211" class="pk-tag">PK</text>
-      <text x="1990" y="211" class="column pk" data-column="id" data-nullable="false">id</text>
-      <text x="2263" y="211" class="type" text-anchor="end">BIGINT</text>
-      <text x="1990" y="228" class="column ref" data-column="resume_id" data-nullable="false">resume_id</text>
-      <text x="2263" y="228" class="type" text-anchor="end">BIGINT</text>
-      <text x="1990" y="245" class="column ref" data-column="work_experience_id" data-nullable="true">work_experience_id</text>
-      <text x="2263" y="245" class="type" text-anchor="end">BIGINT ?</text>
-      <text x="1990" y="262" class="column ref" data-column="company_id" data-nullable="true">company_id</text>
-      <text x="2263" y="262" class="type" text-anchor="end">BIGINT ?</text>
-      <text x="1990" y="279" class="column" data-column="project_name" data-nullable="true">project_name</text>
-      <text x="2263" y="279" class="type" text-anchor="end">VARCHAR(192) ?</text>
-      <text x="1990" y="296" class="column" data-column="is_ongoing" data-nullable="true">is_ongoing</text>
-      <text x="2263" y="296" class="type" text-anchor="end">TINYINT UNSIGNED ?</text>
-      <text x="1990" y="313" class="column" data-column="start_date" data-nullable="true">start_date</text>
-      <text x="2263" y="313" class="type" text-anchor="end">DATE ?</text>
-      <text x="1990" y="330" class="column" data-column="start_precision" data-nullable="true">start_precision</text>
-      <text x="2263" y="330" class="type" text-anchor="end">TINYINT UNSIGNED ?</text>
-      <text x="1990" y="347" class="column" data-column="end_date" data-nullable="true">end_date</text>
-      <text x="2263" y="347" class="type" text-anchor="end">DATE ?</text>
-      <text x="1990" y="364" class="column" data-column="end_precision" data-nullable="true">end_precision</text>
-      <text x="2263" y="364" class="type" text-anchor="end">TINYINT UNSIGNED ?</text>
-      <line x1="1963" y1="375" x2="2263" y2="375" stroke="#e2e8f0" />
-      <text x="1963" y="388" class="note">company_id → kb_company.id</text>
-    </g>
-    <g id="resume" data-graph-role="node" data-node-id="resume" data-graph-bounds="934 638 1392 945" data-schema="1. schema_resume.sql" data-domain="local">
-      <title>resume · 来源文档与当前档案</title>
-      <rect x="934" y="638" width="458" height="307" fill="#ffffff" rx="8" />
-      <path d="M 934 686 V 646 Q 934 638 942 638 H 1384 Q 1392 638 1392 646 V 686 Z" fill="#eff6ff" />
-      <rect x="934" y="638" width="458" height="307" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
-      <line x1="935" y1="686" x2="1391" y2="686" stroke="#e2e8f0" />
-      <text x="949" y="659" class="table">resume</text>
-      <text x="949" y="677" class="caption" fill="#1e40af">来源文档与当前档案</text>
-      <text x="949" y="705" class="pk-tag">PK</text>
-      <text x="976" y="705" class="column pk" data-column="id" data-nullable="false">id</text>
-      <text x="1377" y="705" class="type" text-anchor="end">BIGINT</text>
-      <text x="976" y="722" class="column" data-column="channel_code" data-nullable="false">channel_code</text>
-      <text x="1377" y="722" class="type" text-anchor="end">SMALLINT UNSIGNED</text>
-      <text x="976" y="739" class="column" data-column="source_key" data-nullable="false">source_key</text>
-      <text x="1377" y="739" class="type" text-anchor="end">VARCHAR(256)</text>
-      <text x="976" y="756" class="column" data-column="sha256" data-nullable="false">sha256</text>
-      <text x="1377" y="756" class="type" text-anchor="end">CHAR(64)</text>
-      <text x="976" y="773" class="column" data-column="status" data-nullable="false">status</text>
-      <text x="1377" y="773" class="type" text-anchor="end">TINYINT UNSIGNED</text>
-      <text x="976" y="790" class="column" data-column="file_id" data-nullable="true">file_id</text>
-      <text x="1377" y="790" class="type" text-anchor="end">VARCHAR(128) ?</text>
-      <text x="976" y="807" class="column" data-column="structured_content" data-nullable="true">structured_content</text>
-      <text x="1377" y="807" class="type" text-anchor="end">JSON ?</text>
-      <text x="976" y="824" class="column" data-column="credentials" data-nullable="true">credentials</text>
-      <text x="1377" y="824" class="type" text-anchor="end">JSON ?</text>
-      <text x="976" y="841" class="column" data-column="revision" data-nullable="false">revision</text>
-      <text x="1377" y="841" class="type" text-anchor="end">INT UNSIGNED</text>
-      <text x="976" y="858" class="column" data-column="confirmed_at" data-nullable="true">confirmed_at</text>
-      <text x="1377" y="858" class="type" text-anchor="end">DATETIME(3) ?</text>
-      <text x="976" y="875" class="column ref" data-column="profile_parse_task_id" data-nullable="true">profile_parse_task_id</text>
-      <text x="1377" y="875" class="type" text-anchor="end">BIGINT ?</text>
-      <line x1="949" y1="886" x2="1377" y2="886" stroke="#e2e8f0" />
-      <text x="949" y="902" class="uk-tag">UK</text>
-      <text x="976" y="902" class="unique">channel_code, source_key, sha256</text>
-      <line x1="949" y1="913" x2="1377" y2="913" stroke="#e2e8f0" />
-      <text x="949" y="926" class="note">相同来源和内容摘要的重放复用文档。</text>
-    </g>
-    <g id="resume_parse_task" data-graph-role="node" data-node-id="resume_parse_task" data-graph-bounds="1531 638 1861 847" data-schema="1. schema_resume.sql" data-domain="local">
+    <g id="resume_parse_task" data-graph-role="node" data-node-id="resume_parse_task" data-graph-bounds="1552 178 1882 387" data-section="parse-records" data-schema="1. schema_resume.sql" data-domain="local">
       <title>resume_parse_task · 解析尝试</title>
-      <rect x="1531" y="638" width="330" height="209" fill="#ffffff" rx="8" />
-      <path d="M 1531 686 V 646 Q 1531 638 1539 638 H 1853 Q 1861 638 1861 646 V 686 Z" fill="#eff6ff" />
-      <rect x="1531" y="638" width="330" height="209" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
-      <line x1="1532" y1="686" x2="1860" y2="686" stroke="#e2e8f0" />
-      <text x="1546" y="659" class="table">resume_parse_task</text>
-      <text x="1546" y="677" class="caption" fill="#1e40af">解析尝试</text>
-      <text x="1546" y="705" class="pk-tag">PK</text>
-      <text x="1573" y="705" class="column pk" data-column="id" data-nullable="false">id</text>
-      <text x="1846" y="705" class="type" text-anchor="end">BIGINT</text>
-      <text x="1573" y="722" class="column ref" data-column="resume_id" data-nullable="false">resume_id</text>
-      <text x="1846" y="722" class="type" text-anchor="end">BIGINT</text>
-      <text x="1573" y="739" class="column" data-column="attempt_no" data-nullable="false">attempt_no</text>
-      <text x="1846" y="739" class="type" text-anchor="end">SMALLINT UNSIGNED</text>
-      <text x="1573" y="756" class="column" data-column="status" data-nullable="false">status</text>
-      <text x="1846" y="756" class="type" text-anchor="end">TINYINT UNSIGNED</text>
-      <text x="1573" y="773" class="column" data-column="parser_version" data-nullable="true">parser_version</text>
-      <text x="1846" y="773" class="type" text-anchor="end">VARCHAR(64) ?</text>
-      <text x="1573" y="790" class="column" data-column="locked_by" data-nullable="true">locked_by</text>
-      <text x="1846" y="790" class="type" text-anchor="end">VARCHAR(64) ?</text>
-      <text x="1573" y="807" class="column" data-column="lease_expire_at" data-nullable="true">lease_expire_at</text>
-      <text x="1846" y="807" class="type" text-anchor="end">DATETIME(3) ?</text>
-      <line x1="1546" y1="818" x2="1846" y2="818" stroke="#e2e8f0" />
-      <text x="1546" y="834" class="uk-tag">UK</text>
-      <text x="1573" y="834" class="unique">resume_id, attempt_no</text>
+      <rect x="1552" y="178" width="330" height="209" fill="#ffffff" rx="8" />
+      <path d="M 1552 226 V 186 Q 1552 178 1560 178 H 1874 Q 1882 178 1882 186 V 226 Z" fill="#ede9fe" />
+      <rect x="1552" y="178" width="330" height="209" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
+      <line x1="1553" y1="226" x2="1881" y2="226" stroke="#e2e8f0" />
+      <text x="1567" y="199" class="table">resume_parse_task</text>
+      <text x="1567" y="217" class="caption" fill="#5b21b6">解析尝试</text>
+      <text x="1567" y="245" class="pk-tag">PK</text>
+      <text x="1594" y="245" class="column pk" data-column="id" data-nullable="false">id</text>
+      <text x="1867" y="245" class="type" text-anchor="end">BIGINT</text>
+      <text x="1594" y="262" class="column ref" data-column="resume_id" data-nullable="false">resume_id</text>
+      <text x="1867" y="262" class="type" text-anchor="end">BIGINT</text>
+      <text x="1594" y="279" class="column" data-column="attempt_no" data-nullable="false">attempt_no</text>
+      <text x="1867" y="279" class="type" text-anchor="end">INT UNSIGNED</text>
+      <text x="1594" y="296" class="column" data-column="status" data-nullable="false">status</text>
+      <text x="1867" y="296" class="type" text-anchor="end">TINYINT UNSIGNED</text>
+      <text x="1594" y="313" class="column" data-column="parser_version" data-nullable="true">parser_version</text>
+      <text x="1867" y="313" class="type" text-anchor="end">VARCHAR(64) ?</text>
+      <text x="1594" y="330" class="column" data-column="locked_by" data-nullable="true">locked_by</text>
+      <text x="1867" y="330" class="type" text-anchor="end">VARCHAR(64) ?</text>
+      <text x="1594" y="347" class="column" data-column="lease_expire_at" data-nullable="true">lease_expire_at</text>
+      <text x="1867" y="347" class="type" text-anchor="end">DATETIME(3) ?</text>
+      <line x1="1567" y1="358" x2="1867" y2="358" stroke="#e2e8f0" />
+      <text x="1567" y="374" class="uk-tag">UK</text>
+      <text x="1594" y="374" class="unique">resume_id, attempt_no</text>
     </g>
-    <g id="resume_parse_snapshot" data-graph-role="node" data-node-id="resume_parse_snapshot" data-graph-bounds="1948 638 2278 847" data-schema="1. schema_resume.sql" data-domain="local">
+    <g id="resume_parse_snapshot" data-graph-role="node" data-node-id="resume_parse_snapshot" data-graph-bounds="2020 178 2350 427" data-section="parse-records" data-schema="1. schema_resume.sql" data-domain="local">
       <title>resume_parse_snapshot · 成功解析的原始快照</title>
-      <rect x="1948" y="638" width="330" height="209" fill="#ffffff" rx="8" />
-      <path d="M 1948 686 V 646 Q 1948 638 1956 638 H 2270 Q 2278 638 2278 646 V 686 Z" fill="#eff6ff" />
-      <rect x="1948" y="638" width="330" height="209" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
-      <line x1="1949" y1="686" x2="2277" y2="686" stroke="#e2e8f0" />
-      <text x="1963" y="659" class="table">resume_parse_snapshot</text>
-      <text x="1963" y="677" class="caption" fill="#1e40af">成功解析的原始快照</text>
-      <text x="1963" y="705" class="pk-tag">PK</text>
-      <text x="1990" y="705" class="column pk" data-column="id" data-nullable="false">id</text>
-      <text x="2263" y="705" class="type" text-anchor="end">BIGINT</text>
-      <text x="1990" y="722" class="column ref" data-column="parse_task_id" data-nullable="false">parse_task_id</text>
-      <text x="2263" y="722" class="type" text-anchor="end">BIGINT</text>
-      <text x="1990" y="739" class="column" data-column="parser_version" data-nullable="false">parser_version</text>
-      <text x="2263" y="739" class="type" text-anchor="end">VARCHAR(64)</text>
-      <text x="1990" y="756" class="column" data-column="raw_text" data-nullable="true">raw_text</text>
-      <text x="2263" y="756" class="type" text-anchor="end">MEDIUMTEXT ?</text>
-      <text x="1990" y="773" class="column" data-column="parsed_json" data-nullable="true">parsed_json</text>
-      <text x="2263" y="773" class="type" text-anchor="end">JSON ?</text>
-      <text x="1990" y="790" class="column" data-column="field_confidence" data-nullable="true">field_confidence</text>
-      <text x="2263" y="790" class="type" text-anchor="end">JSON ?</text>
-      <text x="1990" y="807" class="column" data-column="is_deleted" data-nullable="false">is_deleted</text>
-      <text x="2263" y="807" class="type" text-anchor="end">BIGINT UNSIGNED</text>
-      <line x1="1963" y1="818" x2="2263" y2="818" stroke="#e2e8f0" />
-      <text x="1963" y="834" class="uk-tag">UK</text>
-      <text x="1990" y="834" class="unique">parse_task_id, is_deleted</text>
+      <rect x="2020" y="178" width="330" height="249" fill="#ffffff" rx="8" />
+      <path d="M 2020 226 V 186 Q 2020 178 2028 178 H 2342 Q 2350 178 2350 186 V 226 Z" fill="#ede9fe" />
+      <rect x="2020" y="178" width="330" height="249" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
+      <line x1="2021" y1="226" x2="2349" y2="226" stroke="#e2e8f0" />
+      <text x="2035" y="199" class="table">resume_parse_snapshot</text>
+      <text x="2035" y="217" class="caption" fill="#5b21b6">成功解析的原始快照</text>
+      <text x="2035" y="245" class="pk-tag">PK</text>
+      <text x="2062" y="245" class="column pk" data-column="id" data-nullable="false">id</text>
+      <text x="2335" y="245" class="type" text-anchor="end">BIGINT</text>
+      <text x="2062" y="262" class="column ref" data-column="parse_task_id" data-nullable="false">parse_task_id</text>
+      <text x="2335" y="262" class="type" text-anchor="end">BIGINT</text>
+      <text x="2062" y="279" class="column" data-column="parser_version" data-nullable="false">parser_version</text>
+      <text x="2335" y="279" class="type" text-anchor="end">VARCHAR(64)</text>
+      <text x="2062" y="296" class="column" data-column="raw_text" data-nullable="true">raw_text</text>
+      <text x="2335" y="296" class="type" text-anchor="end">MEDIUMTEXT ?</text>
+      <text x="2062" y="313" class="column" data-column="parsed_json" data-nullable="true">parsed_json</text>
+      <text x="2335" y="313" class="type" text-anchor="end">JSON ?</text>
+      <text x="2062" y="330" class="column" data-column="field_confidence" data-nullable="true">field_confidence</text>
+      <text x="2335" y="330" class="type" text-anchor="end">JSON ?</text>
+      <text x="2062" y="347" class="column" data-column="is_deleted" data-nullable="false">is_deleted</text>
+      <text x="2335" y="347" class="type" text-anchor="end">BIGINT UNSIGNED</text>
+      <line x1="2035" y1="358" x2="2335" y2="358" stroke="#e2e8f0" />
+      <text x="2035" y="374" class="uk-tag">UK</text>
+      <text x="2062" y="374" class="unique">parse_task_id, is_deleted</text>
+      <line x1="2035" y1="384" x2="2335" y2="384" stroke="#e2e8f0" />
+      <text x="2035" y="401" class="note">parsed_json 保存明示字段及逐字段证据。</text>
+      <text x="2035" y="417" class="note">原文与尝试版本独立保留，供后续证据回查。</text>
     </g>
-    <g id="resume_certificate" data-graph-role="node" data-node-id="resume_certificate" data-graph-bounds="48 1113 378 1339" data-schema="1. schema_resume.sql" data-domain="local">
+    <g id="resume_basic" data-graph-role="node" data-node-id="resume_basic" data-graph-bounds="90 744 420 1055" data-section="archive-details" data-schema="1. schema_resume.sql" data-domain="local">
+      <title>resume_basic · 基本信息</title>
+      <rect x="90" y="744" width="330" height="311" fill="#ffffff" rx="8" />
+      <path d="M 90 792 V 752 Q 90 744 98 744 H 412 Q 420 744 420 752 V 792 Z" fill="#e0f2f1" />
+      <rect x="90" y="744" width="330" height="311" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
+      <line x1="91" y1="792" x2="419" y2="792" stroke="#e2e8f0" />
+      <text x="105" y="765" class="table">resume_basic</text>
+      <text x="105" y="783" class="caption" fill="#115e59">基本信息</text>
+      <text x="105" y="811" class="pk-tag">PK</text>
+      <text x="132" y="811" class="column pk" data-column="id" data-nullable="false">id</text>
+      <text x="405" y="811" class="type" text-anchor="end">BIGINT</text>
+      <text x="132" y="828" class="column ref" data-column="resume_id" data-nullable="false">resume_id</text>
+      <text x="405" y="828" class="type" text-anchor="end">BIGINT</text>
+      <text x="132" y="845" class="column" data-column="name" data-nullable="true">name</text>
+      <text x="405" y="845" class="type" text-anchor="end">VARCHAR(128) ?</text>
+      <text x="132" y="862" class="column" data-column="ethnicity_raw" data-nullable="true">ethnicity_raw</text>
+      <text x="405" y="862" class="type" text-anchor="end">VARCHAR(64) ?</text>
+      <text x="132" y="879" class="column ref" data-column="ethnicity" data-nullable="true">ethnicity</text>
+      <text x="405" y="879" class="type" text-anchor="end">VARCHAR(64) ?</text>
+      <text x="132" y="896" class="column" data-column="current_location_raw" data-nullable="true">current_location_raw</text>
+      <text x="405" y="896" class="type" text-anchor="end">VARCHAR(128) ?</text>
+      <text x="132" y="913" class="column" data-column="current_location" data-nullable="true">current_location</text>
+      <text x="405" y="913" class="type" text-anchor="end">VARCHAR(128) ?</text>
+      <text x="132" y="930" class="column ref" data-column="current_city_code" data-nullable="true">current_city_code</text>
+      <text x="405" y="930" class="type" text-anchor="end">VARCHAR(12) ?</text>
+      <text x="132" y="947" class="column" data-column="reported_age" data-nullable="true">reported_age</text>
+      <text x="405" y="947" class="type" text-anchor="end">TINYINT UNSIGNED ?</text>
+      <text x="132" y="964" class="column" data-column="work_start_year" data-nullable="true">work_start_year</text>
+      <text x="405" y="964" class="type" text-anchor="end">SMALLINT UNSIGNED ?</text>
+      <text x="132" y="981" class="column" data-column="work_start_month" data-nullable="true">work_start_month</text>
+      <text x="405" y="981" class="type" text-anchor="end">TINYINT UNSIGNED ?</text>
+      <text x="132" y="998" class="column" data-column="total_work_months" data-nullable="true">total_work_months</text>
+      <text x="405" y="998" class="type" text-anchor="end">SMALLINT UNSIGNED ?</text>
+      <text x="132" y="1015" class="column" data-column="is_deleted" data-nullable="false">is_deleted</text>
+      <text x="405" y="1015" class="type" text-anchor="end">BIGINT UNSIGNED</text>
+      <line x1="105" y1="1026" x2="405" y2="1026" stroke="#e2e8f0" />
+      <text x="105" y="1042" class="uk-tag">UK</text>
+      <text x="132" y="1042" class="unique">resume_id, is_deleted</text>
+    </g>
+    <g id="resume_contact" data-graph-role="node" data-node-id="resume_contact" data-graph-bounds="470 744 800 906" data-section="archive-details" data-schema="1. schema_resume.sql" data-domain="local">
+      <title>resume_contact · 联系方式</title>
+      <rect x="470" y="744" width="330" height="162" fill="#ffffff" rx="8" />
+      <path d="M 470 792 V 752 Q 470 744 478 744 H 792 Q 800 744 800 752 V 792 Z" fill="#e0f2f1" />
+      <rect x="470" y="744" width="330" height="162" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
+      <line x1="471" y1="792" x2="799" y2="792" stroke="#e2e8f0" />
+      <text x="485" y="765" class="table">resume_contact</text>
+      <text x="485" y="783" class="caption" fill="#115e59">联系方式</text>
+      <text x="485" y="811" class="pk-tag">PK</text>
+      <text x="512" y="811" class="column pk" data-column="id" data-nullable="false">id</text>
+      <text x="785" y="811" class="type" text-anchor="end">BIGINT</text>
+      <text x="512" y="828" class="column ref" data-column="resume_id" data-nullable="false">resume_id</text>
+      <text x="785" y="828" class="type" text-anchor="end">BIGINT</text>
+      <text x="512" y="845" class="column" data-column="contact_type" data-nullable="false">contact_type</text>
+      <text x="785" y="845" class="type" text-anchor="end">TINYINT UNSIGNED</text>
+      <text x="512" y="862" class="column" data-column="value_cipher" data-nullable="false">value_cipher</text>
+      <text x="785" y="862" class="type" text-anchor="end">VARBINARY(2048)</text>
+      <text x="512" y="879" class="column" data-column="value_hash" data-nullable="false">value_hash</text>
+      <text x="785" y="879" class="type" text-anchor="end">BINARY(32)</text>
+      <text x="512" y="896" class="column" data-column="key_version" data-nullable="false">key_version</text>
+      <text x="785" y="896" class="type" text-anchor="end">SMALLINT UNSIGNED</text>
+    </g>
+    <g id="resume_work_experience" data-graph-role="node" data-node-id="resume_work_experience" data-graph-bounds="850 744 1180 1004" data-section="archive-details" data-schema="1. schema_resume.sql" data-domain="local">
+      <title>resume_work_experience · 工作经历</title>
+      <rect x="850" y="744" width="330" height="260" fill="#ffffff" rx="8" />
+      <path d="M 850 792 V 752 Q 850 744 858 744 H 1172 Q 1180 744 1180 752 V 792 Z" fill="#e0f2f1" />
+      <rect x="850" y="744" width="330" height="260" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
+      <line x1="851" y1="792" x2="1179" y2="792" stroke="#e2e8f0" />
+      <text x="865" y="765" class="table">resume_work_experience</text>
+      <text x="865" y="783" class="caption" fill="#115e59">工作经历</text>
+      <text x="865" y="811" class="pk-tag">PK</text>
+      <text x="892" y="811" class="column pk" data-column="id" data-nullable="false">id</text>
+      <text x="1165" y="811" class="type" text-anchor="end">BIGINT</text>
+      <text x="892" y="828" class="column ref" data-column="resume_id" data-nullable="false">resume_id</text>
+      <text x="1165" y="828" class="type" text-anchor="end">BIGINT</text>
+      <text x="892" y="845" class="column ref" data-column="company_id" data-nullable="true">company_id</text>
+      <text x="1165" y="845" class="type" text-anchor="end">BIGINT ?</text>
+      <text x="892" y="862" class="column" data-column="company_name" data-nullable="true">company_name</text>
+      <text x="1165" y="862" class="type" text-anchor="end">VARCHAR(192) ?</text>
+      <text x="892" y="879" class="column" data-column="position_title" data-nullable="true">position_title</text>
+      <text x="1165" y="879" class="type" text-anchor="end">VARCHAR(192) ?</text>
+      <text x="892" y="896" class="column" data-column="is_ongoing" data-nullable="true">is_ongoing</text>
+      <text x="1165" y="896" class="type" text-anchor="end">TINYINT UNSIGNED ?</text>
+      <text x="892" y="913" class="column" data-column="start_date" data-nullable="true">start_date</text>
+      <text x="1165" y="913" class="type" text-anchor="end">DATE ?</text>
+      <text x="892" y="930" class="column" data-column="start_precision" data-nullable="true">start_precision</text>
+      <text x="1165" y="930" class="type" text-anchor="end">TINYINT UNSIGNED ?</text>
+      <text x="892" y="947" class="column" data-column="end_date" data-nullable="true">end_date</text>
+      <text x="1165" y="947" class="type" text-anchor="end">DATE ?</text>
+      <text x="892" y="964" class="column" data-column="end_precision" data-nullable="true">end_precision</text>
+      <text x="1165" y="964" class="type" text-anchor="end">TINYINT UNSIGNED ?</text>
+      <line x1="865" y1="975" x2="1165" y2="975" stroke="#e2e8f0" />
+      <text x="865" y="988" class="note">company_id → kb_company.id</text>
+    </g>
+    <g id="resume_project_experience" data-graph-role="node" data-node-id="resume_project_experience" data-graph-bounds="1230 744 1560 1004" data-section="archive-details" data-schema="1. schema_resume.sql" data-domain="local">
+      <title>resume_project_experience · 项目经历</title>
+      <rect x="1230" y="744" width="330" height="260" fill="#ffffff" rx="8" />
+      <path d="M 1230 792 V 752 Q 1230 744 1238 744 H 1552 Q 1560 744 1560 752 V 792 Z" fill="#e0f2f1" />
+      <rect x="1230" y="744" width="330" height="260" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
+      <line x1="1231" y1="792" x2="1559" y2="792" stroke="#e2e8f0" />
+      <text x="1245" y="765" class="table">resume_project_experience</text>
+      <text x="1245" y="783" class="caption" fill="#115e59">项目经历</text>
+      <text x="1245" y="811" class="pk-tag">PK</text>
+      <text x="1272" y="811" class="column pk" data-column="id" data-nullable="false">id</text>
+      <text x="1545" y="811" class="type" text-anchor="end">BIGINT</text>
+      <text x="1272" y="828" class="column ref" data-column="resume_id" data-nullable="false">resume_id</text>
+      <text x="1545" y="828" class="type" text-anchor="end">BIGINT</text>
+      <text x="1272" y="845" class="column ref" data-column="work_experience_id" data-nullable="true">work_experience_id</text>
+      <text x="1545" y="845" class="type" text-anchor="end">BIGINT ?</text>
+      <text x="1272" y="862" class="column ref" data-column="company_id" data-nullable="true">company_id</text>
+      <text x="1545" y="862" class="type" text-anchor="end">BIGINT ?</text>
+      <text x="1272" y="879" class="column" data-column="project_name" data-nullable="true">project_name</text>
+      <text x="1545" y="879" class="type" text-anchor="end">VARCHAR(192) ?</text>
+      <text x="1272" y="896" class="column" data-column="is_ongoing" data-nullable="true">is_ongoing</text>
+      <text x="1545" y="896" class="type" text-anchor="end">TINYINT UNSIGNED ?</text>
+      <text x="1272" y="913" class="column" data-column="start_date" data-nullable="true">start_date</text>
+      <text x="1545" y="913" class="type" text-anchor="end">DATE ?</text>
+      <text x="1272" y="930" class="column" data-column="start_precision" data-nullable="true">start_precision</text>
+      <text x="1545" y="930" class="type" text-anchor="end">TINYINT UNSIGNED ?</text>
+      <text x="1272" y="947" class="column" data-column="end_date" data-nullable="true">end_date</text>
+      <text x="1545" y="947" class="type" text-anchor="end">DATE ?</text>
+      <text x="1272" y="964" class="column" data-column="end_precision" data-nullable="true">end_precision</text>
+      <text x="1545" y="964" class="type" text-anchor="end">TINYINT UNSIGNED ?</text>
+      <line x1="1245" y1="975" x2="1545" y2="975" stroke="#e2e8f0" />
+      <text x="1245" y="988" class="note">company_id → kb_company.id</text>
+    </g>
+    <g id="resume_education" data-graph-role="node" data-node-id="resume_education" data-graph-bounds="1610 744 1940 950" data-section="archive-details" data-schema="1. schema_resume.sql" data-domain="local">
+      <title>resume_education · 教育经历</title>
+      <rect x="1610" y="744" width="330" height="206" fill="#ffffff" rx="8" />
+      <path d="M 1610 792 V 752 Q 1610 744 1618 744 H 1932 Q 1940 744 1940 752 V 792 Z" fill="#e0f2f1" />
+      <rect x="1610" y="744" width="330" height="206" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
+      <line x1="1611" y1="792" x2="1939" y2="792" stroke="#e2e8f0" />
+      <text x="1625" y="765" class="table">resume_education</text>
+      <text x="1625" y="783" class="caption" fill="#115e59">教育经历</text>
+      <text x="1625" y="811" class="pk-tag">PK</text>
+      <text x="1652" y="811" class="column pk" data-column="id" data-nullable="false">id</text>
+      <text x="1925" y="811" class="type" text-anchor="end">BIGINT</text>
+      <text x="1652" y="828" class="column ref" data-column="resume_id" data-nullable="false">resume_id</text>
+      <text x="1925" y="828" class="type" text-anchor="end">BIGINT</text>
+      <text x="1652" y="845" class="column ref" data-column="school_id" data-nullable="true">school_id</text>
+      <text x="1925" y="845" class="type" text-anchor="end">BIGINT ?</text>
+      <text x="1652" y="862" class="column" data-column="school_name" data-nullable="true">school_name</text>
+      <text x="1925" y="862" class="type" text-anchor="end">VARCHAR(192) ?</text>
+      <text x="1652" y="879" class="column ref" data-column="major_concept_code" data-nullable="true">major_concept_code</text>
+      <text x="1925" y="879" class="type" text-anchor="end">CHAR(8) ?</text>
+      <text x="1652" y="896" class="column" data-column="education_level" data-nullable="true">education_level</text>
+      <text x="1925" y="896" class="type" text-anchor="end">TINYINT UNSIGNED ?</text>
+      <line x1="1625" y1="907" x2="1925" y2="907" stroke="#e2e8f0" />
+      <text x="1625" y="923" class="note">school_id → kb_school.id</text>
+      <text x="1625" y="940" class="note">major_concept_code → kb_major.major_code</text>
+    </g>
+    <g id="resume_intent" data-graph-role="node" data-node-id="resume_intent" data-graph-bounds="1990 744 2340 1038" data-section="archive-details" data-schema="1. schema_resume.sql" data-domain="local">
+      <title>resume_intent · 求职意向</title>
+      <rect x="1990" y="744" width="350" height="294" fill="#ffffff" rx="8" />
+      <path d="M 1990 792 V 752 Q 1990 744 1998 744 H 2332 Q 2340 744 2340 752 V 792 Z" fill="#e0f2f1" />
+      <rect x="1990" y="744" width="350" height="294" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
+      <line x1="1991" y1="792" x2="2339" y2="792" stroke="#e2e8f0" />
+      <text x="2005" y="765" class="table">resume_intent</text>
+      <text x="2005" y="783" class="caption" fill="#115e59">求职意向</text>
+      <text x="2005" y="811" class="pk-tag">PK</text>
+      <text x="2032" y="811" class="column pk" data-column="id" data-nullable="false">id</text>
+      <text x="2325" y="811" class="type" text-anchor="end">BIGINT</text>
+      <text x="2032" y="828" class="column ref" data-column="resume_id" data-nullable="false">resume_id</text>
+      <text x="2325" y="828" class="type" text-anchor="end">BIGINT</text>
+      <text x="2032" y="845" class="column" data-column="is_primary" data-nullable="false">is_primary</text>
+      <text x="2325" y="845" class="type" text-anchor="end">TINYINT UNSIGNED</text>
+      <text x="2032" y="862" class="column" data-column="expected_title" data-nullable="true">expected_title</text>
+      <text x="2325" y="862" class="type" text-anchor="end">VARCHAR(192) ?</text>
+      <text x="2032" y="879" class="column ref" data-column="expected_position_concept_code" data-nullable="true">expected_position_concept_code</text>
+      <text x="2325" y="879" class="type" text-anchor="end">CHAR(8) ?</text>
+      <text x="2032" y="896" class="column" data-column="expected_city_raw" data-nullable="true">expected_city_raw</text>
+      <text x="2325" y="896" class="type" text-anchor="end">VARCHAR(128) ?</text>
+      <text x="2032" y="913" class="column" data-column="expected_city" data-nullable="true">expected_city</text>
+      <text x="2325" y="913" class="type" text-anchor="end">VARCHAR(128) ?</text>
+      <text x="2032" y="930" class="column ref" data-column="expected_city_code" data-nullable="true">expected_city_code</text>
+      <text x="2325" y="930" class="type" text-anchor="end">CHAR(6) ?</text>
+      <text x="2032" y="947" class="column ref" data-column="expected_industry_concept_code" data-nullable="true">expected_industry_concept_code</text>
+      <text x="2325" y="947" class="type" text-anchor="end">CHAR(8) ?</text>
+      <text x="2032" y="964" class="column ref" data-column="expected_function_concept_code" data-nullable="true">expected_function_concept_code</text>
+      <text x="2325" y="964" class="type" text-anchor="end">CHAR(8) ?</text>
+      <text x="2032" y="981" class="column" data-column="salary_min" data-nullable="true">salary_min</text>
+      <text x="2325" y="981" class="type" text-anchor="end">DECIMAL(12,2) ?</text>
+      <text x="2032" y="998" class="column" data-column="salary_max" data-nullable="true">salary_max</text>
+      <text x="2325" y="998" class="type" text-anchor="end">DECIMAL(12,2) ?</text>
+      <line x1="2005" y1="1009" x2="2325" y2="1009" stroke="#e2e8f0" />
+      <text x="2005" y="1022" class="note">每份简历最多一条有效主意向（应用校验）</text>
+    </g>
+    <g id="resume_certificate" data-graph-role="node" data-node-id="resume_certificate" data-graph-bounds="60 1100 390 1326" data-section="archive-details" data-schema="1. schema_resume.sql" data-domain="local">
       <title>resume_certificate · 证书与资质</title>
-      <rect x="48" y="1113" width="330" height="226" fill="#ffffff" rx="8" />
-      <path d="M 48 1161 V 1121 Q 48 1113 56 1113 H 370 Q 378 1113 378 1121 V 1161 Z" fill="#f0fdf4" />
-      <rect x="48" y="1113" width="330" height="226" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
-      <line x1="49" y1="1161" x2="377" y2="1161" stroke="#e2e8f0" />
-      <text x="63" y="1134" class="table">resume_certificate</text>
-      <text x="63" y="1152" class="caption" fill="#166534">证书与资质</text>
-      <text x="63" y="1180" class="pk-tag">PK</text>
-      <text x="90" y="1180" class="column pk" data-column="id" data-nullable="false">id</text>
-      <text x="363" y="1180" class="type" text-anchor="end">BIGINT</text>
-      <text x="90" y="1197" class="column ref" data-column="resume_id" data-nullable="false">resume_id</text>
-      <text x="363" y="1197" class="type" text-anchor="end">BIGINT</text>
-      <text x="90" y="1214" class="column ref" data-column="certificate_id" data-nullable="true">certificate_id</text>
-      <text x="363" y="1214" class="type" text-anchor="end">BIGINT ?</text>
-      <text x="90" y="1231" class="column" data-column="certificate_name" data-nullable="false">certificate_name</text>
-      <text x="363" y="1231" class="type" text-anchor="end">VARCHAR(192)</text>
-      <text x="90" y="1248" class="column" data-column="issuer_name" data-nullable="true">issuer_name</text>
-      <text x="363" y="1248" class="type" text-anchor="end">VARCHAR(192) ?</text>
-      <text x="90" y="1265" class="column" data-column="issued_on" data-nullable="true">issued_on</text>
-      <text x="363" y="1265" class="type" text-anchor="end">DATE ?</text>
-      <text x="90" y="1282" class="column" data-column="valid_from" data-nullable="true">valid_from</text>
-      <text x="363" y="1282" class="type" text-anchor="end">DATE ?</text>
-      <text x="90" y="1299" class="column" data-column="valid_until" data-nullable="true">valid_until</text>
-      <text x="363" y="1299" class="type" text-anchor="end">DATE ?</text>
-      <line x1="63" y1="1310" x2="363" y2="1310" stroke="#e2e8f0" />
-      <text x="63" y="1323" class="note">certificate_id → kb_certificate.id</text>
+      <rect x="60" y="1100" width="330" height="226" fill="#ffffff" rx="8" />
+      <path d="M 60 1148 V 1108 Q 60 1100 68 1100 H 382 Q 390 1100 390 1108 V 1148 Z" fill="#e0f2f1" />
+      <rect x="60" y="1100" width="330" height="226" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
+      <line x1="61" y1="1148" x2="389" y2="1148" stroke="#e2e8f0" />
+      <text x="75" y="1121" class="table">resume_certificate</text>
+      <text x="75" y="1139" class="caption" fill="#115e59">证书与资质</text>
+      <text x="75" y="1167" class="pk-tag">PK</text>
+      <text x="102" y="1167" class="column pk" data-column="id" data-nullable="false">id</text>
+      <text x="375" y="1167" class="type" text-anchor="end">BIGINT</text>
+      <text x="102" y="1184" class="column ref" data-column="resume_id" data-nullable="false">resume_id</text>
+      <text x="375" y="1184" class="type" text-anchor="end">BIGINT</text>
+      <text x="102" y="1201" class="column ref" data-column="certificate_id" data-nullable="true">certificate_id</text>
+      <text x="375" y="1201" class="type" text-anchor="end">BIGINT ?</text>
+      <text x="102" y="1218" class="column" data-column="certificate_name" data-nullable="false">certificate_name</text>
+      <text x="375" y="1218" class="type" text-anchor="end">VARCHAR(192)</text>
+      <text x="102" y="1235" class="column" data-column="issuer_name" data-nullable="true">issuer_name</text>
+      <text x="375" y="1235" class="type" text-anchor="end">VARCHAR(192) ?</text>
+      <text x="102" y="1252" class="column" data-column="issued_on" data-nullable="true">issued_on</text>
+      <text x="375" y="1252" class="type" text-anchor="end">DATE ?</text>
+      <text x="102" y="1269" class="column" data-column="valid_from" data-nullable="true">valid_from</text>
+      <text x="375" y="1269" class="type" text-anchor="end">DATE ?</text>
+      <text x="102" y="1286" class="column" data-column="valid_until" data-nullable="true">valid_until</text>
+      <text x="375" y="1286" class="type" text-anchor="end">DATE ?</text>
+      <line x1="75" y1="1297" x2="375" y2="1297" stroke="#e2e8f0" />
+      <text x="75" y="1310" class="note">certificate_id → kb_certificate.id</text>
     </g>
-    <g id="resume_award" data-graph-role="node" data-node-id="resume_award" data-graph-bounds="428 1113 758 1292" data-schema="1. schema_resume.sql" data-domain="local">
+    <g id="resume_award" data-graph-role="node" data-node-id="resume_award" data-graph-bounds="431 1100 761 1279" data-section="archive-details" data-schema="1. schema_resume.sql" data-domain="local">
       <title>resume_award · 奖项与荣誉</title>
-      <rect x="428" y="1113" width="330" height="179" fill="#ffffff" rx="8" />
-      <path d="M 428 1161 V 1121 Q 428 1113 436 1113 H 750 Q 758 1113 758 1121 V 1161 Z" fill="#f0fdf4" />
-      <rect x="428" y="1113" width="330" height="179" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
-      <line x1="429" y1="1161" x2="757" y2="1161" stroke="#e2e8f0" />
-      <text x="443" y="1134" class="table">resume_award</text>
-      <text x="443" y="1152" class="caption" fill="#166534">奖项与荣誉</text>
-      <text x="443" y="1180" class="pk-tag">PK</text>
-      <text x="470" y="1180" class="column pk" data-column="id" data-nullable="false">id</text>
-      <text x="743" y="1180" class="type" text-anchor="end">BIGINT</text>
-      <text x="470" y="1197" class="column ref" data-column="resume_id" data-nullable="false">resume_id</text>
-      <text x="743" y="1197" class="type" text-anchor="end">BIGINT</text>
-      <text x="470" y="1214" class="column" data-column="award_name" data-nullable="false">award_name</text>
-      <text x="743" y="1214" class="type" text-anchor="end">VARCHAR(192)</text>
-      <text x="470" y="1231" class="column" data-column="issuer_name" data-nullable="true">issuer_name</text>
-      <text x="743" y="1231" class="type" text-anchor="end">VARCHAR(192) ?</text>
-      <text x="470" y="1248" class="column" data-column="awarded_on" data-nullable="true">awarded_on</text>
-      <text x="743" y="1248" class="type" text-anchor="end">DATE ?</text>
-      <text x="470" y="1265" class="column" data-column="valid_until" data-nullable="true">valid_until</text>
-      <text x="743" y="1265" class="type" text-anchor="end">DATE ?</text>
-      <text x="470" y="1282" class="column" data-column="description" data-nullable="true">description</text>
-      <text x="743" y="1282" class="type" text-anchor="end">VARCHAR(1000) ?</text>
+      <rect x="431" y="1100" width="330" height="179" fill="#ffffff" rx="8" />
+      <path d="M 431 1148 V 1108 Q 431 1100 439 1100 H 753 Q 761 1100 761 1108 V 1148 Z" fill="#e0f2f1" />
+      <rect x="431" y="1100" width="330" height="179" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
+      <line x1="432" y1="1148" x2="760" y2="1148" stroke="#e2e8f0" />
+      <text x="446" y="1121" class="table">resume_award</text>
+      <text x="446" y="1139" class="caption" fill="#115e59">奖项与荣誉</text>
+      <text x="446" y="1167" class="pk-tag">PK</text>
+      <text x="473" y="1167" class="column pk" data-column="id" data-nullable="false">id</text>
+      <text x="746" y="1167" class="type" text-anchor="end">BIGINT</text>
+      <text x="473" y="1184" class="column ref" data-column="resume_id" data-nullable="false">resume_id</text>
+      <text x="746" y="1184" class="type" text-anchor="end">BIGINT</text>
+      <text x="473" y="1201" class="column" data-column="award_name" data-nullable="false">award_name</text>
+      <text x="746" y="1201" class="type" text-anchor="end">VARCHAR(192)</text>
+      <text x="473" y="1218" class="column" data-column="issuer_name" data-nullable="true">issuer_name</text>
+      <text x="746" y="1218" class="type" text-anchor="end">VARCHAR(192) ?</text>
+      <text x="473" y="1235" class="column" data-column="awarded_on" data-nullable="true">awarded_on</text>
+      <text x="746" y="1235" class="type" text-anchor="end">DATE ?</text>
+      <text x="473" y="1252" class="column" data-column="valid_until" data-nullable="true">valid_until</text>
+      <text x="746" y="1252" class="type" text-anchor="end">DATE ?</text>
+      <text x="473" y="1269" class="column" data-column="description" data-nullable="true">description</text>
+      <text x="746" y="1269" class="type" text-anchor="end">VARCHAR(1000) ?</text>
     </g>
-    <g id="resume_language" data-graph-role="node" data-node-id="resume_language" data-graph-bounds="808 1113 1138 1339" data-schema="1. schema_resume.sql" data-domain="local">
+    <g id="resume_language" data-graph-role="node" data-node-id="resume_language" data-graph-bounds="803 1100 1133 1326" data-section="archive-details" data-schema="1. schema_resume.sql" data-domain="local">
       <title>resume_language · 语言能力</title>
-      <rect x="808" y="1113" width="330" height="226" fill="#ffffff" rx="8" />
-      <path d="M 808 1161 V 1121 Q 808 1113 816 1113 H 1130 Q 1138 1113 1138 1121 V 1161 Z" fill="#f0fdf4" />
-      <rect x="808" y="1113" width="330" height="226" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
-      <line x1="809" y1="1161" x2="1137" y2="1161" stroke="#e2e8f0" />
-      <text x="823" y="1134" class="table">resume_language</text>
-      <text x="823" y="1152" class="caption" fill="#166534">语言能力</text>
-      <text x="823" y="1180" class="pk-tag">PK</text>
-      <text x="850" y="1180" class="column pk" data-column="id" data-nullable="false">id</text>
-      <text x="1123" y="1180" class="type" text-anchor="end">BIGINT</text>
-      <text x="850" y="1197" class="column ref" data-column="resume_id" data-nullable="false">resume_id</text>
-      <text x="1123" y="1197" class="type" text-anchor="end">BIGINT</text>
-      <text x="850" y="1214" class="column" data-column="language_name" data-nullable="false">language_name</text>
-      <text x="1123" y="1214" class="type" text-anchor="end">VARCHAR(96)</text>
-      <text x="850" y="1231" class="column ref" data-column="concept_code" data-nullable="true">concept_code</text>
-      <text x="1123" y="1231" class="type" text-anchor="end">VARCHAR(64) ?</text>
-      <text x="850" y="1248" class="column" data-column="ability_name" data-nullable="true">ability_name</text>
-      <text x="1123" y="1248" class="type" text-anchor="end">VARCHAR(64) ?</text>
-      <text x="850" y="1265" class="column" data-column="proficiency_code" data-nullable="false">proficiency_code</text>
-      <text x="1123" y="1265" class="type" text-anchor="end">TINYINT UNSIGNED</text>
-      <text x="850" y="1282" class="column" data-column="proficiency_text" data-nullable="true">proficiency_text</text>
-      <text x="1123" y="1282" class="type" text-anchor="end">VARCHAR(64) ?</text>
-      <text x="850" y="1299" class="column" data-column="valid_until" data-nullable="true">valid_until</text>
-      <text x="1123" y="1299" class="type" text-anchor="end">DATE ?</text>
-      <line x1="823" y1="1310" x2="1123" y2="1310" stroke="#e2e8f0" />
-      <text x="823" y="1323" class="note">concept_code → kb_language.concept_code</text>
+      <rect x="803" y="1100" width="330" height="226" fill="#ffffff" rx="8" />
+      <path d="M 803 1148 V 1108 Q 803 1100 811 1100 H 1125 Q 1133 1100 1133 1108 V 1148 Z" fill="#e0f2f1" />
+      <rect x="803" y="1100" width="330" height="226" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
+      <line x1="804" y1="1148" x2="1132" y2="1148" stroke="#e2e8f0" />
+      <text x="818" y="1121" class="table">resume_language</text>
+      <text x="818" y="1139" class="caption" fill="#115e59">语言能力</text>
+      <text x="818" y="1167" class="pk-tag">PK</text>
+      <text x="845" y="1167" class="column pk" data-column="id" data-nullable="false">id</text>
+      <text x="1118" y="1167" class="type" text-anchor="end">BIGINT</text>
+      <text x="845" y="1184" class="column ref" data-column="resume_id" data-nullable="false">resume_id</text>
+      <text x="1118" y="1184" class="type" text-anchor="end">BIGINT</text>
+      <text x="845" y="1201" class="column" data-column="language_name" data-nullable="false">language_name</text>
+      <text x="1118" y="1201" class="type" text-anchor="end">VARCHAR(96)</text>
+      <text x="845" y="1218" class="column ref" data-column="concept_code" data-nullable="true">concept_code</text>
+      <text x="1118" y="1218" class="type" text-anchor="end">VARCHAR(64) ?</text>
+      <text x="845" y="1235" class="column" data-column="ability_name" data-nullable="true">ability_name</text>
+      <text x="1118" y="1235" class="type" text-anchor="end">VARCHAR(64) ?</text>
+      <text x="845" y="1252" class="column" data-column="proficiency_code" data-nullable="false">proficiency_code</text>
+      <text x="1118" y="1252" class="type" text-anchor="end">TINYINT UNSIGNED</text>
+      <text x="845" y="1269" class="column" data-column="proficiency_text" data-nullable="true">proficiency_text</text>
+      <text x="1118" y="1269" class="type" text-anchor="end">VARCHAR(64) ?</text>
+      <text x="845" y="1286" class="column" data-column="valid_until" data-nullable="true">valid_until</text>
+      <text x="1118" y="1286" class="type" text-anchor="end">DATE ?</text>
+      <line x1="818" y1="1297" x2="1118" y2="1297" stroke="#e2e8f0" />
+      <text x="818" y="1310" class="note">concept_code → kb_language.concept_code</text>
     </g>
-    <g id="resume_skill" data-graph-role="node" data-node-id="resume_skill" data-graph-bounds="1188 1113 1518 1336" data-schema="1. schema_resume.sql" data-domain="local">
+    <g id="resume_skill" data-graph-role="node" data-node-id="resume_skill" data-graph-bounds="1285 1100 1615 1323" data-section="archive-details" data-schema="1. schema_resume.sql" data-domain="local">
       <title>resume_skill · 技能与工具</title>
-      <rect x="1188" y="1113" width="330" height="223" fill="#ffffff" rx="8" />
-      <path d="M 1188 1161 V 1121 Q 1188 1113 1196 1113 H 1510 Q 1518 1113 1518 1121 V 1161 Z" fill="#f0fdf4" />
-      <rect x="1188" y="1113" width="330" height="223" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
-      <line x1="1189" y1="1161" x2="1517" y2="1161" stroke="#e2e8f0" />
-      <text x="1203" y="1134" class="table">resume_skill</text>
-      <text x="1203" y="1152" class="caption" fill="#166534">技能与工具</text>
-      <text x="1203" y="1180" class="pk-tag">PK</text>
-      <text x="1230" y="1180" class="column pk" data-column="id" data-nullable="false">id</text>
-      <text x="1503" y="1180" class="type" text-anchor="end">BIGINT</text>
-      <text x="1230" y="1197" class="column ref" data-column="resume_id" data-nullable="false">resume_id</text>
-      <text x="1503" y="1197" class="type" text-anchor="end">BIGINT</text>
-      <text x="1230" y="1214" class="column" data-column="skill_type" data-nullable="false">skill_type</text>
-      <text x="1503" y="1214" class="type" text-anchor="end">TINYINT UNSIGNED</text>
-      <text x="1230" y="1231" class="column" data-column="skill_name" data-nullable="false">skill_name</text>
-      <text x="1503" y="1231" class="type" text-anchor="end">VARCHAR(192)</text>
-      <text x="1230" y="1248" class="column ref" data-column="concept_code" data-nullable="true">concept_code</text>
-      <text x="1503" y="1248" class="type" text-anchor="end">VARCHAR(64) ?</text>
-      <text x="1230" y="1265" class="column" data-column="proficiency_code" data-nullable="false">proficiency_code</text>
-      <text x="1503" y="1265" class="type" text-anchor="end">TINYINT UNSIGNED</text>
-      <text x="1230" y="1282" class="column" data-column="years_of_experience" data-nullable="true">years_of_experience</text>
-      <text x="1503" y="1282" class="type" text-anchor="end">DECIMAL(4,1) ?</text>
-      <line x1="1203" y1="1293" x2="1503" y2="1293" stroke="#e2e8f0" />
-      <text x="1203" y="1309" class="note">concept_code → kb_skill.concept_code</text>
-      <text x="1203" y="1326" class="note">skill_type 决定 SKILL 或 TOOL</text>
+      <rect x="1285" y="1100" width="330" height="223" fill="#ffffff" rx="8" />
+      <path d="M 1285 1148 V 1108 Q 1285 1100 1293 1100 H 1607 Q 1615 1100 1615 1108 V 1148 Z" fill="#e0f2f1" />
+      <rect x="1285" y="1100" width="330" height="223" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
+      <line x1="1286" y1="1148" x2="1614" y2="1148" stroke="#e2e8f0" />
+      <text x="1300" y="1121" class="table">resume_skill</text>
+      <text x="1300" y="1139" class="caption" fill="#115e59">技能与工具</text>
+      <text x="1300" y="1167" class="pk-tag">PK</text>
+      <text x="1327" y="1167" class="column pk" data-column="id" data-nullable="false">id</text>
+      <text x="1600" y="1167" class="type" text-anchor="end">BIGINT</text>
+      <text x="1327" y="1184" class="column ref" data-column="resume_id" data-nullable="false">resume_id</text>
+      <text x="1600" y="1184" class="type" text-anchor="end">BIGINT</text>
+      <text x="1327" y="1201" class="column" data-column="skill_type" data-nullable="false">skill_type</text>
+      <text x="1600" y="1201" class="type" text-anchor="end">TINYINT UNSIGNED</text>
+      <text x="1327" y="1218" class="column" data-column="skill_name" data-nullable="false">skill_name</text>
+      <text x="1600" y="1218" class="type" text-anchor="end">VARCHAR(192)</text>
+      <text x="1327" y="1235" class="column ref" data-column="concept_code" data-nullable="true">concept_code</text>
+      <text x="1600" y="1235" class="type" text-anchor="end">VARCHAR(64) ?</text>
+      <text x="1327" y="1252" class="column" data-column="proficiency_code" data-nullable="false">proficiency_code</text>
+      <text x="1600" y="1252" class="type" text-anchor="end">TINYINT UNSIGNED</text>
+      <text x="1327" y="1269" class="column" data-column="years_of_experience" data-nullable="true">years_of_experience</text>
+      <text x="1600" y="1269" class="type" text-anchor="end">DECIMAL(4,1) ?</text>
+      <line x1="1300" y1="1280" x2="1600" y2="1280" stroke="#e2e8f0" />
+      <text x="1300" y="1296" class="note">concept_code → kb_skill.concept_code</text>
+      <text x="1300" y="1313" class="note">skill_type 决定 SKILL 或 TOOL</text>
     </g>
-    <g id="resume_self_evaluation" data-graph-role="node" data-node-id="resume_self_evaluation" data-graph-bounds="1568 1113 1898 1322" data-schema="1. schema_resume.sql" data-domain="local">
+    <g id="resume_self_evaluation" data-graph-role="node" data-node-id="resume_self_evaluation" data-graph-bounds="1665 1100 1995 1309" data-section="archive-details" data-schema="1. schema_resume.sql" data-domain="local">
       <title>resume_self_evaluation · 自我评价</title>
-      <rect x="1568" y="1113" width="330" height="209" fill="#ffffff" rx="8" />
-      <path d="M 1568 1161 V 1121 Q 1568 1113 1576 1113 H 1890 Q 1898 1113 1898 1121 V 1161 Z" fill="#f0fdf4" />
-      <rect x="1568" y="1113" width="330" height="209" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
-      <line x1="1569" y1="1161" x2="1897" y2="1161" stroke="#e2e8f0" />
-      <text x="1583" y="1134" class="table">resume_self_evaluation</text>
-      <text x="1583" y="1152" class="caption" fill="#166534">自我评价</text>
-      <text x="1583" y="1180" class="pk-tag">PK</text>
-      <text x="1610" y="1180" class="column pk" data-column="id" data-nullable="false">id</text>
-      <text x="1883" y="1180" class="type" text-anchor="end">BIGINT</text>
-      <text x="1610" y="1197" class="column ref" data-column="resume_id" data-nullable="false">resume_id</text>
-      <text x="1883" y="1197" class="type" text-anchor="end">BIGINT</text>
-      <text x="1610" y="1214" class="column" data-column="strengths" data-nullable="true">strengths</text>
-      <text x="1883" y="1214" class="type" text-anchor="end">TEXT ?</text>
-      <text x="1610" y="1231" class="column" data-column="weaknesses" data-nullable="true">weaknesses</text>
-      <text x="1883" y="1231" class="type" text-anchor="end">TEXT ?</text>
-      <text x="1610" y="1248" class="column" data-column="specialties" data-nullable="true">specialties</text>
-      <text x="1883" y="1248" class="type" text-anchor="end">TEXT ?</text>
-      <text x="1610" y="1265" class="column" data-column="hobbies" data-nullable="true">hobbies</text>
-      <text x="1883" y="1265" class="type" text-anchor="end">TEXT ?</text>
-      <text x="1610" y="1282" class="column" data-column="is_deleted" data-nullable="false">is_deleted</text>
-      <text x="1883" y="1282" class="type" text-anchor="end">BIGINT UNSIGNED</text>
-      <line x1="1583" y1="1293" x2="1883" y2="1293" stroke="#e2e8f0" />
-      <text x="1583" y="1309" class="uk-tag">UK</text>
-      <text x="1610" y="1309" class="unique">resume_id, is_deleted</text>
+      <rect x="1665" y="1100" width="330" height="209" fill="#ffffff" rx="8" />
+      <path d="M 1665 1148 V 1108 Q 1665 1100 1673 1100 H 1987 Q 1995 1100 1995 1108 V 1148 Z" fill="#e0f2f1" />
+      <rect x="1665" y="1100" width="330" height="209" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
+      <line x1="1666" y1="1148" x2="1994" y2="1148" stroke="#e2e8f0" />
+      <text x="1680" y="1121" class="table">resume_self_evaluation</text>
+      <text x="1680" y="1139" class="caption" fill="#115e59">自我评价</text>
+      <text x="1680" y="1167" class="pk-tag">PK</text>
+      <text x="1707" y="1167" class="column pk" data-column="id" data-nullable="false">id</text>
+      <text x="1980" y="1167" class="type" text-anchor="end">BIGINT</text>
+      <text x="1707" y="1184" class="column ref" data-column="resume_id" data-nullable="false">resume_id</text>
+      <text x="1980" y="1184" class="type" text-anchor="end">BIGINT</text>
+      <text x="1707" y="1201" class="column" data-column="strengths" data-nullable="true">strengths</text>
+      <text x="1980" y="1201" class="type" text-anchor="end">TEXT ?</text>
+      <text x="1707" y="1218" class="column" data-column="weaknesses" data-nullable="true">weaknesses</text>
+      <text x="1980" y="1218" class="type" text-anchor="end">TEXT ?</text>
+      <text x="1707" y="1235" class="column" data-column="specialties" data-nullable="true">specialties</text>
+      <text x="1980" y="1235" class="type" text-anchor="end">TEXT ?</text>
+      <text x="1707" y="1252" class="column" data-column="hobbies" data-nullable="true">hobbies</text>
+      <text x="1980" y="1252" class="type" text-anchor="end">TEXT ?</text>
+      <text x="1707" y="1269" class="column" data-column="is_deleted" data-nullable="false">is_deleted</text>
+      <text x="1980" y="1269" class="type" text-anchor="end">BIGINT UNSIGNED</text>
+      <line x1="1680" y1="1280" x2="1980" y2="1280" stroke="#e2e8f0" />
+      <text x="1680" y="1296" class="uk-tag">UK</text>
+      <text x="1707" y="1296" class="unique">resume_id, is_deleted</text>
     </g>
-    <g id="resume_link" data-graph-role="node" data-node-id="resume_link" data-graph-bounds="1948 1113 2278 1258" data-schema="1. schema_resume.sql" data-domain="local">
+    <g id="resume_link" data-graph-role="node" data-node-id="resume_link" data-graph-bounds="2040 1100 2370 1245" data-section="archive-details" data-schema="1. schema_resume.sql" data-domain="local">
       <title>resume_link · 外部链接</title>
-      <rect x="1948" y="1113" width="330" height="145" fill="#ffffff" rx="8" />
-      <path d="M 1948 1161 V 1121 Q 1948 1113 1956 1113 H 2270 Q 2278 1113 2278 1121 V 1161 Z" fill="#f0fdf4" />
-      <rect x="1948" y="1113" width="330" height="145" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
-      <line x1="1949" y1="1161" x2="2277" y2="1161" stroke="#e2e8f0" />
-      <text x="1963" y="1134" class="table">resume_link</text>
-      <text x="1963" y="1152" class="caption" fill="#166534">外部链接</text>
-      <text x="1963" y="1180" class="pk-tag">PK</text>
-      <text x="1990" y="1180" class="column pk" data-column="id" data-nullable="false">id</text>
-      <text x="2263" y="1180" class="type" text-anchor="end">BIGINT</text>
-      <text x="1990" y="1197" class="column ref" data-column="resume_id" data-nullable="false">resume_id</text>
-      <text x="2263" y="1197" class="type" text-anchor="end">BIGINT</text>
-      <text x="1990" y="1214" class="column" data-column="link_type" data-nullable="false">link_type</text>
-      <text x="2263" y="1214" class="type" text-anchor="end">TINYINT UNSIGNED</text>
-      <text x="1990" y="1231" class="column" data-column="title" data-nullable="true">title</text>
-      <text x="2263" y="1231" class="type" text-anchor="end">VARCHAR(192) ?</text>
-      <text x="1990" y="1248" class="column" data-column="url" data-nullable="false">url</text>
-      <text x="2263" y="1248" class="type" text-anchor="end">VARCHAR(1024)</text>
+      <rect x="2040" y="1100" width="330" height="145" fill="#ffffff" rx="8" />
+      <path d="M 2040 1148 V 1108 Q 2040 1100 2048 1100 H 2362 Q 2370 1100 2370 1108 V 1148 Z" fill="#e0f2f1" />
+      <rect x="2040" y="1100" width="330" height="145" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
+      <line x1="2041" y1="1148" x2="2369" y2="1148" stroke="#e2e8f0" />
+      <text x="2055" y="1121" class="table">resume_link</text>
+      <text x="2055" y="1139" class="caption" fill="#115e59">外部链接</text>
+      <text x="2055" y="1167" class="pk-tag">PK</text>
+      <text x="2082" y="1167" class="column pk" data-column="id" data-nullable="false">id</text>
+      <text x="2355" y="1167" class="type" text-anchor="end">BIGINT</text>
+      <text x="2082" y="1184" class="column ref" data-column="resume_id" data-nullable="false">resume_id</text>
+      <text x="2355" y="1184" class="type" text-anchor="end">BIGINT</text>
+      <text x="2082" y="1201" class="column" data-column="link_type" data-nullable="false">link_type</text>
+      <text x="2355" y="1201" class="type" text-anchor="end">TINYINT UNSIGNED</text>
+      <text x="2082" y="1218" class="column" data-column="title" data-nullable="true">title</text>
+      <text x="2355" y="1218" class="type" text-anchor="end">VARCHAR(192) ?</text>
+      <text x="2082" y="1235" class="column" data-column="url" data-nullable="false">url</text>
+      <text x="2355" y="1235" class="type" text-anchor="end">VARCHAR(1024)</text>
     </g>
   </g>
   <g id="annotations">
-    <text x="1065" y="627" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume--resume_basic--resume_id">1</text>
-    <text x="220" y="474" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume--resume_basic--resume_id">0..1</text>
-    <text x="1107" y="627" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume--resume_contact--resume_id">1</text>
-    <text x="600" y="325" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume--resume_contact--resume_id">0..*</text>
-    <text x="1149" y="627" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume--resume_education--resume_id">1</text>
-    <text x="980" y="369" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume--resume_education--resume_id">0..*</text>
-    <text x="1191" y="627" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume--resume_intent--resume_id">1</text>
-    <text x="1360" y="457" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume--resume_intent--resume_id">0..*</text>
-    <text x="1233" y="627" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume--resume_work_experience--resume_id">1</text>
-    <text x="1740" y="423" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume--resume_work_experience--resume_id">0..*</text>
-    <text x="1275" y="627" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume--resume_project_experience--resume_id">1</text>
-    <text x="2120" y="423" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume--resume_project_experience--resume_id">0..*</text>
-    <text x="1065" y="964" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume--resume_certificate--resume_id">1</text>
-    <text x="220" y="1102" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume--resume_certificate--resume_id">0..*</text>
-    <text x="1107" y="964" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume--resume_award--resume_id">1</text>
-    <text x="600" y="1102" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume--resume_award--resume_id">0..*</text>
-    <text x="1149" y="964" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume--resume_language--resume_id">1</text>
-    <text x="980" y="1102" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume--resume_language--resume_id">0..*</text>
-    <text x="1191" y="964" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume--resume_skill--resume_id">1</text>
-    <text x="1360" y="1102" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume--resume_skill--resume_id">0..*</text>
-    <text x="1233" y="964" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume--resume_self_evaluation--resume_id">1</text>
-    <text x="1740" y="1102" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume--resume_self_evaluation--resume_id">0..1</text>
-    <text x="1275" y="964" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume--resume_link--resume_id">1</text>
-    <text x="2120" y="1102" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume--resume_link--resume_id">0..*</text>
-    <text x="1907" y="240" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume_work_experience--resume_project_experience--work_experience_id">0..1</text>
-    <text x="1939" y="264" class="cardinality" text-anchor="end" font-size="12" data-graph-role="label" data-owner="resume_work_experience--resume_project_experience--work_experience_id">0..*</text>
-    <text x="1401" y="742" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume--resume_parse_task--resume_id">1</text>
-    <text x="1522" y="742" class="cardinality" text-anchor="end" font-size="12" data-graph-role="label" data-owner="resume--resume_parse_task--resume_id">0..*</text>
-    <text x="1870" y="742" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume_parse_task--resume_parse_snapshot--parse_task_id">1</text>
-    <text x="1939" y="742" class="cardinality" text-anchor="end" font-size="12" data-graph-role="label" data-owner="resume_parse_task--resume_parse_snapshot--parse_task_id">0..1</text>
-    <text x="1522" y="801" class="cardinality" text-anchor="end" font-size="12" data-graph-role="label" data-owner="resume_parse_task--resume--profile_parse_task_id">0..1</text>
-    <text x="1401" y="801" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume_parse_task--resume--profile_parse_task_id">0..1</text>
-    <text x="1461" y="829" class="edge-label" text-anchor="middle" font-size="12" data-graph-role="label" data-owner="resume_parse_task--resume--profile_parse_task_id">当前档案来源</text>
-    <g data-graph-role="reserved" data-graph-bounds="48 638 668 772">
-      <rect x="48" y="638" width="620" height="134" fill="#f8fafc" stroke="#e2e8f0" rx="8" />
-      <text x="65" y="663" class="section">文档与有效记录</text>
-      <text x="65" y="687" class="body">解析重试增加一次尝试，每次成功尝试最多一条有效快照。</text>
-      <text x="65" y="709" class="body">当前档案以 revision 校验并发写入，confirmed_at 记录确认时间。</text>
-      <text x="65" y="731" class="body">基本信息与自我评价各最多一条有效记录，按 is_deleted = 0 计。</text>
-      <text x="65" y="753" class="body">项目可关联同一份简历中的工作经历。</text>
+    <text x="1414" y="278" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume--resume_parse_task--resume_id">1</text>
+    <text x="1544" y="278" class="cardinality" text-anchor="end" font-size="12" data-graph-role="label" data-owner="resume--resume_parse_task--resume_id">0..*</text>
+    <text x="1479" y="278" class="edge-label" text-anchor="middle" font-size="12" data-graph-role="label" data-owner="resume--resume_parse_task--resume_id">历次解析</text>
+    <text x="1414" y="340" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume_parse_task--resume--profile_parse_task_id">0..1</text>
+    <text x="1544" y="340" class="cardinality" text-anchor="end" font-size="12" data-graph-role="label" data-owner="resume_parse_task--resume--profile_parse_task_id">0..1</text>
+    <text x="1479" y="366" class="edge-label" text-anchor="middle" font-size="12" data-graph-role="label" data-owner="resume_parse_task--resume--profile_parse_task_id">当前档案来源</text>
+    <text x="1890" y="278" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume_parse_task--resume_parse_snapshot--parse_task_id">1</text>
+    <text x="2012" y="278" class="cardinality" text-anchor="end" font-size="12" data-graph-role="label" data-owner="resume_parse_task--resume_parse_snapshot--parse_task_id">0..1</text>
+    <text x="1951" y="278" class="edge-label" text-anchor="middle" font-size="12" data-graph-role="label" data-owner="resume_parse_task--resume_parse_snapshot--parse_task_id">成功快照</text>
+    <text x="1188" y="840" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume_work_experience--resume_project_experience--work_experience_id">0..1</text>
+    <text x="1222" y="864" class="cardinality" text-anchor="end" font-size="12" data-graph-role="label" data-owner="resume_work_experience--resume_project_experience--work_experience_id">0..*</text>
+    <text x="975" y="503" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume--resume_certificate--resume_id">1</text>
+    <text x="77" y="1089" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume--resume_certificate--resume_id">0..*</text>
+    <text x="1013" y="503" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume--resume_basic--resume_id">1</text>
+    <text x="262" y="733" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume--resume_basic--resume_id">0..1</text>
+    <text x="1051" y="503" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume--resume_award--resume_id">1</text>
+    <text x="452" y="1089" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume--resume_award--resume_id">0..*</text>
+    <text x="1089" y="503" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume--resume_contact--resume_id">1</text>
+    <text x="642" y="733" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume--resume_contact--resume_id">0..*</text>
+    <text x="1127" y="503" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume--resume_language--resume_id">1</text>
+    <text x="832" y="1089" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume--resume_language--resume_id">0..*</text>
+    <text x="1165" y="503" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume--resume_work_experience--resume_id">1</text>
+    <text x="1022" y="733" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume--resume_work_experience--resume_id">0..*</text>
+    <text x="1203" y="503" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume--resume_project_experience--resume_id">1</text>
+    <text x="1402" y="733" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume--resume_project_experience--resume_id">0..*</text>
+    <text x="1241" y="503" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume--resume_skill--resume_id">1</text>
+    <text x="1592" y="1089" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume--resume_skill--resume_id">0..*</text>
+    <text x="1279" y="503" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume--resume_education--resume_id">1</text>
+    <text x="1782" y="733" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume--resume_education--resume_id">0..*</text>
+    <text x="1317" y="503" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume--resume_self_evaluation--resume_id">1</text>
+    <text x="1972" y="1089" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume--resume_self_evaluation--resume_id">0..1</text>
+    <text x="1355" y="503" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume--resume_intent--resume_id">1</text>
+    <text x="2172" y="733" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume--resume_intent--resume_id">0..*</text>
+    <text x="1393" y="503" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume--resume_link--resume_id">1</text>
+    <text x="2353" y="1089" class="cardinality" text-anchor="end" font-size="12" data-graph-role="label" data-owner="resume--resume_link--resume_id">0..*</text>
+    <g id="record-rules" data-graph-role="reserved" data-graph-bounds="40 154 660 288">
+      <text x="40" y="175" class="section">有效记录与档案版本</text>
+      <text x="40" y="199" class="body">每次解析重试都会新增一次尝试，成功尝试最多保留一条有效快照。</text>
+      <text x="40" y="222" class="body">revision 用于并发校验，confirmed_at 记录档案确认时间。</text>
+      <text x="40" y="245" class="body">基本信息与自我评价各最多一条有效记录。有效记录的 is_deleted = 0。</text>
+      <text x="40" y="268" class="body">项目可以通过 work_experience_id 关联同一份简历中的工作经历。</text>
     </g>
-    <g data-graph-role="reserved" data-graph-bounds="48 804 668 916">
-      <rect x="48" y="804" width="620" height="112" fill="#f8fafc" stroke="#e2e8f0" rx="8" />
-      <text x="65" y="829" class="section">知识库与工作流</text>
-      <text x="65" y="853" class="body">当前城市和期望城市以编码关联 kb_region.region_code。</text>
-      <text x="65" y="875" class="body">民族标准名称对应 kb_ethnicity.ethnicity_name，三处均保留来源原文。</text>
-      <text x="65" y="897" class="body">词条映射审核见知识库 ER 图，导出和操作日志见共用业务 ER 图。</text>
+    <g id="domain-references" data-graph-role="reserved" data-graph-bounds="40 314 660 430">
+      <text x="40" y="336" class="section">知识库与工作流</text>
+      <text x="40" y="360" class="body">当前城市和期望城市以编码关联 kb_region.region_code。</text>
+      <text x="40" y="383" class="body">民族标准名称对应 kb_ethnicity.ethnicity_name，三处均保留来源原文。</text>
+      <text x="40" y="406" class="body">词条映射审核见知识库 ER 图，导出和操作日志见共用业务 ER 图。</text>
     </g>
   </g>
-  <g id="legend" data-graph-role="reserved" data-graph-bounds="48 1370 2278 1442">
-    <line x1="48" y1="1370" x2="2278" y2="1370" stroke="#e2e8f0" />
-    <line x1="48" y1="1393" x2="79" y2="1393" class="logic" />
-    <text x="89" y="1398" class="body">应用层逻辑关联，DDL 未声明外键</text>
-    <text x="2278" y="1398" class="body" text-anchor="end">PK 主键  ·  UK 唯一键  ·  ? 可空  ·  * 多条</text>
-    <text x="48" y="1427" class="source">来源  docs/schema/1. schema_resume.sql</text>
-    <text x="2278" y="1427" class="body" text-anchor="end">15 张本域表  ·  展示关键字段</text>
+  <g id="legend" data-graph-role="reserved" data-graph-bounds="40 1370 2400 1437">
+    <line x1="40" y1="1370" x2="2400" y2="1370" stroke="#e2e8f0" />
+    <line x1="40" y1="1393" x2="71" y2="1393" class="logic" />
+    <text x="81" y="1398" class="body">应用层逻辑关联，DDL 未声明外键</text>
+    <text x="2400" y="1398" class="body" text-anchor="end">PK 主键  ·  UK 唯一键  ·  ? 可空  ·  * 多条</text>
+    <text x="40" y="1427" class="source">来源  docs/schema/1. schema_resume.sql</text>
+    <text x="2400" y="1427" class="body" text-anchor="end">15 张本域表  ·  展示关键字段</text>
   </g>
 </svg>

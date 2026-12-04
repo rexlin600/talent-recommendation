@@ -55,6 +55,18 @@ class _Tag:
     scope: str | None = None
 
 
+_INTENT_DETAIL_KEYS = {
+    "intent_available_on",
+    "intent_reported_on",
+    "intent_work_arrangement",
+    "intent_preference_note",
+}
+_NOTICE_DURATION_LABELS = {"到岗天数", "到岗所需天数", "到岗所需时间", "到岗周期"}
+_APPLICATION_TITLE = re.compile(r"^\s*(?:应聘|投递|申请)(?:职位|岗位)\s*[:：]")
+_APPLICATION_METADATA = re.compile(
+    r"^\s*(?:(?:应聘|投递|申请)(?:企业|公司|时间|日期|地点|城市)|工作地点)"
+    r"\s*[:：]"
+)
 _INLINE_FAMILIES = (
     frozenset(
         {
@@ -93,6 +105,7 @@ _INLINE_FAMILIES = (
             "expected_job_type",
             "intent_notice",
             "primary_intent",
+            *_INTENT_DETAIL_KEYS,
         }
     ),
     frozenset(
@@ -202,6 +215,31 @@ def _layout_hometown_values(source: SourceText) -> dict[str, tuple[str, str]]:
     return values
 
 
+def _application_spans(lines):
+    """Detect a platform's applied job header and its adjoining metadata."""
+    spans = []
+    start = None
+    for offset, line in lines:
+        if start is not None and (
+            not line.strip() or _APPLICATION_METADATA.match(line)
+        ):
+            continue
+        if start is not None:
+            spans.append((start, offset))
+        start = offset if _APPLICATION_TITLE.match(line) else None
+    if start is not None:
+        offset, line = lines[-1]
+        spans.append((start, offset + len(line)))
+    return spans
+
+
+def _source_line_offsets(value):
+    offset = 0
+    for line in value.splitlines(keepends=True):
+        yield offset, line
+        offset += len(line)
+
+
 def apply_source_demographics(data, source, evidence, warnings, *, tags=None):
     tags = _tags(source) if tags is None else tags
     names = [tag for tag in tags if tag.key == "name" and tag.scope in {None, "basic"}]
@@ -228,11 +266,14 @@ def apply_source_demographics(data, source, evidence, warnings, *, tags=None):
 
 def _tags(source: SourceText) -> list[_Tag]:
     result = []
-    offset = 0
     intent_layout = _layout_intent_values(source)
     hometown_layout = _layout_hometown_values(source)
     scope = None
-    for raw_line in source.value.splitlines(keepends=True):
+    lines = list(_source_line_offsets(source.value))
+    application = _application_spans(lines)
+    for offset, raw_line in lines:
+        if any(start <= offset < end for start, end in application):
+            continue
         raw = raw_line.rstrip("\r\n")
         normalized = []
         spans = []
@@ -244,15 +285,20 @@ def _tags(source: SourceText) -> list[_Tag]:
         spans.append(len(raw))
         if heading := _TAG_SECTIONS.get(resume_compact_key(line).strip(":")):
             scope = heading
-            offset += len(raw_line)
             continue
         if constants.SUPPLEMENTAL_WORK_LABEL.fullmatch(line.strip()):
             scope = "work"
-            offset += len(raw_line)
             continue
         recognized = []
         for match in _MAPPING_LABELS.finditer(line):
             key = _label_key(match["label"])
+            if (
+                key == "intent_work_arrangement"
+                and resume_compact_key(match["label"]) in {"工作安排", "工作方式"}
+                and scope != "intents"
+                and not any(found == "expected_title" for _, found in recognized)
+            ):
+                continue
             before = line[: match.start()]
             if (
                 before.strip()
@@ -324,7 +370,6 @@ def _tags(source: SourceText) -> list[_Tag]:
             result.append(
                 _Tag("link_address", value, value, offset + raw.index(value), scope)
             )
-        offset += len(raw_line)
     return result
 
 
@@ -344,6 +389,11 @@ def _date_info(value: str) -> tuple[str, int] | None:
     except ValueError:
         return None
     return parsed.isoformat(), 3 if day else 2 if month else 1
+
+
+def _intent_date(value: str, field: str) -> dict[str, str]:
+    parsed = _date_info(value)
+    return {field: parsed[0]} if parsed and parsed[1] == 3 else {}
 
 
 def _range(value: str) -> dict[str, Any]:
@@ -531,6 +581,8 @@ def map_local_profile(
             "expected_city": ("expectedCity", 128),
             "expected_industry": ("expectedIndustry", 128),
             "expected_function": ("expectedFunction", 128),
+            "intent_work_arrangement": ("workArrangement", 128),
+            "intent_preference_note": ("preferenceNote", 500),
         },
     }
     encounters = {
@@ -540,7 +592,14 @@ def map_local_profile(
         "work_team_size": ("work", parse_team_size),
         "project_period": ("projects", _range),
         "salary": ("intents", _salary_fields),
-        "intent_notice": ("intents", parse_notice_days),
+        "intent_available_on": (
+            "intents",
+            lambda value: _intent_date(value, "availableOn"),
+        ),
+        "intent_reported_on": (
+            "intents",
+            lambda value: _intent_date(value, "reportedOn"),
+        ),
         "education_mode": ("education", _education_mode),
         "expected_job_type": (
             "intents",
@@ -557,18 +616,19 @@ def map_local_profile(
     intent_group_start = 0
     max_items = {"intents": 30, "work": 100, "education": 100, "projects": 100}
 
-    def add_experience(section: str, values: dict, tag: _Tag) -> None:
+    def add_experience(section: str, values: dict, tag: _Tag, *, field=None) -> None:
         if not values:
             return
+        field = field or tag.key
         items = data.setdefault(section, [])
         seen = used_fields.setdefault(section, set())
-        if tag.key in seen:
+        if field in seen and field not in _INTENT_DETAIL_KEYS:
             seen.clear()
         if not seen:
             if len(items) >= max_items[section]:
                 return
             items.append({})
-        seen.add(tag.key)
+        seen.add(field)
         start = (
             intent_group_start
             if section == "intents" and tag.key != "expected_title"
@@ -608,6 +668,20 @@ def map_local_profile(
                         {"isPrimary": marker != "否"},
                         tag,
                     )
+        elif key == "intent_notice":
+            available = _date_info(value)
+            if available and available[1] == 3:
+                add_experience(
+                    "intents",
+                    {"availableOn": available[0]},
+                    tag,
+                    field="intent_available_on",
+                )
+            elif not available or (
+                resume_compact_key(_translated(tag.quote).partition(":")[0])
+                in _NOTICE_DURATION_LABELS
+            ):
+                add_experience("intents", parse_notice_days(value), tag)
         elif key in labels:
             section, (name, limit) = labels[key]
             add_experience(section, {name: value[:limit]}, tag)
@@ -722,7 +796,7 @@ def parse_structured_profile(content: Any) -> ParseOutcome:
         raw_text=source.value,
         evidence=evidence,
         warnings=source.warnings,
-        parser_version="resume-structured-v1",
+        parser_version=constants.STRUCTURED_PROFILE_PARSER_VERSION,
     )
 
 
@@ -737,7 +811,7 @@ def _mapping_schema() -> dict[str, Any]:
 
 @lru_cache(maxsize=1)
 def mapping_instruction() -> str:
-    return read_prompt("profile_extraction").replace(
+    return read_prompt("struct_mapping").replace(
         "{profile_schema}",
         json.dumps(_mapping_schema(), ensure_ascii=False, separators=(",", ":")),
     )
@@ -835,9 +909,16 @@ def _value_evidence(path: str, value: Any, quote: str, leaves: dict[str, Any]) -
         "issuedOn",
         "validFrom",
         "validUntil",
+        "awardedOn",
         "lastUsedDate",
+        "availableOn",
+        "reportedOn",
     }:
-        degree = leaves.get(parent + "." + key.replace("Date", "Precision"))
+        degree = (
+            leaves.get(parent + "." + key.replace("Date", "Precision"))
+            if key in {"startDate", "endDate"}
+            else 3
+        )
         return any(
             info[0] == value and (degree is None or info[1] == degree)
             for candidate in _date_candidates(quote)
@@ -884,9 +965,197 @@ def _date_candidates(quote: str) -> list[str]:
     )
 
 
+_DRIVER_CREDENTIAL = re.compile(
+    r"驾驶证|驾照|驾驶执照|driv(?:er(?:['’]s)?|ing)\s+licen[cs]e", re.IGNORECASE
+)
+_UNSUPPORTED_DRIVER_CLAIM = re.compile(
+    r"未持有?|未取得|未考取|没有|无[\sA-Z0-9]*驾[照驶]|不持有|不具备|"
+    r"报考|备考|学车|计划|希望|准备|正在考|报名|需持|须持|优先|"
+    r"岗位要求|职位要求|任职要求|招聘要求|客户持有|同事持有|"
+    r"\b(?:no|without|require[sd]?)\b",
+    re.IGNORECASE,
+)
+_DRIVER_CLAUSE_BOUNDARY = re.compile(r"[\n。；;，,！？]")
+
+
+def _supports_driver_credential(value: str, quote: str, source_text: str) -> bool:
+    if not _DRIVER_CREDENTIAL.search(value):
+        return True
+    if _UNSUPPORTED_DRIVER_CLAIM.search(quote):
+        return False
+    return any(
+        quote in clause and not _UNSUPPORTED_DRIVER_CLAIM.search(clause)
+        for clause in _DRIVER_CLAUSE_BOUNDARY.split(source_text)
+    )
+
+
+def _quote_offsets(text, quote):
+    start = 0
+    while (offset := text.find(quote, start)) >= 0:
+        yield offset
+        start = offset + len(quote)
+
+
+def _intent_title_positions(text, title, quote, offsets):
+    """Locate every line that supports the title in the cited source text."""
+    title = _key_text(title)
+    relative = [
+        offset
+        for offset, line in _source_line_offsets(quote)
+        if title in _key_text(line)
+    ]
+    return {
+        text.rfind("\n", 0, start + offset) + 1
+        for start in offsets
+        for offset in relative
+    }
+
+
+def application_header_intent_indexes(
+    profile: ResumeProfile, raw_text: str | None, parsed: dict | None
+) -> list[int]:
+    """Identify unchanged legacy intent titles quoted only from a platform header."""
+    if not raw_text or not isinstance(parsed, dict):
+        return []
+    application = _application_spans(list(_source_line_offsets(raw_text)))
+    archived_profile = parsed.get("profile")
+    if not application or not isinstance(archived_profile, dict):
+        return []
+    archived_intents = archived_profile.get("intents")
+    evidence = parsed.get("evidence")
+    if not isinstance(archived_intents, list) or not isinstance(evidence, list):
+        return []
+    indexes = []
+    for index, (current, archived) in enumerate(zip(profile.intents, archived_intents)):
+        if (
+            not current.expected_title
+            or not current.expected_title.strip()
+            or not isinstance(archived, dict)
+        ):
+            continue
+        title = archived.get("expected_title", archived.get("expectedTitle"))
+        if title != current.expected_title:
+            continue
+        path = f"intents.{index}.expectedTitle"
+        quotes = [
+            item["quote"]
+            for item in evidence
+            if isinstance(item, dict)
+            and isinstance(item.get("field"), str)
+            and _canonical_path(item["field"]) == path
+            and isinstance(item.get("quote"), str)
+            and _key_text(title) in _key_text(item["quote"])
+        ]
+        positions = [
+            _intent_title_positions(
+                raw_text, title, quote, _quote_offsets(raw_text, quote)
+            )
+            for quote in quotes
+        ]
+        if positions and all(
+            locations
+            and all(
+                any(start <= position < end for start, end in application)
+                for position in locations
+            )
+            for locations in positions
+        ):
+            indexes.append(index)
+    return indexes
+
+
+def _scope_intent_proof(proof, leaves, source):
+    """Keep intent evidence within the candidate's own option and source section."""
+    paths = [path for path in proof if path.startswith("intents.")]
+    if not paths:
+        return False
+    text = source.value
+    lines = list(_source_line_offsets(text))
+    application = _application_spans(lines)
+    headings = [
+        (offset, scope)
+        for offset, line in lines
+        if (scope := _TAG_SECTIONS.get(resume_compact_key(line).strip(":")))
+    ]
+    anchors = {}
+    excluded = set()
+    offsets = {}
+    for path in paths:
+        quote = proof[path].quote
+        offsets[path] = list(_quote_offsets(text, quote))
+        if not path.endswith(".expectedTitle"):
+            continue
+        prefix = path.rsplit(".", 1)[0]
+        positions = _intent_title_positions(
+            text, leaves[path], quote, offsets[path]
+        ) or {text.rfind("\n", 0, offset) + 1 for offset in offsets[path]}
+        candidate_positions = {
+            position
+            for position in positions
+            if not any(start <= position < end for start, end in application)
+        }
+        if not candidate_positions:
+            excluded.add(prefix)
+        elif len(candidate_positions) == 1:
+            anchors[prefix] = candidate_positions.pop()
+
+    selected = sorted(set(anchors.values()))
+    bounds = {}
+    for prefix, anchor in anchors.items():
+        start = anchor
+        previous = max(
+            ((offset, scope) for offset, scope in headings if offset <= anchor),
+            default=None,
+        )
+        if (
+            previous
+            and previous[1] == "intents"
+            and not any(previous[0] <= offset < anchor for offset in selected)
+        ):
+            start = previous[0]
+        end = min((offset for offset in selected if offset > anchor), default=len(text))
+        bounds[prefix] = (
+            start,
+            min(
+                (offset for offset, _ in headings if anchor < offset < end),
+                default=end,
+            ),
+        )
+
+    changed = False
+    for path in paths:
+        prefix = path.rsplit(".", 1)[0]
+        quote = proof[path].quote
+        supported = False
+        if prefix not in excluded:
+            start, end = bounds.get(prefix, (0, len(text)))
+            for offset in offsets[path]:
+                left, right = max(start, offset), min(end, offset + len(quote))
+                if left >= right or any(
+                    left < app_end and right > app_start
+                    for app_start, app_end in application
+                ):
+                    continue
+                local = text[left:right]
+                if _value_evidence(path, leaves[path], local, leaves):
+                    proof[path] = source.evidence(path, local, left)
+                    supported = True
+                    break
+        if not supported:
+            del proof[path]
+            changed = True
+    return changed
+
+
 def validate_mapped_profile(
     raw: str, source: SourceText
 ) -> tuple[ResumeProfile, list[EvidenceItem], list[str]]:
+    result = validate_structured_mapping(raw, source)
+    assert result.profile is not None
+    return result.profile, result.evidence, result.warnings
+
+
+def validate_structured_mapping(raw: str, source: SourceText) -> ParseOutcome:
     payload = json.loads(raw)
     if not isinstance(payload, dict) or not isinstance(payload.get("profile"), dict):
         raise TypeError("Model response missing profile")
@@ -944,7 +1213,15 @@ def validate_mapped_profile(
         ):
             mismatch = True
             continue
+        if (
+            path.startswith("certificates.")
+            and path.endswith(".certificateName")
+            and not _supports_driver_credential(leaves[path], evidence, source.value)
+        ):
+            mismatch = True
+            continue
         proof[path] = source.evidence(path, evidence)
+    mismatch = _scope_intent_proof(proof, leaves, source) or mismatch
     _complete_proof(proof, leaves, source)
     warnings = []
     if payload.get("multiplePeople") is True:
@@ -970,7 +1247,11 @@ def validate_mapped_profile(
     ):
         warnings.append(constants.REVIEW_PROOF)
         profile, proof = _remove_unverified(document, proof)
-    return profile, list(proof.values()), warnings
+    return ParseOutcome(
+        profile=profile,
+        evidence=list(proof.values()),
+        warnings=warnings,
+    )
 
 
 def _normalize_model(

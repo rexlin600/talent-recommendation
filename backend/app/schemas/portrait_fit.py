@@ -3,6 +3,7 @@ from typing import Annotated, Literal
 from pydantic import Field, model_validator
 
 from app.schemas.resume.profile import RecordId, RequiredName, ResumeData
+from app.schemas.talent_profile import ProfileEvidence
 
 
 class JobOption(ResumeData):
@@ -43,6 +44,8 @@ class RequirementResult(ResumeData):
     required: bool
     state: Literal["supported", "gap", "unknown"]
     observation: str
+    experience_group: str | None = None
+    evidence: list[ProfileEvidence] = Field(default_factory=list)
 
 
 class JobComparison(ResumeData):

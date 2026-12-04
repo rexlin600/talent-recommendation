@@ -1,6 +1,6 @@
 """Shared MySQL persistence for exports and operation logs."""
 
-from sqlalchemy import Column, Index, MetaData, Table
+from sqlalchemy import Column, Index, MetaData, Table, text
 from sqlalchemy.dialects import mysql
 
 from app.models.table_columns import (
@@ -116,3 +116,56 @@ Index(
     sys_operation_log.c.subject_id,
     sys_operation_log.c.id,
 )
+
+sys_talent_search_refresh = Table(
+    "sys_talent_search_refresh",
+    metadata,
+    Column("talent_id", mysql.BIGINT(), primary_key=True, autoincrement=False),
+    Column(
+        "generation",
+        mysql.BIGINT(unsigned=True),
+        nullable=False,
+        server_default=text("1"),
+    ),
+    Column(
+        "applied_generation",
+        mysql.BIGINT(unsigned=True),
+        nullable=False,
+        server_default=text("0"),
+    ),
+    Column(
+        "vector_applied_generation",
+        mysql.BIGINT(unsigned=True),
+        nullable=False,
+        server_default=text("0"),
+    ),
+    Column("next_check_on", mysql.DATE()),
+    Column("retry_at", mysql.DATETIME(fsp=3)),
+    Column(
+        "failures",
+        mysql.SMALLINT(unsigned=True),
+        nullable=False,
+        server_default=text("0"),
+    ),
+    Column("vector_retry_at", mysql.DATETIME(fsp=3)),
+    Column(
+        "vector_failures",
+        mysql.SMALLINT(unsigned=True),
+        nullable=False,
+        server_default=text("0"),
+    ),
+    updated_at_column(),
+    comment="人才检索索引同步状态，记录待办版本、失败重试和到期复查",
+    **MYSQL_TABLE_OPTIONS,
+)
+Index(
+    "idx_sys_talent_search_retry",
+    sys_talent_search_refresh.c.retry_at,
+    sys_talent_search_refresh.c.updated_at,
+)
+Index(
+    "idx_sys_talent_vector_retry",
+    sys_talent_search_refresh.c.vector_retry_at,
+    sys_talent_search_refresh.c.updated_at,
+)
+Index("idx_sys_talent_search_due", sys_talent_search_refresh.c.next_check_on)

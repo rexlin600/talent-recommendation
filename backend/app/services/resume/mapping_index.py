@@ -5,6 +5,7 @@ from hashlib import sha256
 
 from sqlalchemy import insert, select, update
 
+from app.common.constants.resume_constants import SEMANTIC_OCCURRENCE_PREFIX
 from app.common.util.resume_profile_util import redact_resume_text
 from app.common.util.resume_text_util import resume_lookup_key
 from app.models.knowledge import RESUME_MAPPING_SUBJECT, kb_mapping_occurrence
@@ -67,6 +68,7 @@ def _active_occurrences(connection, resume_id, *, lock=False):
         table.c.subject_type == RESUME_MAPPING_SUBJECT,
         table.c.subject_id == resume_id,
         table.c.is_active.is_(True),
+        ~table.c.path.startswith(SEMANTIC_OCCURRENCE_PREFIX),
     )
     if lock:
         statement = statement.with_for_update()

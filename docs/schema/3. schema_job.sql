@@ -1,7 +1,7 @@
 -- 岗位域建表脚本 适用于 MySQL 8.0 / PolarDB MySQL 8.0 兼容库。
 -- 在同一新库按文件编号执行建表脚本。审计时间和应用连接统一使用 UTC+08:00。
 -- 应用在事务内校验来源、解析任务、画像和要求的岗位归属及有效状态。
-use talent_recommendation;
+-- 连接时选择目标业务库。
 
 SET NAMES utf8mb4;
 SET time_zone = '+08:00';
@@ -150,6 +150,7 @@ CREATE TABLE job_requirement (
   evidence_origin TINYINT UNSIGNED NOT NULL COMMENT '证据来源 1 JD 明示、2 招聘方补充或确认、3 模型建议',
   evidence_text VARCHAR(1000) NULL COMMENT '证据文本',
   evidence_locator JSON NULL COMMENT '证据定位',
+  experience_group VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL COMMENT '同组要求须在同一经历内成立',
   is_must_have TINYINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '是否硬性要求 0 加分项、1 必须',
   min_proficiency_code TINYINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '最低熟练度 0 无门槛、1 了解、2 掌握、3 熟练、4 精通、5 专家',
   min_years DECIMAL(4,1) NULL COMMENT '最低使用年限',

@@ -22,12 +22,13 @@ from sqlalchemy import (
 from sqlalchemy.dialects.mysql import JSON as MySQLJSON
 from sqlalchemy.engine import Connection
 
+from app.common.util.project_industry_context import employer_nature_label
 from app.common.util.resume_text_util import resume_lookup_key, resume_text
 from app.models.knowledge import CATALOGS, Catalog
 from app.schemas.resume.profile import ResumeProfile
 
-_REGION_CATALOG = Catalog("kb_region", "region_code", "region_name")
-_ETHNICITY_CATALOG = Catalog("kb_ethnicity", "ethnicity_name", "ethnicity_name")
+_REGION_CATALOG = CATALOGS["region"]
+_ETHNICITY_CATALOG = CATALOGS["ethnicity"]
 _OPTIONAL_CATALOGS = (_REGION_CATALOG, _ETHNICITY_CATALOG)
 _CURRENT_LOCATION_DISTANCE = re.compile(
     r"\s*\(\s*住址距工作地[^()]*\)$|\s+住址距工作地\s*[\d.]+\s*(?:km|公里|米)\)?$"
@@ -103,6 +104,8 @@ def _links(profile: ResumeProfile) -> list[_Link]:
                 section, row
             ):
                 original = getattr(row, original_key)
+                if catalog == "industry" and employer_nature_label(original):
+                    continue
                 if not original and not getattr(row, reference_key):
                     continue
                 prefix = f"{section}.{index}."
@@ -117,13 +120,54 @@ def _links(profile: ResumeProfile) -> list[_Link]:
                         prefix + to_camel(original_key),
                     )
                 )
+    result.extend(
+        _Link(
+            item,
+            code_field,
+            raw,
+            catalog,
+            None,
+            f"{prefix}.{to_camel(code_field)}",
+            f"{prefix}.{to_camel(value_field)}",
+        )
+        for catalog, prefix, item, value_field, code_field in _demographic_fields(
+            profile
+        )
+        if (raw := _source_value(item, value_field)) or getattr(item, code_field)
+    )
     return result
 
 
-def _region_fields(profile: ResumeProfile):
-    yield profile.basic, "current_location", "current_city_code"
-    for intent in profile.intents:
-        yield intent, "expected_city", "expected_city_code"
+def _demographic_fields(profile: ResumeProfile):
+    yield "ethnicity", "basic", profile.basic, "ethnicity", "ethnicity_code"
+    yield "region", "basic", profile.basic, "current_location", "current_city_code"
+    for index, intent in enumerate(profile.intents):
+        yield (
+            "region",
+            f"intents.{index}",
+            intent,
+            "expected_city",
+            "expected_city_code",
+        )
+
+
+def _set_standard_text(
+    item: BaseModel,
+    value_field: str,
+    code_field: str,
+    code: str | None,
+    label: str | None,
+):
+    setattr(item, f"{value_field}_raw", _source_value(item, value_field))
+    setattr(item, value_field, label)
+    setattr(item, code_field, code)
+
+
+def write_reviewed_demographics(profile, paths, code, label):
+    """Apply a reviewed binding to the addressed rows, preserving the source phrase."""
+    for _, prefix, item, value_field, code_field in _demographic_fields(profile):
+        if f"{prefix}.{to_camel(code_field)}" in paths:
+            _set_standard_text(item, value_field, code_field, code, label)
 
 
 def _source_value(item: BaseModel, field: str) -> str | None:
@@ -141,9 +185,9 @@ def _region_lookup_key(value: str | None, field: str) -> str:
 
 
 def _region_path(key: str) -> tuple[str, ...]:
-    if not key or any(separator in key for separator in "、,;/|[]()【】"):
+    if not key or any(separator in key for separator in "、,;|[]()【】"):
         return ()
-    parts = tuple(re.split(r"\s*[-–—]\s*|\s+", key))
+    parts = tuple(re.split(r"\s*[/–—-]\s*|\s+", key))
     return parts if len(parts) <= 3 and all(parts) else ()
 
 
@@ -167,6 +211,8 @@ def _catalog_entries(
         columns.append(column(catalog.qualifier))
     if catalog is _REGION_CATALOG:
         columns.append(column("parent_code"))
+    if catalog is CATALOGS["industry"]:
+        columns.append(column("review_status"))
     kb = table(catalog.name, *columns)
     names = set(names) | {
         name
@@ -201,50 +247,86 @@ def _catalog_entries(
     if not conditions:
         return []
     stmt = select(kb).where(kb.c.is_deleted == 0, kb.c.state == 1, or_(*conditions))
+    if catalog is CATALOGS["industry"]:
+        stmt = stmt.where(kb.c.review_status != 2)
     return connection.execute(stmt).mappings().all()
 
 
 def normalize_resume_demographic_locations(
-    connection: Connection, profile: ResumeProfile
+    connection: Connection,
+    profile: ResumeProfile,
+    reviewed: dict[str, str | None] | None = None,
 ) -> ResumeProfile:
     """Keep the source text and populate only unambiguous standard names."""
     output = profile.model_copy(deep=True)
+    reviews = reviewed or {}
     ethnicity = _source_value(output.basic, "ethnicity")
-    if ethnicity is not None:
-        ethnicity_key = resume_lookup_key(ethnicity)
-        entries = (
-            _catalog_entries(connection, _ETHNICITY_CATALOG, names={ethnicity_key})
-            if ethnicity_key
-            else []
+    if ethnicity is not None or output.basic.ethnicity_code is not None:
+        path = "basic.ethnicityCode"
+        prior = reviews.get(path)
+        names = {ethnicity} if ethnicity else set()
+        entries = _catalog_entries(
+            connection,
+            _ETHNICITY_CATALOG,
+            names=names,
+            references={prior} if prior else (),
         )
-        names = {
-            entry["ethnicity_name"]
-            for entry in entries
-            if ethnicity_key in _entry_names(entry, "ethnicity_name")
-        }
-        output.basic.ethnicity_raw = ethnicity
-        output.basic.ethnicity = next(iter(names)) if len(names) == 1 else None
+        labels = {entry["ethnicity_code"]: entry["ethnicity_name"] for entry in entries}
+        if path in reviews and (prior is None or prior in labels):
+            code = prior
+        else:
+            ethnicity_link = _Link(
+                output.basic,
+                "ethnicity_code",
+                ethnicity,
+                "ethnicity",
+                None,
+                path,
+                "basic.ethnicity",
+            )
+            code = _select_reference(_ETHNICITY_CATALOG, ethnicity_link, entries, None)
+        _set_standard_text(
+            output.basic, "ethnicity", "ethnicity_code", code, labels.get(code)
+        )
 
     locations = []
     region_names = set()
-    for item, value_field, code_field in _region_fields(output):
+    reviewed_codes = set()
+    for catalog, prefix, item, value_field, code_field in _demographic_fields(output):
+        if catalog != "region":
+            continue
         original = _source_value(item, value_field)
         if original is not None or getattr(item, code_field) is not None:
-            path = _region_path(_region_lookup_key(original, value_field))
+            key = _region_lookup_key(original, value_field)
+            path = _region_path(key)
             region_names.update(path)
-            locations.append((item, value_field, code_field, original, path))
+            if path:
+                region_names.add(key)
+            review_path = f"{prefix}.{to_camel(code_field)}"
+            if code := reviews.get(review_path):
+                reviewed_codes.add(code)
+            locations.append((item, value_field, code_field, path, key, review_path))
     if locations:
         entries = (
-            _catalog_entries(connection, _REGION_CATALOG, names=region_names)
-            if region_names
+            _catalog_entries(
+                connection,
+                _REGION_CATALOG,
+                names=region_names,
+                references=reviewed_codes,
+            )
+            if region_names or reviewed_codes
             else []
         )
         labels = {entry["region_code"]: entry["region_name"] for entry in entries}
-        for item, value_field, code_field, original, path in locations:
-            code = _select_region_reference(path, entries)
-            setattr(item, f"{value_field}_raw", original)
-            setattr(item, value_field, labels.get(code))
-            setattr(item, code_field, code)
+        for item, value_field, code_field, path, key, review_path in locations:
+            reviewed_code = reviews.get(review_path)
+            if review_path in reviews and (
+                reviewed_code is None or reviewed_code in labels
+            ):
+                code = reviewed_code
+            else:
+                code = _select_region_reference(path, entries, key)
+            _set_standard_text(item, value_field, code_field, code, labels.get(code))
     return output
 
 
@@ -254,10 +336,23 @@ def normalize_resume_dictionaries(
     reviewed: dict[str, str | None] | None = None,
 ) -> ResumeProfile:
     """Fill verified names and codes from the corresponding source values."""
-    output = normalize_resume_demographic_locations(connection, profile)
+    output = normalize_resume_demographic_locations(connection, profile, reviewed)
     reviewed = reviewed or {}
+    for row in (*output.work, *output.projects, *output.intents):
+        raw = getattr(row, "industry_name", None) or getattr(
+            row, "expected_industry", None
+        )
+        if employer_nature_label(raw):
+            ref = (
+                "expected_industry_concept_code"
+                if hasattr(row, "expected_industry")
+                else "industry_concept_code"
+            )
+            setattr(row, ref, None)
     by_catalog = defaultdict(list)
     for link in _links(output):
+        if link.catalog in {"region", "ethnicity"}:
+            continue
         if link.path in reviewed:
             setattr(link.item, link.field, reviewed[link.path])
         by_catalog[link.catalog].append(link)
@@ -287,7 +382,7 @@ def normalize_backfill_dictionaries(connection, profile, filled, reviewed):
         if link.source_field in added and not getattr(link.item, link.field):
             setattr(link.item, link.field, resolved.get(link.path))
     groups = [
-        (result.basic, normalized.basic, "basic", "ethnicity", None),
+        (result.basic, normalized.basic, "basic", "ethnicity", "ethnicity_code"),
         (
             result.basic,
             normalized.basic,
@@ -306,7 +401,7 @@ def normalize_backfill_dictionaries(connection, profile, filled, reviewed):
             if not getattr(item, field) or path in added:
                 setattr(item, field, getattr(norm, field))
             setattr(item, f"{field}_raw", getattr(norm, f"{field}_raw"))
-            if code and not getattr(item, code):
+            if not getattr(item, code):
                 setattr(item, code, getattr(norm, code))
     return result
 
@@ -319,9 +414,6 @@ def resume_dictionary_labels(
         for link in _links(profile):
             if reference := getattr(link.item, link.field):
                 by_catalog[link.catalog].add(reference)
-        for item, _, code_field in _region_fields(profile):
-            if reference := getattr(item, code_field):
-                by_catalog["region"].add(reference)
     result = {}
     for name, references in by_catalog.items():
         if name == "region":
@@ -442,7 +534,17 @@ def _select_reference(
     return next(iter(matches)) if len(matches) == 1 else None
 
 
-def _select_region_reference(path: tuple[str, ...], entries) -> str | None:
+def _select_region_reference(path: tuple[str, ...], entries, key: str) -> str | None:
+    if not path:
+        return None
+    if len(path) == 1:
+        names = {
+            entry["region_code"]
+            for entry in entries
+            if key == resume_lookup_key(entry["region_name"])
+        }
+        if names:
+            return next(iter(names)) if len(names) == 1 else None
     candidates = None
     for part in path:
         candidates = {
@@ -452,8 +554,15 @@ def _select_region_reference(path: tuple[str, ...], entries) -> str | None:
             and part in _entry_names(entry, "region_name")
         }
         if not candidates:
-            return None
-    return next(iter(candidates)) if candidates and len(candidates) == 1 else None
+            break
+    if candidates:
+        return next(iter(candidates)) if len(candidates) == 1 else None
+    full_matches = {
+        entry["region_code"]
+        for entry in entries
+        if key in _entry_names(entry, "region_name")
+    }
+    return next(iter(full_matches)) if len(full_matches) == 1 else None
 
 
 def _entry_names(entry, label_field: str) -> set[str]:

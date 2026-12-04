@@ -17,7 +17,7 @@ import RecordDrawer from '../../components/management/RecordDrawer.vue'
 import RecordHistory from '../../components/management/RecordHistory.vue'
 import { maskResumeText } from '../../domain/recruitment'
 import ResumeProfileEditor, { displayedResumeFields, evidenceFieldLabel, isResumeDictionaryField, resumeDictionaryRows, resumeProfileIssue, summarizeResumeDictionary } from './ResumeProfileEditor.vue'
-import { focusResumeTarget, resumeChapterForSection, resumeLocationLabel, resumeProfileChapters } from './resumePresentation'
+import { focusResumeTarget, resumeChapterForSection, resumeProfileChapters } from './resumePresentation'
 
 const props = defineProps<{ resumeId: string; initialAction?: 'edit' | 'review' }>()
 const emit = defineEmits<{ close: []; changed: [] }>()
@@ -102,22 +102,9 @@ const talentError = ref('')
 
 const profile = computed(() => row.value?.profile)
 const dictionaryRows = computed(() => resumeDictionaryRows(profile.value || {}))
-const unmatchedFields = computed(() => {
-  const fields = new Set(dictionaryRows.value
-    .filter(item => !item.matched)
-    .map(item => item.sourceField))
-  const basic = profile.value?.basic
-  if (basic?.ethnicityRaw?.trim() && !basic.ethnicity?.trim()) fields.add('basic.0.ethnicity')
-  if (!basic?.currentCityCode && (resumeLocationLabel(basic?.currentLocationRaw) || resumeLocationLabel(basic?.currentLocation))) {
-    fields.add('basic.0.currentLocation')
-  }
-  profile.value?.intents?.forEach((intent, index) => {
-    if ((intent.expectedCityRaw?.trim() || intent.expectedCity?.trim()) && !intent.expectedCityCode) {
-      fields.add(`intents.${index}.expectedCity`)
-    }
-  })
-  return fields
-})
+const unmatchedFields = computed(() => new Set(dictionaryRows.value
+  .filter(item => !item.matched)
+  .map(item => item.sourceField)))
 const mappingReview = computed(() => summarizeResumeDictionary(dictionaryRows.value))
 const title = computed(() => mode.value ? titles[mode.value] : '简历详情')
 const hasActiveTask = computed(() => row.value?.status === 1 || row.value?.status === 2)
@@ -283,7 +270,7 @@ watch(() => [row.value?.id, route.query.mappingField, route.query.mappingTask] a
       showMappingField(field, '无法核对指定解析任务，已定位到档案。')
       return
     }
-    mappingFocus.value = { field, task }
+    mappingFocus.value = { field: evidencePath(field), task }
     parsedEvidence.value = undefined
     attemptId.value = ''
     openMappingEvidence()
@@ -831,6 +818,7 @@ onUnmounted(() => {
       <p v-if="mappingNotice" role="status" class="drawer-note">{{ mappingNotice }}</p>
       <ResumeProfileEditor v-if="tab === 'overview' && profile"
         :key="row.revision" :model-value="profile" readonly show-all-sections
+        :application-header-intent-indexes="row.applicationHeaderIntentIndexes"
         :region-paths="row.dictionaryLabels?.regionPath" :dictionary-labels="row.dictionaryLabels" :unmatched-fields="unmatchedFields">
         <template #identity>
           <ResumeDossier :row="row" :mapping-review="mappingReview" :unmatched-fields="unmatchedFields" />

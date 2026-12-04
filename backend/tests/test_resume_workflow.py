@@ -1086,9 +1086,11 @@ class ResumeWorkflowTests(unittest.TestCase):
                     "endPrecision": 1,
                 },
                 {
-                    "schoolName": "合成本科院校",
-                    "educationLevel": 3,
+                    "schoolName": "合成继续教育院校",
                     "majorName": "物理",
+                    "startDate": "2022-09-01",
+                    "startPrecision": 2,
+                    "isOngoing": True,
                 },
             ],
             "work": [
@@ -1165,11 +1167,11 @@ class ResumeWorkflowTests(unittest.TestCase):
                 summary["educationCount"],
                 summary["workCount"],
             ),
-            (5, 4, 4),
+            (None, 4, 4),
         )
         self.assertEqual(
             [item["schoolName"] for item in summary["educationPreview"]],
-            ["合成博士院校", "合成较早博士"],
+            ["合成继续教育院校", "合成博士院校"],
         )
         self.assertEqual(
             [item["companyName"] for item in summary["workPreview"]],
@@ -1179,7 +1181,7 @@ class ResumeWorkflowTests(unittest.TestCase):
         first = summary["educationPreview"][0]
         self.assertEqual(
             (first["majorName"], first["startPrecision"], first["endPrecision"]),
-            ("材料", 2, 1),
+            ("物理", 2, None),
         )
         self.assertEqual(
             (
@@ -1188,7 +1190,7 @@ class ResumeWorkflowTests(unittest.TestCase):
                 summary["company"],
                 summary["position"],
             ),
-            ("合成博士院校", "工学博士", "合成现在", "采购助理"),
+            ("合成继续教育院校", None, "合成现在", "采购助理"),
         )
         detail = self.detail(receipt["resumeId"])
         self.assertEqual(detail["educationPreview"], summary["educationPreview"])

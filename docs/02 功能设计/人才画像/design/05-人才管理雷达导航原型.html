@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>人才管理 · 雷达导航原型（列表 + 详情）</title>
+<style>
+/* ============ 原型控制条（非方案内容） ============ */
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+:root{--desk:#f3f5f9;--ink:#0f1b2d;--quiet:#5d6b7e;--accent:#2557c9;--accent-soft:#e9eefb;--rule:#dde3ec;--soft-rule:#ecf0f5;
+--slate:#4a5b6b;--purple:#69508c;--blue:#1a6388;--teal:#146958;--orange:#8d4b14;--ochre:#7a5a10;--green:#216849;--red:#a1363d;--gold:#b07318}
+body{font:13px/1.6 -apple-system,"PingFang SC","Helvetica Neue","Microsoft YaHei",sans-serif;color:var(--ink);background:var(--desk)}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+.proto{position:sticky;top:0;z-index:50;background:#141c2b;color:#e8edf5;padding:8px 16px;display:flex;align-items:center;gap:6px 16px;flex-wrap:wrap;box-shadow:0 1px 0 #0b1220}
+.proto .logo{font-weight:700;white-space:nowrap;margin-right:8px}
+.proto .logo small{display:block;font-weight:400;font-size:11px;color:#8fa0bb;line-height:1.25}
+.pgroup{display:flex;gap:4px;flex-wrap:wrap;align-items:center}
+.pgroup>span{font-size:12px;color:#8fa0bb;margin:0 4px 0 8px}
+.pbtn{padding:5px 11px;border-radius:999px;font-size:12.5px;color:#c9d4e6;border:1px solid transparent;white-space:nowrap}
+.pbtn:hover{background:#1f2a3f;color:#fff}
+.pbtn.on{background:#e9eefb;color:#1d3f96;font-weight:600}
+.proto .sp{flex:1}
+.proto .hint{font-size:12px;color:#8fa0bb}
+#shotbar{position:sticky;top:0;z-index:99;height:46px;background:#141c2b;color:#e8edf5;font-weight:600;font-size:13px;padding:0 18px;display:flex;align-items:center;justify-content:space-between}
+#shotbar small{font-weight:400;color:#8fa0bb}
+
+/* ============ 应用外壳 ============ */
+.app{display:grid;grid-template-columns:200px minmax(0,1fr);min-height:100vh}
+.rail{background:#0f1b2d;color:#b9c6da;padding:18px 12px;display:grid;gap:4px;align-content:start;position:sticky;top:0;height:100vh}
+.rail .brand{color:#fff;font-weight:700;padding:4px 10px 14px}
+.rail .brand small{display:block;font-weight:400;font-size:11px;color:#7f92af;margin-top:2px}
+.rail a{display:flex;gap:9px;align-items:center;padding:9px 10px;border-radius:8px;color:#b9c6da;text-decoration:none;font-size:13px}
+.rail a:hover{background:#1a2941;color:#fff}
+.rail a.on{background:#2557c9;color:#fff;font-weight:600}
+.rail svg{width:14px;height:14px}
+.main{min-width:0;padding:18px 22px 40px;display:grid;gap:12px;align-content:start}
+.page-head{display:flex;align-items:center;gap:14px}
+.page-head h1{margin:0;font-size:19px}
+.page-head .acts{margin-left:auto;display:flex;gap:8px}
+.btn{display:inline-flex;gap:6px;align-items:center;padding:6px 13px;border-radius:8px;border:1px solid var(--rule);background:var(--paper,#fff);color:var(--ink);font-size:12.5px;white-space:nowrap}
+.btn:hover{border-color:var(--accent);color:var(--accent)}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+.btn.pri:hover{filter:brightness(1.08);color:#fff}
+.btn.sm{padding:4px 10px;font-size:12px}
+.btn svg{width:13px;height:13px}
+.foot{display:flex;gap:18px;color:var(--quiet);font-size:11.5px;padding-top:8px;border-top:1px solid var(--rule)}
+.foot span:first-child::before{content:'※ '}
+.crumb{display:flex;align-items:center;gap:12px;font-size:12.5px;color:var(--quiet)}
+.crumb .link{display:inline-flex;gap:5px;align-items:center;color:var(--accent);font-weight:600}
+.crumb .link:hover{text-decoration:underline}
+.crumb .link svg{width:13px;height:13px}
+.crumb .acts{margin-left:auto;display:flex;gap:8px}
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--rule)}
+.tabs a{padding:8px 14px;color:var(--quiet);font-size:13px;border-bottom:2px solid transparent;text-decoration:none;display:inline-flex;gap:6px;align-items:center}
+.tabs a.on{color:var(--accent);font-weight:600;border-color:var(--accent)}
+.tabs a b{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:var(--accent-soft);color:var(--accent);font-size:11px;font-weight:600}
+.filters{display:flex;gap:8px;flex-wrap:wrap}
+.filters .f{display:inline-flex;gap:6px;align-items:center;padding:6px 12px;border:1px solid var(--rule);border-radius:8px;background:#fff;color:var(--quiet);font-size:12.5px}
+.filters .search{flex:0 1 320px;color:var(--ink)}
+.filters .search input{border:0;outline:0;background:none;font:inherit;width:100%}
+.filters svg{width:13px;height:13px}
+
+/* ============ 通用原子（沿用方案二质感） ============ */
+.card{background:#fff;border:1px solid var(--rule);border-radius:12px;box-shadow:0 1px 2px rgba(15,27,45,.05),0 8px 20px -14px rgba(15,27,45,.25)}
+.chip{display:inline-flex;gap:4px;align-items:center;padding:2px 9px;border-radius:999px;border:1px solid color-mix(in srgb,var(--c,var(--accent)) 22%,#fff);background:color-mix(in srgb,var(--c,var(--accent)) 6%,#fff);color:var(--c,var(--accent));font-size:12px;line-height:1.5;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.chip.dash{border-style:dashed;color:var(--quiet);background:#fff;--c:var(--quiet)}
+.badge{display:inline-flex;gap:4px;align-items:center;padding:2px 8px;border-radius:6px;background:#eef2f7;color:var(--quiet);font-size:11.5px;font-weight:500}
+.badge.ok{background:#e6f4ea;color:#1c7d3d}
+.badge.warn{background:#fdf3e4;color:#96590c}
+.badge.err{background:#fbeaea;color:#a1363d}
+.badge.info{background:var(--accent-soft);color:var(--accent)}
+.st{display:inline-flex;gap:5px;align-items:center;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:600;white-space:nowrap}
+.st.triggered{background:color-mix(in srgb,var(--red) 9%,#fff);color:var(--red);border:1px solid color-mix(in srgb,var(--red) 32%,#fff)}
+.st.not_triggered{background:color-mix(in srgb,var(--green) 7%,#fff);color:var(--green);border:1px solid color-mix(in srgb,var(--green) 26%,#fff)}
+.st.insufficient{background:color-mix(in srgb,var(--orange) 8%,#fff);color:var(--orange);border:1px solid color-mix(in srgb,var(--orange) 30%,#fff)}
+.avatar{display:inline-grid;place-items:center;width:36px;height:36px;border-radius:50%;background:color-mix(in srgb,var(--pc,var(--accent)) 12%,#fff);color:var(--pc,var(--accent));font-weight:700;border:1px solid color-mix(in srgb,var(--pc,var(--accent)) 28%,#fff);flex:none}
+.iid{font-family:ui-monospace,Menlo,monospace;font-size:11.5px;color:var(--quiet);font-weight:400}
+.muted{color:var(--quiet)}
+.evb{display:inline-flex;padding:1px 7px;border-radius:5px;background:#eef2f7;border:1px solid var(--soft-rule);color:var(--quiet);font-size:11px;font-family:ui-monospace,Menlo,monospace;white-space:nowrap}
+details.ev summary{cursor:pointer;color:var(--accent);font-size:12px}
+details.ev blockquote{margin:6px 0 0;padding:7px 11px;border-left:3px solid var(--rule);background:#f7f9fc;border-radius:0 8px 8px 0;color:var(--ink);font-size:12.5px;line-height:1.7}
+.cov{display:inline-flex;gap:2.5px;align-items:center}
+.cov i{width:14px;height:5px;border-radius:2px;background:var(--soft-rule)}
+.cov i.on{background:var(--c,var(--accent))}
+.cov em{font-style:normal;font-size:11px;color:var(--quiet);margin-left:5px}
+.cov.none{font-size:11.5px;color:var(--quiet)}
+.dtag{display:inline-flex;gap:6px;align-items:center;padding:3px 11px;border-radius:999px;background:var(--c,var(--accent));color:#fff;font-size:12.5px;font-weight:600;white-space:nowrap}
+.dtag b{font-family:ui-monospace,Menlo,monospace;font-weight:700}
+
+/* ============ 列表页 ============ */
+.tscroll{overflow-x:auto;border-radius:12px}
+.tscroll table{min-width:1140px}
+.tbl table{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed}
+.tbl th{font-size:12px;font-weight:500;color:var(--quiet);text-align:left;padding:10px 13px;background:#f7f9fc;border-bottom:1px solid var(--rule);white-space:nowrap}
+.tbl th small{display:block;font-weight:400;color:#93a1b5;margin-top:2px}
+.tbl td{padding:11px 13px;border-bottom:1px solid var(--soft-rule);vertical-align:top;overflow-wrap:anywhere}
+.tbl tbody tr{cursor:pointer;transition:background .12s}
+.tbl tbody tr:hover{background:#f6f9ff}
+.tbl tbody tr:last-child td{border-bottom:0}
+.tbl .who{display:flex;gap:9px;align-items:flex-start;min-width:0}
+.tbl .who .nm{font-weight:600;font-size:14px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.tbl .chips{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}
+.tbl .celltitle{font-size:11px;color:var(--quiet);margin-bottom:4px}
+.tbl .adv{display:grid;gap:4px;font-size:12px;margin:0;padding:0}
+.tbl .adv li{display:flex;gap:6px;list-style:none;margin:0}
+.tbl .adv li::before{content:'';flex:none;width:5px;height:5px;border-radius:1.5px;background:var(--orange);margin-top:7px}
+.tbl .ops{display:grid;gap:5px;justify-items:stretch}
+.spark{width:62px;height:62px;display:block}
+.radar-cell{display:grid;gap:5px;justify-items:start}
+.radar-cell .dots{display:flex;gap:3px}
+.radar-cell .dots i{width:8px;height:5px;border-radius:2px}
+
+/* ============ 详情页 ============ */
+.detail{display:grid;grid-template-columns:300px minmax(0,1fr) 138px;gap:16px;align-items:start}
+.hub{position:sticky;top:62px;display:grid;gap:12px}
+.hub-card{padding:14px 16px}
+.hub-card h3{margin:0;font-size:13px;font-weight:600;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.hub-card h3 span{font-size:12px;font-weight:400;color:var(--quiet)}
+.radar{position:relative;width:258px;height:258px;margin:10px auto 2px}
+.radar svg{position:absolute;inset:13%;display:block}
+.ax{position:absolute;transform:translate(-50%,-50%);display:grid;justify-items:center;padding:2px 6px;border-radius:7px;border:1px solid transparent;font-size:11.5px;color:var(--c);font-weight:600;line-height:1.3;text-align:center}
+.ax small{font-weight:500;color:var(--quiet);font-size:10.5px}
+.ax:hover{border-color:var(--c);background:#fff;box-shadow:0 1px 4px rgba(15,27,45,.14)}
+.cap{font-size:11.5px;color:var(--quiet);text-align:center;margin:4px 0 0}
+.rlist{display:grid;gap:6px;margin-top:8px}
+.rlist .r{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12.5px;padding:6px 10px;border-radius:8px;border:1px solid var(--soft-rule);cursor:pointer}
+.rlist .r:hover{border-color:var(--rule);background:#f7f9fc}
+.rlist .r b{font-weight:600}
+.rlist .r.hit{border-color:color-mix(in srgb,var(--red) 38%,#fff);background:color-mix(in srgb,var(--red) 5%,#fff)}
+.pane{display:grid;gap:14px;min-width:0}
+/* 头部基本信息卡（对应方案二 basic） */
+.basic{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;padding:16px 18px;align-items:start}
+.basic h2{margin:8px 0 0;font-size:20px;font-weight:700;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.basic .chips{margin-top:8px;display:flex;gap:6px;flex-wrap:wrap}
+.basic .acts{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.bfacts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px 18px;margin-top:12px;padding-top:12px;border-top:1px solid var(--soft-rule);grid-column:1 / -1}
+.bfacts dt{font-size:11px;color:var(--quiet)}
+.bfacts dd{margin:0;font-size:13px;font-weight:600;overflow-wrap:anywhere}
+.bfacts dd small{font-weight:400;font-size:11px;color:var(--quiet)}
+/* 右侧导航栏 */
+.dnav{grid-column:3;grid-row:1;position:sticky;top:62px;display:grid;gap:2px;padding:7px;border:1px solid var(--rule);border-radius:10px;background:#fff;box-shadow:0 1px 2px rgba(15,27,45,.05)}
+.dnav>span{padding:3px 7px 5px;color:var(--quiet);font-size:11.5px;font-weight:600}
+.dnav button{display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:6px;font-size:12px;color:var(--quiet);text-align:left;white-space:nowrap}
+.dnav button:hover{background:var(--desk);color:var(--accent)}
+.dnav button.on{background:var(--accent-soft);color:var(--accent);font-weight:600;box-shadow:inset 2px 0 var(--accent)}
+.dnav button b.n{font-family:ui-monospace,Menlo,monospace;font-weight:500;color:var(--c,var(--accent))}
+.dnav button small{margin-left:auto;font-size:11px;color:var(--quiet);font-variant-numeric:tabular-nums}
+/* 维度分块（对应方案二 dimpane） */
+.dimpane{padding:16px 18px 18px;border-top:3px solid var(--c,var(--accent));scroll-margin-top:62px}
+.dimpane>header{display:flex;align-items:center;gap:10px;margin-bottom:8px;flex-wrap:wrap}
+.dimpane>header .m{margin-left:auto;font-size:12px;color:var(--quiet);display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.basis{font-size:12px;color:var(--quiet);padding:8px 12px;background:#f7f9fc;border-radius:8px;margin-bottom:12px}
+.flist{display:grid;gap:8px}
+.fi{display:grid;grid-template-columns:4px minmax(0,1fr);gap:12px;padding:9px 12px 9px 0;border:1px solid var(--soft-rule);border-radius:10px}
+.fi::before{content:"";grid-column:1;border-radius:10px 0 0 10px;background:var(--c,var(--accent))}
+.fi>div{min-width:0;display:grid;gap:3px}
+.fi .fl{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.fi b{font-weight:600;font-size:13.5px;overflow-wrap:anywhere}
+.fi .d{font-size:12px;color:var(--quiet)}
+.fi .d.ink{color:var(--ink);font-size:12.5px}
+.fi .m{display:flex;gap:14px;font-size:11.5px;color:var(--quiet);margin-top:3px;flex-wrap:wrap;align-items:center}
+/* 期间左列的经历行 */
+.exp-row{display:grid;grid-template-columns:clamp(96px,17%,148px) minmax(0,1fr);gap:12px;border:1px solid var(--soft-rule);border-radius:10px;padding:10px 12px 10px 0;overflow:hidden}
+.exp-row .period{padding:2px 10px 2px 0;border-right:1px solid var(--soft-rule);color:var(--quiet);font-weight:600;font-variant-numeric:tabular-nums;font-size:12.5px;display:grid;gap:3px;align-content:start}
+.exp-row .period small{font-weight:400;font-size:11px}
+.exp-row .body{min-width:0;display:grid;gap:6px}
+.exp-row .fl{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.exp-row .fl b{font-size:13.5px;font-weight:600}
+.exp-row .chips{display:flex;gap:4px;flex-wrap:wrap}
+.exp-row .proj{border:1px solid var(--soft-rule);border-radius:10px;padding:9px 12px;display:grid;gap:5px;background:#fbfcfe}
+.exp-row .proj .fl{gap:8px}
+.exp-row .proj .d{font-size:12.5px;color:var(--ink)}
+/* 胶囊清单（证书 / 技能） */
+.pills{display:flex;flex-wrap:wrap;gap:7px;align-items:flex-start}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:4px 11px;border-radius:999px;border:1px solid color-mix(in srgb,var(--c,var(--purple)) 24%,#fff);background:color-mix(in srgb,var(--c,var(--purple)) 7%,#fff);color:var(--c,var(--purple));font-size:12.5px;max-width:100%}
+.pill b{font-weight:600}
+.pill .lv{font-size:11px;padding:1px 7px;border-radius:999px;background:color-mix(in srgb,var(--c,var(--purple)) 14%,#fff);white-space:nowrap}
+.pill .lv.none{background:none;color:var(--quiet)}
+/* 求职意向表 */
+.intent-table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:13px}
+.intent-table th{padding:7px 9px;text-align:start;background:#f7f9fc;color:var(--quiet);font-weight:500;font-size:12px;border-bottom:1px solid var(--rule)}
+.intent-table td{padding:9px;border-bottom:1px solid var(--soft-rule);vertical-align:middle;overflow-wrap:anywhere}
+.intent-table tr:last-child td{border-bottom:0}
+.intent-table td.kw{color:var(--accent);font-weight:600}
+.intent-table td.salary{color:var(--orange);font-weight:600}
+/* 风险卡 */
+.risk-card{border:1px solid var(--soft-rule);border-radius:10px;padding:11px 13px;display:grid;gap:7px}
+.risk-card .rk-h{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+.risk-card .rk-h b{font-size:13.5px}
+.risk-card .rk-h .st{margin-left:auto}
+.risk-card .d{font-size:12.5px;color:var(--ink)}
+.risk-card .d b{font-weight:600}
+.risk-card .m{display:flex;gap:14px;flex-wrap:wrap;font-size:11.5px;color:var(--quiet);align-items:center}
+.pending{border-top-color:var(--orange)}
+.pending .pd{display:grid;gap:6px;font-size:13px}
+@media (max-width:1240px){.detail{grid-template-columns:280px minmax(0,1fr)}.dnav{display:none}}
+</style>
+</head>
+<body>
+<div class="proto" id="proto"></div>
+<div id="stage"></div>
+<script>
+/* ====================== 虚构样例数据（与 04 号原型同一批） ====================== */
+const ASSESSED = '2026-11-30';
+const NOW = 2026 * 12 + 10; // 2026-11
+const NT0 = { status: 'not_triggered', items: [], context: [] };
+const T = [
+{
+  id: '38', name: '陈嘉禾', gender: '女', birth: '1995-03', city: '上海 · 徐汇', cityShort: '上海', state: '正常',
+  profile: { state: 2, version: 6, published: '2026-11-28', assessed: '2026-11-28' },
+  edu: [
+    { level: '硕士', school: '同济大学', major: '景观设计', period: '2017.09 – 2020.03', tags: ['985', '双一流'], full: '全日制' },
+    { level: '本科', school: '南京林业大学', major: '园林', period: '2013.09 – 2017.06', tags: ['双一流'], full: '全日制' },
+  ],
+  years: { disclosed: '6 年', located: '6 年 9 个月', since: 2019 },
+  intent: { title: '景观设计师 / 主创', city: '上海', type: '全职', salary: '20–26 万 · 年', notice: '30 天', status: '在看机会', confirmed: '2026-10 确认' },
+  highlights: ['主持完成 2 个城市更新滨水项目并交付', '带领 4 人景观专业组，统筹 3 个并行项目'],
+  jobs: [
+    { title: '景观设计主创', company: '城市更新规划设计研究院', start: '2024-06', end: null, type: '全职', city: '上海', dept: '景观一所', industry: '规划设计', business: '城市更新与滨水公共空间', functions: ['方案主创', '专业组统筹', '客户汇报'], scope: '4 人专业组',
+      projects: [{ name: '苏州河北岸滨水更新', role: '景观专业负责人', stack: ['Lumion', 'SketchUp'], text: '主持 1.2 公里滨水段方案，完成 3 轮汇报并交付施工图。' }, { name: '老城口袋公园系列', role: '主创', stack: ['CAD', 'Lumion'], text: '牵头 5 处口袋公园方案，其中 2 处已建成。' }],
+      achievements: ['2 个项目按期交付，1 处获市级优秀设计三等奖（团队）'], quote: '2024 年 6 月至今任景观设计主创，带领 4 人专业组统筹 3 个并行项目。' },
+    { title: '景观设计负责人', company: '山水文旅规划公司', start: '2022-03', end: '2024-05', type: '全职', city: '上海', industry: '文旅规划', business: '文旅景区与乡村景观', functions: ['方案设计', '扩初与施工图配合', '项目进度管理'],
+      projects: [{ name: '浙东某古镇游客中心景观', role: '专业负责人', stack: ['SketchUp', 'Lumion'], text: '负责游客中心及周边 3 万平方米景观方案与扩初。' }],
+      achievements: ['负责 6 个文旅景观项目，均通过方案评审'], quote: '2022 年 3 月至 2024 年 5 月任景观设计负责人，负责 6 个文旅景观项目。' },
+    { title: '景观设计师', company: '华东建筑设计研究院', start: '2019-07', end: '2021-08', type: '全职', city: '上海', dept: '景观设计院', industry: '建筑设计服务', business: '公共建筑景观', functions: ['方案深化', '施工图绘制', '现场配合'],
+      projects: [{ name: '某文化中心景观深化', role: '主要设计人', stack: ['CAD', 'SketchUp'], text: '完成文化中心 1.8 万平方米景观施工图。', imprecise: true }],
+      achievements: ['参与 9 个公共建筑景观项目'], quote: '2019 年 7 月至 2021 年 8 月就职于华东建筑设计研究院景观设计院。' },
+  ],
+  ind: [
+    { k: '企业', label: '城市更新规划设计研究院', detail: '企业目录所属行业：规划设计 · 2024-06 至今' },
+    { k: '行业', label: '规划设计', detail: '任职原文 · 城市更新与滨水公共空间' },
+    { k: '行业', label: '文旅规划', detail: '任职原文 · 文旅景区与乡村景观 · 2022-03 – 2024-05' },
+    { k: '行业', label: '建筑设计服务', detail: '任职原文 · 公共建筑景观 · 2019-07 – 2021-08' },
+    { k: '项目场景', label: '文旅景区', detail: '项目业务场景 · 浙东某古镇游客中心景观' },
+  ],
+  fns: [{ k: '职能', label: '方案主创 · 专业组统筹 · 客户汇报', detail: '当前任职反复承担的任务' }, { k: '责任范围', label: '直接带领 4 人专业组', detail: '团队人数（材料明确）' }],
+  certs: [{ k: '考试', label: '大学英语六级（CET-6）', detail: '2016-12 · 452 分' }, { k: '语言', label: '普通话二级甲等', detail: '语言等级 · 2015' }, { k: '语言', label: '英语工作实践', detail: '主持 1 次海外客户视频会议（自述）' }],
+  skills: [
+    { label: '景观方案设计', k: '技能', level: '熟练', practice: '项目使用', detail: '3 个项目' },
+    { label: 'Lumion', k: '工具', level: '熟练', practice: '项目使用', detail: '4 个项目' },
+    { label: 'SketchUp', k: '工具', level: '掌握', practice: '项目使用', detail: '3 个项目' },
+    { label: 'CAD 施工图', k: '工具', level: '熟练', practice: '任职实践', detail: '施工图绘制' },
+    { label: '项目统筹', k: '方法', level: null, practice: '任职实践', detail: '带领 4 人专业组 · 3 个并行项目' },
+  ],
+  scores: { education: 5, intent: 4, industry_company: 4, position_function: 5, experience: 5, credential_language: 3, skill_method: 4 },
+  risk: {
+    employment_gap: { status: 'triggered', items: [{ title: '2021-09 至 2022-02 缺任职记录', detail: '两段任职之间有至少 6 个完整自然月未被已采纳任职覆盖。可核实同期安排。', refs: ['华东建筑设计研究院 · 2021-08 离职', '山水文旅规划公司 · 2022-03 入职'] }], context: [] },
+    date_conflict: { status: 'insufficient', items: [], context: [], note: '项目「某文化中心景观深化」起止仅到年，无法排除同一任职内的日期矛盾。' },
+    industry_change: { status: 'triggered', items: [{ title: '雇主行业 建筑设计服务 → 文旅规划', detail: '按同一版行业目录核对，先前经历记载「建筑设计服务」（华东建筑设计研究院，2021-08 结束），随后经历记载「文旅规划」（山水文旅规划公司，2022-03 开始）。职能延续：景观设计。', refs: ['华东建筑设计研究院 · 工作经历 #12', '山水文旅规划公司 · 工作经历 #9'] }], context: [{ title: '客户场景：公共建筑 → 文旅景区', detail: '仅项目业务场景变化，单独记录。' }] },
+    frequent_moves: NT0,
+  },
+},
+{
+  id: '37', name: '周子昂', gender: '男', birth: '1998-11', city: '杭州 · 滨江', cityShort: '杭州', state: '正常',
+  profile: { state: 2, version: 3, published: '2026-11-26', assessed: '2026-11-26' },
+  edu: [{ level: '本科', school: '浙江工业大学', major: '软件工程', period: '2016.09 – 2020.06', tags: [], full: '全日制' }],
+  years: { disclosed: '4 年', located: '4 年 9 个月', since: 2021 },
+  intent: { title: '游戏测试 / 自动化测试', city: '杭州', type: '全职', salary: '15–20K · 月', notice: '2 周', status: '求职中', confirmed: '2026-11 确认' },
+  highlights: ['搭建 120 条 UI 自动化用例，回归由 2 天缩短到 4 小时', '覆盖 86 款机型的兼容测试经验'], jobs: [
+    { title: '自动化测试工程师', company: '星芒互娱', start: '2025-04', end: null, type: '全职', city: '杭州', industry: '网络游戏', business: '手游功能与兼容性测试', functions: ['自动化脚本编写', '版本回归', '缺陷跟踪'], scope: '自动化脚本负责人',
+      projects: [{ name: '新手游上线前自动化回归', role: '脚本负责人', stack: ['Python', 'Pytest'], text: '搭建 120 条 UI 自动化用例，回归耗时由 2 天缩短到 4 小时。' }], achievements: [], quote: '2025 年 4 月至今任自动化测试工程师，负责 UI 自动化脚本。' },
+    { title: '高级测试工程师', company: '灵犀互动', start: '2023-11', end: '2024-12', type: '全职', city: '杭州', industry: '网络游戏', business: 'SLG 手游测试', functions: ['测试方案设计', '多端兼容测试'],
+      projects: [{ name: 'SLG 项目多端兼容测试', role: '主测', stack: ['Jira', 'TestRail'], text: '覆盖 86 款机型，上线前拦截 37 个阻断缺陷。' }], achievements: [], quote: '2023 年 11 月至 2024 年 12 月任高级测试工程师。' },
+    { title: '测试工程师', company: '云起游戏', start: '2022-07', end: '2023-09', type: '全职', city: '杭州', industry: '网络游戏', business: '卡牌手游功能测试', functions: ['用例设计', '测试执行'],
+      projects: [{ name: '卡牌手游功能测试', role: '测试执行', stack: ['SVN', 'Jira'], text: '负责 14 个玩法模块的用例设计与执行。' }], achievements: [], quote: '2022 年 7 月至 2023 年 9 月任测试工程师。' },
+    { title: '功能测试工程师', company: '灵动网络', start: '2021-03', end: '2022-05', type: '全职', city: '杭州', industry: '网络游戏', business: '网页游戏功能测试', functions: ['功能测试', '缺陷回归'], projects: [], achievements: [], quote: '2021 年 3 月至 2022 年 5 月任功能测试工程师。' },
+  ],
+  ind: [
+    { k: '企业', label: '星芒互娱', detail: '企业目录所属行业：网络游戏 · 2025-04 至今' },
+    { k: '行业', label: '网络游戏', detail: '任职原文 · 4 段任职均属网络游戏' },
+    { k: '行业', label: '手游发行', detail: '本人业务原文 · 手游功能与兼容性测试' },
+    { k: '项目场景', label: 'SLG 手游', detail: '项目业务场景 · SLG 项目多端兼容测试' },
+  ],
+  fns: [{ k: '职能', label: '自动化脚本编写 · 版本回归 · 缺陷跟踪', detail: '当前任职反复承担的任务' }, { k: '责任范围', label: '独立负责', detail: '自动化用例脚本负责人（1 个项目）' }],
+  certs: [{ k: '考试', label: '大学英语四级（CET-4）', detail: '2017-12' }, { k: '证书', label: '软件评测师（中级）', detail: '2022-09 取得' }, { k: '语言', label: '英语', detail: '阅读英文技术文档（自述）' }],
+  skills: [
+    { label: 'Python', k: '工具', level: '熟练', practice: '项目使用', detail: '自动化脚本 · 1 个项目' },
+    { label: 'Pytest', k: '工具', level: '熟练', practice: '项目使用', detail: '自动化框架 · 1 个项目' },
+    { label: 'SVN', k: '工具', level: null, practice: '项目使用', detail: '版本管理 · 1 个项目' },
+    { label: '功能测试用例设计', k: '技能', level: null, practice: '任职实践', detail: '14 个玩法模块' },
+    { label: '兼容性测试', k: '方法', level: null, practice: '任职实践', detail: '86 款机型覆盖' },
+  ],
+  scores: { education: 3, intent: 4, industry_company: 4, position_function: 4, experience: 5, credential_language: 3, skill_method: 4 },
+  risk: {
+    employment_gap: NT0, date_conflict: NT0, industry_change: NT0,
+    frequent_moves: { status: 'triggered', items: [{ title: '2023-01 至 2023-12 有 2 段独立任职', detail: '滚动 12 个月窗口内有 2 段去重后的独立任职，达到 2 段阈值。多段提示仅供核实工作安排、合同或交付范围。', refs: ['云起游戏 · 2022-07 – 2023-09', '灵犀互动 · 2023-11 – 2024-12'] }], context: [] },
+  },
+},
+{
+  id: '24', name: '卢婉清', gender: '女', birth: '1993-06', city: '苏州 · 工业园区', cityShort: '苏州', state: '正常',
+  profile: { state: 2, version: 8, published: '2026-11-27', assessed: '2026-11-27' },
+  edu: [{ level: '本科', school: '苏州大学', major: '市场营销', period: '2011.09 – 2015.06', tags: ['211'], full: '全日制' }],
+  years: { disclosed: '11 年', located: '11 年 3 个月', since: 2015 },
+  intent: { title: '大客户经理 / 销售经理', city: '苏州', type: '全职', salary: '25–35 万 · 年', notice: '1 个月', status: '在看机会', confirmed: '2026-09 确认' },
+  highlights: ['向乳企客户签约 380 万元管理软件项目', '乳品渠道 4 年 + 企业软件大客户 6 年'], jobs: [
+    { title: '大客户经理', company: '云徙软件', start: '2020-03', end: null, type: '全职', city: '苏州', industry: '企业软件', business: '供应链与经销商管理软件销售', client: '乳制品、食品饮料企业', functions: ['大客户开发', '方案演示与投标', '商务谈判与签约', '续约与回款'], scope: '华东大区 6 个客户',
+      projects: [{ name: '某乳业集团经销商管理系统', role: '销售负责人', stack: ['CRM'], text: '主导 380 万元签约，协调 3 轮售前方案。' }, { name: '某饮料企业 DMS 项目', role: '商务负责人', stack: [], text: '从线索到签约 4 个月，首年回款 100%。' }], achievements: ['首年回款 100%'], quote: '2020 年 3 月至今任大客户经理，向乳制品、食品饮料企业销售管理软件。' },
+    { title: '区域销售代表', company: '绿原乳业', start: '2015-07', end: '2019-12', type: '全职', city: '苏州', industry: '乳制品', business: '常温奶经销商渠道', client: '商超与经销商', functions: ['经销商开发', '渠道维护', '回款'],
+      projects: [], achievements: ['开发经销商 23 家，年回款 1,600 万元'], quote: '2015 年 7 月至 2019 年 12 月任区域销售代表，开发经销商 23 家。' },
+  ],
+  ind: [
+    { k: '企业', label: '云徙软件', detail: '企业目录所属行业：企业软件 · 2020-03 至今' },
+    { k: '企业', label: '绿原乳业', detail: '企业目录所属行业：乳制品 · 2015-07 – 2019-12' },
+    { k: '行业', label: '企业软件', detail: '本人业务原文 · 供应链与经销商管理软件销售' },
+    { k: '行业', label: '乳制品', detail: '任职原文 · 常温奶经销商渠道' },
+    { k: '客户', label: '乳制品 · 食品饮料企业客户', detail: '服务对象 · 大客户销售' },
+  ],
+  fns: [{ k: '职能', label: '大客户开发 · 方案演示 · 商务谈判与签约', detail: '当前任职' }, { k: '职能', label: '续约与回款', detail: '当前任职' }, { k: '责任范围', label: '华东大区 6 个客户', detail: '独立负责' }],
+  certs: [{ k: '考试', label: '大学英语六级（CET-6）', detail: '2014-12' }, { k: '证书', label: 'C1 驾驶证', detail: '2013-08 取得' }],
+  skills: [
+    { label: '大客户销售', k: '技能', level: null, practice: '任职实践', detail: '6 年 · 2 个签约项目' },
+    { label: '经销商开发与谈判', k: '技能', level: null, practice: '任职实践', detail: '开发经销商 23 家' },
+    { label: '回款管理', k: '技能', level: null, practice: '任职实践', detail: '首年回款 100%' },
+    { label: 'CRM', k: '工具', level: '熟练', practice: '任职实践', detail: '销售过程管理' },
+    { label: '方案演示与投标', k: '方法', level: null, practice: '任职实践', detail: '3 轮售前方案' },
+  ],
+  scores: { education: 3, intent: 4, industry_company: 5, position_function: 5, experience: 5, credential_language: 2, skill_method: 4 },
+  risk: {
+    employment_gap: NT0, date_conflict: NT0,
+    industry_change: { status: 'triggered', items: [{ title: '雇主行业 乳制品 → 企业软件', detail: '按同一版行业目录核对，先前经历记载「乳制品」（绿原乳业，2019-12 结束），随后经历记载「企业软件」（云徙软件，2020-03 开始）。职能变化：渠道销售 → 大客户销售。', refs: ['绿原乳业 · 2019-12 离职', '云徙软件 · 2020-03 入职'] }], context: [{ title: '客户行业变化：商超与经销商 → 乳制品、食品饮料企业', detail: '仅客户行业改变，单独记录，不触发雇主行业或业务行业提示。' }] },
+    frequent_moves: NT0,
+  },
+},
+{
+  id: '41', name: '林思远', gender: '男', birth: '2000-02', city: '深圳 · 南山', cityShort: '深圳', state: '正常',
+  profile: { state: 2, version: 2, published: '2026-11-20', assessed: '2026-11-20' },
+  edu: [{ level: '大专', school: '深圳职业技术大学', major: '电子商务', period: '2018.09 – 2021.06', tags: [], full: '全日制' }],
+  years: { disclosed: '5 年', located: '5 年 3 个月', since: 2021 },
+  intent: { title: '产品运营 / 用户运营', city: '深圳', type: '全职', salary: '10–14K · 月', notice: '随时到岗', status: '求职中', confirmed: '2026-11 确认' },
+  highlights: ['双 11 会员召回：复购率提升 4.2 个百分点', 'Excel 熟练，独立完成数据复盘'], jobs: [
+    { title: '用户增长运营', company: '声岚科技', start: '2024-10', end: null, type: '全职', city: '深圳', industry: '消费电子', business: '电商店铺用户增长', functions: ['活动策划', '会员运营', '数据复盘'], scope: '增长小组 5 人，负责活动与会员模块',
+      projects: [{ name: '双 11 会员召回活动', role: '负责人', stack: ['Excel'], text: '策划 3 轮召回，会员复购率提升 4.2 个百分点。' }], achievements: [], quote: '2024 年 10 月至今任用户增长运营。' },
+    { title: '产品运营专员', company: '饭点生活', start: '2022-01', end: '2024-08', type: '全职', city: '深圳', industry: '本地生活服务', business: '商家活动与内容运营', functions: ['活动运营', '商家沟通', '内容运营'], projects: [], achievements: ['策划 20 余场商家活动'], quote: '2022 年 1 月至 2024 年 8 月任产品运营专员。' },
+    { title: '产品运营实习生', company: '饭点生活', start: '2021', end: '2021', type: '实习', city: '深圳', industry: '本地生活服务', business: '商家运营支持', functions: ['运营支持'], projects: [], achievements: [], quote: '2021 年在饭点生活实习。', imprecise: true },
+  ],
+  ind: [
+    { k: '企业', label: '声岚科技', detail: '企业目录所属行业：消费电子 · 2024-10 至今' },
+    { k: '企业', label: '饭点生活', detail: '企业目录所属行业：本地生活服务 · 2022-01 – 2024-08' },
+    { k: '行业', label: '本地生活服务', detail: '本人业务原文 · 商家活动与内容运营' },
+    { k: '行业', label: '消费电子', detail: '本人业务原文 · 电商店铺用户增长' },
+  ],
+  fns: [{ k: '职能', label: '活动策划 · 会员运营 · 数据复盘', detail: '当前任职' }, { k: '责任范围', label: '参与', detail: '增长小组 5 人，负责活动与会员模块' }],
+  certs: [{ k: '考试', label: '大学英语四级（CET-4）', detail: '2020-12' }, { k: '语言', label: '普通话二级甲等', detail: '2019-06', level: '二级甲等' }, { k: '荣誉', label: '校级优秀毕业生', detail: '2021-06' }],
+  skills: [
+    { label: 'Excel', k: '工具', level: '熟练', practice: '自述', detail: '技能栏自述「熟练」，可补充使用实例' },
+    { label: 'SQL', k: '工具', level: '了解', practice: '自述', detail: '技能栏自述' },
+    { label: '活动策划', k: '技能', level: null, practice: '任职实践', detail: '3 轮召回活动' },
+    { label: '数据看板', k: '方法', level: null, practice: '任职实践', detail: '周度复盘' },
+  ],
+  scores: { education: 2, intent: 4, industry_company: 4, position_function: 3, experience: 4, credential_language: 3, skill_method: 3 },
+  risk: {
+    employment_gap: { status: 'insufficient', items: [], context: [], note: '实习「产品运营实习生」起止仅到年，无法排除达到阈值的履历空白。' },
+    date_conflict: NT0,
+    industry_change: { status: 'triggered', items: [{ title: '本人业务行业 本地生活服务 → 消费电子', detail: '按同一版行业目录核对，先前经历记载「本地生活服务」（饭点生活，2024-08 结束），随后经历记载「消费电子」（声岚科技，2024-10 开始）。职能延续：运营。', refs: ['饭点生活 · 2024-08 离职', '声岚科技 · 2024-10 入职'] }], context: [] },
+    frequent_moves: NT0,
+  },
+},
+{
+  id: '52', name: '吴承泽', gender: '男', birth: '1993-09', city: '广州 · 天河', cityShort: '广州', state: '正常',
+  profile: { state: 2, version: 4, published: '2026-11-25', assessed: '2026-11-25' },
+  edu: [{ level: '本科', school: '华南理工大学', major: '车辆工程', period: '2012.09 – 2016.06', tags: ['985', '双一流'], full: '全日制' }],
+  years: { disclosed: '10 年', located: '10 年 4 个月', since: 2016 },
+  intent: { title: '渠道经理 / 大区销售', city: '广州 · 佛山', type: '全职', salary: '20–28 万 · 年', notice: '1 个月', status: '在看机会', confirmed: '2026-10 确认' },
+  highlights: ['一年新增经销商 7 家，区域月销 420 → 690 台', '燃油车售后 6 年 + 新能源渠道 3 年'], jobs: [
+    { title: '大区渠道经理', company: '蓝湾汽车', start: '2023-02', end: null, type: '全职', city: '广州', industry: '新能源汽车', business: '华南大区经销商网络', functions: ['经销商开发与谈判', '渠道政策落地', '回款管理'], scope: '直接管理 3 名渠道专员，华南 18 家经销商',
+      projects: [{ name: '华南经销商网络扩容', role: '项目负责人', stack: ['CRM'], text: '一年内新增经销商 7 家，区域月销从 420 台提升到 690 台。' }], achievements: ['区域月销 420 → 690 台'], quote: '2023 年 2 月至今任大区渠道经理，直接管理 3 名渠道专员。' },
+    { title: '渠道销售专员', company: '恒达汽车集团', start: '2022-04', end: '2022-12', type: '全职', city: '广州', industry: '燃油车零售', business: '二级经销商开发', functions: ['二级经销商开发', '促销活动'], projects: [], achievements: [], quote: '2022 年 4 月至 2022 年 12 月任渠道销售专员。' },
+    { title: '新能源售后顾问', company: '绿驰新能源', start: '2019-10', end: '2022-03', type: '全职', city: '广州', industry: '新能源汽车服务', business: '三电系统售后接待', functions: ['售后接待', '三电系统故障初判', '客户回访'], projects: [], achievements: [], quote: '2019 年 10 月至 2022 年 3 月任新能源售后顾问。' },
+    { title: '售后服务顾问', company: '广汇 4S 店', start: '2016-07', end: '2019-08', type: '全职', city: '广州', industry: '燃油车零售', business: '售后维修接待', functions: ['售后接待', '保险理赔对接', '客户维护'], projects: [], achievements: ['月均接待 260 台次'], quote: '2016 年 7 月至 2019 年 8 月任售后服务顾问。' },
+  ],
+  ind: [
+    { k: '企业', label: '蓝湾汽车', detail: '企业目录所属行业：新能源汽车 · 2023-02 至今' },
+    { k: '企业', label: '绿驰新能源', detail: '企业目录所属行业：新能源汽车服务 · 2019-10 – 2022-03' },
+    { k: '企业', label: '恒达汽车集团', detail: '企业目录所属行业：燃油车零售 · 2022-04 – 2022-12' },
+    { k: '行业', label: '新能源汽车', detail: '本人业务原文 · 新能源整车渠道销售' },
+    { k: '行业', label: '燃油车零售', detail: '任职原文 · 二级经销商开发 · 售后服务' },
+  ],
+  fns: [{ k: '职能', label: '经销商开发与谈判 · 渠道政策落地', detail: '当前任职' }, { k: '责任范围', label: '直接管理 3 人 · 18 家经销商', detail: '管理范围（材料明确）' }],
+  certs: [{ k: '证书', label: '机动车驾驶证 C1', detail: '2014-07 取得' }, { k: '证书', label: '汽车维修工（中级）', detail: '2018-11 取得' }, { k: '考试', label: '大学英语四级（CET-4）', detail: '2015-12' }],
+  skills: [
+    { label: '经销商开发与谈判', k: '技能', level: null, practice: '任职实践', detail: '新增经销商 7 家' },
+    { label: '回款管理', k: '技能', level: null, practice: '任职实践', detail: '华南大区' },
+    { label: '售后服务流程', k: '技能', level: null, practice: '任职实践', detail: '6 年售后经历' },
+    { label: 'CRM', k: '工具', level: '掌握', practice: '任职实践', detail: '销售过程管理' },
+    { label: '三电系统基础认知', k: '知识', level: '了解', practice: '自述', detail: '技能栏自述' },
+  ],
+  scores: { education: 3, intent: 4, industry_company: 5, position_function: 5, experience: 5, credential_language: 2, skill_method: 4 },
+  risk: {
+    employment_gap: NT0, date_conflict: NT0,
+    industry_change: { status: 'triggered', items: [
+      { title: '雇主行业 新能源汽车服务 → 燃油车零售', detail: '按同一版行业目录核对，先前经历记载「新能源汽车服务」（绿驰新能源，2022-03 结束），随后经历记载「燃油车零售」（恒达汽车集团，2022-04 开始）。', refs: ['绿驰新能源 · 2022-03 离职', '恒达汽车集团 · 2022-04 入职'] },
+      { title: '雇主行业 燃油车零售 → 新能源汽车', detail: '按同一版行业目录核对，先前经历记载「燃油车零售」（恒达汽车集团，2022-12 结束），随后经历记载「新能源汽车」（蓝湾汽车，2023-02 开始）。', refs: ['恒达汽车集团 · 2022-12 离职', '蓝湾汽车 · 2023-02 入职'] },
+    ], context: [] },
+    frequent_moves: { status: 'triggered', items: [{ title: '2022-04 至 2023-03 有 2 段独立任职', detail: '滚动 12 个月窗口内有 2 段去重后的独立任职（渠道销售专员、大区渠道经理），达到 2 段阈值。', refs: ['恒达汽车集团 · 2022-04 – 2022-12', '蓝湾汽车 · 2023-02 入职'] }], context: [] },
+  },
+},
+{
+  id: '61', name: '黄若楠', gender: '女', birth: '1999-04', city: '成都 · 高新区', cityShort: '成都', state: '正常',
+  profile: { state: 2, version: 5, published: '2026-11-18', assessed: '2026-11-18' },
+  edu: [
+    { level: '硕士', school: '四川大学', major: '企业管理', period: '2020.09 – 2023.06', tags: ['985', '双一流'], full: '全日制' },
+    { level: '本科', school: '西南财经大学', major: '人力资源管理', period: '2016.09 – 2020.06', tags: ['211'], full: '全日制' },
+  ],
+  years: { disclosed: '3 年', located: '3 年 5 个月', since: 2023 },
+  intent: { title: 'HR 专员 / 招聘专员', city: '成都', type: '全职', salary: '9–12K · 月', notice: '2 周', status: '在看机会', confirmed: '2026-11 确认' },
+  highlights: ['独立负责 2 个部门招聘，校招到岗 21 人'], jobs: [
+    { title: '人力资源专员', company: '康德医药商业', start: '2023-07', end: null, type: '全职', city: '成都', industry: '医药流通', business: '人力资源', functions: ['招聘渠道运营', '入离职办理', '员工关系'], scope: '独立负责 2 个部门的招聘',
+      projects: [{ name: '校招专场组织', role: '执行负责人', stack: ['Excel'], text: '组织 3 场校招，到岗 21 人，试用期留存 19 人。' }], achievements: ['校招到岗 21 人，试用期留存 19 人'], quote: '2023 年 7 月至今任人力资源专员，独立负责 2 个部门的招聘。' },
+  ],
+  ind: [{ k: '企业', label: '康德医药商业', detail: '企业目录所属行业：医药流通 · 2023-07 至今' }, { k: '行业', label: '医药流通', detail: '任职原文 · 人力资源' }],
+  fns: [{ k: '职能', label: '招聘渠道运营 · 入离职办理 · 员工关系', detail: '当前任职' }, { k: '责任范围', label: '独立负责 2 个部门的招聘', detail: '责任范围（材料明确）' }],
+  certs: [{ k: '证书', label: '企业人力资源管理师（三级）', detail: '2022-05 取得' }, { k: '考试', label: '大学英语六级（CET-6）', detail: '2019-12' }, { k: '语言', label: '普通话二级甲等', detail: '2018-06', level: '二级甲等' }],
+  skills: [
+    { label: 'Excel', k: '工具', level: '熟练', practice: '任职实践', detail: '招聘数据统计 · 周报' },
+    { label: '招聘渠道运营', k: '技能', level: null, practice: '任职实践', detail: '2 个招聘平台' },
+    { label: '员工入离职办理', k: '技能', level: null, practice: '任职实践', detail: '月均 12 人' },
+    { label: 'PowerPoint', k: '工具', level: '熟练', practice: '自述', detail: '技能栏自述' },
+  ],
+  scores: { education: 5, intent: 4, industry_company: 2, position_function: 4, experience: 3, credential_language: 3, skill_method: 3 },
+  risk: { employment_gap: NT0, date_conflict: NT0, industry_change: NT0, frequent_moves: NT0 },
+},
+{
+  id: '77', name: '郑一鸣', gender: '男', birth: '1996-08', city: '北京 · 朝阳', cityShort: '北京', state: '正常',
+  profile: { state: 6, version: 5, published: '2026-10-12', assessed: '2026-10-12' },
+  edu: [{ level: '本科', school: '北京工业大学', major: '机械工程', period: '2014.09 – 2018.06', tags: ['211'], full: '全日制' }],
+  years: { disclosed: '6 年', located: '8 年 3 个月', since: 2018 },
+  intent: { title: '数据分析师', city: '北京', type: '全职', salary: '25–30 万 · 年', notice: '1 个月', status: '在看机会', confirmed: '2026-08 确认' },
+  highlights: [], jobs: [
+    { title: '数据分析师', company: '华联零售集团', start: '2022-05', end: null, type: '全职', city: '北京', industry: '零售', business: '门店销售数据分析', functions: ['销售报表', '数据建模'], projects: [], achievements: [], quote: '2022 年 5 月至今任数据分析师。' },
+    { title: '机械工程师', company: '北方装备制造', start: '2018-07', end: '2022-03', type: '全职', city: '北京', industry: '装备制造', business: '结构设计', functions: ['结构设计'], projects: [], achievements: [], quote: '2018 年 7 月至 2022 年 3 月任机械工程师。' },
+  ],
+  ind: [], fns: [], certs: [], skills: [], scores: null, risk: null,
+},
+];
+
+/* ====================== 常量与工具 ====================== */
+const DIMS = [['education', '基本信息'], ['intent', '求职意向'], ['industry_company', '行业与企业'], ['position_function', '岗位与职能'], ['experience', '经历与项目'], ['credential_language', '证书与语言'], ['skill_method', '技能与方法']];
+const NO = Object.fromEntries(DIMS.map(([k], i) => [k, String(i + 1).padStart(2, '0')]));
+const COLOR = { education: 'var(--slate)', intent: 'var(--purple)', industry_company: 'var(--blue)', position_function: 'var(--teal)', experience: 'var(--orange)', credential_language: 'var(--ochre)', skill_method: 'var(--green)', risk: 'var(--red)' };
+const COLOR_HEX = { education: '#4a5b6b', intent: '#69508c', industry_company: '#1a6388', position_function: '#146958', experience: '#8d4b14', credential_language: '#7a5a10', skill_method: '#216849', risk: '#a1363d' };
+const RULES = [['employment_gap', '履历空档'], ['date_conflict', '时间或经历冲突'], ['industry_change', '跨行业'], ['frequent_moves', '频繁跳槽提示']];
+const RULE_BASIS = {
+  employment_gap: '合并已采纳任职区间，检查相邻任职间连续至少 6 个完整自然月的空白。',
+  date_conflict: '核对每段任职的起止先后，以及同次任职在不同来源中的日期是否相容。',
+  industry_change: '按时间分别比较前后任职的雇主行业和本人业务行业，分类层级须一致。',
+  frequent_moves: '滚动检查连续 12 个自然月内相交的独立任职是否达到 2 段。',
+};
+const ST = { triggered: ['▲', '命中'], not_triggered: ['●', '未命中'], insufficient: ['◐', '资料不足'] };
+const PALETTE = ['#146958', '#1a6388', '#69508c', '#8d4b14'];
+const TABLE = { education: '教育经历', intent: '求职意向', industry_company: '工作经历', position_function: '工作经历', experience: '工作经历', credential_language: '证书与语言', skill_method: '技能' };
+
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const mi = (ym2) => { if (!ym2) return null; const [y, m] = String(ym2).split('-').map(Number); return y * 12 + (m || 1) - 1; };
+const ymf = (i) => `${Math.floor(i / 12)}.${String(i % 12 + 1).padStart(2, '0')}`;
+const dur = (a, b) => { const n = b - a + 1; const y = Math.floor(n / 12); const m = n % 12; return [y && `${y} 年`, m && `${m} 个月`].filter(Boolean).join(' ') || '不足 1 个月'; };
+const byId = (id) => T.find((t) => t.id === id);
+const cur = () => byId(state.id) || T[0];
+const endOf = (j) => (j.end ? mi(j.end) : NOW);
+const periodOf = (j) => (j.imprecise ? `${j.start} – ${j.end}` : `${ymf(mi(j.start))} – ${j.end ? ymf(mi(j.end)) : '至今'}`);
+const durOf = (j) => (j.imprecise ? '日期仅到年' : `${dur(mi(j.start), endOf(j))}${j.end ? '' : ' · 在职'}`);
+const genderChip = (g) => `<span class="chip" style="--c:${g === '女' ? 'var(--purple)' : 'var(--blue)'}" title="性别仅用于授权档案">${g}</span>`;
+const eduShort = (t) => (t.edu[0] ? `${t.edu[0].level} · ${t.edu[0].school}` : '—');
+const eduAttr = (t) => [...new Set(t.edu.flatMap((e) => e.tags))];
+const profileTag = (t) => ({ 2: '<span class="badge ok">画像可用</span>', 6: '<span class="badge warn">画像待更新</span>', 1: '<span class="badge">画像待生成</span>', 5: '<span class="badge">画像生成中</span>', 4: '<span class="badge err">画像生成失败</span>', 3: '<span class="badge">画像已撤下</span>' }[t.profile.state]);
+const stChip2 = (status) => { const [i, l] = ST[status] || ST.insufficient; return `<span class="st ${status}"><i style="font-style:normal;font-size:9px" aria-hidden="true">${i}</i>${l}</span>`; };
+const srcOf = (t, key, i) => `简历 #${t.id} · 修订 ${key === 'education' ? 5 + (t.id === '24' ? 4 : 0) : key === 'experience' ? 9 : 7} · ${TABLE[key] || '明细'} #${i + 3}`;
+const revOf = (t) => (t.id === '38' ? 9 : 7);
+
+const ICONS = {
+  search: '<circle cx="6.5" cy="6.5" r="4.2"/><path d="M9.8 9.8 12.8 12.8"/>',
+  pin: '<path d="M7 12.6s3.8-3.5 3.8-6.2A3.8 3.8 0 0 0 3.2 6.4C3.2 9.1 7 12.6 7 12.6Z"/><circle cx="7" cy="6.4" r="1.2"/>',
+  school: '<path d="M1.6 5.8 7 3l5.4 2.8L7 8.6 1.6 5.8Z"/><path d="M3.6 7v3c0 .8 1.5 1.6 3.4 1.6s3.4-.8 3.4-1.6V7"/>',
+  briefcase: '<rect x="2" y="4.8" width="10" height="7" rx="1.4"/><path d="M5.4 4.8V3.7a1.2 1.2 0 0 1 1.2-1.2h.8a1.2 1.2 0 0 1 1.2 1.2v1.1M2 7.9h10"/>',
+  doc: '<path d="M3.8 1.8h4.4L11.2 5v7.2H3.8Z"/><path d="M8 1.8v3.4h3M5.6 7.2h3.8M5.6 9.4h3.8"/>',
+  arrowRight: '<path d="M3 7h10M9 3l4 4-4 4"/>',
+  arrowLeft: '<path d="M11 7H1M5 3 1 7l4 4"/>',
+  user: '<circle cx="7" cy="4.8" r="2.5"/><path d="M2.6 12.4c.6-2.3 2.4-3.5 4.4-3.5s3.8 1.2 4.4 3.5"/>',
+  swap: '<path d="M3 4.5h8M9 2.5l2 2-2 2M11 9.5H3M5 7.5l-2 2 2 2"/>',
+  chevron: '<path d="M4 5.6 7 8.6l3-3"/>',
+  refresh: '<path d="M11.5 7a4.5 4.5 0 1 1-1.3-3.2M11.5 2.5v2.7h-2.7"/>',
+};
+const ic = (n, s = 14) => `<svg width="${s}" height="${s}" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none">${ICONS[n] || ''}</svg>`;
+
+const avatar = (t, size = 40) => `<span class="avatar" style="--pc:${PALETTE[Number(t.id) % 4]};width:${size}px;height:${size}px;font-size:${Math.round(size * 0.42)}px" aria-hidden="true">${esc(t.name.slice(-2))}</span>`;
+const cov = (score, color) => (score == null ? '<span class="cov none">暂无证据</span>' : `<span class="cov" style="--c:${color || 'var(--accent)'}" title="证据覆盖 ${score} 级（只说明资料多少）">${[1, 2, 3, 4, 5].map((i) => `<i class="${i <= score ? 'on' : ''}"></i>`).join('')}<em>证据 ${score} 级</em></span>`);
+
+function dims(t) {
+  const jobs = t.jobs || [];
+  return {
+    education: (t.edu || []).map((e) => ({ k: '教育经历', label: `${e.level} · ${e.school}`, detail: `${e.major} · ${e.period}`, tags: e.tags, fields: [['专业', e.major], ['学历层次', e.level], ['全日制', e.full], ...(e.tags.length ? [['院校属性', e.tags.join('/')]] : [])] })),
+    intent: t.intent ? [{ k: '主求职意向', label: t.intent.title, detail: `${t.intent.city} · ${t.intent.type} · ${t.intent.salary} · ${t.intent.notice}` }] : [],
+    industry_company: (t.ind || []).map((x) => ({ ...x })),
+    position_function: [...jobs.map((j) => ({ k: '岗位', label: j.title, detail: `${j.company} · ${periodOf(j)}` })), ...(t.fns || []).map((x) => ({ ...x }))],
+    experience: jobs,
+    credential_language: (t.certs || []).map((x) => ({ ...x })),
+    skill_method: (t.skills || []).map((x) => ({ ...x })),
+  };
+}
+const facets = (t) => { const d = dims(t); return DIMS.map(([key, label]) => ({ key, no: NO[key], label, count: d[key].length, score: t.scores?.[key] ?? null })); };
+const riskSummary = (t) => { if (!t.risk) return null; const rows = RULES.map(([k, l]) => ({ key: k, label: l, ...t.risk[k] })); return { rows, hit: rows.filter((r) => r.status === 'triggered'), insufficient: rows.filter((r) => r.status === 'insufficient'), assessed: t.profile.assessed }; };
+/* 列表风险格：只显示规则胶囊，不再显示「N 项命中」 */
+const listRisk = (t) => { const r = riskSummary(t); if (!r) return '<span class="badge warn">风险未评估</span>';
+  const chips = r.hit.map((x) => `<span class="chip" style="--c:var(--red)" title="${esc(x.label)}">${esc(x.label)}</span>`);
+  if (r.insufficient.length) chips.push('<span class="chip" style="--c:var(--orange)" title="部分规则因资料不足未得出结论">资料不足</span>');
+  return chips.length ? `<div class="chips" style="margin-top:0">${chips.join('')}</div>` : '<span class="chip" style="--c:var(--green)">无风险提示</span>'; };
+const scoresOf = (t) => DIMS.map(([k]) => t.scores?.[k] ?? null);
+
+/* 七维小雷达（列表） */
+function radarSVG(scores) {
+  const c = 50, R = 38, n = DIMS.length;
+  const pt = (i, r) => { const a = -Math.PI / 2 + (i * 2 * Math.PI) / n; return [c + Math.cos(a) * r, c + Math.sin(a) * r]; };
+  let s = `<svg class="spark" viewBox="0 0 100 100" role="img" aria-label="证据覆盖：${DIMS.map(([k, l], i) => `${l} ${scores[i] == null ? '暂无' : scores[i] + ' 级'}`).join('，')}">`;
+  for (let k = 5; k >= 1; k--) s += `<polygon points="${DIMS.map((_, i) => pt(i, (R * k) / 5).join(',')).join(' ')}" fill="${k % 2 ? '#eef1f5' : '#f7f9fb'}" stroke="#d5dde6" stroke-width=".6"/>`;
+  DIMS.forEach((_, i) => { const [x, y] = pt(i, R); s += `<line x1="50" y1="50" x2="${x}" y2="${y}" stroke="#b9c4d0" stroke-width=".6"/>`; });
+  s += `<polygon points="${DIMS.map(([k], i) => pt(i, scores[i] == null ? 0 : (R * scores[i]) / 5).join(',')).join(' ')}" fill="var(--accent)" fill-opacity=".16" stroke="var(--accent)" stroke-width="1.1" stroke-linejoin="round"/>`;
+  DIMS.forEach(([k], i) => { if (scores[i] == null) return; const [x, y] = pt(i, (R * scores[i]) / 5); s += `<circle cx="${x}" cy="${y}" r="1.9" fill="${COLOR_HEX[k]}" stroke="#fff" stroke-width=".7"/>`; });
+  return s + '</svg>';
+}
+
+/* 七维雷达导航（详情页枢纽，沿用方案二：顶点可点，标注证据等级） */
+function radarHub(t) {
+  const sc = scoresOf(t); const c = 50, R = 34, n = DIMS.length;
+  const pt = (i, r) => { const a = -Math.PI / 2 + (i * 2 * Math.PI) / n; return [c + Math.cos(a) * r, c + Math.sin(a) * r]; };
+  let s = `<svg viewBox="0 0 100 100" role="img" aria-label="七维证据覆盖导航：${DIMS.map(([k, l], i) => `${l} ${sc[i] == null ? '暂无' : sc[i] + ' 级'}`).join('，')}">`;
+  for (let k = 5; k >= 1; k--) s += `<polygon points="${DIMS.map((_, i) => pt(i, (R * k) / 5).map((v) => v.toFixed(2)).join(',')).join(' ')}" fill="${k % 2 ? '#eef1f5' : '#f7f9fb'}" stroke="#d5dde6" stroke-width=".6"/>`;
+  DIMS.forEach((_, i) => { const [x, y] = pt(i, R); s += `<line x1="50" y1="50" x2="${x.toFixed(2)}" y2="${y.toFixed(2)}" stroke="#b9c4d0" stroke-width=".6"/>`; });
+  s += `<polygon points="${DIMS.map((_, i) => pt(i, sc[i] == null ? 0 : (R * sc[i]) / 5).map((v) => v.toFixed(2)).join(',')).join(' ')}" fill="var(--accent)" fill-opacity=".16" stroke="var(--accent)" stroke-width="1.1" stroke-linejoin="round"/>`;
+  DIMS.forEach(([k], i) => { if (sc[i] == null) return; const [x, y] = pt(i, (R * sc[i]) / 5); s += `<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="2" fill="${COLOR_HEX[k]}" stroke="#fff" stroke-width=".8"/>`; });
+  s += '</svg>';
+  const labels = DIMS.map(([k, l], i) => { const a = -Math.PI / 2 + (i * 2 * Math.PI) / n; const x = Math.min(85, Math.max(15, 50 + Math.cos(a) * 42)); const y = Math.min(88, Math.max(12, 50 + Math.sin(a) * 42)); return `<button class="ax" style="--c:${COLOR_HEX[k]};left:${x.toFixed(1)}%;top:${y.toFixed(1)}%" data-jump="sec-${k}" title="跳到 ${NO[k]} ${l}"><b>${NO[k]}</b>${l}<small>${sc[i] == null ? '暂无证据' : `证据 ${sc[i]} 级`}</small></button>`; }).join('');
+  return `<div class="radar">${s}${labels}</div>`;
+}
+
+/* ====================== 外壳与控制条 ====================== */
+const state = { view: 'list', id: '38', sec: '' };
+const rail = () => `<nav class="rail" aria-label="工作台导航"><div class="brand">招聘工作台<small>人才推荐管理</small></div>
+<a>${ic('doc')}简历管理</a><a class="on" aria-current="page">${ic('user')}人才管理</a><a>${ic('briefcase')}职位管理</a><a>${ic('swap')}人才推荐</a></nav>`;
+const shell = (inner) => `<div class="app">${rail()}<div class="main">${inner}</div></div>`;
+const listChrome = (body) => `<div class="page-head"><h1>人才管理</h1><div class="acts"><button class="btn">处理简历归属</button><button class="btn">本地示例</button></div></div>
+<nav class="tabs" aria-label="人才状态"><a class="on">全部人才<b>7</b></a><a>正常<b>7</b></a><a>停用<b>0</b></a><a>已归档<b>0</b></a><a>已合并<b>0</b></a></nav>
+<div class="filters"><label class="f search">${ic('search')}<input placeholder="姓名、人才 ID、任职公司、任职职位"></label><span class="f">${ic('pin')}所在地</span><span class="f">${ic('school')}学历</span><span class="f">求职状态</span><span class="f">更多筛选${ic('chevron')}</span></div>${body}
+<div class="foot"><span>原型中的示例数据均为虚构</span><span>01–07 显示「证据覆盖」（资料多少），08 风险与冲突由同版前七维派生，不作淘汰门槛</span></div>`;
+const backCrumb = (t) => `<div class="crumb"><button class="link" data-back>${ic('arrowLeft')}返回人才列表</button><span>人才 #${t.id} · 主简历 #${t.id} · 修订 ${revOf(t)}</span><span class="acts"><button class="btn sm">打开来源简历</button><button class="btn sm">重新生成画像</button><button class="btn sm pri">岗位要求对照</button></span></div>`;
+
+/* ====================== 列表页 ====================== */
+function listView() {
+  const rows = T.map((t) => {
+    const j = t.jobs[0]; const edu0 = t.edu[0];
+    const pending = !t.scores;
+    return `<tr data-open="${t.id}" tabindex="0" aria-label="查看 ${esc(t.name)} 的详情">
+    <td>${pending ? '<span class="muted" style="display:block;width:62px;text-align:center;font-size:11px">未发布</span>' : `<span class="radar-cell">${radarSVG(scoresOf(t))}<span class="dots">${DIMS.map(([k], i) => `<i style="--c:${COLOR_HEX[k]};background:${t.scores[k] ? COLOR_HEX[k] : 'var(--soft-rule)'}" title="${DIMS[i][1]} 证据 ${t.scores[k]} 级"></i>`).join('')}</span></span>`}</td>
+    <td><div class="who">${avatar(t, 38)}<div style="min-width:0"><div class="nm">${esc(t.name)}<span class="iid">#${t.id}</span>${genderChip(t.gender)}</div>
+      <div class="chips"><span class="chip">${esc(t.years.located)}</span><span class="chip" style="--c:var(--purple)">${esc(edu0.level)}</span></div>
+      <div class="chips"><span class="chip" style="--c:var(--slate)" title="${esc(t.edu.map((e) => `${e.level}·${e.school}`).join('；'))}">${esc(edu0.school)}${eduAttr(t).length ? ' · ' + esc(eduAttr(t).join('/')) : ''}</span><span class="chip" style="--c:var(--blue)">${ic('pin', 11)} ${esc(t.cityShort)}</span></div></div></div></td>
+    <td><div class="celltitle">期望职位 · 城市</div><b style="font-weight:600">${esc(t.intent.title)}</b><div class="chips"><span class="chip" style="--c:var(--blue)">${esc(t.intent.city)}</span><span class="chip" style="--c:var(--orange)">${esc(t.intent.salary)}</span><span class="chip">${esc(t.intent.notice)}</span></div></td>
+    <td><div class="celltitle">最近任职</div><b style="font-weight:600">${esc(j.title)}</b><div class="muted" style="font-size:12px">${esc(j.company)}</div><div class="muted" style="font-size:12px">${periodOf(j)} · ${durOf(j)}</div></td>
+    <td>${t.highlights.length ? `<ul class="adv">${t.highlights.slice(0, 2).map((h) => `<li title="${esc(h)}"><span>${esc(h)}</span></li>`).join('')}</ul>` : '<span class="muted" style="font-size:12px">暂无可展示优势</span>'}</td>
+    <td>${listRisk(t)}</td>
+    <td><div class="ops">${profileTag(t)}<button class="btn sm pri" data-open="${t.id}">详情${ic('arrowRight', 11)}</button><button class="btn sm" data-rebuild="${t.id}" title="用当前来源简历重新生成画像">${ic('refresh', 11)}重新生成</button></div></td>
+  </tr>`;
+  }).join('');
+  return shell(listChrome(`<div class="card tscroll tbl"><table>
+    <colgroup><col style="width:88px"><col style="width:230px"><col style="width:200px"><col style="width:190px"><col style="width:206px"><col style="width:130px"><col style="width:118px"></colgroup>
+    <thead><tr><th>七维数据<small>证据覆盖</small></th><th>基本信息</th><th>求职意向</th><th>最近任职</th><th>个人优势</th><th>风险与冲突</th><th>操作</th></tr></thead>
+    <tbody>${rows}</tbody></table></div>`));
+}
+
+/* ====================== 详情页 ====================== */
+function headCard(t) {
+  const edu0 = t.edu[0];
+  const more = t.edu.length > 1 ? ` <small>另有${t.edu[1].level} ${esc(t.edu[1].school)}${t.edu[1].tags.length ? '（' + esc(t.edu[1].tags.join('/')) + '）' : ''}</small>` : '';
+  return `<section class="card basic" id="sec-top" aria-label="基本信息">
+  <div><span class="dtag" style="--c:${COLOR_HEX.education}"><b>01</b>基本信息</span><h2>${esc(t.name)}<span class="iid">#${t.id}</span></h2>
+    <div class="chips"><span class="badge ok">档案${esc(t.state)}</span>${profileTag(t)}${t.profile.state === 2 ? `<span class="badge info">第 ${t.profile.version} 版 · ${t.profile.published} 发布</span>` : ''}</div></div>
+  <div class="acts"><button class="btn sm">重新生成画像</button><button class="btn sm pri">岗位要求对照</button></div>
+  <dl class="bfacts">
+    <div><dt>学历 · 院校</dt><dd title="${esc(t.edu.map((e) => `${e.level}·${e.school}`).join('；'))}">${esc(edu0.level)} · ${esc(edu0.school)}<small> ${esc(edu0.major)}</small></dd>${more ? `<dd>${more}</dd>` : ''}</div>
+    <div><dt>工龄</dt><dd>${esc(t.years.located)}<small> 简历披露 ${esc(t.years.disclosed)} · ${t.years.since} 年入行</small></dd></div>
+    <div><dt>所在地</dt><dd>${esc(t.city)}</dd></div>
+    <div><dt>出生 · 性别</dt><dd>${t.birth.replace('-', ' 年 ')} 月 · ${esc(t.gender)}<small> 仅用于授权档案</small></dd></div>
+    <div><dt>求职状态</dt><dd>${esc(t.intent.status)}</dd></div>
+    <div><dt>求职意向</dt><dd>${esc(t.intent.title)}<small> ${esc(t.intent.city)} · ${esc(t.intent.type)} · ${esc(t.intent.salary)} · ${esc(t.intent.notice)}</small></dd></div>
+    <div><dt>来源</dt><dd>主简历 #${t.id} · 修订 ${revOf(t)}<small> 画像第 ${t.profile.version} 版 · ${t.profile.published} 发布</small></dd></div>
+  </dl></section>`;
+}
+
+function hubCards(t) {
+  const r = riskSummary(t);
+  return `<aside class="hub">
+  <div class="card hub-card"><h3>证据覆盖<span>七个基础维度 · 1–5 级</span></h3>${t.scores ? radarHub(t) : '<p class="cap" style="margin:16px 0">画像待更新，雷达暂不可用。</p>'}<p class="cap">覆盖等级只说明资料多少，不代表能力高低，也不参与匹配打分。</p></div>
+  ${r ? `<div class="card hub-card"><h3>风险与冲突<span>第 08 维 · 派生</span></h3><div class="rlist">${r.rows.map((x) => `<div class="r ${x.status === 'triggered' ? 'hit' : ''}" data-jump="sec-risk" role="button" tabindex="0"><b>${x.label}</b>${stChip2(x.status)}</div>`).join('')}</div><p class="cap" style="text-align:left;margin-top:8px">评估日 ${r.assessed} · 规则 career-risk-1 · 仅供核实，不作淘汰门槛</p></div>` : ''}
+  </aside>`;
+}
+
+function dimpane(t, key, label, score, inner, count) {
+  return `<section class="card dimpane" style="--c:${COLOR_HEX[key]}" id="sec-${key}" aria-label="${esc(label)}"><header><span class="dtag" style="--c:${COLOR_HEX[key]}"><b>${NO[key]}</b>${esc(label)}</span><div class="m">${cov(score, COLOR_HEX[key])}<span>${count} 项事实 · 来源：主简历 #${t.id}</span></div></header>${inner}</section>`;
+}
+
+function sectionBlocks(t) {
+  const f = facets(t); const d = dims(t); const r = riskSummary(t);
+  const blocks = [];
+  /* 01 基本信息 · 教育经历 */
+  blocks.push(dimpane(t, 'education', '基本信息 · 教育经历', f[0].score,
+    `<div class="basis">学历、院校与院校属性来自已采纳的教育经历。985 / 211 等属性按已核验的院校目录标注。</div>
+    <div class="flist">${(d.education || []).map((e, i) => `<div class="fi" style="--c:${COLOR_HEX.education}"><div><div class="fl"><span class="chip">教育经历</span><b>${esc(e.label)}</b>${(e.tags || []).map((g) => `<span class="chip" style="--c:var(--purple)">${esc(g)}</span>`).join('')}</div><div class="d">${esc(e.detail)}</div><div class="m"><span class="evb">${esc(srcOf(t, 'education', i))}</span></div></div></div>`).join('') || '<p class="muted">本版没有这一维度的明细。</p>'}</div>`, f[0].count));
+  /* 02 求职意向 */
+  blocks.push(dimpane(t, 'intent', '求职意向', f[1].score,
+    `<table class="intent-table" aria-label="求职意向"><thead><tr><th style="width:30%">期望职位</th><th>期望城市</th><th>期望薪资</th><th>到岗时间</th><th>工作性质</th></tr></thead><tbody><tr>
+    <td class="kw">${esc(t.intent.title)}</td><td><span class="chip" style="--c:var(--blue)">${esc(t.intent.city)}</span></td><td class="salary">${esc(t.intent.salary)}</td><td><span class="chip">${esc(t.intent.notice)}</span></td><td>${esc(t.intent.type)}</td></tr></tbody></table>
+    <div class="m" style="display:flex;gap:14px;flex-wrap:wrap;margin-top:10px;font-size:11.5px;color:var(--quiet)"><span>意向确认：${esc(t.intent.confirmed)}</span><span class="evb">简历 #${t.id} · 修订 ${revOf(t)} · 求职意向明细</span></div>`, f[1].count));
+  /* 03 行业与企业 */
+  blocks.push(dimpane(t, 'industry_company', '行业与企业', f[2].score,
+    `<div class="basis">区分「企业目录所属行业」「任职 / 本人业务行业」与「项目场景 / 客户」，避免把客户行业误读成候选人行业。</div>
+    <div class="flist">${(d.industry_company || []).map((x, i) => `<div class="fi" style="--c:${x.k === '企业' ? COLOR_HEX.industry_company : x.k === '项目场景' || x.k === '客户' ? COLOR_HEX.credential_language : COLOR_HEX.position_function}"><div><div class="fl"><span class="chip">${esc(x.k)}</span><b>${esc(x.label)}</b></div><div class="d">${esc(x.detail)}</div><div class="m"><span class="evb">${esc(srcOf(t, 'industry_company', i))}</span></div></div></div>`).join('') || '<p class="muted">本版没有这一维度的明细。</p>'}</div>`, f[2].count));
+  /* 04 岗位与职能 */
+  blocks.push(dimpane(t, 'position_function', '岗位与职能', f[3].score,
+    `<div class="basis">本维只展示有同版来源支撑的事实。每条事实右侧标注来源明细与修订，可展开核对原文。</div>
+    <div class="flist">${(d.position_function || []).map((x, i) => `<div class="fi" style="--c:${COLOR_HEX.position_function}"><div><div class="fl"><span class="chip">${esc(x.k)}</span><b>${esc(x.label)}</b></div><div class="d">${esc(x.detail)}</div><div class="m"><span class="evb">${esc(srcOf(t, 'position_function', i))}</span></div></div></div>`).join('') || '<p class="muted">本版没有这一维度的明细。</p>'}</div>`, f[3].count));
+  /* 05 经历与项目 */
+  const jobs = t.jobs || [];
+  const projCount = jobs.reduce((n, j) => n + (j.projects || []).length, 0);
+  blocks.push(dimpane(t, 'experience', '经历与项目', f[4].score,
+    `<div class="flist">${jobs.map((j, i) => `<div class="exp-row">
+    <div class="period"><span>${esc(periodOf(j))}</span><small>${esc(durOf(j))}</small></div>
+    <div class="body"><div class="fl"><b>${esc(j.title)}</b><span class="chip" style="--c:var(--slate)">${esc(j.company)}</span><span class="chip">${esc(j.type)}</span>${j.imprecise ? '<span class="chip" style="--c:var(--orange)">◐ 起止仅到年</span>' : ''}</div>
+      <div class="chips">${j.dept ? `<span class="chip dash">部门：${esc(j.dept)}</span>` : ''}${j.industry ? `<span class="chip dash">行业：${esc(j.industry)}</span>` : ''}${j.business ? `<span class="chip dash">业务：${esc(j.business)}</span>` : ''}${j.scope ? `<span class="chip dash">范围：${esc(j.scope)}</span>` : ''}${(j.functions || []).map((x) => `<span class="chip" style="--c:${COLOR_HEX.position_function}">${esc(x)}</span>`).join('')}</div>
+      ${(j.projects || []).length ? j.projects.map((p) => `<div class="proj"><div class="fl"><span class="chip" style="--c:var(--gold)">项目</span><b>${esc(p.name)}</b><span class="chip dash">${esc(p.role)}</span></div><div class="d">${esc(p.text)}</div>${p.stack.length ? `<div class="chips">${p.stack.map((s2) => `<span class="chip" style="--c:${COLOR_HEX.skill_method}">${esc(s2)}</span>`).join('')}</div>` : ''}<div class="m" style="display:flex;gap:14px;font-size:11.5px;color:var(--quiet)"><span class="evb">${esc(srcOf(t, 'experience', i + 1))}</span>${p.imprecise ? '<span>起止仅到年，不用于空档计算</span>' : ''}</div></div>`).join('') : ''}
+      ${(j.achievements || []).length ? `<div class="chips">${j.achievements.map((a) => `<span class="chip" style="--c:var(--green)">✦ ${esc(a)}</span>`).join('')}</div>` : ''}
+      <div class="m" style="display:flex;gap:14px;font-size:11.5px;color:var(--quiet)"><span class="evb">${esc(srcOf(t, 'experience', i))}</span><details class="ev"><summary>查看原文</summary><blockquote>${esc(j.quote)}</blockquote></details></div>
+    </div></div>`).join('') || '<p class="muted">本版没有这一维度的明细。</p>'}</div>`, f[4].count + projCount));
+  /* 06 证书与语言 */
+  blocks.push(dimpane(t, 'credential_language', '证书与语言', f[5].score,
+    (d.credential_language || []).length ? `<div class="pills">${d.credential_language.map((x) => `<span class="pill" style="--c:${COLOR_HEX.credential_language}" title="${esc(x.detail)}"><b>${esc(x.label)}</b><span class="lv ${x.level ? '' : 'none'}">${esc(x.level || x.k)}</span></span>`).join('')}</div><div class="m" style="display:flex;gap:14px;flex-wrap:wrap;margin-top:10px;font-size:11.5px;color:var(--quiet)"><span class="evb">${esc(srcOf(t, 'credential_language', 0))}</span><span>胶囊右侧为等级或类型；悬停查看取得时间与出处。</span></div>` : '<p class="muted">本版没有这一维度的明细。</p>', f[5].count));
+  /* 07 技能与方法 */
+  blocks.push(dimpane(t, 'skill_method', '技能与方法', f[6].score,
+    (d.skill_method || []).length ? `<div class="pills">${d.skill_method.map((x) => `<span class="pill" style="--c:${x.k === '工具' ? COLOR_HEX.skill_method : x.k === '技能' ? COLOR_HEX.position_function : COLOR_HEX.intent}" title="${esc(x.detail)}"><b>${esc(x.label)}</b><span class="lv ${x.level ? '' : 'none'}">${esc(x.level || x.k)}</span></span>`).join('')}</div><div class="m" style="display:flex;gap:14px;flex-wrap:wrap;margin-top:10px;font-size:11.5px;color:var(--quiet)"><span class="evb">${esc(srcOf(t, 'skill_method', 0))}</span><span>胶囊右侧为自述等级；未披露等级的只标类型，悬停查看实践依据。</span></div>` : '<p class="muted">本版没有这一维度的明细。</p>', f[6].count));
+  /* 08 风险与冲突 */
+  blocks.push(`<section class="card dimpane" style="--c:${COLOR_HEX.risk}" id="sec-risk" aria-label="风险与冲突"><header><span class="dtag" style="--c:${COLOR_HEX.risk}"><b>08</b>风险与冲突</span><div class="m"><span>规则 career-risk-1 · 评估日 ${r ? esc(r.assessed) : '—'}</span></div></header>
+  ${r ? `<div class="basis">第八维由同版七个基础维度派生。结果分为命中、未命中与资料不足；提示用于核实履历，<b>不作淘汰门槛或扣分项</b>。</div>
+  <div class="flist">${r.rows.map((x) => `<div class="risk-card"><div class="rk-h"><span class="chip" style="--c:var(--red)">${esc(x.label)}</span><b>${x.items.length ? esc(x.items[0].title) : x.note ? '需要补充资料' : '按规则核对后未达到提示阈值'}</b>${stChip2(x.status)}</div>
+    ${x.items.map((i2) => `<div class="d"><b>${esc(i2.title)}</b> — ${esc(i2.detail)}</div>`).join('')}${x.note ? `<div class="d">${esc(x.note)}</div>` : ''}
+    ${x.items.length || x.context.length ? `<div class="m">${x.items.flatMap((i2) => i2.refs || []).map((s2) => `<span class="evb">${esc(s2)}</span>`).join('')}${x.context.map((c2) => `<span class="chip dash" title="${esc(c2.detail)}">背景 · ${esc(c2.title)}</span>`).join('')}</div>` : ''}
+    <div class="m"><span>判定依据：${esc(RULE_BASIS[x.key])}</span></div></div>`).join('')}</div>` : '<p class="muted">本版未评估。</p>'}</section>`);
+  return blocks.join('');
+}
+
+function detailView() {
+  const t = cur(); const r = riskSummary(t);
+  const nav = `<nav class="dnav" aria-label="画像目录"><span>导航栏</span>
+  ${DIMS.map(([k, l]) => `<button data-jump="sec-${k}" style="--c:${COLOR_HEX[k]}"><b class="n">${NO[k]}</b>${l === '基本信息' ? '基本信息' : l}<small>${t.scores ? dims(t)[k].length : ''}</small></button>`).join('')}
+  <button data-jump="sec-risk" style="--c:${COLOR_HEX.risk}"><b class="n">08</b>风险与冲突<small>${r ? r.rows.filter((x) => x.status === 'triggered').length || '' : ''}</small></button></nav>`;
+  const pending = !t.scores;
+  const pendingBlock = `<section class="card dimpane pending" id="sec-pending" aria-label="画像状态" style="--c:var(--orange)"><header><span class="dtag" style="--c:var(--orange)">画像待更新</span></header><div class="pd"><span>来源简历已修订（修订 ${revOf(t)}），八维内容将在重新发布后显示。上方仍可查看已确认的档案资料。</span><span class="muted" style="font-size:12px">最近发布：第 ${t.profile.version} 版 · ${t.profile.published}</span><div><button class="btn sm pri" data-rebuild="${t.id}">${ic('refresh', 11)}重新生成画像</button></div></div></section>`;
+  return shell(backCrumb(t) + `<div class="detail">${hubCards(t)}<div class="pane">${headCard(t)}${pending ? pendingBlock : ''}${t.scores ? sectionBlocks(t) : ''}</div>${nav}</div>
+  <div class="foot"><span>原型中的示例数据均为虚构</span><span>左栏雷达顶点可跳维度；右侧导航栏随滚动高亮；01–07 为证据覆盖，08 由前七维派生</span></div>`);
+}
+
+/* ====================== 控制条与渲染 ====================== */
+function render() {
+  document.getElementById('proto').innerHTML = `<div class="logo">人才管理 · 雷达导航原型<small>列表 + 详情 · 虚构样例 · 按你的列要求重做</small></div>
+  <div class="pgroup"><span>视图</span><button class="pbtn ${state.view === 'list' ? 'on' : ''}" data-view="list">列表页</button><button class="pbtn ${state.view === 'detail' ? 'on' : ''}" data-view="detail">详情页</button></div>
+  <span class="sp"></span><span class="hint">${state.view === 'list' ? '点击行进入详情 · 七维列悬停看各级覆盖' : '雷达顶点 / 右侧导航栏可跳转分块'}</span></div>`;
+  try { document.getElementById('stage').innerHTML = state.view === 'list' ? listView() : detailView(); }
+  catch (err) { document.getElementById('stage').innerHTML = `<pre style="padding:20px;color:#a1363d;white-space:pre-wrap">原型渲染出错：${esc(err && err.stack || err)}</pre>`; }
+  syncHash();
+}
+function syncHash() {
+  const h = '#' + state.view + (state.view === 'detail' ? '/' + state.id : '');
+  if (location.hash !== h) { try { history.replaceState(null, '', h); } catch (e) { /* 忽略 */ } }
+}
+function applyHash() {
+  const [v, id] = location.hash.replace(/^#/, '').split('/');
+  if (v !== 'list' && v !== 'detail') return;
+  state.view = v; if (id && byId(id)) state.id = id; state.sec = ''; render(); window.scrollTo(0, 0);
+}
+const rerender = () => { const y = window.scrollY; render(); window.scrollTo(0, y); };
+
+document.addEventListener('click', (e) => {
+  const q = (sel) => e.target.closest(sel);
+  let el;
+  if ((el = q('[data-view]'))) { state.view = el.dataset.view; state.sec = ''; render(); window.scrollTo(0, 0); return; }
+  if ((el = q('[data-back]'))) { state.view = 'list'; render(); window.scrollTo(0, 0); return; }
+  if ((el = q('[data-jump]'))) { const target = document.getElementById(el.dataset.jump); if (target) { target.scrollIntoView({ behavior: 'smooth', block: 'start' }); state.sec = el.dataset.jump; document.querySelectorAll('.dnav button').forEach((b) => b.classList.toggle('on', b.dataset.jump === state.sec)); } return; }
+  if ((el = q('[data-rebuild]'))) { if (el.disabled) return; el.disabled = true; const txt = el.lastChild; el.childNodes[el.childNodes.length - 1].textContent = ' 已登记 ✓'; setTimeout(() => { el.disabled = false; if (txt) txt.textContent = ' 重新生成'; }, 1600); return; }
+  if ((el = q('[data-open]'))) { state.id = el.dataset.open; state.view = 'detail'; state.sec = ''; render(); window.scrollTo(0, 0); return; }
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  const el = e.target.closest?.('[data-open]');
+  if (el && el.tagName !== 'BUTTON') { e.preventDefault(); state.id = el.dataset.open; state.view = 'detail'; render(); window.scrollTo(0, 0); }
+});
+/* 右侧导航栏滚动跟随 */
+let spy = false;
+window.addEventListener('scroll', () => {
+  if (spy || state.view !== 'detail') return; spy = true;
+  requestAnimationFrame(() => { spy = false;
+    const ids = [...DIMS.map(([k]) => 'sec-' + k), 'sec-risk'];
+    let active = ids[0];
+    const atBottom = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 4;
+    if (atBottom) active = 'sec-risk'; else for (const id of ids) { const el = document.getElementById(id); if (el && el.getBoundingClientRect().top <= 140) active = id; }
+    document.querySelectorAll('.dnav button').forEach((b) => b.classList.toggle('on', b.dataset.jump === active));
+  });
+}, { passive: true });
+
+/* 截图辅助：隐藏控制条换成说明条 */
+window.shot = (view, label) => {
+  document.querySelector('.proto').style.display = 'none';
+  document.querySelectorAll('#shotbar').forEach((n) => n.remove());
+  const bar = document.createElement('div'); bar.id = 'shotbar';
+  bar.innerHTML = `<span>${label}</span><small>虚构样例数据 · 1440 × 900</small>`;
+  document.body.insertBefore(bar, document.getElementById('stage'));
+  state.view = view; state.id = '38'; render(); window.scrollTo(0, 0);
+  return { view: state.view, h: document.documentElement.scrollHeight, overflowX: document.documentElement.scrollWidth - window.innerWidth };
+};
+
+if (location.hash) applyHash(); else render();
+window.addEventListener('hashchange', applyHash);
+</script>
+</body>
+</html>

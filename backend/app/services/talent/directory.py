@@ -1,13 +1,28 @@
-from sqlalchemy import Engine, and_, func, or_, select
+from decimal import ROUND_HALF_UP, Decimal
 
-from app.common.enums.resume_enums import ResumeStatus
+from sqlalchemy import Engine, and_, case, func, or_, select
+
 from app.common.enums.talent_enums import ProfileState, TalentState
 from app.common.util.database_util import one
 from app.common.util.datetime_util import api_time, database_time
+from app.common.util.experience_catalog import canonical_catalog_entry
+from app.common.util.project_industry_context import employer_nature_label
 from app.common.util.resume_contact_mask import ResumeContactMask
+from app.common.util.resume_education_order import education_recency_order
+from app.dao.talent_sources import (
+    confirmed_resume,
+    primary_resume_city,
+    primary_resume_source,
+)
 from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError
-from app.models.resume import resume, resume_basic, resume_intent
+from app.models.resume import (
+    resume,
+    resume_basic,
+    resume_education,
+    resume_intent,
+    resume_work_experience,
+)
 from app.models.talent import talent, talent_profile, talent_resume
 from app.schemas.talent import (
     TalentDetail,
@@ -16,13 +31,10 @@ from app.schemas.talent import (
     TalentSource,
     TalentSummary,
 )
-from app.services.resume.dictionary import region_dictionary_labels
 from app.services.talent.profile_visibility import published_previews
 
-_SOURCE_FILENAME_MASK = ResumeContactMask([])
+_MASK = ResumeContactMask([])
 _INTENT_PREVIEW_FIELDS = (
-    "expected_title",
-    "expected_city",
     "salary_text",
     "salary_min",
     "salary_max",
@@ -37,48 +49,135 @@ def _select_sources(*columns):
     return (
         select(*columns)
         .select_from(talent_resume.join(resume, r.id == b.resume_id))
-        .where(
-            b.is_deleted == 0,
-            r.is_deleted == 0,
-            r.confirmed_at.is_not(None),
-            r.status != ResumeStatus.INVALID,
+        .where(b.is_deleted == 0, confirmed_resume())
+    )
+
+
+def _selected_row(model, order, *, where=None):
+    candidates = model.alias()
+    c = candidates.c
+    selection = select(c.id).where(c.resume_id == resume.c.id, c.is_deleted == 0)
+    if where is not None:
+        selection = selection.where(where(c))
+    return (
+        selection.order_by(*order(c), c.sort_no, c.id)
+        .limit(1)
+        .correlate(resume)
+        .scalar_subquery()
+    )
+
+
+def _meaningful_intent(intent):
+    return or_(
+        *(
+            func.nullif(func.trim(intent[key]), "").is_not(None)
+            for key in (
+                "expected_title",
+                "expected_city",
+                "expected_city_raw",
+                "salary_text",
+            )
+        ),
+        intent.expected_city_code.is_not(None),
+        intent.salary_min.is_not(None),
+        intent.salary_max.is_not(None),
+        intent.notice_period_days.is_not(None),
+    )
+
+
+def _directory_source():
+    # Match the résumé ordering used to choose the education and work summaries.
+    education = resume_education
+    work = resume_work_experience
+    intent = resume_intent
+    return (
+        primary_resume_source()
+        .outerjoin(
+            education,
+            and_(
+                education.c.resume_id == resume.c.id,
+                education.c.id == _selected_row(education, education_recency_order),
+            ),
+        )
+        .outerjoin(
+            work,
+            and_(
+                work.c.resume_id == resume.c.id,
+                work.c.id
+                == _selected_row(
+                    work,
+                    lambda c: (
+                        case((c.is_ongoing == 1, 1), else_=0).desc(),
+                        c.start_date.desc(),
+                    ),
+                ),
+            ),
+        )
+        .outerjoin(
+            intent,
+            and_(
+                intent.c.resume_id == resume.c.id,
+                intent.c.id
+                == _selected_row(
+                    intent, lambda c: (c.is_primary.desc(),), where=_meaningful_intent
+                ),
+            ),
         )
     )
 
 
-def _select_summary(*extra_columns):
-    t, p = talent.c, talent_profile.c
-    primary_resume_id = (
-        _select_sources(resume.c.id)
-        .where(talent_resume.c.talent_id == t.id, resume.c.id == t.resume_primary_id)
-        .correlate(talent)
-        .scalar_subquery()
+def _directory_cities():
+    basic, intent = resume_basic.c, resume_intent.c
+    return (
+        primary_resume_city(
+            basic.current_city_code, basic.current_location_raw, basic.current_location
+        ),
+        primary_resume_city(
+            intent.expected_city_code, intent.expected_city_raw, intent.expected_city
+        ),
+    )
+
+
+def _select_summary(source=None, cities=None, *, include_demographics=False):
+    source = _directory_source() if source is None else source
+    location, expected_city = _directory_cities() if cities is None else cities
+    t, p, r = talent.c, talent_profile.c, resume.c
+    basic, education, work, intent = (
+        resume_basic.c,
+        resume_education.c,
+        resume_work_experience.c,
+        resume_intent.c,
     )
     return select(
         t.id,
-        t.name,
-        t.current_location,
-        primary_resume_id.label("primary_resume_id"),
-        t.latest_company_name.label("company"),
-        t.latest_position_title.label("position"),
-        t.graduated_school_name.label("school"),
-        t.highest_degree_name.label("degree"),
-        t.highest_education_level.label("education_level"),
-        t.work_start_year,
-        t.latest_job_start_date,
-        t.latest_job_start_precision,
-        t.latest_job_end_date,
-        t.latest_job_end_precision,
-        t.latest_job_is_ongoing,
-        t.expected_title,
-        t.expected_city,
+        basic.name,
+        *(
+            (basic.gender_code, basic.birth_year, basic.birth_month)
+            if include_demographics
+            else ()
+        ),
+        location.label("current_location"),
+        r.id.label("primary_resume_id"),
+        work.company_name.label("company"),
+        work.position_title.label("position"),
+        work.industry_name.label("resume_industry"),
+        education.school_name.label("school"),
+        education.degree_name.label("degree"),
+        education.education_level,
+        basic.work_start_year,
+        work.start_date.label("latest_job_start_date"),
+        work.start_precision.label("latest_job_start_precision"),
+        work.end_date.label("latest_job_end_date"),
+        work.end_precision.label("latest_job_end_precision"),
+        work.is_ongoing.label("latest_job_is_ongoing"),
+        intent.expected_title,
+        expected_city.label("expected_city"),
+        intent.expected_position_concept_code,
+        r.portrait_knowledge_snapshot["knowledge"]["position"].label(
+            "frozen_positions"
+        ),
         t.job_search_status,
-        t.salary_text,
-        t.salary_min,
-        t.salary_max,
-        t.salary_currency,
-        t.salary_period,
-        t.notice_period_days,
+        *(intent[key] for key in _INTENT_PREVIEW_FIELDS),
         t.updated_at,
         t.created_at,
         t.last_active_at,
@@ -86,10 +185,9 @@ def _select_summary(*extra_columns):
         t.state,
         p.state.label("profile_state"),
         p.profile_version,
-        p.total_work_years,
-        *extra_columns,
+        p.total_work_months,
     ).select_from(
-        talent.outerjoin(talent_profile, and_(p.talent_id == t.id, p.is_deleted == 0))
+        source.outerjoin(talent_profile, and_(p.talent_id == t.id, p.is_deleted == 0))
     )
 
 
@@ -102,95 +200,16 @@ def _visible_talents():
     )
 
 
-def _meaningful_intents(connection, resume_ids):
-    intent = resume_intent.c
-    # Keep one coherent preview. A marked preference wins, followed by résumé order.
-    preferred = (
-        select(
-            intent.resume_id,
-            *(intent[key] for key in _INTENT_PREVIEW_FIELDS),
-            intent.expected_city_code,
-            intent.expected_city_raw,
-            func.row_number()
-            .over(
-                partition_by=intent.resume_id,
-                order_by=(intent.is_primary.desc(), intent.sort_no, intent.id),
-            )
-            .label("preview_order"),
-        )
-        .where(
-            intent.resume_id.in_(resume_ids),
-            intent.is_deleted == 0,
-            or_(
-                *(
-                    func.nullif(func.trim(field), "").is_not(None)
-                    for field in (
-                        intent.expected_title,
-                        intent.expected_city,
-                        intent.expected_city_raw,
-                        intent.salary_text,
-                    )
-                ),
-                intent.expected_city_code.is_not(None),
-                intent.salary_min.is_not(None),
-                intent.salary_max.is_not(None),
-                intent.notice_period_days.is_not(None),
-            ),
-        )
-        .subquery()
-    )
-    return {
-        row["resume_id"]: row
-        for row in connection.execute(
-            select(preferred).where(preferred.c.preview_order == 1)
-        ).mappings()
-    }
-
-
-def _resume_directory_fields(connection, rows):
-    resume_ids = {row["primary_resume_id"] for row in rows} - {None}
-    if not resume_ids:
-        return {}
-
-    basic = resume_basic.c
-    locations = dict(
-        connection.execute(
-            select(basic.resume_id, basic.current_city_code).where(
-                basic.resume_id.in_(resume_ids), basic.is_deleted == 0
-            )
-        ).all()
-    )
-    intents = _meaningful_intents(connection, resume_ids)
-    region_codes = {code for code in locations.values() if code}
-    region_codes.update(
-        row["expected_city_code"]
-        for row in intents.values()
-        if row["expected_city_code"]
-    )
-    paths = region_dictionary_labels(connection, region_codes).get("regionPath", {})
-
-    fields = {}
-    for resume_id in resume_ids:
-        enriched = {}
-        if location := paths.get(locations.get(resume_id)):
-            enriched["current_location"] = location
-        if intent := intents.get(resume_id):
-            enriched.update({key: intent[key] for key in _INTENT_PREVIEW_FIELDS})
-            enriched["expected_city"] = (
-                paths.get(intent["expected_city_code"])
-                or intent["expected_city"]
-                or intent["expected_city_raw"]
-            )
-        fields[resume_id] = enriched
-    return fields
-
-
-def _summary(row, preview=None, resume_fields=None):
+def _summary(row, preview=None):
     published = preview or {}
     primary = row["primary_resume_id"]
+    term = canonical_catalog_entry(
+        row["expected_position_concept_code"], row["frozen_positions"] or {}
+    )
+    months = row["total_work_months"]
+    industry = row["resume_industry"]
     return TalentSummary.model_validate(
         {key: row[key] for key in TalentSummary.model_fields if key in row}
-        | (resume_fields or {})
         | {
             "id": str(row["id"]),
             "profile_state": (
@@ -201,10 +220,24 @@ def _summary(row, preview=None, resume_fields=None):
             if row["profile_state"] == ProfileState.AVAILABLE and not preview
             else row["profile_state"],
             "profile_highlights": published.get("highlights", []),
+            "industries": published.get("industries")
+            or (
+                [_MASK.text(industry)]
+                if industry and not employer_nature_label(industry)
+                else []
+            ),
+            "positions": published.get("positions")
+            or ([row["position"]] if row["position"] else []),
+            "profile_role_tags": published.get("profile_role_tags", []),
             "profile_skills": published.get("skills", []),
             "profile_facets": published.get("facets", []),
             "profile_risk_summary": published.get("risk"),
-            "total_work_years": row.get("total_work_years") if preview else None,
+            "expected_title": (term or {}).get("label") or row["expected_title"],
+            "total_work_years": float(
+                (Decimal(months) / 12).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
+            )
+            if preview and months is not None
+            else None,
             "primary_resume_id": str(primary) if primary is not None else None,
             "updated_at": api_time(row["updated_at"]),
             "created_at": api_time(row["created_at"]),
@@ -213,15 +246,20 @@ def _summary(row, preview=None, resume_fields=None):
     )
 
 
-def _directory_filters(params: TalentDirectorySearch):
+def _directory_filters(params: TalentDirectorySearch, location, expected_city):
     t = talent.c
+    work, basic, education = (
+        resume_work_experience.c,
+        resume_basic.c,
+        resume_education.c,
+    )
     filters = list(_visible_talents())
     if term := params.q:
         fields = (
-            t.name,
-            t.current_location,
-            t.latest_company_name,
-            t.latest_position_title,
+            basic.name,
+            location,
+            work.company_name,
+            work.position_title,
         )
         matches = [field.contains(term, autoescape=True) for field in fields]
         if (
@@ -233,16 +271,16 @@ def _directory_filters(params: TalentDirectorySearch):
             matches.append(t.id == int(term))
         filters.append(or_(*matches))
     for value, field in (
-        (params.city, t.current_location),
-        (params.school, t.graduated_school_name),
-        (params.company, t.latest_company_name),
-        (params.position, t.latest_position_title),
-        (params.expected_city, t.expected_city),
+        (params.city, location),
+        (params.school, education.school_name),
+        (params.company, work.company_name),
+        (params.position, work.position_title),
+        (params.expected_city, expected_city),
     ):
         if value is not None:
             filters.append(field.contains(value, autoescape=True))
     if params.education_level is not None:
-        filters.append(t.highest_education_level == params.education_level)
+        filters.append(education.education_level == params.education_level)
     if params.job_search_status is not None:
         filters.append(t.job_search_status == params.job_search_status)
     if params.updated_from is not None:
@@ -254,14 +292,19 @@ def _directory_filters(params: TalentDirectorySearch):
 
 def list_talents(engine: Engine, params: TalentDirectorySearch) -> TalentList:
     t = talent.c
-    filters = _directory_filters(params)
-    visible = _select_summary().where(*filters)
+    source = _directory_source()
+    location, expected_city = _directory_cities()
+    filters = _directory_filters(params, location, expected_city)
+    visible = _select_summary(source, (location, expected_city)).where(*filters)
     if params.state is not None:
         visible = visible.where(t.state == params.state)
     with engine.connect() as connection:
         counts = dict(
             connection.execute(
-                select(t.state, func.count()).where(*filters).group_by(t.state)
+                select(t.state, func.count())
+                .select_from(source)
+                .where(*filters)
+                .group_by(t.state)
             ).all()
         )
         state_counts = {
@@ -277,16 +320,8 @@ def list_talents(engine: Engine, params: TalentDirectorySearch) -> TalentList:
             .all()
         )
         previews = published_previews(connection, rows)
-        resume_fields = _resume_directory_fields(connection, rows)
         return TalentList(
-            items=[
-                _summary(
-                    row,
-                    previews.get(row["id"]),
-                    resume_fields.get(row["primary_resume_id"]),
-                )
-                for row in rows
-            ],
+            items=[_summary(row, previews.get(row["id"])) for row in rows],
             total=counts.get(params.state, 0)
             if params.state is not None
             else sum(state_counts.values()),
@@ -300,9 +335,9 @@ def get_talent(engine: Engine, talent_id: int) -> TalentDetail:
     with engine.connect() as connection:
         row = one(
             connection,
-            _select_summary(
-                talent.c.gender_code, talent.c.birth_year, talent.c.birth_month
-            ).where(*_visible_talents(), talent.c.id == talent_id),
+            _select_summary(include_demographics=True).where(
+                *_visible_talents(), talent.c.id == talent_id
+            ),
         )
         if row is None:
             raise BusinessError(ErrorCode.NOT_FOUND, "人才档案不存在")
@@ -327,14 +362,13 @@ def get_talent(engine: Engine, talent_id: int) -> TalentDetail:
             **_summary(
                 row,
                 published_previews(connection, [row]).get(talent_id),
-                _resume_directory_fields(connection, [row]).get(primary),
             ).model_dump(),
             birth_year=row["birth_year"],
             birth_month=row["birth_month"],
             sources=[
                 TalentSource(
                     resume_id=str(source.id),
-                    file_name=_SOURCE_FILENAME_MASK.text(source.file_name),
+                    file_name=_MASK.text(source.file_name),
                     status=source.status,
                     revision=source.revision,
                     is_primary=source.id == primary,

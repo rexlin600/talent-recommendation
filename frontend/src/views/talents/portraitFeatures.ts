@@ -2,6 +2,8 @@ import type { ProfileDimension, ProfileFeature as Feature } from '../../api/tale
 
 export const basisLabels = {
   education_record: '教育经历', school_directory: '院校目录', resume_industry: '经历所述行业',
+  archive_industry: '归档行业候选',
+  talent_industry: '画像行业候选',
   company_directory: '企业目录行业', employer_distinction: '任职企业榜单', project_context: '项目业务场景', role_record: '岗位记录',
   skill_declared: '技能自述', skill_practice: '使用实践', language_record: '语言披露',
   exam_certificate: '考试证书', credential: '证书资质', award: '荣誉奖励',

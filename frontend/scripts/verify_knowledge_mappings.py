@@ -23,6 +23,10 @@ PAGE = "/knowledge/mappings"
 API = "/v1" + PAGE
 RESUMES = "/v1/resumes"
 ENGINES = ("chromium", "firefox", "webkit")
+GROUP_SIZE = 20
+FIELD_SIZE = 10
+ALIAS_LABEL = "将原词作为别名，后续简历解析和画像构建均可按此别名自动匹配"
+REASON_LABEL = "处理理由（可选）"
 STATUSES = {
     "pending": "待审核",
     "deferred": "暂缓",
@@ -36,6 +40,7 @@ ACTIONS = {
     "defer": "暂缓",
 }
 CATALOG_FIELDS = {
+    "ethnicity": ("民族词库", "民族标准编码"),
     "school": ("院校词库", "标准院校编号"),
     "major": ("专业词库", "标准专业编码"),
     "company": ("企业词库", "标准公司编号"),
@@ -45,6 +50,7 @@ CATALOG_FIELDS = {
     "skill": ("技能与工具词库", "标准技能编码"),
     "language": ("语言词库", "标准语言编码"),
     "certificate": ("证书资质词库", "标准证书编号"),
+    "region": ("地区词库", "行政区划代码"),
 }
 
 
@@ -268,10 +274,17 @@ def capture(page, output, label, *, full_page=False):
 
 def show_board(page, base, **query):
     suffix = f"?{urlencode(query)}" if query else ""
-    page.goto(base + PAGE + suffix, wait_until="networkidle")
+    data, _ = reply(
+        page,
+        "groups",
+        lambda: page.goto(base + PAGE + suffix, wait_until="networkidle"),
+        query={
+            "view": query.get("view", "resume"),
+            "pageNo": 1,
+            "pageSize": GROUP_SIZE,
+        },
+    )
     expect(page.get_by_role("heading", name="词条映射审核", level=1)).to_be_visible()
-    group_query = {"view": "resume", "status": "pending", **query}
-    data = read(base, API + "/groups", pageSize=12, **group_query)
     check_totals(page, data)
     return data
 
@@ -291,7 +304,7 @@ def occurrence_row(page, item):
     return table(page).locator(f'tbody tr[data-occurrence-id="{item["id"]}"]')
 
 
-def verify_rows(page, rows):
+def verify_rows(page, rows, *, selected_catalog=None):
     field_table = table(page)
     term_view = (
         page.get_by_role("button", name="按词条", exact=True).get_attribute(
@@ -300,6 +313,21 @@ def verify_rows(page, rows):
         == "true"
     )
     expect(field_table).to_be_visible()
+    catalog_header = field_table.get_by_role(
+        "columnheader", name="目标知识库", exact=True
+    )
+    expect(catalog_header).to_be_visible()
+    catalog_column = catalog_header.evaluate("header => header.cellIndex")
+    batch_trigger = page.get_by_role("button", name="审核所选", exact=True)
+    batch_checkbox = field_table.get_by_role(
+        "checkbox", name="选择本页同词库字段", exact=True
+    )
+    if term_view:
+        expect(batch_trigger).to_be_visible()
+        expect(batch_checkbox).to_be_visible()
+    else:
+        expect(batch_trigger).to_have_count(0)
+        expect(batch_checkbox).to_have_count(0)
     expect(field_table.locator("tbody tr")).to_have_count(len(rows))
     for item in rows:
         row = occurrence_row(page, item)
@@ -307,13 +335,35 @@ def verify_rows(page, rows):
         assert row.locator(".original").text_content() == item["original"], (
             f"Field #{item['id']} source differs."
         )
+        catalog_name, _ = CATALOG_FIELDS[item["catalog"]]
+        catalog_cell = row.get_by_role("cell").nth(catalog_column)
+        expect(catalog_cell).to_be_visible()
+        expect(catalog_cell).to_have_text(catalog_name)
         expect(row.locator(".mapping-state")).to_have_text(STATUSES[item["status"]])
         metadata = (
             row.locator(".row-meta") if term_view else page.locator(".field-header p")
         )
         assert f"#{item['resumeId']}" in metadata.inner_text()
-        checkbox = row.get_by_role("checkbox")
+        review = row.get_by_role("button", name="审核", exact=True)
+        source = row.get_by_role("link", name="查看简历", exact=True)
+        expect(review).to_be_visible()
+        expect(source).to_be_visible()
+        assert parse_qs(urlsplit(source.get_attribute("href")).query).get("id") == [
+            item["resumeId"]
+        ]
+        first = review.bounding_box()
+        second = source.bounding_box()
+        assert first and second and abs(
+            first["y"] + first["height"] / 2 - second["y"] - second["height"] / 2
+        ) <= 2, "Review and source actions must sit on the same row."
         if item["editable"]:
+            expect(review).to_be_enabled()
+        else:
+            expect(review).to_be_disabled()
+        checkbox = row.get_by_role("checkbox")
+        if not term_view:
+            expect(checkbox).to_have_count(0)
+        elif item["editable"] and selected_catalog in (None, item["catalog"]):
             expect(checkbox).to_be_enabled()
         else:
             expect(checkbox).to_be_disabled()
@@ -325,31 +375,48 @@ def rows_for_group(base, group, *, status="pending"):
         if group["resumeId"]
         else {"catalog": group["catalog"], "termKey": group["termKey"]}
     )
-    return read(base, API + "/occurrences", status=status, pageSize=10, **selector)[
+    return read(base, API + "/occurrences", status=status, pageSize=FIELD_SIZE, **selector)[
         "list"
     ]
 
 
-def select_occurrence(page, item):
-    row = occurrence_row(page, item)
-    while not row.count():
-        next_page = page.get_by_role("button", name="下一页字段", exact=True)
-        expect(next_page).to_be_enabled()
-        next_rows, _ = reply(page, "occurrences", next_page.click)
-        if next_rows["list"]:
-            expect(occurrence_row(page, next_rows["list"][0])).to_be_visible()
-    checkbox = row.get_by_role("checkbox")
-    checkbox.check()
-    expect(checkbox).to_be_checked()
-    return row
+def verify_group_page(page, view, data, page_no):
+    region = page.get_by_role("region", name="词条分组" if view == "term" else "简历分组")
+    groups = region.locator(".group-row")
+    expect(groups).to_have_count(len(data["list"]))
+    expect(groups.locator(".group-label strong")).to_have_text(
+        [group["label"] for group in data["list"]]
+    )
+    expected_count = min(GROUP_SIZE, max(0, data["total"] - (page_no - 1) * GROUP_SIZE))
+    assert len(data["list"]) == expected_count
+
+
+def change_group_page(page, view, page_no):
+    button = page.get_by_role(
+        "button", name="上一页分组" if page_no == 1 else "下一页分组", exact=True
+    )
+    result, _ = reply(
+        page,
+        "groups",
+        button.click,
+        query={"view": view, "pageNo": page_no, "pageSize": GROUP_SIZE},
+    )
+    verify_group_page(page, view, result, page_no)
+    return result
 
 
 def board_dialog(page):
     return page.get_by_role("dialog").last
 
 
-def open_review(page):
-    button = page.get_by_role("button", name="审核所选", exact=True)
+def review_action(page, item=None):
+    if item is not None:
+        return occurrence_row(page, item).get_by_role("button", name="审核", exact=True)
+    return page.get_by_role("button", name="审核所选", exact=True)
+
+
+def open_review(page, item=None):
+    button = review_action(page, item)
     expect(button).to_be_enabled()
     button.press("Enter")
     panel = board_dialog(page)
@@ -357,7 +424,7 @@ def open_review(page):
     return panel
 
 
-def cancel_review(page):
+def cancel_review(page, item=None):
     drawer = board_dialog(page)
     cancel = drawer.get_by_role("button", name="取消", exact=True)
     if cancel.count():
@@ -365,38 +432,67 @@ def cancel_review(page):
     else:
         page.keyboard.press("Escape")
     expect(drawer).not_to_be_visible()
-    expect(page.get_by_role("button", name="审核所选", exact=True)).to_be_focused()
+    expect(review_action(page, item)).to_be_focused()
 
 
-def verify_review_scope(panel, item):
-    catalog, field = CATALOG_FIELDS[item["catalog"]]
-    scope = panel.get_by_role("list", name="所选简历字段")
-    expect(scope.get_by_role("listitem")).to_have_count(1)
-    expect(scope.locator(".scope-original")).to_be_visible()
-    expect(scope.locator(".scope-original")).to_have_text(item["original"])
-    ordinal = int(item["path"].split(".")[1]) + 1
-    expect(scope.get_by_text(f"/ {ordinal} / {field}", exact=False)).to_be_visible()
-    expect(panel.locator(".scope-catalog dd")).to_have_text(catalog)
-    expect(panel.get_by_role("heading", name=f"从{catalog}选择标准词条")).to_be_visible()
-
-
-def verify_single_review(page, item, selected):
-    row = occurrence_row(page, item)
-    button = row.get_by_role("button", name="审核", exact=True)
-    expect(row.get_by_role("link", name="查看简历", exact=True)).to_have_count(0)
-    button.click()
-    panel = page.get_by_role("dialog", name="处理词条映射", exact=True)
-    expect(panel).to_be_visible()
-    verify_review_scope(panel, item)
-    for label in ACTIONS.values():
-        expect(panel.get_by_role("radio", name=label, exact=True)).to_be_enabled()
-    panel.get_by_role("button", name="取消", exact=True).click()
-    expect(panel).not_to_be_visible()
-    expect(button).to_be_focused()
-    expect(occurrence_row(page, selected).get_by_role("checkbox")).to_be_checked()
-    expect(row.get_by_role("checkbox")).to_be_checked(
-        checked=item["id"] == selected["id"]
+def verify_review_scope(panel, items):
+    catalog, field = CATALOG_FIELDS[items[0]["catalog"]]
+    section = panel.get_by_role("region", name="处理范围", exact=True)
+    scope = section.get_by_role("list", name="所选词条来源")
+    expect(scope.locator(".scope-original")).to_have_text(
+        [item["original"] for item in items]
     )
+    for index, item in enumerate(items):
+        source = scope.get_by_role("listitem").nth(index)
+        if item.get("talentId"):
+            expect(
+                source.get_by_text(f"人才画像 #{item['talentId']}", exact=True)
+            ).to_be_visible()
+        else:
+            expect(source.get_by_text("映射到简历字段", exact=True)).to_be_visible()
+            path = item["path"].split(".")
+            prefix = rf"/ {int(path[1]) + 1} / .*" if len(path) == 3 and path[1].isdigit() else ""
+            expect(
+                source.get_by_text(re.compile(prefix + re.escape(field) + "$"))
+            ).to_be_visible()
+    target = section.locator(".scope-catalog")
+    expect(target.get_by_text("目标知识库", exact=True)).to_be_visible()
+    expect(target.get_by_text(catalog, exact=True)).to_be_visible()
+    method = panel.get_by_role("region", name="处理方式", exact=True)
+    expect(
+        method.get_by_role("heading", name=f"从「{catalog}」选择标准词条")
+    ).to_be_visible()
+    settings = panel.get_by_role("region", name="提交设置", exact=True)
+    reason = settings.get_by_role("textbox", name=REASON_LABEL, exact=True)
+    expect(reason).to_have_value("人工审核")
+    assert reason.get_attribute("required") is None
+    expect(settings.get_by_role("checkbox", name=ALIAS_LABEL, exact=True)).not_to_be_checked()
+
+
+def verify_single_review(page, item, output=None):
+    panel = open_review(page, item)
+    verify_review_scope(panel, [item])
+    for action, label in ACTIONS.items():
+        if action == "create" and item["catalog"] == "region":
+            continue
+        expect(panel.get_by_role("radio", name=label, exact=True)).to_be_enabled()
+    if item["catalog"] != "region":
+        select_action(panel, "create")
+        catalog, _ = CATALOG_FIELDS[item["catalog"]]
+        method = panel.get_by_role("region", name="处理方式", exact=True)
+        expect(
+            method.get_by_role("heading", name=f"向「{catalog}」新增词条")
+        ).to_be_visible()
+        expect(
+            method.get_by_role("heading", name=f"从「{catalog}」选择标准词条")
+        ).to_have_count(0)
+        if item["catalog"] == "position":
+            expect(
+                method.get_by_role("heading", name="从「行业词库」选择职位所属行业 *")
+            ).to_be_visible()
+        select_action(panel, "bind")
+    capture(page, output, "04-单条审核面板")
+    cancel_review(page, item)
 
 
 def evidence_for(base, item, *, source_view=False):
@@ -493,6 +589,65 @@ def verify_resume_pending_link(page, base, item, output):
     expect(table(page).locator("tbody .mapping-state").first).to_have_text("待审核")
 
 
+def verify_term_batch(page, term, rows):
+    first = next((row for row in rows if row["editable"]), None)
+    if not first:
+        return
+    expect(review_action(page)).to_be_disabled()
+    checkbox = occurrence_row(page, first).get_by_role("checkbox")
+    checkbox.check()
+    catalog, _ = CATALOG_FIELDS[first["catalog"]]
+    expect(page.locator(".review-action")).to_contain_text(f"目标知识库 {catalog}")
+    verify_single_review(page, first)
+    expect(checkbox).to_be_checked()
+
+    selected = [first]
+    next_fields = page.get_by_role("button", name="下一页字段", exact=True)
+    if next_fields.count() and next_fields.is_enabled():
+        second, _ = reply(
+            page,
+            "occurrences",
+            next_fields.click,
+            query={"pageNo": 2, "pageSize": FIELD_SIZE, "catalog": first["catalog"]},
+        )
+        verify_rows(page, second["list"], selected_catalog=first["catalog"])
+        item = next((row for row in second["list"] if row["editable"]), None)
+        if item:
+            occurrence_row(page, item).get_by_role("checkbox").check()
+            selected.append(item)
+        previous_fields = page.get_by_role("button", name="上一页字段", exact=True)
+        reply(page, "occurrences", previous_fields.click, query={"pageNo": 1})
+        expect(checkbox).to_be_checked()
+
+    other_group = next(
+        (
+            (index, group)
+            for index, group in enumerate(term["list"])
+            if group["catalog"] != first["catalog"]
+        ),
+        None,
+    )
+    if other_group:
+        index, group = other_group
+        alternate = (
+            page.get_by_role("region", name="词条分组").locator(".group-row").nth(index)
+        )
+        alternate_rows, _ = reply(
+            page,
+            "occurrences",
+            alternate.click,
+            query={"catalog": group["catalog"], "termKey": group["termKey"]},
+        )
+        verify_rows(page, alternate_rows["list"], selected_catalog=first["catalog"])
+        check_page = table(page).get_by_role(
+            "checkbox", name="选择本页同词库字段", exact=True
+        )
+        expect(check_page).to_be_disabled()
+    verify_review_scope(open_review(page), selected)
+    cancel_review(page)
+    page.get_by_role("button", name="清空", exact=True).click()
+
+
 def check_readonly(browser, base, size, output):
     session, page, errors, blocked = session_for(
         browser, base, size, captures=bool(output)
@@ -502,7 +657,7 @@ def check_readonly(browser, base, size, output):
         expect(page.get_by_role("button", name="按简历", exact=True)).to_have_attribute(
             "aria-pressed", "true"
         )
-        expect(page.get_by_role("region", name="简历分组")).to_be_visible()
+        verify_group_page(page, "resume", source, 1)
         assert page.evaluate(
             "document.documentElement.scrollWidth <= innerWidth + 1"
         ), "Desktop board overflowed."
@@ -512,36 +667,24 @@ def check_readonly(browser, base, size, output):
         verify_rows(page, rows)
         capture(page, output, "01-按简历审核视图")
         original = next(row for row in rows if row["editable"])
-        expect(page.get_by_role("button", name="审核所选", exact=True)).to_be_disabled()
-        select_occurrence(page, original)
-        other = next(
-            (row for row in rows if row["catalog"] != original["catalog"]), None
-        )
-        if other:
-            expect(occurrence_row(page, other).get_by_role("checkbox")).to_be_disabled()
-        single = next(
-            (
-                row
-                for row in rows
-                if row["editable"] and row["catalog"] != original["catalog"]
-            ),
-            original,
-        )
-        verify_single_review(page, single, original)
+        verify_single_review(page, original, output)
+        if size == (1440, 900):
+            verify_submission_defaults(page, original)
         verify_inline_evidence(page, base, original)
         capture(page, output, "03-审核工作台-行内原文证据")
-        panel = open_review(page)
-        verify_review_scope(panel, original)
-        for label in ACTIONS.values():
-            expect(
-                panel.get_by_text(re.compile(re.escape(label))).first
-            ).to_be_visible()
-        capture(page, output, "04-选定范围审核面板")
-        cancel_review(page)
+        if source["total"] > GROUP_SIZE:
+            second = change_group_page(page, "resume", 2)
+            verify_rows(page, rows_for_group(base, second["list"][0]))
+            change_group_page(page, "resume", 1)
         capture_target = page.get_by_role("button", name="按词条", exact=True)
-        term, _ = reply(page, "groups", capture_target.click, query={"view": "term"})
+        term, _ = reply(
+            page,
+            "groups",
+            capture_target.click,
+            query={"view": "term", "pageNo": 1, "pageSize": GROUP_SIZE},
+        )
         expect(capture_target).to_have_attribute("aria-pressed", "true")
-        expect(page.get_by_role("region", name="词条分组")).to_be_visible()
+        verify_group_page(page, "term", term, 1)
         check_totals(page, term)
         assert (term["occurrenceCount"], term["resumeCount"]) == (
             source["occurrenceCount"],
@@ -550,16 +693,15 @@ def check_readonly(browser, base, size, output):
         term_rows = rows_for_group(base, term["list"][0])
         verify_rows(page, term_rows)
         capture(page, output, "02-按词条审核视图")
-        next_group = page.get_by_role("button", name="下一页分组", exact=True)
-        if next_group.count() and next_group.is_enabled():
-            second, _ = reply(page, "groups", next_group.click, query={"pageNo": 2})
-            assert second["list"] != term["list"], (
-                "Term group pagination did not advance."
-            )
+        verify_term_batch(page, term, term_rows)
+        if term["total"] > GROUP_SIZE:
+            second = change_group_page(page, "term", 2)
             verify_rows(page, rows_for_group(base, second["list"][0]))
+            change_group_page(page, "term", 1)
+            expect(occurrence_row(page, term_rows[0])).to_be_visible()
         else:
-            second = term
-        verify_source(page, base, rows_for_group(base, second["list"][0])[0])
+            show_board(page, base, view="term")
+        verify_source(page, base, term_rows[0])
         verify_resume_pending_link(page, base, original, output)
 
         assert not errors and not blocked, (
@@ -571,6 +713,61 @@ def check_readonly(browser, base, size, output):
 
 def select_action(panel, action):
     panel.get_by_role("radio", name=ACTIONS[action], exact=True).check()
+
+
+def verify_submission_defaults(page, item):
+    term_route = f"**{API}/terms?*"
+    decision_route = f"**{API}/decisions"
+    reference = "mock-review-reference"
+    term = {
+        "reference": reference,
+        "label": "验证用标准词条",
+        "qualifier": next(iter(item["qualifiers"]), None),
+    }
+    page.route(
+        term_route,
+        lambda route: route.fulfill(
+            json={"status": "ok", "data": {"list": [term], "total": 1}}
+        ),
+    )
+    page.route(
+        decision_route,
+        lambda route: route.fulfill(json={"status": "ok", "data": {
+            "requestKey": route.request.post_data_json["requestKey"],
+            "applied": 1,
+            "conflicts": [],
+            "reference": reference,
+            "resumeCount": 1,
+            "resumes": [],
+        }}),
+    )
+    try:
+        for reason, expected, publish in (
+            ("  ", "人工审核", False),
+            ("  核对原文  ", "核对原文", True),
+        ):
+            panel = open_review(page, item)
+            verify_review_scope(panel, [item])
+            panel.get_by_role("radio", name=re.compile(re.escape(reference))).check()
+            panel.get_by_role("textbox", name=REASON_LABEL, exact=True).fill(reason)
+            if publish:
+                panel.get_by_role("checkbox", name=ALIAS_LABEL, exact=True).check()
+            _, request = reply(
+                page,
+                "decisions",
+                panel.get_by_role("button", name="确认提交", exact=True).click,
+                method="POST",
+            )
+            decision = request.post_data_json
+            assert decision["reason"] == expected and decision["publishAlias"] is publish
+            assert decision["items"] == [
+                {"id": item["id"], "revision": item["revision"]}
+            ]
+            expect(panel).not_to_be_visible()
+            expect(review_action(page, item)).to_be_visible()
+    finally:
+        page.unroute(term_route)
+        page.unroute(decision_route)
 
 
 def choose_existing(page, panel, target, catalog):
@@ -609,14 +806,8 @@ def display_case(page, base, item, *, status="pending"):
 def submit_case(page, base, case, output):
     action, occurrence, target = case
     old_detail = read_detail(base, occurrence)
-    row = display_case(page, base, occurrence)
-    if action == "defer":
-        row.get_by_role("button", name="审核", exact=True).click()
-        panel = board_dialog(page)
-        expect(panel).to_be_visible()
-    else:
-        row.get_by_role("checkbox").check()
-        panel = open_review(page)
+    display_case(page, base, occurrence)
+    panel = open_review(page, occurrence)
     select_action(panel, action)
     if action == "bind":
         choose_existing(page, panel, target, occurrence["catalog"])
@@ -631,7 +822,7 @@ def submit_case(page, base, case, output):
         panel.get_by_role("combobox", name="技能种类 *", exact=True).select_option(
             qualifier
         )
-    panel.get_by_role("textbox", name="理由 *", exact=True).fill(
+    panel.get_by_role("textbox", name=REASON_LABEL, exact=True).fill(
         f"隔离副本浏览器验收 · {ACTIONS[action]}"
     )
     term, request = reply(
@@ -661,12 +852,11 @@ def submit_case(page, base, case, output):
     if action == "ignore":
         row = display_case(page, base, current, status="ignored")
         expect(row.locator(".mapping-state")).to_have_text("已忽略")
-        row.get_by_role("checkbox").check()
-        review = open_review(page)
+        review = open_review(page, current)
         expect(
             review.get_by_role("radio", name=ACTIONS["bind"], exact=True)
         ).to_be_enabled()
-        cancel_review(page)
+        cancel_review(page, current)
         capture(page, output, "07-已忽略字段仍可重审")
     return {
         "action": action,

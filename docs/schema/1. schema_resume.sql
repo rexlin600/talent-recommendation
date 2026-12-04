@@ -9,7 +9,7 @@
 -- 经历日期与精度成对填写。年精度存 1 月 1 日 月精度存当月 1 日 日精度存实际日期。
 -- 比较经历区间时 开始端取所示期间的首日 结束端取末日。至今的结束日期和精度均留空。
 -- 院校、公司和证书保留原文名称 确认归一后再填写对应主数据 ID。
-use talent_recommendation;
+-- 连接时选择目标业务库。
 
 SET NAMES utf8mb4;
 SET time_zone = '+08:00';
@@ -44,6 +44,7 @@ CREATE TABLE resume (
   revision INT UNSIGNED NOT NULL DEFAULT 0,
   confirmed_at DATETIME(3) NULL,
   profile_parse_task_id BIGINT NULL,
+  portrait_knowledge_snapshot JSON NULL COMMENT '当前档案的词库依据、确定性引用及可用原文证据',
   manual_profile_protection JSON NULL COMMENT '人工清空字段与删除明细的回补保护',
   backfill_review_task_id BIGINT NULL COMMENT '待复核的回补解析任务',
   identity_match_allowed TINYINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '已获准用于身份比对 0 否、1 是',
@@ -87,7 +88,7 @@ CREATE TABLE resume_parse_snapshot (
   parse_task_id BIGINT NOT NULL COMMENT '解析任务 ID',
   parser_version VARCHAR(64) NOT NULL COMMENT '解析器或模型版本',
   raw_text MEDIUMTEXT NULL COMMENT '提取文本',
-  parsed_json JSON NULL COMMENT '解析结果',
+  parsed_json JSON NULL COMMENT '结构化映射结果，含明示档案字段及逐字段证据',
   field_confidence JSON NULL COMMENT '字段置信度',
   created_by VARCHAR(64) NOT NULL DEFAULT '9527' COMMENT '创建人',
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
@@ -125,6 +126,7 @@ CREATE TABLE resume_basic (
   total_work_months SMALLINT UNSIGNED NULL COMMENT '保存档案时由有效任职区间合并计算的累计整月数',
   work_start_month TINYINT UNSIGNED NULL COMMENT '首次工作月份 缺失时取1月',
   ethnicity_raw VARCHAR(64) NULL COMMENT '民族原文',
+  ethnicity_code CHAR(2) CHARACTER SET ascii COLLATE ascii_bin NULL COMMENT '民族知识库标准编码',
   current_location_raw VARCHAR(128) NULL COMMENT '当前所在地原文',
   PRIMARY KEY (id),
   UNIQUE KEY uk_resume_basic_owner (resume_id, is_deleted),
@@ -218,6 +220,10 @@ CREATE TABLE resume_intent (
   expected_function_concept_code CHAR(8) COLLATE utf8mb4_bin NULL,
   expected_city_code CHAR(6) CHARACTER SET ascii COLLATE ascii_bin NULL COMMENT '期望城市对应的地区知识库行政区划代码',
   expected_city_raw VARCHAR(128) NULL COMMENT '期望城市原文',
+  work_arrangement VARCHAR(128) NULL COMMENT '候选人明确说明的工作安排',
+  preference_note VARCHAR(500) NULL COMMENT '属于该意向的限制或偏好原文',
+  available_on DATE NULL COMMENT '候选人明确说明的最早到岗日期',
+  reported_on DATE NULL COMMENT '候选人明确注明的该意向日期',
   PRIMARY KEY (id),
   KEY idx_resume_intent_order (resume_id, is_deleted, sort_no, id),
   KEY idx_resume_intent_city_title (expected_city, expected_title, is_deleted, resume_id),
@@ -314,6 +320,8 @@ CREATE TABLE resume_certificate (
   issued_on DATE NULL COMMENT '取得日期',
   valid_from DATE NULL COMMENT '有效期起始日期',
   valid_until DATE NULL COMMENT '证书到期日期',
+  credential_scope VARCHAR(128) NULL COMMENT '证照地域或许可范围原文',
+  validity_note VARCHAR(128) NULL COMMENT '证照有效期或状态原文',
   created_by VARCHAR(64) NOT NULL DEFAULT '9527' COMMENT '创建人',
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
   updated_by VARCHAR(64) NOT NULL DEFAULT '9527' COMMENT '更新人',

@@ -4,6 +4,10 @@ from datetime import UTC, date, datetime
 from unittest.mock import Mock, patch
 from uuid import uuid4
 
+from fastapi.testclient import TestClient
+from pydantic import ValidationError
+from sqlalchemy import delete, insert
+
 from app.apps.web.main import create_app
 from app.common.enums.resume_enums import IngestMethod, ResumeChannel, ResumeStatus
 from app.common.enums.talent_enums import ProfileState, TalentState
@@ -11,7 +15,14 @@ from app.core.config import Settings
 from app.core.database.engine import database_engine
 from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError
-from app.models.talent import talent
+from app.models.resume import (
+    resume,
+    resume_basic,
+    resume_education,
+    resume_intent,
+    resume_work_experience,
+)
+from app.models.talent import talent, talent_resume
 from app.schemas.resume.request import IdentityMatchPermission, ResumeAction
 from app.schemas.resume.response import MatchCandidate, ResumeDetail
 from app.schemas.talent import (
@@ -20,9 +31,6 @@ from app.schemas.talent import (
     TalentList,
     TalentSummary,
 )
-from fastapi.testclient import TestClient
-from pydantic import ValidationError
-from sqlalchemy import delete, insert
 
 RESUME_ID = str(2**63 - 1)
 TALENT_ID = str(2**63 - 2)
@@ -47,6 +55,9 @@ PUBLIC_TALENT_FIELDS = {
     "state",
     "profileState",
     "profileVersion",
+    "industries",
+    "positions",
+    "profileRoleTags",
     "profileHighlights",
     "profileSkills",
     "profileFacets",
@@ -462,41 +473,62 @@ class TalentDirectoryMySQLTests(unittest.TestCase):
         self.addCleanup(engine.dispose)
         marker = "隔离筛选%" + uuid4().hex
         base = {
-            "name": marker,
             "state": TalentState.ACTIVE,
-            "current_location": "合成测试城",
-            "graduated_school_name": "合成院校",
-            "latest_company_name": "合成公司",
-            "expected_city": "合成意向城",
-            "highest_education_level": 3,
             "job_search_status": 0,
             "updated_at": datetime(2026, 12, 2, 8),
-            "phone_cipher": b"synthetic-phone-cipher",
-            "email_cipher": b"synthetic-email-cipher",
-            "wechat_cipher": b"synthetic-wechat-cipher",
         }
         matches, hidden = [], []
+        resume_ids = []
         with engine.begin() as connection:
-            for state in (TalentState.ACTIVE, *TalentState):
-                matches.append(
+
+            def add_person(*, name=marker, current_location="合成测试城", **overrides):
+                resume_id = connection.execute(
+                    insert(resume).values(
+                        channel_code=100,
+                        source_key=uuid4().hex,
+                        sha256="0" * 64,
+                        fetched_at=base["updated_at"],
+                        confirmed_at=base["updated_at"],
+                        status=ResumeStatus.PARSED,
+                    )
+                ).inserted_primary_key[0]
+                resume_ids.append(resume_id)
+                owner_id = connection.execute(
+                    insert(talent).values(
+                        **(base | overrides), resume_primary_id=resume_id
+                    )
+                ).inserted_primary_key[0]
+                for model, fields in (
+                    (
+                        resume_basic,
+                        {"name": name, "current_location": current_location},
+                    ),
+                    (
+                        resume_education,
+                        {"school_name": "合成院校", "education_level": 3},
+                    ),
+                    (resume_work_experience, {"company_name": "合成公司"}),
+                    (resume_intent, {"expected_city": "合成意向城", "is_primary": 1}),
+                    (
+                        talent_resume,
+                        {"talent_id": owner_id, "bind_method": 1, "bind_reason": {}},
+                    ),
+                ):
                     connection.execute(
-                        insert(talent).values(**(base | {"state": state}))
-                    ).inserted_primary_key[0]
-                )
+                        insert(model).values(resume_id=resume_id, **fields)
+                    )
+                return owner_id
+
+            for state in (TalentState.ACTIVE, *TalentState):
+                matches.append(add_person(state=state))
             for overrides in (
                 {"tenant_id": 4},
                 {"retention_until": date(2000, 1, 1)},
                 {"is_deleted": 1},
             ):
-                hidden.append(
-                    connection.execute(
-                        insert(talent).values(**(base | overrides))
-                    ).inserted_primary_key[0]
-                )
+                hidden.append(add_person(**overrides))
             excluded = [
-                connection.execute(
-                    insert(talent).values(**(base | overrides))
-                ).inserted_primary_key[0]
+                add_person(**overrides)
                 for overrides in (
                     {"updated_at": datetime(2026, 12, 3, 8)},
                     {"updated_at": datetime(2026, 12, 2, 7, 59, 59)},
@@ -507,9 +539,20 @@ class TalentDirectoryMySQLTests(unittest.TestCase):
 
         def clean_synthetic_records():
             with engine.begin() as connection:
+                for model in (
+                    talent_resume,
+                    resume_basic,
+                    resume_education,
+                    resume_work_experience,
+                    resume_intent,
+                ):
+                    connection.execute(
+                        delete(model).where(model.c.resume_id.in_(resume_ids))
+                    )
                 connection.execute(
                     delete(talent).where(talent.c.id.in_(matches + hidden + excluded))
                 )
+                connection.execute(delete(resume).where(resume.c.id.in_(resume_ids)))
 
         self.addCleanup(clean_synthetic_records)
         client = self.enterContext(TestClient(create_app(Mock(engine=engine))))

@@ -7,14 +7,24 @@ from decimal import Decimal
 from hashlib import sha256
 from unicodedata import normalize
 
-from sqlalchemy import JSON, column, func, or_, select, table, update
+from sqlalchemy import JSON, column, func, inspect, or_, select, table, update
 from sqlalchemy.engine import Connection
 
 from app.common.constants.talent_constants import DIMENSION_KEYS
 from app.common.enums.resume_enums import ParseStatus, ResumeStatus
+from app.common.util.credential_privacy import mask_credential_identifiers
 from app.common.util.database_util import database_now, one
+from app.common.util.experience_catalog import (
+    ExperienceClue,
+    canonical_catalog_entry,
+    catalog_term_index,
+    industry_clues,
+    industry_pattern,
+    position_clues,
+)
 from app.common.util.project_industry_context import (
     career_industry_contexts,
+    employer_nature_label,
     project_contexts,
     resolve_catalog_terms,
     work_industry_contexts,
@@ -24,20 +34,26 @@ from app.common.util.resume_skill_levels import (
     backfilled_skill_indexes,
     matched_skill_disclosures,
 )
-from app.dao.talent_construction import available_talent
+from app.common.util.resume_text_util import resume_lookup_key
+from app.dao.talent_construction import available_talent, current_binding
 from app.models import resume as r
 from app.models.knowledge import CATALOGS, kb_entity_listing
 from app.models.talent import talent, talent_profile_supplement, talent_resume
+from app.services.resume.dictionary import _catalog_entries, region_dictionary_labels
 from app.services.talent.profile_coverage import (
     basic_field_count,
     coverage_scores,
     intent_count,
 )
+from app.services.talent.profile_dimensions import PROJECT, WORK, skill_mentions
 from app.services.talent.profile_terms import resolve_fact_fields
 
 # A new résumé column does not become a generator input until explicitly selected.
 _FACT_COLUMNS = {
-    r.resume_basic: "ethnicity ethnicity_raw work_start_year work_start_month work_start_year_inferred total_work_months",
+    r.resume_basic: (
+        "ethnicity ethnicity_raw ethnicity_code current_city_code work_start_year work_start_month "
+        "work_start_year_inferred total_work_months"
+    ),
     r.resume_work_experience: (
         "sort_no start_date end_date start_precision end_precision is_ongoing company_id "
         "company_name position_title role_name industry_name function_name employment_type "
@@ -58,14 +74,18 @@ _FACT_COLUMNS = {
         "sort_no skill_type skill_name concept_code proficiency_code years_of_experience last_used_date"
     ),
     r.resume_language: "sort_no language_name ability_name concept_code proficiency_code proficiency_text valid_until",
-    r.resume_certificate: "sort_no certificate_id certificate_name issuer_name issued_on valid_from valid_until",
+    r.resume_certificate: (
+        "sort_no certificate_id certificate_name issuer_name issued_on valid_from valid_until "
+        "credential_scope validity_note"
+    ),
     r.resume_award: "sort_no award_name issuer_name awarded_on valid_until description",
     r.resume_self_evaluation: "strengths specialties summary",
     r.resume_intent: (
         "sort_no is_primary expected_title expected_city expected_industry expected_function "
         "expected_job_type salary_text salary_min salary_max salary_currency salary_period salary_months "
         "notice_period_days expected_position_concept_code expected_industry_concept_code "
-        "expected_function_concept_code expected_city_code"
+        "expected_function_concept_code expected_city_code expected_city_raw "
+        "work_arrangement preference_note available_on reported_on"
     ),
 }
 
@@ -94,16 +114,6 @@ _CATALOG_FIELDS = {
     "management_concept_code": "skill",
 }
 _CONTACT_MASK = ResumeContactMask([])
-_COVERAGE_BASIC_FIELDS = (
-    "name",
-    "gender_code",
-    "birth_year",
-    "birth_month",
-    "highest_education_level",
-    "highest_degree_name",
-    "graduated_school_name",
-    "current_location",
-)
 _COVERAGE_INTENT_FIELDS = (
     "expected_title",
     "expected_position_concept_code",
@@ -120,6 +130,21 @@ _COVERAGE_INTENT_FIELDS = (
     "salary_max",
     "notice_period_days",
 )
+_KNOWLEDGE_SNAPSHOT_FORMAT = 1
+_ORIGINAL_EXPERIENCE_FIELDS = {
+    "positionTitle": "position_title",
+    "roleName": "role_name",
+    "responsibilities": "responsibilities",
+    "workContent": "work_content",
+    "projectContent": "project_content",
+    "workAchievements": "work_achievements",
+    "projectAchievements": "project_achievements",
+    "techStack": "tech_stack",
+}
+
+
+class MissingResumeKnowledgeSnapshot(ValueError):
+    """A confirmed source still needs an archive-side snapshot before publication."""
 
 
 def _json_value(value):
@@ -151,9 +176,15 @@ def source_content_hash(source_type: str, row: dict) -> bytes:
     )
     if fields is None:
         raise ValueError("Unsupported portrait evidence source.")
-    return input_digest(
-        {key: _json_value(row.get(key)) for key in fields.split() if key != "sort_no"}
-    )
+    material = {
+        key: _json_value(row.get(key)) for key in fields.split() if key != "sort_no"
+    }
+    if source_type == "resume_certificate":
+        # Existing decisions were made before these optional disclosures were stored.
+        for key in ("credential_scope", "validity_note"):
+            if material[key] is None:
+                del material[key]
+    return input_digest(material)
 
 
 def revoke_changed_supplements(connection, resume_id, actor):
@@ -202,7 +233,12 @@ def revoke_changed_supplements(connection, resume_id, actor):
 
 
 def _read_catalog(
-    connection: Connection, name: str, references: set, *, hierarchy=False
+    connection: Connection,
+    name: str,
+    references: set,
+    *,
+    hierarchy=False,
+    related_industries=False,
 ) -> dict:
     if not references:
         return {}
@@ -220,11 +256,11 @@ def _read_catalog(
     if hierarchy and name in {"position", "function"}:
         hierarchy_fields.add("standard_code")
     keys.update(hierarchy_fields)
-    extra = (
-        [column("industry_json", JSON), column("aliases", JSON)]
-        if name == "company"
-        else []
-    )
+    extra = []
+    if name == "company" or related_industries:
+        extra.append(column("industry_json", JSON))
+    if name == "company":
+        extra.append(column("aliases", JSON))
     model = table(spec.name, *(column(key) for key in sorted(keys)), *extra)
     c = model.c
     rows = connection.execute(
@@ -245,8 +281,9 @@ def _read_catalog(
                     for key in ("school_level", "is_985", "is_211", "is_double")
                 }
             )
-        if name == "company":
+        if name == "company" or related_industries:
             item["industry_json"] = row["industry_json"]
+        if name == "company":
             item["aliases"] = row["aliases"]
         if name == "certificate":
             item["certificate_type"] = row["certificate_type"]
@@ -358,7 +395,197 @@ def _industry_terms(connection, names):
     return resolve_catalog_terms(names, rows)
 
 
-def _knowledge(connection: Connection, facts: dict, *, resolved_fields=False) -> dict:
+def _experience_catalog_clues(connection, facts, refs):
+    rows = [(table, row) for table in (WORK, PROJECT) for row in facts.get(table, ())]
+    if not rows:
+        return {}, set()
+    positions = [(table, row, tuple(position_clues(row))) for table, row in rows]
+    names = {clue.term for _, _, clues in positions for clue in clues}
+    position_index = catalog_term_index(
+        _catalog_entries(connection, CATALOGS["position"], names=names) if names else ()
+    )
+    industry = table(
+        CATALOGS["industry"].name,
+        column("concept_code"),
+        column("concept_name"),
+        column("aliases", JSON),
+        column("state"),
+        column("is_deleted"),
+        column("review_status"),
+    ).c
+    industry_rows = (
+        connection.execute(
+            select(
+                industry.concept_code, industry.concept_name, industry.aliases
+            ).where(
+                industry.state == 1,
+                industry.is_deleted == 0,
+                industry.review_status != 2,
+            )
+        )
+        .mappings()
+        .all()
+    )
+    enabled_industries = {item["concept_code"] for item in industry_rows}
+    industry_index = catalog_term_index(industry_rows)
+    pattern = industry_pattern(industry_index)
+    by_experience = {}
+    for source_table, row, titles in positions:
+        match_groups = (
+            ("position", titles, position_index),
+            ("industry", industry_clues(row, pattern), industry_index),
+        )
+        matches = []
+        for catalog, clues, index in match_groups:
+            for clue in dict.fromkeys(clues):
+                if codes := index.get(clue.term):
+                    refs[catalog].update(codes)
+                    matches.append((catalog, codes, clue))
+        by_experience[_experience_catalog_key(source_table, row)] = (row, matches)
+    return by_experience, enabled_industries
+
+
+def _experience_catalog_key(table, row):
+    return f"{row['resume_id']}/{table}/{row['id']}"
+
+
+def _related_industry_codes(entry, *, maximum):
+    values = entry.get("industry_json") or []
+    if not isinstance(values, list):
+        return ()
+    codes = tuple(dict.fromkeys(code for code in values if isinstance(code, str)))
+    return codes if len(codes) <= maximum else ()
+
+
+def _add_experience_candidate(
+    candidates, catalog, entry, clue, *, ambiguous=False, via_concept=None
+):
+    name = entry["label"]
+    if catalog == "industry" and employer_nature_label(name):
+        return
+    concept = entry["reference"]
+    identity = catalog, concept, clue.basis, clue.snippet, via_concept
+    if identity in candidates and candidates[identity]["match"] == "exact":
+        return
+    evidence = {
+        "catalog": catalog,
+        "conceptCode": concept,
+        "name": name,
+        "basis": clue.basis,
+        "snippet": mask_credential_identifiers(clue.snippet, mask_bare=False)[:500],
+        "rawName": clue.term,
+        "match": "context" if ambiguous else clue.match,
+    }
+    if catalog == "industry":
+        evidence["relationship"] = clue.relationship or "possible_context"
+    if via_concept:
+        evidence["viaConceptCode"] = via_concept
+    candidates[identity] = evidence
+
+
+def _experience_catalog_candidates(
+    connection, result, frozen, rows, enabled_industries
+):
+    positions = result.get("position", {})
+    skills = result.get("skill", {})
+    industry_refs = (
+        set().union(
+            *(
+                _related_industry_codes(entry, maximum=limit)
+                for catalog, limit in ((positions, 3), (skills, 2))
+                for entry in catalog.values()
+            )
+        )
+        & enabled_industries
+    )
+    industries = result.setdefault("industry", {})
+    industries.update(
+        _read_catalog(
+            connection, "industry", industry_refs - industries.keys(), hierarchy=True
+        )
+    )
+    skill_evidence = defaultdict(list)
+    for source_table, row, name, quote, _, _ in skill_mentions(frozen):
+        code = row.get("practice_skill_codes", {}).get(resume_lookup_key(name))
+        entry = skills.get(code, {})
+        if entry.get("qualifier") in {"SKILL", "METHOD"}:
+            skill_evidence[_experience_catalog_key(source_table, row)].append(
+                (entry, quote)
+            )
+
+    snapshots = {}
+    for key, (row, matches) in rows.items():
+        candidates = {}
+        linked_positions = {}
+        contextual_positions = {}
+        ambiguous_title = False
+
+        for catalog, codes, clue in matches:
+            entries = result.get(catalog, {})
+            targets = {
+                entry["reference"]: entry
+                for code in codes
+                if (entry := canonical_catalog_entry(code, entries))
+            }
+            position_basis = catalog == "position" and clue.basis in {"title", "role"}
+            if position_basis and clue.match == "exact" and len(targets) > 1:
+                ambiguous_title = True
+            for reference, entry in targets.items():
+                _add_experience_candidate(
+                    candidates, catalog, entry, clue, ambiguous=len(targets) > 1
+                )
+                if position_basis and len(targets) == 1:
+                    target = (
+                        linked_positions
+                        if clue.match == "exact"
+                        else contextual_positions
+                    )
+                    target.setdefault(reference, (entry, clue.snippet))
+        if position := canonical_catalog_entry(
+            row.get("position_concept_code"), positions
+        ):
+            source = (
+                row.get("position_title") or row.get("role_name") or position["label"]
+            )
+            linked_positions[position["reference"]] = position, source
+        if (
+            not linked_positions
+            and not ambiguous_title
+            and len(contextual_positions) == 1
+        ):
+            linked_positions = contextual_positions
+
+        for basis, links, maximum in (
+            ("position_industry", linked_positions.values(), 3),
+            ("skill_industry", skill_evidence[key], 2),
+        ):
+            for entry, snippet in links:
+                if basis == "position_industry" and entry.get("level_no") != 2:
+                    continue
+                for code in _related_industry_codes(entry, maximum=maximum):
+                    if code in enabled_industries and (
+                        industry := industries.get(code)
+                    ):
+                        _add_experience_candidate(
+                            candidates,
+                            "industry",
+                            industry,
+                            ExperienceClue(basis, snippet, entry["label"], "context"),
+                            via_concept=entry["reference"],
+                        )
+        if candidates:
+            snapshots[key] = list(candidates.values())[:48]
+    return snapshots
+
+
+def _knowledge(
+    connection: Connection,
+    facts: dict,
+    *,
+    resolved_fields=False,
+    primary_resume_id=None,
+    include_context=True,
+) -> dict:
     refs = defaultdict(set)
     for source_type, rows in facts.items():
         for row in rows:
@@ -383,52 +610,78 @@ def _knowledge(connection: Connection, facts: dict, *, resolved_fields=False) ->
     }
     if employers:
         result["work_employer_ids"] = employers
-    project_names = {
-        name
-        for project in facts.get("resume_project_experience", ())
-        for _, names in project_contexts(project)
-        for name in names
-    }
-    work_names = {
-        row["industry_name"].strip()
-        for row in work
-        if row.get("industry_name") and not row.get("industry_concept_code")
-    }
-    work_names.update(
-        name
-        for row in work
-        if not row.get("industry_name") and not row.get("industry_concept_code")
-        for _, name in work_industry_contexts(row)
-    )
-    if resolved_fields:
-        work_names.clear()
-    career_names = {
-        name
-        for rows in (work, facts.get("resume_project_experience", ()))
-        for row in rows
-        for _, _, name in career_industry_contexts(row)
-    }
-    terms = _industry_terms(connection, project_names | work_names | career_names)
-    for key, names in (
-        ("project_industry_terms", project_names),
-        ("work_industry_terms", work_names),
-        ("career_industry_terms", career_names),
-    ):
-        matched = {name: code for name, code in terms.items() if name in names}
-        if matched:
-            result[key] = matched
-    refs["industry"].update(terms.values())
+    if include_context:
+        project_names = {
+            name
+            for project in facts.get(PROJECT, ())
+            for _, names in project_contexts(project)
+            for name in names
+        }
+        work_names = set()
+        if not resolved_fields:
+            work_names = {
+                row["industry_name"].strip()
+                for row in work
+                if row.get("industry_name") and not row.get("industry_concept_code")
+            }
+            work_names.update(
+                name
+                for row in work
+                if not row.get("industry_name") and not row.get("industry_concept_code")
+                for _, name in work_industry_contexts(row)
+            )
+        career_names = {
+            name
+            for rows in (work, facts.get(PROJECT, ()))
+            for row in rows
+            for _, _, name in career_industry_contexts(row)
+        }
+        terms = _industry_terms(connection, project_names | work_names | career_names)
+        for key, names in (
+            ("project_industry_terms", project_names),
+            ("work_industry_terms", work_names),
+            ("career_industry_terms", career_names),
+        ):
+            matched = {name: code for name, code in terms.items() if name in names}
+            if matched:
+                result[key] = matched
+        refs["industry"].update(terms.values())
     for company in result["company"].values():
         items = company["industry_json"]
         if isinstance(items, list):
             refs["industry"].update(code for code in items if isinstance(code, str))
+    contextual_catalogs = resolved_fields and include_context
+    if contextual_catalogs:
+        experience_rows, enabled_industries = _experience_catalog_clues(
+            connection, facts, refs
+        )
+    related_catalogs = {"position"} if contextual_catalogs else set()
+    if (
+        contextual_catalogs
+        and any(
+            row.get("practice_skill_codes")
+            for source in (WORK, PROJECT)
+            for row in facts.get(source, ())
+        )
+        and any(
+            item["name"] == "industry_json"
+            for item in inspect(connection).get_columns(CATALOGS["skill"].name)
+        )
+    ):
+        related_catalogs.add("skill")
     for name, values in sorted(refs.items()):
         # A target comparison needs the enabled canonical families in this edition.
-        hierarchy = name in {"industry", "position", "function"} and any(
-            row.get(f"expected_{name}_concept_code")
-            for row in facts.get("resume_intent", ())
+        hierarchy = name in {"industry", "position", "function"} and (
+            resolved_fields
+            or any(
+                row.get(f"expected_{name}_concept_code")
+                for row in facts.get("resume_intent", ())
+            )
         )
-        entries = _read_catalog(connection, name, values, hierarchy=hierarchy)
+        related = name in related_catalogs
+        entries = _read_catalog(
+            connection, name, values, hierarchy=hierarchy, related_industries=related
+        )
         if hierarchy:
             queried = set(values)
             batch = entries
@@ -439,9 +692,23 @@ def _knowledge(connection: Connection, facts: dict, *, resolved_fields=False) ->
                 if (code := term.get(key)) and code not in queried
             }:
                 queried.update(parents)
-                batch = _read_catalog(connection, name, parents, hierarchy=True)
+                batch = _read_catalog(
+                    connection,
+                    name,
+                    parents,
+                    hierarchy=True,
+                    related_industries=related,
+                )
                 entries.update(batch)
         result[name] = entries
+    if contextual_catalogs and experience_rows:
+        result["experience_classification"] = _experience_catalog_candidates(
+            connection,
+            result,
+            {"primary_resume_id": primary_resume_id, "facts": facts},
+            experience_rows,
+            enabled_industries,
+        )
     _freeze_listings(connection, result)
     return result
 
@@ -581,8 +848,36 @@ def _freeze_skill_disclosures(connection: Connection, primary: int, rows: list) 
         task_id = int(token)
 
 
-def _coverage_input_counts(connection: Connection, owner, primary):
-    contact, intent = r.resume_contact.c, r.resume_intent.c
+def _coverage_input_counts(connection: Connection, primary, facts):
+    basic, contact, intent = r.resume_basic.c, r.resume_contact.c, r.resume_intent.c
+    basic_fields = (
+        "name",
+        "gender_code",
+        "birth_year",
+        "birth_month",
+        "current_location",
+    )
+    basic_row = (
+        connection.execute(
+            select(*(basic[key] for key in basic_fields)).where(
+                basic.resume_id == primary, basic.is_deleted == 0
+            )
+        )
+        .mappings()
+        .one_or_none()
+    )
+    education = max(
+        (row for row in facts["resume_education"] if row["resume_id"] == primary),
+        key=lambda row: row["education_level"] or 0,
+        default={},
+    )
+    basic_values = {key: None for key in basic_fields}
+    basic_values.update(basic_row or {})
+    basic_values.update(
+        highest_education_level=education.get("education_level"),
+        highest_degree_name=education.get("degree_name"),
+        graduated_school_name=education.get("school_name"),
+    )
     # Only the number of present contact types enters the portrait snapshot.
     contact_count = connection.scalar(
         select(func.count(contact.contact_type.distinct())).where(
@@ -599,9 +894,373 @@ def _coverage_input_counts(connection: Connection, owner, primary):
         )
     ).mappings()
     return {
-        "basic": basic_field_count(owner, contact_count),
+        "basic": basic_field_count(basic_values, contact_count),
         "intent": intent_count(intents),
     }
+
+
+def _match_original_experience_evidence(
+    facts, parsed_work, parsed_projects, evidence, contact_mask=_CONTACT_MASK
+):
+    if not isinstance(evidence, list):
+        return {}
+    sections = {
+        "work": (WORK, facts.get(WORK, ()), parsed_work),
+        "projects": (PROJECT, facts.get(PROJECT, ()), parsed_projects),
+    }
+    accepted = defaultdict(list)
+    for item in evidence:
+        if not isinstance(item, dict) or not isinstance(item.get("field"), str):
+            continue
+        section, _, tail = item["field"].partition(".")
+        index, _, field = tail.partition(".")
+        quote = item.get("quote")
+        if (
+            section not in sections
+            or field not in _ORIGINAL_EXPERIENCE_FIELDS
+            or not index.isascii()
+            or not index.isdecimal()
+            or len(index) > 3
+            or not isinstance(quote, str)
+        ):
+            continue
+        table, applied, parsed = sections[section]
+        index = int(index)
+        if (
+            not isinstance(parsed, list)
+            or index >= len(applied)
+            or index >= len(parsed)
+        ):
+            continue
+        row = applied[index]
+        original = parsed[index]
+        if not isinstance(original, dict):
+            continue
+        identity = ("company_name", "position_title", "role_name", "project_name")
+        if not any(row.get(anchor) for anchor in identity):
+            continue
+        anchors = (*identity, "start_date", "end_date")
+        if any(row.get(anchor) != original.get(anchor) for anchor in anchors):
+            continue
+        field_name = _ORIGINAL_EXPERIENCE_FIELDS[field]
+        value, original_value = row.get(field_name), original.get(field_name)
+        if not isinstance(value, str) or not isinstance(original_value, str):
+            continue
+        value = contact_mask.text(value)
+        quote = contact_mask.text(quote)
+        if (
+            not value
+            or value != contact_mask.text(original_value)
+            or value not in quote
+        ):
+            continue
+        key = _experience_catalog_key(table, row)
+        if len(accepted[key]) < 8:
+            accepted[key].append(
+                {
+                    "field": field_name,
+                    "quote": mask_credential_identifiers(quote)[:500],
+                    "location": contact_mask.text(item.get("location"))
+                    if isinstance(item.get("location"), str)
+                    else None,
+                }
+            )
+    return dict(accepted)
+
+
+def _capture_original_evidence(connection, resume_id, facts, contact_mask):
+    if not (facts.get(WORK) or facts.get(PROJECT)):
+        return {}
+    d, task, snapshot = r.resume.c, r.resume_parse_task.c, r.resume_parse_snapshot.c
+    parsed = one(
+        connection,
+        select(
+            snapshot.id.label("parse_snapshot_id"),
+            snapshot.parsed_json["profile"]["work"].label("work"),
+            snapshot.parsed_json["profile"]["projects"].label("projects"),
+            snapshot.parsed_json["evidence"].label("evidence"),
+        )
+        .select_from(
+            r.resume.join(r.resume_parse_task, d.profile_parse_task_id == task.id).join(
+                r.resume_parse_snapshot, snapshot.parse_task_id == task.id
+            )
+        )
+        .where(
+            d.id == resume_id,
+            task.resume_id == resume_id,
+            task.status == ParseStatus.SUCCEEDED,
+            task.is_deleted == 0,
+            snapshot.is_deleted == 0,
+        ),
+    )
+    if not parsed:
+        return {}
+    evidence = _match_original_experience_evidence(
+        facts, parsed["work"], parsed["projects"], parsed["evidence"], contact_mask
+    )
+    return {
+        key: [
+            clip | {"parse_snapshot_id": parsed["parse_snapshot_id"]} for clip in clips
+        ]
+        for key, clips in evidence.items()
+    }
+
+
+def refresh_resume_portrait_knowledge(
+    connection: Connection,
+    resume_id: int,
+    *,
+    contacts=(),
+    candidate_name=None,
+) -> dict:
+    """Freeze direct source facts and redacted evidence under the résumé lock."""
+    facts = {}
+    for model, fields in _FACT_COLUMNS.items():
+        c = model.c
+        order = [c.sort_no] if "sort_no" in c else []
+        rows = connection.execute(
+            select(c.id, c.resume_id, *(c[field] for field in fields.split()))
+            .where(c.resume_id == resume_id, c.is_deleted == 0)
+            .order_by(*order, c.id)
+        ).mappings()
+        facts[model.name] = [
+            {key: _json_value(value) for key, value in row.items()} for row in rows
+        ]
+    binding = current_binding(connection, resume_id)
+    frozen = {
+        "talent_id": binding["talent_id"] if binding else None,
+        "primary_resume_id": resume_id,
+        "sources": [],
+        "facts": facts,
+    }
+    resolve_fact_fields(connection, frozen, include_context=False)
+    knowledge = _knowledge(
+        connection, facts, resolved_fields=True, include_context=False
+    )
+    regions = {
+        row[field]
+        for source, field in (
+            ("resume_basic", "current_city_code"),
+            ("resume_intent", "expected_city_code"),
+        )
+        for row in facts[source]
+        if row.get(field)
+    }
+    knowledge["region_paths"] = region_dictionary_labels(connection, regions).get(
+        "regionPath", {}
+    )
+    frozen["knowledge"] = knowledge
+    manifest = source_manifest(frozen)
+    contact_mask = ResumeContactMask(contacts)
+    model_redactions = {}
+    if contact_mask.known:
+        for table_name in (WORK, PROJECT, "resume_certificate", "resume_skill"):
+            for row in facts.get(table_name, ()):
+                redacted = {
+                    field: safe
+                    for field, value in row.items()
+                    if isinstance(value, str)
+                    and (safe := contact_mask.text(value)) != value
+                }
+                if redacted:
+                    model_redactions[_experience_catalog_key(table_name, row)] = (
+                        redacted
+                    )
+    snapshot = {
+        "format": _KNOWLEDGE_SNAPSHOT_FORMAT,
+        "knowledge": knowledge,
+        "catalog_fields": manifest["catalog_fields"],
+        "portrait_terms": frozen["portrait_terms"],
+        "portrait_references": frozen["portrait_references"],
+        "resume_review_sources": frozen["resume_review_sources"],
+        "original_evidence": _capture_original_evidence(
+            connection, resume_id, facts, contact_mask
+        ),
+        "model_redactions": model_redactions,
+    }
+    d = r.resume.c
+    source = one(
+        connection,
+        select(
+            d.portrait_knowledge_snapshot, d.confirmed_at, d.profile_parse_task_id
+        ).where(d.id == resume_id),
+    )
+    previous = (source["portrait_knowledge_snapshot"] or {}).get("semantic")
+    if previous:
+        from app.services.resume.archive_semantics_review import (
+            carry_archive_semantic_reviews,
+            sync_archive_semantic_occurrences,
+        )
+        from app.services.resume.archive_semantics_store import (
+            bind_semantic_experiences,
+        )
+
+        semantics = bind_semantic_experiences(facts, previous, None)
+        if semantics is not None:
+            carry_archive_semantic_reviews(previous, semantics)
+            snapshot["semantic"] = semantics
+        if source["confirmed_at"] is not None:
+            sync_archive_semantic_occurrences(
+                connection,
+                resume_id,
+                semantics,
+                parse_task_id=source["profile_parse_task_id"],
+                candidate_name=candidate_name,
+            )
+    connection.execute(
+        update(r.resume)
+        .where(d.id == resume_id)
+        .values(portrait_knowledge_snapshot=snapshot, updated_at=d.updated_at)
+    )
+    return snapshot
+
+
+def _restore_source_knowledge(frozen, snapshots):
+    facts = frozen["facts"]
+    selected = {
+        (table_name, row["id"]) for table_name, rows in facts.items() for row in rows
+    }
+    experience_keys = {
+        _experience_catalog_key(table_name, row)
+        for table_name in (WORK, PROJECT)
+        for row in facts.get(table_name, ())
+    }
+    knowledge, bindings, terms, references, review_sources = {}, {}, [], [], {}
+    archived_semantics = {}
+    partial_semantics = set()
+    original_evidence, model_redactions = {}, {}
+    primary = frozen["primary_resume_id"]
+    source_ids = sorted(
+        (source["resume_id"] for source in frozen["sources"]),
+        key=lambda key: (key != primary, key),
+    )
+    for resume_id in source_ids:
+        snapshot = snapshots.get(resume_id)
+        if (
+            not isinstance(snapshot, dict)
+            or snapshot.get("format") != _KNOWLEDGE_SNAPSHOT_FORMAT
+        ):
+            raise MissingResumeKnowledgeSnapshot(str(resume_id))
+        for category, entries in snapshot["knowledge"].items():
+            target = knowledge.setdefault(category, {})
+            for key, entry in entries.items():
+                if category != "experience_classification" or key in experience_keys:
+                    target.setdefault(key, entry)
+        semantic = snapshot.get("semantic")
+        if isinstance(semantic, dict) and semantic.get("version") == 1:
+            for episode in semantic.get("experiences", ()):
+                key = f"{resume_id}/{episode.get('sourceTable')}/{episode.get('sourceRowId')}"
+                candidates = episode.get("candidates", [])
+                if key in experience_keys and (
+                    episode.get("status") == "completed" or candidates
+                ):
+                    archived_semantics[key] = candidates
+                    if episode.get("status") != "completed":
+                        partial_semantics.add(key)
+        for table_name, rows in snapshot["catalog_fields"].items():
+            bindings.setdefault(table_name, {}).update(rows)
+        for term, reference in zip(
+            snapshot["portrait_terms"], snapshot["portrait_references"], strict=True
+        ):
+            if term["catalog"] == "ethnicity":
+                continue  # Legacy derived field, migrated to the résumé's disclosure.
+            key = f"{resume_id}/{term['source_type']}/{term['source_record_id']}"
+            if (
+                key in archived_semantics
+                and key not in partial_semantics
+                and term["catalog"] in {"industry", "position", "function", "skill"}
+                and "EXPERIENCE" not in term["qualifiers"]
+            ):
+                continue  # The résumé's semantic pipeline owns these review entries.
+            if (term["source_type"], term["source_record_id"]) in selected:
+                terms.append(term)
+                references.append(reference)
+        review_sources.update(snapshot.get("resume_review_sources", {}))
+        original_evidence.update(snapshot.get("original_evidence", {}))
+        model_redactions.update(snapshot.get("model_redactions", {}))
+    if archived_semantics:
+        knowledge["archived_semantics"] = archived_semantics
+        if partial_semantics:
+            knowledge["partial_archive_semantics"] = sorted(partial_semantics)
+        for candidates in archived_semantics.values():
+            for candidate in candidates:
+                code = candidate["conceptCode"]
+                knowledge.setdefault(candidate["catalog"], {}).setdefault(
+                    code,
+                    {
+                        "label": candidate["name"],
+                        "reference": code,
+                        "qualifier": candidate.get("qualifier"),
+                    },
+                )
+    _restore_catalog_fields(facts, {"catalog_fields": bindings})
+    for table_name in (WORK, PROJECT, "resume_certificate", "resume_skill"):
+        for row in facts.get(table_name, ()):
+            locator = _experience_catalog_key(table_name, row)
+            if evidence := original_evidence.get(locator):
+                row["original_evidence"] = evidence
+            if redacted := model_redactions.get(locator):
+                row["model_redactions"] = redacted
+    locators = {f"{table_name}.{record_id}" for table_name, record_id in selected}
+    frozen.update(
+        knowledge=knowledge,
+        portrait_terms=terms,
+        portrait_references=references,
+        resume_review_sources={
+            occurrence: locator
+            for occurrence, locator in review_sources.items()
+            if locator in locators
+        },
+    )
+
+
+def _enrich_selected_experiences(connection, frozen):
+    """Extract deterministic contextual clues only after talent source selection."""
+    if not any(frozen["facts"].get(key) for key in (WORK, PROJECT)):
+        return
+    resolve_fact_fields(connection, frozen)
+    knowledge = frozen["knowledge"]
+    context = _knowledge(
+        connection,
+        frozen["facts"],
+        resolved_fields=True,
+        primary_resume_id=frozen["primary_resume_id"],
+    )
+    for category in (
+        "experience_classification",
+        "career_industry_terms",
+        "project_industry_terms",
+        "work_industry_terms",
+    ):
+        knowledge.pop(category, None)
+    for category, entries in context.items():
+        target = knowledge.setdefault(category, {})
+        for key, entry in entries.items():
+            if category in CATALOGS and key in target:
+                # New context attributes can supplement a standard reference.
+                # The confirmed source owns the reference's observed fields.
+                target[key] = entry | target[key]
+            else:
+                target.setdefault(key, entry)
+
+    complete = knowledge.get("archived_semantics", {}).keys() - set(
+        knowledge.get("partial_archive_semantics", ())
+    )
+    if complete:
+        pending = [
+            (term, reference)
+            for term, reference in zip(
+                frozen["portrait_terms"], frozen["portrait_references"], strict=True
+            )
+            if (
+                f"{term['source_resume_id']}/{term['source_type']}/{term['source_record_id']}"
+                not in complete
+                or term["catalog"] not in {"industry", "position", "function", "skill"}
+                or "EXPERIENCE" in term["qualifiers"]
+            )
+        ]
+        frozen["portrait_terms"] = [term for term, _ in pending]
+        frozen["portrait_references"] = [reference for _, reference in pending]
 
 
 def freeze_inputs(
@@ -614,8 +1273,8 @@ def freeze_inputs(
             select(
                 d.id.label("resume_id"),
                 d.revision,
+                d.portrait_knowledge_snapshot,
                 t.resume_primary_id,
-                *(t[key] for key in _COVERAGE_BASIC_FIELDS),
             )
             .select_from(
                 talent.join(talent_resume, b.talent_id == t.id).join(
@@ -693,17 +1352,17 @@ def freeze_inputs(
     }
     if not (published_manifest or {}).get("coverage_scores"):
         frozen["coverage_input_counts"] = _coverage_input_counts(
-            connection, owners[0], primary
+            connection, primary, facts
         )
-    if published_manifest is not None and "knowledge" in published_manifest:
+    if published_manifest is not None:
         _restore_catalog_fields(facts, published_manifest)
-        frozen["knowledge"] = published_manifest["knowledge"]
+        frozen["knowledge"] = published_manifest.get("knowledge", {})
     else:
-        if published_manifest is None:
-            resolve_fact_fields(connection, frozen)
-        frozen["knowledge"] = _knowledge(
-            connection, facts, resolved_fields=published_manifest is None
+        _restore_source_knowledge(
+            frozen,
+            {row["resume_id"]: row["portrait_knowledge_snapshot"] for row in owners},
         )
+        _enrich_selected_experiences(connection, frozen)
     return frozen
 
 
@@ -715,7 +1374,7 @@ def _restore_catalog_fields(facts, manifest):
             row.update(bindings.get(str(row["id"]), {}))
 
 
-def source_manifest(frozen: dict, dimensions=None) -> dict:
+def source_manifest(frozen: dict, dimensions=None, *, occupational_facts=None) -> dict:
     """Retain source identities and the edition of the KB used for these facts."""
     fields = set(_CATALOG_FIELDS) | {
         "concept_code",
@@ -744,6 +1403,8 @@ def source_manifest(frozen: dict, dimensions=None) -> dict:
     }
     if frozen.get("resume_review_sources"):
         manifest["resume_review_sources"] = frozen["resume_review_sources"]
+    if occupational_facts is not None:
+        manifest["occupational_facts"] = occupational_facts
     if dimensions is not None:
         manifest["coverage_scores"] = coverage_scores(frozen, dimensions)
         facets = {}

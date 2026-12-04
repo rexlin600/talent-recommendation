@@ -50,6 +50,9 @@ const columns = [
   { key: 'candidate', label: '基本信息', width: 222, minWidth: 182, grow: true, required: true },
   { key: 'intent', label: '求职意向', width: 157, minWidth: 124, grow: true },
   { key: 'work', label: '最近任职', width: 199, minWidth: 157, grow: true },
+  { key: 'industry', label: '行业', width: 108, minWidth: 80, insertBefore: 'portrait' },
+  { key: 'position', label: '职位', width: 126, minWidth: 88, insertBefore: 'portrait' },
+  { key: 'roleTags', label: '岗位标签', width: 168, minWidth: 126, insertBefore: 'portrait' },
   { key: 'portrait', label: '个人优势', width: 274, minWidth: 196, grow: true },
   { key: 'risk', label: '风险与冲突', width: 153, minWidth: 114 },
   { key: 'actions', label: '操作', width: 122, minWidth: 108, required: true },
@@ -200,6 +203,18 @@ watch([examples, query, refresh], async ([demo, params], _, cleanup) => {
           <small v-if="talentJobPeriod(row, 'list')" :title="talentJobPeriod(row)">{{ talentJobPeriod(row, 'list') }}</small>
           <span v-if="!row.position && !row.company && !talentJobPeriod(row, 'list')" class="secondary">暂无已确认任职记录</span>
         </div>
+        <template v-else-if="column === 'industry' || column === 'position'">
+          <span v-if="(column === 'industry' ? row.industries : row.positions)?.length">
+            {{ (column === 'industry' ? row.industries : row.positions)?.join('、') }}
+          </span>
+          <span v-else class="secondary">—</span>
+        </template>
+        <template v-else-if="column === 'roleTags'">
+          <ul v-if="row.profileRoleTags?.length" class="talent-role-tags" aria-label="岗位标签" role="list">
+            <li v-for="tag in row.profileRoleTags" :key="tag">{{ tag }}</li>
+          </ul>
+          <span v-else class="secondary">—</span>
+        </template>
         <template v-else-if="column === 'portrait'">
           <ul v-if="published(row) && row.profileHighlights?.length" class="talent-advantages">
             <li v-for="title in row.profileHighlights.slice(0, 2)" :key="title">{{ title }}</li>
@@ -240,6 +255,12 @@ watch([examples, query, refresh], async ([demo, params], _, cleanup) => {
 .work-facts strong { font-size: var(--font-size-subheading); color: var(--ink); font-weight: var(--font-weight-bold); }
 .work-company { color: var(--candidate-teal); }
 .work-facts small { color: var(--quiet); font-size: var(--font-size-meta); font-variant-numeric: tabular-nums; }
+.talent-role-tags { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.talent-role-tags li {
+  max-width: 100%; padding: 2px 8px; border: 1px solid var(--soft-rule); border-radius: 999px;
+  color: var(--candidate-teal); font-size: var(--font-size-meta); line-height: var(--line-height-body);
+  overflow-wrap: anywhere;
+}
 .talent-open { align-items: center; flex-wrap: nowrap; gap: 10px; }
 .talent-rebuild { color: var(--quiet); }
 .talent-rebuild:hover { color: var(--accent); }
@@ -250,8 +271,7 @@ watch([examples, query, refresh], async ([demo, params], _, cleanup) => {
 @media (max-width: 880px) {
   .talent-directory :deep(.register-table tr) { gap: 8px 10px; padding: 12px; }
   .talent-directory :deep(.register-table tbody tr) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .talent-directory :deep(.register-table td[data-column='portrait']) { grid-column: 1 / -1; }
-  .talent-directory :deep(.register-table td[data-column='risk']) { grid-column: 1 / -1; }
+  .talent-directory :deep(.register-table td:is([data-column='roleTags'], [data-column='portrait'], [data-column='risk'])) { grid-column: 1 / -1; }
   .talent-directory :deep(.register-table td[data-column='actions']) { border-top: 1px solid var(--soft-rule); padding-top: 7px; }
 }
 @media (max-width: 530px) {

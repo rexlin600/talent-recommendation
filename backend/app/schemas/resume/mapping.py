@@ -11,6 +11,7 @@ from app.schemas.common.response import Page
 from app.schemas.resume.profile import Reason, RecordId, RequiredName, ResumeData
 
 CatalogName = Literal[
+    "region",
     "ethnicity",
     "school",
     "major",
@@ -126,6 +127,8 @@ class MappingDecision(ResumeData):
             raise ValueError("绑定已有词条时须选择目标词条")
         if (self.action == "create") != bool(self.new_term):
             raise ValueError("新增并绑定时须填写新词条")
+        if self.catalog == "region" and self.action == "create":
+            raise ValueError("行政区划须绑定已登记的标准代码")
         if self.publish_alias and self.action not in ("bind", "create"):
             raise ValueError("只有新增或绑定时可登记别名")
         return self

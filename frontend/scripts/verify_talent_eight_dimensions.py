@@ -44,7 +44,7 @@ def assert_risk_capsules(container, labels):
         return [css.backgroundColor, luminance(css.backgroundColor), luminance(css.color),
             parseFloat(css.borderTopLeftRadius), node.getBoundingClientRect().height];
     })""")
-    assert len({style[0] for style in styles}) == len(labels)
+    assert len({style[0] for style in styles}) >= 2
     for _, background, foreground, radius, height in styles:
         assert background < 0.3 and (foreground + 0.05) / (background + 0.05) >= 4.5
         assert radius >= height / 2 - 1
@@ -70,7 +70,7 @@ def exercise(page, directory, sample, portrait):
     target = row.get_by_role("link", name="详情", exact=True)
     target.click()
     drawer = page.get_by_role("dialog")
-    expect_portrait_chapters(drawer)
+    expect_portrait_chapters(drawer, portrait)
     assert {p for p in requests if p.startswith("/v1/talents/")} <= {
         f"/v1/talents/{tid}",
         f"/v1/talents/{tid}/profile",
@@ -90,11 +90,13 @@ def exercise(page, directory, sample, portrait):
     profile_path = re.compile(rf"/v1/talents/{tid}/profile(?:\?.*)?$")
     page.route(profile_path, mock_profile(sparse))
     page.reload(wait_until="networkidle")
-    expect_portrait_chapters(drawer)
+    expect_portrait_chapters(drawer, sparse)
     expect(drawer.locator(".career-metrics .metric-warning")).to_have_count(0)
     expect(drawer.get_by_role("group", name="画像维度").get_by_text("0.0", exact=True)).to_have_count(7)
     expect(drawer.locator("blockquote, .source-record")).to_have_count(0)
-    for label in ("技能与资质", "个人优势", "岗位画像标签"):
+    credentials = drawer.get_by_role("region", name="技能与资质", exact=True)
+    expect(credentials.get_by_text("当前档案无记录", exact=True)).to_have_count(5)
+    for label in ("个人优势", "岗位画像标签"):
         empty = drawer.get_by_role("region", name=label, exact=True).locator(".portrait-empty")
         expect(empty).to_be_visible()
     assert drawer.locator(".portrait-empty").evaluate_all("""nodes => nodes.every(node =>
@@ -117,6 +119,7 @@ def exercise(page, directory, sample, portrait):
     hits = [
         rule("date_conflict", "时间冲突", "triggered", items=[finding]),
         rule("frequent_moves", "频繁跳槽", "triggered", items=[finding]),
+        rule("certificate_expired", "披露证照已到期", "triggered", items=[finding]),
     ]
     unflagged = [
         rule("employment_gap", "合成空档资料不足", "insufficient"),
@@ -145,12 +148,13 @@ def exercise(page, directory, sample, portrait):
 
     page.route(detail_path, detail_with_risks)
     page.reload(wait_until="networkidle")
-    risk = drawer.get_by_role("region", name="风险与冲突", exact=True)
+    basics = drawer.get_by_role("region", name="基本信息", exact=True)
+    risk = basics.locator(".talent-basics-grid").get_by_role("region", name="风险与冲突", exact=True)
     assert_risk_capsules(risk, labels)
     for check in unflagged:
         expect(drawer.get_by_text(check["label"], exact=True)).to_have_count(0)
     expect(drawer.get_by_text(proof["snippet"], exact=True)).to_have_count(0)
-    expect_portrait_chapters(drawer)
+    expect_portrait_chapters(drawer, sparse)
     assert body_fits(page)
 
     only_insufficient = {

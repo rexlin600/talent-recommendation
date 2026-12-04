@@ -6,6 +6,7 @@ const managementViews = {
   resumes: () => import('../views/resumes/ResumeWorkspace.vue'),
   talents: () => import('../views/talents/TalentWorkspace.vue'),
   jobs: () => import('../views/jobs/JobWorkspace.vue'),
+  recommendations: () => import('../views/RecommendationWorkspace.vue'),
   knowledge: () => import('../views/knowledge/MappingWorkspace.vue'),
 } as const
 

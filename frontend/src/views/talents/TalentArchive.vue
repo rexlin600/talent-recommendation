@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Refresh } from '@element-plus/icons-vue'
-import { resumeApi, ResumeApiError } from '../../api/resumes'
+import { resumeApi, ResumeApiError, type ResumeDetail } from '../../api/resumes'
 import { talentApi, talentErrorMessage, type TalentDetail, type TalentPortrait } from '../../api/talents'
 import RecordDrawer from '../../components/management/RecordDrawer.vue'
 import { resumeDictionaryRows, summarizeResumeDictionary } from '../resumes/ResumeProfileEditor.vue'
@@ -16,7 +16,7 @@ const props = defineProps<{ id: string }>()
 const emit = defineEmits<{ close: []; changed: [] }>()
 const detail = ref<TalentDetail>()
 const portrait = ref<TalentPortrait>()
-const primaryResume = ref<{ workDuration?: string; mappingReview: ReturnType<typeof summarizeResumeDictionary> }>()
+const primaryResume = ref<{ record: ResumeDetail; workDuration?: string; mappingReview: ReturnType<typeof summarizeResumeDictionary> }>()
 const primaryResumeId = computed(() => detail.value?.sources.find(source => source.isPrimary)?.resumeId ?? detail.value?.primaryResumeId ?? undefined)
 const basicCardProps = computed(() => ({
   portrait: portrait.value,
@@ -78,6 +78,7 @@ watch([() => props.id, refresh], async ([id], _, cleanup) => {
       if (request.signal.aborted || !resume) return
       const workDuration = resumeSummaryWorkDuration(resume)
       primaryResume.value = {
+        record: resume,
         workDuration: workDuration === '-' ? undefined : workDuration,
         mappingReview: summarizeResumeDictionary(resumeDictionaryRows(resume.profile || {})),
       }
@@ -129,7 +130,7 @@ async function rebuild() {
           <p v-if="profileError" class="inline-error profile-note" role="alert">{{ profileError }} <button type="button" class="text-button" @click="reload">重新加载</button></p>
           <p v-else-if="!portrait" class="profile-note" role="status">正在读取画像…</p>
           <p v-else-if="!published && portrait.message" class="profile-note" role="status">{{ portrait.message }}</p>
-          <PortraitReader :key="id + '-' + (published?.profileVersion ?? 0)" :portrait="published" :detail="detail">
+          <PortraitReader :key="id + '-' + (published?.profileVersion ?? 0)" :portrait="published" :detail="detail" :resume="primaryResume?.record">
             <template #basic><TalentBasicCard :detail="detail" v-bind="basicCardProps" /></template>
           </PortraitReader>
         </template>

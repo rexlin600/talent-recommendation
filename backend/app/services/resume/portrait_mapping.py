@@ -98,6 +98,12 @@ def _shared_resume_fields(connection, candidates):
     shared = {}
     for table_name, matches in by_table.items():
         c = baseline_metadata.tables[table_name].c
+        if "sort_no" not in c:
+            for term, by_path in matches:
+                row = by_path.get(term.resume_field)
+                if row and set(row["qualifiers"]) == set(term.qualifiers):
+                    shared[term.path] = row
+            continue
         order = connection.execute(
             select(c.id, c.resume_id)
             .where(

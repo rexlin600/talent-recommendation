@@ -32,6 +32,10 @@ class Settings(BaseSettings):
     elasticsearch_password: SecretStr | None = None
     elasticsearch_api_key: SecretStr | None = None
     elasticsearch_ca_cert: Path | None = None
+    recommendation_es_index: str | None = Field(
+        default=None, pattern=r"^[a-z][a-z0-9_-]{0,95}$"
+    )
+    recommendation_vector_enabled: bool = False
 
     object_store_provider: ObjectStoreProvider = "s3"
     object_store_endpoint: str | None = None
@@ -66,6 +70,12 @@ class Settings(BaseSettings):
     resume_mapping_max_tokens: int = Field(default=16_384, gt=0)
     resume_mapping_temperature: float = Field(default=0, ge=0, lt=2)
     resume_mapping_enable_thinking: bool = False
+
+    talent_profile_model_enabled: bool = True
+    talent_profile_model: str = Field(
+        default="qwen3.8-flash", min_length=1, max_length=64
+    )
+    talent_profile_model_timeout_seconds: float = Field(default=8, gt=0, le=12)
 
     resume_data_key: SecretStr | None = None
     resume_object_prefix: str = Field(

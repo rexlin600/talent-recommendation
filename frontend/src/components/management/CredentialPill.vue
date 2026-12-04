@@ -6,7 +6,7 @@ defineProps<{ valueLabel: string; tone?: 'purple' | 'teal' }>()
   <span class="credential-pill" :class="{ 'credential-teal': tone === 'teal' }">
     <span class="credential-title"><slot name="name" /></span>
     <span class="credential-separator" aria-hidden="true">/</span>
-    <span class="credential-value"><span class="sr-only">{{ valueLabel }} </span><slot /></span>
+    <span class="credential-value"><span class="sr-only">{{ valueLabel + ' ' }}</span><slot /></span>
   </span>
 </template>
 

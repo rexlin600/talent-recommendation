@@ -2,20 +2,26 @@
 
 import re
 import unicodedata
-from dataclasses import dataclass
+from collections import defaultdict
+from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
 
 from sqlalchemy import select
 
 from app.common.enums.talent_enums import ProfileState
+from app.common.util.credential_privacy import mask_credential_identifiers
 from app.common.util.people_actions import MANAGEMENT, MENTORING, people_actions
 from app.dao.portrait_jobs import read_job_requirements
 from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError
-from app.models.resume import resume_basic
+from app.models.talent import talent_profile, talent_profile_evidence
 from app.schemas.portrait_fit import CatalogTarget, JobComparison, RequirementResult
+from app.schemas.talent_profile import ProfileEvidence
 from app.services.talent.profile import read_current_profile
+from app.services.talent.profile_credential_facts import (
+    _validity as reported_credential_validity,
+)
 
 _LEVELS = ("", "了解", "掌握", "熟练", "精通", "专家")
 _DEGREES = ("", "高中及以下", "大专", "本科", "硕士", "博士")
@@ -60,6 +66,22 @@ _MANAGEMENT = {
     "团队管理经验",
 }
 _PROJECT_MANAGEMENT = {"项目统筹", "项目管理经验", "项目负责经验"}
+_EXPERIENCE_TABLES = {"resume_work_experience", "resume_project_experience"}
+_LICENSE = re.compile(r"驾驶执照|驾驶证|驾照")
+_LICENSE_CLASSES = re.compile(r"(?<![a-z0-9])(?:a[123]|b[12]|c[1-6]|d|e|f)(?![a-z0-9])")
+_VALIDITY = re.compile(r"有效期内|现行有效|当前有效|未过期|有效")
+_PRACTICE = re.compile(
+    r"实操|实际使用|实际操作|独立使用|独立操作|项目实践|实践经验|操作经验|使用经验"
+)
+_DRIVING_NEED = re.compile(
+    r"驾驶.*(?:实操|实践|经验)|(?:实际|独立|熟练|能|会)驾驶|实操.*驾驶"
+)
+_DRIVING_ACTION = re.compile(
+    r"(?:驾驶(?!执照|证|技能|经验|培训|理论|课程|考试)|驾车|开车)(?:了|过)?(?:[a-c][1-6])?[\u4e00-\u9fa5]{0,12}(?:货车|客车|叉车|轿车|车辆|汽车|摩托车|车|配送|运输|作业|交付)"
+)
+_NON_PRACTICE = re.compile(
+    r"不会|不能|未曾|未驾驶|未驾车|未开车|没有|无实操|计划|拟|待|要求|可驾驶|能驾驶|需要|学习|培训|协助|跟随|陪同|他人|他司|团队|同事|第三方|车队|学员|审核|监督|协调|安排|指导|组织|乘坐"
+)
 
 
 def norm(text):
@@ -85,6 +107,7 @@ class Criterion:
     years: Decimal | None = None
     maximum: bool = False
     ref: str = ""
+    experience_group: str | None = None
 
 
 def manual_criterion(text, required):
@@ -164,6 +187,7 @@ def catalog_criteria(header, rows):
             grade,
             Decimal(str(years)) if years is not None else None,
             ref=str(ref or ""),
+            experience_group=row.get("experience_group") or None,
         )
 
 
@@ -244,7 +268,7 @@ def assess(rule, facts, months, as_of):
             else _threshold(
                 Decimal(months),
                 rule.years * 12,
-                f"主简历披露累计工作 {months} 个月",
+                f"当前画像累计工作 {months} 个月",
                 rule.maximum,
             )
         )
@@ -455,6 +479,381 @@ def _current_credential(item, as_of):
     return True
 
 
+def _published_career(connection, talent_id, profile_version):
+    profile = talent_profile.c
+    return connection.execute(
+        select(profile.id, profile.total_work_months).where(
+            profile.talent_id == talent_id,
+            profile.profile_version == profile_version,
+            profile.state == ProfileState.AVAILABLE,
+            profile.is_deleted == 0,
+        )
+    ).first()
+
+
+def published_work_evidence(connection, profile_id, profile_version):
+    evidence = talent_profile_evidence.c
+    rows = connection.execute(
+        select(
+            evidence.source_resume_id,
+            evidence.source_revision,
+            evidence.source_type,
+            evidence.source_record_id,
+            evidence.supplement_id,
+            evidence.redacted_snippet,
+        )
+        .where(
+            evidence.profile_id == profile_id,
+            evidence.profile_version == profile_version,
+            evidence.target_kind == "metric",
+            evidence.target_id == profile_id,
+            evidence.target_key == "total_work_months",
+            evidence.is_deleted == 0,
+        )
+        .order_by(evidence.id)
+    ).mappings()
+    return [
+        ProfileEvidence(
+            resume_id=str(row["source_resume_id"]),
+            revision=row["source_revision"],
+            source_type=row["source_type"],
+            record_id=str(row["source_record_id"]),
+            supplement_id=str(row["supplement_id"]) if row["supplement_id"] else None,
+            snippet=row["redacted_snippet"]
+            or (
+                "已确认简历的归档工龄"
+                if row["source_type"] == "resume_basic"
+                else "累计工龄采用的任职记录"
+            ),
+        )
+        for row in rows
+    ]
+
+
+def _experience_key(source):
+    return source.resume_id, source.revision, source.source_type, source.record_id
+
+
+def _scoped_facts(facts):
+    scopes = defaultdict(list)
+    for item in facts:
+        keys = {
+            _experience_key(ref)
+            for ref in getattr(item, "evidence", ())
+            if ref.source_type in _EXPERIENCE_TABLES
+        }
+        # A conclusion from several different episodes cannot prove a single one.
+        if len(keys) == 1:
+            scopes[next(iter(keys))].append(item)
+    return scopes
+
+
+def _semantic_evidence(rule, experiences):
+    """Use accepted LLM relationships for a preferred concept with no extra gates."""
+    if rule.required or not rule.ref or rule.level or rule.years is not None:
+        return None
+    if rule.kind == "industry":
+        project = norm(rule.subject).endswith(("项目经验", "项目场景"))
+        field_name = "industry_candidates"
+        relations = (
+            {"project_context"} if project else {"work_industry", "employer_industry"}
+        )
+    elif rule.kind == "role":
+        field_name, relations = "function_candidates", {"stated_role", "owned_role"}
+    elif rule.kind == "skill":
+        field_name, relations = "skill_candidates", {"practiced_skill"}
+    else:
+        return None
+    for experience in experiences:
+        for item in getattr(experience, field_name):
+            if (
+                item.concept_code != rule.ref
+                or item.relationship not in relations
+                or item.confidence is None
+            ):
+                continue
+            evidence = [
+                proof
+                for proof in item.evidence
+                if proof.basis in {"archive_semantic", "talent_semantic"}
+            ]
+            if not evidence:
+                continue
+            source = experience.source
+            return (
+                "supported",
+                "同段证据支持 · " + item.name,
+                [
+                    ProfileEvidence(
+                        resume_id=source.resume_id,
+                        revision=source.revision,
+                        source_type=source.source_type,
+                        record_id=source.record_id,
+                        supplement_id=source.supplement_id,
+                        snippet=proof.snippet,
+                        confidence=item.confidence,
+                    )
+                    for proof in evidence
+                ],
+            )
+    return None
+
+
+def _credential_match(rule, item, subject):
+    if _LICENSE.search(subject):
+        classes = set(_LICENSE_CLASSES.findall(subject))
+        return item.family == "driver_license" and classes.issubset(
+            {value.casefold() for value in item.license_classes}
+        )
+    if rule.ref:
+        return item.certificate_id == rule.ref
+    label = _VALIDITY.sub("", subject)
+    label = re.sub(r"^(?:持有|具有|取得|具备|须有)", "", label)
+    return exam_key(item.name) == exam_key(label)
+
+
+def _credential_validity(rule, credentials, as_of):
+    subject = norm(rule.subject)
+    candidates = [
+        item
+        for item in credentials
+        if item.possession_status == "reported"
+        and _credential_match(rule, item, subject)
+    ]
+    negative = []
+    for item in candidates:
+        status = reported_credential_validity(
+            item.issued_on,
+            item.valid_from,
+            item.valid_until,
+            item.validity_note,
+            as_of,
+            historical=False,
+        )
+        if status in {"expired", "revoked", "suspended", "not_yet_valid"}:
+            negative.append(item)
+        elif status == "valid":
+            return (
+                "supported",
+                item.name + " · 简历披露有效期或有效状态",
+                [_credential_evidence(item)],
+            )
+    if candidates and len(negative) == len(candidates):
+        item = negative[0]
+        return (
+            "gap",
+            item.name + " · 披露状态或有效期不满足",
+            [_credential_evidence(item)],
+        )
+    return "unknown", "当前材料未提供可核对的证照有效期或有效状态", []
+
+
+def _credential_evidence(item):
+    evidence = item.source
+    statement = [evidence.snippet or item.name, item.validity_note]
+    if item.valid_until:
+        statement.append(f"有效期至 {item.valid_until.isoformat()}")
+    return ProfileEvidence(
+        resume_id=evidence.resume_id,
+        revision=evidence.revision,
+        source_type=evidence.source_type,
+        record_id=evidence.record_id,
+        supplement_id=evidence.supplement_id,
+        snippet=" · ".join(filter(None, statement))[:500],
+    )
+
+
+def _driving_practice(rule, facts):
+    classes = set(_LICENSE_CLASSES.findall(norm(rule.subject)))
+    for item in facts:
+        refs = [
+            ref
+            for ref in getattr(item, "evidence", ())
+            if ref.source_type in _EXPERIENCE_TABLES and ref.confidence is None
+        ]
+        if item.basis not in {"work_record", "project_record", "outcome"} or not refs:
+            continue
+        for value in (
+            field(item, "responsibilities"),
+            field(item, "activity"),
+            field(item, "outcome"),
+        ):
+            for sentence in re.split(r"[。！？；;\n]", value):
+                text = norm(sentence)
+                if (
+                    _DRIVING_ACTION.search(text)
+                    and not _NON_PRACTICE.search(text)
+                    and classes.issubset(set(_LICENSE_CLASSES.findall(text)))
+                ):
+                    snippet = mask_credential_identifiers(
+                        sentence.strip(), mask_bare=False
+                    )
+                    return (
+                        "supported",
+                        snippet,
+                        [refs[0].model_copy(update={"snippet": snippet[:500]})],
+                    )
+    return "unknown", "驾驶证与岗位名称均无法单独证明驾驶实操，当前缺少本人执行记录", []
+
+
+def _requirement_evidence(
+    rule,
+    facts,
+    months,
+    as_of,
+    experiences,
+    credentials=(),
+    *,
+    scoped=False,
+    strict=False,
+):
+    # Scored classifications need the typed relationship checks below. A loose
+    # feature label cannot turn assistance or a team environment into practice.
+    facts = [
+        item
+        for item in facts
+        if item.basis not in {"role_record", "skill_practice", "skill_declared"}
+        or not any(ref.confidence is not None for ref in getattr(item, "evidence", ()))
+    ]
+    if scoped:
+        if rule.kind not in {"skill", "industry", "role", "experience"}:
+            return "unknown", "这项要求缺少可在单段经历中核对的证据", []
+        if rule.required and rule.kind == "skill":
+            facts = [item for item in facts if item.basis == "skill_practice"]
+    if strict and rule.required and rule.kind not in {"unresolved", "unrecognized"}:
+        need = norm(rule.subject)
+        if rule.kind == "certificate" and _VALIDITY.search(need):
+            if rule.level or rule.years is not None:
+                return "unknown", "证照有效状态与额外的年限或等级要求需要分别核对", []
+            return _credential_validity(rule, credentials, as_of)
+        if rule.kind != "certificate" and _DRIVING_NEED.search(need):
+            if rule.level or rule.years is not None:
+                return "unknown", "当前驾驶记录没有足够的等级或专项年限证据", []
+            return _driving_practice(rule, facts)
+        if rule.kind == "skill" and _PRACTICE.search(need):
+            facts = [
+                item
+                for item in facts
+                if item.basis == "skill_practice"
+                and any(
+                    ref.source_type in _EXPERIENCE_TABLES
+                    for ref in getattr(item, "evidence", ())
+                )
+            ]
+            skill = _PRACTICE.sub("", need)
+            rule = replace(rule, subject=skill.strip("·：:（()）"))
+    state, note = assess(rule, facts, months, as_of)
+    if state == "unknown" and (semantic := _semantic_evidence(rule, experiences)):
+        return semantic
+    if state == "unknown" or rule.kind == "years":
+        return state, note, []
+    for item in facts:
+        if assess(rule, [item], months, as_of) == (state, note):
+            return state, note, getattr(item, "evidence", [])
+    return state, note, []
+
+
+def _match_experience_group(rules, scoped, experiences, as_of, *, strict):
+    best, best_score = None, -1
+    for key in sorted(scoped.keys() | experiences.keys()):
+        episode = [experiences[key]] if key in experiences else []
+        results = [
+            _requirement_evidence(
+                rule,
+                scoped.get(key, []),
+                None,
+                as_of,
+                episode,
+                scoped=True,
+                strict=strict,
+            )
+            for rule in rules
+        ]
+        if any(
+            rule.required and match[0] != "supported"
+            for rule, match in zip(rules, results, strict=True)
+        ):
+            continue
+        score = sum(state == "supported" for state, _, _ in results)
+        if score > best_score:
+            best, best_score = results, score
+    return best or [
+        ("unknown", "当前画像没有一段经历同时满足本组必备项", []) for _ in rules
+    ]
+
+
+def compare_criteria(
+    portrait, criteria, months, as_of, *, strict=False, work_evidence=()
+):
+    facts = [
+        item
+        for group in portrait.feature_groups
+        for item in group.items
+        if not item.historical
+    ]
+    occupation = getattr(portrait, "occupational_facts", None)
+    experiences = (
+        {
+            _experience_key(item.source): item
+            for item in occupation.experiences
+            if not item.historical
+        }
+        if occupation
+        else {}
+    )
+    tasks, groups = {}, defaultdict(list)
+    for rule in sorted(criteria, key=lambda r: not r.required):
+        key = (norm(rule.text), rule.kind, rule.ref, rule.experience_group)
+        if key not in tasks:
+            tasks[key] = rule
+            if rule.experience_group:
+                groups[rule.experience_group].append(key)
+    grouped = {}
+    if groups:
+        scoped = _scoped_facts(facts)
+        for keys in groups.values():
+            grouped.update(
+                zip(
+                    keys,
+                    _match_experience_group(
+                        [tasks[key] for key in keys],
+                        scoped,
+                        experiences,
+                        as_of,
+                        strict=strict,
+                    ),
+                    strict=True,
+                )
+            )
+    results = []
+    for key, rule in tasks.items():
+        match = grouped.get(key)
+        if match is None:
+            match = _requirement_evidence(
+                rule,
+                facts,
+                months,
+                as_of,
+                experiences.values(),
+                occupation.credentials if occupation else (),
+                strict=strict,
+            )
+        state, note, evidence = match
+        if rule.kind == "years" and state != "unknown" and not rule.experience_group:
+            evidence = list(work_evidence)
+        results.append(
+            RequirementResult(
+                requirement=rule.text,
+                required=rule.required,
+                state=state,
+                observation=note,
+                experience_group=rule.experience_group,
+                evidence=evidence,
+            )
+        )
+    return results
+
+
 def compare_job(engine, talent_id, target):
     with engine.connect() as connection:
         portrait = read_current_profile(connection, talent_id)
@@ -484,34 +883,22 @@ def compare_job(engine, talent_id, target):
                 )
                 for t in texts
             ]
-        months = connection.scalar(
-            select(resume_basic.c.total_work_months).where(
-                resume_basic.c.resume_id == int(portrait.primary_resume_id),
-                resume_basic.c.is_deleted == 0,
+        career = _published_career(connection, talent_id, portrait.profile_version)
+        months = career.total_work_months if career else None
+        proof = (
+            published_work_evidence(connection, career.id, portrait.profile_version)
+            if (
+                career
+                and months is not None
+                and any(rule.kind == "years" for rule in criteria)
             )
-        )
-    facts = [
-        i for group in portrait.feature_groups for i in group.items if not i.historical
-    ]
-    results = []
-    seen = set()
-    for rule in sorted(criteria, key=lambda r: not r.required):
-        key = (norm(rule.text), rule.kind, rule.ref)
-        if key in seen:
-            continue
-        seen.add(key)
-        state, note = assess(rule, facts, months, date.today())
-        results.append(
-            RequirementResult(
-                requirement=rule.text,
-                required=rule.required,
-                state=state,
-                observation=note,
-            )
+            else []
         )
     return JobComparison(
         title=title,
         job_version=version,
         profile_version=portrait.profile_version,
-        results=results,
+        results=compare_criteria(
+            portrait, criteria, months, date.today(), work_evidence=proof
+        ),
     )

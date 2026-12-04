@@ -1,190 +1,130 @@
-<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="diagram-title diagram-desc" data-style-id="1" data-diagram-type="er" data-quality-profile="standard" data-min-node-gap="40" data-min-segment-length="16" data-max-bridged-crossings="0" viewBox="0 0 1580 909" width="1580" height="909">
-  <title id="diagram-title">人才推荐ER图</title>
-  <desc id="diagram-desc">职位 × 人才 × 画像与模型版本，记录推荐得分及人工反馈。资料来源 docs/schema/4. schema_recommend.sql。虚线表示应用层逻辑关联。</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1622 856" width="1622" height="856" role="img" aria-labelledby="title desc" data-diagram-type="er" data-style-id="1" data-quality-profile="showcase" data-min-node-gap="40" data-min-segment-length="16" data-max-bridged-crossings="0">
+  <title id="title">人才推荐 ER 图</title>
+  <desc id="desc">职位与人才画像版本作为推荐输入。推荐窗口是主表，窗口明细记录资格核验与候选席位，通过匹配结果追溯推荐证据。</desc>
   <style>
     text { font-family: "Helvetica Neue", Helvetica, Arial, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; }
-    .title, .table, .column { fill: #111827; }
+    .title, .table, .field, .pk { fill: #111827; }
     .title { font-size: 34px; font-weight: 700; }
     .subtitle { font-size: 15px; fill: #475569; }
-    .table, .column, .type, .unique, .cardinality, .source { font-family: "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace; }
-    .table { font-size: 15px; font-weight: 700; }
-    .caption { font-size: 12px; font-weight: 600; }
-    .column, .type, .unique { font-size: 12px; }
-    .type, .source { fill: #475569; }
+    .group-title { font-size: 18px; font-weight: 700; }
+    .table, .field, .pk, .cardinality, .source { font-family: "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace; }
+    .table { font-size: 18px; font-weight: 700; }
+    .caption { font-size: 13px; font-weight: 600; }
+    .field, .pk { font-size: 14px; }
     .pk { font-weight: 700; text-decoration: underline; }
-    .ref, .cardinality { fill: #1e40af; }
-    .cardinality { font-size: 12px; font-weight: 600; }
-    .note, .edge-label { font-size: 12px; fill: #334155; }
-    .pk-tag, .uk-tag { font-size: 10px; font-weight: 700; fill: #1e40af; }
-    .section { font-size: 14px; font-weight: 600; fill: #334155; }
-    .body, .source { font-size: 13px; }
+    .copy, .source { font-size: 13px; fill: #334155; }
+    .relation { fill: #334155; }
+    .cardinality { font-weight: 600; fill: #1e40af; }
     .logic { fill: none; stroke: #2563eb; stroke-width: 1.5; stroke-dasharray: 5 4; }
-    .json { stroke: #15803d; }
-</style>
-  <rect x="0" y="0" width="1580" height="909" fill="#ffffff" data-graph-role="background" />
-  <g id="heading" data-graph-role="reserved" data-graph-bounds="48 29 1532 98">
-    <text x="48" y="62" class="title">人才推荐ER图</text>
-    <text x="49" y="91" class="subtitle">职位 × 人才 × 画像与模型版本，记录推荐得分及人工反馈</text>
+  </style>
+  <rect x="0" y="0" width="1622" height="856" fill="#ffffff" data-graph-role="background" />
+  <g id="heading" data-graph-role="reserved" data-graph-bounds="48 29 1572 98">
+    <text x="48" y="62" class="title">人才推荐 ER 图</text>
+    <text x="49" y="91" class="subtitle">同一岗位版本下的资格核验、匹配证据与窗口补位</text>
   </g>
-  <line x1="48" y1="110" x2="1532" y2="110" stroke="#e2e8f0" />
-  <g id="relationships">
-    <path id="job--talent_job_match--job_id" d="M 414 238 L 570 238" class="logic" data-graph-role="edge" data-source="job" data-target="talent_job_match" data-relation-field="job_id" data-source-cardinality="1" data-target-cardinality="0..*" />
-    <path id="talent--talent_job_match--talent_id" d="M 1166 238 L 1010 238" class="logic" data-graph-role="edge" data-source="talent" data-target="talent_job_match" data-relation-field="talent_id" data-source-cardinality="1" data-target-cardinality="0..*" />
-    <path id="job_profile--talent_job_match--job_id+job_version" d="M 414 543 L 570 543" class="logic" data-graph-role="edge" data-source="job_profile" data-target="talent_job_match" data-relation-field="job_id+job_version" data-source-cardinality="1" data-target-cardinality="0..*" />
-    <path id="talent_profile--talent_job_match--talent_id+profile_version" d="M 1166 543 L 1010 543" class="logic" data-graph-role="edge" data-source="talent_profile" data-target="talent_job_match" data-relation-field="talent_id+profile_version" data-source-cardinality="0..1" data-target-cardinality="0..*" />
-    <path id="job--job_profile--job_id" d="M 231 257 L 231 456" class="logic" data-graph-role="edge" data-source="job" data-target="job_profile" data-relation-field="job_id" data-source-cardinality="1" data-target-cardinality="0..*" />
-    <path id="talent--talent_profile--talent_id" d="M 1349 240 L 1349 456" class="logic" data-graph-role="edge" data-source="talent" data-target="talent_profile" data-relation-field="talent_id" data-source-cardinality="1" data-target-cardinality="0..1" />
+  <line x1="48" x2="1572" y1="110" y2="110" stroke="#e2e8f0" />
+  <g id="sections">
+    <rect id="input-versions" x="24" y="130" width="420" height="485" fill="#f8fafc" stroke="#dbe4ee" rx="12" data-graph-role="container" />
+    <text x="48" y="160" class="group-title" fill="#334155" data-graph-role="reserved" data-graph-bounds="48 143 161 165">跨域画像版本</text>
+    <rect id="matching-evidence" x="544" y="364" width="474" height="289" fill="#f5faf9" stroke="#c7e2de" rx="12" data-graph-role="container" />
+    <text x="568" y="394" class="group-title" fill="#115e59" data-graph-role="reserved" data-graph-bounds="568 377 699 399">匹配结果与证据</text>
+    <rect id="recommendation-window" x="1124" y="130" width="474" height="613" fill="#f5f9ff" stroke="#bfdbfe" rx="12" data-graph-role="container" />
+    <text x="1150" y="160" class="group-title" fill="#1e40af" data-graph-role="reserved" data-graph-bounds="1150 143 1317 165">推荐窗口主表与明细</text>
   </g>
-  <g id="entities">
-    <g id="job" data-graph-role="node" data-node-id="job" data-graph-bounds="48 146 414 257" data-schema="3. schema_job.sql" data-domain="external">
-      <title>job · 职位 · 职位域</title>
-      <rect x="48" y="146" width="366" height="111" fill="#ffffff" rx="8" />
-      <path d="M 48 194 V 154 Q 48 146 56 146 H 406 Q 414 146 414 154 V 194 Z" fill="#f8fafc" />
-      <rect x="48" y="146" width="366" height="111" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
-      <line x1="49" y1="194" x2="413" y2="194" stroke="#e2e8f0" />
-      <text x="63" y="167" class="table">job</text>
-      <text x="63" y="185" class="caption" fill="#475569">职位 · 职位域</text>
-      <text x="63" y="213" class="pk-tag">PK</text>
-      <text x="90" y="213" class="column pk" data-column="id" data-nullable="false">id</text>
-      <text x="399" y="213" class="type" text-anchor="end">BIGINT</text>
-      <text x="90" y="230" class="column ref" data-column="current_profile_version" data-nullable="true">current_profile_version</text>
-      <text x="399" y="230" class="type" text-anchor="end">INT UNSIGNED ?</text>
-      <text x="90" y="247" class="column" data-column="status" data-nullable="false">status</text>
-      <text x="399" y="247" class="type" text-anchor="end">TINYINT UNSIGNED</text>
+  <g id="links">
+    <path id="job_profile--recommend_window" data-graph-role="edge" data-source="job_profile" data-target="recommend_window" data-relation-field="job_id + job_version" d="M 420 234 H 1150" class="logic" />
+    <path id="job_profile--talent_job_match" data-graph-role="edge" data-source="job_profile" data-target="talent_job_match" data-relation-field="job_id + job_version" d="M 420 280 H 487 V 461 H 570" class="logic" />
+    <path id="talent_profile--talent_job_match" data-graph-role="edge" data-source="talent_profile" data-target="talent_job_match" data-relation-field="talent_id + profile_version" d="M 420 518 H 570" class="logic" />
+    <path id="recommend_window--recommend_window_item" data-graph-role="edge" data-source="recommend_window" data-target="recommend_window_item" data-relation-field="window_id" d="M 1361 375 V 445" class="logic" data-source-cardinality="1" data-target-cardinality="0..*" />
+    <path id="talent_job_match--recommend_window_item" data-graph-role="edge" data-source="talent_job_match" data-target="recommend_window_item" data-relation-field="match_id" d="M 992 540 H 1150" class="logic" data-source-cardinality="0..1" data-target-cardinality="0..*" />
+  </g>
+  <g id="tables">
+    <g id="job_profile" data-graph-role="node" data-node-id="job_profile" data-graph-bounds="48 178 420 320" data-schema="3. schema_job.sql" data-domain="external" data-section="input-versions">
+      <title>job_profile · 职位域 · 已确认的当前版本</title>
+      <rect x="48" y="178" width="372" height="142" rx="8" fill="#ffffff" />
+      <path d="M 48 232 V 186 Q 48 178 56 178 H 412 Q 420 178 420 186 V 232 Z" fill="#eaf0f6" />
+      <rect x="48" y="178" width="372" height="142" rx="8" fill="none" stroke="#d1d5db" stroke-width="1.5" />
+      <line x1="49" x2="419" y1="232" y2="232" stroke="#e2e8f0" />
+      <text x="64" y="202" class="table">job_profile</text>
+      <text x="64" y="222" class="caption" fill="#334155">职位域 · 已确认的当前版本</text>
+      <text x="64" y="255" class="pk">PK id</text>
+      <text x="64" y="276" class="field">job_id · profile_version</text>
+      <text x="64" y="297" class="field">confirmed_at · valid_until</text>
     </g>
-    <g id="job_profile" data-graph-role="node" data-node-id="job_profile" data-graph-bounds="48 456 414 614" data-schema="3. schema_job.sql" data-domain="external">
-      <title>job_profile · 岗位画像版本 · 职位域</title>
-      <rect x="48" y="456" width="366" height="158" fill="#ffffff" rx="8" />
-      <path d="M 48 504 V 464 Q 48 456 56 456 H 406 Q 414 456 414 464 V 504 Z" fill="#f8fafc" />
-      <rect x="48" y="456" width="366" height="158" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
-      <line x1="49" y1="504" x2="413" y2="504" stroke="#e2e8f0" />
-      <text x="63" y="477" class="table">job_profile</text>
-      <text x="63" y="495" class="caption" fill="#475569">岗位画像版本 · 职位域</text>
-      <text x="63" y="523" class="pk-tag">PK</text>
-      <text x="90" y="523" class="column pk" data-column="id" data-nullable="false">id</text>
-      <text x="399" y="523" class="type" text-anchor="end">BIGINT</text>
-      <text x="90" y="540" class="column ref" data-column="job_id" data-nullable="false">job_id</text>
-      <text x="399" y="540" class="type" text-anchor="end">BIGINT</text>
-      <text x="90" y="557" class="column" data-column="profile_version" data-nullable="false">profile_version</text>
-      <text x="399" y="557" class="type" text-anchor="end">INT UNSIGNED</text>
-      <text x="90" y="574" class="column" data-column="state" data-nullable="false">state</text>
-      <text x="399" y="574" class="type" text-anchor="end">TINYINT UNSIGNED</text>
-      <line x1="63" y1="585" x2="399" y2="585" stroke="#e2e8f0" />
-      <text x="63" y="601" class="uk-tag">UK</text>
-      <text x="90" y="601" class="unique">job_id, profile_version</text>
+    <g id="talent_profile" data-graph-role="node" data-node-id="talent_profile" data-graph-bounds="48 449 420 591" data-schema="2. schema_talent.sql" data-domain="external" data-section="input-versions">
+      <title>talent_profile · 人才域 · 当前已发布画像</title>
+      <rect x="48" y="449" width="372" height="142" rx="8" fill="#ffffff" />
+      <path d="M 48 503 V 457 Q 48 449 56 449 H 412 Q 420 449 420 457 V 503 Z" fill="#eaf0f6" />
+      <rect x="48" y="449" width="372" height="142" rx="8" fill="none" stroke="#d1d5db" stroke-width="1.5" />
+      <line x1="49" x2="419" y1="503" y2="503" stroke="#e2e8f0" />
+      <text x="64" y="473" class="table">talent_profile</text>
+      <text x="64" y="493" class="caption" fill="#334155">人才域 · 当前已发布画像</text>
+      <text x="64" y="526" class="pk">PK id</text>
+      <text x="64" y="547" class="field">talent_id · profile_version</text>
+      <text x="64" y="568" class="field">published_resume_id · assessed_at</text>
     </g>
-    <g id="talent" data-graph-role="node" data-node-id="talent" data-graph-bounds="1166 146 1532 240" data-schema="2. schema_talent.sql" data-domain="external">
-      <title>talent · 人才 · 人才域</title>
-      <rect x="1166" y="146" width="366" height="94" fill="#ffffff" rx="8" />
-      <path d="M 1166 194 V 154 Q 1166 146 1174 146 H 1524 Q 1532 146 1532 154 V 194 Z" fill="#f8fafc" />
-      <rect x="1166" y="146" width="366" height="94" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
-      <line x1="1167" y1="194" x2="1531" y2="194" stroke="#e2e8f0" />
-      <text x="1181" y="167" class="table">talent</text>
-      <text x="1181" y="185" class="caption" fill="#475569">人才 · 人才域</text>
-      <text x="1181" y="213" class="pk-tag">PK</text>
-      <text x="1208" y="213" class="column pk" data-column="id" data-nullable="false">id</text>
-      <text x="1517" y="213" class="type" text-anchor="end">BIGINT</text>
-      <text x="1208" y="230" class="column" data-column="state" data-nullable="false">state</text>
-      <text x="1517" y="230" class="type" text-anchor="end">TINYINT UNSIGNED</text>
+    <g id="talent_job_match" data-graph-role="node" data-node-id="talent_job_match" data-graph-bounds="570 412 992 629" data-schema="4. schema_recommend.sql" data-domain="local" data-section="matching-evidence">
+      <title>talent_job_match · 同版本匹配及实际推荐时的证据</title>
+      <rect x="570" y="412" width="422" height="217" rx="8" fill="#ffffff" />
+      <path d="M 570 466 V 420 Q 570 412 578 412 H 984 Q 992 412 992 420 V 466 Z" fill="#e0f2f1" />
+      <rect x="570" y="412" width="422" height="217" rx="8" fill="none" stroke="#d1d5db" stroke-width="1.5" />
+      <line x1="571" x2="991" y1="466" y2="466" stroke="#e2e8f0" />
+      <text x="586" y="436" class="table">talent_job_match</text>
+      <text x="586" y="456" class="caption" fill="#115e59">同版本匹配及实际推荐时的证据</text>
+      <text x="586" y="489" class="pk">PK id</text>
+      <text x="586" y="510" class="field">job_id · job_version · talent_id</text>
+      <text x="586" y="531" class="field">profile_version · model_version</text>
+      <text x="586" y="552" class="field">score · score_detail · reason_summary</text>
+      <text x="586" y="573" class="field">first_recommended_at · status</text>
+      <text x="586" y="594" class="field">fit_verdict · feedback_reason</text>
     </g>
-    <g id="talent_profile" data-graph-role="node" data-node-id="talent_profile" data-graph-bounds="1166 456 1532 614" data-schema="2. schema_talent.sql" data-domain="external">
-      <title>talent_profile · 当前人才画像 · 人才域</title>
-      <rect x="1166" y="456" width="366" height="158" fill="#ffffff" rx="8" />
-      <path d="M 1166 504 V 464 Q 1166 456 1174 456 H 1524 Q 1532 456 1532 464 V 504 Z" fill="#f8fafc" />
-      <rect x="1166" y="456" width="366" height="158" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
-      <line x1="1167" y1="504" x2="1531" y2="504" stroke="#e2e8f0" />
-      <text x="1181" y="477" class="table">talent_profile</text>
-      <text x="1181" y="495" class="caption" fill="#475569">当前人才画像 · 人才域</text>
-      <text x="1181" y="523" class="pk-tag">PK</text>
-      <text x="1208" y="523" class="column pk" data-column="id" data-nullable="false">id</text>
-      <text x="1517" y="523" class="type" text-anchor="end">BIGINT</text>
-      <text x="1208" y="540" class="column ref" data-column="talent_id" data-nullable="false">talent_id</text>
-      <text x="1517" y="540" class="type" text-anchor="end">BIGINT</text>
-      <text x="1208" y="557" class="column" data-column="profile_version" data-nullable="false">profile_version</text>
-      <text x="1517" y="557" class="type" text-anchor="end">INT UNSIGNED</text>
-      <text x="1208" y="574" class="column" data-column="state" data-nullable="false">state</text>
-      <text x="1517" y="574" class="type" text-anchor="end">TINYINT UNSIGNED</text>
-      <line x1="1181" y1="585" x2="1517" y2="585" stroke="#e2e8f0" />
-      <text x="1181" y="601" class="uk-tag">UK</text>
-      <text x="1208" y="601" class="unique">talent_id</text>
+    <g id="recommend_window" data-graph-role="node" data-node-id="recommend_window" data-graph-bounds="1150 178 1572 375" data-schema="4. schema_recommend.sql" data-domain="local" data-section="recommendation-window">
+      <title>recommend_window · 一次岗位推荐 · 保留扫描与窗口容量</title>
+      <rect x="1150" y="178" width="422" height="197" rx="8" fill="#ffffff" />
+      <path d="M 1150 232 V 186 Q 1150 178 1158 178 H 1564 Q 1572 178 1572 186 V 232 Z" fill="#dbeafe" />
+      <rect x="1150" y="178" width="422" height="197" rx="8" fill="none" stroke="#60a5fa" stroke-width="2" />
+      <line x1="1151" x2="1571" y1="232" y2="232" stroke="#e2e8f0" />
+      <text x="1166" y="202" class="table">recommend_window</text>
+      <text x="1166" y="222" class="caption" fill="#1e40af">一次岗位推荐 · 保留扫描与窗口容量</text>
+      <text x="1166" y="255" class="pk">PK id</text>
+      <text x="1166" y="276" class="field">job_id · job_version · model_version</text>
+      <text x="1166" y="297" class="field">upper_talent_id · after_talent_id</text>
+      <text x="1166" y="318" class="field">scan_complete · window_size</text>
+      <text x="1166" y="339" class="field">unknown_count · excluded_count</text>
     </g>
-    <g id="talent_job_match" data-graph-role="node" data-node-id="talent_job_match" data-graph-bounds="570 184 1010 562" data-schema="4. schema_recommend.sql" data-domain="local">
-      <title>talent_job_match · 推荐匹配结果</title>
-      <rect x="570" y="184" width="440" height="378" fill="#ffffff" rx="8" />
-      <path d="M 570 232 V 192 Q 570 184 578 184 H 1002 Q 1010 184 1010 192 V 232 Z" fill="#eff6ff" />
-      <rect x="570" y="184" width="440" height="378" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
-      <line x1="571" y1="232" x2="1009" y2="232" stroke="#e2e8f0" />
-      <text x="585" y="205" class="table">talent_job_match</text>
-      <text x="585" y="223" class="caption" fill="#1e40af">推荐匹配结果</text>
-      <text x="585" y="251" class="pk-tag">PK</text>
-      <text x="612" y="251" class="column pk" data-column="id" data-nullable="false">id</text>
-      <text x="995" y="251" class="type" text-anchor="end">BIGINT</text>
-      <text x="612" y="268" class="column ref" data-column="job_id" data-nullable="false">job_id</text>
-      <text x="995" y="268" class="type" text-anchor="end">BIGINT</text>
-      <text x="612" y="285" class="column ref" data-column="talent_id" data-nullable="false">talent_id</text>
-      <text x="995" y="285" class="type" text-anchor="end">BIGINT</text>
-      <text x="612" y="302" class="column ref" data-column="job_version" data-nullable="false">job_version</text>
-      <text x="995" y="302" class="type" text-anchor="end">INT UNSIGNED</text>
-      <text x="612" y="319" class="column ref" data-column="profile_version" data-nullable="false">profile_version</text>
-      <text x="995" y="319" class="type" text-anchor="end">INT UNSIGNED</text>
-      <text x="612" y="336" class="column" data-column="model_version" data-nullable="false">model_version</text>
-      <text x="995" y="336" class="type" text-anchor="end">VARCHAR(64)</text>
-      <text x="612" y="353" class="column" data-column="score" data-nullable="false">score</text>
-      <text x="995" y="353" class="type" text-anchor="end">DECIMAL(6,3)</text>
-      <text x="612" y="370" class="column" data-column="score_detail" data-nullable="true">score_detail</text>
-      <text x="995" y="370" class="type" text-anchor="end">JSON ?</text>
-      <text x="612" y="387" class="column" data-column="reason_summary" data-nullable="true">reason_summary</text>
-      <text x="995" y="387" class="type" text-anchor="end">VARCHAR(1000) ?</text>
-      <text x="612" y="404" class="column" data-column="status" data-nullable="false">status</text>
-      <text x="995" y="404" class="type" text-anchor="end">TINYINT UNSIGNED</text>
-      <text x="612" y="421" class="column" data-column="first_recommended_at" data-nullable="true">first_recommended_at</text>
-      <text x="995" y="421" class="type" text-anchor="end">DATETIME(3) ?</text>
-      <text x="612" y="438" class="column" data-column="fit_verdict" data-nullable="true">fit_verdict</text>
-      <text x="995" y="438" class="type" text-anchor="end">TINYINT UNSIGNED ?</text>
-      <text x="612" y="455" class="column" data-column="feedback_reason" data-nullable="true">feedback_reason</text>
-      <text x="995" y="455" class="type" text-anchor="end">VARCHAR(500) ?</text>
-      <text x="612" y="472" class="column" data-column="reviewed_by" data-nullable="true">reviewed_by</text>
-      <text x="995" y="472" class="type" text-anchor="end">VARCHAR(64) ?</text>
-      <text x="612" y="489" class="column" data-column="reviewed_at" data-nullable="true">reviewed_at</text>
-      <text x="995" y="489" class="type" text-anchor="end">DATETIME(3) ?</text>
-      <text x="612" y="506" class="column" data-column="is_deleted" data-nullable="false">is_deleted</text>
-      <text x="995" y="506" class="type" text-anchor="end">BIGINT UNSIGNED</text>
-      <line x1="585" y1="517" x2="995" y2="517" stroke="#e2e8f0" />
-      <text x="585" y="533" class="uk-tag">UK</text>
-      <text x="612" y="533" class="unique">job_id, talent_id, job_version, profile_version,</text>
-      <text x="612" y="549" class="unique">model_version, is_deleted</text>
+    <g id="recommend_window_item" data-graph-role="node" data-node-id="recommend_window_item" data-graph-bounds="1150 445 1572 719" data-schema="4. schema_recommend.sql" data-domain="local" data-section="recommendation-window">
+      <title>recommend_window_item · 窗口内候选去重、核验状态与席位</title>
+      <rect x="1150" y="445" width="422" height="274" rx="8" fill="#ffffff" />
+      <path d="M 1150 499 V 453 Q 1150 445 1158 445 H 1564 Q 1572 445 1572 453 V 499 Z" fill="#dbeafe" />
+      <rect x="1150" y="445" width="422" height="274" rx="8" fill="none" stroke="#d1d5db" stroke-width="1.5" />
+      <line x1="1151" x2="1571" y1="499" y2="499" stroke="#e2e8f0" />
+      <line x1="1166" x2="1556" y1="582" y2="582" stroke="#e2e8f0" />
+      <text x="1166" y="469" class="table">recommend_window_item</text>
+      <text x="1166" y="489" class="caption" fill="#1e40af">窗口内候选去重、核验状态与席位</text>
+      <text x="1166" y="522" class="pk">PK id</text>
+      <text x="1166" y="543" class="field">window_id · talent_id</text>
+      <text x="1166" y="564" class="field">match_id · decision · position</text>
+      <text x="1166" y="602" class="copy">未通过或待核验时 match_id 为空。</text>
+      <text x="1166" y="624" class="copy">通过项取得席位时保留首次推荐时间。</text>
+      <text x="1166" y="646" class="copy">同窗口每个人才最多一项。</text>
+      <text x="1166" y="668" class="copy">失效的席位由尚有效的候补补齐。</text>
     </g>
   </g>
   <g id="annotations">
-    <text x="423" y="231" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="job--talent_job_match--job_id">1</text>
-    <text x="561" y="231" class="cardinality" text-anchor="end" font-size="12" data-graph-role="label" data-owner="job--talent_job_match--job_id">0..*</text>
-    <text x="1157" y="231" class="cardinality" text-anchor="end" font-size="12" data-graph-role="label" data-owner="talent--talent_job_match--talent_id">1</text>
-    <text x="1019" y="231" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="talent--talent_job_match--talent_id">0..*</text>
-    <text x="423" y="536" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="job_profile--talent_job_match--job_id+job_version">1</text>
-    <text x="561" y="536" class="cardinality" text-anchor="end" font-size="12" data-graph-role="label" data-owner="job_profile--talent_job_match--job_id+job_version">0..*</text>
-    <text x="492" y="525" class="edge-label" text-anchor="middle" font-size="12" data-graph-role="label" data-owner="job_profile--talent_job_match--job_id+job_version">岗位版本定位</text>
-    <text x="1157" y="536" class="cardinality" text-anchor="end" font-size="12" data-graph-role="label" data-owner="talent_profile--talent_job_match--talent_id+profile_version">0..1</text>
-    <text x="1019" y="536" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="talent_profile--talent_job_match--talent_id+profile_version">0..*</text>
-    <text x="1088" y="525" class="edge-label" text-anchor="middle" font-size="12" data-graph-role="label" data-owner="talent_profile--talent_job_match--talent_id+profile_version">当前版本校验</text>
-    <text x="238" y="276" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="job--job_profile--job_id">1</text>
-    <text x="238" y="445" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="job--job_profile--job_id">0..*</text>
-    <text x="1356" y="259" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="talent--talent_profile--talent_id">1</text>
-    <text x="1356" y="445" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="talent--talent_profile--talent_id">0..1</text>
-    <g data-graph-role="reserved" data-graph-bounds="48 651 1532 785">
-      <rect x="48" y="651" width="1484" height="134" fill="#f8fafc" stroke="#e2e8f0" rx="8" />
-      <text x="65" y="676" class="section">版本与有效结果</text>
-      <text x="65" y="700" class="body">岗位画像通过 (job_id, job_version) 定位到 job_profile 的 (job_id, profile_version)。</text>
-      <text x="65" y="722" class="body">排序使用招聘中岗位的当前已确认画像。</text>
-      <text x="65" y="744" class="body">人才画像只保留当前主记录。结果中的 profile_version 是计算时的版本，画像重建后仍可保留旧匹配结果。</text>
-      <text x="65" y="766" class="body">同一职位、人才、两侧画像版本与模型版本最多一条有效匹配结果（is_deleted = 0）。</text>
-    </g>
+    <text x="780" y="222" class="relation" font-size="12" text-anchor="middle" data-graph-role="label" data-owner="job_profile--recommend_window">岗位版本</text>
+    <text x="529" y="448" class="relation" font-size="12" text-anchor="middle" data-graph-role="label" data-owner="job_profile--talent_job_match">岗位版本</text>
+    <text x="495" y="505" class="relation" font-size="12" text-anchor="middle" data-graph-role="label" data-owner="talent_profile--talent_job_match">人才画像版本</text>
+    <text x="1371" y="395" class="cardinality" font-size="12" text-anchor="start" data-graph-role="label" data-owner="recommend_window--recommend_window_item">1</text>
+    <text x="1371" y="433" class="cardinality" font-size="12" text-anchor="start" data-graph-role="label" data-owner="recommend_window--recommend_window_item">0..*</text>
+    <text x="1001" y="528" class="cardinality" font-size="12" text-anchor="start" data-graph-role="label" data-owner="talent_job_match--recommend_window_item">0..1</text>
+    <text x="1141" y="528" class="cardinality" font-size="12" text-anchor="end" data-graph-role="label" data-owner="talent_job_match--recommend_window_item">0..*</text>
   </g>
-  <g id="legend" data-graph-role="reserved" data-graph-bounds="48 819 1532 891">
-    <line x1="48" y1="819" x2="1532" y2="819" stroke="#e2e8f0" />
-    <line x1="48" y1="842" x2="79" y2="842" class="logic" />
-    <text x="89" y="847" class="body">应用层逻辑关联，DDL 未声明外键</text>
-    <text x="1532" y="847" class="body" text-anchor="end">PK 主键  ·  UK 唯一键  ·  ? 可空  ·  * 多条</text>
-    <text x="48" y="876" class="source">来源  docs/schema/4. schema_recommend.sql</text>
-    <text x="1532" y="876" class="body" text-anchor="end">1 张本域表  ·  展示关键字段</text>
+  <g id="legend" data-graph-role="reserved" data-graph-bounds="48 772 1572 838">
+    <line x1="48" x2="1572" y1="772" y2="772" stroke="#e2e8f0" />
+    <line x1="48" y1="795" x2="79" y2="795" class="logic" />
+    <text x="89" y="800" class="copy">应用层逻辑关联，DDL 未声明外键</text>
+    <text x="1572" y="800" class="copy" text-anchor="end">历史匹配保留版本及核验证据，当前读取重新检查岗位、人才及来源资格。</text>
+    <text x="48" y="829" class="source">来源  docs/schema/4. schema_recommend.sql</text>
+    <text x="1572" y="829" class="copy" text-anchor="end">3 张本域表  ·  2 张跨域引用  ·  展示关键字段</text>
   </g>
 </svg>

@@ -20,6 +20,7 @@ from app.common.util.database_util import (
     inserted,
     one,
 )
+from app.dao.talent_search import mark_search_dirty
 from app.models.resume import resume, resume_basic, resume_contact
 from app.models.talent import (
     talent,
@@ -159,7 +160,7 @@ def active_sources(connection, talent_id):
 def active_contact_sources(connection, talent_id, primary_id):
     c, r, b = resume_contact.c, resume.c, talent_resume.c
     query = (
-        _confirmed_sources(talent_id, c.id, c.contact_type, c.value_cipher)
+        _confirmed_sources(talent_id, c.id, c.contact_type)
         .join(resume_contact, and_(c.resume_id == r.id, c.is_deleted == 0))
         .order_by((r.id == primary_id).desc(), b.created_at, r.id, c.sort_no, c.id)
     )
@@ -525,7 +526,7 @@ def mark_revised_source_pending(connection, resume_id, actor):
             )
             .exists()
         )
-    connection.execute(
+    result = connection.execute(
         update(talent_profile)
         .where(*affected)
         .values(
@@ -536,6 +537,8 @@ def mark_revised_source_pending(connection, resume_id, actor):
             updated_by=actor,
         )
     )
+    if result.rowcount:
+        mark_search_dirty(connection, talent_id)
 
 
 def mark_profile_pending(connection, talent_id, actor):
@@ -549,10 +552,10 @@ def mark_profile_pending(connection, talent_id, actor):
             .where(p.talent_id == talent_id, p.is_deleted == 0)
             .values(state=ProfileState.WITHDRAWN, updated_by=actor)
         )
+        mark_search_dirty(connection, talent_id)
         return
     statement = mysql_insert(talent_profile).values(
         talent_id=talent_id,
-        resume_primary_id=primary,
         profile_version=0,
         state=ProfileState.PENDING,
         **actor_fields(actor),
@@ -563,9 +566,7 @@ def mark_profile_pending(connection, talent_id, actor):
                 (p.profile_version > 0, ProfileState.UPDATE_PENDING),
                 else_=ProfileState.PENDING,
             ),
-            resume_primary_id=case(
-                (p.profile_version > 0, p.resume_primary_id), else_=primary
-            ),
             updated_by=actor,
         )
     )
+    mark_search_dirty(connection, talent_id)

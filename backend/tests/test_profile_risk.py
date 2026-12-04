@@ -1,12 +1,12 @@
 import unittest
 from datetime import datetime
 
-from sqlalchemy import create_engine
-
 from app.common.constants.talent_constants import DIMENSION_KEYS
 from app.dao.talent_profile import _knowledge
 from app.services.talent.profile_dimensions import PROJECT, WORK, generate_dimension
 from app.services.talent.profile_findings import summarize
+from app.services.talent.profile_risk import CAREER_OVERLAP_KEY, EDUCATION_OVERLAP_KEY
+from sqlalchemy import create_engine
 
 AS_OF = datetime(2024, 12, 15)
 
@@ -24,10 +24,37 @@ def job(ident, company, start, end, **more):
     } | more
 
 
-def assess(rows=(), *, projects=(), intents=(), knowledge=None, assessed=AS_OF):
+def education(ident, school, start, end, **more):
+    return {
+        "id": ident,
+        "resume_id": 1,
+        "school_name": school,
+        "start_date": start,
+        "end_date": end,
+        "start_precision": 2,
+        "end_precision": 2,
+    } | more
+
+
+def assess(
+    rows=(),
+    *,
+    projects=(),
+    intents=(),
+    certificates=(),
+    education_rows=(),
+    knowledge=None,
+    assessed=AS_OF,
+):
     frozen = {
         "primary_resume_id": 1,
-        "facts": {WORK: rows, PROJECT: projects, "resume_intent": intents},
+        "facts": {
+            WORK: rows,
+            PROJECT: projects,
+            "resume_intent": intents,
+            "resume_certificate": certificates,
+            "resume_education": education_rows,
+        },
         "knowledge": knowledge or {},
     }
     dimensions = {
@@ -39,6 +66,238 @@ def assess(rows=(), *, projects=(), intents=(), knowledge=None, assessed=AS_OF):
 
 
 class CareerRiskTests(unittest.TestCase):
+    def test_education_overlap_keeps_both_sources_without_assuming_study_mode(self):
+        rows = [
+            education(1, "甲校", "2019-09-01", "2022-06-01", school_id=3),
+            education(2, "乙校", "2019-09-01", "2022-07-01", school_id=5),
+        ]
+        check = assess(education_rows=rows)[EDUCATION_OVERLAP_KEY]
+        self.assertEqual(
+            (check["label"], check["status"]), ("教育经历时间重叠", "triggered")
+        )
+        (item,) = check["items"]
+        self.assertIn("2019-09-30 至 2022-06-01", item["detail"])
+        self.assertEqual(
+            [(ref["source_type"], ref["source_record_id"]) for ref in item["evidence"]],
+            [("resume_education", 1), ("resume_education", 2)],
+        )
+
+    def test_education_overlap_respects_precision_and_shared_boundary_days(self):
+        left = education(1, "甲校", "2019-09-01", "2021-06-15", end_precision=3)
+        right = education(2, "乙校", "2021-06-15", "2022-06-01", start_precision=3)
+        check = assess(education_rows=[left, right])[EDUCATION_OVERLAP_KEY]
+        self.assertEqual((check["status"], check["items"]), ("not_triggered", []))
+        coarse = left | {"end_date": "2021-01-01", "end_precision": 1}
+        check = assess(education_rows=[coarse, right])[EDUCATION_OVERLAP_KEY]
+        self.assertEqual((check["status"], check["items"]), ("insufficient", []))
+
+    def test_education_overlap_skips_near_duplicates_and_secondary_rows(self):
+        left = education(
+            1, "甲校", "2019-09-01", "2022-06-01", school_id=3, education_level=3
+        )
+        duplicate = education(
+            2, "甲校全称", "2019-08-01", "2022-07-01", school_id=3, education_level=3
+        )
+        other_source = education(
+            3, "乙校", "2019-09-01", "2022-06-01", resume_id=2, supplement_id=7
+        )
+        check = assess(education_rows=[left, duplicate, other_source])[
+            EDUCATION_OVERLAP_KEY
+        ]
+        self.assertEqual((check["status"], check["items"]), ("not_triggered", []))
+
+    def test_education_overlap_uses_the_assessment_date_for_ongoing_study(self):
+        old = education(1, "甲校", "2020-09-01", "2024-12-01")
+        current = education(2, "乙校", "2024-10-01", None, is_ongoing=1)
+        rows = [old, current]
+        early = assess(education_rows=rows, assessed=datetime(2024, 10, 15))[
+            EDUCATION_OVERLAP_KEY
+        ]
+        self.assertEqual((early["status"], early["items"]), ("insufficient", []))
+        later = assess(education_rows=rows)[EDUCATION_OVERLAP_KEY]
+        self.assertEqual(later["status"], "triggered")
+        self.assertIn("至今", later["items"][0]["evidence"][1]["snippet"])
+
+    def test_career_overlap_covers_work_education_and_internships_but_not_projects(
+        self,
+    ):
+        study = education(1, "甲校", "2019-09-01", "2022-07-01")
+        work = job(2, "岗位甲", "2021-01-01", "2022-03-01", employment_type=2)
+        other = job(3, "岗位乙", "2021-01-01", "2022-03-01")
+        internship = job(4, "实习单位", "2021-01-01", "2022-03-01", employment_type=3)
+        second_internship = job(
+            5, "另一单位", "2021-01-01", "2022-03-01", employment_type=3
+        )
+        for jobs, schools, expected in (
+            ([work], [study], [1, 2]),
+            ([internship], [study], [1, 4]),
+            ([work, other], [], [2, 3]),
+            ([work, internship], [], [2, 4]),
+            ([internship, second_internship], [], [4, 5]),
+        ):
+            with self.subTest(episodes=expected):
+                check = assess(jobs, education_rows=schools)[CAREER_OVERLAP_KEY]
+                self.assertEqual(
+                    (check["label"], check["status"]), ("经历时间重叠", "triggered")
+                )
+                (item,) = check["items"]
+                self.assertEqual(item["code"], "CAREER_PERIOD_OVERLAP")
+                self.assertEqual(
+                    [ref["source_record_id"] for ref in item["evidence"]], expected
+                )
+        project = internship | {"project_name": "并行项目"}
+        checks = assess([work], projects=[project])
+        self.assertEqual(checks[CAREER_OVERLAP_KEY]["items"], [])
+        handover = work | {"start_date": "2022-07-01", "end_date": "2023-07-01"}
+        check = assess([handover], education_rows=[study])[CAREER_OVERLAP_KEY]
+        self.assertEqual((check["status"], check["items"]), ("insufficient", []))
+
+    def test_full_time_overlap_remains_in_date_conflicts_and_same_role_is_deduplicated(
+        self,
+    ):
+        work = job(1, "样例单位甲", "2021-01-01", "2022-03-01", employment_type=1)
+        other = work | {"id": 2, "company_name": "样例单位乙"}
+        checks = assess([work, other])
+        self.assertEqual(
+            [item["code"] for item in checks["date_conflict"]["items"]],
+            ["OVERLAPPING_FULL_TIME"],
+        )
+        self.assertEqual(checks[CAREER_OVERLAP_KEY]["items"], [])
+        duplicate = work | {
+            "id": 3,
+            "company_name": "样例单位甲有限公司",
+            "end_date": "2022-04-01",
+        }
+        self.assertEqual(assess([work, duplicate])[CAREER_OVERLAP_KEY]["items"], [])
+        internship = duplicate | {"employment_type": 3}
+        checks = assess([work, internship])
+        self.assertEqual(checks[CAREER_OVERLAP_KEY]["status"], "triggered")
+        self.assertTrue(
+            any(
+                "实习" in ref["snippet"]
+                for ref in checks[CAREER_OVERLAP_KEY]["items"][0]["evidence"]
+            )
+        )
+
+    def test_project_and_linked_appointment_must_be_demonstrably_disjoint(self):
+        employment = job(1, "甲公司", "2024-03-01", "2024-09-01")
+        project = job(
+            2,
+            "甲公司",
+            "2024-01-01",
+            "2024-02-01",
+            project_name="样例项目",
+            work_experience_id=1,
+        )
+        found = assess([employment], projects=[project])["project_period_conflict"]
+        self.assertEqual(found["status"], "triggered")
+        self.assertEqual(
+            [ref["source_type"] for ref in found["items"][0]["evidence"]],
+            [PROJECT, WORK],
+        )
+        for change in (
+            {"end_date": "2024-03-01"},
+            {"end_precision": 1},
+            {"work_experience_id": None},
+            {"resume_id": 2, "supplement_id": 3},
+            {"start_date": None},
+        ):
+            with self.subTest(change=change):
+                self.assertFalse(
+                    assess([employment], projects=[project | change])[
+                        "project_period_conflict"
+                    ]["items"]
+                )
+
+    def test_only_primary_ongoing_record_wholly_in_future_is_flagged(self):
+        future = job(1, "甲公司", "2025-01-01", None, is_ongoing=1)
+        checks = assess([future])
+        self.assertEqual(checks["ongoing_date_conflict"]["status"], "triggered")
+        self.assertEqual(
+            checks["ongoing_date_conflict"]["items"][0]["code"], "ONGOING_NOT_STARTED"
+        )
+        self.assertFalse(checks["date_conflict"]["items"])
+        for change in (
+            {"start_date": "2024-12-01"},
+            {"resume_id": 2, "supplement_id": 10},
+            {"start_date": None},
+            {"is_ongoing": 0},
+        ):
+            with self.subTest(change=change):
+                self.assertFalse(
+                    assess([future | change])["ongoing_date_conflict"]["items"]
+                )
+
+    def test_employment_type_conflict_requires_anchored_adopted_appointment(self):
+        work = job(1, "甲公司", "2023-01-01", "2024-06-01", employment_type=1)
+        alternative = work | {
+            "id": 2,
+            "resume_id": 2,
+            "supplement_id": 10,
+            "employment_type": 2,
+        }
+        found = assess([work, alternative])["employment_type_conflict"]
+        self.assertEqual(found["status"], "triggered")
+        self.assertEqual(
+            [ref["source_resume_id"] for ref in found["items"][0]["evidence"]], [1, 2]
+        )
+        month = {"start_date": "2024-05-01", "end_date": "2024-05-01"}
+        self.assertFalse(
+            assess([work | month, alternative | month])["employment_type_conflict"][
+                "items"
+            ]
+        )
+        for change in (
+            {"resume_id": 1},
+            {"supplement_id": None},
+            {"employment_type": 1},
+            {"employment_type": 3},
+            {"start_precision": 1},
+            {"company_name": "乙公司"},
+            {"position_title": "顾问"},
+            {"end_date": "2024-09-01"},
+        ):
+            with self.subTest(change=change):
+                self.assertFalse(
+                    assess([work, alternative | change])["employment_type_conflict"][
+                        "items"
+                    ]
+                )
+
+    def test_certificates_have_expiry_caution_only_without_possible_renewal(self):
+        expired = {
+            "id": 1,
+            "resume_id": 1,
+            "certificate_name": "电工特种作业证",
+            "certificate_id": 12,
+            "valid_until": "2024-12-14",
+        }
+        found = assess(certificates=[expired])["certificate_expired"]
+        self.assertEqual(found["status"], "triggered")
+        self.assertIn("2024-12-14", found["items"][0]["evidence"][0]["snippet"])
+        self.assertFalse(
+            assess(certificates=[expired | {"valid_until": "2024-12-15"}])[
+                "certificate_expired"
+            ]["items"]
+        )
+        self.assertEqual(assess()["certificate_expired"]["status"], "insufficient")
+        for validity in ("2030-12-31", None):
+            renewal = expired | {
+                "id": 2,
+                "resume_id": 2,
+                "supplement_id": 5,
+                "certificate_name": "电工操作证",
+                "valid_until": validity,
+            }
+            self.assertFalse(
+                assess(certificates=[expired, renewal])["certificate_expired"]["items"]
+            )
+            self.assertTrue(
+                assess(certificates=[expired, renewal | {"supplement_id": None}])[
+                    "certificate_expired"
+                ]["items"]
+            )
+
     def test_snapshot_includes_enabled_ancestor_and_canonical_families(self):
         engine = create_engine("sqlite://")
         self.addCleanup(engine.dispose)

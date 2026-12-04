@@ -30,6 +30,11 @@ export function resumeEducationLabel(code?: number | null) {
   return ['', '高中及以下', '大专', '本科', '硕士', '博士', '其他'][code ?? 0] ?? ''
 }
 
+export function resumeNoticeLabel(days: number | string | null | undefined) {
+  if (days == null || days === '') return ''
+  return String(days) === '0' ? '随时' : `${days} 天`
+}
+
 export function resumeGenderLabel(code?: number | null) {
   return ['', '男', '女', '未知'][code ?? 3] ?? '未知'
 }
@@ -95,6 +100,7 @@ export type ResumeReadField = { key: string; path: string; label: string; value:
 export type ResumeReadRow = {
   fields: ResumeReadField[]
   period: string
+  intentIndex?: number
   contact?: { contactType: number; value: string }
   skillType?: number
 }

@@ -1,7 +1,7 @@
 -- 知识库建表脚本 适用于 MySQL 8.0 / PolarDB MySQL 8.0 兼容库。
 -- 知识库保存标准概念和实体。职位、技能和证书以 industry_json 关联行业词典。
 -- 应用校验概念层级、行业编码存在与别名归属。逻辑删除时将 is_deleted 更新为该行 ID。
-use talent_recommendation;
+-- 连接时选择目标业务库。
 
 SET NAMES utf8mb4;
 SET time_zone = '+08:00';
@@ -340,7 +340,7 @@ CREATE TABLE kb_mapping_review (
   request_hash VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL
     COMMENT '审核请求参数的 SHA-256 摘要',
   catalog VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL
-    COMMENT '词库类型，school 院校、major 专业、company 企业、position 职位、industry 行业、function 职能、skill 技能、language 语言、certificate 证书资质、ethnicity 民族',
+    COMMENT '词库类型，school 院校、major 专业、company 企业、position 职位、industry 行业、function 职能、skill 技能、language 语言、certificate 证书资质、ethnicity 民族、region 地区',
   action VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL
     COMMENT '审核动作，bind 绑定已有词条、create 新增并绑定、ignore 忽略、defer 暂缓',
   reason VARCHAR(1000) NOT NULL COMMENT '脱敏审核理由',
@@ -359,11 +359,11 @@ CREATE TABLE kb_mapping_occurrence (
     COMMENT '业务对象类型，resume 简历、talent 人才画像',
   subject_id BIGINT NOT NULL COMMENT '所属业务对象 ID',
   source_resume_id BIGINT NULL COMMENT '人才画像词条的证据简历 ID',
-  path VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '标准引用字段路径，包含记录序号',
-  source_field VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '原值字段路径，用于定位证据',
+  path VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '字段映射路径，semantic. 前缀用于兼容历史候选记录',
+  source_field VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '原值字段路径或来源经历表、行及证据字段',
   parse_task_id BIGINT NULL COMMENT '来源解析任务 ID',
   catalog VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL
-    COMMENT '词库类型，school 院校、major 专业、company 企业、position 职位、industry 行业、function 职能、skill 技能、language 语言、certificate 证书资质、ethnicity 民族',
+    COMMENT '词库类型，school 院校、major 专业、company 企业、position 职位、industry 行业、function 职能、skill 技能、language 语言、certificate 证书资质、ethnicity 民族、region 地区',
   original VARCHAR(192) NOT NULL COMMENT '脱敏原词',
   term_key VARCHAR(512) COLLATE utf8mb4_bin NOT NULL COMMENT '原词规范化键，用于分组和检索',
   qualifiers JSON NOT NULL COMMENT '词条适用限定，如学历层次、技能类型或发证机构',
