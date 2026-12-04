@@ -1,6 +1,5 @@
--- 共用业务表建表脚本 适用于 MySQL 8.0 / PolarDB MySQL 8.0 兼容库。
+-- 共用业务表结构参考，适用于 MySQL 8.0 / PolarDB MySQL 8.0 兼容库。
 -- domain 区分业务域 subject_id 在所属业务域内解释。
--- alembic_version 由 Alembic 维护，记录当前数据库迁移版本。
 -- 连接时选择目标业务库。
 
 SET NAMES utf8mb4;

@@ -23,5 +23,5 @@
 - [简历管理域架构](<../../01 架构设计/简历管理域架构.svg>)
 - [招聘工作台跨域架构](<../../01 架构设计/招聘工作台跨域架构.svg>)
 - [简历 ER 图](../../ER图/简历ER图.svg)
-- [简历域基线 DDL](<../../schema/1. schema_resume.sql>)
-- [人才域基线 DDL](<../../schema/2. schema_talent.sql>)
+- [简历域表定义](<../../schema/1. schema_resume.sql>)
+- [人才域表定义](<../../schema/2. schema_talent.sql>)

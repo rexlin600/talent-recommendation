@@ -11,7 +11,7 @@
 | 人才管理 | [人才管理域架构](<docs/01 架构设计/人才管理域架构.svg>) | [人才构建](<docs/02 功能设计/人才构建/README.md>) · [人才画像](<docs/02 功能设计/人才画像/README.md>) |
 | 人才推荐管理 | [人才推荐管理域架构](<docs/01 架构设计/人才推荐管理域架构.svg>) | — |
 
-简历解析和确认已支持对提取字段做知识库查找。简历归属后从确认资料建立规则画像，按经历补充带证据的模型信号。推荐窗口结合 MySQL 资格基础池与按需开启的增强召回。跨域数据流、版本与撤权规则见[招聘工作台跨域架构](<docs/01 架构设计/招聘工作台跨域架构.svg>)。分域建表脚本和执行顺序见[业务表 DDL](#业务表-ddl)。
+简历解析和确认已支持对提取字段做知识库查找。简历归属后从确认资料建立规则画像，按经历补充带证据的模型信号。推荐窗口结合 MySQL 资格基础池与按需开启的增强召回。跨域数据流、版本与撤权规则见[招聘工作台跨域架构](<docs/01 架构设计/招聘工作台跨域架构.svg>)。现行业务表定义见[业务表 DDL](#业务表-ddl)。
 
 ## 工程结构
 
@@ -91,7 +91,7 @@ docker compose exec -T elasticsearch sh -ec 'curl -fsS -u "$ELASTICSEARCH_USERNA
 
 启用简历管理时，在 `backend/.env` 配置对象存储和 `RESUME_DATA_KEY`。Web 与 Task 使用同一把长期密钥。可在 `backend/` 执行 `uv run --locked python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())'` 生成密钥，并保存在本地配置中。文本、HTML、MHT/MHTML 与 XML 的正文由本地提取。图片、PDF 和其他文档的正文提取需要 `RESUME_PARSER_CLOUD_ENABLED=true` 及百炼配置。
 
-新业务库执行 `uv --directory backend run --locked alembic upgrade head`。已有库升级前先清理遗留云端临时文件和未登记原件，停用旧业务写入，备份数据库和原件并配置原来的 `RESUME_DATA_KEY`。已有确认简历保留确认数据，仅有未确认资料时写入当前明细。旧档案版次从迁移前备份恢复。[迁移与运维步骤](<docs/02 功能设计/简历管理/design/03-并发与故障恢复.md#从旧简历表迁移>)
+启动服务前，确认 `DATABASE_URL` 指向已就绪的业务库。表结构由部署人员手工执行 SQL 维护。已有库仍使用原来的 `RESUME_DATA_KEY`。涉及旧简历数据时，按对应步骤进行备份、迁移和核对。[迁移与运维步骤](<docs/02 功能设计/简历管理/design/03-并发与故障恢复.md#从旧简历表迁移>)
 
 启动 Web 和 Task 后，执行 `uv --directory backend run --locked python -m app.apps.task.install_resume_jobs`。命令会补齐五个简历任务和三个画像任务，并同步所选执行器的任务名称。新建任务默认暂停，重复执行会保留已有调度配置及启停状态。画像全流程需要在 XXL-JOB Admin 启用【人才】调度画像构建、【人才】恢复画像构建及【人才】发布画像。
 
@@ -197,7 +197,7 @@ test -f frontend/.env || (umask 077; cp frontend/.env.example frontend/.env)
 
 ### 业务表 DDL
 
-业务表适用于 MySQL 8.0 和 PolarDB MySQL 8.0。创建空业务库后，在 `backend/` 配置 `DATABASE_URL` 并执行 `uv run --locked alembic upgrade head`。下列六份 SQL 按业务域和公共能力列出现行表定义。已有库通过 Alembic 保留数据并增量升级。[Alembic 基线](backend/app/core/database/alembic/versions/20261130_schema_baseline.py) · [简历表收敛迁移](backend/app/core/database/alembic/versions/20261207_resume_simplify.py)
+业务表适用于 MySQL 8.0 和 PolarDB MySQL 8.0。部署人员根据目标业务库的实际表结构手工执行所需 SQL，并核对应用所需的表、列、索引和约束。下列六份 SQL 供查阅现行表定义。Compose 初始化的 XXL-JOB 使用独立库。
 
 1. [`1. schema_resume.sql`](docs/schema/1.%20schema_resume.sql) 定义简历渠道和平台编码，建立简历文档、解析任务、快照和简历明细。
 2. [`2. schema_talent.sql`](docs/schema/2.%20schema_talent.sql) 建立人才、简历归属、身份线索、疑似匹配和当前画像。
@@ -265,5 +265,3 @@ test -f frontend/.env || (umask 077; cp frontend/.env.example frontend/.env)
 公司归一优先查本地公司和别名。接入企业查询 MCP 后，可按需核验企业登记信息，确认后关联本地 `kb_company.id`。同名且无法消歧时保留原始名称，公司 ID 留空。
 
 业务连接使用 UTC+08:00。带软删除的实体表保存 `created_by`、`created_at`、`updated_by`、`updated_at` 和 `is_deleted`。创建人和更新人默认均为 `9527`。`is_deleted=0` 表示未删除，逻辑删除时写入本行 `id`。人才画像的 `talent_id` 保持唯一，供已有业务引用。
-
-无 Alembic 版本记录的已有库，先比对实际表结构与对应迁移版本，完整一致后再标记该版本。`alembic_version` 由 Alembic 管理。Compose 初始化的 XXL-JOB 使用独立库。
