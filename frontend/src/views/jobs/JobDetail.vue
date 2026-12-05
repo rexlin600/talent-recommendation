@@ -1,277 +1,542 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { blankJob, current, dateLabel, lines, newId, now, type Job, type JobData } from '../../domain/recruitment'
-import { useRecruitment } from '../../stores/recruitment'
+import { computed, nextTick, ref, watch } from 'vue'
+import {
+  jobApi, jobError, jobParseStatuses, jobStatuses,
+  type JobActivity, type JobDetail, type JobProfileInput, type JobRecordFields,
+  type JobSections, type JobSource, type JobStatus,
+} from '../../api/jobs'
+import DrawerActions from '../../components/management/DrawerActions.vue'
 import RecordDrawer from '../../components/management/RecordDrawer.vue'
+import RecordHistory from '../../components/management/RecordHistory.vue'
 import RecordStatus from '../../components/management/RecordStatus.vue'
-import { useAction } from '../../components/management/useAction'
+import RecordTime from '../../components/management/RecordTime.vue'
+import { dateLabel } from '../../domain/recruitment'
+import JobCreateDialog from './JobCreateDialog.vue'
+import JobFieldEvidence from './JobFieldEvidence.vue'
+import JobProfilePanel from './JobProfilePanel.vue'
+import JobPortraitPanel from './JobPortraitPanel.vue'
+import { copyJobFacts, copyJobSections, sectionSpecs } from './jobProfileFields'
 
-const props = defineProps<{ job?: Job }>()
-const emit = defineEmits<{ close: []; created: [id: string] }>()
-const store = useRecruitment()
-const { busy, error, notice, run } = useAction()
-const editing = ref(!props.job)
-const tab = ref('profile')
-const [profileTab, sourceTab, rulesTab, versionTab] = [
-  ['profile', '岗位画像'], ['source', '职位描述'], ['rules', '招聘要求'], ['versions', '版本与差异'],
-] as const
-const tabs = [profileTab, sourceTab, rulesTab, versionTab]
-const active = computed(() => props.job ? current(props.job) : undefined)
-const confirmed = computed(() => props.job?.versions.find(version => version.number === props.job?.confirmed))
-const draft = computed(() => active.value && active.value.number !== props.job?.confirmed ? active.value : undefined)
-const shown = computed(() => confirmed.value ?? active.value)
-const form = ref<JobData>(blankJob())
-const explanation = ref('')
-const revision = ref(0)
-const compared = ref<number>()
-const pendingState = ref<Job['state']>()
-const loadedFile = ref<HTMLInputElement>()
-const totalWeight = computed(() => form.value.weights.reduce((sum, weight) => sum + (Number(weight.value) || 0), 0))
-const compare = computed(() => props.job?.versions.find(version => version.number === compared.value))
-const jobRequirements = (data: JobData) => [
-  { label: '必要要求', entries: lines(data.required) },
-  { label: '优先条件', entries: lines(data.preferred) },
-].filter(group => group.entries.length)
-const shownRequirements = computed(() => shown.value ? jobRequirements(shown.value.data) : [])
-const activeRequirements = computed(() => active.value ? jobRequirements(active.value.data) : [])
+const props = defineProps<{ id: string; initialTab?: 'source' }>()
+const emit = defineEmits<{ close: []; changed: [] }>()
+const tabs = [['profile', '岗位详情'], ['portrait', '岗位画像'], ['source', '岗位原文'], ['evidence', '字段证据'], ['logs', '处理日志']] as const
+const tab = ref<typeof tabs[number][0]>(props.initialTab ?? 'profile')
+const action = ref<'edit' | 'confirm' | 'recruiting' | 'replace'>()
+const data = ref<JobDetail>()
+const sources = ref<JobSource[]>([])
+const activity = ref<JobActivity[]>([])
+const selectedSourceId = ref('')
+const evidenceSourceId = ref('')
+const evidenceAttemptId = ref('')
+const loading = ref(true)
+const busy = ref(false)
+const error = ref('')
+const notice = ref('')
+const reload = ref(0)
+const reviewNote = ref('')
+const status = ref<JobStatus>(1)
+const headcount = ref<number | ''>('')
+const headcountNote = ref('')
+const editor = ref<JobProfileInput>({ profile: {}, details: {} })
+const replacement = ref<{ id: string; editToken: number; profile: JobRecordFields; jdText: string }>()
+let actionToken: number
+let editBaseline: JobProfileInput
+let recruitingBaselineNote: string | null
+const actionError = ref<HTMLElement>()
+const panel = ref<HTMLDivElement>()
+const activityError = ref('')
+const activityLoading = ref(false)
 
-function begin() {
-  if (!active.value) return
-  const data = active.value.data
-  form.value = { ...data, weights: data.weights.map(weight => ({ ...weight })) }
-  explanation.value = ''
-  revision.value = active.value.number
+const profile = computed(() => data.value?.profile)
+const job = computed(() => data.value?.job)
+const companyName = computed(() => profile.value?.companyName ?? (profile.value ? null : job.value?.companyName))
+
+function profileContextValue(key: string, summaryValue: string | null | undefined) {
+  if (!profile.value) return summaryValue
+  const context = profile.value.workContext
+  const value = context && typeof context === 'object' && (context as Record<string, unknown>)[key]
+  return typeof value === 'string' && value.trim() ? value : null
+}
+
+const customerName = computed(() => data.value?.details.client?.[0]?.customerName ?? profileContextValue('customer_name', job.value?.customerName))
+const sourceJobNo = computed(() => profile.value?.sourceJobNo ?? profileContextValue('source_job_no', job.value?.sourceJobNo))
+const workCity = computed(() => profile.value?.workCity || job.value?.workCity)
+const shownFields = computed<JobProfileInput>(() => ({
+  profile: {
+    ...copyJobFacts(profile.value ?? null),
+    openHeadcount: job.value?.openHeadcount,
+    headcountChangeNote: job.value?.headcountChangeNote,
+  },
+  details: data.value?.details ?? {},
+}))
+const title = computed(() => {
+  if (action.value === 'edit') return '编辑岗位'
+  if (action.value === 'confirm') return '确认岗位档案'
+  if (action.value === 'recruiting') return '更新招聘状态'
+  return '岗位详情'
+})
+const positionName = computed(() => profile.value?.title || job.value?.title)
+const sourceForProfile = computed(() => profile.value?.parseSnapshotId
+  ? sources.value.find(source => source.attempts.some(attempt => attempt.snapshot?.id === profile.value?.parseSnapshotId)) : undefined)
+const shownSource = computed(() => sources.value.find(source => source.id === selectedSourceId.value)
+  ?? sources.value.find(source => source.selected) ?? sources.value[0])
+const originalText = computed(() => shownSource.value?.jdText
+  || shownSource.value?.attempts.find(attempt => attempt.snapshot?.rawText?.trim())?.snapshot?.rawText)
+const evidenceSource = computed(() => sources.value.find(source => source.id === evidenceSourceId.value)
+  ?? sourceForProfile.value ?? shownSource.value)
+const evidenceAttempt = computed(() => {
+  const attempts = evidenceSource.value?.attempts ?? []
+  const snapshot = profile.value?.parseSnapshotId
+  return attempts.find(attempt => attempt.id === evidenceAttemptId.value)
+    ?? (snapshot ? attempts.find(attempt => attempt.snapshot?.id === snapshot) : undefined)
+    ?? attempts.find(attempt => attempt.snapshot) ?? attempts[0]
+})
+const parseState = computed(() => job.value?.latestParseStatus)
+const running = computed(() => parseState.value === 1 || parseState.value === 2)
+const canEdit = computed(() => Boolean(job.value?.hasArchive) && !running.value)
+const sourceNeedsCorrection = computed(() => !running.value &&
+  (parseState.value === 4 || job.value?.latestParseQualityStatus === 3))
+const stateChoices = Object.entries(jobStatuses).map(([value, label]) => [Number(value) as JobStatus, label] as const)
+const primaryAction = computed(() => {
+  if (canEdit.value) return job.value?.archiveConfirmed
+    ? { label: '编辑岗位', run: startEditing }
+    : { label: '确认岗位', run: startConfirm }
+  return { label: '招聘状态', run: startRecruiting }
+})
+const hasMoreActions = computed(() => primaryAction.value.run !== startRecruiting || sourceNeedsCorrection.value)
+const activityLabels: Record<string, string> = {
+  create: '录入岗位',
+  edit_profile: '更新岗位信息',
+  confirm_profile: '确认岗位',
+  update_recruiting: '更新招聘状态',
+  initialize_recruiting: '初始化招聘缺口',
+  select_source: '选用岗位来源',
+  replace_source: '补录岗位来源',
+}
+const history = computed(() => {
+  const operations = activity.value.map(item => ({
+    at: item.createdAt,
+    actor: item.createdBy,
+    action: activityLabels[item.action] || item.action,
+    reason: item.reason ?? '',
+  }))
+  const parsing = sources.value.flatMap(source => source.attempts.flatMap(attempt => {
+    const at = attempt.finishedAt || attempt.startedAt
+    if (!at) return []
+    return [{
+      at,
+      actor: '系统',
+      action: `第 ${attempt.attemptNo} 次解析`,
+      reason: sourceLabel(source),
+      result: attempt.failureReason || (attempt.snapshot?.qualityStatus === 3 ? '字段不足，未生成档案' : jobParseStatuses[attempt.status]),
+    }]
+  }))
+  return [...operations, ...parsing].sort((left, right) => Date.parse(left.at) - Date.parse(right.at))
+})
+
+watch(reload, (_, __, onCleanup) => {
+  const controller = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  onCleanup(() => { controller.abort(); clearTimeout(timer) })
+  loading.value = !data.value
+  async function load(polling = false) {
+    const results = await Promise.allSettled([
+      jobApi.detail(props.id, controller.signal),
+      jobApi.sources(props.id, controller.signal),
+    ])
+    if (controller.signal.aborted) return
+    const [detail, sourceList] = results
+    loading.value = false
+    if (detail.status === 'fulfilled') {
+      const previous = data.value
+      data.value = detail.value
+      if (polling && previous?.job.latestParseStatus !== detail.value.job.latestParseStatus) emit('changed')
+    }
+    if (sourceList.status === 'fulfilled') sources.value = sourceList.value
+    const failed = results.find(result => result.status === 'rejected')
+    error.value = failed ? jobError(failed.reason, '无法读取岗位详情。') : ''
+    if (running.value) timer = setTimeout(() => void load(true), failed ? 5000 : 2500)
+  }
+  void load()
+}, { immediate: true })
+
+watch([tab, reload], ([current], _, onCleanup) => {
+  if (current !== 'logs') return
+  const controller = new AbortController()
+  onCleanup(() => controller.abort())
+  activityError.value = ''
+  activityLoading.value = true
+  void jobApi.activity(props.id, controller.signal)
+    .then(rows => { if (!controller.signal.aborted) activity.value = rows })
+    .catch(cause => { if (!controller.signal.aborted) activityError.value = jobError(cause, '无法读取操作记录。') })
+    .finally(() => { if (!controller.signal.aborted) activityLoading.value = false })
+})
+
+watch(action, value => {
+  if (value === 'edit' || value === 'confirm' || value === 'recruiting') {
+    void nextTick(() => document.querySelector<HTMLElement>('dialog[open] form :is(input, textarea, select)')?.focus())
+  }
+})
+
+function changeTab(value: typeof tab.value) {
+  tab.value = value
+  notice.value = ''
+  const scroller = panel.value?.closest('.drawer-body')
+  if (scroller) scroller.scrollTop = 0
+}
+
+function closeAction() {
   error.value = ''
-  editing.value = true
+  action.value = undefined
 }
 
-async function readJd(event: Event) {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  input.value = ''
-  if (!file) return
-  await run(async () => {
-    if (!/\.(txt|md|markdown)$/i.test(file.name) || file.size > 1024 * 1024) throw new Error('请选择 1 MB 以内的 TXT 或 Markdown 文件。')
-    try {
-      const text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer())
-      if (!text.trim()) throw new Error()
-      form.value.jd = text
-      form.value.source = file.name
-    } catch { throw new Error('职位文件为空或无法读取，请使用 UTF-8 文本。') }
-  }, '已载入职位描述')
+function startEditing() {
+  if (!job.value || !canEdit.value) return
+  actionToken = job.value.editToken
+  editBaseline = { profile: copyJobFacts(profile.value ?? null), details: copyJobSections(data.value?.details ?? {}) }
+  editor.value = { profile: copyJobFacts(profile.value ?? null), details: copyJobSections(data.value?.details ?? {}) }
+  action.value = 'edit'
+  error.value = ''
 }
 
-function save() {
-  const id = props.job?.id
-  return run(async () => {
-    const data: JobData = { ...form.value, weights: form.value.weights.map(weight => ({ name: weight.name, value: Number(weight.value) })) }
-    for (const key of ['title', 'company', 'city', 'owner', 'source', 'jd', 'required', 'preferred'] as const) data[key] = data[key].trim()
-    if (!data.title || !data.company || !data.city || !data.owner || !data.jd) throw new Error('请完整填写职位、公司、城市、负责人和职位描述。')
-    if (data.weights.some(weight => !Number.isInteger(weight.value) || weight.value < 0 || weight.value > 100) || totalWeight.value !== 100) {
-      throw new Error('每项权重须为 0–100 之间的整数，合计须为 100。')
+function startConfirm() {
+  if (!job.value || !canEdit.value) return
+  actionToken = job.value.editToken
+  reviewNote.value = ''
+  action.value = 'confirm'
+  error.value = ''
+}
+
+function startRecruiting() {
+  if (!job.value) return
+  actionToken = job.value.editToken
+  status.value = job.value.status
+  headcount.value = job.value.openHeadcount ?? ''
+  recruitingBaselineNote = job.value.headcountChangeNote
+  headcountNote.value = recruitingBaselineNote ?? ''
+  action.value = 'recruiting'
+  error.value = ''
+}
+
+function startReplacement() {
+  const current = data.value
+  if (!current || busy.value) return
+  const fields = copyJobFacts(current.profile)
+  fields.title ||= current.job.title
+  fields.companyName ||= current.job.companyName
+  fields.workCity ||= current.job.workCity
+  replacement.value = { id: props.id, editToken: current.job.editToken, profile: fields, jdText: originalText.value ?? '' }
+  action.value = 'replace'
+  error.value = ''
+}
+
+async function mutate(operation: () => Promise<unknown>, success: string) {
+  if (busy.value) return
+  busy.value = true
+  error.value = ''
+  notice.value = ''
+  try {
+    const result = await operation()
+    if (result && typeof result === 'object' && 'job' in result) {
+      data.value = result as JobDetail
     }
-    const at = now()
-    if (!id) {
-      const newJobId = newId('J')
-      await store.save(state => {
-        state.jobs.unshift({ id: newJobId, state: '待确认', confirmed: null, versions: [{ number: 1, data, at, reason: '录入职位描述' }] })
-      })
-      emit('created', newJobId)
-      return
+    action.value = undefined
+    notice.value = success
+    reload.value++
+    emit('changed')
+  } catch (cause) {
+    error.value = jobError(cause)
+    void nextTick(() => actionError.value?.focus({ preventScroll: true }))
+  } finally {
+    busy.value = false
+  }
+}
+
+function saveProfile() {
+  const profileFields: JobRecordFields = {}
+  for (const [key, value] of Object.entries(editor.value.profile)) {
+    if (JSON.stringify(value) !== JSON.stringify(editBaseline.profile[key])) profileFields[key] = value
+  }
+  const details: JobSections = {}
+  for (const section of sectionSpecs) {
+    const name = section.name
+    const values = editor.value.details[name] ?? []
+    const rows = name === 'client' || name === 'workSchedule'
+      ? values.filter(row => Object.values(row).some(value => value != null && value !== '')) : values
+    if (name === 'employmentStages') {
+      for (const row of rows) if (row.stageType !== 3 && row.offJobTraining != null) row.offJobTraining = null
     }
-    const reason = explanation.value.trim()
-    if (!reason) throw new Error('请填写修订说明。')
-    await store.save(state => {
-      const job = state.jobs.find(item => item.id === id)
-      if (!job || current(job).number !== revision.value) throw new Error('职位已更新，请重新打开编辑面板。')
-      job.versions.push({ number: revision.value + 1, at, data, reason })
-    })
-    editing.value = false
-    tab.value = 'versions'
-  }, '职位草稿已保存')
+    if (JSON.stringify(rows) !== JSON.stringify(editBaseline.details[name] ?? [])) {
+      details[name] = name === 'recruitingContacts' ? rows.map(row => {
+        const { hasPhone, hasWechat, ...fields } = row
+        for (const key of ['phone', 'wechat']) {
+          if (typeof fields[key] === 'string') fields[key] = fields[key].trim()
+        }
+        return fields
+      }) : rows
+    }
+  }
+  if (!Object.keys(profileFields).length && !Object.keys(details).length) {
+    closeAction()
+    return
+  }
+  void mutate(() => jobApi.save(props.id, actionToken, { profile: profileFields, details }), '已保存岗位信息，请确认更新。')
 }
 
-function approve() {
-  const id = props.job?.id
-  const number = draft.value?.number
-  return run(async () => {
-    await store.save(state => {
-      const job = state.jobs.find(item => item.id === id)
-      if (!job || current(job).number !== number || job.confirmed === number) throw new Error('草稿已更新，请重新核对后确认。')
-      if (!current(job).data.required.trim()) throw new Error('请先填写至少一项必要要求。')
-      job.confirmed = number
-      if (job.state === '待确认') job.state = '已暂停'
-    })
-    tab.value = 'profile'
-  }, '职位版本已确认')
+function confirmProfile() {
+  void mutate(() => jobApi.confirm(props.id, actionToken, reviewNote.value.trim()), '已确认岗位。')
 }
 
-function changeState() {
-  const id = props.job?.id
-  const previous = props.job?.state
-  const target = pendingState.value
-  return run(async () => {
-    await store.save(state => {
-      const job = state.jobs.find(item => item.id === id)
-      if (!job || job.confirmed === null || job.state !== previous || !target) throw new Error('职位状态已更新，请刷新后重试。')
-      job.state = target
-    })
-    pendingState.value = undefined
-  }, '招聘状态已更新')
+function updateRecruiting() {
+  const note = headcountNote.value.trim() || null
+  void mutate(() => jobApi.recruiting(props.id, {
+    editToken: actionToken,
+    status: status.value,
+    openHeadcount: headcount.value === '' ? null : Number(headcount.value),
+    headcountChangeNote: note === recruitingBaselineNote ? undefined : note,
+  }), '已更新招聘状态。')
 }
+
+function sourceReplaced() {
+  closeAction()
+  selectedSourceId.value = ''
+  evidenceSourceId.value = ''
+  evidenceAttemptId.value = ''
+  changeTab('source')
+  reload.value++
+  emit('changed')
+}
+
+function sourceLabel(source: JobSource) {
+  return source.fileName || `录入文本 ${dateLabel(source.receivedAt)}`
+}
+
+function selectEvidenceSource(id: string) {
+  evidenceSourceId.value = id
+  evidenceAttemptId.value = ''
+}
+
+function viewAttemptEvidence(sourceId: string, attemptId: string) {
+  evidenceSourceId.value = sourceId
+  evidenceAttemptId.value = attemptId
+  changeTab('evidence')
+}
+
+function canRetry(source: JobSource) {
+  if (!source.jdText && !source.originalUrl) return false
+  const latest = source.attempts[0]
+  if (!latest) return source.selected
+  if (latest.status === 1 || latest.status === 2) return false
+  if (latest.status === 4 || latest.status === 5 || latest.snapshot?.qualityStatus === 3) return true
+  const snapshotId = profile.value?.parseSnapshotId
+  return source.selected && (!snapshotId || !source.attempts.some(attempt => attempt.snapshot?.id === snapshotId))
+}
+
 </script>
 
 <template>
-  <RecordDrawer open wide :title="editing ? (job ? '修订职位描述' : '录入职位') : pendingState ? '变更招聘状态' : shown?.data.title || '职位详情'"
-    :subtitle="job?.id" @close="!busy && emit('close')">
-    <template v-if="!editing && !pendingState" #tabs>
-      <button v-for="[key, label] in tabs" :key="key" type="button" :aria-pressed="tab === key" @click="tab = key; error = ''">{{ label }}</button>
+  <JobCreateDialog v-if="action === 'replace' && replacement" :replacing="replacement" @close="closeAction"
+    @created="sourceReplaced" />
+  <RecordDrawer v-else class="record-detail job-detail" open wide :title="title" @close="!busy && (action ? closeAction() : emit('close'))">
+    <template v-if="!action && data" #tabs>
+      <button v-for="[key, label] in tabs" :key="key" type="button" :aria-pressed="tab === key" @click="changeTab(key)">{{ label }}</button>
+      <DrawerActions v-if="job" label="岗位操作" :disabled="busy || loading">
+        <button type="button" class="register-button primary" :disabled="busy || loading" @click="primaryAction.run()">{{ primaryAction.label }}</button>
+        <template v-if="hasMoreActions" #more>
+          <button v-if="primaryAction.run !== startRecruiting" type="button" :disabled="busy || loading" @click="startRecruiting">招聘状态</button>
+          <button v-if="primaryAction.run === startConfirm" type="button" :disabled="busy || loading" @click="startEditing">编辑岗位</button>
+          <button v-if="sourceNeedsCorrection" type="button" :disabled="busy || loading" @click="startReplacement">补录岗位来源</button>
+        </template>
+      </DrawerActions>
     </template>
-
-    <form v-if="editing" id="job-edit" class="drawer-stack" @submit.prevent="save">
-      <section class="detail-section">
-        <div class="detail-section-heading">
-          <h3>职位信息</h3>
-          <input ref="loadedFile" type="file" class="sr-only" tabindex="-1" aria-label="职位描述文件" accept=".txt,.md,.markdown" @change="readJd">
-          <button type="button" class="text-button" :disabled="busy" @click="loadedFile?.click()">载入文本文件</button>
-        </div>
-        <div class="form-grid">
-          <label class="form-field"><span>职位名称 *</span><input v-model="form.title" required></label>
-          <label class="form-field"><span>公司 *</span><input v-model="form.company" required></label>
-          <label class="form-field"><span>城市 *</span><input v-model="form.city" required></label>
-          <label class="form-field"><span>负责人 *</span><input v-model="form.owner" required></label>
-          <label class="form-field full-field"><span>职位描述 *</span><textarea v-model="form.jd" required rows="7" /></label>
-        </div>
-      </section>
-      <section class="detail-section">
-        <h3>招聘要求</h3>
-        <label class="form-field"><span>必要要求</span><textarea v-model="form.required" rows="4" placeholder="确认版本前填写，每行一项" /></label>
-      </section>
-      <details class="detail-section job-extra-fields">
-        <summary>职位来源与优先条件</summary>
-        <div class="form-grid">
-          <label class="form-field"><span>职位来源</span><input v-model="form.source"></label>
-          <label class="form-field"><span>优先条件</span><textarea v-model="form.preferred" rows="4" placeholder="每行填写一项" /></label>
-        </div>
-      </details>
-      <section class="detail-section">
-        <div class="detail-section-heading"><h3>匹配权重</h3><span class="job-total-weight" :data-valid="totalWeight === 100">合计 {{ totalWeight }} / 100</span></div>
-        <div class="weight-grid">
-          <label v-for="weight in form.weights" :key="weight.name" class="form-field"><span>{{ weight.name }}</span>
-            <input v-model.number="weight.value" type="number" min="0" max="100" required>
-          </label>
-        </div>
-      </section>
-      <label v-if="job" class="form-field"><span>修订说明 *</span><textarea v-model="explanation" required rows="2" /></label>
-    </form>
-
-    <p v-else-if="pendingState" class="drawer-note">将「{{ shown?.data.title }}」从{{ job?.state }}调整为{{ pendingState }}。</p>
-
-    <div v-else-if="job && shown" class="drawer-stack">
-      <div class="dossier job-dossier">
-        <div class="job-dossier-identity">
-          <strong class="job-company">{{ shown.data.company }}</strong>
-          <ul class="job-dossier-facts">
-            <li v-if="shown.data.city">{{ shown.data.city }}</li>
-            <li v-if="shown.data.owner">负责人 {{ shown.data.owner }}</li>
-            <li v-if="shown.data.source">来源 {{ shown.data.source }}</li>
-          </ul>
-        </div>
-        <div class="job-dossier-state">
-          <RecordStatus :status="job.state" />
-          <span v-if="confirmed" class="record-tag job-confirmed">确认版 v{{ confirmed.number }}</span>
-          <span v-if="draft" class="record-tag job-pending">待确认 v{{ draft.number }}</span>
-        </div>
-      </div>
-      <template v-if="tab === 'profile'">
-        <section class="detail-section">
-          <h3>招聘要求 <small v-if="confirmed && draft" class="job-version-context">确认版 v{{ shown.number }}</small></h3>
-          <div v-if="shownRequirements.length" class="comparison-grid" :class="{ 'job-single-column': shownRequirements.length === 1 }">
-            <div v-for="group in shownRequirements" :key="group.label">
-              <h4>{{ group.label }}</h4>
-              <ul class="detail-list"><li v-for="(entry, index) in group.entries" :key="index">{{ entry }}</li></ul>
+    <div ref="panel" class="drawer-stack">
+      <p v-if="error" ref="actionError" class="register-warning" tabindex="-1" role="alert">
+        {{ error }}<button v-if="!action && !busy" type="button" class="text-button" @click="reload++">重新读取</button>
+      </p>
+      <p v-if="notice && !action" class="drawer-note" role="status">{{ notice }}</p>
+      <form v-if="action === 'edit'" id="job-edit" @submit.prevent="saveProfile">
+        <fieldset class="form-fieldset" :disabled="busy"><JobProfilePanel v-model="editor" editing /></fieldset>
+      </form>
+      <form v-else-if="action === 'confirm'" id="job-confirm" class="detail-section drawer-stack" @submit.prevent="confirmProfile">
+        <p class="drawer-note">确认后，系统会根据当前岗位信息生成岗位画像。</p>
+        <label class="form-field"><span>确认说明（选填）</span>
+          <textarea v-model="reviewNote" maxlength="1000" rows="4" :disabled="busy" />
+        </label>
+      </form>
+      <form v-else-if="action === 'recruiting'" id="job-recruiting" class="detail-section form-grid" @submit.prevent="updateRecruiting">
+        <label class="form-field"><span>招聘状态</span>
+          <select v-model="status" :disabled="busy">
+            <option v-for="[value, label] in stateChoices" :key="value" :value="value" :disabled="value === 2 && !job?.archiveConfirmed && job?.status !== 2">{{ label }}</option>
+          </select>
+        </label>
+        <label class="form-field"><span>当前缺口</span><input v-model.number="headcount" :disabled="busy" type="number" min="0" max="4294967295" step="1"></label>
+        <label class="form-field full-field"><span>缺口变更备注</span><textarea v-model="headcountNote" :disabled="busy" rows="3" maxlength="2000" /></label>
+      </form>
+      <p v-else-if="loading" class="secondary" role="status">正在读取岗位详情…</p>
+      <template v-else-if="job">
+        <header class="job-detail-summary">
+          <div class="job-summary-title">
+            <h3>{{ positionName || `岗位 #${id}` }}</h3>
+            <RecordStatus :status="jobStatuses[job.status]" />
+            <span v-if="sourceJobNo" class="job-summary-identifier">岗位编号 {{ sourceJobNo }}</span>
+            <span v-else-if="positionName" class="job-summary-identifier">#{{ id }}</span>
+          </div>
+          <dl v-if="companyName || customerName || workCity || job.openHeadcount != null || job.recruitingStartedOn" class="job-summary-fields">
+            <div v-if="companyName"><dt>用人单位</dt><dd class="job-summary-organization">{{ companyName }}</dd></div>
+            <div v-if="customerName"><dt>客户</dt><dd class="job-summary-organization">{{ customerName }}</dd></div>
+            <div v-if="workCity"><dt>工作城市</dt><dd>{{ workCity }}</dd></div>
+            <div v-if="job.openHeadcount != null"><dt>待招人数</dt><dd class="job-summary-headcount">{{ job.openHeadcount }} 人</dd></div>
+            <div v-if="job.recruitingStartedOn"><dt>本轮开始</dt><dd>{{ job.recruitingStartedOn }}</dd></div>
+          </dl>
+        </header>
+        <section v-if="tab === 'profile'" class="job-overview-information" aria-label="岗位信息">
+          <p v-if="!job.hasArchive" class="drawer-note job-profile-notice">
+            {{ running ? '正在解析岗位信息。' : '暂无结构化岗位信息。' }}
+            <button type="button" class="text-button" @click="changeTab('source')">查看岗位原文</button>
+          </p>
+          <JobProfilePanel :model-value="shownFields" />
+        </section>
+        <JobPortraitPanel v-else-if="tab === 'portrait'" :job-id="id"
+          :archive-confirmed="job.archiveConfirmed" :edit-token="job.editToken" />
+        <template v-else-if="tab === 'source'">
+          <section class="detail-section">
+            <div class="detail-section-heading record-original-heading">
+              <h3>岗位原文</h3>
+              <div class="job-detail-states">
+                <a v-if="shownSource?.originalUrl" :href="jobApi.originalHref(id, shownSource.id)" class="register-button record-original-download">下载原件</a>
+                <button type="button" class="text-button" :disabled="busy" @click="startReplacement">补录岗位来源</button>
+              </div>
             </div>
+            <label v-if="shownSource" class="form-field job-source-selector"><span>原文来源</span>
+              <select :value="shownSource.id" @change="selectedSourceId = ($event.target as HTMLSelectElement).value">
+                <option v-for="source in sources" :key="source.id" :value="source.id">{{ sourceLabel(source) }}{{ source.selected ? ' · 当前来源' : '' }}</option>
+              </select>
+            </label>
+            <p v-if="shownSource?.extractionComplete === false" class="register-warning" role="status">
+              正文尚未提取完整。已保留可读取部分，你可以下载原件核对或重新解析。
+            </p>
+            <p v-else-if="shownSource?.extractionMethod === 'vision' || shownSource?.extractionMethod === 'cloud-document'" class="drawer-note">
+              正文含模型转写内容，可下载原件核对。
+            </p>
+            <ul v-if="shownSource?.extractionWarnings?.length" class="secondary">
+              <li v-for="warning in shownSource.extractionWarnings" :key="warning">{{ warning }}</li>
+            </ul>
+            <div v-if="originalText?.trim()" class="record-original-text" role="region" aria-label="岗位原文" tabindex="0">{{ originalText }}</div>
+            <p v-else class="secondary">{{ shownSource?.originalUrl ? '暂无提取正文，可下载原件查看。' : '暂无可查看的岗位正文。' }}</p>
+          </section>
+        </template>
+        <section v-else-if="tab === 'evidence'" class="detail-section">
+          <h3>字段与原文证据</h3>
+          <div v-if="evidenceSource" class="form-grid job-evidence-selectors">
+            <label class="form-field"><span>原文来源</span>
+              <select :value="evidenceSource.id" @change="selectEvidenceSource(($event.target as HTMLSelectElement).value)">
+                <option v-for="source in sources" :key="source.id" :value="source.id">{{ sourceLabel(source) }}{{ source.selected ? ' · 当前来源' : '' }}</option>
+              </select>
+            </label>
+            <label v-if="evidenceSource.attempts.length" class="form-field"><span>解析尝试</span>
+              <select :value="evidenceAttempt?.id" @change="evidenceAttemptId = ($event.target as HTMLSelectElement).value">
+                <option v-for="attempt in evidenceSource.attempts" :key="attempt.id" :value="attempt.id">第 {{ attempt.attemptNo }} 次解析 · {{ jobParseStatuses[attempt.status] }}</option>
+              </select>
+            </label>
           </div>
-          <p v-if="!shown.data.required.trim()" class="job-pending-text">待补充必要要求。</p>
+          <JobFieldEvidence v-if="evidenceAttempt?.snapshot" :snapshot="evidenceAttempt.snapshot" />
+          <p v-else class="secondary">{{ evidenceAttempt?.failureReason || '本次尝试暂无可用的解析快照。' }}</p>
         </section>
-      </template>
-      <section v-if="tab === 'source'" class="detail-section">
-        <h3>职位描述原文 <small class="job-version-context">{{ draft ? '待确认' : '确认版' }} v{{ active?.number }}</small></h3>
-        <pre class="source-text jd-text">{{ active?.data.jd }}</pre>
-      </section>
-      <template v-if="tab === 'rules' && active">
-        <section class="detail-section">
-          <h3>招聘要求 <small class="job-version-context">{{ draft ? '待确认' : '确认版' }} v{{ active.number }}</small></h3>
-          <div v-if="activeRequirements.length" class="comparison-grid" :class="{ 'job-single-column': activeRequirements.length === 1 }">
-            <div v-for="group in activeRequirements" :key="group.label">
-              <h4>{{ group.label }}</h4>
-              <ul class="detail-list"><li v-for="(entry, index) in group.entries" :key="index">{{ entry }}</li></ul>
+        <template v-else>
+          <section class="detail-section">
+            <h3>操作记录</h3>
+            <p v-if="activityLoading" class="secondary" role="status">正在加载操作记录…</p>
+            <p v-else-if="activityError" class="register-warning" role="alert">{{ activityError }}</p>
+            <RecordHistory v-else :history="history" />
+          </section>
+          <p v-if="!sources.length" class="secondary">暂无来源和解析记录。</p>
+          <section v-for="source in sources" :key="source.id" class="detail-section">
+            <div class="detail-section-heading job-source-heading">
+              <h3>{{ sourceLabel(source) }}</h3>
+              <span v-if="source.selected" class="record-tag">当前来源</span>
+              <button v-else-if="source.id === sourceForProfile?.id || source.jdText || source.originalUrl"
+                type="button" class="text-button" :disabled="busy"
+                @click="mutate(() => jobApi.selectSource(id, source.id, job!.editToken),
+                  source.id === sourceForProfile?.id ? '已选用该来源。' : '已选用来源，解析完成后更新岗位。')">选为当前来源</button>
+              <button v-if="!source.attempts.length && canRetry(source)" type="button" class="text-button" :disabled="busy"
+                @click="mutate(() => jobApi.retry(id, source.id), '已提交重新解析。')">重新解析</button>
             </div>
-          </div>
-          <p v-if="!active.data.required.trim()" class="job-pending-text">待补充必要要求。</p>
-        </section>
-        <section class="detail-section">
-          <h3>匹配权重</h3>
-          <ul class="weight-list"><li v-for="weight in active.data.weights" :key="weight.name">
-            <span>{{ weight.name }}</span><meter min="0" max="100" :value="weight.value" :aria-label="weight.name + '权重'" /><span>{{ weight.value }}%</span>
-          </li></ul>
-        </section>
-      </template>
-      <template v-if="tab === 'versions'">
-        <section class="detail-section">
-          <h3>职位版本</h3>
-          <ul class="drawer-list"><li v-for="version in [...job.versions].reverse()" :key="version.number">
-            <div><strong>v{{ version.number }}</strong><small>{{ version.reason }} / {{ dateLabel(version.at) }}</small></div>
-            <span class="record-tag">{{ version.number === job.confirmed ? '当前确认版' : version.number === draft?.number ? '待确认' : '历史版' }}</span>
-            <button type="button" class="text-button" @click="compared = version.number">查看版本</button>
-          </li></ul>
-        </section>
-        <section v-if="compare" class="detail-section">
-          <h3>{{ confirmed && compare.number !== confirmed.number ? '与当前确认版对照' : '版本原文' }}</h3>
-          <div class="comparison-grid">
-            <div v-if="confirmed && compare.number !== confirmed.number"><h4>当前确认版 v{{ confirmed.number }}</h4><pre class="source-text jd-text">{{ confirmed.data.jd }}</pre></div>
-            <div><h4>版本 v{{ compare.number }}</h4><pre class="source-text jd-text">{{ compare.data.jd }}</pre></div>
-          </div>
-        </section>
+            <ul class="drawer-list">
+              <li v-for="(attempt, index) in source.attempts" :key="attempt.id">
+                <div>
+                  <strong>第 {{ attempt.attemptNo }} 次解析</strong><small v-if="attempt.failureReason">{{ attempt.failureReason }}</small>
+                </div>
+                <RecordTime v-if="attempt.finishedAt || attempt.startedAt" :value="attempt.finishedAt || attempt.startedAt || ''" />
+                <RecordStatus :status="jobParseStatuses[attempt.status]" />
+                <button v-if="attempt.snapshot" type="button" class="text-button" @click="viewAttemptEvidence(source.id, attempt.id)">查看证据</button>
+                <button v-if="index === 0 && canRetry(source)" type="button" class="text-button" :disabled="busy"
+                  @click="mutate(() => jobApi.retry(id, source.id), '已提交重新解析。')">重新解析</button>
+              </li>
+            </ul>
+          </section>
+        </template>
       </template>
     </div>
-    <p v-if="error" class="inline-error" role="alert">{{ error }}</p>
-    <p v-if="notice" class="action-notice" role="status">{{ notice }}</p>
-
-    <template #footer>
-      <template v-if="editing">
-        <button type="button" class="register-button" :disabled="busy" @click="job ? (editing = false, error = '') : emit('close')">取消</button>
-        <button type="submit" form="job-edit" class="register-button primary" :disabled="busy">保存职位草稿</button>
-      </template>
-      <template v-else-if="pendingState">
-        <button type="button" class="register-button" :disabled="busy" @click="pendingState = undefined; error = ''">取消</button>
-        <button type="button" class="register-button primary" :disabled="busy" @click="changeState">确认状态变更</button>
-      </template>
-      <template v-else-if="job">
-        <button v-if="job.confirmed !== null && job.state !== '已关闭'" type="button" class="register-button" :disabled="busy" @click="pendingState = '已关闭'; error = ''">关闭职位</button>
-        <button v-if="job.confirmed !== null" type="button" class="register-button" :disabled="busy"
-          @click="pendingState = job.state === '招聘中' ? '已暂停' : '招聘中'; error = ''">{{ job.state === '招聘中' ? '暂停招聘' : '开放职位' }}</button>
-        <button type="button" class="register-button" :class="{ primary: !draft }" :disabled="busy" @click="begin">修订职位</button>
-        <button v-if="draft" type="button" class="register-button primary" :disabled="busy" @click="approve">确认职位版本</button>
-      </template>
+    <template v-if="action" #footer>
+      <button type="button" class="register-button" :disabled="busy" @click="closeAction">取消</button>
+      <button v-if="action === 'edit'" type="submit" form="job-edit" class="register-button primary" :disabled="busy">保存岗位信息</button>
+      <button v-else-if="action === 'confirm'" type="submit" form="job-confirm" class="register-button primary" :disabled="busy">确认岗位</button>
+      <button v-else-if="action === 'recruiting'" type="submit" form="job-recruiting" class="register-button primary" :disabled="busy">保存招聘状态</button>
     </template>
   </RecordDrawer>
 </template>
 
 <style scoped>
-.job-extra-fields summary { cursor: pointer; font-weight: var(--font-weight-strong); }
-.job-extra-fields[open] summary { margin-bottom: 9px; }
-.job-dossier { justify-content: space-between; gap: 7px 14px; }
-.job-dossier-identity { min-width: min(220px, 100%); }
-.job-company { color: var(--accent); overflow-wrap: anywhere; }
-.job-dossier-facts, .job-dossier-state { display: flex; flex-wrap: wrap; gap: 3px 10px; }
-.job-dossier-facts { margin: 4px 0 0; padding: 0; list-style: none; color: var(--quiet); font-size: var(--font-size-meta); }
-.job-dossier-facts li { overflow-wrap: anywhere; }
-.job-dossier-state { align-items: center; }
-.job-confirmed, .job-total-weight[data-valid="true"] { color: var(--candidate-green); }
-.job-pending, .job-pending-text, .job-total-weight[data-valid="false"] { color: var(--candidate-orange); }
-.job-pending-text { margin: 5px 0 0; }
-.job-total-weight, .job-version-context { font-size: var(--font-size-meta); font-weight: var(--font-weight-strong); }
-.job-version-context { color: var(--quiet); }
-.job-single-column { grid-template-columns: minmax(0, 1fr); }
+:global(.job-detail.drawer-wide:not(.drawer-full)) {
+  width: min(100%, clamp(52rem, 84vw, 86rem));
+}
+.job-detail-summary {
+  padding: 14px clamp(14px, 2.2%, 24px);
+  border: 1px solid var(--rule);
+  border-block-start: 3px solid var(--candidate-teal);
+  border-radius: 12px;
+  background: var(--paper);
+}
+.job-summary-title { display: flex; align-items: center; flex-wrap: wrap; min-inline-size: 0; gap: 6px 10px; }
+.job-summary-title h3 {
+  min-inline-size: 0;
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--font-size-title);
+  line-height: var(--line-height-title);
+  overflow-wrap: anywhere;
+}
+.job-summary-identifier { color: var(--quiet); font-size: var(--font-size-meta); overflow-wrap: anywhere; }
+.job-summary-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  min-inline-size: 0;
+  margin: 10px 0 0;
+  padding-block-start: 9px;
+  border-block-start: 1px solid var(--soft-rule);
+}
+.job-summary-fields > div { display: flex; align-items: baseline; gap: 6px; min-inline-size: 0; max-inline-size: 100%; }
+.job-summary-fields dt { flex: none; color: var(--quiet); font-size: var(--font-size-meta); }
+.job-summary-fields dd { min-inline-size: 0; margin: 0; overflow-wrap: anywhere; }
+.job-summary-organization { color: var(--candidate-green); font-weight: var(--font-weight-semibold); }
+.job-summary-headcount { color: var(--candidate-blue); font-weight: var(--font-weight-semibold); }
+.job-detail-states { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.job-overview-information {
+  display: grid;
+  min-inline-size: 0;
+  gap: 8px;
+}
+.job-profile-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-inline-size: 0;
+}
+.job-detail .job-source-selector { max-inline-size: 32rem; margin-block-end: 10px; }
+.job-evidence-selectors { margin-block: 6px 10px; }
+.job-source-heading { justify-content: flex-start; flex-wrap: wrap; }
+.job-source-heading h3 { overflow-wrap: anywhere; }
+@media (width < 600px) { .drawer-list li { flex-wrap: wrap; } }
 </style>

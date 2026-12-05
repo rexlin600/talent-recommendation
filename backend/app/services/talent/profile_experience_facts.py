@@ -143,6 +143,8 @@ def _claims(period, items, knowledge, archived, *, backfill=False):
         quote = item["evidence"][0]["snippet"]
         if source_origin in ("archive_semantic", "talent_semantic"):
             relationship = facts["relationship"]
+            if facts.get("inferred") and relationship in _DURATION_RELATIONSHIPS:
+                continue
             origin = source_origin
         elif source_origin == "company_directory":
             relationship = "employer_industry" if is_work else "project_context"
@@ -180,14 +182,16 @@ def _experience(period, source, parent, primary, knowledge, dimensions, ref):
         else None
     )
     company = next((item for item in industries if item["kind"] == "company"), {})
+    skill_items = [
+        item for item in dimensions["skill_method"][ref] if item["kind"] == "skill_use"
+    ]
     skills = [
         {
             "name": _masked(item["label"]),
             "conceptCode": item.get("concept_code"),
             "evidence": _masked(item["evidence"][0]["snippet"], 500),
         }
-        for item in dimensions["skill_method"][ref]
-        if item["kind"] == "skill_use"
+        for item in skill_items
     ]
     experience = {
         "kind": "work" if is_work else "project",
@@ -229,15 +233,25 @@ def _experience(period, source, parent, primary, knowledge, dimensions, ref):
         "skills": skills,
     }
     classification_input = experience
-    if archive is not None and not any(
-        item["catalog"] == "industry" for item in archive
+    if archive is not None and (
+        is_work or not any(item["catalog"] == "industry" for item in archive)
     ):
         classification_input = experience | {
             "industries": _claims(period, industries, knowledge, archive, backfill=True)
         }
     experience.update(
         experience_classification(
-            classification_input, row, knowledge, experience_ref=ref
+            classification_input,
+            row,
+            knowledge,
+            experience_ref=ref,
+            standard_skills=[
+                skill
+                for skill, item in zip(skills, skill_items, strict=True)
+                if skill["conceptCode"]
+                and item["facts"].get("origin")
+                not in ("archive_semantic", "talent_semantic")
+            ],
         )
     )
     return experience

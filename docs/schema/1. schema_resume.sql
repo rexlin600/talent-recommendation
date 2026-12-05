@@ -171,6 +171,7 @@ CREATE TABLE resume_education (
   degree_name VARCHAR(80) NULL COMMENT '学位名称',
   education_level TINYINT UNSIGNED NULL COMMENT '学历层次 1 高中及以下、2 大专、3 本科、4 硕士、5 博士、6 其他',
   is_full_time TINYINT UNSIGNED NOT NULL DEFAULT 2 COMMENT '是否全日制 0 否、1 是、2 未知',
+  is_unified_admission TINYINT UNSIGNED NOT NULL DEFAULT 2 COMMENT '招生方式 0 非统招、1 统招、2 未知',
   created_by VARCHAR(64) NOT NULL DEFAULT '9527' COMMENT '创建人',
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
   updated_by VARCHAR(64) NOT NULL DEFAULT '9527' COMMENT '更新人',
@@ -188,7 +189,8 @@ CREATE TABLE resume_education (
   KEY idx_resume_education_degree (degree_name, is_deleted, resume_id),
   KEY idx_resume_education_level (education_level, is_deleted, resume_id),
   CONSTRAINT ck_resume_education_is_ongoing CHECK (is_ongoing IN (0, 1, 2)),
-  CONSTRAINT ck_resume_education_is_full_time CHECK (is_full_time IN (0, 1, 2))
+  CONSTRAINT ck_resume_education_is_full_time CHECK (is_full_time IN (0, 1, 2)),
+  CONSTRAINT ck_resume_education_is_unified_admission CHECK (is_unified_admission IN (0, 1, 2))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='简历教育经历';
 
 -- 求职意向中的职能保留原文 职位、行业和职能归一后填写相应概念编码。

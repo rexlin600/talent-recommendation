@@ -70,6 +70,10 @@ class Settings(BaseSettings):
     resume_mapping_max_tokens: int = Field(default=16_384, gt=0)
     resume_mapping_temperature: float = Field(default=0, ge=0, lt=2)
     resume_mapping_enable_thinking: bool = False
+    job_parser_cloud_enabled: bool | None = None
+    job_portrait_model_enabled: bool = True
+    job_portrait_model: str = Field(default="qwen3.8-flash", min_length=1, max_length=64)
+    job_portrait_model_timeout_seconds: float = Field(default=30, gt=0, le=120)
 
     talent_profile_model_enabled: bool = True
     talent_profile_model: str = Field(
@@ -95,6 +99,12 @@ class Settings(BaseSettings):
     xxl_job_listen_host: str = "127.0.0.1"
     xxl_job_listen_port: int = Field(default=9999, ge=1, le=65535)
     xxl_job_log_dir: Path = BACKEND_DIR / ".runtime" / "xxl-job"
+
+    @property
+    def job_parser_cloud_active(self) -> bool:
+        if self.job_parser_cloud_enabled is not None:
+            return self.job_parser_cloud_enabled
+        return self.resume_parser_cloud_enabled
 
     def require_database_url(self) -> URL:
         if self.database_url is None:

@@ -345,6 +345,10 @@ def _score_order(item):
 def _append_candidate(accepted, item):
     key = item["catalog"], item["conceptCode"], item["relation"]
     if previous := accepted.get(key):
+        if bool(previous.get("inferred")) != bool(item.get("inferred")):
+            if not item.get("inferred"):
+                accepted[key] = item
+            return
         best = max((previous, item), key=_score_order)
         evidence = {
             (clip["field"], clip["snippet"], clip["location"]): clip

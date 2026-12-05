@@ -16,7 +16,7 @@ const groups = [
   {
     className: 'talent-intent-secondary', columns: [
       { key: 'expectedIndustry', label: '期望行业' },
-      { key: 'expectedTitle', label: '期望职位' },
+      { key: 'expectedTitle', label: '期望岗位' },
     ],
   },
 ]

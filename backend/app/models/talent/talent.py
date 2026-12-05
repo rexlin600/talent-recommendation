@@ -53,16 +53,28 @@ talent = Table(
         server_default=text("0"),
     ),
     *audit_columns(),
-    Index("idx_talent_tenant_state", "tenant_id", "is_deleted", "state", "id"),
-    Index("idx_talent_merged", "merged_into_talent_id"),
-    Index("idx_talent_active", "is_deleted", "state", "last_active_at", "id"),
-    Index(
-        "idx_talent_job_search",
-        "is_deleted",
-        "state",
-        "job_search_status",
-        "last_active_at",
-        "id",
-    ),
     **MYSQL_TABLE_OPTIONS,
+)
+Index(
+    "idx_talent_tenant_state",
+    talent.c.tenant_id,
+    talent.c.is_deleted,
+    talent.c.state,
+    talent.c.id,
+)
+Index("idx_talent_merged", talent.c.merged_into_talent_id)
+Index(
+    "idx_talent_active",
+    talent.c.is_deleted,
+    talent.c.state,
+    talent.c.last_active_at,
+    talent.c.id,
+)
+Index(
+    "idx_talent_job_search",
+    talent.c.is_deleted,
+    talent.c.state,
+    talent.c.job_search_status,
+    talent.c.last_active_at,
+    talent.c.id,
 )

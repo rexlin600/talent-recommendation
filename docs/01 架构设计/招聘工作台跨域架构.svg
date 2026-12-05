@@ -33,7 +33,7 @@
   <g data-graph-role="reserved" data-graph-bounds="72,33,1200,130">
     <path d="M74 93 Q257 101 475 92" fill="none" stroke="#e9d599" stroke-width="7" stroke-linecap="round" opacity=".8"/>
     <text x="72" y="82" class="headline">招聘工作台跨域架构</text>
-    <text x="73" y="123" class="subtitle">目标架构 · 从证据抽取、词条归一和画像构建，到按职位召回与排序</text>
+    <text x="73" y="123" class="subtitle">目标架构 · 从证据抽取、词条归一和画像构建，到按岗位召回与排序</text>
   </g>
   <g data-graph-role="reserved" data-graph-bounds="72,169,350,197">
     <text x="72" y="189" class="section">业务主线</text>
@@ -135,7 +135,7 @@
       <rect x="5" y="10" width="22" height="16" rx="2"/>
       <path d="M12 10V6h8v4 M5 16h22 M14 16v3h4v-3"/>
     </g>
-    <text x="1467" y="630" class="card-title">职位管理</text>
+    <text x="1467" y="630" class="card-title">岗位管理</text>
     <text x="1404" y="674" class="body">招聘方确认必要条件、范围和比较规则</text>
     <text x="1404" y="705" class="body">高中及以上、会开车、有驾照分项核验</text>
     <text x="1404" y="744" class="key">job / job_profile / job_requirement</text>
@@ -146,8 +146,8 @@
     <text x="96" y="900" class="foot-body">核验联系方式及经历线索，冲突转人工复核</text>
     <text x="96" y="929" class="foot-body">一份简历最多一个当前归属，七维统一发布</text>
     <text x="690" y="865" class="foot-title">发布与读取</text>
-    <text x="690" y="900" class="foot-body">冻结职位、人才画像、计算规则和索引代次</text>
-    <text x="690" y="929" class="foot-body">从 MySQL 实时复查当前版本、证据及授权</text>
+    <text x="690" y="900" class="foot-body">推荐窗口绑定岗位事实、画像和索引代次</text>
+    <text x="690" y="929" class="foot-body">从 MySQL 实时复查当前岗位、画像及授权</text>
     <text x="1260" y="865" class="foot-title">撤权与对账</text>
     <text x="1260" y="900" class="foot-body">当前结果同步过滤，变更待办与业务状态同提交</text>
     <text x="1260" y="929" class="foot-body">sys_talent_search_refresh 驱动检索同步</text>

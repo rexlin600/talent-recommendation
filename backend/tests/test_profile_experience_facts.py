@@ -1,10 +1,12 @@
 import unittest
 from datetime import datetime
 
+from app.common.util.experience_catalog import position_clues
 from app.schemas.talent_occupational_facts import OccupationalFacts
 from app.services.talent.profile_assistance import _display_value, _safe_text
 from app.services.talent.profile_dimensions import generate_dimensions
 from app.services.talent.profile_experience_facts import experience_facts
+from app.services.talent.profile_facts import _experience_signals
 from app.services.talent.profile_occupational_facts import occupational_facts
 from app.services.talent.profile_semantics import (
     prepare_experience_semantics,
@@ -283,6 +285,295 @@ class ExperienceFactsTests(unittest.TestCase):
         self.assertEqual((industry["name"], industry["confidence"]), ("新能源", 0.73))
         self.assertEqual(industry["evidence"][0]["relationship"], "employer_industry")
         self.assertEqual(industry["evidence"][0]["origin"], "company_directory")
+
+    def test_work_industry_uses_explicit_employer_duty_and_inference_in_order(self):
+        ref = f"11/{WORK}/1"
+        quote = "本人负责新能源生产"
+        entry = work(1, responsibilities=quote, company_id=33)
+        catalog = {
+            code: {"label": label, "reference": code}
+            for code, label in (
+                ("HY000001", "轨道交通"),
+                ("HY000002", "汽车零部件"),
+                ("HY000003", "新能源"),
+                ("HY000004", "电气设备"),
+            )
+        }
+        inference = {
+            "catalog": "industry",
+            "relation": "direct_business",
+            "conceptCode": "HY000004",
+            "name": "电气设备",
+            "confidence": 0.75,
+            "inferred": True,
+            "evidence": [{"field": "responsibilities", "snippet": quote}],
+        }
+        duty_hit = {
+            "catalog": "industry",
+            "conceptCode": "HY000003",
+            "rawName": "新能源",
+            "relationship": "possible_context",
+            "basis": "responsibility",
+            "snippet": quote,
+        }
+        knowledge = {
+            "industry": catalog,
+            "company": {
+                "33": {"id": 33, "label": "示例企业", "industry_json": ["HY000002"]}
+            },
+            "experience_classification": {ref: [duty_hit]},
+            "talent_semantics": {ref: [inference]},
+        }
+        explicit = assess(
+            [
+                entry
+                | {"industry_name": "轨道交通", "industry_concept_code": "HY000001"}
+            ],
+            knowledge=knowledge,
+        )
+        employer = assess([entry], knowledge=knowledge)
+        duties = assess([entry], knowledge=knowledge | {"company": {}})
+        inferred = assess(
+            [entry],
+            knowledge=knowledge | {"company": {}, "experience_classification": {}},
+        )
+        choices = [
+            result["experiences"][0]["industryCandidates"]
+            for result in (explicit, employer, duties, inferred)
+        ]
+        self.assertEqual(
+            [[item["conceptCode"] for item in lane] for lane in choices],
+            [["HY000001"], ["HY000002"], ["HY000003"], ["HY000004"]],
+        )
+        self.assertEqual(choices[1][0]["relationship"], "employer_industry")
+        self.assertEqual(choices[2][0]["relationship"], "direct_business")
+        self.assertTrue(choices[3][0]["inferred"])
+        self.assertEqual(inferred["industryDurations"], [])
+
+    def test_work_industry_needs_more_than_a_customer_or_linked_position(self):
+        ref = f"11/{WORK}/1"
+        company_context = "服务于医疗行业客户"
+        output = assess(
+            [work(1, responsibilities=company_context)],
+            knowledge={
+                "industry": {
+                    "HY000001": {"label": "医疗", "reference": "HY000001"},
+                    "HY000002": {"label": "软件服务", "reference": "HY000002"},
+                },
+                "career_industry_terms": {"医疗": "HY000001"},
+                "experience_classification": {
+                    ref: [
+                        {
+                            "catalog": "industry",
+                            "conceptCode": "HY000002",
+                            "basis": "position_industry",
+                            "relationship": "possible_context",
+                            "snippet": "设备工程师",
+                        }
+                    ]
+                },
+            },
+        )
+        customer, unknown = output["experiences"][0]["industryCandidates"]
+        self.assertEqual(
+            (customer["name"], customer["relationship"]), ("医疗", "customer_industry")
+        )
+        self.assertEqual(unknown["name"], "待确认行业")
+        self.assertEqual(output["industryDurations"], [])
+
+    def test_archived_customer_context_does_not_prevent_work_duty_matching(self):
+        ref = f"11/{WORK}/1"
+        client_quote = "服务于医疗行业客户"
+        result = assess(
+            [work(1, responsibilities=f"{client_quote}。本人负责电子商务业务运营")],
+            knowledge={
+                "industry": {
+                    "HY000001": {"label": "医疗", "reference": "HY000001"},
+                    "HY000002": {"label": "电子商务", "reference": "HY000002"},
+                },
+                "career_industry_terms": {"电子商务": "HY000002"},
+                "archived_semantics": {
+                    ref: [
+                        {
+                            "catalog": "industry",
+                            "name": "医疗",
+                            "conceptCode": "HY000001",
+                            "relation": "customer_industry",
+                            "confidence": 0.78,
+                            "evidence": [
+                                {"field": "responsibilities", "snippet": client_quote}
+                            ],
+                        }
+                    ]
+                },
+            },
+        )
+        self.assertEqual(
+            {
+                (item["name"], item["relationship"])
+                for item in result["experiences"][0]["industryCandidates"]
+            },
+            {("医疗", "customer_industry"), ("电子商务", "direct_business")},
+        )
+        self.assertEqual(result["industryDurations"], [])
+
+    def test_mapped_position_and_practiced_skill_take_priority_over_inference(self):
+        ref = f"11/{WORK}/1"
+        quote = "本人使用 Python 建模。"
+        entry = work(
+            1,
+            position_concept_code="ZW000001",
+            work_content=quote,
+            practice_skill_codes={"python": "tool-python"},
+        )
+        inferred = [
+            {
+                "catalog": "position",
+                "name": "数据分析师",
+                "conceptCode": "ZW000002",
+                "relation": "owned_role",
+                "confidence": 0.75,
+                "inferred": True,
+                "evidence": [{"field": "work_content", "snippet": quote}],
+            },
+            {
+                "catalog": "skill",
+                "name": "数据建模",
+                "conceptCode": "method-modeling",
+                "relation": "practiced_skill",
+                "qualifier": "METHOD",
+                "relevance": 0.9,
+                "confidence": 0.75,
+                "inferred": True,
+                "evidence": [{"field": "work_content", "snippet": quote}],
+            },
+        ]
+        knowledge = {
+            "position": {"ZW000001": {"label": "设备工程师", "reference": "ZW000001"}},
+            "skill": {
+                "tool-python": {
+                    "label": "Python",
+                    "reference": "tool-python",
+                    "qualifier": "TOOL",
+                }
+            },
+            "talent_semantics": {ref: inferred},
+            "archived_semantics": {ref: []},
+        }
+        (mapped,) = assess([entry], knowledge=knowledge)["experiences"]
+        self.assertEqual(
+            [item["name"] for item in mapped["positionCandidates"]], ["设备工程师"]
+        )
+        (skill,) = mapped["skillCandidates"]
+        self.assertEqual(
+            (skill["name"], skill["relationship"]), ("Python", "practiced_skill")
+        )
+        self.assertEqual(skill["evidence"][0]["snippet"], quote[:-1])
+        self.assertIn("Python", {item["name"] for item in mapped["skills"]})
+        self.assertEqual(
+            sum(
+                signal["concept_code"] == "tool-python"
+                for signal, _ in _experience_signals({"experiences": [mapped]})
+            ),
+            1,
+        )
+
+        (fallback,) = assess(
+            [entry | {"position_concept_code": None, "practice_skill_codes": {}}],
+            knowledge=knowledge,
+        )["experiences"]
+        self.assertTrue(fallback["positionCandidates"][0]["inferred"])
+        self.assertTrue(fallback["skillCandidates"][0]["inferred"])
+
+    def test_completed_archive_can_classify_party_affairs_at_transport_employer(self):
+        ref = f"11/{WORK}/1"
+        title = "党建管理 （党务/党群）"
+        entry = work(
+            1,
+            company_id=33,
+            company_name="湖北交投集团",
+            position_title=title,
+            responsibilities="负责党工团支部建设管理、人力资源、党建与外宣工作。",
+        )
+        hits = [
+            {
+                "catalog": "position",
+                "conceptCode": "ZW002458",
+                "basis": clue.basis,
+                "snippet": clue.snippet,
+                "rawName": clue.term,
+                "match": clue.match,
+            }
+            for clue in position_clues(entry)
+            if clue.term == "党务/党群"
+        ]
+        result = assess(
+            [entry],
+            knowledge={
+                "archived_semantics": {ref: []},
+                "experience_classification": {ref: hits},
+                "industry": {
+                    "HY000683": {"label": "道路运输", "reference": "HY000683"}
+                },
+                "position": {
+                    "ZW002458": {"label": "党务/党群", "reference": "ZW002458"}
+                },
+                "company": {
+                    "33": {
+                        "id": 33,
+                        "label": "湖北交投集团",
+                        "industry_json": ["HY000683"],
+                    }
+                },
+            },
+        )
+        (episode,) = result["experiences"]
+        (industry,) = episode["industryCandidates"]
+        (position,) = episode["positionCandidates"]
+        self.assertEqual(industry["conceptCode"], "HY000683")
+        self.assertEqual(industry["evidence"][0]["relationship"], "employer_industry")
+        self.assertEqual(position["conceptCode"], "ZW002458")
+        self.assertEqual(position["evidence"][0]["snippet"], title)
+
+    def test_unmapped_work_has_unclassified_candidates_without_industry_duration(self):
+        result = assess(
+            [
+                work(1, position_title="党建管理 （党务/党群）"),
+                work(2, company_name=None, position_title=None),
+            ],
+            projects=[{"id": 3, "resume_id": 11, "project_name": "系统改造"}],
+            knowledge={"archived_semantics": {f"11/{WORK}/1": []}},
+        )
+        facts = OccupationalFacts.model_validate(
+            result | {"credentials": [], "jobIntentOptions": []}
+        )
+        first, second, project = facts.experiences
+        for episode, title in (
+            (first, "党建管理 （党务/党群）"),
+            (second, "待确认岗位"),
+        ):
+            (industry,) = episode.industry_candidates
+            (position,) = episode.position_candidates
+            self.assertEqual(industry.name, "待确认行业")
+            self.assertEqual(position.name, title)
+            for candidate in (industry, position):
+                self.assertIsNone(candidate.concept_code)
+                self.assertEqual(candidate.confidence, 0)
+        evidence = first.position_candidates[0].evidence
+        self.assertEqual(
+            [(item.basis, item.snippet) for item in evidence],
+            [("unclassified", first.position)],
+        )
+        self.assertEqual(second.position_candidates[0].evidence, [])
+        self.assertEqual(facts.industry_durations, [])
+        self.assertEqual(
+            list(
+                _experience_signals(facts.model_dump(by_alias=True, exclude_none=True))
+            ),
+            [],
+        )
+        self.assertEqual(project.industry_candidates, [])
+        self.assertEqual(project.position_candidates, [])
 
     def test_completed_project_archive_uses_mapped_context_from_that_project(self):
         quote = "项目领域：车载仪表外壳"

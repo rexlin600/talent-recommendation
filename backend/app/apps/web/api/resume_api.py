@@ -1,11 +1,21 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    File,
+    Form,
+    Query,
+    Request,
+    UploadFile,
+)
 from fastapi.responses import Response, StreamingResponse
 from pydantic import Json
 
 from app.apps.web.api.resume_upload import ResumeUploadRoute
 from app.common.constants.resume_constants import UPLOAD_MAX_FILES
+from app.common.enums.resume_enums import ResumeStatus
 from app.common.util.request_util import RequestId
 from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError
@@ -18,6 +28,7 @@ from app.schemas.resume.request import (
     IdentityMatchPermission,
     IntakeMetadata,
     LinkTalent,
+    PastedResume,
     ResumeAction,
     ResumeSearch,
     SaveResume,
@@ -125,6 +136,24 @@ def get_resume_batch(
     batch_id: RecordId, service: Service, request_id: RequestId
 ) -> ApiResponse[BatchDetail]:
     return ApiResponse[BatchDetail].ok(service.batch(batch_id), request_id)
+
+
+@router.post(
+    "/paste",
+    operation_id="pasteResume",
+    summary="粘贴简历正文并提交解析",
+    status_code=202,
+)
+def paste_resume(
+    body: PastedResume,
+    service: Service,
+    request_id: RequestId,
+    background: BackgroundTasks,
+) -> ApiResponse[IntakeReceipt]:
+    result = service.paste(body)
+    if result.status == ResumeStatus.PENDING:
+        background.add_task(service.schedule_parse_dispatch, 10, 360)
+    return ApiResponse[IntakeReceipt].ok(result, request_id)
 
 
 @router.post(

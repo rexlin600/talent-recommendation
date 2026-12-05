@@ -6,6 +6,7 @@ type ConfidenceCandidate = components['schemas']['ExperienceConfidenceCandidate'
 type ScoredCandidate = components['schemas']['ExperienceClassificationCandidate']
 const props = defineProps<{
   industries: ConfidenceCandidate[]; positions: ConfidenceCandidate[]; functions: ScoredCandidate[]; skills: ScoredCandidate[]
+  showPendingSkill?: boolean
 }>()
 const relationships = {
   work_industry: '任职行业', employer_industry: '雇主行业', direct_business: '经手业务',
@@ -18,11 +19,13 @@ function visibleScoredCandidates(items: ScoredCandidate[]) {
   return items.some(item => item.relevance != null) ? items : items.filter(item => item.weight >= 0.4).slice(0, 5)
 }
 
+const pendingSkill = computed(() => props.showPendingSkill && !props.skills.some(item =>
+  item.relationship === 'practiced_skill' || item.relationship === 'self_reported_skill'))
 const groups = computed(() => [
   { key: 'industryRelevance', label: '行业相关性', items: props.industries },
-  { key: 'positionRelevance', label: '职位相关性', items: props.positions },
+  { key: 'positionRelevance', label: '岗位相关性', items: props.positions },
   ...(props.functions.length ? [{ key: 'functionRelevance', label: '职能相关性', items: visibleScoredCandidates(props.functions) }] : []),
-  ...(props.skills.length ? [{ key: 'skillRelevance', label: '技能相关性', items: visibleScoredCandidates(props.skills) }] : []),
+  ...(props.skills.length || pendingSkill.value ? [{ key: 'skillRelevance', label: '技能相关性', items: visibleScoredCandidates(props.skills) }] : []),
 ])
 </script>
 
@@ -31,17 +34,19 @@ const groups = computed(() => [
     <dt>{{ group.label }}</dt>
     <dd>
       <ul v-if="group.items.length" class="relevance-chips" role="list">
-        <li v-for="item in group.items" :key="`${item.conceptCode}/${item.relationship ?? ''}`"
+        <li v-for="item in group.items" :key="`${item.conceptCode ?? item.name}/${item.relationship ?? ''}`"
           :title="item.evidence.map(proof => proof.snippet).join('\n')" class="relevance-chip">
-          {{ item.name }}<template v-if="item.relationship"> · {{ relationships[item.relationship] }}</template>
-          <template v-if="!('weight' in item)"> · 置信度 {{ item.confidence.toFixed(2) }}</template>
+          {{ item.name }}<template v-if="item.inferred"> · 模型推断</template><template v-else-if="item.relationship"> · {{ relationships[item.relationship] }}</template>
+          <template v-if="!item.conceptCode"><template v-if="item.evidence.length"> · 原文待归类</template></template>
+          <template v-else-if="!('weight' in item)"> · 置信度 {{ item.confidence.toFixed(2) }}</template>
           <template v-else-if="item.relevance != null && item.confidence != null">
             · 相关性 {{ item.relevance.toFixed(2) }} · 置信度 {{ item.confidence.toFixed(2) }}
           </template>
           <template v-else> / {{ item.weight.toFixed(2) }}</template>
         </li>
       </ul>
-      <span v-else class="secondary">—</span>
+      <span v-if="group.key === 'skillRelevance' && pendingSkill" class="secondary">待确认技能</span>
+      <span v-else-if="!group.items.length" class="secondary">—</span>
     </dd>
   </div>
 </template>

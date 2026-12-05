@@ -50,7 +50,7 @@ _COMPARABLE_FIELDS = {
 _OUTCOME_FIELDS = {"work_achievements", "project_achievements"}
 _CATALOG_LABELS = {
     "industry": "行业",
-    "position": "职位",
+    "position": "岗位",
     "function": "职能",
     "skill": "技能",
 }
@@ -188,7 +188,9 @@ def _conflict_evidence(frozen):
 def _catalog_reviews(semantics):
     for episode in semantics["experiences"].values():
         for item in episode.get("unresolved", ()):
-            if not (reason := _MAPPING_REASONS.get(item["status"])):
+            if item.get("inferred") or not (
+                reason := _MAPPING_REASONS.get(item["status"])
+            ):
                 continue
             label = _CATALOG_LABELS[item["catalog"]]
             term = item["lookupTerm"]

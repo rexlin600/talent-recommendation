@@ -7,7 +7,7 @@
 | 模块 | 架构设计图 | 功能设计与实施计划 |
 | --- | --- | --- |
 | 简历管理 | [简历管理域架构](<docs/01 架构设计/简历管理域架构.svg>) | [简历管理](<docs/02 功能设计/简历管理/README.md>) |
-| 职位管理 | [职位管理域架构](<docs/01 架构设计/职位管理域架构.svg>) | — |
+| 岗位管理 | [岗位管理域架构](<docs/01 架构设计/职位管理域架构.svg>) · [岗位 ER 图](<docs/ER图/职位ER图.svg>) | [岗位管理](<docs/02 功能设计/职位管理/README.md>) |
 | 人才管理 | [人才管理域架构](<docs/01 架构设计/人才管理域架构.svg>) | [人才构建](<docs/02 功能设计/人才构建/README.md>) · [人才画像](<docs/02 功能设计/人才画像/README.md>) |
 | 人才推荐管理 | [人才推荐管理域架构](<docs/01 架构设计/人才推荐管理域架构.svg>) | — |
 
@@ -38,7 +38,7 @@ backend/app/
 └── exception/        # 统一异常处理和错误码
 ```
 
-工作台提供简历管理、人才管理和职位管理，并保留其他模块入口。中间件连接由独立命令校验。
+工作台提供简历管理、人才管理和岗位管理，并保留其他模块入口。中间件连接由独立命令校验。
 
 前端页面沿用[排版契约](frontend/AGENTS.md)，字体层级由共享样式定义，构建时会检查。
 
@@ -93,7 +93,7 @@ docker compose exec -T elasticsearch sh -ec 'curl -fsS -u "$ELASTICSEARCH_USERNA
 
 启动服务前，确认 `DATABASE_URL` 指向已就绪的业务库。表结构由部署人员手工执行 SQL 维护。已有库仍使用原来的 `RESUME_DATA_KEY`。涉及旧简历数据时，按对应步骤进行备份、迁移和核对。[迁移与运维步骤](<docs/02 功能设计/简历管理/design/03-并发与故障恢复.md#从旧简历表迁移>)
 
-启动 Web 和 Task 后，执行 `uv --directory backend run --locked python -m app.apps.task.install_resume_jobs`。命令会补齐五个简历任务和三个画像任务，并同步所选执行器的任务名称。新建任务默认暂停，重复执行会保留已有调度配置及启停状态。画像全流程需要在 XXL-JOB Admin 启用【人才】调度画像构建、【人才】恢复画像构建及【人才】发布画像。
+启动 Web 和 Task 后，执行 `uv --directory backend run --locked python -m app.apps.task.install_resume_jobs`。命令会补齐简历、职位和人才任务，并同步所选执行器的任务名称。新建任务默认暂停，重复执行会保留已有调度配置及启停状态。画像全流程需要在 XXL-JOB Admin 启用【人才】调度画像构建、【人才】恢复画像构建及【人才】发布画像。
 
 ## 连接云端服务
 
@@ -199,16 +199,18 @@ test -f frontend/.env || (umask 077; cp frontend/.env.example frontend/.env)
 
 业务表适用于 MySQL 8.0 和 PolarDB MySQL 8.0。部署人员根据目标业务库的实际表结构手工执行所需 SQL，并核对应用所需的表、列、索引和约束。下列六份 SQL 供查阅现行表定义。Compose 初始化的 XXL-JOB 使用独立库。
 
-1. [`1. schema_resume.sql`](docs/schema/1.%20schema_resume.sql) 定义简历渠道和平台编码，建立简历文档、解析任务、快照和简历明细。
+1. [`1. schema_resume.sql`](docs/schema/1.%20schema_resume.sql) 定义简历渠道和平台编码，建立简历文档、解析任务、快照和简历明细。已有库在启动新版服务前执行[教育经历招生方式迁移](docs/schema/migrations/2026-12-05-resume-education-admission.sql)。
 2. [`2. schema_talent.sql`](docs/schema/2.%20schema_talent.sql) 建立人才、简历归属、身份线索、疑似匹配和当前画像。
-3. [`3. schema_job.sql`](docs/schema/3.%20schema_job.sql) 建立岗位、来源版本、解析任务、解析结果、岗位画像和结构化要求。
-4. [`4. schema_recommend.sql`](docs/schema/4.%20schema_recommend.sql) 保存岗位与人才的版本化匹配结果、首次推荐时间和人工匹配评价。
+3. [`3. schema_job.sql`](docs/schema/3.%20schema_job.sql) 建立岗位主表、当前档案、解析批次与快照和独立岗位画像。已有库按[岗位管理的数据迁移步骤](<docs/02 功能设计/职位管理/README.md#工作台与存量库升级>)升级。
+4. [`4. schema_recommend.sql`](docs/schema/4.%20schema_recommend.sql) 保存岗位与人才的匹配结果、首次推荐时间和人工匹配评价。
 5. [`5. schema_kb.sql`](docs/schema/5.%20schema_kb.sql) 建立知识库词条、映射出现项和审核记录。
 6. [`6. common.sql`](docs/schema/6.%20common.sql) 建立各业务域共用的导出任务、导出条目和操作日志。
 
 #### 简历文档与人才归属
 
 一条 `resume` 对应某个来源的一版单人文档，建档时保存文件引用或冻结的结构化原文。多人文件先拆成单人输入，来源键包含稳定的条目标识，`credentials` 保留原件 ID 和页码或行号以供追溯。
+
+简历工作台支持上传文件和粘贴文字。粘贴文字按提交内容保存为原件。已提取的正文先保存为解析证据，再尝试结构化。结构化失败时仍可在简历详情查看提取原文。
 
 | 情形 | 数据写入 |
 | --- | --- |
@@ -221,24 +223,24 @@ test -f frontend/.env || (umask 077; cp frontend/.env.example frontend/.env)
 
 #### 岗位接入、解析与画像
 
-外部 ATS 推送岗位或按外部职位 ID 拉取 JD 时，按 `tenant_id + source_system + source_job_key` 定位岗位。连接标识包含来源账号，同一职位的各次修订使用同一个 `job.id`。手工录入和上传使用本地稳定键。多岗位文件按招聘需求拆成独立岗位，并记录原件和条目位置。
+岗位工作台通过 `/v1/jobs` 提供文件上传、文本粘贴、岗位详情、原文、字段证据、处理日志和独立的岗位画像 Tab。岗位列表及详情展示招聘状态。[岗位管理数据设计](<docs/02 功能设计/职位管理/README.md>)
 
-1. **接入原文**。每版 JD 在 `job_source` 保存文本、可重读的文件 ID 或结构化 JSON。同一岗位下，来源版本和摘要都相同则返回已有回执，同版异内容则报冲突。有单调序号时按序号判断新旧。缺少可靠顺序的外部更新留待确认，防止迟到的推送覆盖当前输入。
-2. **解析与复核**。首次受理在同一事务中写入来源和首个 `job_parse_task`。重试按来源追加尝试。工作节点校验租约后，将解析结果、原文定位、字段置信度和质量结论写入 `job_parse_snapshot`。质量阻断时修正输入或重新解析，待复核项由负责人处理。
-3. **生成与确认画像**。按岗位分配 `job_profile.profile_version`，把职责、工作场景、学历、经验和薪资写入草稿。概念或证书要求及其依据写入该版本的 `job_requirement`。发布事务锁定岗位，核对当前来源、画像基版及复核结论，确认草稿并切换 `job.current_profile_version`。后续修订另建草稿，已确认版本及要求保留供历史匹配追溯。
-4. **用于推荐**。招聘中且画像有效的岗位才进入匹配。`talent_job_match.job_version` 保存本次采用的已确认岗位画像版本，`profile_version` 保存对应的人才画像版本。`job.version` 用于岗位更新的并发控制。
+1. **接入原文**。按 `tenant_id + source_system + source_job_key` 定位岗位。当前来源、原文和文件引用保存在 `job`。每份输入的解析尝试另有快照，外部接入按来源标识、序号和摘要去重。
+2. **解析与记录**。受理时登记解析批次 `job_parse_task` 和单份快照 `job_parse_snapshot`，重试新增快照。先持久化提取正文，再保存解析输出、字段证据和执行结果。结构化失败时仍可以查看原文。
+3. **更新当前档案**。成功解析当前输入后，用通过校验的结果写入业务章节。人工保存直接更新当前档案，确认时校验来源、快照质量和有效期。岗位画像按已确认的当前档案独立推理。
+4. **用于推荐**。招聘中且档案及画像有效的岗位才进入匹配。推荐窗口在读取或补位前复验当前岗位事实和画像是否仍有效。
 
 #### 推荐窗口与索引
 
-「人才推荐」读取招聘中且当前版本已确认的岗位。生成窗口时用已确认的必要条件逐项核对资格。标注相同 `experience_group` 的要求在同一段任职或项目中取证。证照有效性和本人实践独立评估，资料不足项留待核验。同版已核实的优先项与候选人明确意向参与排序。
+生成窗口时逐项核对已发布画像的条件。标注相同 `experience_group` 的要求在同一段任职或项目中取证。证照有效性和本人实践独立评估，资料不足项留待核验。已核实的优先项与候选人明确意向参与排序。
 
-`POST /v1/recommendations/jobs/{job_id}/windows` 创建窗口。读取和补位分别调用 `GET /v1/recommendations/windows/{window_id}`、`POST /v1/recommendations/windows/{window_id}/refill`。失去资格的匹配退出当前窗口，其余席位保留。岗位作废或版本不符需重新生成。
+`POST /v1/recommendations/jobs/{job_id}/windows` 创建窗口。读取和补位分别调用 `GET /v1/recommendations/windows/{window_id}`、`POST /v1/recommendations/windows/{window_id}/refill`。失去资格的匹配退出当前窗口，其余席位保留。岗位失效或条件发生变化后需重新生成窗口。
 
 配置 `RECOMMENDATION_ES_INDEX` 并运行 `talentSearchRefresh` 可建立或更新独立的 ES 检索索引。`RECOMMENDATION_VECTOR_ENABLED=true` 启用已配置的百炼嵌入和 DashVector 集合。两个通道独立确认更新、撤回及重试。召回命中回查 MySQL 的当前画像、来源和代次。ES 检索已发布画像中的职业概念和有来源的短标签，例如实际岗位、项目角色和岗位实践。向量检索使用已绑定的标准职业概念。候选人的联系方式、证件和简历证据片段留在业务数据源。岗位条件继续按相应事实和来源逐项核对。
 
 #### 推荐质量反馈
 
-每条 `talent_job_match` 对应一组确定的岗位、人才画像及模型版本。结果首次正式提供给使用方时记录 `first_recommended_at`。复核人按当时的岗位要求和人才资料给出“匹配”“不匹配”或“信息不足”，可附上判断依据。每条结果保留最近一次评价，重复提供或更正评价均按同一条结果统计。候选人的联系、面试、Offer 和入职由外部招聘系统管理。
+每条 `talent_job_match` 对应一次确定的岗位与人才匹配结果，保留所用画像和匹配模型标识。结果首次正式提供给使用方时记录 `first_recommended_at`。复核人按当时的岗位要求和人才资料给出“匹配”“不匹配”或“信息不足”，可附上判断依据。每条结果保留最近一次评价，重复提供或更正评价均按同一条结果统计。候选人的联系、面试、Offer 和入职由外部招聘系统管理。
 
 按首次推荐时间选取已提供的结果，可进一步按岗位和模型版本分组。**已评推荐匹配率** = 匹配数 ÷（匹配数 + 不匹配数）。同时展示**可判定评价覆盖率** =（匹配数 + 不匹配数）÷ 已提供结果数，并单列信息不足和未评价数量。分母为零时显示“暂无数据”。查看、采纳和忽略只表示使用方对推荐列表的操作。
 
@@ -256,9 +258,9 @@ test -f frontend/.env || (umask 077; cp frontend/.env.example frontend/.env)
 
 职位一级为职位族，二级为具体职位。每个职位的 `industry_json` 至少包含一个启用的行业编码，表示该职位可适用的行业。一级职位族的行业集合取二级职位的并集。雇主实际所属行业仍按主营业务单独匹配。已确认同义的职位名和别名归到同一个职位编码。行业筛选可选择一级及其直接二级。[职位种子](docs/种子数据/04-职位_kb_position.sql) · [行业种子](docs/种子数据/05-行业_kb_industry.sql)
 
-表结构就绪后，可运行 `backend/scripts/seed-kb.sh talent_recommendation` 向本地 Docker MySQL 导入初始化种子。脚本按依赖顺序导入，技能表增量补入无冲突的标准词条，其余基础表有数据时跳过。院校种子直接写入教育部历史名单对应的 985、211 工程属性。院校和企业种子在各自的导入事务中，按实体编码和标准全称写入已核验榜单的届次、名次和来源链接。技能种子覆盖 Java、Python 和 Microsoft Office，其他技能可由知识库运营从画像原词审核入库。[种子数据](docs/种子数据/) · [院校种子](docs/种子数据/08-院校名录_kb_school.sql) · [企业种子](docs/种子数据/07-企业名录_kb_company.sql)
+表结构就绪后，可运行 `backend/scripts/seed-kb.sh talent_recommendation` 向本地 Docker MySQL 导入初始化种子。脚本按依赖顺序导入，技能和经核验的企业行业条目可增量补入，其余基础表有数据时跳过。院校种子直接写入教育部历史名单对应的 985、211 工程属性。院校和企业种子在各自的导入事务中，按实体编码和标准全称写入已核验榜单的届次、名次和来源链接。技能种子覆盖 Java、Python 和 Microsoft Office，其他技能可由知识库运营从画像原词审核入库。[种子数据](docs/种子数据/) · [院校种子](docs/种子数据/08-院校名录_kb_school.sql) · [企业种子](docs/种子数据/07-企业名录_kb_company.sql)
 
-简历档案保留原始名称。入库在启用的字典中核对标准名称或已维护的别名，能唯一确定词条时保存对应编号或编码。确认档案的「结构化档案」页显示字典关联和未匹配项。[简历解析提示词](backend/app/prompts/resume/)
+简历档案保留原始名称。入库在启用的字典中核对标准名称或已维护的别名，能唯一确定词条时保存对应编号或编码。确认档案的「简历详情」页显示字典关联和未匹配项。[简历解析提示词](backend/app/prompts/resume/)
 
 `kb_language.concept_code` 由连字符分隔成最多三段，每段仅允许 ASCII 小写字母和数字。标准语种保留 `lang-<ISO 639 小写码>`（如 `lang-zh`、`lang-en`、`lang-yue`）。其余编码的末段仅允许数字，优先用区划码（如广州话 `lang-zh-440100`），无单一区划时使用 `0`。语言层级由 `parent_code` 指定。
 

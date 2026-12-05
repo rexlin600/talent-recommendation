@@ -147,6 +147,17 @@ def _merge_header(native, header):
     return header + "\n" + native
 
 
+def page_has_unread_image(page, text: str) -> bool:
+    """Spot weak text layers hiding a likely image-only page."""
+    visible = "\n".join(
+        line for line in text.splitlines() if not PDF_WATERMARK.fullmatch(line.strip())
+    )
+    if len(re.sub(r"\W", "", visible)) >= 12:
+        return False
+    resources = page.get("/Resources")
+    return bool(resources and resources.get_object().get("/XObject"))
+
+
 def pdf_source(
     blob: bytes, transcribe_image: TranscribeImage | None = None
 ) -> SourceText | None:
@@ -175,16 +186,9 @@ def pdf_source(
                 visitor_operand_before=painted if number == 0 else None
             )
             text = source_text(raw or "").value
-            visible = "\n".join(
-                line
-                for line in text.splitlines()
-                if not PDF_WATERMARK.fullmatch(line.strip())
-            )
-            if len(re.sub(r"\W", "", visible)) < 12:
-                resources = page.get("/Resources")
-                if resources and resources.get_object().get("/XObject"):
-                    # An image-only page may carry a full second page of experience.
-                    return None
+            if page_has_unread_image(page, text):
+                # An image-only page may carry a full second page of experience.
+                return None
             pages.append(text)
             length += len(text) + 1
             if length >= MAX_TEXT:

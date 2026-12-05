@@ -46,6 +46,11 @@ logger = getLogger(__name__)
 
 
 class CloudResume:
+    _file_scope = "resume"
+    _parse_task = resume_parse_task
+    _running_status = ParseStatus.RUNNING
+    _terminal_statuses = TERMINAL_PARSE_STATUSES
+
     def __init__(
         self,
         settings: Settings,
@@ -65,7 +70,7 @@ class CloudResume:
             settings.resume_object_prefix,
         )
         namespace = sha256(repr(identity).encode()).hexdigest()[:24]
-        self._file_prefix = f"resume-{namespace}-"
+        self._file_prefix = f"{self._file_scope}-{namespace}-"
         self._file_name = re.compile(
             rf"{self._file_prefix}([1-9][0-9]{{0,18}})-([0-9]{{10}})-[0-9a-f]{{32}}\.[a-zA-Z0-9]{{1,12}}"
         )
@@ -84,10 +89,10 @@ class CloudResume:
         )
 
     def _deadline(self, task_id: int, *, resume_id: int | None = None) -> float:
-        task = resume_parse_task.c
+        task = self._parse_task.c
         query = select(task.lease_expire_at).where(
             task.id == task_id,
-            task.status == ParseStatus.RUNNING,
+            task.status == self._running_status,
             task.is_deleted == 0,
         )
         if resume_id is not None:
@@ -186,7 +191,7 @@ class CloudResume:
                 elapsed_ms = round((monotonic() - started) * 1000)
                 logger.log(
                     INFO if outcome == "success" else WARNING,
-                    "Bailian resume request task_id=%s operation=%s outcome=%s "
+                    f"Bailian {self._file_scope} request task_id=%s operation=%s outcome=%s "
                     "http_status=%s timeout_phase=%s transport_error=%s "
                     "elapsed_ms=%d timeout_ms=%d lease_remaining_ms=%d "
                     "connect_ms=%s tls_ms=%s send_ms=%s wait_headers_ms=%s read_body_ms=%s "
@@ -209,7 +214,7 @@ class CloudResume:
                     processing_ms or "-",
                 )
                 log_job_step(
-                    "Bailian resume request task_id=%s operation=%s outcome=%s "
+                    f"Bailian {self._file_scope} request task_id=%s operation=%s outcome=%s "
                     "http_status=%s elapsed_ms=%d",
                     task_id,
                     operation,
@@ -276,7 +281,7 @@ class CloudResume:
                                 "type": "image_url",
                                 "image_url": {"url": f"data:{mime};base64,{encoded}"},
                             },
-                            {"type": "text", "text": read_prompt("parse_visual")},
+                            {"type": "text", "text": self._vision_prompt()},
                         ],
                     }
                 ],
@@ -284,6 +289,9 @@ class CloudResume:
                 operation="vision",
                 max_tokens=self.settings.resume_vision_max_tokens,
             )
+
+    def _vision_prompt(self) -> str:
+        return read_prompt("parse_visual")
 
     def mapping(
         self,
@@ -324,7 +332,12 @@ class CloudResume:
     def document(
         self, record: Mapping[str, Any], task_id: int, blob: bytes, suffix: str
     ) -> tuple[str, bool]:
-        deadline = self._deadline(task_id, resume_id=int(record["id"]))
+        return self._document(task_id, blob, suffix, resume_id=int(record["id"]))
+
+    def _document(
+        self, task_id: int, blob: bytes, suffix: str, *, resume_id: int | None = None
+    ) -> tuple[str, bool]:
+        deadline = self._deadline(task_id, resume_id=resume_id)
         remote_name = (
             f"{self._file_prefix}{task_id}-{int(time())}-{uuid4().hex}.{suffix}"
         )
@@ -368,11 +381,11 @@ class CloudResume:
                         deadline,
                         self.settings.resume_document_model,
                         [
-                            {"role": "system", "content": read_prompt("parse_file")},
+                            {"role": "system", "content": self._document_prompt()},
                             {"role": "system", "content": f"fileid://{remote_id}"},
                             {
                                 "role": "user",
-                                "content": "请转写本次附带简历文档的可读原文。",
+                                "content": self._document_instruction(),
                             },
                         ],
                         task_id=task_id,
@@ -390,6 +403,12 @@ class CloudResume:
         if last_transient_error is not None:
             raise last_transient_error
         raise CloudError("CLOUD_FILE_NOT_READY", transient=True)
+
+    def _document_prompt(self) -> str:
+        return read_prompt("parse_file")
+
+    def _document_instruction(self) -> str:
+        return "请转写本次附带简历文档的可读原文。"
 
     def _file_pages(self, client: httpx.Client, deadline: float):
         cursor = None
@@ -449,7 +468,7 @@ class CloudResume:
                     self._delete(client, deadline, file_id)
                 if files:
                     log_job_step(
-                        "Bailian resume upload cleanup task_id=%d "
+                        f"Bailian {self._file_scope} upload cleanup task_id=%d "
                         "operation=document_delete outcome=success elapsed_ms=%d",
                         task_id,
                         round((monotonic() - started) * 1000),
@@ -459,7 +478,7 @@ class CloudResume:
                 continue
         logger.warning("解析临时文件可能尚未清除，等待定时复核")
         log_job_step(
-            "Bailian resume upload cleanup task_id=%d "
+            f"Bailian {self._file_scope} upload cleanup task_id=%d "
             "operation=document_delete outcome=deferred elapsed_ms=%d",
             task_id,
             round((monotonic() - started) * 1000),
@@ -542,7 +561,7 @@ class CloudResume:
     def _active_tasks(self, ids: set[int]) -> set[int]:
         if not ids:
             return set()
-        task = resume_parse_task.c
+        task = self._parse_task.c
         with self.engine.connect() as connection:
             now = database_now(connection)
             return set(
@@ -550,7 +569,7 @@ class CloudResume:
                     select(task.id).where(
                         task.id.in_(ids),
                         task.is_deleted == 0,
-                        task.status.not_in(TERMINAL_PARSE_STATUSES),
+                        task.status.not_in(self._terminal_statuses),
                         task.lease_expire_at > now,
                     )
                 )

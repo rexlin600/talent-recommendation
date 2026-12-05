@@ -33,14 +33,15 @@ def list_operation_logs(
     subject_id: int,
     *,
     limit: int | None = None,
+    excluded_actions: tuple[str, ...] = (),
 ):
     log = sys_operation_log.c
-    return connection.execute(
-        select(sys_operation_log)
-        .where(log.domain == domain, log.subject_id == subject_id)
-        .order_by(log.id.desc())
-        .limit(limit)
-    ).mappings()
+    query = select(sys_operation_log).where(
+        log.domain == domain, log.subject_id == subject_id
+    )
+    if excluded_actions:
+        query = query.where(log.action.notin_(excluded_actions))
+    return connection.execute(query.order_by(log.id.desc()).limit(limit)).mappings()
 
 
 class ExportDAO:

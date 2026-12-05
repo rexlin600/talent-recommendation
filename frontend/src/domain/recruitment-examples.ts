@@ -88,7 +88,7 @@ export function exampleRecruitment(): Recruitment {
     }
     const raw = [
       `姓名：${name}`, `当前城市：${city}`, `年龄：${data.age} 岁`, `邮箱：${data.email}`, `任职公司：${company}`,
-      `最近职位：${role}`, `工作年限：${years} 年`, `最高学历：${degree}`, `院校：${school}`, `专业：${major}`,
+      `最近岗位：${role}`, `工作年限：${years} 年`, `最高学历：${degree}`, `院校：${school}`, `专业：${major}`,
       ...(data.gender ? [`性别：${data.gender}`] : []),
       ...data.work.split('\n').map(item => `工作经历：${item}`), `教育经历：${data.education}`, `项目经历：${data.projects}`,
       `求职意向：${role}`, `期望城市：${city}`, `期望薪资：${data.salary}`, `求职状态：${data.availability}`, `行业：${industry}`,
@@ -125,7 +125,7 @@ export function exampleRecruitment(): Recruitment {
       required: required!, preferred: preferred!, source: '内部招聘',
       jd: `${company}招聘${title}，工作地点为${city}。\n\n岗位要求\n${required}。\n\n优先考虑\n${preferred}。` }
     return { id: id!, state: state as Job['state'], confirmed: state === '待确认' ? null : 1,
-      versions: [{ number: 1, at, reason: '接入职位描述', data }] }
+      versions: [{ number: 1, at, reason: '接入岗位描述', data }] }
   })
   return { resumes, talents, batches, jobs }
 }

@@ -1,9 +1,10 @@
-"""Install missing résumé and talent schedules and sync task titles in the selected XXL-JOB group."""
+"""Install missing business schedules and sync task titles in the selected XXL-JOB group."""
 
 from argparse import ArgumentParser
 
 from sqlalchemy import bindparam, text
 
+from app.apps.task.jobs.job_jobs import JOB_JOBS
 from app.apps.task.jobs.resume_jobs import RESUME_JOBS
 from app.apps.task.jobs.talent_jobs import RETIRED_TALENT_JOBS, TALENT_JOBS
 from app.common.util.database_util import database_lock
@@ -68,7 +69,7 @@ def install(engine, app_name: str) -> dict[str, int]:
                     INSERT_GROUP, {"app_name": app_name, "title": "人才推荐执行器"}
                 ).lastrowid
             )
-            for job in (*RESUME_JOBS, *TALENT_JOBS):
+            for job in (*RESUME_JOBS, *TALENT_JOBS, *JOB_JOBS):
                 query = text("""
                     SELECT id FROM xxl_job_info
                     WHERE job_group = :group_id AND executor_handler = :handler

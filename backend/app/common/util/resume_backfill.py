@@ -11,6 +11,11 @@ from typing import Protocol
 from pydantic import ValidationError
 
 from app.common.constants.resume_parser_constants import DO_NOT_PREDICT
+from app.common.util.resume_education_mode import (
+    EDUCATION_MODES,
+    education_mode_is_negated,
+    education_mode_offset,
+)
 from app.common.util.resume_mapping_util import _leaves, _range, _value_evidence
 from app.common.util.resume_profile_util import normalize_contact_value
 from app.common.util.resume_text_util import resume_lookup_key
@@ -255,6 +260,13 @@ def _proof_paths(parsed, evidence, raw_text):
             position = _quote_line(raw_text, offsets, item)
             if position is None:
                 continue
+            if section == "education" and field in EDUCATION_MODES:
+                span = education_mode_offset(quote, field, value)
+                if not span or education_mode_is_negated(
+                    raw_text, position + span[0]
+                ):
+                    continue
+                position += span[0]
             # A quoted fact on another employer's/school's header is not evidence for this row.
             head = ROW_IDENTITY_FIELDS[section][0]
             anchor = parsed[section][int(row)].get(head)

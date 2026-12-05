@@ -1,9 +1,20 @@
 import { computed, ref, watch } from 'vue'
 
+export function initialRegisterPageSize() {
+  return window.matchMedia('(width > 880px) and (min-height: 1000px)').matches ? 20 : 10
+}
+
+export function registerDateRange(from: string | undefined, to: string | undefined) {
+  return {
+    from: from ? new Date(from + '+08:00').toISOString() : undefined,
+    to: to ? new Date(Date.parse(to + '+08:00') + 60_000).toISOString() : undefined,
+  }
+}
+
 export function useRegister<T>(filtered: () => T[], belongs: (row: T, state: string) => boolean) {
   const tab = ref('')
   const page = ref(1)
-  const pageSize = ref(window.matchMedia('(width > 880px) and (min-height: 1000px)').matches ? 20 : 10)
+  const pageSize = ref(initialRegisterPageSize())
   const candidates = computed(filtered)
   const rows = computed(() => tab.value ? candidates.value.filter(row => belongs(row, tab.value)) : candidates.value)
   const count = (state: string) => state ? candidates.value.filter(row => belongs(row, state)).length : candidates.value.length

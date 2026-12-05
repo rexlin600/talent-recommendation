@@ -1,6 +1,7 @@
 """Freeze structured résumé facts for a portrait. All operations share the caller's transaction."""
 
 import json
+import re
 from collections import defaultdict
 from datetime import date, datetime
 from decimal import Decimal
@@ -68,7 +69,8 @@ _FACT_COLUMNS = {
     ),
     r.resume_education: (
         "sort_no start_date end_date start_precision end_precision is_ongoing school_id school_name "
-        "major_name major_concept_code degree_name education_level is_full_time coursework activity_description"
+        "major_name major_concept_code degree_name education_level is_full_time "
+        "is_unified_admission coursework activity_description"
     ),
     r.resume_skill: (
         "sort_no skill_type skill_name concept_code proficiency_code years_of_experience last_used_date"
@@ -131,6 +133,15 @@ _COVERAGE_INTENT_FIELDS = (
     "notice_period_days",
 )
 _KNOWLEDGE_SNAPSHOT_FORMAT = 1
+_DIRECTORY_BUSINESS_PREFIX = re.compile(
+    r"\s*(?:(?:本?公司|本?企业)?(?:主营(?:业务)?|主要从事|从事|经营|专注于?|开展|提供)"
+    r"\s*(?:为|是|[:：])?)?\s*"
+)
+_DIRECTORY_BUSINESS_CONTEXT = re.compile(r"客户|面向|对接|服务于|针对|外包")
+_DIRECTORY_BUSINESS_DOMAIN = re.compile(
+    r"^\s*(?:行业|领域|产业)?的?\s*(?:项目|系统|软件|平台|信息化|解决方案)"
+)
+_DIRECTORY_CONTACT_MASK = ResumeContactMask(())
 _ORIGINAL_EXPERIENCE_FIELDS = {
     "positionTitle": "position_title",
     "roleName": "role_name",
@@ -184,6 +195,12 @@ def source_content_hash(source_type: str, row: dict) -> bytes:
         for key in ("credential_scope", "validity_note"):
             if material[key] is None:
                 del material[key]
+    if source_type == "resume_education" and material["is_unified_admission"] in (
+        None,
+        2,
+    ):
+        # Preserve approvals issued before the admissions field was recorded.
+        del material["is_unified_admission"]
     return input_digest(material)
 
 
@@ -261,6 +278,7 @@ def _read_catalog(
         extra.append(column("industry_json", JSON))
     if name == "company":
         extra.append(column("aliases", JSON))
+        keys.add("main_business")
     model = table(spec.name, *(column(key) for key in sorted(keys)), *extra)
     c = model.c
     rows = connection.execute(
@@ -285,6 +303,11 @@ def _read_catalog(
             item["industry_json"] = row["industry_json"]
         if name == "company":
             item["aliases"] = row["aliases"]
+            business = _DIRECTORY_CONTACT_MASK.text(row["main_business"])
+            if business:
+                safe_business = mask_credential_identifiers(business).strip()[:1200]
+                if safe_business:
+                    item["main_business"] = safe_business
         if name == "certificate":
             item["certificate_type"] = row["certificate_type"]
         if name == "industry":
@@ -395,15 +418,7 @@ def _industry_terms(connection, names):
     return resolve_catalog_terms(names, rows)
 
 
-def _experience_catalog_clues(connection, facts, refs):
-    rows = [(table, row) for table in (WORK, PROJECT) for row in facts.get(table, ())]
-    if not rows:
-        return {}, set()
-    positions = [(table, row, tuple(position_clues(row))) for table, row in rows]
-    names = {clue.term for _, _, clues in positions for clue in clues}
-    position_index = catalog_term_index(
-        _catalog_entries(connection, CATALOGS["position"], names=names) if names else ()
-    )
+def _enabled_industry_rows(connection):
     industry = table(
         CATALOGS["industry"].name,
         column("concept_code"),
@@ -413,7 +428,7 @@ def _experience_catalog_clues(connection, facts, refs):
         column("is_deleted"),
         column("review_status"),
     ).c
-    industry_rows = (
+    return (
         connection.execute(
             select(
                 industry.concept_code, industry.concept_name, industry.aliases
@@ -426,9 +441,38 @@ def _experience_catalog_clues(connection, facts, refs):
         .mappings()
         .all()
     )
-    enabled_industries = {item["concept_code"] for item in industry_rows}
-    industry_index = catalog_term_index(industry_rows)
-    pattern = industry_pattern(industry_index)
+
+
+def _company_business_industry(business, index, pattern):
+    """Accept a single catalog industry stated as the company's own business."""
+    matches = {}
+    for clue in industry_clues({"work_content": business}, pattern):
+        clause = resume_lookup_key(clue.snippet)
+        prefix, _, suffix = clause.partition(clue.term)
+        if (
+            not _DIRECTORY_BUSINESS_PREFIX.fullmatch(prefix)
+            or _DIRECTORY_BUSINESS_CONTEXT.search(clause)
+            or _DIRECTORY_BUSINESS_DOMAIN.match(suffix)
+        ):
+            continue
+        for code in index[clue.term]:
+            matches.setdefault(code, clue.snippet[:500])
+    if len(matches) == 1:
+        code, snippet = next(iter(matches.items()))
+        return {"concept_code": code, "snippet": snippet}
+    return None
+
+
+def _experience_catalog_clues(connection, facts, refs, industry_index, pattern):
+    positions = [
+        (table, row, tuple(position_clues(row)))
+        for table in (WORK, PROJECT)
+        for row in facts.get(table, ())
+    ]
+    names = {clue.term for _, _, clues in positions for clue in clues}
+    position_index = catalog_term_index(
+        _catalog_entries(connection, CATALOGS["position"], names=names) if names else ()
+    )
     by_experience = {}
     for source_table, row, titles in positions:
         match_groups = (
@@ -441,8 +485,12 @@ def _experience_catalog_clues(connection, facts, refs):
                 if codes := index.get(clue.term):
                     refs[catalog].update(codes)
                     matches.append((catalog, codes, clue))
-        by_experience[_experience_catalog_key(source_table, row)] = (row, matches)
-    return by_experience, enabled_industries
+        by_experience[_experience_catalog_key(source_table, row)] = (
+            source_table,
+            row,
+            matches,
+        )
+    return by_experience
 
 
 def _experience_catalog_key(table, row):
@@ -514,7 +562,7 @@ def _experience_catalog_candidates(
             )
 
     snapshots = {}
-    for key, (row, matches) in rows.items():
+    for key, (source_table, row, matches) in rows.items():
         candidates = {}
         linked_positions = {}
         contextual_positions = {}
@@ -548,8 +596,10 @@ def _experience_catalog_candidates(
                 row.get("position_title") or row.get("role_name") or position["label"]
             )
             linked_positions[position["reference"]] = position, source
+        # A platform category alone cannot identify the employer's industry.
         if (
-            not linked_positions
+            source_table == PROJECT
+            and not linked_positions
             and not ambiguous_title
             and len(contextual_positions) == 1
         ):
@@ -585,6 +635,7 @@ def _knowledge(
     resolved_fields=False,
     primary_resume_id=None,
     include_context=True,
+    confirmed_companies=None,
 ) -> dict:
     refs = defaultdict(set)
     for source_type, rows in facts.items():
@@ -610,6 +661,20 @@ def _knowledge(
     }
     if employers:
         result["work_employer_ids"] = employers
+    work_employer_ids = {
+        str(company_id)
+        for row in work
+        if (
+            company_id := row.get("company_id")
+            or employers.get(row.get("company_name"))
+        )
+    }
+    companies = result["company"]
+    if confirmed_companies:
+        for company_id in work_employer_ids & confirmed_companies.keys():
+            companies[company_id] = (
+                companies.get(company_id, {}) | confirmed_companies[company_id]
+            )
     if include_context:
         project_names = {
             name
@@ -646,15 +711,38 @@ def _knowledge(
             if matched:
                 result[key] = matched
         refs["industry"].update(terms.values())
-    for company in result["company"].values():
+    for company in companies.values():
         items = company["industry_json"]
         if isinstance(items, list):
             refs["industry"].update(code for code in items if isinstance(code, str))
     contextual_catalogs = resolved_fields and include_context
-    if contextual_catalogs:
-        experience_rows, enabled_industries = _experience_catalog_clues(
-            connection, facts, refs
-        )
+    directory_businesses = {
+        company_id: company["main_business"]
+        for company_id in sorted(work_employer_ids)
+        if include_context
+        and (company := companies.get(company_id))
+        and company.get("main_business")
+    }
+    experience_rows = {}
+    if directory_businesses or (contextual_catalogs and (work or facts.get(PROJECT))):
+        industry_rows = _enabled_industry_rows(connection)
+        enabled_industries = {item["concept_code"] for item in industry_rows}
+        industry_index = catalog_term_index(industry_rows)
+        pattern = industry_pattern(industry_index)
+        for company_id, business in directory_businesses.items():
+            company = companies[company_id]
+            codes = company["industry_json"]
+            if isinstance(codes, list) and any(
+                isinstance(code, str) and code in enabled_industries for code in codes
+            ):
+                continue
+            if match := _company_business_industry(business, industry_index, pattern):
+                company["main_business_industry"] = match
+                refs["industry"].add(match["concept_code"])
+        if contextual_catalogs:
+            experience_rows = _experience_catalog_clues(
+                connection, facts, refs, industry_index, pattern
+            )
     related_catalogs = {"position"} if contextual_catalogs else set()
     if (
         contextual_catalogs
@@ -1225,6 +1313,7 @@ def _enrich_selected_experiences(connection, frozen):
         frozen["facts"],
         resolved_fields=True,
         primary_resume_id=frozen["primary_resume_id"],
+        confirmed_companies=knowledge.get("company"),
     )
     for category in (
         "experience_classification",

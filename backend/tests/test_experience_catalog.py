@@ -34,6 +34,19 @@ class ExperienceCatalogTests(unittest.TestCase):
             any("行政经理" in clue.term or "研发经理" in clue.term for clue in clues)
         )
 
+    def test_compound_platform_category_keeps_its_catalog_spelling(self):
+        for title in ("党建管理 （党务/党群）", "党建管理[党务／党群]"):
+            with self.subTest(title=title):
+                clues = {
+                    clue.term: clue
+                    for clue in position_clues({"position_title": title})
+                }
+                self.assertEqual(clues["党建管理"].match, "exact")
+                self.assertEqual(clues["党务/党群"].match, "context")
+                self.assertEqual(clues["党务/党群"].snippet, title)
+                self.assertEqual(clues["党务"].match, "context")
+                self.assertEqual(clues["党群"].match, "context")
+
     def test_sector_clues_distinguish_customers_and_skip_generic_or_negated_phrases(
         self,
     ):

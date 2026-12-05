@@ -27,6 +27,7 @@ const trigger = ref<HTMLButtonElement>()
 const resultHeading = ref<HTMLElement>()
 let request: AbortController | undefined
 const stateLabels = { supported: '支持', gap: '明确差距', unknown: '待核实' }
+const tierLabels = { hard: '硬性', required: '必要', requirement: '岗位要求', preferred: '优先', bonus: '加分' }
 function conditions(value: string) {
   return [...new Set(value.split(/\r?\n/).map(line => line.trim()).filter(Boolean))]
 }
@@ -39,7 +40,7 @@ const conclusion = computed(() => {
   const all = result.value?.results ?? []
   const must = all.filter(row => row.required)
   if (!all.length) return '此岗位尚未登记可对照的条件'
-  if (!must.length) return '本次对照仅含优先条件'
+  if (!must.length) return '本次对照用于核对岗位要求和加权条件'
   if (must.some(row => row.state === 'gap')) return '部分必要条件存在明确差距'
   if (must.some(row => row.state === 'unknown')) return '部分必要条件仍需核实'
   return '所列必要条件均有资料支持'
@@ -97,7 +98,7 @@ async function compare() {
   request = controller
   const base = { expectedProfileVersion: props.profileVersion }
   const target: FitTarget = mode.value === 'catalog' && selectedJob.value
-    ? { ...base, kind: 'catalog', jobId: selectedJob.value.id, jobVersion: selectedJob.value.version }
+    ? { ...base, kind: 'catalog', jobId: selectedJob.value.id }
     : { ...base, kind: 'manual', title: title.value.trim(), required: requiredLines.value, preferred: preferredLines.value }
   loading.value = true
   try {
@@ -139,20 +140,20 @@ async function compare() {
           <p v-if="invalid" class="inline-error" role="alert">每栏最多 30 项，每项最多 192 字。</p>
         </template>
         <template v-else>
-          <label>查找招聘中岗位<input ref="firstField" v-model="search" maxlength="192" type="search" placeholder="按职位名称或公司搜索"></label>
+          <label>查找招聘中岗位<input ref="firstField" v-model="search" maxlength="192" type="search" placeholder="按岗位名称或公司搜索"></label>
           <p v-if="searching" role="status">正在查找岗位…</p>
           <p v-else-if="optionsError" class="inline-error" role="alert">{{ optionsError }} <button type="button" class="text-button" @click="optionsRevision++">重新加载岗位</button></p>
-          <label v-else-if="options.length">选择岗位<select v-model="selected"><option value="">请选择</option><option v-for="job in options" :key="job.id" :value="job.id">{{ job.title }}{{ job.company ? ' · ' + job.company : '' }} · 第 {{ job.version }} 版</option></select></label>
+          <label v-else-if="options.length">选择岗位<select v-model="selected"><option value="">请选择</option><option v-for="job in options" :key="job.id" :value="job.id">{{ job.title }}{{ job.company ? ' · ' + job.company : '' }}</option></select></label>
           <p v-else class="catalog-empty"><Search aria-hidden="true" />{{ search ? '没有符合搜索条件的招聘中岗位。' : '当前没有已确认的招聘中岗位。' }} <button type="button" class="text-button" @click="mode = 'manual'">手填岗位要求</button></p>
         </template>
         <div v-if="mode === 'manual' || selectedJob" class="submit-row"><button type="submit" class="register-button primary" :disabled="!ready || loading || conflict">{{ loading ? '正在对照…' : '开始对照' }}</button></div>
       </form>
       <p v-if="error" class="inline-error" role="alert">{{ error }} <button v-if="conflict" type="button" class="text-button" @click="emit('refresh')">刷新档案与岗位</button></p>
       <section v-if="result" class="fit-result" data-fit-result aria-live="polite">
-        <div class="result-title"><component :is="result.results.some(row => row.state === 'gap' && row.required) ? Warning : Suitcase" aria-hidden="true" /><h4 ref="resultHeading" tabindex="-1">{{ result.title }}<small v-if="result.jobVersion">第 {{ result.jobVersion }} 版</small></h4></div>
+        <div class="result-title"><component :is="result.results.some(row => row.state === 'gap' && row.required) ? Warning : Suitcase" aria-hidden="true" /><h4 ref="resultHeading" tabindex="-1">{{ result.title }}</h4></div>
         <strong class="conclusion">{{ conclusion }}</strong>
         <ul><li v-for="(item, index) in result.results" :key="index" :data-fit-state="item.state">
-          <div><span class="verdict">{{ stateLabels[item.state] }}</span><strong>{{ item.requirement }}</strong><small>{{ item.required ? '必要' : '优先' }}</small></div>
+          <div><span class="verdict">{{ stateLabels[item.state] }}</span><strong>{{ item.requirement }}</strong><small>{{ item.tier ? tierLabels[item.tier] : item.required ? '必要' : '优先' }}</small></div>
           <p>{{ item.observation }}</p>
         </li></ul>
       </section>

@@ -3,7 +3,7 @@
 from datetime import date
 from typing import Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 
 from app.common.constants.talent_constants import (
     EXPERIENCE_CLASSIFICATION_MAX_CANDIDATES,
@@ -77,6 +77,7 @@ class ExperienceClassificationEvidence(ResumeData):
         "skill_industry",
         "archive_semantic",
         "talent_semantic",
+        "unclassified",
     ]
     snippet: str = Field(min_length=1, max_length=500)
     relationship: OccupationalRelationship | Literal["possible_context"] | None = None
@@ -94,11 +95,22 @@ class _ExperienceCandidate(ResumeData):
     concept_code: str = Field(min_length=1, max_length=64)
     name: str = Field(min_length=1)
     relationship: OccupationalRelationship | None = None
+    inferred: Literal[True] | None = None
     evidence: list[ExperienceClassificationEvidence] = Field(min_length=1)
 
 
 class ExperienceConfidenceCandidate(_ExperienceCandidate):
+    concept_code: str | None = Field(default=None, min_length=1, max_length=64)
+    evidence: list[ExperienceClassificationEvidence]
     confidence: float = Field(ge=0, le=1, description="证据置信度")
+
+    @model_validator(mode="after")
+    def _validate_evidence(self):
+        if self.concept_code and not self.evidence:
+            raise ValueError("标准分类需要可追溯依据")
+        if self.concept_code is None and self.confidence != 0:
+            raise ValueError("待确认分类的置信度必须为 0")
+        return self
 
 
 class ExperienceClassificationCandidate(_ExperienceCandidate):

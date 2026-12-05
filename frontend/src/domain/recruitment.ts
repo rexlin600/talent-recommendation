@@ -176,7 +176,7 @@ export const profileGroups: { title: string; fields: ProfileField[] }[] = [
     { key: 'email', label: '邮箱' }, { key: 'wechat', label: '微信号' },
   ] },
   { title: '求职意向', fields: [
-    { key: 'intent', label: '期望职位' }, { key: 'expectedCity', label: '期望城市' },
+    { key: 'intent', label: '期望岗位' }, { key: 'expectedCity', label: '期望城市' },
     { key: 'salary', label: '期望薪资' }, { key: 'availability', label: '求职状态' },
     { key: 'arrival', label: '到岗时间' }, { key: 'workType', label: '工作性质' },
   ] },
@@ -185,7 +185,7 @@ export const profileGroups: { title: string; fields: ProfileField[] }[] = [
     { key: 'major', label: '专业' }, { key: 'education', label: '教育经历' },
   ] },
   { title: '工作经历', fields: [
-    { key: 'role', label: '最近职位' }, { key: 'company', label: '任职公司' },
+    { key: 'role', label: '最近岗位' }, { key: 'company', label: '任职公司' },
     { key: 'years', label: '工作年限' }, { key: 'industry', label: '行业' }, { key: 'work', label: '工作经历' },
   ] },
   { title: '项目经历', fields: [{ key: 'projects', label: '项目经历' }] },
@@ -232,9 +232,9 @@ export function maskResumeText(value: string) {
 }
 
 const aliases: Partial<Record<keyof Profile, string[]>> = {
-  name: ['候选人'], city: ['城市'], phone: ['手机', '电话', '联系电话'], email: ['电子邮箱', 'Email'], wechat: ['微信', 'WeChat'], role: ['职位', '当前职位'],
+  name: ['候选人'], city: ['城市'], phone: ['手机', '电话', '联系电话'], email: ['电子邮箱', 'Email'], wechat: ['微信', 'WeChat'], role: ['岗位', '当前岗位', '职位', '当前职位', '最近职位'],
   company: ['公司', '当前公司'], degree: ['学历', '学位'], school: ['学校'], years: ['工作经验'],
-  intent: ['求职意向'], expectedCity: ['意向城市'], availability: ['到岗状态'], arrival: ['预计到岗', '到岗周期'], workType: ['用工性质'], languages: ['语言能力'],
+  intent: ['求职意向', '期望职位'], expectedCity: ['意向城市'], availability: ['到岗状态'], arrival: ['预计到岗', '到岗周期'], workType: ['用工性质'], languages: ['语言能力'],
   skills: ['专业技能'], certificates: ['证书与成果', '证书 / 成果'], tools: ['软件工具', '常用工具'],
 }
 

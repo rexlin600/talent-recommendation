@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { ArrowDown } from '@element-plus/icons-vue'
-import { computed, nextTick, onUnmounted, ref, toRaw, useId, watch } from 'vue'
+import { computed, nextTick, onUnmounted, ref, toRaw, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { mappingApi } from '../../api/mappings'
 import {
@@ -12,6 +11,7 @@ import ResumeDossier from './ResumeDossier.vue'
 import ResumeContactVisibility from './ResumeContactVisibility.vue'
 import ResumeMatchValue from './ResumeMatchValue.vue'
 import ResumeTalentReview from './ResumeTalentReview.vue'
+import DrawerActions from '../../components/management/DrawerActions.vue'
 import GenderSymbol from '../../components/management/GenderSymbol.vue'
 import RecordDrawer from '../../components/management/RecordDrawer.vue'
 import RecordHistory from '../../components/management/RecordHistory.vue'
@@ -19,13 +19,14 @@ import { maskResumeText } from '../../domain/recruitment'
 import ResumeProfileEditor, { displayedResumeFields, evidenceFieldLabel, isResumeDictionaryField, resumeDictionaryRows, resumeProfileIssue, summarizeResumeDictionary } from './ResumeProfileEditor.vue'
 import { focusResumeTarget, resumeChapterForSection, resumeProfileChapters } from './resumePresentation'
 
-const props = defineProps<{ resumeId: string; initialAction?: 'edit' | 'review' }>()
+const props = defineProps<{ resumeId: string; initialAction?: 'edit' | 'review' | 'source' }>()
 const emit = defineEmits<{ close: []; changed: [] }>()
 const route = useRoute()
 
 const tabs = [
-  { key: 'overview', label: '结构化档案' },
-  { key: 'source', label: '原文与证据' },
+  { key: 'overview', label: '简历详情' },
+  { key: 'source', label: '简历原文' },
+  { key: 'evidence', label: '字段证据' },
   { key: 'logs', label: '处理日志' },
 ] as const
 const titles = {
@@ -46,6 +47,7 @@ type Mode = keyof typeof titles
 type Decision = '' | 'create' | 'link' | 'defer' | 'invalid'
 
 const tab = ref<Tab>('overview')
+const readsParseSource = computed(() => tab.value === 'source' || tab.value === 'evidence')
 const mode = ref<Mode>()
 const row = ref<ResumeDetail>()
 const loading = ref(false)
@@ -56,10 +58,6 @@ const message = ref('')
 const conflict = ref(false)
 const refreshedConflict = ref(false)
 const operationId = 'resume-operation'
-const actionMenuId = useId()
-const actionMenuOpen = ref(false)
-const actionMenuTrigger = ref<HTMLButtonElement>()
-const actionMenu = ref<HTMLElement>()
 const operatorForm = ref<HTMLFormElement>()
 const detailContent = ref<HTMLElement>()
 const operationAlert = ref<HTMLElement>()
@@ -198,7 +196,7 @@ const requestedEvidenceRows = computed(() => mappingFocus.value?.task
 )
 const retainedSource = computed(() => {
   const source = parsedEvidence.value
-  if (source?.attemptId === attemptId.value && !source.evidence.length && source.rawText?.trim()) return source
+  if (source?.attemptId === attemptId.value && source.rawText?.trim()) return source
 })
 const retainedSourceText = computed(() => unmaskedSource.value?.rawText ?? retainedSource.value?.rawText)
 const canRevealEvidenceContacts = computed(() => Boolean(parsedEvidence.value?.contactsMaskedInEvidence
@@ -231,7 +229,11 @@ function leaveMappingFocus() {
 }
 
 function changeTab(next: Tab) {
-  if (next !== tab.value) leaveMappingFocus()
+  if (next !== tab.value) {
+    leaveMappingFocus()
+    const scroller = detailContent.value?.closest('.drawer-body')
+    if (scroller) scroller.scrollTop = 0
+  }
   tab.value = next
 }
 
@@ -242,8 +244,8 @@ function showMappingField(field: string, note = '') {
 }
 
 function openMappingEvidence() {
-  if (tab.value === 'source') void loadPanel()
-  else tab.value = 'source'
+  if (tab.value === 'evidence') void loadPanel()
+  else tab.value = 'evidence'
 }
 
 watch(() => [row.value?.id, route.query.mappingField, route.query.mappingTask] as const,
@@ -283,7 +285,7 @@ watch(() => [mappingFocus.value, tab.value, evidenceLoading.value, parsedEvidenc
     await nextTick()
     if (mappingFocus.value !== target || tab.value !== activeTab) return
     if (target.task && (evidenceLoading.value || parsedEvidence.value?.attemptId !== target.task)) return
-    const attribute = activeTab === 'source' ? 'data-resume-evidence-field' : 'data-resume-field'
+    const attribute = activeTab === 'evidence' ? 'data-resume-evidence-field' : 'data-resume-field'
     const field = [...(detailContent.value?.querySelectorAll<HTMLElement>(`[${attribute}]`) || [])]
       .find(node => node.getAttribute(attribute) === target.field)
     const intentIndex = activeTab === 'overview' ? /^intents\.(\d+)\./.exec(target.field)?.[1] : undefined
@@ -338,6 +340,7 @@ watch(() => [props.resumeId, props.initialAction] as const, async ([id, action])
   if (!loaded || id !== props.resumeId) return
   if (action === 'edit' && canEdit.value) open('edit')
   if (action === 'review' && canReview.value) open('review')
+  if (action === 'source') changeTab('source')
 }, { immediate: true })
 
 async function loadPanel(quiet = false) {
@@ -356,11 +359,14 @@ async function loadPanel(quiet = false) {
       mappingNotice.value = '找不到审核链接中指定的解析任务。'
       return
     }
-    const nextAttempt = related?.id || response.find(item => item.status === 3)?.id
+    const latest = response.find(item => item.id === row.value?.latestTask?.id)
+    const withSnapshot = response.find(item => item.hasSnapshot)
+    const preferred = tab.value === 'source' && !requestedId ? withSnapshot || related : related || withSnapshot
+    const nextAttempt = preferred?.id || latest?.id || response.find(item => item.status === 3)?.id
       || response.find(item => item.status === 4)?.id || response[0]?.id || ''
     if (nextAttempt !== attemptId.value) {
       attemptId.value = nextAttempt
-    } else if (nextAttempt && (quiet || requestedId)) {
+    } else if (nextAttempt && (quiet || requestedId || parsedEvidence.value?.attemptId !== nextAttempt || evidenceError.value)) {
       void loadEvidence(quiet)
     }
   } catch (cause) {
@@ -429,14 +435,20 @@ async function toggleSourceContacts() {
 watch([() => props.resumeId, attemptId, () => row.value?.revision, tab, mode], resetSourceContacts, { flush: 'sync' })
 watch(tab, () => {
   panelError.value = ''
-  if (tab.value === 'source') void loadPanel()
-  else panelRequest.value?.abort()
+  if (readsParseSource.value) {
+    void loadPanel()
+  } else {
+    panelRequest.value?.abort()
+    evidenceRequest.value?.abort()
+    panelLoading.value = false
+    evidenceLoading.value = false
+  }
 })
 watch(attemptId, () => { evidenceGroup.value = ''; void loadEvidence() })
 watch(() => row.value?.profileParseTaskId, () => {
-  if (mappingFocus.value?.task) return
+  if (mappingFocus.value?.task || tab.value !== 'evidence') return
   attemptId.value = ''
-  if (tab.value === 'source') void loadPanel()
+  void loadPanel()
 })
 async function loadTalent(page = 1) {
   talentRequest.value?.abort()
@@ -462,21 +474,8 @@ function searchTalent() {
   return loadTalent()
 }
 
-function dismissActionMenu(event: PointerEvent | FocusEvent) {
-  const target = event instanceof FocusEvent ? event.relatedTarget : event.target
-  if (target instanceof Node && !actionMenu.value?.contains(target)) actionMenuOpen.value = false
-}
-
-function handleActionMenuEscape(event: KeyboardEvent) {
-  if (!actionMenuOpen.value) return
-  event.preventDefault()
-  actionMenuOpen.value = false
-  actionMenuTrigger.value?.focus()
-}
-
 function open(next: Mode, profileSection: keyof ResumeProfile = 'basic') {
   if (!row.value || busy.value) return
-  actionMenuOpen.value = false
   mainRequest.value?.abort()
   loading.value = false
   operationRevision.value = row.value.revision
@@ -660,7 +659,7 @@ const poll = setInterval(async () => {
   const previous = row.value?.status
   const result = await loadDetail(true)
   if (result && result.status !== previous) emit('changed')
-  if (tab.value === 'source' && result) void loadPanel(true)
+  if (readsParseSource.value && result) void loadPanel(true)
 }, 3500)
 
 onUnmounted(() => {
@@ -674,19 +673,13 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <RecordDrawer class="resume-detail" open wide :title="title" @close="!busy && emit('close')"
-    @pointerdown="dismissActionMenu" @focusout="dismissActionMenu" @keydown.esc="handleActionMenuEscape">
+  <RecordDrawer class="record-detail resume-detail" open wide :title="title" @close="!busy && emit('close')">
     <template v-if="row && !mode" #tabs>
       <button v-for="item in tabs" :key="item.key" type="button" :aria-pressed="tab === item.key" @click="changeTab(item.key)">{{ item.label }}</button>
-      <div v-if="canEdit" class="resume-tab-actions" role="group" aria-label="档案操作">
+      <DrawerActions v-if="canEdit" label="档案操作" :disabled="busy">
         <button type="button" class="register-button" :class="{ primary: primaryAction !== 'cancel' }"
           :disabled="busy" @click="open(primaryAction)">{{ primaryAction === 'edit' ? '修订档案' : titles[primaryAction] }}</button>
-        <div ref="actionMenu" class="resume-action-menu">
-          <button ref="actionMenuTrigger" type="button" class="register-button" :disabled="busy"
-            :aria-expanded="actionMenuOpen" :aria-controls="actionMenuId" @click="actionMenuOpen = !actionMenuOpen">
-            更多操作 <ArrowDown aria-hidden="true" />
-          </button>
-          <div v-show="actionMenuOpen" :id="actionMenuId" class="resume-action-options">
+        <template #more>
             <button v-if="primaryAction !== 'edit'" type="button" :disabled="busy" @click="open('edit')">修订档案</button>
             <button v-if="canReview && primaryAction !== 'review'" type="button" :disabled="busy" @click="open('review')">人工处理</button>
             <button v-if="!hasActiveTask" type="button" :disabled="busy" @click="open('retry')">重新解析</button>
@@ -696,9 +689,8 @@ onUnmounted(() => {
               <button v-if="canRevoke" type="button" :disabled="busy" @click="open('revoke')">撤回身份比对许可</button>
               <button v-if="canRecheck" type="button" :disabled="busy" @click="open('recheck')">重新查重</button>
             </div>
-          </div>
-        </div>
-      </div>
+        </template>
+      </DrawerActions>
     </template>
 
     <p v-if="loading && !row" class="detail-section secondary" role="status">正在加载简历详情…</p>
@@ -813,7 +805,7 @@ onUnmounted(() => {
       <p v-if="row.invalidReason || row.issue" class="drawer-note" :class="{ 'inline-error': row.status === 4 || row.status === 6 }">{{ row.invalidReason || row.issue }}</p>
       <p v-if="tab === 'overview' && row.backfillReviewTaskId" class="drawer-note">
         重新解析发现与已确认档案冲突的内容。
-        <button type="button" class="text-button" @click="changeTab('source')">核对原文与冲突</button>
+        <button type="button" class="text-button" @click="changeTab('evidence')">查看字段冲突</button>
       </p>
       <p v-if="mappingNotice" role="status" class="drawer-note">{{ mappingNotice }}</p>
       <ResumeProfileEditor v-if="tab === 'overview' && profile"
@@ -824,35 +816,45 @@ onUnmounted(() => {
           <ResumeDossier :row="row" :mapping-review="mappingReview" :unmatched-fields="unmatchedFields" />
         </template>
       </ResumeProfileEditor>
-      <template v-else-if="tab !== 'logs'">
+      <template v-else-if="tab === 'overview' || tab === 'evidence'">
         <section class="detail-section resume-basic-section" aria-label="基本信息">
           <h3>基本信息</h3>
-          <ResumeDossier :key="tab" :row="row" :mapping-review="mappingReview" :unmatched-fields="unmatchedFields">
-            <template v-if="tab === 'source'" #attachment-action>
-              <button type="button" class="register-button original-download" :disabled="busy" @click="downloadOriginal">
-                下载原件
-              </button>
-            </template>
-          </ResumeDossier>
+          <ResumeDossier :key="tab" :row="row" :mapping-review="mappingReview" :unmatched-fields="unmatchedFields" />
         </section>
         <section v-if="tab === 'overview'" class="detail-section">
           <h3>档案内容</h3>
-          <p class="secondary">{{ hasActiveTask ? '解析完成后将在此显示档案。' : '暂无结构化档案，可核对原件后人工补录。' }}</p>
+          <p class="secondary">
+            {{ hasActiveTask ? '解析完成后将在此显示档案。' : '暂无结构化档案，可核对原文后人工补录。' }}
+            <button type="button" class="text-button" @click="changeTab('source')">查看简历原文</button>
+          </p>
         </section>
       </template>
 
-      <template v-if="tab === 'source'">
-        <section v-if="!panelLoading && !panelError && !evidenceLoading && !evidenceError && retainedSource" class="detail-section">
-          <div class="detail-section-heading">
-            <h3>提取原文</h3>
-            <ResumeContactVisibility v-if="retainedSource.contactsMaskedInText"
+      <section v-if="tab === 'source'" class="detail-section">
+        <div class="detail-section-heading record-original-heading">
+          <div>
+            <h3>简历原文</h3>
+            <span v-if="row.fileName" class="secondary">{{ row.fileName }}</span>
+          </div>
+          <div class="resume-source-controls">
+            <ResumeContactVisibility v-if="retainedSource?.contactsMaskedInText"
               :revealed="Boolean(unmaskedSource)" label="原文中的联系方式"
               :aria-disabled="sourceContactRequest ? 'true' : undefined" @toggle="toggleSourceContacts" />
+            <button v-if="row.fileAvailable" type="button" class="register-button record-original-download" :disabled="busy" @click="downloadOriginal">下载原件</button>
           </div>
-          <p v-if="sourceContactError" class="inline-error" role="alert">{{ sourceContactError }}</p>
+        </div>
+        <p v-if="sourceContactError" class="inline-error" role="alert">{{ sourceContactError }}</p>
+        <template v-if="retainedSource">
           <p v-if="retainedSource.textTruncated" class="secondary">提取原文已截断，可下载原件核对。</p>
-          <div class="preserve-lines resume-retained-source" role="region" aria-label="已提取的原文" tabindex="0">{{ retainedSourceText }}</div>
-        </section>
+          <div class="record-original-text" role="region" aria-label="已提取的原文" tabindex="0">{{ retainedSourceText }}</div>
+        </template>
+        <p v-else-if="panelLoading || evidenceLoading" class="secondary" role="status">正在加载原文…</p>
+        <p v-else-if="panelError" class="inline-error" role="alert">{{ panelError }} <button type="button" class="text-button" @click="loadPanel()">重试</button></p>
+        <p v-else-if="evidenceError" class="inline-error" role="alert">{{ evidenceError }} <button type="button" class="text-button" @click="loadEvidence()">重试</button></p>
+        <p v-else class="secondary">{{ row.fileAvailable ? '暂无提取正文，可下载原件查看。' : '暂无可查看的简历正文。' }}</p>
+      </section>
+
+      <template v-else-if="tab === 'evidence'">
         <section class="detail-section">
           <div class="detail-section-heading">
             <h3>字段与原文证据</h3>
@@ -860,7 +862,7 @@ onUnmounted(() => {
               :revealed="Boolean(unmaskedSource)" label="证据中的联系方式"
               :aria-disabled="sourceContactRequest ? 'true' : undefined" @toggle="toggleSourceContacts" />
           </div>
-          <p v-if="sourceContactError && !retainedSource" class="inline-error" role="alert">{{ sourceContactError }}</p>
+          <p v-if="sourceContactError" class="inline-error" role="alert">{{ sourceContactError }}</p>
           <p v-if="panelLoading || evidenceLoading" class="secondary" role="status">正在加载证据…</p>
           <p v-else-if="panelError" class="inline-error" role="alert">{{ panelError }} <button type="button" class="text-button" @click="loadPanel()">重试</button></p>
           <p v-else-if="evidenceError" class="inline-error" role="alert">{{ evidenceError }} <button type="button" class="text-button" @click="loadEvidence()">重试</button></p>
@@ -921,35 +923,6 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-:global(.record-drawer.resume-detail .drawer-tabs) { flex-wrap: wrap; overflow: visible; }
-.resume-tab-actions { display: flex; flex: none; align-items: center; gap: 6px; margin-inline-start: auto; padding-block: 4px; white-space: nowrap; }
-.resume-action-menu { position: relative; }
-.resume-action-options {
-  position: absolute;
-  z-index: 3;
-  inset-block-start: calc(100% + 4px);
-  inset-inline-end: 0;
-  min-inline-size: 10rem;
-  padding: 4px;
-  border: 1px solid var(--rule);
-  border-radius: 6px;
-  background: var(--paper);
-  box-shadow: 0 6px 18px #19342b24;
-}
-.resume-action-options button {
-  display: block;
-  width: 100%;
-  min-height: var(--control-height);
-  padding: 4px 8px;
-  border: 0;
-  border-radius: 4px;
-  background: var(--paper);
-  color: var(--ink);
-  font-size: var(--font-size-meta);
-  text-align: start;
-}
-.resume-action-options button:is(:hover, :focus-visible) { color: var(--accent); background: var(--accent-soft); }
-.resume-action-options button:focus-visible { outline-offset: -2px; }
 .resume-match-actions { margin-block-start: 4px; padding-block-start: 4px; border-block-start: 1px solid var(--rule); }
 .resume-basic-section { padding: 7px 10px; }
 .resume-basic-section h3 { margin-bottom: 5px; color: var(--accent); }
@@ -957,7 +930,7 @@ onUnmounted(() => {
 .talent-search { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; }
 .review-decision .form-field { margin-block-start: 10px; }
 .evidence-warnings, .evidence-groups { margin-block-end: 8px; }
-.resume-retained-source { max-block-size: min(55dvh, 28rem); overflow: auto; overflow-wrap: anywhere; }
+.resume-source-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .panel-message { margin: 0; padding: 8px 10px; }
 .drawer-pagination { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: var(--font-size-meta); }
 summary { cursor: pointer; color: var(--accent); margin-block-start: 8px; }

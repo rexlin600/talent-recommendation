@@ -45,7 +45,7 @@ const sourceFields: Record<string, string> = {
 }
 const experienceDictionary = [
   id('companyId', '标准公司编号', 'companyName', 'company'),
-  code('positionConceptCode', '标准职位编码', 'positionTitle', 'position', 8, 'ZW[0-9]{6}'),
+  code('positionConceptCode', '标准岗位编码', 'positionTitle', 'position', 8, 'ZW[0-9]{6}'),
   code('industryConceptCode', '标准行业编码', 'industryName', 'industry', 8, 'HY[0-9]{6}'),
   code('functionConceptCode', '标准职能编码', 'functionName', 'function', 8, '[0-9A-Z]{8}'),
 ]
@@ -69,11 +69,12 @@ export const resumeProfileGroups: Group[] = [
     text('schoolName', '院校'), text('majorName', '专业'), text('degreeName', '学位', 80),
     select('educationLevel', '学历层次', choice('高中及以下', '大专', '本科', '硕士', '博士', '其他')),
     select('isFullTime', '学习方式', [[true, '全日制'], [false, '非全日制']]),
+    select('isUnifiedAdmission', '招生方式', [[true, '统招'], [false, '非统招']]),
     ...dates, id('schoolId', '标准院校编号', 'schoolName', 'school'), code('majorConceptCode', '标准专业编码', 'majorName', 'major', 8),
     notes('coursework', '主修课程'), notes('activityDescription', '学习与校园经历'),
   ] },
   { key: 'work', title: '工作经历', defaults: {}, limit: 100, fields: [
-    text('companyName', '公司'), text('positionTitle', '职位'), text('roleName', '角色'),
+    text('companyName', '公司'), text('positionTitle', '岗位'), text('roleName', '角色'),
     text('industryName', '行业', 128), text('functionName', '职能', 128), text('departmentName', '部门', 128), text('workCity', '工作城市', 128),
     select('employmentType', '雇佣类型', choice('全职', '兼职', '实习', '外包或派遣', '自由职业')),
     num('teamSize', '团队人数', 0, 4294967295), ...dates, ...experienceDictionary,
@@ -81,15 +82,15 @@ export const resumeProfileGroups: Group[] = [
   ] },
   { key: 'projects', title: '项目经历', defaults: {}, limit: 100, fields: [
     text('projectName', '项目名称'), { key: 'workIndex', label: '关联工作经历', kind: 'association' },
-    text('companyName', '项目公司'), text('positionTitle', '职位'), text('roleName', '角色'),
+    text('companyName', '项目公司'), text('positionTitle', '岗位'), text('roleName', '角色'),
     text('industryName', '行业', 128), text('functionName', '职能', 128), ...dates, ...experienceDictionary,
     notes('responsibilities', '项目职责'), notes('projectContent', '项目内容'), notes('projectAchievements', '项目成果'), notes('techStack', '技术栈'),
   ] },
   { key: 'intents', title: '求职意向', defaults: { isPrimary: false }, limit: 30, fields: [
-    text('expectedTitle', '期望职位'), text('expectedCity', '期望城市', 128),
+    text('expectedTitle', '期望岗位'), text('expectedCity', '期望城市', 128),
     code('expectedCityCode', '期望城市行政区划代码', 'expectedCity', 'region', 12, '[0-9]{1,12}'),
     text('expectedIndustry', '期望行业', 128), text('expectedFunction', '期望职能', 128),
-    code('expectedPositionConceptCode', '标准职位编码', 'expectedTitle', 'position', 8, 'ZW[0-9]{6}'),
+    code('expectedPositionConceptCode', '标准岗位编码', 'expectedTitle', 'position', 8, 'ZW[0-9]{6}'),
     code('expectedIndustryConceptCode', '标准行业编码', 'expectedIndustry', 'industry', 8, 'HY[0-9]{6}'),
     code('expectedFunctionConceptCode', '标准职能编码', 'expectedFunction', 'function', 8, '[0-9A-Z]{8}'),
     select('expectedJobType', '工作性质', choice('全职', '兼职', '实习', '不限')),

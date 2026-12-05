@@ -142,6 +142,9 @@ class Education(Dated):
     degree_name: str | None = Field(default=None, max_length=80)
     education_level: Literal[1, 2, 3, 4, 5, 6] | None = None
     is_full_time: bool | None = None
+    is_unified_admission: bool | None = Field(
+        default=None, description="统招为 true，非统招为 false，未披露为 null"
+    )
     coursework: LongText | None = None
     activity_description: LongText | None = None
 

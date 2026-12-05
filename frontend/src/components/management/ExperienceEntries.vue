@@ -5,7 +5,7 @@ import { experienceEntries, type ExperienceKind } from '../../domain/profile-det
 const props = defineProps<{ value: string; kind: ExperienceKind; primary?: string; secondary?: string }>()
 const entries = computed(() => experienceEntries(props.value, { primary: props.primary, secondary: props.secondary }))
 const labels = computed(() => props.kind === 'work'
-  ? { name: '公司', role: '职位', content: '工作内容', outcome: '工作成果', empty: '暂无工作经历' }
+  ? { name: '公司', role: '岗位', content: '工作内容', outcome: '工作成果', empty: '暂无工作经历' }
   : { name: '项目名称', role: '角色', content: '项目内容', outcome: '项目成果', empty: '暂无项目经历' })
 </script>
 

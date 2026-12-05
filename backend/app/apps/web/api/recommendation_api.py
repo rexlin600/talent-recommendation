@@ -40,7 +40,6 @@ def create_window(
         service.engine,
         service.settings,
         int(job_id),
-        body.job_version,
         body.size,
         service.settings.resume_actor,
     )

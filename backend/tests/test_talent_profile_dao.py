@@ -3,6 +3,9 @@ import unittest
 from datetime import date, datetime
 from unittest.mock import patch
 
+from sqlalchemy import create_engine, insert, select, update
+from sqlalchemy.pool import NullPool
+
 from app.common.constants.talent_constants import DIMENSION_KEYS
 from app.core.config import Settings
 from app.core.database.engine import database_engine
@@ -21,17 +24,98 @@ from app.models.talent import (
     talent_resume,
 )
 from app.services.talent.profile_assistance import _display_value, _safe_text
-from app.services.talent.profile_dimensions import generate_dimensions
+from app.services.talent.profile_dimensions import (
+    generate_dimension,
+    generate_dimensions,
+)
 from app.services.talent.profile_facts import write_facts
 from app.services.talent.profile_findings import summarize
 from app.services.talent.profile_semantics import _row_clips
-from sqlalchemy import insert, select, update
-from sqlalchemy.pool import NullPool
 
 DIMENSION_KEYS_SET = {key: [] for key in DIMENSION_KEYS}
 
 
 class ProfilePersistenceRules(unittest.TestCase):
+    def test_selected_employer_business_only_fills_unambiguous_directory_industries(
+        self,
+    ):
+        engine = create_engine("sqlite://")
+        self.addCleanup(engine.dispose)
+        with engine.begin() as connection:
+            connection.exec_driver_sql(
+                "CREATE TABLE kb_company (id INTEGER, company_name TEXT, state INTEGER, "
+                "is_deleted INTEGER, industry_json JSON, aliases JSON, main_business TEXT)"
+            )
+            connection.exec_driver_sql(
+                "CREATE TABLE kb_industry (id INTEGER, concept_code TEXT, concept_name TEXT, "
+                "aliases JSON, state INTEGER, is_deleted INTEGER, level_no INTEGER, "
+                "parent_code TEXT, review_status INTEGER)"
+            )
+            connection.exec_driver_sql(
+                "INSERT INTO kb_industry VALUES (?, ?, ?, ?, 1, 0, 1, NULL, ?)",
+                [
+                    (1, "HY000001", "半导体", '["共有领域"]', 1),
+                    (2, "HY000002", "银行业", '["银行","共有领域"]', 1),
+                    (3, "HY000003", "游戏", "[]", 2),
+                ],
+            )
+            connection.exec_driver_sql(
+                "INSERT INTO kb_company VALUES (?, ?, 1, 0, ?, '[]', ?)",
+                [
+                    (1, "甲公司", None, "主营半导体的研发与生产。电话 13812345678"),
+                    (2, "乙公司", '["HY000002"]', "主营半导体的研发与生产。"),
+                    (3, "丙公司", None, "主营共有领域。"),
+                    (4, "丁公司", None, "为银行提供软件服务。"),
+                    (5, "戊公司", None, "主营游戏开发。"),
+                    (6, "己公司", None, "主营银行业的软件开发。"),
+                ],
+            )
+            facts = {
+                dao.WORK: [
+                    {"id": key, "resume_id": 11, "company_id": key}
+                    for key in range(1, 7)
+                ]
+            }
+            snapshot = {
+                "1": {
+                    "id": 1,
+                    "industry_json": None,
+                    "label": "甲公司",
+                    "reference": "1",
+                }
+            }
+            with patch.object(dao, "_freeze_listings"):
+                knowledge = dao._knowledge(
+                    connection,
+                    facts,
+                    resolved_fields=True,
+                    primary_resume_id=11,
+                    confirmed_companies=snapshot,
+                )
+
+        directory = knowledge["company"]
+        self.assertNotIn("13812345678", directory["1"]["main_business"])
+        self.assertEqual(
+            directory["1"]["main_business_industry"],
+            {"concept_code": "HY000001", "snippet": "主营半导体的研发与生产"},
+        )
+        self.assertTrue(
+            all("main_business_industry" not in directory[str(i)] for i in range(2, 7))
+        )
+        items = generate_dimension(
+            "industry_company",
+            {"primary_resume_id": 11, "facts": facts, "knowledge": knowledge},
+            datetime(2025, 1, 1),
+        )
+        industries = [item for item in items if item["kind"] == "industry"]
+        self.assertEqual(
+            [(item["label"], item["facts"]["origin"]) for item in industries],
+            [("半导体", "company_directory"), ("银行业", "company_directory")],
+        )
+        self.assertEqual(
+            industries[0]["evidence"][0]["snippet"], "主营半导体的研发与生产"
+        )
+
     def test_archived_candidates_respect_the_exact_source_and_adoption(self):
         def episode(row_id, status="completed"):
             return {
@@ -161,6 +245,30 @@ class ProfilePersistenceRules(unittest.TestCase):
             ),
             legacy,
         )
+
+    def test_unknown_admission_mode_preserves_existing_education_adoptions(self):
+        row = {"school_name": "甲校", "is_full_time": 0}
+        old_fields = (
+            "start_date end_date start_precision end_precision is_ongoing school_id school_name "
+            "major_name major_concept_code degree_name education_level is_full_time "
+            "coursework activity_description"
+        )
+        old_hash = dao.input_digest(dict.fromkeys(old_fields.split()) | row)
+        for value in (None, 2):
+            self.assertEqual(
+                dao.source_content_hash(
+                    "resume_education", row | {"is_unified_admission": value}
+                ),
+                old_hash,
+            )
+        hashes = {old_hash}
+        for value in (0, 1):
+            hashes.add(
+                dao.source_content_hash(
+                    "resume_education", row | {"is_unified_admission": value}
+                )
+            )
+        self.assertEqual(len(hashes), 3)
 
     def test_rejects_incomplete_dimensions_or_foreign_evidence_before_any_write(self):
         frozen = {

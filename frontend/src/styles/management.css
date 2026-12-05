@@ -373,12 +373,13 @@ body:has(.record-drawer[open]) { overflow: hidden; }
 @keyframes drawer-enter { from { transform: translateX(18px); opacity: .8; } to { transform: translateX(0); opacity: 1; } }
 .drawer-sheet { display: flex; flex-direction: column; height: 100%; }
 .drawer-header { display: flex; align-items: start; justify-content: space-between; gap: 8px; padding: 7px 12px; border-bottom: 1px solid var(--rule); background: var(--paper); }
-:is(.resume-detail, .talent-dossier) .drawer-header { align-items: center; }
+:is(.record-detail, .talent-dossier) .drawer-header { align-items: center; }
 .drawer-header > div:first-child { min-width: 0; }
 .drawer-header h2 { color: var(--ink); margin: 0; overflow-wrap: anywhere; }
 .drawer-header .type-title:focus { outline: none; }
 .drawer-header p { margin: 3px 0 0; color: var(--quiet); overflow-wrap: anywhere; }
 .drawer-tabs { display: flex; flex: none; gap: 4px; padding-inline: 14px; overflow-x: auto; border-bottom: 1px solid var(--rule); }
+.record-drawer.record-detail .drawer-tabs { flex-wrap: wrap; overflow: visible; }
 .drawer-tabs > button { flex: none; min-height: 26px; padding: 3px 7px; color: var(--quiet); background: var(--paper); border: 0; border-bottom: 2px solid transparent; font-size: var(--font-size-meta); font-weight: var(--font-weight-semibold); }
 .drawer-tabs > button[aria-pressed='true'] { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
 .drawer-tabs > button:hover { background: var(--accent-soft); }
@@ -397,6 +398,9 @@ body:has(.record-drawer[open]) { overflow: hidden; }
 .detail-section p { margin: 8px 0 0; }
 .detail-section-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .detail-section-heading .text-button { font-size: var(--font-size-meta); }
+.record-original-heading { flex-wrap: wrap; }
+.record-original-text { margin-block-start: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.record-original-download { flex: none; text-decoration: none; }
 .detail-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 135px), 1fr)); gap: 6px 10px; margin: 0; }
 .detail-facts dt { color: var(--quiet); font-size: var(--font-size-caption); }
 .detail-facts dd { margin: 2px 0 0; overflow-wrap: anywhere; white-space: pre-wrap; }
@@ -701,36 +705,43 @@ body:has(.avatar-preview-dialog[open]) { overflow: hidden; }
 
 
 @media (width > 880px) {
-  .management-page.resume-workspace .register-tabs button,
-  .record-drawer:is(.resume-detail, .talent-dossier) .drawer-tabs > button {
+  .management-page.record-workspace .register-tabs button,
+  .record-drawer:is(.record-detail, .talent-dossier) .drawer-tabs > button {
     min-height: 40px;
     padding: 6px 12px;
     font-size: var(--font-size-section);
   }
-  .management-page.resume-workspace .register-filters { --control-height: 32px; padding-block: 8px; }
-  .management-page.resume-workspace .register-caption { min-height: 30px; }
-  .management-page.resume-workspace .register-table { font-size: var(--font-size-body); }
-  .management-page.resume-workspace .register-table th { padding-block: 8px; font-size: var(--font-size-section); }
+  .management-page.record-workspace .register-filters { --control-height: 32px; padding-block: 8px; }
+  .management-page.record-workspace .register-caption { min-height: 30px; }
+  .management-page.record-workspace .register-table { font-size: var(--font-size-body); }
+  .management-page.record-workspace .register-table th { padding-block: 8px; font-size: var(--font-size-section); }
   .management-page.resume-workspace .register-table th:is([data-column='education'], [data-column='work']) { padding-inline-end: 8px; }
-  .management-page.resume-workspace .register-table td { height: 68px; padding-block: 8px; }
+  .management-page.record-workspace .register-table td { height: 68px; padding-block: 8px; }
+  .management-page.record-workspace .register-table :is(th, td)[data-column='actions']:last-child {
+    position: sticky;
+    inset-inline-end: 0;
+    z-index: 1;
+    border-inline-start: 1px solid var(--soft-rule);
+  }
+  .management-page.record-workspace .register-table td[data-column='actions']:last-child { background: inherit; }
   .management-page.resume-workspace .register-table td:is([data-column='candidate'], [data-column='education'], [data-column='work']) { vertical-align: top; }
   .management-page.resume-workspace .register-table td[data-column='work']:has(> .resume-history-empty) { vertical-align: middle; }
-  .management-page.resume-workspace .register-table td .record-name { font-size: var(--font-size-emphasis); }
-  .management-page.resume-workspace .register-table td .text-button:not(.record-name),
-  .management-page.resume-workspace :is(.record-status, .record-time) { font-size: var(--font-size-body); }
-  .resume-detail .detail-facts > div, .resume-detail .form-field {
+  .management-page.record-workspace .register-table td .record-name { font-size: var(--font-size-emphasis); }
+  .management-page.record-workspace .register-table td .text-button:not(.record-name),
+  .management-page.record-workspace :is(.record-status, .record-time) { font-size: var(--font-size-body); }
+  .record-detail .detail-facts > div, .record-detail .form-field {
     display: grid;
     grid-template-columns: minmax(64px, 6.5em) minmax(0, 1fr);
     align-items: baseline;
     gap: 8px;
   }
-  .resume-detail .detail-facts dd { margin: 0; }
-  .resume-detail .form-field :is(select, input, textarea) { min-width: 0; width: 100%; }
-  :is(.resume-detail, .talent-dossier) .drawer-header { padding-block: 11px; }
+  .record-detail .detail-facts dd { margin: 0; }
+  .record-detail .form-field :is(select, input, textarea) { min-width: 0; width: 100%; }
+  :is(.record-detail, .talent-dossier) .drawer-header { padding-block: 11px; }
   .resume-detail .evidence-groups button { min-height: 36px; font-size: var(--font-size-body); }
-  .resume-detail :is(.detail-table, .source-text) { font-size: var(--font-size-body); }
-  .resume-detail .detail-section { padding: 12px; }
-  .resume-detail .detail-section h3 { margin-bottom: 8px; }
+  .record-detail :is(.detail-table, .source-text) { font-size: var(--font-size-body); }
+  .record-detail .detail-section { padding: 12px; }
+  .record-detail .detail-section h3 { margin-bottom: 8px; }
 }
 
 

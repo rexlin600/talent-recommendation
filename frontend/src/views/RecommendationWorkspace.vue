@@ -42,7 +42,7 @@ async function open() {
   await run(async () => {
     window.value = await request<Window>(`/jobs/${encodeURIComponent(job.id)}/windows`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ jobVersion: job.version }), signal: abort.signal,
+      body: JSON.stringify({}), signal: abort.signal,
     }, base)
   })
 }

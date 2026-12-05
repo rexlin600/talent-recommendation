@@ -86,6 +86,7 @@ class ResumeService:
             "upload_batch",
             "batches",
             "batch",
+            "paste",
             "ingest_structured",
             "original",
             "recover_intake",
@@ -262,8 +263,18 @@ class ResumeService:
 
     def _parse_one(self, record, task_id: int, owner: str) -> bool:
         log_job_step("Resume parse attempt started task_id=%d", task_id)
+
+        def checkpoint(source: SourceText, version: str) -> bool:
+            if (record.get("credentials") or {}).get("inputKind") == "paste" and (
+                raw := record.get("reusable_raw_text")
+            ):
+                source = SourceText(raw, source.warnings)
+            return self.archive.checkpoint_source(
+                record["id"], task_id, owner, source, version
+            )
+
         try:
-            outcome = self._parse_record(record, task_id)
+            outcome = self._parse_record(record, task_id, on_extracted=checkpoint)
             return self._finish_parse_attempt(record, task_id, owner, outcome)
         except SQLAlchemyError:
             log_job_step(
@@ -311,12 +322,15 @@ class ResumeService:
         )
         return written
 
-    def _parse_record(self, record, task_id: int) -> ParseOutcome:
+    def _parse_record(self, record, task_id: int, *, on_extracted=None) -> ParseOutcome:
         blob = None
+        callbacks = {"on_extracted": on_extracted} if on_extracted is not None else {}
         if record.get("reusable_raw_text") and record["structured_content"] is None:
             original = self._html_source_attachment(record, read_limit=UPLOAD_MAX_BYTES)
             if original and original.html_observations:
-                return self.parser.parse(record, task_id, None, restored_html=original)
+                return self.parser.parse(
+                    record, task_id, None, restored_html=original, **callbacks
+                )
         if record["file_id"] and not record.get("reusable_raw_text"):
             key = original_key(record["file_id"], self.settings.resume_object_prefix)
             try:
@@ -350,7 +364,7 @@ class ResumeService:
                     failure_code="SOURCE_UNREADABLE",
                     failure_reason="结构化原文无法解密",
                 )
-        return self.parser.parse(record, task_id, blob)
+        return self.parser.parse(record, task_id, blob, **callbacks)
 
     def recover_parse(self, limit: int, max_attempts: int) -> dict[str, int]:
         counts = self.archive.recover(limit, max_attempts)

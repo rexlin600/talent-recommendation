@@ -73,8 +73,8 @@ class ResumeCrypto:
             raise BusinessError(ErrorCode.DEPENDENCY_UNAVAILABLE, "档案密文格式无效")
         return plain[len(context) :]
 
-    def encrypt_contact(self, value: str) -> bytes:
-        return self._cipher.encrypt(b"contact:" + value.encode())
+    def encrypt_contact(self, value: str, *, context: bytes = b"contact:") -> bytes:
+        return self._cipher.encrypt(context + value.encode())
 
     def encrypt_parse_evidence(self, task_id: int, evidence: list[EvidenceItem]) -> str:
         context = f"parse-evidence:{task_id}:".encode()

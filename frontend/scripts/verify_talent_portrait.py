@@ -12,7 +12,7 @@ PORTRAIT_CHAPTERS = [
 ]
 SUMMARY_COLUMNS = (
     ("industry", "行业", "industries"),
-    ("position", "职位", "positions"),
+    ("position", "岗位", "positions"),
     ("roleTags", "岗位标签", "profileRoleTags"),
 )
 DIRECTORY_LAYOUT_KEY = "recruitment-table-talent-directory"

@@ -1,6 +1,8 @@
 import unittest
 
 from app.common.util.resume_backfill import backfill_profile
+from app.common.util.resume_file_util import SourceText
+from app.common.util.resume_mapping_util import map_local_profile
 from app.schemas.resume.profile import ResumeProfile
 from app.schemas.resume.response import EvidenceItem
 
@@ -19,6 +21,29 @@ def apply(current, parsed, quotes, **kwargs):
 
 
 class ResumeBackfillTests(unittest.TestCase):
+    def test_word_education_modes_fill_matching_rows_without_replacing_known_values(self):
+        raw = (
+            "林样例点击此处联系候选人\n教育经历\n"
+            "甲学院   市场营销\n2017.09 - 2020.06    大专    非全日制    统招\n"
+            "乙学院   软件工程\n2020.09 - 2024.06    本科    全日制    非统招"
+        )
+        parsed, proof, _ = map_local_profile(SourceText(raw))
+        current = profile(
+            education=[
+                {"schoolName": "乙学院", "isFullTime": False},
+                {"schoolName": "甲学院"},
+            ],
+        )
+        result = backfill_profile(current, parsed, proof, raw)
+        self.assertEqual(
+            [
+                (row.school_name, row.is_full_time, row.is_unified_admission)
+                for row in result.profile.education
+            ],
+            [("乙学院", False, False), ("甲学院", False, True)],
+        )
+        self.assertIn("education.1.isFullTime", result.conflicts)
+
     def test_matches_sparse_roles_after_reordering_and_appends_education(self):
         old = profile(work=[{"positionTitle": "销售"}, {"positionTitle": "顾问"}])
         new = profile(

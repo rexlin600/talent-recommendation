@@ -7,13 +7,20 @@ from app.apps.web.api.router import api_router
 from app.core.config import Settings
 from app.core.database.engine import database_engine
 from app.core.http import create_http_app
+from app.services.job.service import JobService
 from app.services.resume.service import ResumeService
 
 
 def _contains_resume_data(path: str) -> bool:
     return any(
         path == base or path.startswith(base + "/")
-        for base in ("/v1/resumes", "/v1/talents", "/v1/knowledge/mappings", "/v1/recommendations")
+        for base in (
+            "/v1/resumes",
+            "/v1/jobs",
+            "/v1/talents",
+            "/v1/knowledge/mappings",
+            "/v1/recommendations",
+        )
     )
 
 
@@ -32,16 +39,23 @@ class ResumeAccessLogFilter(logging.Filter):
 _ACCESS_FILTER = ResumeAccessLogFilter()
 
 
-def create_app(service: ResumeService | None = None) -> FastAPI:
+def create_app(
+    service: ResumeService | None = None, *, job_service: JobService | None = None
+) -> FastAPI:
     owns_service = service is None
     if service is None:
         settings = Settings()
         if settings.database_url:
-            service = ResumeService(database_engine(settings), settings)
+            engine = database_engine(settings)
+            service = ResumeService(engine, settings)
+            if job_service is None:
+                job_service = JobService(engine, settings)
     app = create_http_app("人才推荐系统 API", api_router)
     if service is not None:
         app.state.resume_service = service
         app.state.resume_upload_guard = service.admit_upload
+    if job_service is not None:
+        app.state.job_service = job_service
 
     @asynccontextmanager
     async def lifespan(application):

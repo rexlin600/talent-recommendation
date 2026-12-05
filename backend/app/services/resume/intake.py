@@ -3,6 +3,7 @@ from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from html import escape
+from io import BytesIO
 from itertools import islice
 from logging import getLogger
 from mimetypes import guess_type
@@ -23,12 +24,13 @@ from app.common.constants.resume_constants import (
 from app.common.constants.resume_parser_constants import (
     EMAIL_SUFFIXES,
     HTML_SUFFIXES,
+    LOCAL_VERSION,
     MAX_MARKUP,
     MAX_MIME,
     TEXT_SUFFIXES,
 )
 from app.common.constants.storage_constants import OBJECT_STORAGE_ERRORS
-from app.common.enums.resume_enums import ResumeStatus
+from app.common.enums.resume_enums import IngestMethod, ResumeChannel, ResumeStatus
 from app.common.util.database_util import database_lock, database_now
 from app.common.util.datetime_util import api_time, database_time
 from app.common.util.download_util import attachment, open_stored_file
@@ -39,6 +41,7 @@ from app.common.util.resume_response_util import (
     talent_construction_path,
     talent_outcome,
 )
+from app.common.util.resume_source_util import raw_parse_snapshot
 from app.common.util.resume_upload_util import (
     UPLOAD_OBJECT_ID_PREFIX,
     IncomingFile,
@@ -63,6 +66,7 @@ from app.schemas.common.request import PageRequest
 from app.schemas.common.response import Page
 from app.schemas.resume.request import (
     IntakeMetadata,
+    PastedResume,
     StructuredIntake,
 )
 from app.schemas.resume.response import (
@@ -373,7 +377,7 @@ class IntakeService:
                 "sourceLocationNote",
                 "workStartMonth",
             ),
-            "education": ("coursework", "activityDescription"),
+            "education": ("coursework", "activityDescription", "isUnifiedAdmission"),
             "intents": (
                 "workArrangement",
                 "preferenceNote",
@@ -409,6 +413,66 @@ class IntakeService:
                 structured_content={"encryptedProfile": encrypted},
                 identity_match_allowed=body.identity_match_allowed,
             )
+
+    def paste(self, body: PastedResume) -> IntakeReceipt:
+        blob = body.text.encode("utf-8")
+        digest = sha256(blob).hexdigest()
+        source_key = f"paste:{body.request_key}"
+        file_id = UPLOAD_OBJECT_ID_PREFIX + fingerprint([source_key, digest])
+        metadata = {
+            "channel_code": ResumeChannel.MANUAL,
+            "source_key": source_key,
+            "sha256": digest,
+            "ingest_method": IngestMethod.UPLOAD,
+            "file_id": file_id,
+            "file_name": "粘贴简历.txt",
+            "mime_type": "text/plain",
+            "file_extension": "txt",
+            "size_bytes": len(blob),
+            "credentials": {"inputKind": "paste"},
+        }
+        key = original_key(file_id, self.settings.resume_object_prefix)
+        with self.admit_upload():
+            with self.engine.begin() as connection:
+                accepted_digest = connection.scalar(
+                    select(resume.c.sha256)
+                    .where(
+                        resume.c.channel_code == ResumeChannel.MANUAL,
+                        resume.c.source_key == source_key,
+                    )
+                    .limit(1)
+                )
+                if accepted_digest is not None:
+                    if accepted_digest != digest:
+                        raise BusinessError(
+                            ErrorCode.VERSION_CONFLICT, "这次粘贴请求已保存其他简历内容"
+                        )
+                    return self._register_document(connection, **metadata)
+            committed = False
+            try:
+                try:
+                    self.store.put(key, BytesIO(blob), len(blob))
+                except OBJECT_STORAGE_ERRORS:
+                    raise BusinessError(
+                        ErrorCode.DEPENDENCY_RETRY,
+                        "简历原文保存失败，可重试同一请求",
+                        retryable=True,
+                    ) from None
+                with self.engine.begin() as connection:
+                    result = self._register_document(connection, **metadata)
+                    if not result.replayed and result.task_id is not None:
+                        ResumeDAO(connection).add_snapshot(
+                            int(result.task_id),
+                            self.actor,
+                            parser_version=LOCAL_VERSION,
+                            raw_text=body.text,
+                            parsed_json=raw_parse_snapshot(body.text, []),
+                        )
+                committed = True
+                return result
+            finally:
+                if not committed:
+                    self._remove_unregistered(file_id)
 
     @staticmethod
     def _batch_rows():

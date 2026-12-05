@@ -2,9 +2,16 @@ from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BeforeValidator, Field, StringConstraints, model_validator
+from pydantic import (
+    BeforeValidator,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 from app.common.constants.resume_constants import EXPORT_MAX_RESUMES
+from app.common.constants.resume_parser_constants import MAX_TEXT
 from app.common.enums.resume_enums import IngestMethod, ResumeChannel, ResumeStatus
 from app.schemas.common.request import PageRequest
 from app.schemas.resume.profile import Reason, RecordId, ResumeData, ResumeProfile
@@ -27,7 +34,7 @@ Authorized = Annotated[Literal[True], BeforeValidator(_must_be_authorized)]
 class ResumeSearch(PageRequest, ResumeData):
     q: FilterText | None = Field(
         default=None,
-        description="按姓名、任职公司、任职职位查找，完整手机号按规范化后的精确值查询",
+        description="按姓名、任职公司、任职岗位查找，完整手机号按规范化后的精确值查询",
     )
     status: ResumeStatus | None = None
     channel_code: ResumeChannel | None = None
@@ -69,6 +76,22 @@ class IntakeMetadata(ResumeData):
     identity_match_allowed: bool = Field(
         default=False, strict=True, description="本批简历已取得人才身份比对许可"
     )
+
+
+class PastedResume(ResumeData):
+    text: str = Field(min_length=1, max_length=MAX_TEXT)
+    request_key: str = Field(pattern=r"^[A-Za-z0-9._-]{1,128}$")
+
+    @field_validator("text")
+    @classmethod
+    def validate_text(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("请粘贴简历正文")
+        try:
+            value.encode("utf-8")
+        except UnicodeError:
+            raise ValueError("简历正文包含无效字符") from None
+        return value
 
 
 class StructuredIntake(ResumeData):

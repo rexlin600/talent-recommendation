@@ -1,6 +1,6 @@
 """Orchestrate local extraction and optional Bailian resume parsing."""
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from logging import getLogger
 from pathlib import PurePath
 from typing import Any
@@ -68,9 +68,11 @@ class Parser:
         blob: bytes | None,
         *,
         restored_html: SourceText | None = None,
+        on_extracted: Callable[[SourceText, str], bool] | None = None,
     ) -> ParseOutcome:
         version = LOCAL_VERSION
         source = None
+        fallback = None
         mapped = None
         try:
             content = record.get("structured_content")
@@ -89,6 +91,10 @@ class Parser:
                     in IMAGE_SUFFIXES
                 ):
                     source.pages = [(0, len(source.value), 1)]
+            elif (record.get("credentials") or {}).get(
+                "inputKind"
+            ) == "paste" and blob is not None:
+                source = source_text(blob.decode("utf-8"))
             else:
                 if blob is None:
                     raise ParseFailure("ORIGINAL_MISSING")
@@ -101,7 +107,25 @@ class Parser:
                     .lstrip(".")
                 )
                 detected = detect_format(blob, declared)
-                source = self._extract(record, task_id, blob, detected)
+                if detected.kind == "docx":
+                    native = source_text(docx_text(blob))
+                    if self.settings.resume_parser_cloud_enabled and (
+                        MOBILE_RE.search(native.value) or EMAIL_RE.search(native.value)
+                    ):
+                        native.visual_header = True
+                        source = native
+                    elif native.value.strip():
+                        fallback = native
+                        fallback.extraction_complete = False
+                        fallback.warnings.append(
+                            "当前展示 Word 本地提取文本，完整转写仍待完成。"
+                        )
+                        if on_extracted is not None and not on_extracted(
+                            fallback, version
+                        ):
+                            raise CloudError("CLOUD_LEASE_ENDED")
+                if source is None:
+                    source = self._extract(record, task_id, blob, detected)
                 if format_differs(declared, detected):
                     notice = (
                         IMAGE_ENCODING_NOTICE
@@ -111,6 +135,10 @@ class Parser:
                     source.warnings.append(notice)
             if not source.value.strip():
                 raise ParseFailure("TEXT_EMPTY", source)
+            if on_extracted is not None and not on_extracted(source, version):
+                return ParseOutcome(
+                    failure_code="LEASE_EXPIRED", failure_reason="解析租约已过期"
+                )
             if self.settings.resume_parser_cloud_enabled:
                 version = self.settings.resume_mapping_model[:64]
                 try:
@@ -165,22 +193,25 @@ class Parser:
                 parser_version=version,
             )
         except CloudError as error:
+            retained = source or fallback
             return ParseOutcome(
-                raw_text=source.value if source else None,
-                warnings=source.warnings if source else [],
+                raw_text=retained.value if retained else None,
+                warnings=retained.warnings if retained else [],
                 failure_code=error.code,
                 failure_reason=str(error),
                 parser_version=self.settings.resume_mapping_model[:64],
                 transient=error.transient,
+                extraction_complete=retained.extraction_complete if retained else False,
             )
         except ParseFailure as error:
-            retained = error.source or source
+            retained = error.source or source or fallback
             return ParseOutcome(
                 raw_text=retained.value if retained else None,
                 warnings=retained.warnings if retained else [],
                 failure_code=error.code,
                 failure_reason=str(error),
                 parser_version=version,
+                extraction_complete=retained.extraction_complete if retained else False,
             )
 
     def _extract(
@@ -220,11 +251,6 @@ class Parser:
                 else None,
             )
             if native is not None:
-                return native
-        if kind == "docx" and cloud_enabled:
-            native = source_text(docx_text(blob))
-            if MOBILE_RE.search(native.value) or EMAIL_RE.search(native.value):
-                native.visual_header = True
                 return native
         if kind == "image":
             image = vision_image(blob, encode=cloud_enabled)

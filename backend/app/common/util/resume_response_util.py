@@ -55,6 +55,7 @@ def parse_attempt_response(row) -> ParseAttempt:
         id=str(row["id"]),
         attempt_no=row["attempt_no"],
         status=row["status"],
+        has_snapshot=row.get("has_snapshot"),
         parser_version=row["parser_version"],
         created_at=api_time(row["created_at"]),
         started_at=api_time(row["started_at"]),

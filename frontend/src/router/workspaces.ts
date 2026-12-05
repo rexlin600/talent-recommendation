@@ -26,8 +26,8 @@ export const workspaceGroups = [
       {
         name: 'jobs',
         path: '/jobs',
-        title: '职位管理',
-        description: '接入职位描述、确认招聘要求并管理岗位画像。',
+        title: '岗位管理',
+        description: '接入岗位描述、确认招聘要求并管理岗位画像。',
         icon: Postcard,
       },
     ],

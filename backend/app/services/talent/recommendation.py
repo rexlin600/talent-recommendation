@@ -5,9 +5,14 @@ from concurrent.futures import ThreadPoolExecutor
 from sqlalchemy import func, select, update
 from sqlalchemy.dialects.mysql import insert
 
+from app.common.enums.job_enums import WorkMode
 from app.common.enums.talent_enums import ProfileState
 from app.common.util.database_util import actor_fields, database_now, inserted
-from app.dao.portrait_jobs import lock_current_job, read_job_requirements
+from app.dao.portrait_jobs import (
+    lock_current_job,
+    read_current_fact,
+    read_job_requirements,
+)
 from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError
 from app.models.recommendation import (
@@ -21,38 +26,88 @@ from app.schemas.recommendation import RecommendationCandidate, RecommendationWi
 from app.services.talent.job_fit import (
     catalog_criteria,
     compare_criteria,
+    norm,
     published_work_evidence,
+    unrestricted_requirement,
 )
 from app.services.talent.profile import read_current_profile
 from app.services.talent.profile_visibility import current_publications
 from app.services.talent.search_projection import candidate_rows, lexical_candidates
 from app.services.talent.vector_recall import vector_candidates
 
-MODEL_VERSION = "evidence-match-v2"
+MODEL_VERSION = "evidence-match-v5"
 _BATCH_SIZE = 120
 _CANDIDATE_CATALOGS = {
-    1: "skill",
-    2: "skill",
-    3: "skill",
-    4: "language",
-    5: "certificate",
-    6: "industry",
-    7: "function",
-    8: "skill",
-    9: "major",
+    "skill": "skill",
+    "tool": "skill",
+    "method": "skill",
+    "language": "language",
+    "certificate": "certificate",
+    "industry": "industry",
+    "role": "position",
+    "function": "function",
+    "experience": "skill",
+    "project": "experience",
+    "business_domain": "industry",
+    "client_sector": "industry",
+    "major": "major",
+}
+_RECALL_TEXT_KINDS = {
+    *_CANDIDATE_CATALOGS,
+    "company",
+    "responsibility_scope",
+    "achievement",
+}
+_CANDIDATE_PRIORITY = {
+    "required": 0,
+    "hard": 1,
+    "preferred": 2,
+    "requirement": 3,
+    "bonus": 4,
+}
+_PREFERENCE_SCORE = {"preferred": 2, "bonus": 1, None: 1}
+_ARRANGEMENTS = {
+    "现场": WorkMode.ON_SITE,
+    "现场办公": WorkMode.ON_SITE,
+    "到岗办公": WorkMode.ON_SITE,
+    "坐班": WorkMode.ON_SITE,
+    "混合": WorkMode.HYBRID,
+    "混合办公": WorkMode.HYBRID,
+    "远程": WorkMode.REMOTE,
+    "远程办公": WorkMode.REMOTE,
 }
 
 
 def _search_input(requirements):
-    preferred = [row for row in requirements if not row["effective_must_have"]]
-    terms = list(dict.fromkeys(row["requirement_name"] for row in preferred))[:20]
+    terms_and_refs = sorted(
+        (
+            row
+            for row in requirements
+            if row["kind"] in _RECALL_TEXT_KINDS
+            and not unrestricted_requirement(row["label"])
+        ),
+        key=lambda row: _CANDIDATE_PRIORITY[row["tier"]],
+    )
+    terms = list(dict.fromkeys(row["label"] for row in terms_and_refs))[:80]
+    # Vector recall has a small query budget. Give different dimensions the
+    # first slots so ten similar skill phrases do not crowd out other evidence.
+    distinct_dimensions = {}
+    for row in terms_and_refs:
+        distinct_dimensions.setdefault(row["dimension"], row["label"])
+    vector_terms = list(dict.fromkeys([*distinct_dimensions.values(), *terms]))
     concepts = {
-        f"{_CANDIDATE_CATALOGS[row['requirement_type']]}:{code}"
-        for row in preferred
-        if row["requirement_type"] in _CANDIDATE_CATALOGS
-        and (code := row["concept_code"] or row["certificate_id"])
+        f"{catalog}:{code}"
+        for row in terms_and_refs
+        if (catalog := _CANDIDATE_CATALOGS.get(row["kind"]))
+        if (code := row["concept_code"] or row["certificate_id"])
     }
-    return terms, concepts
+    # Existing role signals can still be bound to the function catalog.
+    concepts.update(
+        f"function:{row['concept_code']}"
+        for row in terms_and_refs
+        if row["kind"] == "role" and row["concept_code"]
+    )
+    return terms, concepts, vector_terms
 
 
 def _verified_recall(connection, lanes, today, upper):
@@ -101,7 +156,7 @@ def _verified_recall(connection, lanes, today, upper):
     return [rows[owner] for owner in sorted(ordered)]
 
 
-def _fit_intent(portrait, header):
+def _fit_intent(portrait, header, today):
     facts = portrait.occupational_facts
     if not facts:
         return "unknown", [], None
@@ -117,7 +172,9 @@ def _fit_intent(portrait, header):
             (
                 "地点",
                 intent.location and intent.location.code,
-                header["work_city_code"],
+                header["work_city_code"]
+                if header.get("work_mode") != WorkMode.REMOTE
+                else None,
             ),
             (
                 "行业",
@@ -127,9 +184,24 @@ def _fit_intent(portrait, header):
         ):
             if own and job:
                 tests[name] = own == job
+        work_type = header.get("employment_type")
+        if work_type in (1, 2, 3) and intent.work_type in (1, 2, 3):
+            tests["用工类型"] = intent.work_type == work_type
+        work_mode = header.get("work_mode")
+        arrangement = _ARRANGEMENTS.get(norm(intent.work_arrangement))
+        if work_mode is not None and arrangement:
+            tests["办公方式"] = arrangement == work_mode
+        start_on = header.get("expected_start_date")
+        if (
+            start_on
+            and intent.available_on
+            and min(start_on, intent.available_on) >= today
+        ):
+            tests["到岗日期"] = intent.available_on <= start_on
         salary = intent.salary
         if (
             salary
+            and not salary.flexible
             and salary.currency
             and salary.period
             and salary.currency == header["salary_currency"]
@@ -169,10 +241,14 @@ def _fit_intent(portrait, header):
     return "unknown", [], None
 
 
-def _save_match(connection, window, row, portrait, header, results, actor):
+def _save_match(connection, window, row, portrait, header, results, today, actor):
     table = talent_job_match
     verified = [
-        item for item in results if not item.required and item.state == "supported"
+        item
+        for item in results
+        if not item.required
+        and item.tier in _PREFERENCE_SCORE
+        and item.state == "supported"
     ]
     preference_groups = {
         item.experience_group for item in verified if item.experience_group
@@ -187,10 +263,18 @@ def _save_match(connection, window, row, portrait, header, results, actor):
         for item in verified
         if not item.experience_group or item.experience_group in preference_groups
     ]
-    preferred_count = len(preference_groups) + sum(
-        item.experience_group is None for item in verified
-    )
-    intent, fields, intent_source = _fit_intent(portrait, header)
+    group_score = {}
+    preference_score = 0
+    for item in verified:
+        weight = _PREFERENCE_SCORE[item.tier]
+        if item.experience_group:
+            group_score[item.experience_group] = max(
+                group_score.get(item.experience_group, 0), weight
+            )
+        else:
+            preference_score += weight
+    preference_score += sum(group_score.values())
+    intent, fields, intent_source = _fit_intent(portrait, header, today)
     detail = {
         "requirements": [
             item.model_dump(mode="json", by_alias=True) for item in results
@@ -204,19 +288,24 @@ def _save_match(connection, window, row, portrait, header, results, actor):
         else None,
     }
     score = (
-        min(99, preferred_count)
+        min(99, preference_score)
         + {"aligned": 100, "unknown": 0, "different": -100}[intent]
     )
     statement = insert(table).values(
         job_id=window["job_id"],
-        job_version=window["job_version"],
+        job_facts_token=window["job_facts_token"],
+        job_portrait_id=window["job_portrait_id"],
         talent_id=row["id"],
         profile_version=row["profile_version"],
         model_version=window["model_version"],
         score=score,
         reason_summary=(
             "；".join(item.observation for item in verified)[:1000]
-            or "已通过岗位硬条件核验"
+            or (
+                "已通过必备条件核验"
+                if any(item.required for item in results)
+                else "岗位未设置必备筛选条件"
+            )
         ),
         score_detail=detail,
         **actor_fields(actor),
@@ -226,7 +315,8 @@ def _save_match(connection, window, row, portrait, header, results, actor):
         select(table.c.id).where(
             table.c.job_id == window["job_id"],
             table.c.talent_id == row["id"],
-            table.c.job_version == window["job_version"],
+            table.c.job_facts_token == window["job_facts_token"],
+            table.c.job_portrait_id == window["job_portrait_id"],
             table.c.profile_version == row["profile_version"],
             table.c.model_version == window["model_version"],
             table.c.is_deleted == 0,
@@ -275,7 +365,7 @@ def _evaluate(connection, window, rows, header, criteria, today, actor):
         else:
             decision = "eligible"
             match_id = _save_match(
-                connection, window, row, portrait, header, results, actor
+                connection, window, row, portrait, header, results, today, actor
             )
         connection.execute(
             recommend_window_item.insert().values(
@@ -446,7 +536,6 @@ def _response(connection, window, header, now):
     return RecommendationWindow(
         id=str(window["id"]),
         job_id=str(window["job_id"]),
-        job_version=window["job_version"],
         title=header["title"],
         size=window["window_size"],
         unknown_count=window["unknown_count"],
@@ -469,26 +558,36 @@ def _response(connection, window, header, now):
     )
 
 
-def open_window(engine, settings, job_id, job_version, size, actor):
+def open_window(engine, settings, job_id, size, actor):
     with engine.connect() as connection:
-        _, requirements = read_job_requirements(connection, job_id, job_version)
-    terms, concepts = _search_input(requirements)
+        selected, requirements = read_job_requirements(connection, job_id)
+    facts_token = selected["facts_token"]
+    terms, concepts, vector_terms = _search_input(requirements)
     if terms and settings.recommendation_vector_enabled:
         with ThreadPoolExecutor(max_workers=2) as workers:
             lexical = workers.submit(lexical_candidates, settings, terms, concepts)
-            semantic = workers.submit(vector_candidates, settings, terms)
+            semantic = workers.submit(vector_candidates, settings, vector_terms)
             lanes = lexical.result(), semantic.result()
-    else:
+    elif terms or concepts:
         lanes = (lexical_candidates(settings, terms, concepts),)
+    else:
+        lanes = ()
     with engine.begin() as connection:
-        lock_current_job(connection, job_id, job_version)
-        header, requirements = read_job_requirements(connection, job_id, job_version)
+        lock_current_job(connection, job_id, facts_token)
+        header, requirements = read_job_requirements(
+            connection, job_id, expected_token=facts_token
+        )
+        if selected["portrait_id"] != header["portrait_id"]:
+            raise BusinessError(
+                ErrorCode.VERSION_CONFLICT, "岗位画像已更新，请重新生成推荐。"
+            )
         upper = connection.scalar(select(func.max(talent.c.id))) or 0
         window_id = inserted(
             connection,
             recommend_window,
             job_id=job_id,
-            job_version=job_version,
+            job_facts_token=facts_token,
+            job_portrait_id=header["portrait_id"],
             model_version=MODEL_VERSION,
             upper_talent_id=upper,
             window_size=size,
@@ -511,16 +610,28 @@ def read_window(engine, window_id, *, actor=None):
     with engine.begin() as connection:
         window = _read_window(connection, window_id, lock=actor is not None)
         if actor is not None:
-            lock_current_job(connection, window["job_id"], window["job_version"])
-        header, requirements = read_job_requirements(
-            connection, window["job_id"], window["job_version"]
-        )
+            if (
+                window["model_version"] != MODEL_VERSION
+                or not window["job_portrait_id"]
+            ):
+                raise BusinessError(
+                    ErrorCode.VERSION_CONFLICT, "推荐依据已更新，请重新生成推荐"
+                )
+            lock_current_job(connection, window["job_id"], window["job_facts_token"])
+        if window["job_portrait_id"]:
+            header, requirements = read_job_requirements(
+                connection,
+                window["job_id"],
+                expected_token=window["job_facts_token"],
+                portrait_id=window["job_portrait_id"],
+            )
+        else:
+            header = read_current_fact(
+                connection, window["job_id"], window["job_facts_token"]
+            )
+            requirements = []
         now = database_now(connection)
         if actor is not None:
-            if window["model_version"] != MODEL_VERSION:
-                raise BusinessError(
-                    ErrorCode.VERSION_CONFLICT, "推荐规则已更新，请重新生成推荐"
-                )
             _advance(
                 connection,
                 window,

@@ -1,140 +1,246 @@
 <script setup lang="ts">
+import { List, Plus, Upload } from '@element-plus/icons-vue'
 import { computed, ref, watch } from 'vue'
-import { Plus } from '@element-plus/icons-vue'
 import { useRoute, useRouter } from 'vue-router'
-import { current, jobStates, lines, matches, type Job } from '../../domain/recruitment'
-import { useRecruitment } from '../../stores/recruitment'
+import { jobApi, jobError, jobStatuses, type JobList, type JobPasteReceipt, type JobStatus } from '../../api/jobs'
 import FilterBar from '../../components/management/FilterBar.vue'
 import ManagementPage from '../../components/management/ManagementPage.vue'
 import RecordStatus from '../../components/management/RecordStatus.vue'
 import RecordTable from '../../components/management/RecordTable.vue'
 import RecordTime from '../../components/management/RecordTime.vue'
-import { type FilterField, useRegister } from '../../components/management/useRegister'
+import { initialRegisterPageSize, registerDateRange, type FilterField } from '../../components/management/useRegister'
+import JobCreateDialog from './JobCreateDialog.vue'
 import JobDetail from './JobDetail.vue'
+import JobIntake from './JobIntake.vue'
+import { educationLevels, employmentTypes, optionLabel, salaryPeriods, workModes } from './jobProfileFields'
 
-const store = useRecruitment()
 const route = useRoute()
 const router = useRouter()
 const filter = ref<Record<string, string>>({})
-const creating = ref(false)
-const detail = computed(() => store.ready ? store.data.jobs.find(job => job.id === route.query.id) : undefined)
-const missing = computed(() => Boolean(route.query.id) && store.ready && !detail.value && !store.storageError)
+const active = ref('')
+const page = ref(1)
+const pageSize = ref(initialRegisterPageSize())
+const result = ref<JobList>()
+const busy = ref(true)
+const error = ref('')
+const reload = ref(0)
+const dialog = ref<'create' | 'upload' | 'history'>()
+const jobId = computed(() => typeof route.query.id === 'string' ? route.query.id : '')
+const count = (status: JobStatus) => result.value?.statusCounts?.[status] ?? 0
+const tabs = computed(() => [
+  { value: '', label: '全部岗位', count: result.value?.statusCounts ? Object.values(result.value.statusCounts).reduce((total, value) => total + value, 0) : result.value?.total ?? 0 },
+  ...Object.entries(jobStatuses).map(([status, label]) => ({ value: status, label, count: count(Number(status) as JobStatus) })),
+])
 const quick: FilterField[] = [
-  { key: 'query', label: '搜索职位', type: 'search', placeholder: '职位名称 / 职位 ID / 公司' },
-  { key: 'city', label: '工作城市' }, { key: 'owner', label: '负责人' },
+  { key: 'q', label: '搜索岗位', type: 'search', placeholder: '岗位名称、编号、公司、客户' },
+  { key: 'employment', label: '用工类型', placeholder: '全部用工', options: employmentTypes.map(([, label]) => label) },
 ]
 const advanced: FilterField[] = [
-  { key: 'source', label: '职位来源' }, { key: 'requirements', label: '招聘要求' },
-  { key: 'draft', label: '版本进度', options: ['有待确认版本', '已有确认版本'] },
+  { key: 'city', label: '工作城市' },
+  { key: 'education', label: '最低学历', options: educationLevels.map(([, label]) => label) },
+  { key: 'workMode', label: '办公方式', options: workModes.map(([, label]) => label) },
 ]
+const hasFilters = computed(() => Boolean(active.value || Object.values(filter.value).some(Boolean)))
 const columns = [
-  { key: 'title', label: '职位信息', width: 184, minWidth: 132, grow: true, required: true },
-  { key: 'requirements', label: '招聘要求', width: 298, minWidth: 205, grow: true },
-  { key: 'city', label: '工作城市', width: 88, minWidth: 76 },
-  { key: 'state', label: '招聘状态', width: 91, minWidth: 88, required: true },
-  { key: 'versions', label: '职位版本', width: 100, minWidth: 84 },
-  { key: 'owner', label: '负责人', width: 82, minWidth: 76 },
-  { key: 'source', label: '来源', width: 88, minWidth: 76, defaultHidden: true },
-  { key: 'update', label: '最近更新', width: 96, minWidth: 88, defaultHidden: true },
-  { key: 'actions', label: '操作', width: 82, minWidth: 76, required: true },
+  { key: 'title', label: '岗位信息', width: 255, minWidth: 145, grow: true, required: true },
+  { key: 'terms', label: '薪资与用工', width: 155, minWidth: 111, grow: true },
+  { key: 'qualifications', label: '招聘门槛', width: 122, minWidth: 83 },
+  { key: 'state', label: '招聘状态', width: 139, minWidth: 105, required: true },
+  { key: 'source', label: '来源文件', width: 150, minWidth: 96, defaultHidden: true },
+  { key: 'update', label: '最近更新', width: 95, minWidth: 84 },
+  { key: 'actions', label: '操作', width: 80, minWidth: 76, required: true },
 ]
-const published = (job: Job) => job.versions.find(version => version.number === job.confirmed) ?? current(job)
-const requirementGroups = [
-  { key: 'required', label: '必要要求', limit: 2 },
-  { key: 'preferred', label: '优先条件', limit: 1 },
-] as const
 
-function filtered() {
-  const f = filter.value
-  return store.data.jobs.filter(job => {
-    const { data } = published(job)
-    return matches(f.query ?? '', job.id, data.title, data.company) && matches(f.city ?? '', data.city) &&
-      matches(f.owner ?? '', data.owner) && matches(f.source ?? '', data.source) &&
-      matches(f.requirements ?? '', data.required, data.preferred) &&
-      (f.draft !== '有待确认版本' || current(job).number !== job.confirmed) &&
-      (f.draft !== '已有确认版本' || job.confirmed !== null)
-  })
+const displayNumber = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 })
+const formatNumber = (value: string | number) => displayNumber.format(Number(value))
+
+function formatSalary(row: JobList['list'][number]) {
+  const { salaryMin, salaryMax, salaryCurrency, salaryPeriod } = row
+  if (salaryMin == null && salaryMax == null) return ''
+  const currency = salaryCurrency === 'CNY' ? '元' : salaryCurrency
+  const period = optionLabel(salaryPeriod, salaryPeriods).replace('按', '/')
+  const unit = (currency ? ` ${currency}` : '') + period
+  if (salaryMin == null) return `最高 ${formatNumber(salaryMax!)}${unit}`
+  if (salaryMax == null) return `${formatNumber(salaryMin)}${unit}起`
+  const minimum = formatNumber(salaryMin)
+  const maximum = formatNumber(salaryMax)
+  return minimum === maximum ? minimum + unit : `${minimum}–${maximum}${unit}`
 }
 
-const { tab, page, pageSize, rows, count, visible } = useRegister(filtered, (job, state) => job.state === state)
-const requirementPreview = computed(() => new Map(visible.value.map(job => {
-  const data = published(job).data
-  return [job.id, requirementGroups.flatMap(group => {
-    const items = lines(data[group.key])
-    return items.length ? [{
-      ...group, shown: items.slice(0, group.limit), remaining: Math.max(0, items.length - group.limit),
-    }] : []
-  })]
-})))
-const tabs = computed(() => ['', ...jobStates].map(value => ({ value, label: value || '全部职位', count: count(value) })))
-watch(filter, () => { page.value = 1 })
+function formatExperience(minimum: string | null, maximum: string | null) {
+  if (minimum != null && maximum != null) {
+    const low = formatNumber(minimum)
+    const high = formatNumber(maximum)
+    return low === high ? `${low} 年经验` : `${low}–${high} 年经验`
+  }
+  if (minimum != null) return `${formatNumber(minimum)} 年以上经验`
+  if (maximum != null) return `至多 ${formatNumber(maximum)} 年经验`
+  return ''
+}
+
+const rows = computed(() => (result.value?.list ?? []).map(row => {
+  const education = optionLabel(row.educationLevelMin, educationLevels)
+  return {
+    ...row,
+    employer: row.companyName || (row.customerName ? `客户 ${row.customerName}` : ''),
+    salary: formatSalary(row),
+    workArrangement: [optionLabel(row.employmentType, employmentTypes), optionLabel(row.workMode, workModes)].filter(Boolean).join(' · '),
+    education: education && (row.educationLevelMin === 1 ? '高中及以上' : `${education}及以上`),
+    experience: formatExperience(row.workYearsMin, row.workYearsMax),
+    urgencyLabel: row.urgency === 3 ? '特急' : row.urgency === 2 ? '紧急' : '',
+  }
+}))
+
+watch([filter, active, pageSize], () => { page.value = 1 }, { flush: 'sync' })
+watch([filter, active, page, pageSize, reload], ([values, selected, number, size], _, onCleanup) => {
+  const controller = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  onCleanup(() => { controller.abort(); clearTimeout(timer) })
+  busy.value = true
+  error.value = ''
+  async function load(polling = false) {
+    try {
+      const range = registerDateRange(values.from, values.to)
+      const data = await jobApi.list({
+        q: values.q, status: selected ? Number(selected) as JobStatus : undefined,
+        city: values.city, educationLevel: educationLevels.find(([, label]) => label === values.education)?.[0],
+        employmentType: employmentTypes.find(([, label]) => label === values.employment)?.[0],
+        workMode: workModes.find(([, label]) => label === values.workMode)?.[0],
+        updatedFrom: range.from, updatedTo: range.to, pageNo: number, pageSize: size,
+      }, controller.signal)
+      if (controller.signal.aborted) return
+      result.value = data
+      error.value = ''
+      const lastPage = Math.max(1, Math.ceil(data.total / size))
+      if (number > lastPage) page.value = lastPage
+      else if (data.list.some(item => item.latestParseStatus === 1 || item.latestParseStatus === 2)) {
+        timer = setTimeout(() => void load(true), 5000)
+      }
+    } catch (cause) {
+      if (controller.signal.aborted) return
+      if (polling) timer = setTimeout(() => void load(true), 7000)
+      else {
+        error.value = jobError(cause, '无法读取岗位列表。')
+        result.value = undefined
+      }
+    } finally {
+      if (!controller.signal.aborted) busy.value = false
+    }
+  }
+  void load()
+}, { immediate: true })
 
 function close() {
-  creating.value = false
-  void router.replace({ name: 'jobs' })
+  dialog.value = undefined
+  if (jobId.value) void router.replace({ name: 'jobs', query: { ...route.query, id: undefined, tab: undefined } })
 }
 
-function open(id: string) {
-  creating.value = false
-  void router.replace({ name: 'jobs', query: { id } })
+function open(id: string, tab?: 'source') {
+  dialog.value = undefined
+  void router.replace({ name: 'jobs', query: { ...route.query, id, tab } })
 }
 
 function created(id: string) {
-  filter.value = {}
-  tab.value = ''
-  page.value = 1
+  reload.value++
   open(id)
+}
+
+function pasted(receipt: JobPasteReceipt) {
+  reload.value++
+  open(receipt.jobId, 'source')
+}
+
+function showAllJobs() {
+  filter.value = {}
+  active.value = ''
 }
 </script>
 
 <template>
-  <ManagementPage v-model="tab" title="职位管理" :tabs="tabs">
-    <template #actions><button type="button" class="register-button primary" @click="creating = true"><Plus /> 录入职位</button></template>
-    <div v-if="missing" class="register-warning" role="alert">找不到这个职位。<button type="button" class="text-button" @click="close">关闭提示</button></div>
-    <FilterBar v-model="filter" :quick="quick" :advanced="advanced" @reset="tab = ''" />
-    <RecordTable v-model:page="page" v-model:page-size="pageSize" table-id="jobs" label="职位记录" :columns="columns"
-      :rows="store.ready ? visible : []" :total="store.ready ? rows.length : 0" :busy="!store.ready" empty="没有符合条件的职位">
-      <template #summary>职位记录</template>
+  <ManagementPage v-model="active" class="record-workspace job-workspace" title="岗位管理" :tabs="tabs" :show-storage-status="false">
+    <template #actions>
+      <button type="button" class="register-button" @click="dialog = 'history'"><List aria-hidden="true" />导入批次</button>
+      <button type="button" class="register-button" @click="dialog = 'upload'"><Upload aria-hidden="true" />导入岗位</button>
+      <button type="button" class="register-button primary" @click="dialog = 'create'"><Plus aria-hidden="true" />录入岗位</button>
+    </template>
+    <div v-if="error" class="register-warning" role="alert">{{ error }}<button type="button" class="text-button" @click="reload++">重新读取</button></div>
+    <FilterBar v-model="filter" :quick="quick" :advanced="advanced" quick-date-range
+      :date-range="{ label: '最近更新', from: '最近更新（起）', to: '最近更新（止）' }" />
+    <RecordTable v-model:page="page" v-model:page-size="pageSize" table-id="jobs" enforce-min-widths
+      label="岗位记录" :columns="columns" :rows="rows" :total="result?.total ?? 0" :busy="busy"
+      :empty="error ? '暂时无法显示岗位' : hasFilters ? '没有符合条件的岗位' : '暂无岗位记录'">
+      <template #summary>岗位记录</template>
       <template #cell="{ row, column }">
-        <div v-if="column === 'title'" class="cell-block">
-          <button type="button" class="text-button record-name" @click="open(row.id)">{{ published(row).data.title }}</button>
-          <small>{{ published(row).data.company }} / {{ row.id }}</small>
+        <div v-if="column === 'title'" class="cell-block job-row-identity">
+          <button type="button" class="text-button record-name" :title="row.title ?? undefined" @click="open(row.id)">{{ row.title || `岗位 #${row.id}` }}</button>
+          <span v-if="row.employer || row.workCity" class="job-row-truncate job-row-context">
+            <span v-if="row.employer" class="job-row-organization" :title="row.employer">{{ row.employer }}</span>
+            <span v-if="row.workCity" :title="row.workCity">{{ row.employer ? ' · ' : '' }}{{ row.workCity }}</span>
+          </span>
+          <small class="job-row-identifiers">
+            <span v-if="row.sourceJobNo" class="job-row-truncate" :title="row.sourceJobNo">岗位编号 {{ row.sourceJobNo }}</span>
+            <span :aria-label="`系统岗位 ID ${row.id}`">#{{ row.id }}</span>
+          </small>
+          <small v-if="row.summaryText" class="job-row-truncate job-row-summary" :title="row.summaryText">{{ row.summaryText }}</small>
         </div>
-        <div v-else-if="column === 'requirements'" class="job-requirements">
-          <div v-for="group in requirementPreview.get(row.id)" :key="group.key">
-            <span class="secondary">{{ group.label }}</span>
-            <ul>
-              <li v-for="(item, index) in group.shown" :key="index" class="job-requirement-line" :title="item">{{ item }}</li>
-              <li v-if="group.remaining" class="job-requirement-more">另 {{ group.remaining }} 项</li>
-            </ul>
+        <div v-else-if="column === 'terms'" class="cell-block">
+          <strong v-if="row.salary" class="job-salary">{{ row.salary }}</strong>
+          <small v-if="row.workArrangement">{{ row.workArrangement }}</small>
+          <small v-if="row.scheduleText" class="job-row-truncate" :title="row.scheduleText">{{ row.scheduleText }}</small>
+          <span v-if="!row.salary && !row.workArrangement && !row.scheduleText" class="secondary">—</span>
+        </div>
+        <div v-else-if="column === 'qualifications'" class="cell-block">
+          <strong v-if="row.education" class="job-education">{{ row.education }}</strong>
+          <small v-if="row.experience">{{ row.experience }}</small>
+          <span v-if="!row.education && !row.experience" class="secondary">—</span>
+        </div>
+        <div v-else-if="column === 'state'" class="cell-block job-row-progress">
+          <div class="job-statuses">
+            <RecordStatus :status="jobStatuses[row.status]" />
+            <span v-if="row.urgencyLabel" class="job-urgency">{{ row.urgencyLabel }}</span>
           </div>
-          <span v-if="!requirementPreview.get(row.id)?.length" class="secondary">待补充招聘要求</span>
+          <small v-if="row.openHeadcount != null || row.plannedHeadcount != null" class="job-headcounts">
+            <span v-if="row.openHeadcount != null">待招 {{ formatNumber(row.openHeadcount) }} 人</span>
+            <span v-if="row.plannedHeadcount != null">计划 {{ formatNumber(row.plannedHeadcount) }} 人</span>
+          </small>
+          <small v-if="row.expectedStartDate">预计 {{ row.expectedStartDate }} 到岗</small>
         </div>
-        <span v-else-if="column === 'city'" class="record-source">{{ published(row).data.city }}</span>
-        <RecordStatus v-else-if="column === 'state'" :status="row.state" />
-        <div v-else-if="column === 'versions'" class="cell-block">
-          <strong>{{ row.confirmed ? 'v' + row.confirmed + ' 已确认' : '待首次确认' }}</strong>
-          <small v-if="row.confirmed !== current(row).number" class="job-draft">草稿 v{{ current(row).number }}</small>
+        <span v-else-if="column === 'source'" class="job-row-truncate" :class="{ secondary: !row.sourceFileName }"
+          :title="row.sourceFileName ?? undefined">{{ row.sourceFileName || '—' }}</span>
+        <RecordTime v-else-if="column === 'update'" :value="row.updatedAt" />
+        <div v-else-if="column === 'actions'" class="cell-actions">
+          <button type="button" class="text-button" :aria-label="`查看 ${row.title || '岗位 #' + row.id}`" @click="open(row.id)">详情</button>
         </div>
-        <span v-else-if="column === 'owner'">{{ published(row).data.owner }}</span>
-        <span v-else-if="column === 'source'" class="record-source">{{ published(row).data.source || '—' }}</span>
-        <RecordTime v-else-if="column === 'update'" :value="current(row).at" />
-        <button v-else type="button" class="text-button" @click="open(row.id)">查看详情</button>
       </template>
-      <template #empty><button type="button" class="text-button" @click="filter = {}; tab = ''">查看全部职位</button></template>
+      <template #empty>
+        <button v-if="!error && hasFilters" type="button" class="text-button" @click="showAllJobs">查看全部岗位</button>
+        <button v-else-if="!error" type="button" class="text-button" @click="dialog = 'upload'">导入第一批岗位</button>
+      </template>
     </RecordTable>
     <template #dialog>
-      <JobDetail v-if="creating" key="new" @close="close" @created="created" />
-      <JobDetail v-else-if="detail" :key="detail.id" :job="detail" @close="close" />
+      <JobCreateDialog v-if="dialog === 'create'" @close="close" @created="created" />
+      <JobIntake v-else-if="dialog === 'history' || dialog === 'upload'" :initial-mode="dialog"
+        @close="close" @open-job="open" @changed="reload++" @pasted="pasted" />
+      <JobDetail v-else-if="jobId" :key="jobId" :id="jobId" :initial-tab="route.query.tab === 'source' ? 'source' : undefined"
+        @close="close" @changed="reload++" />
     </template>
   </ManagementPage>
 </template>
 
 <style scoped>
-.job-requirement-more { color: var(--quiet); font-size: var(--font-size-caption); }
-.job-draft { color: var(--candidate-orange); }
+.job-row-identity, .job-row-progress { gap: 3px; }
+.job-row-truncate { display: block; min-width: 0; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.job-row-identity .record-name { text-align: start; }
+.job-row-context { color: var(--quiet); font-size: var(--font-size-body); }
+.job-row-organization { color: var(--candidate-teal); }
+.job-row-identity .job-row-summary { color: var(--quiet); }
+.job-salary, .job-urgency { color: var(--candidate-orange); }
+.job-education { color: var(--candidate-purple); }
+.job-salary, .job-headcounts { font-variant-numeric: tabular-nums; }
+.job-statuses, .cell-block :is(.job-headcounts, .job-row-identifiers) { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; }
+.job-urgency, .job-headcounts > span, .job-row-identifiers > :last-child { white-space: nowrap; }
+.job-workspace :deep(.register-table td :is(.record-status, .cell-actions .text-button)) { font-weight: var(--font-weight-regular); }
 @media (width > 880px) {
-  .job-requirement-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-  .job-requirements ul { min-width: 0; }
+  .job-workspace :deep(.register-table td[data-column='title']) { vertical-align: top; }
 }
 </style>

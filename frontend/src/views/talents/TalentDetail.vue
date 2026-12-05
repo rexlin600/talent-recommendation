@@ -134,7 +134,7 @@ function updateSources(sourceId?: string) {
         person.history.push({ at, action: '设为主要来源', reason: sourceId })
       } else {
         if (!person.data.role && !person.data.skills && !person.data.work && !sources.length) {
-          throw new Error('请补充职位、技能或工作经历，再更新画像。')
+          throw new Error('请补充岗位、技能或工作经历，再更新画像。')
         }
         person.profile = '已就绪'
         person.history.push({ at, action: '更新综合画像', reason: '依据人才档案与 ' + sources.length + ' 份确认简历汇总' })
@@ -215,7 +215,7 @@ function updateSources(sourceId?: string) {
           <dl class="detail-facts">
             <div><dt>主要简历</dt><dd>{{ selectedSource?.fileName || '人才档案' }}</dd></div>
             <div><dt>确认简历</dt><dd>{{ eligible.length }} 份</dd></div>
-            <div v-if="selectedSource && (publishedProfile(selectedSource)?.role || person.data.role)"><dt>最近职位</dt><dd>{{ publishedProfile(selectedSource)?.role || person.data.role }}</dd></div>
+            <div v-if="selectedSource && (publishedProfile(selectedSource)?.role || person.data.role)"><dt>最近岗位</dt><dd>{{ publishedProfile(selectedSource)?.role || person.data.role }}</dd></div>
           </dl>
           <p v-if="!hasProfileEvidence" class="secondary">暂无可汇总的技能、行业或履历。</p>
           <p v-else-if="person.profile !== '已就绪'" class="secondary">核对资料后可更新画像。</p>

@@ -51,6 +51,7 @@ from app.common.util.resume_skill_levels import restore_skill_levels
 from app.common.util.resume_source_util import (
     needs_original_attributes,
     needs_quote_recovery,
+    raw_parse_snapshot,
     recover_original_attributes,
     recover_source_quotes,
     source_text_truncated,
@@ -121,6 +122,7 @@ from app.services.talent.matching import (
 CLOUD_RETRY_CODES = frozenset({"TRANSIENT_CLOUD_TIMEOUT", "TRANSIENT_CLOUD_BUSY"})
 CLOUD_RETRY_DELAYS = (30, 60, 120, 240, 300)
 CLOUD_RETRY_REASON = "百炼暂时未能完成解析，已排队自动重试。"
+_EDUCATION_FLAGS = ("is_ongoing", "is_full_time", "is_unified_admission")
 
 
 class ArchiveService:
@@ -214,8 +216,8 @@ class ArchiveService:
             payload[name] = [detail_profile_fields(entry) for entry in entries]
             if name == "education":
                 for item in payload[name]:
-                    item["is_ongoing"] = decode_education_flag(item["is_ongoing"])
-                    item["is_full_time"] = decode_education_flag(item["is_full_time"])
+                    for field in _EDUCATION_FLAGS:
+                        item[field] = decode_education_flag(item[field])
             elif name == "projects":
                 for item, entry in zip(payload[name], entries):
                     item["work_index"] = positions.get(entry["work_experience_id"])
@@ -727,7 +729,7 @@ class ArchiveService:
             for item in getattr(profile, name):
                 fields = detail_database_fields(item.model_dump())
                 if name == "education":
-                    for key in ("is_ongoing", "is_full_time"):
+                    for key in _EDUCATION_FLAGS:
                         fields[key] = 2 if fields[key] is None else int(fields[key])
                 elif name == "projects":
                     index = fields.pop("work_index")
@@ -1335,18 +1337,95 @@ class ArchiveService:
                 .order_by(task_table.attempt_no.desc())
                 .limit(1),
             )
-            if previous and previous["status"] == ParseStatus.FAILED:
+            retained = dao.snapshot(task_id)
+            pasted = (row["credentials"] or {}).get("inputKind") == "paste"
+            if (
+                retained is None
+                and previous
+                and (
+                    previous["status"] in (ParseStatus.FAILED, ParseStatus.CANCELLED)
+                    or pasted
+                )
+            ):
                 retained = dao.snapshot(previous["id"])
-                if (
-                    retained
-                    and (retained["parsed_json"] or {}).get("raw_only")
-                    and retained["raw_text"]
-                ):
-                    result["reusable_raw_text"] = retained["raw_text"]
-                    result["reusable_warnings"] = retained["parsed_json"].get(
-                        "warnings", []
-                    )
+            saved_source = (retained["parsed_json"] or {}) if retained else {}
+            if (
+                retained
+                and (pasted or saved_source.get("raw_only"))
+                and saved_source.get("extraction_complete", True)
+                and retained["raw_text"]
+            ):
+                result["reusable_raw_text"] = retained["raw_text"]
+                result["reusable_warnings"] = saved_source.get("warnings", [])
             return result
+
+    def checkpoint_source(
+        self,
+        resume_id: int,
+        task_id: int,
+        owner: str,
+        source: SourceText,
+        parser_version: str,
+    ) -> bool:
+        with self.engine.begin() as connection:
+            dao = ResumeDAO(connection)
+            row = dao.get(resume_id, lock=True)
+            if not row or row["status"] == ResumeStatus.INVALID:
+                return False
+            task = self._latest(connection, resume_id)
+            if (
+                not task
+                or task["id"] != task_id
+                or task["status"] != ParseStatus.RUNNING
+                or task["locked_by"] != owner
+                or task["lease_expire_at"] is None
+                or task["lease_expire_at"] <= database_now(connection)
+            ):
+                return False
+            saved = dao.snapshot(task_id)
+            if saved is None:
+                dao.add_snapshot(
+                    task_id,
+                    self.actor,
+                    parser_version=parser_version,
+                    raw_text=source.value,
+                    parsed_json=raw_parse_snapshot(
+                        source.value,
+                        source.warnings,
+                        extraction_complete=source.extraction_complete,
+                    ),
+                )
+            elif (
+                source.extraction_complete
+                and (saved["parsed_json"] or {}).get("extraction_complete") is False
+            ):
+                dao.complete_snapshot(
+                    saved["id"],
+                    self.actor,
+                    parser_version=parser_version,
+                    raw_text=source.value,
+                    parsed_json=raw_parse_snapshot(source.value, source.warnings),
+                )
+        return True
+
+    def _record_parse_result(
+        self, dao, task_id, checkpoint, parser_version, raw_text, parsed_json
+    ):
+        if checkpoint is None:
+            dao.add_snapshot(
+                task_id,
+                self.actor,
+                parser_version=parser_version,
+                raw_text=raw_text,
+                parsed_json=parsed_json,
+            )
+        else:
+            dao.complete_snapshot(
+                checkpoint["id"],
+                self.actor,
+                parser_version=parser_version,
+                parsed_json=parsed_json,
+            )
 
     def _queue_cloud_retry(self, dao, row, task, finished_at, claimed_revision):
         delay = CLOUD_RETRY_DELAYS[min(task["attempt_no"], len(CLOUD_RETRY_DELAYS)) - 1]
@@ -1507,6 +1586,13 @@ class ArchiveService:
                 or task["lease_expire_at"] <= now
             ):
                 return False
+            checkpoint = dao.snapshot(task_id)
+            source_meta = (
+                (checkpoint["parsed_json"] or {}) if checkpoint is not None else {}
+            )
+            raw_text = (
+                checkpoint["raw_text"] if checkpoint is not None else outcome.raw_text
+            )
             profile = outcome.profile
             if outcome.failure_code or profile is None:
                 code = outcome.failure_code or "NO_PROFILE"
@@ -1525,25 +1611,21 @@ class ArchiveService:
                     failure_reason=failure[:1000],
                 ):
                     return False
-                if outcome.raw_text and outcome.raw_text.strip():
-                    preview = redact_resume_text(outcome.raw_text)
-                    dao.add_snapshot(
+                if raw_text and raw_text.strip():
+                    warnings = outcome.warnings or source_meta.get("warnings", [])
+                    self._record_parse_result(
+                        dao,
                         task_id,
-                        self.actor,
-                        parser_version=outcome.parser_version,
-                        raw_text=outcome.raw_text,
-                        parsed_json={
-                            "raw_only": True,
-                            "warnings": [
-                                redact_resume_text(warning)
-                                for warning in outcome.warnings
-                            ],
-                            "redacted_text": preview[:MAX_PREVIEW_LENGTH],
-                            "text_truncated": len(preview) > MAX_PREVIEW_LENGTH,
-                            "source_text_truncated": source_text_truncated(
-                                outcome.warnings
+                        checkpoint,
+                        outcome.parser_version,
+                        raw_text,
+                        raw_parse_snapshot(
+                            raw_text,
+                            warnings,
+                            extraction_complete=source_meta.get(
+                                "extraction_complete", outcome.extraction_complete
                             ),
-                        },
+                        ),
                     )
                 if code in CLOUD_RETRY_CODES and row["status"] == ResumeStatus.PARSING:
                     self._queue_cloud_retry(dao, row, task, now, claimed_revision)
@@ -1576,7 +1658,7 @@ class ArchiveService:
                     profile, evidence, outcome.raw_text
                 )
             secrets = tuple(item.value for item in profile.contacts)
-            preview = redact_resume_text(outcome.raw_text, secrets)
+            preview = redact_resume_text(raw_text, secrets)
             safe_evidence = [
                 item.model_copy(
                     update={
@@ -1689,12 +1771,13 @@ class ArchiveService:
                     if applied.contacts
                     else None
                 )
-            dao.add_snapshot(
+            self._record_parse_result(
+                dao,
                 task_id,
-                self.actor,
-                parser_version=outcome.parser_version,
-                raw_text=outcome.raw_text,
-                parsed_json=parsed,
+                checkpoint,
+                outcome.parser_version,
+                raw_text,
+                parsed,
             )
             automatic = target is not None or (
                 decision is not None and decision.outcome == "new"

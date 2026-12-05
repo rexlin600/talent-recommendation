@@ -26,7 +26,11 @@ from app.schemas.talent_profile_assistance import (
     AssistanceItem,
     ProfileAssistance,
 )
-from app.services.talent.profile_dimensions import experience_period
+from app.services.talent.profile_dimensions import (
+    ADMISSION_MODES,
+    STUDY_MODES,
+    experience_period,
+)
 
 DIMENSION_LABELS = {
     "education": "基本信息",
@@ -40,7 +44,7 @@ DIMENSION_LABELS = {
 TAG_CATEGORIES = {
     1: ("兴趣爱好", None),
     2: ("岗位", "position_function"),
-    3: ("职位类型", "position_function"),
+    3: ("岗位类型", "position_function"),
     4: ("经历行业", "industry_company"),
     5: ("企业行业", "industry_company"),
     6: ("职能", "position_function"),
@@ -110,14 +114,15 @@ _FIELDS = {
     "major_name": "专业",
     "degree_name": "学位或学历原文",
     "education_level": "学历层次",
-    "is_full_time": "全日制学习",
+    "is_full_time": "学习方式",
+    "is_unified_admission": "招生方式",
     "coursework": "课程",
     "activity_description": "在校经历",
     "company_name": "企业",
     "parent_company_name": "所属任职公司",
     "department_name": "部门",
     "employment_type": "雇佣类型",
-    "position_title": "职位",
+    "position_title": "岗位",
     "role_name": "承担角色",
     "industry_name": "行业",
     "employer_nature": "企业性质",
@@ -177,7 +182,8 @@ _CHOICES = {
         5: "博士",
         6: "其他学历",
     },
-    "is_full_time": {0: "否", 1: "是"},
+    "is_full_time": STUDY_MODES,
+    "is_unified_admission": ADMISSION_MODES,
     "employment_type": {
         1: "全职",
         2: "兼职",
@@ -432,7 +438,7 @@ def _public_evidence(row):
 
 
 def restore_published_semantics(connection, publication, inputs):
-    """Reattach only the accepted experience signals of this publication."""
+    """Reattach accepted experience evidence and its contextual inferences."""
     s = talent_profile_signal.c
     candidates, blockers = {}, {}
     for row, evidence in _published_records(
@@ -457,7 +463,10 @@ def restore_published_semantics(connection, publication, inputs):
                 if details.get(name)
             }
             blockers.setdefault(key, set()).update(terms)
-        if row["publish_status"] != "published" or not code:
+        if not code or not (
+            row["publish_status"] == "published"
+            or (row["publish_status"] == "context" and details.get("inferred") is True)
+        ):
             continue
         scores = {"confidence": float(row["confidence"])}
         if catalog not in CONFIDENCE_ONLY_EXPERIENCE_CATALOGS:

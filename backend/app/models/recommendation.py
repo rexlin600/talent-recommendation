@@ -1,4 +1,4 @@
-"""Versioned matches and recommendation window state."""
+"""Stored matches and recommendation window state."""
 
 from sqlalchemy import Column, Index, MetaData, Table, UniqueConstraint, text
 from sqlalchemy.dialects import mysql
@@ -13,7 +13,8 @@ talent_job_match = Table(
     primary_id(),
     Column("job_id", mysql.BIGINT(), nullable=False),
     Column("talent_id", mysql.BIGINT(), nullable=False),
-    Column("job_version", mysql.INTEGER(unsigned=True), nullable=False),
+    Column("job_facts_token", mysql.INTEGER(unsigned=True), nullable=False),
+    Column("job_portrait_id", mysql.BIGINT(), nullable=False, server_default=text("0")),
     Column("profile_version", mysql.INTEGER(unsigned=True), nullable=False),
     Column("model_version", mysql.VARCHAR(64, collation="utf8mb4_bin"), nullable=False),
     Column("score", mysql.DECIMAL(6, 3), nullable=False),
@@ -36,7 +37,8 @@ recommend_window = Table(
     metadata,
     primary_id(),
     Column("job_id", mysql.BIGINT(), nullable=False),
-    Column("job_version", mysql.INTEGER(unsigned=True), nullable=False),
+    Column("job_facts_token", mysql.INTEGER(unsigned=True), nullable=False),
+    Column("job_portrait_id", mysql.BIGINT(), nullable=False, server_default=text("0")),
     Column("model_version", mysql.VARCHAR(64, collation="utf8mb4_bin"), nullable=False),
     Column("upper_talent_id", mysql.BIGINT(), nullable=False),
     Column("after_talent_id", mysql.BIGINT(), nullable=False, server_default=text("0")),
@@ -60,8 +62,8 @@ recommend_window = Table(
         server_default=text("0"),
     ),
     *audit_columns(),
-    Index("idx_recommend_window_job", "job_id", "job_version", "is_deleted", "id"),
-    comment="按已确认岗位版本生成的推荐窗口和资格扫描游标",
+    Index("idx_recommend_window_job", "job_id", "job_facts_token", "is_deleted", "id"),
+    comment="绑定岗位当前事实和画像构建的推荐窗口、资格扫描游标",
     **MYSQL_TABLE_OPTIONS,
 )
 

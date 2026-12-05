@@ -17,6 +17,7 @@ export type BatchItem = Schema['BatchItem']
 export type BatchSummary = Schema['BatchSummary']
 export type ExportReceipt = Schema['ExportReceipt']
 export type IntakeMetadata = Schema['IntakeMetadata']
+export type IntakeReceipt = Schema['IntakeReceipt']
 export type CreateExport = Schema['CreateExport']
 export type SaveResume = Schema['SaveResume']
 export type ConfirmResume = Schema['ConfirmResume']
@@ -118,6 +119,7 @@ const action = (id: string, name: string, body: ResumeAction) =>
   send<ResumeDetail>(resumePath(id) + '/' + name, 'POST', body)
 
 export const resumeApi = {
+  paste: (body: Schema['PastedResume']) => send<IntakeReceipt>('/paste', 'POST', body),
   search: (filters: ResumeSearch, signal?: AbortSignal) =>
     get<ResumeList>(withQuery('', filters), signal),
   batches: (pageNo = 1, pageSize = 10, signal?: AbortSignal) =>

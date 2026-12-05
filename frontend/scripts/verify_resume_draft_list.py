@@ -51,7 +51,7 @@ FILTERS = (
     ("city", "当前城市", "basic", "currentLocation"),
     ("school", "院校", "education", "schoolName"),
     ("company", "任职公司", "work", "companyName"),
-    ("position", "任职职位", "work", "positionTitle"),
+    ("position", "任职岗位", "work", "positionTitle"),
 )
 STATUSES = {
     1: "待解析",
@@ -768,7 +768,7 @@ def check_quick_filter_layout(page):
     main = page.locator(".filter-main")
     query = main.get_by_label("搜索简历", exact=True)
     expect(query).to_be_visible()
-    expect(query).to_have_attribute("placeholder", "姓名、手机号、任职公司、任职职位")
+    expect(query).to_have_attribute("placeholder", "姓名、手机号、任职公司、任职岗位")
     expect(main.get_by_role("combobox", name="来源", exact=True)).to_be_visible()
     expect(page.get_by_label("求职状态", exact=True)).to_have_count(0)
     metrics = main.evaluate(
@@ -794,7 +794,7 @@ def check_quick_filter_layout(page):
     advanced.click()
     expect(page.get_by_label("求职状态", exact=True)).to_have_count(0)
     expect(page.locator(".filter-advanced > .form-field > span")).to_have_text(
-        ["当前城市", "学历层次", "最低工作年限", "院校", "任职公司", "任职职位"]
+        ["当前城市", "学历层次", "最低工作年限", "院校", "任职公司", "任职岗位"]
     )
     expect(dates.get_by_label("解析结束时间（起）", exact=True)).to_be_visible()
     expect(dates.get_by_label("解析结束时间（止）", exact=True)).to_be_visible()

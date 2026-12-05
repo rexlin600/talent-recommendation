@@ -13,7 +13,11 @@ from app.schemas.talent_occupational_facts import (
     OccupationalFacts,
 )
 from app.services.talent.profile_assistance import ProfileAssistanceService
-from app.services.talent.profile_semantics import with_talent_semantics
+from app.services.talent.profile_facts import _semantic_signals
+from app.services.talent.profile_semantics import (
+    validate_experience_response,
+    with_talent_semantics,
+)
 
 WORK = "resume_work_experience"
 PROJECT = "resume_project_experience"
@@ -249,7 +253,8 @@ class ProfileAssistanceTests(unittest.TestCase):
         self.assertEqual(
             run_status(result), {"experience": "partial", "conflicts": "insufficient"}
         )
-        self.assertEqual(current["accepted"][0]["confidence"], 0.91)
+        self.assertEqual(current["accepted"][0]["confidence"], 0.75)
+        self.assertEqual(current["accepted"][0]["relevance"], 0.65)
         self.assertEqual(current["accepted"][0]["evidence"][0]["location"], "第 1 页")
         self.assertEqual(historical["status"], "partial")
         self.assertNotIn("accepted", historical)
@@ -261,6 +266,9 @@ class ProfileAssistanceTests(unittest.TestCase):
     def test_skips_complete_archive_and_episodes_without_new_evidence(self):
         frozen = inputs()
         frozen["knowledge"]["archived_semantics"] = {f"1/{WORK}/10": []}
+        frozen["facts"][WORK][0].update(
+            work_content="负责日常工作。", original_evidence=[]
+        )
         del frozen["facts"][WORK][1]["work_content"]
         result = self.generate(
             frozen, lambda _: self.fail("调用了无待推理证据的模型"), covered=True
@@ -322,7 +330,7 @@ class ProfileAssistanceTests(unittest.TestCase):
                 proposal("industry", "direct_business", "零售", "work_content"),
                 proposal("position", "owned_role", "市场推广", "work_content"),
                 proposal("position", "stated_role", "市场经理", "work_content"),
-                proposal("function", "stated_role", "工程师", "position_title")
+                proposal("function", "stated_role", "工程师", "responsibilities")
                 | {"confidence": 0.9},
             ]
             return response(
@@ -399,7 +407,7 @@ class ProfileAssistanceTests(unittest.TestCase):
         def provider(request):
             _, payload = request_content(request)
             (episode,) = payload["experiences"]
-            self.assertEqual(episode["missingCatalogs"], ["position"])
+            self.assertEqual(episode["missingCatalogs"], ["position", "skill"])
             original = next(
                 clip["id"]
                 for clip in episode["evidence"]
@@ -408,6 +416,7 @@ class ProfileAssistanceTests(unittest.TestCase):
             position = {
                 "catalog": "position",
                 "relation": "owned_role",
+                "inferred": True,
                 "lookupTerm": "交易对账专员",
                 "evidenceIds": [original],
                 "basis": "本人负责对账校验",
@@ -448,7 +457,8 @@ class ProfileAssistanceTests(unittest.TestCase):
             result = self.generate(frozen, provider)
         (candidate,) = result.semantics["experiences"][f"1/{WORK}/10"]["accepted"]
         self.assertEqual(
-            (candidate["catalog"], candidate["confidence"]), ("position", 0.86)
+            (candidate["catalog"], candidate["confidence"], candidate["inferred"]),
+            ("position", 0.75, True),
         )
         self.assertEqual(result.assistance.items, [])
 
@@ -527,6 +537,122 @@ class ProfileAssistanceTests(unittest.TestCase):
             },
         )
 
+    def test_work_inference_requires_cited_actions_and_an_enabled_concept(self):
+        frozen = inputs()
+        current = frozen["facts"][WORK][0]
+        current.update(
+            company_id=12,
+            company_name="示例零售公司",
+            position_title="线上店铺运营专员",
+            work_content="本人负责维护自营线上店铺商品页，并处理线上订单与退款。",
+            original_evidence=[],
+        )
+        frozen["facts"][WORK] = [current]
+        frozen["knowledge"]["company"] = {"12": {"main_business": "经营自营网店"}}
+
+        def provider(request):
+            _, payload = request_content(request)
+            (episode,) = payload["experiences"]
+            self.assertEqual(
+                episode["inferenceCatalogs"], ["industry", "position", "skill"]
+            )
+            self.assertEqual(
+                episode["companyDirectory"], {"mainBusiness": "经营自营网店"}
+            )
+            fields = {clip["field"]: clip["id"] for clip in episode["evidence"]}
+            industry = {
+                "catalog": "industry",
+                "lookupTerm": "电子商务",
+                "relation": "direct_business",
+                "evidenceIds": [fields["work_content"], fields["position_title"]],
+                "basis": "职位与实际维护店铺并处理订单一致",
+                "inferred": True,
+            }
+            skill = {
+                "catalog": "skill",
+                "lookupTerm": "订单处理",
+                "relation": "practiced_skill",
+                "evidenceIds": [fields["work_content"]],
+                "basis": "本人处理店铺订单及退款",
+                "inferred": True,
+                "confidence": 1,
+                "relevance": 0.05,
+                "skillKind": "METHOD",
+                "usage": "resume_performed",
+                "polarity": "positive",
+            }
+            return response(
+                {
+                    "experiences": [
+                        {
+                            "experienceRef": episode["experienceRef"],
+                            "candidates": [
+                                industry,
+                                industry
+                                | {
+                                    "evidenceIds": [
+                                        fields["company_name"],
+                                        fields["position_title"],
+                                    ]
+                                },
+                                industry | {"evidenceIds": [fields["work_content"]]},
+                                skill,
+                                skill | {"lookupTerm": "Excel", "skillKind": "TOOL"},
+                                skill | {"lookupTerm": "商家退款复核"},
+                            ],
+                        }
+                    ]
+                }
+            )
+
+        catalogs = {
+            "industry": {
+                "HY000003": {
+                    "concept_code": "HY000003",
+                    "concept_name": "电子商务",
+                    "aliases": [],
+                }
+            },
+            "skill": {
+                "JN000001": {
+                    "concept_code": "JN000001",
+                    "concept_name": "订单处理",
+                    "skill_kind": "METHOD",
+                    "aliases": [],
+                }
+            },
+        }
+        with patch(
+            "app.services.resume.archive_semantics._eligible_entries",
+            side_effect=lambda _connection, catalog, **_: catalogs[catalog],
+        ):
+            result = self.generate(frozen, provider)
+
+        (work,) = result.semantics["experiences"].values()
+        self.assertEqual(work["status"], "partial")
+        self.assertEqual(
+            [
+                (
+                    item["catalog"],
+                    item["inferred"],
+                    item["confidence"],
+                    item.get("relevance"),
+                )
+                for item in work["accepted"]
+            ],
+            [("industry", True, 0.75, None), ("skill", True, 0.75, 0.75)],
+        )
+        self.assertEqual([item["status"] for item in work["unresolved"]], ["no_match"])
+        self.assertEqual(result.assistance.items, [])
+        enriched = with_talent_semantics(frozen, result.semantics)
+        self.assertEqual(
+            [
+                signal["publish_status"]
+                for signal, _ in _semantic_signals(enriched, result.semantics)
+            ],
+            ["context", "context"],
+        )
+
     def test_surfaces_unresolved_catalog_terms_with_evidence_for_manual_review(self):
         frozen = inputs()
         quote = "负责订单迁移、交易对账和开票校验。"
@@ -548,15 +674,13 @@ class ProfileAssistanceTests(unittest.TestCase):
                     "rawTerm": term,
                     "lookupTerm": term,
                     "relation": "owned_role",
-                    "evidenceIds": [evidence],
+                    "evidenceIds": [evidence_id],
                     "basis": "本人负责的工作",
-                    "relevance": 0.95,
-                    "confidence": confidence,
                 }
-                for term, confidence in (
-                    ("开票校验", 0.9),
-                    ("交易对账", 0.9),
-                    ("订单迁移", 0.5),
+                for term, evidence_id in (
+                    ("开票校验", evidence),
+                    ("交易对账", evidence),
+                    ("订单迁移", "x99.e1"),
                 )
             ]
             return response(
@@ -580,7 +704,7 @@ class ProfileAssistanceTests(unittest.TestCase):
         ):
             result = self.generate(frozen, provider)
 
-        self.assertEqual(run_status(result)["experience"], "completed")
+        self.assertEqual(run_status(result)["experience"], "partial")
         self.assertIs(with_talent_semantics(frozen, result.semantics), frozen)
         missing, ambiguous = result.assistance.items
         self.assertIn("开票校验", missing.title)
@@ -609,8 +733,21 @@ class ProfileAssistanceTests(unittest.TestCase):
         left.update(shared, work_content="职责仅为采购签署。")
         right.update(shared, work_content="仅处理售后，采购合同从不由本人签署。")
         frozen["knowledge"]["archived_semantics"] = {
-            f"1/{WORK}/10": [],
-            f"2/{WORK}/20": [],
+            f"{resume}/{WORK}/{record}": [
+                {
+                    "catalog": "industry",
+                    "name": "批发业",
+                    "conceptCode": "HY000001",
+                    "relation": "work_industry",
+                },
+                {
+                    "catalog": "skill",
+                    "name": "采购管理",
+                    "conceptCode": "JN000001",
+                    "relation": "practiced_skill",
+                },
+            ]
+            for resume, record in ((1, 10), (2, 20))
         }
         calls = []
 
@@ -659,7 +796,292 @@ class ProfileAssistanceTests(unittest.TestCase):
         self.assertEqual(result.assistance.items, [])
         self.assertIs(with_talent_semantics(frozen, result.semantics), frozen)
 
-    def test_team_usage_does_not_become_personal_practice_or_override_weak_evidence(
+    def test_function_confidence_uses_directness_and_actor_from_cited_evidence(self):
+        proof = {
+            "x1.e1": {
+                "field": "responsibilities",
+                "quote": "本人负责数据核对。",
+                "origin": "structured",
+                "location": None,
+            },
+            "x1.e2": {
+                "field": "work_content",
+                "quote": "本人核对预约记录。",
+                "origin": "original",
+                "location": None,
+            },
+            "x1.e3": {
+                "field": "work_achievements",
+                "quote": "处理采购单据。本人参加了例会。",
+                "origin": "structured",
+                "location": None,
+            },
+            "x1.e4": {
+                "field": "work_achievements",
+                "quote": "本人核对供应商签收记录。",
+                "origin": "original",
+                "location": None,
+            },
+            "x1.e5": {
+                "field": "work_achievements",
+                "quote": "本人搭建库存可视化看板。",
+                "origin": "original",
+                "location": None,
+            },
+        }
+        candidate = {
+            "catalog": "function",
+            "rawTerm": None,
+            "lookupTerm": "数据核对",
+            "relation": "owned_role",
+            "basis": "核对业务数据",
+        }
+        output = {
+            "experiences": [
+                {
+                    "experienceRef": "x1",
+                    "candidates": [
+                        candidate | {"evidenceIds": ["x1.e1"]},
+                        candidate
+                        | {
+                            "evidenceIds": ["x1.e2"],
+                            "confidence": 1,
+                            "relevance": 0,
+                        },
+                        candidate
+                        | {
+                            "evidenceIds": ["x1.e3"],
+                            "lookupTerm": "单据处理",
+                            "basis": "处理采购单据",
+                            "confidence": "无效分数",
+                            "relevance": 1,
+                        },
+                        candidate
+                        | {
+                            "evidenceIds": ["x1.e2", "x1.e4"],
+                            "evidenceTasks": [
+                                {
+                                    "evidenceId": "x1.e2",
+                                    "action": "核对",
+                                    "object": "预约记录",
+                                },
+                                {
+                                    "evidenceId": "x1.e4",
+                                    "action": "核对",
+                                    "object": "供应商签收记录",
+                                },
+                            ],
+                        },
+                        candidate
+                        | {
+                            "evidenceIds": ["x1.e2", "x1.e5"],
+                            "evidenceTasks": [
+                                {
+                                    "evidenceId": "x1.e2",
+                                    "action": "核对",
+                                    "object": "预约记录",
+                                },
+                                {
+                                    "evidenceId": "x1.e5",
+                                    "action": "搭建",
+                                    "object": "库存可视化看板",
+                                },
+                            ],
+                        },
+                    ],
+                }
+            ]
+        }
+        validated, _ = validate_experience_response(
+            json.dumps(output),
+            "x1",
+            {"input": {"kind": "work"}, "proof": proof},
+            safe_text=str.strip,
+        )
+        status, candidates = validated["x1"]
+        self.assertEqual(status, "completed")
+        self.assertEqual(
+            [(item["confidence"], item["relevance"]) for item in candidates],
+            [(0.88, 0.65), (0.81, 0.65), (0.75, 0.65), (0.88, 0.65), (0.81, 0.65)],
+        )
+
+    def test_skill_confidence_requires_distinct_verified_tasks_for_corroboration(self):
+        proof = {
+            f"x1.e{index}": {
+                "field": field,
+                "quote": quote,
+                "origin": origin,
+                "location": None,
+            }
+            for index, (field, quote, origin) in enumerate(
+                (
+                    ("responsibilities", "本人使用 Excel 核对预约记录。", "original"),
+                    (
+                        "project_achievements",
+                        "本人使用 Excel 汇总逾期预约并编制月报。",
+                        "original",
+                    ),
+                    (
+                        "responsibilities",
+                        "本人使用 Excel 审核 120 条预约记录。",
+                        "structured",
+                    ),
+                    ("project_content", "团队使用 Excel 制作值班表。", "original"),
+                    ("project_content", "本人计划使用 Excel 制作值班表。", "original"),
+                    (
+                        "project_content",
+                        "本人使用 Excel 整理这张清单，补全了缺失字段。",
+                        "original",
+                    ),
+                    ("tech_stack", "Redis", "structured"),
+                    ("project_content", "本人自述掌握 Power BI。", "original"),
+                    ("project_content", "Power BI", "original"),
+                    (
+                        "project_content",
+                        "本人熟悉 Excel 并用 Power BI 制作值班表。",
+                        "original",
+                    ),
+                ),
+                1,
+            )
+        }
+        (
+            primary,
+            independent,
+            restatement,
+            team,
+            plan,
+            same_record,
+            stack,
+            report,
+            bare,
+            different_tool,
+        ) = proof
+
+        def task(evidence_id, action, target):
+            return {"evidenceId": evidence_id, "action": action, "object": target}
+
+        first_task = task(primary, "核对", "预约记录")
+        second_task = task(independent, "汇总", "逾期预约")
+        candidate = {
+            "catalog": "skill",
+            "rawTerm": "Excel",
+            "lookupTerm": "Excel",
+            "relation": "practiced_skill",
+            "skillKind": "TOOL",
+            "usage": "resume_performed",
+            "polarity": "positive",
+            "basis": "本人使用 Excel 核对预约记录",
+            "confidence": 1,
+            "relevance": "无效分数",
+        }
+
+        def proposal(evidence_ids, evidence_tasks):
+            return candidate | {
+                "evidenceIds": evidence_ids,
+                "evidenceTasks": evidence_tasks,
+            }
+
+        def validate(draft):
+            output = {"experiences": [{"experienceRef": "x1", "candidates": [draft]}]}
+            validated, _ = validate_experience_response(
+                json.dumps(output),
+                "x1",
+                {"input": {"kind": "project"}, "proof": proof},
+                safe_text=str.strip,
+            )
+            return validated["x1"]
+
+        stack_candidate = candidate | {
+            "rawTerm": "Redis",
+            "lookupTerm": "Redis",
+            "relation": "self_reported_skill",
+            "usage": "resume_unspecified",
+            "polarity": "unclear",
+            "basis": "仅在技术栈中列名",
+            "evidenceIds": [stack],
+        }
+        cases = (
+            ("single task", proposal([primary], [first_task]), 0.88),
+            (
+                "independent tasks",
+                proposal([primary, independent], [first_task, second_task]),
+                0.94,
+            ),
+            (
+                "quantified paraphrase",
+                proposal(
+                    [primary, restatement],
+                    [first_task, task(restatement, "审核", "120 条预约记录")],
+                ),
+                0.88,
+            ),
+            (
+                "team task",
+                proposal([primary, team], [first_task, task(team, "制作", "值班表")]),
+                0.88,
+            ),
+            (
+                "refers to the same record",
+                proposal(
+                    [primary, same_record],
+                    [first_task, task(same_record, "整理", "这张清单")],
+                ),
+                0.88,
+            ),
+            (
+                "planned task",
+                proposal([primary, plan], [first_task, task(plan, "制作", "值班表")]),
+                0.88,
+            ),
+            (
+                "task uses a different tool",
+                proposal(
+                    [primary, different_tool],
+                    [first_task, task(different_tool, "制作", "值班表")],
+                ),
+                0.88,
+            ),
+            ("uncited task", proposal([primary], [first_task, second_task]), 0.88),
+            (
+                "invented object",
+                proposal(
+                    [primary, independent],
+                    [first_task, task(independent, "编制", "年度采购清单")],
+                ),
+                0.88,
+            ),
+            ("stack only", stack_candidate, 0.75),
+        )
+        for name, draft, confidence in cases:
+            with self.subTest(name=name):
+                status, grounded = validate(draft)
+                self.assertEqual(status, "completed")
+                (item,) = grounded
+                self.assertEqual(
+                    (item["confidence"], item["relevance"]), (confidence, 0.65)
+                )
+                self.assertEqual(
+                    item.get("status"),
+                    "non_practical" if draft is stack_candidate else None,
+                )
+
+        self.assertEqual(
+            validate(proposal([primary], []) | {"rawTerm": None}), ("partial", [])
+        )
+
+        for evidence_id in (report, bare):
+            with self.subTest(quote=proof[evidence_id]["quote"]):
+                draft = candidate | {
+                    "rawTerm": "Power BI",
+                    "lookupTerm": "Power BI",
+                    "evidenceIds": [evidence_id],
+                    "basis": "本人实际使用 Power BI",
+                }
+                _, grounded = validate(draft)
+                self.assertFalse(any(not item.get("status") for item in grounded))
+
+    def test_team_usage_does_not_become_personal_practice_at_any_model_score(
         self,
     ):
         frozen = inputs()
@@ -703,10 +1125,13 @@ class ProfileAssistanceTests(unittest.TestCase):
         result = self.generate(frozen, provider)
         (history,) = result.semantics["experiences"].values()
         self.assertFalse(history["accepted"])
+        diagnostics = history["diagnostics"]
         self.assertEqual(
-            [item["status"] for item in history["diagnostics"]],
-            ["non_practical", "below_threshold"],
+            [item["status"] for item in diagnostics],
+            ["non_practical", "non_practical"],
         )
+        self.assertEqual(diagnostics[0]["confidence"], diagnostics[1]["confidence"])
+        self.assertEqual([item["relevance"] for item in diagnostics], [0.65, 0.65])
         enriched = with_talent_semantics(frozen, result.semantics)
         self.assertEqual(
             enriched["knowledge"]["talent_nonpractice_terms"],

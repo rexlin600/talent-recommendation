@@ -1,5 +1,6 @@
 """Rank catalog concepts supported by a single work or project experience."""
 
+import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 
@@ -16,6 +17,15 @@ from app.common.util.resume_text_util import resume_lookup_key, resume_text
 
 _MASK = ResumeContactMask([])
 _MAX_EVIDENCE = 4
+_DUTY_BASES = {"responsibility", "activity", "achievement"}
+_BUSINESS_ACTION = re.compile(
+    r"^(?:\d{1,2}[.、)]\s*|[-•●]\s*)?(?:本人|我)?"
+    r"(?:曾|主要|直接|独立|长期|全面)*(?:负责|从事|承担|主导|开展|经营|分管)(?:了)?\s*"
+)
+_BUSINESS_OBJECT = re.compile(
+    r"^(?:的)?(?:行业|领域|业务|渠道|产线|工艺|生产|加工|销售|研发|运营|制造)"
+)
+_WORK_INDUSTRY_CONTEXTS = {"customer_industry", "project_context"}
 
 # Scores are comparable evidence strengths for ranking candidates in this experience.
 # A business, employer and customer can belong to three different industries.
@@ -138,7 +148,7 @@ def _confidence_order(item):
     return -item["confidence"], item["conceptCode"], item.get("relationship") or ""
 
 
-def _candidate(points_by_code, catalog):
+def _candidate(points_by_code, catalog, *, is_work):
     results = []
     for code, (name, signals) in points_by_code[catalog].items():
         evidence = []
@@ -188,9 +198,8 @@ def _candidate(points_by_code, catalog):
                 "evidence": evidence,
             }
         )
-    return sorted(results, key=_confidence_order)[
-        :EXPERIENCE_CLASSIFICATION_MAX_CANDIDATES
-    ]
+    results.sort(key=_confidence_order)
+    return results if is_work else results[:EXPERIENCE_CLASSIFICATION_MAX_CANDIDATES]
 
 
 def _scored_classification(candidates, basis):
@@ -215,6 +224,7 @@ def _scored_classification(candidates, basis):
                 "name": candidate["name"],
                 **scores,
                 "relationship": relation,
+                **({"inferred": True} if candidate.get("inferred") else {}),
                 "evidence": [
                     {
                         "basis": basis,
@@ -230,19 +240,133 @@ def _scored_classification(candidates, basis):
     return results
 
 
-def _with_semantic_candidates(rules, archived, talent, *, complete_archive):
-    if archived is None and talent is None:
+def _industry_relationship(item):
+    if relation := item.get("relationship"):
+        return relation
+    relations = [
+        proof["relationship"] for proof in item["evidence"] if proof.get("relationship")
+    ]
+    if "work_industry" in relations:
+        return "work_industry"
+    if any(proof.get("origin") == "company_directory" for proof in item["evidence"]):
+        return "employer_industry"
+    return next(iter(relations), None)
+
+
+def _work_industry_priority(item):
+    if item.get("inferred"):
+        return 3
+    relationship = _industry_relationship(item)
+    if relationship == "work_industry":
+        return 0
+    if any(proof.get("origin") == "company_directory" for proof in item["evidence"]):
+        return 1
+    if relationship in {"employer_industry", "direct_business"}:
+        return 2
+    return None
+
+
+def _work_position_priority(item):
+    if item.get("inferred"):
+        return 3
+    if item.get("relationship") == "stated_role" or any(
+        ref["basis"] in {"position_reference", "title", "role"}
+        for ref in item["evidence"]
+    ):
+        return 0
+    return 2
+
+
+def _work_candidates(rules, semantics, *, industry):
+    priority = _work_industry_priority if industry else _work_position_priority
+    candidates = [*rules, *semantics]
+    ranked = [
+        (stage, item) for item in candidates if (stage := priority(item)) is not None
+    ]
+    best = min((stage for stage, _ in ranked), default=None)
+    selected = [item for stage, item in ranked if stage == best]
+    # Customer and project context have their own meaning even when work is unclassified.
+    contexts = (
+        [
+            item
+            for item in candidates
+            if _industry_relationship(item) in _WORK_INDUSTRY_CONTEXTS
+        ]
+        if industry
+        else []
+    )
+    if best == 2:
+        ordered = sorted(selected + contexts, key=_confidence_order)
+    else:
+        ordered = sorted(selected, key=_confidence_order) + sorted(
+            contexts, key=_confidence_order
+        )
+    results = {}
+    for item in ordered:
+        relationship = _industry_relationship(item) if industry else None
+        key = item["conceptCode"], relationship
+        if relationship and not item.get("relationship"):
+            item = item | {"relationship": relationship}
+        results.setdefault(key, item)
+    return list(results.values())[:EXPERIENCE_CLASSIFICATION_MAX_CANDIDATES]
+
+
+def _work_skill_candidates(skills, semantics):
+    personal = {"practiced_skill", "self_reported_skill"}
+    documented = bool(skills) or any(
+        item["relationship"] in personal and not item.get("inferred")
+        for item in semantics
+    )
+    candidates = {}
+    for skill in skills:
+        code = skill["conceptCode"]
+        candidates.setdefault(
+            (code, "practiced_skill"),
+            {
+                "conceptCode": code,
+                "name": skill["name"],
+                "weight": 1.0,
+                "relationship": "practiced_skill",
+                "evidence": [
+                    {
+                        "basis": "activity",
+                        "snippet": skill["evidence"],
+                        "relationship": "practiced_skill",
+                    }
+                ],
+            },
+        )
+    for item in semantics:
+        if not documented or not item.get("inferred"):
+            candidates.setdefault((item["conceptCode"], item["relationship"]), item)
+    return list(candidates.values())
+
+
+def _with_semantic_candidates(
+    rules, archived, talent, *, complete_archive, is_work, standard_skills
+):
+    if not is_work and archived is None and talent is None:
         return rules
     current = _scored_classification(talent or (), "talent_semantic")
     legacy = _scored_classification(archived or (), "archive_semantic")
     for lane, candidates in current.items():
         current_signals = bool(candidates)
         identities = {
-            (item["conceptCode"], item["relationship"]) for item in candidates
+            (item["conceptCode"], item["relationship"])
+            for item in candidates
+            if not item.get("inferred")
         }
         for item in legacy[lane]:
             if (item["conceptCode"], item["relationship"]) not in identities:
                 candidates.append(item)
+        if is_work and lane in {"industryCandidates", "positionCandidates"}:
+            current[lane] = _work_candidates(
+                rules.get(lane, ()), candidates, industry=lane == "industryCandidates"
+            )
+            continue
+        if is_work and lane == "skillCandidates":
+            current[lane] = _work_skill_candidates(standard_skills, candidates)
+            continue
         if complete_archive:
             if not candidates:
                 candidates.extend(rules.get(lane, ())[:1])
@@ -258,18 +382,50 @@ def _with_semantic_candidates(rules, archived, talent, *, complete_archive):
                 not current_signals or explicit
             ):
                 candidates.append(item)
-    for catalog in CONFIDENCE_ONLY_EXPERIENCE_CATALOGS:
-        current[f"{catalog}Candidates"].sort(key=_confidence_order)
+    if not is_work:
+        for catalog in CONFIDENCE_ONLY_EXPERIENCE_CATALOGS:
+            current[f"{catalog}Candidates"].sort(key=_confidence_order)
     return current
 
 
-def experience_classification(experience, row, knowledge, *, experience_ref):
+def _unclassified(name, value, field):
+    original = _text(value)
+    return {
+        "name": original or name,
+        "confidence": 0,
+        "evidence": (
+            [{"basis": "unclassified", "sourceField": field, "snippet": original}]
+            if original
+            else []
+        ),
+    }
+
+
+def _work_business_relationship(hit, label):
+    if (
+        hit["basis"] not in _DUTY_BASES
+        or hit.get("relationship") == "customer_industry"
+    ):
+        return None
+    quote = resume_lookup_key(hit["snippet"])
+    term = resume_lookup_key(hit.get("rawName") or label)
+    if action := _BUSINESS_ACTION.match(quote):
+        subject = quote[action.end() :]
+        if subject.startswith(term) and _BUSINESS_OBJECT.match(subject[len(term) :]):
+            return "direct_business"
+    return None
+
+
+def experience_classification(
+    experience, row, knowledge, *, experience_ref, standard_skills=()
+):
     """Use standard concept codes and preserve the reason for each ranked candidate."""
     archived = knowledge.get("archived_semantics", {}).get(experience_ref)
     talent = knowledge.get("talent_semantics", {}).get(experience_ref)
     complete_archive = archived is not None and experience_ref not in knowledge.get(
         "partial_archive_semantics", ()
     )
+    is_work = experience.get("kind") == "work"
 
     points_by_code = defaultdict(dict)
 
@@ -332,10 +488,17 @@ def experience_classification(experience, row, knowledge, *, experience_ref):
         if catalog == "industry" and employer_nature_label(raw):
             continue
         # An ambiguous or indirect clue cannot establish a candidate on its own.
-        if complete_archive and (
+        if (is_work or complete_archive) and (
             competing > 1 or hit["basis"] in {"position_industry", "skill_industry"}
         ):
             continue
+        relationship = hit.get("relationship")
+        if is_work and catalog == "industry":
+            relationship = (
+                _work_business_relationship(hit, entry["label"]) or relationship
+            )
+            if relationship not in {"direct_business", "customer_industry"}:
+                continue
         add(
             catalog,
             entry,
@@ -343,7 +506,7 @@ def experience_classification(experience, row, knowledge, *, experience_ref):
                 _catalog_points(hit, competing),
                 hit["basis"],
                 hit["snippet"],
-                relationship=hit.get("relationship")
+                relationship=relationship
                 or ("possible_context" if catalog == "industry" else None),
                 rawName=_text(raw),
                 match=hit.get("match"),
@@ -352,9 +515,33 @@ def experience_classification(experience, row, knowledge, *, experience_ref):
         )
 
     rules = {
-        "industryCandidates": _candidate(points_by_code, "industry"),
-        "positionCandidates": _candidate(points_by_code, "position"),
+        "industryCandidates": _candidate(points_by_code, "industry", is_work=is_work),
+        "positionCandidates": _candidate(points_by_code, "position", is_work=is_work),
     }
-    return _with_semantic_candidates(
-        rules, archived, talent, complete_archive=complete_archive
+    results = _with_semantic_candidates(
+        rules,
+        archived,
+        talent,
+        complete_archive=complete_archive,
+        is_work=is_work,
+        standard_skills=standard_skills,
     )
+    if is_work:
+        industries = results["industryCandidates"]
+        if not any(_work_industry_priority(item) is not None for item in industries):
+            industry = row.get("industry_name")
+            results["industryCandidates"] = industries[
+                : EXPERIENCE_CLASSIFICATION_MAX_CANDIDATES - 1
+            ] + [
+                _unclassified(
+                    "待确认行业",
+                    None if employer_nature_label(industry) else industry,
+                    "industry_name",
+                )
+            ]
+        if not results["positionCandidates"]:
+            field = "position_title" if row.get("position_title") else "role_name"
+            results["positionCandidates"] = [
+                _unclassified("待确认岗位", row.get(field), field)
+            ]
+    return results

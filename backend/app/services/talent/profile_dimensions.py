@@ -16,6 +16,8 @@ from app.services.talent.practice_labels import practice_labels
 
 WORK = "resume_work_experience"
 PROJECT = "resume_project_experience"
+STUDY_MODES = {0: "非全日制", 1: "全日制"}
+ADMISSION_MODES = {0: "非统招", 1: "统招"}
 _PROFICIENCY = ("等级未披露", "了解", "掌握", "熟练", "精通", "专家")
 _LEVEL = {1: "高中及以下", 2: "大专", 3: "本科", 4: "硕士", 5: "博士", 6: "其他学历"}
 _PERIOD = {1: "月", 2: "年", 3: "日", 4: "小时"}
@@ -119,6 +121,8 @@ def _semantic_items(frozen, catalogs):
         ]
         seen = set()
         for candidate, origin in candidates:
+            if candidate.get("inferred"):
+                continue
             catalog = candidate["catalog"]
             relation = candidate["relation"]
             key = catalog, candidate["conceptCode"], relation
@@ -325,26 +329,44 @@ def _industries(frozen):
                         projections=[_tag(4, label, code)],
                     )
         directory = company.get("industry_json")
+        directory_terms = {}
         if isinstance(directory, list):
-            for code in dict.fromkeys(x for x in directory if isinstance(x, str)):
-                term = _entry(frozen, "industry", code)
-                if term and not employer_nature_label(term["label"]):
-                    yield _item(
-                        frozen,
-                        table,
-                        row,
-                        kind="industry",
-                        label=term["label"],
-                        detail=_join("企业目录所属行业", name),
-                        quote=row.get("company_name") or row["company_id"],
-                        code=code,
-                        facts={
-                            "experience_ref": exp,
-                            "origin": "company_directory",
-                            "company_id": company["id"],
-                        },
-                        projections=[_tag(5, term["label"], code)],
-                    )
+            directory_terms = {
+                code: term
+                for code in directory
+                if isinstance(code, str)
+                and (term := _entry(frozen, "industry", code))
+                and not employer_nature_label(term["label"])
+            }
+        detail = "企业目录所属行业"
+        quote = row.get("company_name") or company_id
+        if table == WORK and not directory_terms:
+            business = company.get("main_business_industry")
+            if (
+                business
+                and (term := _entry(frozen, "industry", business["concept_code"]))
+                and not employer_nature_label(term["label"])
+            ):
+                directory_terms[business["concept_code"]] = term
+                detail = "企业目录主营业务"
+                quote = business["snippet"]
+        for code, term in directory_terms.items():
+            yield _item(
+                frozen,
+                table,
+                row,
+                kind="industry",
+                label=term["label"],
+                detail=_join(detail, name),
+                quote=quote,
+                code=code,
+                facts={
+                    "experience_ref": exp,
+                    "origin": "company_directory",
+                    "company_id": company["id"],
+                },
+                projections=[_tag(5, term["label"], code)],
+            )
 
     contexts = frozen["knowledge"].get("project_industry_terms", {})
     catalog = frozen["knowledge"].get("industry", {})
@@ -462,12 +484,14 @@ def _degree(row):
 
 def education_quote(row):
     raw, degree = _degree(row)
-    return (
+    return _join(
         row.get("school_name")
         or row.get("major_name")
         or raw
         or degree
-        or row.get("coursework")
+        or row.get("coursework"),
+        STUDY_MODES.get(row.get("is_full_time")),
+        ADMISSION_MODES.get(row.get("is_unified_admission")),
     )
 
 
@@ -516,6 +540,8 @@ def _education(frozen):
                 degree,
                 major.get("label") or row.get("major_name"),
                 experience_period(row),
+                STUDY_MODES.get(row.get("is_full_time")),
+                ADMISSION_MODES.get(row.get("is_unified_admission")),
                 row.get("coursework"),
                 row.get("activity_description"),
             ),
@@ -722,13 +748,38 @@ _UNNAMED_TOOL = re.compile(
 def skill_mentions(frozen):
     """Yield each performed or self-reported skill with its own source quote and grade."""
     for table, row in _rows(frozen, WORK, PROJECT):
-        if _completed_archive(frozen, table, row):
-            continue
-        blockers = (
+        complete = _completed_archive(frozen, table, row)
+        blockers = set(
             frozen.get("knowledge", {})
             .get("talent_nonpractice_terms", {})
             .get(_experience_ref(table, row), ())
         )
+        if complete:
+            if table == PROJECT:
+                continue
+            archive_skills = [
+                item
+                for item in _archived_candidates(frozen, table, row)
+                if item["catalog"] == "skill"
+            ]
+            if any(
+                skill["relation"] == "practiced_skill"
+                and skill.get("conceptCode")
+                and not skill.get("inferred")
+                for skill in archive_skills
+            ):
+                continue
+            blockers.update(
+                resume_lookup_key(name)
+                for item in archive_skills
+                if item["relation"] in {"team_environment", "self_reported_skill"}
+                for name in (
+                    item.get("rawTerm"),
+                    item.get("lookupTerm"),
+                    item.get("name"),
+                )
+                if name
+            )
         if table == PROJECT:
             for token in _STACK_SEPARATORS.split(row.get("tech_stack") or ""):
                 token = token.strip()
@@ -863,6 +914,8 @@ def _skills(frozen):
             if key in row.get("practice_skill_codes", {}):
                 # Keep an explicit tool classification even while its name awaits review.
                 label, code = raw, None
+        if not code and table == WORK and _completed_archive(frozen, table, row):
+            continue  # A completed archive can only be supplemented by a mapped skill.
         group = table, row["resume_id"], row["id"], resume_lookup_key(label)
         if group in seen:
             continue

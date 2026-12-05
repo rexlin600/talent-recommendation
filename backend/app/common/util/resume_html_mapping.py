@@ -20,6 +20,12 @@ from app.common.util.resume_demographics import (
     html_age_values,
 )
 from app.common.util.resume_detail_mapping import PROFICIENCY_PROOF
+from app.common.util.resume_education_mode import (
+    EDUCATION_MODES,
+    education_mode_proofs,
+    education_modes,
+    split_education_mode_suffix,
+)
 from app.common.util.resume_text_util import (
     resume_compact_key,
     resume_lookup_key,
@@ -271,14 +277,26 @@ def _education_parts(
         ):
             parts.append(value)
     result = []
-    if len(parts) >= 2 and resume_lookup_key(parts[1]) in _LEVELS:
-        result.extend([("majorName", parts[0]), ("_education", parts[1])])
-    elif len(parts) == 1 and resume_lookup_key(parts[0]) in _LEVELS:
-        result.append(("_education", parts[0]))
-    for part in parts:
-        if resume_lookup_key(part) in {"全日制", "非全日制"}:
-            result.append(("_study_mode", part))
-    return result
+    if parts:
+        level_index = 1 if len(parts) > 1 else 0
+        level = _education_level_cell(parts[level_index])
+        if level:
+            if level_index:
+                result.append(("majorName", parts[0]))
+            result.append(("_education", level))
+    return result + _education_mode_parts(parts)
+
+
+def _education_level_cell(value: str) -> str | None:
+    base, _ = split_education_mode_suffix(resume_lookup_key(value))
+    return base if base in _LEVELS else None
+
+
+def _education_mode_parts(cells: list[str]) -> list[tuple[str, str]]:
+    return [
+        ("_" + field, quote)
+        for field, (_, quote) in education_mode_proofs(cells).items()
+    ]
 
 
 def _language_abilities(
@@ -535,17 +553,30 @@ def _boss_summary_rows(container, render):
     for row in list(container.iterchildren("li"))[:100]:
         quote = _text(_only(row, "value"), render)
         cells = [cell.strip() for cell in quote.split(" · ")]
-        if len(cells) == 3 and cells[2] in _LEVELS:
-            section, fields = "education", ("schoolName", "majorName", "_education")
+        if len(cells) >= 3 and (level := _education_level_cell(cells[2])):
+            section = "education"
+            fields = [
+                ("schoolName", cells[0]),
+                ("majorName", cells[1]),
+                ("_education", level),
+                *_education_mode_parts(cells[2:]),
+            ]
         elif len(cells) == 2:
-            section, fields = "work", ("companyName", "positionTitle")
+            section = "work"
+            fields = list(zip(("companyName", "positionTitle"), cells, strict=True))
         else:
             continue
         index = rows[section]
         rows[section] += 1
-        for field, value in zip(fields, cells, strict=True):
+        for field, value in fields:
             if value:
-                yield HtmlObservation(section, index, field, value, quote)
+                yield HtmlObservation(
+                    section,
+                    index,
+                    field,
+                    value,
+                    value if field[1:] in EDUCATION_MODES else quote,
+                )
         if period := _text(_only(row, "time"), render):
             yield HtmlObservation(section, index, "_period", period, period)
 
@@ -586,8 +617,11 @@ def _legacy_timeline_rows(root, render):
             ]
             if chips:
                 yield HtmlObservation(section, index, "_period", chips[0], chips[0])
-            if section == "education" and len(chips) > 1 and chips[1] in _LEVELS:
-                yield HtmlObservation(section, index, "_education", chips[1], chips[1])
+            if section == "education" and len(chips) > 1:
+                if level := _education_level_cell(chips[1]):
+                    yield HtmlObservation(section, index, "_education", level, chips[1])
+                for field, value in _education_mode_parts(chips[1:]):
+                    yield HtmlObservation(section, index, field, value, value)
             if section == "work" and (content := _text(_only(row, "is-pre"), render)):
                 yield HtmlObservation(section, index, "workContent", content, content)
 
@@ -640,8 +674,9 @@ def _observation_fields(
         value = _PERIOD_DURATION.sub("", resume_text(value))
     if field in parsers:
         return parsers[field](value)
-    if field == "_study_mode":
-        return {"isFullTime": resume_lookup_key(value) == "全日制"}
+    if field[1:] in EDUCATION_MODES:
+        key = field[1:]
+        return {key: education_modes(value)[key]}
     if field == "_proficiency":
         code = next(
             (
@@ -801,7 +836,7 @@ def _cloud_overlay(old, fields, section, row_quote, evidence):
         return None
 
     overlay = fields.copy()
-    for key in ("majorName", "isOngoing", "educationLevel", "isFullTime"):
+    for key in ("majorName", "isOngoing", "educationLevel", *EDUCATION_MODES):
         if key in fields and key in old and old[key] != fields[key][0]:
             return None
     if "positionTitle" in fields and "positionTitle" in old:

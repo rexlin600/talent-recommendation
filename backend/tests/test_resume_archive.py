@@ -16,6 +16,7 @@ from app.core.database.engine import database_engine
 from app.dao.resume import ResumeDAO
 from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError, MissingSetting
+from app.models.resume import resume_education
 from app.schemas.resume.parsing import ParseOutcome
 from app.schemas.resume.profile import ResumeProfile
 from app.schemas.resume.request import ResumeAction, SaveResume
@@ -29,6 +30,42 @@ from pydantic import SecretStr
 class ResumeArchiveUnitTests(unittest.TestCase):
     def setUp(self):
         self.crypto = ResumeCrypto(SecretStr(Fernet.generate_key().decode()))
+
+    def test_education_study_and_admission_flags_round_trip_independently(self):
+        archive = ArchiveService(Mock(), Settings(_env_file=None))
+        dao = Mock(spec=ResumeDAO)
+        dao.details.return_value = []
+        profile = ResumeProfile.model_validate(
+            {
+                "education": [
+                    {
+                        "schoolName": "甲大学",
+                        "isFullTime": True,
+                        "isUnifiedAdmission": False,
+                    },
+                    {
+                        "schoolName": "乙大学",
+                        "isFullTime": False,
+                        "isUnifiedAdmission": True,
+                    },
+                    {"schoolName": "丙大学"},
+                ]
+            }
+        )
+        archive._project(dao, 7, profile)
+        rows = next(
+            call.args[3]
+            for call in dao.sync_details.call_args_list
+            if call.args[0] is resume_education
+        )
+        self.assertEqual(
+            [(row["is_full_time"], row["is_unified_admission"]) for row in rows],
+            [(1, 0), (0, 1), (2, 2)],
+        )
+        dao.details.side_effect = lambda table, _: (
+            rows if table is resume_education else []
+        )
+        self.assertEqual(archive.current_profile(dao, {"id": 7}), profile)
 
     def test_confirmation_normalizes_and_deduplicates_contacts(self):
         profile = ResumeProfile.model_validate(

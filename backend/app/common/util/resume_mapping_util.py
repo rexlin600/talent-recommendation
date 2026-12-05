@@ -25,6 +25,12 @@ from app.common.util.resume_detail_mapping import (
     parse_notice_days,
     parse_team_size,
 )
+from app.common.util.resume_education_mode import (
+    EDUCATION_MODES,
+    education_mode_is_negated,
+    education_mode_offset,
+    education_modes,
+)
 from app.common.util.resume_file_util import SourceText, source_text
 from app.common.util.resume_html_mapping import apply_html_mapping
 from app.common.util.resume_layout_mapping import (
@@ -91,6 +97,7 @@ _INLINE_FAMILIES = (
             "degree",
             "education_period",
             "education_mode",
+            "education_admission",
             "coursework",
             "education_activities",
         }
@@ -483,20 +490,13 @@ def _birth(value: str) -> dict[str, int]:
 
 
 def _education(value: str) -> dict[str, int | str]:
-    result: dict[str, int | str] = {}
+    result: dict[str, int | str] = {**education_modes(value)}
     value = _translated(value)
     for name, code in constants.EDUCATION.items():
         if name in value:
             result["educationLevel"] = code
             break
     return result
-
-
-def _education_mode(value: str) -> dict:
-    normalized = resume_lookup_key(value)
-    if normalized in {"全日制", "非全日制"}:
-        return {"isFullTime": normalized == "全日制"}
-    return {}
 
 
 def _exact_enum(value: str, field: str) -> dict:
@@ -526,13 +526,23 @@ def map_local_profile(
     data: dict[str, Any] = {}
     evidence: list[EvidenceItem] = []
     warnings: list[str] = []
+    conflicting_modes: set[str] = set()
 
     def put(section: dict, prefix: str, values: dict, tag: _Tag) -> None:
         for key, value in values.items():
+            path = f"{prefix}.{key}"
+            if key in EDUCATION_MODES:
+                if path in conflicting_modes:
+                    continue
+                if key in section and section[key] != value:
+                    conflicting_modes.add(path)
+                    del section[key]
+                    evidence[:] = [item for item in evidence if item.field != path]
+                    continue
             if key not in section:
                 section[key] = value
                 evidence.append(
-                    source.evidence(f"{prefix}.{key}", tag.quote, tag.offset)
+                    source.evidence(path, tag.quote, tag.offset)
                 )
 
     basic_simple = {
@@ -600,7 +610,8 @@ def map_local_profile(
             "intents",
             lambda value: _intent_date(value, "reportedOn"),
         ),
-        "education_mode": ("education", _education_mode),
+        "education_mode": ("education", education_modes),
+        "education_admission": ("education", education_modes),
         "expected_job_type": (
             "intents",
             lambda value: _exact_enum(value, "expectedJobType"),
@@ -622,7 +633,11 @@ def map_local_profile(
         field = field or tag.key
         items = data.setdefault(section, [])
         seen = used_fields.setdefault(section, set())
-        if field in seen and field not in _INTENT_DETAIL_KEYS:
+        if (
+            field in seen
+            and field not in _INTENT_DETAIL_KEYS
+            and field not in {"education_mode", "education_admission"}
+        ):
             seen.clear()
         if not seen:
             if len(items) >= max_items[section]:
@@ -642,6 +657,11 @@ def map_local_profile(
         warnings.append("检测到多个不同姓名，请核对是否为多人合件。")
     for tag in tags:
         key, value = tag.key, tag.value
+        if key in {"education_mode", "education_admission"} and (
+            tag.scope not in {None, "education"}
+            or (tag.scope is None and not data.get("education"))
+        ):
+            continue
         if key in basic_simple:
             name, limit = basic_simple[key]
             put(data.setdefault("basic", {}), "basic", {name: value[:limit]}, tag)
@@ -708,6 +728,11 @@ def map_local_profile(
     enrich_pdf_fields(data, source, evidence, _range, _salary_fields)
     enrich_word_export(data, source, evidence, _range)
     enrich_layout_fields(data, source, evidence, _range)
+    for path in conflicting_modes:
+        _, index, field = path.split(".")
+        data["education"][int(index)].pop(field, None)
+    if conflicting_modes:
+        evidence[:] = [item for item in evidence if item.field not in conflicting_modes]
 
     for key, regex in (("phone", MOBILE_RE), ("email", EMAIL_RE)):
         for match in regex.finditer(source.value):
@@ -887,12 +912,8 @@ def _value_evidence(path: str, value: Any, quote: str, leaves: dict[str, Any]) -
             phrase in normalized for phrase in ("至今", "现在", "present", "ongoing")
         )
         return active if value else bool(_range(normalized).get("endDate"))
-    if key == "isFullTime":
-        return (
-            ("全日制" in normalized and "非全日制" not in normalized)
-            if value
-            else "非全日制" in normalized
-        )
+    if key in EDUCATION_MODES:
+        return education_modes(quote).get(key) is value
     if key == "isPrimary":
         return value is True and any(
             phrase in normalized for phrase in ("主要", "第一意向", "首选")
@@ -1147,6 +1168,56 @@ def _scope_intent_proof(proof, leaves, source):
     return changed
 
 
+def _scope_education_mode_proof(proof, leaves, source):
+    paths = [
+        path
+        for path in proof
+        if path.startswith("education.") and path.rsplit(".", 1)[-1] in EDUCATION_MODES
+    ]
+    if not paths:
+        return False
+    text = source.value
+    headings = [
+        (offset, scope)
+        for offset, line in _source_line_offsets(text)
+        if (scope := _TAG_SECTIONS.get(resume_compact_key(line).strip(":")))
+    ]
+    anchors: dict[int, set[str]] = {}
+    for path, item in proof.items():
+        if path.startswith("education.") and path.endswith(".schoolName"):
+            start = text.index(item.quote)
+            within_quote = item.quote.find(leaves[path])
+            start += max(0, within_quote)
+            line = text.rfind("\n", 0, start) + 1
+            anchors.setdefault(line, set()).add(path.rsplit(".", 1)[0])
+
+    changed = False
+    for path in paths:
+        prefix, field = path.rsplit(".", 1)
+        quote = proof[path].quote
+        flag = leaves[path]
+        span = education_mode_offset(quote, field, flag)
+        if span:
+            position = text.index(quote) + span[0]
+            heading, scope = max(
+                ((offset, scope) for offset, scope in headings if offset <= position),
+                default=(0, None),
+            )
+            owner_line = max(
+                (line for line in anchors if heading <= line <= position),
+                default=None,
+            )
+            if (
+                scope in {None, "education"}
+                and (owner_line is None or anchors[owner_line] == {prefix})
+                and not education_mode_is_negated(text, position)
+            ):
+                continue
+        del proof[path]
+        changed = True
+    return changed
+
+
 def validate_mapped_profile(
     raw: str, source: SourceText
 ) -> tuple[ResumeProfile, list[EvidenceItem], list[str]]:
@@ -1222,6 +1293,7 @@ def validate_structured_mapping(raw: str, source: SourceText) -> ParseOutcome:
             continue
         proof[path] = source.evidence(path, evidence)
     mismatch = _scope_intent_proof(proof, leaves, source) or mismatch
+    mismatch = _scope_education_mode_proof(proof, leaves, source) or mismatch
     _complete_proof(proof, leaves, source)
     warnings = []
     if payload.get("multiplePeople") is True:

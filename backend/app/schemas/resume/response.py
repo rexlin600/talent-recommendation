@@ -96,6 +96,7 @@ class ParseAttempt(ResumeData):
     id: RecordId
     attempt_no: int
     status: ParseStatus
+    has_snapshot: bool | None = None
     parser_version: str | None = None
     created_at: datetime
     started_at: datetime | None = None

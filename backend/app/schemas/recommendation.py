@@ -7,7 +7,6 @@ from app.schemas.resume.profile import RecordId, ResumeData
 
 
 class OpenRecommendationWindow(ResumeData):
-    job_version: int = Field(ge=1)
     size: int = Field(default=20, ge=1, le=50)
 
 
@@ -26,7 +25,6 @@ class RecommendationCandidate(ResumeData):
 class RecommendationWindow(ResumeData):
     id: RecordId
     job_id: RecordId
-    job_version: int
     title: str
     items: list[RecommendationCandidate]
     size: int

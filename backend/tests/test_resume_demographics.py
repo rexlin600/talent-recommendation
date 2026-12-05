@@ -56,7 +56,7 @@ class ResumeDemographicsTests(TestCase):
             ),
             (30, 1994, 5, None, 2),
         )
-        self.assertEqual(outcome.parser_version, "resume-local-v13")
+        self.assertEqual(outcome.parser_version, "resume-local-v14")
         proof = {item.field: item for item in outcome.evidence}
         for field in ("reportedAge", "birthYear", "birthMonth"):
             self.assertIn(proof[f"basic.{field}"].quote, outcome.raw_text)

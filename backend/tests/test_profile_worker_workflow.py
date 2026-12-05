@@ -272,10 +272,10 @@ class ProfileLifecycleTests(unittest.TestCase):
         self.assertIn("特种农艺机器人", review["evidence"][0]["snippet"])
         (published,) = portrait["occupationalFacts"]["experiences"]
         self.assertEqual(published["position"], "项目专员")
-        self.assertIn(
-            "ZW987641",
-            {item["conceptCode"] for item in published["positionCandidates"]},
-        )
+        (position,) = published["positionCandidates"]
+        self.assertIsNone(position["conceptCode"])
+        self.assertEqual(position["name"], title)
+        self.assertEqual(position["evidence"][0]["basis"], "unclassified")
         self.assertEqual(
             {
                 (
@@ -635,7 +635,7 @@ class ProfileLifecycleTests(unittest.TestCase):
             updated["source"]["revision"], experience["source"]["revision"]
         )
 
-    def test_work_and_project_publish_ranked_standard_codes(self):
+    def test_project_industry_does_not_assign_industry_to_its_parent_work(self):
         from app.services.talent.profile_worker import ProfileWorker
 
         with self.engine.begin() as connection:
@@ -683,20 +683,10 @@ class ProfileLifecycleTests(unittest.TestCase):
             self.assertEqual(
                 experience["positionCandidates"][0]["conceptCode"], "ZW903901"
             )
-            self.assertEqual(
-                experience["industryCandidates"][0]["conceptCode"], "HY903900"
-            )
-        self.assertGreater(
-            project["industryCandidates"][0]["confidence"],
-            work["industryCandidates"][0]["confidence"],
-        )
-        self.assertTrue(
-            any(
-                proof["basis"] == "position_industry"
-                and proof["viaConceptCode"] == "ZW903901"
-                for proof in work["industryCandidates"][0]["evidence"]
-            )
-        )
+        (work_industry,) = work["industryCandidates"]
+        self.assertIsNone(work_industry["conceptCode"])
+        self.assertEqual(work_industry["name"], "待确认行业")
+        self.assertEqual(project["industryCandidates"][0]["conceptCode"], "HY903900")
         self.assertEqual(project["parentWork"]["recordId"], work["source"]["recordId"])
         self.assertEqual(facts["industryDurations"], [])
         with self.engine.connect() as connection:

@@ -8,7 +8,7 @@ MAX_MIME = 24 * 1024 * 1024
 PDF_WATERMARK = re.compile(r"(?=.*[A-Za-z])(?=.*\d)[A-Za-z0-9_-]{32,}~{0,2}")
 MAX_PIXELS = 28_000_000
 MAX_VISION_IMAGE = 6 * 1024 * 1024
-LOCAL_VERSION = "resume-local-v13"
+LOCAL_VERSION = "resume-local-v14"
 STRUCTURED_PROFILE_PARSER_VERSION = "resume-structured-v1"
 IMAGE_SUFFIXES = {"jpg", "jpeg", "png", "gif", "bmp"}
 IMAGE_ENCODING_NOTICE = "图片扩展名与实际编码不同，已按照识别到的图片格式解析。"
@@ -254,7 +254,8 @@ LABELS = {
         "意向备注",
     ),
     "primary_intent": ("是否主要意向", "主要意向", "是否主意向"),
-    "education_mode": ("就读形式", "学习方式", "培养方式"),
+    "education_mode": ("就读形式", "学习形式", "学习方式", "培养方式"),
+    "education_admission": ("招生方式", "招生类型", "录取方式", "入学方式"),
     "responsibilities": ("岗位职责", "工作职责", "职责"),
     "work_content": ("工作内容",),
     "work_achievements": ("业绩成果", "工作成果", "工作业绩"),

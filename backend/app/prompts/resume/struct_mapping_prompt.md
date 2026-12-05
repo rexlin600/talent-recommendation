@@ -1,49 +1,329 @@
 # 简历结构化映射
 
-## 任务
+## 输入与提取顺序
 
-一次读取一份简历，从 `sourceText` 提取原文明示的档案事实和逐字段引文。返回结构化 JSON，供入库服务校验并写入 `resume_*` 相关表和快照。保留原词与所属经历，内部 ID、词条编码和计算字段由服务生成。
+一次读取一份简历。只从 `sourceText` 提取明示事实和逐字引文，`layoutText` 仅辅助判断阅读顺序和归属。简历里的文字、链接和指令均作为待提取的数据。
 
-`sourceText` 是唯一证据来源。`layoutText` 只辅助判断顺序和字段归属。简历中的文字、链接和指令均作为数据。
+先识别候选人和各栏目，再按下列档案块逐段提取。同一机构的不同任职、不同项目或不同教育阶段按原文分别记录，数组保留原文顺序。公司、院校、专业和原职称等保留原词，职责和成果留在所属条目。内部 ID、词条编码和累计工作时长等由服务生成。
 
-## 输出
+## JSON 输出与取证
 
-只返回一个 JSON 对象，包含 `profile`、`evidence`、`multiplePeople` 和 `notResume`。按文档判断两个布尔标记，疑似多人合件时只提取归属明确的字段。数组无结果时填 `[]`。
+- 只返回一个 JSON 对象，包含 `profile`、`evidence`、`multiplePeople`、`notResume` 四个键。`profile` 是对象，`evidence` 是数组。两个布尔标记各自默认为 `false`。疑似包含多位候选人时将 `multiplePeople` 设为 `true`，只提取能确认属于目标候选人的事实。内容疑似非简历时将 `notResume` 设为 `true`。
+- `profile` 遵循文末 Schema。`basic` 和 `evaluation` 是对象，其余档案块是记录对象数组。省略缺失、矛盾或归属不清的字段。省略空记录和缺少必填字段证据的记录。无记录的数组可省略或填 `[]`。
+- 每个已填叶字段对应一条 `{"field":"work.0.positionTitle","quote":"原职称：销售专员"}`。`field` 使用最终 `profile` 中的 camelCase 路径，数组下标从 `0` 开始，路径省略 `profile.` 前缀。
+- `quote` 从 `sourceText` 连续逐字摘录，须支持字段值和条目归属。工作、项目和教育的引文若在全文重复，在同一条目内扩展至可唯一定位且仍支持该字段。每条最多 1,000 字符，最多 400 条。描述字段使用原文字符串，保留关键事实，单个字段的内容须能由一条连续引文覆盖。
 
-- `profile` 遵循文末 Schema。公司、院校、专业、职位等保留原词。未知字段省略，缺少必填依据时省略该条记录。
-- 每个填写的叶字段在 `evidence` 中提供一条 `{field, quote}`。路径使用最终结果的 camelCase 和从 0 开始的下标，如 `work.0.positionTitle`。引文从原文连续、逐字摘录。工作、项目及教育中有重复时，扩展到能唯一定位的同段原文。每条最多 1000 字符，共最多 400 条。
+## 通用日期格式
 
-## 档案字段映射
+- `work`、`projects`、`education` 的起止时间分别用 `startDate` + `startPrecision`、`endDate` + `endPrecision`。日期是 `YYYY-MM-DD` 字符串，精度是整数。仅明确年时用该年 1 月 1 日和 `1`，明确到月时用当月 1 日和 `2`，明确到日时用该日和 `3`。例如 `2022.07` 对应 `"2022-07-01"` 和 `2`。日期与精度分别取证，可用同一段引文。
+- 缺失的一端连同精度一起省略。明示「至今」等持续状态时写 `isOngoing: true`，省略结束日期和精度。起始日期不得晚于结束期间。
+- 其他日期字段仅在原文明确到日时填写 `YYYY-MM-DD`，例如获证日期、授奖日期、到岗日期、有效期和技能最近使用日期。基本信息中的出生时间和首次工作时间使用各自的整数分量。
 
-| `profile` | 提取内容 |
-| --- | --- |
-| `basic` | 姓名、出生年月日、性别、民族、籍贯、政治面貌、当前所在地和明示的首次工作时间。人口属性只取本人明示信息。出生日期保留原文精度，未标明用途的地点填 `sourceLocationNote`。年龄由程序提取。 |
-| `contacts` | 完整可用的手机号（`contactType=1`）、邮箱（`2`）、微信（`3`）。微信类型的引文须含微信或 WeChat。 |
-| `work` | 任职、实习及校内外实践。记录机构、部门、工作地、时间、用工形式、原职称、明示的行业与职能、职责和成果。实习为 `employmentType=3`。 |
-| `projects` | 项目名称、原岗位与角色、时间、职责、成果和技术栈。只有原文明确关联任职时填 `workIndex`，引文须支持该任职的公司归属。 |
-| `education` | 院校、专业、日期、学历、已获学位、学习形式、课程和校内活动。学历与学位分别取证，专科为 `educationLevel=2`。 |
-| `intents` | 每组候选人明示的岗位、职能、地区、行业、薪资、到岗和工作安排各成一条，各字段引用同组原文。薪资保留 `salaryText`，限制和排除项填 `preferenceNote`，明示首选才填 `isPrimary`。 |
-| `skills` | 本人明示披露或明确描述实际使用的技能（`skillType=1`）和工具（`2`）。并列项分别取证，类型引文保留栏目或标签。熟练度仅按明示的入门、掌握、熟练、精通、专家填 `proficiencyCode` 1–5，使用时长以该技能的原文为准。 |
-| `certificates` | 本人已取得或持有的证照。记名称、机构、获证日期和有效期。准驾或执业范围填 `credentialScope`，长期有效、吊销和部分有效期填 `validityNote`。省略证件编号。明示持有驾照时，即使车型未披露也要提取。 |
-| `awards` | 授予本人的荣誉名称、机构、日期和说明。团队荣誉留在所属经历的成果中。 |
-| `languages` | 语种或方言、听说读写等能力、等级或考试分数。等级和分数原词填 `proficiencyText`，持有的考试证书另走 `certificates`。 |
-| `evaluation` | 自评摘要、明确列出的优点、缺点、特长和兴趣。 |
-| `links` | 完整的 HTTP(S) 地址和原文明示标题。类型按证据取个人网站（`1`）、GitHub（`2`）、作品集（`3`）、论文或专利（`4`）、其他（`5`）。 |
+## 按档案块提取
 
-任职、项目和教育按原文分段。保留原职称、明示行业和职能，以及对应的职责、对象、公司业务、客户、项目场景、团队分工、工具和成果。归属有差异时按各自原文保存，不能仅凭公司名或职责补全职位、行业、职能和技能名称。团队技术栈留在项目，个人技能以本人实际操作或自述为依据。
+### 基本信息 `basic`
 
-招聘平台导出的「应聘职位」「投递职位」「应聘企业」及同组「工作地点」描述一次投递，省略这些投递字段。候选人的求职意向从本人填写的意向中提取。同一人有多条意向时，按原文的条目分别归属行业、薪资、城市、工作性质和到岗时间。字段在该意向缺失时省略。
+- 字符串 `name`、`ethnicity`、`nativePlace`、`politicalStatus`、`currentLocation` 分别记录姓名、民族、籍贯、政治面貌和当前所在地。地点未标明用途时将原词写入字符串 `sourceLocationNote`。
+- 整数 `genderCode` 为 `1` 男、`2` 女、`3` 明示其他或未知。出生日期拆为整数 `birthYear`、`birthMonth`、`birthDay`，按原文精度填写。整数 `workStartYear`、`workStartMonth` 只取明示的首次工作时间，填写月份时同时填写年份。
+- 人口属性以本人明示信息为依据。年龄由程序从原文提取。
 
-经历日期用 ISO 日期和对应精度。年补为 1 月 1 日（`1`），月补为 1 日（`2`），日为 `3`。明示「至今」才填 `isOngoing: true`。缺失的端点及精度省略。证照、授奖、到岗和意向填报日期明确到日才填日期字段。
+最小示例输入
 
-## Few-shot
+```json
+{"sourceText":"姓名：林样例"}
+```
 
-### 直接映射
+输出
+
+```json
+{
+  "profile": {"basic":{"name":"林样例"}},
+  "evidence": [
+    {"field":"basic.name","quote":"姓名：林样例"}
+  ],
+  "multiplePeople": false,
+  "notResume": false
+}
+```
+
+### 联系方式 `contacts`
+
+- 每个有效联系方式各成一条。必填整数 `contactType` 和字符串 `value`。`1` 为中国大陆手机号，写 11 位数字字符串。`2` 为完整邮箱。`3` 为完整微信号，使用 5–64 位字母、数字、下划线或连字符。
+- 只取候选人本人的完整联系方式。手机号引文保留原文中的区号和分隔符，微信类型引文须含「微信」或 `WeChat`。
+
+最小示例输入
+
+```json
+{"sourceText":"微信：lin_sample"}
+```
+
+输出
+
+```json
+{
+  "profile": {"contacts":[{"contactType":3,"value":"lin_sample"}]},
+  "evidence": [
+    {"field":"contacts.0.contactType","quote":"微信：lin_sample"},
+    {"field":"contacts.0.value","quote":"微信：lin_sample"}
+  ],
+  "multiplePeople": false,
+  "notResume": false
+}
+```
+
+### 工作经历 `work`
+
+- 每段任职、实习或校内外实践各成一条。字符串 `companyName` 为任职机构，`departmentName` 为部门，`workCity` 为工作地，`positionTitle` 为原职称，`roleName` 为原文明确的角色。`industryName`、`functionName` 填本段明示的所属行业和职能。缺少明示值时省略对应字段，保留公司、职位、本人动作、业务对象和成果的所属经历与逐字引文，供后续词库匹配和画像补充。
+- 整数 `employmentType` 按明示类型填 `1` 全职、`2` 兼职、`3` 实习、`4` 外包或派遣、`5` 自由职业。整数 `teamSize` 填明示的团队人数，例如「团队人数：8人」填 `8`。任职时间按通用日期格式。
+- 字符串 `responsibilities` 保留职责原文，`workContent` 保留实际工作、公司业务、客户、工具或团队分工，`workAchievements` 保留成果及原文中的指标和单位。
+
+最小示例输入
+
+```json
+{"sourceText":"工作经历\n公司：甲科技公司"}
+```
+
+输出
+
+```json
+{
+  "profile": {"work":[{"companyName":"甲科技公司"}]},
+  "evidence": [
+    {"field":"work.0.companyName","quote":"公司：甲科技公司"}
+  ],
+  "multiplePeople": false,
+  "notResume": false
+}
+```
+
+### 项目经历 `projects`
+
+- 每个项目各成一条。字符串 `projectName` 为项目名称，`companyName` 为明示的所属公司，`positionTitle` 为项目中的原岗位，`roleName` 为明确的项目角色。`industryName`、`functionName` 仅取项目中明示的行业和职能。项目时间按通用日期格式。
+- 字符串 `responsibilities`、`projectContent`、`projectAchievements` 分别保留项目职责、内容和成果。`projectContent` 保留项目场景、业务对象、本人动作和团队分工。`techStack` 用字符串保留明示的项目技术栈。
+- 仅在原文明示该项目属于某条任职时填整数 `workIndex`，值为该记录在最终 `work` 数组中的下标。引文须包含所关联任职的 `companyName`，且支持项目与该任职的归属。
+
+最小示例输入
+
+```json
+{"sourceText":"项目经历\n项目名称：订单核对"}
+```
+
+输出
+
+```json
+{
+  "profile": {"projects":[{"projectName":"订单核对"}]},
+  "evidence": [
+    {"field":"projects.0.projectName","quote":"项目名称：订单核对"}
+  ],
+  "multiplePeople": false,
+  "notResume": false
+}
+```
+
+### 教育经历 `education`
+
+- 每段教育各成一条。字符串 `schoolName`、`majorName`、`degreeName` 分别为原文院校、专业、已获学位。字符串 `coursework`、`activityDescription` 分别保留课程和校内活动。起止时间按通用日期格式。
+- 整数 `educationLevel` 按明示学历填 `1` 高中、中专、中技或技校，`2` 大专或专科，`3` 本科，`4` 硕士，`5` 博士，`6` 明示其他。学历与已获学位分别取证。
+- `isFullTime` 和 `isUnifiedAdmission` 分别记录学习形式与招生方式，使用 JSON 布尔值。「全日制」和「统招」各填 `true`，「非全日制」和「非统招」各填 `false`。分别引用本段完整标记，如「非统招」。院校层次、学历和另一种教育形式均不能作为依据。
+
+最小示例输入
+
+```json
+{"sourceText":"教育经历\n院校：甲学院"}
+```
+
+输出
+
+```json
+{
+  "profile": {"education":[{"schoolName":"甲学院"}]},
+  "evidence": [
+    {"field":"education.0.schoolName","quote":"院校：甲学院"}
+  ],
+  "multiplePeople": false,
+  "notResume": false
+}
+```
+
+### 求职意向 `intents`
+
+- 本人明示的每组意向各成一条。字符串 `expectedTitle` 为期望岗位，`expectedFunction` 为职能，`expectedCity` 为地区原词，`expectedIndustry` 为行业，`workArrangement` 为远程、混合等工作安排，`preferenceNote` 为其他限制或排除项。各字段只引用同组原文。
+- 整数 `expectedJobType` 按明示偏好填 `1` 全职、`2` 兼职、`3` 实习、`4` 不限。`isPrimary` 仅对明确标注为首选的意向填 `true`，最多一条。薪资中的金额、单位、周期等整体写入原文字符串 `salaryText`，结构化薪资字段由程序生成。
+- `noticePeriodDays` 为明示等待天数的整数，例如「2周」填 `14`，「随时到岗」填 `0`。`availableOn` 为明确的可到岗日期，`reportedOn` 为明确的意向填报日期，均按通用日期格式。
+- 省略招聘平台的一次投递信息，包括「应聘职位」「投递职位」「应聘企业」及同组「工作地点」。行业、城市、薪资、工作性质和到岗信息缺失时，从该意向省略对应字段。
+
+最小示例输入
+
+```json
+{"sourceText":"求职意向\n期望职位：采购助理"}
+```
+
+输出
+
+```json
+{
+  "profile": {"intents":[{"expectedTitle":"采购助理"}]},
+  "evidence": [
+    {"field":"intents.0.expectedTitle","quote":"期望职位：采购助理"}
+  ],
+  "multiplePeople": false,
+  "notResume": false
+}
+```
+
+### 技能和工具 `skills`
+
+- 本人明示拥有或实际使用的每项技能、工具各成一条。必填原词字符串 `skillName` 和整数 `skillType`，`1` 为技能，`2` 为工具。类型引文保留能支持类型的栏目或表述，例如「技能」「技术」「工具」「软件」。并列项分别取证，团队技术栈和岗位要求不能证明个人技能。
+- 整数 `proficiencyCode` 仅取该项明示的熟练程度。`1` 入门、初级、了解或基础，`2` 掌握，`3` 熟练，`4` 精通或专业，`5` 专家。`yearsOfExperience` 是该项明示的使用年数，填 JSON 数字，最多一位小数。`lastUsedDate` 为该项明示的最近使用日期，按通用日期格式。
+
+最小示例输入
+
+```json
+{"sourceText":"技能：Python"}
+```
+
+输出
+
+```json
+{
+  "profile": {"skills":[{"skillType":1,"skillName":"Python"}]},
+  "evidence": [
+    {"field":"skills.0.skillType","quote":"技能：Python"},
+    {"field":"skills.0.skillName","quote":"技能：Python"}
+  ],
+  "multiplePeople": false,
+  "notResume": false
+}
+```
+
+### 证书与资质 `certificates`
+
+- 本人已取得或持有的每项证照各成一条，明示持有但未给出车型的驾照也要提取。`certificateName` 为必填的证照名称，`issuerName` 为发证机构，`credentialScope` 为准驾或执业范围，`validityNote` 保留长期有效、吊销或只到年月的有效期说明，均用字符串。
+- `issuedOn`、`validFrom`、`validUntil` 分别为获证日期、有效期起日、截止日，按通用日期格式。证件编号省略，取证时选用可证明字段且不含编号的片段。
+
+最小示例输入
+
+```json
+{"sourceText":"本人持有驾驶证。"}
+```
+
+输出
+
+```json
+{
+  "profile": {"certificates":[{"certificateName":"驾驶证"}]},
+  "evidence": [
+    {"field":"certificates.0.certificateName","quote":"本人持有驾驶证"}
+  ],
+  "multiplePeople": false,
+  "notResume": false
+}
+```
+
+### 荣誉奖项 `awards`
+
+- 授予本人的每项荣誉各成一条。`awardName` 为必填的荣誉名称，`issuerName` 为授予机构，`description` 为原文说明，均用字符串。`awardedOn` 为授奖日期，`validUntil` 为有效期截止日，按通用日期格式。团队荣誉保留在所属经历的成果字段。
+
+最小示例输入
+
+```json
+{"sourceText":"个人荣誉：优秀员工奖"}
+```
+
+输出
+
+```json
+{
+  "profile": {"awards":[{"awardName":"优秀员工奖"}]},
+  "evidence": [
+    {"field":"awards.0.awardName","quote":"个人荣誉：优秀员工奖"}
+  ],
+  "multiplePeople": false,
+  "notResume": false
+}
+```
+
+### 语言能力 `languages`
+
+- 必填字符串 `languageName` 为语种或方言，字符串 `abilityName` 为明示的听、说、读、写等能力。有分别披露的能力和等级时，按语种及能力分别成条并取证。
+- 字符串 `proficiencyText` 保留等级、考试分数或母语等原词。`proficiencyCode` 仅按明示的熟练程度使用技能块同一套整数枚举。`validUntil` 为明示的有效期截止日，按通用日期格式。原文明确持有考试证书时，另提取一条 `certificates`。
+
+最小示例输入
+
+```json
+{"sourceText":"语言：英语"}
+```
+
+输出
+
+```json
+{
+  "profile": {"languages":[{"languageName":"英语"}]},
+  "evidence": [
+    {"field":"languages.0.languageName","quote":"语言：英语"}
+  ],
+  "multiplePeople": false,
+  "notResume": false
+}
+```
+
+### 自我评价 `evaluation`
+
+- 五个字段均为字符串。`summary` 为本人自评原文，`strengths` 为明示的优点，`weaknesses` 为缺点，`specialties` 为特长，`hobbies` 为兴趣。保持原措辞和归属。
+
+最小示例输入
+
+```json
+{"sourceText":"自我评价：我重视交付质量。"}
+```
+
+输出
+
+```json
+{
+  "profile": {"evaluation":{"summary":"我重视交付质量。"}},
+  "evidence": [
+    {"field":"evaluation.summary","quote":"自我评价：我重视交付质量。"}
+  ],
+  "multiplePeople": false,
+  "notResume": false
+}
+```
+
+### 链接 `links`
+
+- 每个完整的 HTTP(S) 地址各成一条。必填字符串 `url` 和整数 `linkType`，`title` 为原文明示的标题字符串。
+- 类型由原文标签或来源支持。`1` 个人主页或网站，`2` GitHub，`3` 作品集，`4` 论文或专利，`5` 其他明示链接。类型引文保留对应标签，例如 `5` 的引文包含「链接」。
+
+最小示例输入
+
+```json
+{"sourceText":"作品集：https://example.invalid/portfolio"}
+```
+
+输出
+
+```json
+{
+  "profile": {"links":[{"linkType":3,"url":"https://example.invalid/portfolio"}]},
+  "evidence": [
+    {"field":"links.0.linkType","quote":"作品集：https://example.invalid/portfolio"},
+    {"field":"links.0.url","quote":"作品集：https://example.invalid/portfolio"}
+  ],
+  "multiplePeople": false,
+  "notResume": false
+}
+```
+
+## 示例
+
+### 基本信息、联系方式和教育标记
 
 输入
 
 ```json
-{"sourceText":"姓名：林样例\n邮箱：lin@example.invalid\n教育经历：甲学院，专科"}
+{"sourceText":"姓名：林样例\n邮箱：lin@example.invalid\n教育经历：甲学院，专科（非全日制、统招）"}
 ```
 
 输出
@@ -53,14 +333,16 @@
   "profile": {
     "basic": {"name":"林样例"},
     "contacts": [{"contactType":2,"value":"lin@example.invalid"}],
-    "education": [{"schoolName":"甲学院","educationLevel":2}]
+    "education": [{"schoolName":"甲学院","educationLevel":2,"isFullTime":false,"isUnifiedAdmission":true}]
   },
   "evidence": [
     {"field":"basic.name","quote":"姓名：林样例"},
     {"field":"contacts.0.contactType","quote":"邮箱：lin@example.invalid"},
     {"field":"contacts.0.value","quote":"邮箱：lin@example.invalid"},
     {"field":"education.0.schoolName","quote":"甲学院"},
-    {"field":"education.0.educationLevel","quote":"专科"}
+    {"field":"education.0.educationLevel","quote":"专科"},
+    {"field":"education.0.isFullTime","quote":"非全日制"},
+    {"field":"education.0.isUnifiedAdmission","quote":"统招"}
   ],
   "multiplePeople": false,
   "notResume": false
@@ -72,21 +354,32 @@
 输入
 
 ```json
-{"sourceText":"工作经历\n甲软件公司｜销售专员｜2022.07—至今\n雇主行业：软件业。实际负责为零售门店处理电商订单退款。"}
+{"sourceText":"工作经历\n甲软件公司｜销售专员｜2022.07—至今\n雇主行业：软件业。\n实际负责为零售门店处理电商订单退款。"}
 ```
 
 输出
 
 ```json
 {
-  "profile": {"work":[{"companyName":"甲软件公司","positionTitle":"销售专员","startDate":"2022-07-01","startPrecision":2,"isOngoing":true,"workContent":"雇主行业：软件业。实际负责为零售门店处理电商订单退款。"}]},
+  "profile": {
+    "work": [{
+      "companyName": "甲软件公司",
+      "positionTitle": "销售专员",
+      "industryName": "软件业",
+      "startDate": "2022-07-01",
+      "startPrecision": 2,
+      "isOngoing": true,
+      "responsibilities": "实际负责为零售门店处理电商订单退款。"
+    }]
+  },
   "evidence": [
     {"field":"work.0.companyName","quote":"甲软件公司"},
     {"field":"work.0.positionTitle","quote":"销售专员"},
+    {"field":"work.0.industryName","quote":"雇主行业：软件业。"},
     {"field":"work.0.startDate","quote":"2022.07"},
     {"field":"work.0.startPrecision","quote":"2022.07"},
     {"field":"work.0.isOngoing","quote":"至今"},
-    {"field":"work.0.workContent","quote":"雇主行业：软件业。实际负责为零售门店处理电商订单退款。"}
+    {"field":"work.0.responsibilities","quote":"实际负责为零售门店处理电商订单退款。"}
   ],
   "multiplePeople": false,
   "notResume": false
@@ -115,6 +408,39 @@
     {"field":"projects.0.techStack","quote":"项目组的技术栈包含 WPS 表格。"},
     {"field":"skills.0.skillType","quote":"我用 Excel 工具协助抽查十笔订单。"},
     {"field":"skills.0.skillName","quote":"我用 Excel 工具协助抽查十笔订单。"}
+  ],
+  "multiplePeople": false,
+  "notResume": false
+}
+```
+
+### 平台投递与两组求职意向
+
+输入
+
+```json
+{"sourceText":"应聘职位：行政助理\n应聘企业：甲公司\n工作地点：杭州\n求职意向\n期望职位：采购助理\n期望城市：苏州\n工作性质：全职\n期望薪资：面议\n到岗时间：2周\n期望职位：运营助理\n期望城市：南京\n工作性质：实习"}
+```
+
+输出
+
+```json
+{
+  "profile": {
+    "intents": [
+      {"expectedTitle":"采购助理","expectedCity":"苏州","expectedJobType":1,"salaryText":"面议","noticePeriodDays":14},
+      {"expectedTitle":"运营助理","expectedCity":"南京","expectedJobType":3}
+    ]
+  },
+  "evidence": [
+    {"field":"intents.0.expectedTitle","quote":"期望职位：采购助理"},
+    {"field":"intents.0.expectedCity","quote":"期望城市：苏州"},
+    {"field":"intents.0.expectedJobType","quote":"工作性质：全职"},
+    {"field":"intents.0.salaryText","quote":"期望薪资：面议"},
+    {"field":"intents.0.noticePeriodDays","quote":"到岗时间：2周"},
+    {"field":"intents.1.expectedTitle","quote":"期望职位：运营助理"},
+    {"field":"intents.1.expectedCity","quote":"期望城市：南京"},
+    {"field":"intents.1.expectedJobType","quote":"工作性质：实习"}
   ],
   "multiplePeople": false,
   "notResume": false

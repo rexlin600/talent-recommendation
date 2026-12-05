@@ -13,19 +13,20 @@ const props = defineProps<{ kind: PortraitExperienceKind; portrait?: TalentPortr
 const sections = {
   education: {
     titleKeys: ['school_name', 'major_name'],
-    fields: [['school_name', '院校'], ['major_name', '专业'], ['degree_name', '学位'], ['education_level', '学历层次'], ['is_full_time', '学习方式']],
+    fields: [['school_name', '院校'], ['major_name', '专业'], ['degree_name', '学位'], ['education_level', '学历层次'],
+      ['is_full_time', '学习方式'], ['is_unified_admission', '招生方式']],
     longFields: [['coursework', '主修课程'], ['activity_description', '学习与校园经历']],
   },
   work: {
     titleKeys: ['company_name', 'position_title', 'role_name'],
-    fields: [['company_name', '公司'], ['position_title', '职位'], ['role_name', '角色'], ['industry_name', '行业'], ['employer_nature', '企业性质'],
+    fields: [['company_name', '公司'], ['position_title', '岗位'], ['role_name', '角色'], ['industry_name', '行业'], ['employer_nature', '企业性质'],
       ['function_name', '职能'], ['department_name', '部门'], ['work_city', '工作城市'], ['employment_type', '雇佣类型'], ['team_size', '团队人数']],
     longFields: [['responsibilities', '职责'], ['work_content', '工作内容'], ['work_achievements', '工作成果']],
   },
   project: {
     titleKeys: ['project_name'],
     fields: [['project_name', '项目名称'], ['parent_company_name', '所属任职公司'], ['company_name', '项目公司'],
-      ['position_title', '职位'], ['role_name', '角色'], ['industry_name', '行业'], ['employer_nature', '企业性质'], ['function_name', '职能']],
+      ['position_title', '岗位'], ['role_name', '角色'], ['industry_name', '行业'], ['employer_nature', '企业性质'], ['function_name', '职能']],
     longFields: [['responsibilities', '项目职责'], ['project_content', '项目内容'], ['project_achievements', '项目成果'], ['tech_stack', '技术栈']],
   },
 } satisfies Record<PortraitExperienceKind, { titleKeys: string[]; fields: Field[]; longFields: Field[] }>
@@ -34,6 +35,7 @@ const dictionaryTypes: Record<string, number> = {
   school_name: 8, major_name: 9, company_name: 10, position_title: 2, industry_name: 4, function_name: 6,
 }
 const studyModes: Record<string, string> = { 是: '全日制', 否: '非全日制' }
+const educationAttributeFields: Record<string, string> = { study_mode: 'is_full_time', admission_mode: 'is_unified_admission' }
 
 function recordKey(ref: Pick<ProfileEvidence, 'resumeId' | 'revision' | 'sourceType' | 'recordId'>) {
   return `${ref.resumeId}/${ref.revision}/${ref.sourceType}/${ref.recordId}`
@@ -118,6 +120,8 @@ const entries = computed(() => {
       if (item.detail && item.detail !== item.label) descriptions.push(displayField('detail', '经历内容', item.detail, tags, true))
     }
     const displayed = [...regularFields, ...descriptions]
+    const attributes = item?.attributes?.filter(attribute =>
+      !displayed.some(field => field.key === educationAttributeFields[attribute.kind]))
     const attributeField = section.titleKeys.find(field => displayed.some(value => value.key === field)) ?? displayed[0]?.key
     let period = fields.period || ''
     if (item?.historical && period.includes('至今')) {
@@ -125,7 +129,7 @@ const entries = computed(() => {
       const start = period.split(' — ')[0]
       period = start && start !== '开始时间未披露' && start !== '至今' ? `${start} 起（${status}）` : status
     }
-    return { key, period, fields: displayed, historical: item?.historical, attributes: item?.attributes, attributeField,
+    return { key, period, fields: displayed, historical: item?.historical, attributes, attributeField,
       industries, occupation, overlap: props.kind !== 'project' && source
         ? overlapByRecord.value.get(recordKey(source))?.join('\n')
         : undefined }
@@ -153,7 +157,8 @@ const entries = computed(() => {
           </div>
           <ExperienceClassification v-if="entry.occupation"
             :industries="entry.occupation.industryCandidates ?? []" :positions="entry.occupation.positionCandidates ?? []"
-            :functions="entry.occupation.functionCandidates ?? []" :skills="entry.occupation.skillCandidates ?? []" />
+            :functions="entry.occupation.functionCandidates ?? []" :skills="entry.occupation.skillCandidates ?? []"
+            :show-pending-skill="kind === 'work' && !entry.occupation.skills.some(skill => skill.conceptCode)" />
           <div v-if="entry.industries.length" class="read-field read-long">
             <dt>行业依据</dt>
             <dd>

@@ -367,7 +367,7 @@ def exercise(browser, base_url, output):
 
     search_for(page, "端到端空列表" + uuid4().hex[:6])
     expect(page.get_by_text("没有符合条件的简历", exact=True)).to_be_visible()
-    for name in ("人才管理", "职位管理", "简历管理"):
+    for name in ("人才管理", "岗位管理", "简历管理"):
         page.get_by_role("link", name=name, exact=True).click()
         expect(page.get_by_role("heading", name=name, exact=True)).to_be_visible()
 

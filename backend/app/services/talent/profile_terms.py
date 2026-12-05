@@ -185,15 +185,25 @@ def resolve_fact_fields(connection, frozen, *, include_context=True):
         path: occurrence["id"]
         for path, occurrence in _shared_resume_fields(connection, direct).items()
     }
+    # A confirmed source may predate a verified employer alias in the catalog.
+    # Resolve it for this portrait while leaving the archive decision with the résumé.
+    retry_employers = [
+        term
+        for term in direct
+        if include_context
+        and term.source_type == WORK
+        and term.catalog == "company"
+        and term.reference is None
+    ]
+    lookup = derived + retry_employers
     resolved = resolve_portrait_terms(
         connection,
         frozen["talent_id"],
-        derived,
+        lookup,
     )
     by_path = {term.path: term.reference for term in direct}
     by_path.update(
-        (term.path, reference)
-        for term, reference in zip(derived, resolved, strict=True)
+        (term.path, reference) for term, reference in zip(lookup, resolved, strict=True)
     )
     for row, field, key, path in bindings:
         reference = by_path[path]
@@ -204,7 +214,7 @@ def resolve_fact_fields(connection, frozen, *, include_context=True):
         else:
             row[field] = reference
     frozen["portrait_terms"] = [asdict(term) for term in derived]
-    frozen["portrait_references"] = resolved
+    frozen["portrait_references"] = resolved[: len(derived)]
     frozen["resume_review_sources"] = {
         str(occurrence_id): f"{terms[path].source_type}.{terms[path].source_record_id}"
         for path, occurrence_id in shared_origins.items()

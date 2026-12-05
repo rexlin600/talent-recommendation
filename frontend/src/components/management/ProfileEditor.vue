@@ -12,7 +12,7 @@ const groups = computed(() => props.only
   }) : profileGroups)
 const extended = [...historyFields, ...credentialFields, 'selfReview']
 const hints: Partial<Record<keyof Profile, string>> = {
-  work: '每行一段，按 时间 | 公司 | 职位 | 职责：… | 工作内容：…；… | 工作成果：… 填写',
+  work: '每行一段，按 时间 | 公司 | 岗位 | 职责：… | 工作内容：…；… | 工作成果：… 填写',
   education: '每行一段，按 时间 | 学校 | 学历 | 专业 填写',
   projects: '每行一段，按 时间 | 项目名称 | 角色 | 职责：… | 项目内容：…；… | 项目成果：… 填写',
   certificates: '每行一项，可填写 证书名称 | 状态 | 有效期：YYYY.MM',

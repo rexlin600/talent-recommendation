@@ -5,6 +5,7 @@ from app.common.constants.talent_constants import DIMENSION_KEYS
 from app.dao.talent_profile import _read_catalog, input_digest
 from app.services.talent.profile import _portrait_contents
 from app.services.talent.profile_dimensions import generate_dimension
+from app.services.talent.profile_display import item_fields
 from app.services.talent.profile_findings import summarize
 from sqlalchemy import create_engine
 
@@ -50,6 +51,55 @@ def fields(feature):
 
 
 class FeatureTests(unittest.TestCase):
+    def test_education_modes_keep_each_records_disclosures_independent(self):
+        facts = {
+            "resume_education": [
+                row(
+                    1,
+                    school_id=1,
+                    school_name="甲校",
+                    start_date="2020-09-01",
+                    is_full_time=0,
+                    is_unified_admission=0,
+                ),
+                row(2, school_name="乙校", is_full_time=1, is_unified_admission=2),
+                row(3, school_name="丙校", is_full_time=2, is_unified_admission=1),
+                row(4, school_id=1, school_name="甲校"),
+            ]
+        }
+        knowledge = {"school": {"1": term("1", "甲校", is_double=1)}}
+        groups, _, summary = portrait(facts, knowledge)
+        records = {
+            feature.evidence[0].record_id: feature
+            for feature in groups["education"]
+            if feature.basis == "education_record"
+        }
+        for record_id, study_mode, admission_mode in (
+            ("1", "非全日制", "非统招"),
+            ("2", "全日制", None),
+            ("3", None, "统招"),
+            ("4", None, None),
+        ):
+            with self.subTest(record_id=record_id):
+                displayed = fields(records[record_id])
+                self.assertEqual(displayed.get("studyMode"), study_mode)
+                self.assertEqual(displayed.get("admissionMode"), admission_mode)
+        self.assertEqual(records["1"].evidence[0].snippet, "甲校 · 非全日制 · 非统招")
+        self.assertEqual(
+            [attr["label"] for attr in summary["education_summary"]["attributes"]],
+            ["双一流", "非全日制", "非统招"],
+        )
+        dimensions = generate_dimension(
+            "education",
+            {"primary_resume_id": 1, "facts": facts, "knowledge": knowledge},
+            AS_OF,
+        )
+        education_fields = {
+            field["key"]: field["value"] for field in item_fields(dimensions[0])
+        }
+        self.assertEqual(education_fields["is_full_time"], "非全日制")
+        self.assertEqual(education_fields["is_unified_admission"], "非统招")
+
     def test_only_enabled_exact_school_id_confers_an_explicit_positive_flag(self):
         engine = create_engine("sqlite://")
         with engine.begin() as c:

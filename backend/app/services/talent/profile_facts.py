@@ -98,6 +98,9 @@ def _semantic_signals(frozen, semantic_result):
                     concept=candidate["conceptCode"],
                     method="LLM",
                     producer_key="experience_semantics",
+                    publish_status="context"
+                    if candidate.get("inferred")
+                    else "published",
                     relevance=None
                     if catalog in CONFIDENCE_ONLY_EXPERIENCE_CATALOGS
                     else candidate["relevance"],
@@ -151,6 +154,8 @@ def _experience_signals(occupation):
         scope = _scope(source)
         for catalog in ("industry", "position", "function", "skill"):
             for item in experience.get(f"{catalog}Candidates", ()):
+                if not item.get("conceptCode"):
+                    continue
                 # Source fields and already archived semantic claims stay in their source.
                 proofs = [
                     ref
@@ -194,6 +199,7 @@ def _experience_signals(occupation):
             item["conceptCode"]
             for item in experience.get("skillCandidates", ())
             if item.get("relationship") == "practiced_skill"
+            and not item.get("inferred")
         }
         for item in experience.get("skills", ()):
             if item.get("conceptCode") in llm_skills:

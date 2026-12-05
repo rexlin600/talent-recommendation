@@ -3,7 +3,9 @@
 import re
 from collections.abc import Iterator
 
+from app.common.constants.resume_constants import MAX_PREVIEW_LENGTH
 from app.common.constants.validation_constants import EMAIL_RE, MOBILE_RE, PRIVATE_RE
+from app.common.util.resume_contact_mask import ResumeContactMask
 from app.common.util.resume_demographics import HTML_GENDER_ICON_LOCATION
 from app.common.util.resume_file_util import SourceText
 from app.common.util.resume_mapping_util import map_local_profile
@@ -30,6 +32,20 @@ _TRUNCATION_WARNINGS = frozenset(
 
 def source_text_truncated(warnings: list[str]) -> bool:
     return bool(_TRUNCATION_WARNINGS.intersection(warnings))
+
+
+def raw_parse_snapshot(
+    raw: str, warnings: list[str], *, extraction_complete: bool = True
+) -> dict:
+    preview = redact_resume_text(ResumeContactMask([]).text(raw)) or ""
+    return {
+        "raw_only": True,
+        "extraction_complete": extraction_complete,
+        "warnings": [redact_resume_text(warning) for warning in warnings],
+        "redacted_text": preview[:MAX_PREVIEW_LENGTH],
+        "text_truncated": len(preview) > MAX_PREVIEW_LENGTH,
+        "source_text_truncated": source_text_truncated(warnings),
+    }
 
 
 def needs_quote_recovery(evidence: list[EvidenceItem]) -> bool:

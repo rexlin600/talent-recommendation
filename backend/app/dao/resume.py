@@ -172,9 +172,15 @@ class ResumeDAO:
 
     def tasks(self, resume_id: int) -> list[RowMapping]:
         task = resume_parse_task.c
+        snapshot = resume_parse_snapshot.c
+        has_snapshot = (
+            select(snapshot.id)
+            .where(snapshot.parse_task_id == task.id, snapshot.is_deleted == 0)
+            .exists()
+        )
         return list(
             self.connection.execute(
-                select(resume_parse_task)
+                select(resume_parse_task, has_snapshot.label("has_snapshot"))
                 .where(
                     task.resume_id == resume_id,
                     task.is_deleted == 0,
@@ -350,6 +356,29 @@ class ResumeDAO:
             parse_task_id=task_id,
             **actor_fields(actor),
             **fields,
+        )
+
+    def complete_snapshot(
+        self,
+        snapshot_id: int,
+        actor: str,
+        *,
+        parser_version: str,
+        parsed_json: dict,
+        raw_text: str | None = None,
+    ) -> None:
+        snapshot = resume_parse_snapshot.c
+        fields = {
+            "parser_version": parser_version,
+            "parsed_json": parsed_json,
+            "updated_by": actor,
+        }
+        if raw_text is not None:
+            fields["raw_text"] = raw_text
+        self.connection.execute(
+            update(resume_parse_snapshot)
+            .where(snapshot.id == snapshot_id, snapshot.is_deleted == 0)
+            .values(**fields)
         )
 
     def details(self, table: Table, resume_id: int) -> list[RowMapping]:

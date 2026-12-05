@@ -4,7 +4,7 @@ import { Download, List, Plus, StarFilled } from '@element-plus/icons-vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   resumeApi, resumeChannelLabels, resumeChannels, resumeErrorMessage, resumeStatusLabels,
-  type BatchDetail, type ResumeItem, type ResumeList, type ResumeSearch, type ResumeStatus,
+  type BatchDetail, type IntakeReceipt, type ResumeItem, type ResumeList, type ResumeSearch, type ResumeStatus,
 } from '../../api/resumes'
 import { maskPhone } from '../../domain/recruitment'
 import FilterBar from '../../components/management/FilterBar.vue'
@@ -13,7 +13,7 @@ import ManagementPage from '../../components/management/ManagementPage.vue'
 import RecordStatus from '../../components/management/RecordStatus.vue'
 import RecordTable from '../../components/management/RecordTable.vue'
 import RecordTime from '../../components/management/RecordTime.vue'
-import type { FilterField } from '../../components/management/useRegister'
+import { initialRegisterPageSize, registerDateRange, type FilterField } from '../../components/management/useRegister'
 import ResumeImport from './ResumeImport.vue'
 import ResumeListIdentity from './ResumeListIdentity.vue'
 import ResumeBatchPanel from './ResumeBatchPanel.vue'
@@ -26,7 +26,7 @@ const router = useRouter()
 const filter = ref<Record<string, string>>({})
 const tab = ref('')
 const page = ref(1)
-const pageSize = ref(window.matchMedia('(width > 880px) and (min-height: 1000px)').matches ? 20 : 10)
+const pageSize = ref(initialRegisterPageSize())
 const selected = ref<string[]>([])
 const result = ref<ResumeList>()
 const busy = ref(true)
@@ -41,20 +41,23 @@ const batchId = computed(() => typeof route.query.batch === 'string' && route.qu
 const intakeButton = ref<HTMLButtonElement>()
 const exportIds = ref<string[]>([])
 const detailId = computed(() => typeof route.query.id === 'string' ? route.query.id : '')
-const detailAction = computed(() => route.query.action === 'edit' || route.query.action === 'review' ? route.query.action : undefined)
+const detailAction = computed(() => {
+  const action = route.query.action
+  return action === 'edit' || action === 'review' || action === 'source' ? action : undefined
+})
 const stateOptions = [1, 2, 3, 4, 5, 6] as const
 const parsedTabLabel = '已解析'
 const education = [1, 2, 3, 4, 5, 6].map(resumeEducationLabel)
 
 const quick: FilterField[] = [
-  { key: 'query', label: '搜索简历', type: 'search', placeholder: '姓名、手机号、任职公司、任职职位', formatValue: value => /^[+()\d\s-]+$/.test(value) && value.replace(/\D/g, '').length >= 11 ? maskPhone(value) : value },
+  { key: 'query', label: '搜索简历', type: 'search', placeholder: '姓名、手机号、任职公司、任职岗位', formatValue: value => /^[+()\d\s-]+$/.test(value) && value.replace(/\D/g, '').length >= 11 ? maskPhone(value) : value },
   { key: 'source', label: '来源', options: resumeChannels.map(source => source.label) },
 ]
 const advanced: FilterField[] = [
   { key: 'city', label: '当前城市' },
   { key: 'degree', label: '学历层次', options: education, hint: '与院校在同一段教育经历中匹配' },
   { key: 'years', label: '最低工作年限', type: 'number' }, { key: 'school', label: '院校' },
-  { key: 'company', label: '任职公司' }, { key: 'role', label: '任职职位' },
+  { key: 'company', label: '任职公司' }, { key: 'role', label: '任职岗位' },
 ]
 const columns = [
   { key: 'candidate', label: '基本信息', width: 220, minWidth: 190, grow: true, required: true },
@@ -83,6 +86,7 @@ const options = computed(() => {
 const requestFilters = (): ResumeSearch => {
   const value = filter.value
   const degree = education.indexOf(value.degree ?? '')
+  const range = registerDateRange(value.from, value.to)
   return {
     pageNo: page.value, pageSize: pageSize.value, q: value.query,
     status: tab.value ? Number(tab.value) as ResumeStatus : undefined,
@@ -91,8 +95,7 @@ const requestFilters = (): ResumeSearch => {
     minWorkYears: value.years ? Number(value.years) : undefined,
     city: value.city, school: value.school,
     company: value.company, position: value.role,
-    parsedFrom: value.from ? new Date(value.from + '+08:00').toISOString() : undefined,
-    parsedTo: value.to ? new Date(Date.parse(value.to + '+08:00') + 60_000).toISOString() : undefined,
+    parsedFrom: range.from, parsedTo: range.to,
   }
 }
 
@@ -171,7 +174,7 @@ async function closeDetail() {
   detailInvoker = undefined
 }
 
-function openDetail(resumeId: string, action?: 'edit' | 'review', invoker?: EventTarget | null) {
+function openDetail(resumeId: string, action?: 'edit' | 'review' | 'source', invoker?: EventTarget | null) {
   detailInvoker = invoker instanceof HTMLButtonElement ? invoker : undefined
   panel.value = ''
   const { mappingField, mappingTask, ...query } = route.query
@@ -196,6 +199,11 @@ function imported(receipt: BatchDetail) {
   batchReceipt.value = receipt
   const { id, action, status, ...query } = route.query
   void router.replace({ name: 'resumes', query: { ...query, batch: receipt.id || 'list' } }).then(() => { panel.value = '' })
+  void load()
+}
+
+function pasted(receipt: IntakeReceipt) {
+  openDetail(receipt.resumeId, 'source', intakeButton.value)
   void load()
 }
 
@@ -230,7 +238,7 @@ async function closeBatches() {
 </script>
 
 <template>
-  <ManagementPage class="resume-workspace" v-model="tab" title="简历管理" :tabs="options" :show-storage-status="false">
+  <ManagementPage class="record-workspace resume-workspace" v-model="tab" title="简历管理" :tabs="options" :show-storage-status="false">
     <template #actions>
       <button ref="batchButton" type="button" class="register-button" @click="openBatches()"><List aria-hidden="true" /> 解析任务</button>
       <button type="button" class="register-button" @click="openExports()"><Download aria-hidden="true" /> 导出记录</button>
@@ -284,7 +292,7 @@ async function closeBatches() {
       </template>
     </RecordTable>
     <template #dialog>
-      <ResumeImport v-if="panel === 'import'" @close="panel = ''" @imported="imported" />
+      <ResumeImport v-if="panel === 'import'" @close="panel = ''" @imported="imported" @pasted="pasted" />
       <ResumeExportPanel v-else-if="panel === 'exports'" :resume-ids="exportIds"
         @close="panel = ''" @exported="selected = []" />
       <ResumeDetail v-else-if="detailId" :key="detailId" :resume-id="detailId" :initial-action="detailAction"
@@ -311,12 +319,5 @@ async function closeBatches() {
 }
 @media (width > 880px) {
   .resume-workspace :deep(.register-table th:is([data-column='status'], [data-column='createdAt'], [data-column='completedAt'])) { padding-inline-end: 6px; }
-  .resume-workspace :deep(.register-table :is(th, td)[data-column='actions']:last-child) {
-    position: sticky;
-    inset-inline-end: 0;
-    z-index: 1;
-    border-inline-start: 1px solid var(--soft-rule);
-  }
-  .resume-workspace :deep(.register-table td[data-column='actions']:last-child) { background: inherit; }
 }
 </style>

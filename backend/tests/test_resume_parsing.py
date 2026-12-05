@@ -407,14 +407,45 @@ class ResumeParsingTests(unittest.TestCase):
             "基本信息\n工作经历\n合成服务有限公司   前台\n"
             "4001-6000元/月   2020.06-2022.09  (2年3个月)\n"
             "工作描述：\n负责访客登记\n教育经历\n合成应用学院   市场营销\n"
-            "2017.09 - 2020.06    大专    统招"
+            "2017.09 - 2020.06    大专    非全日制    统招"
         )
         profile, proof, _ = map_local_profile(SourceText(content))
         self.assertEqual(profile.basic.name, "林样例")
         self.assertEqual(profile.work[0].position_title, "前台")
         self.assertEqual(profile.work[0].work_content, "负责访客登记")
         self.assertEqual(profile.education[0].education_level, 2)
+        self.assertIs(profile.education[0].is_full_time, False)
+        self.assertIs(profile.education[0].is_unified_admission, True)
+        self.assertEqual(
+            {item.field: item.quote for item in proof}["education.0.isUnifiedAdmission"],
+            "统招",
+        )
         self.assertTrue(all(item.quote in content for item in proof))
+
+    def test_local_education_modes_are_independent_and_conflicts_remain_unknown(self):
+        content = (
+            "教育经历\n学校：甲学院\n学历：本科（全日制、非统招）\n"
+            "学校：乙大学\n学习形式：非全日制\n招生方式：统招\n"
+            "学校：丙大学\n学历：普通本科\n"
+            "学校：丁学院\n招生方式：统招\n招生方式：非统招\n"
+            "工作经历\n公司：合成公司\n招生方式：统招"
+        )
+        profile, proof, _ = map_local_profile(SourceText(content))
+        self.assertEqual(
+            [
+                (row.school_name, row.is_full_time, row.is_unified_admission)
+                for row in profile.education
+            ],
+            [
+                ("甲学院", True, False),
+                ("乙大学", False, True),
+                ("丙大学", None, None),
+                ("丁学院", None, None),
+            ],
+        )
+        self.assertNotIn(
+            "education.3.isUnifiedAdmission", {item.field for item in proof}
+        )
 
     def test_html_boss_summary_ignores_comments_and_keeps_row_pairing(self):
         content = (
@@ -591,6 +622,51 @@ class ResumeParsingTests(unittest.TestCase):
         self.assertEqual(profile.intents[0].salary_min, Decimal(12000))
         self.assertTrue(all(proof.quote in source.value for proof in evidence))
         self.assertTrue(warnings)
+
+    def test_cloud_education_modes_require_same_row_and_complete_negative_marker(self):
+        source = SourceText(
+            "教育经历\n甲学院\n乙学院\n学习方式：非全日制\n招生方式：非统招"
+        )
+        response = {
+            "profile": {
+                "education": [
+                    {"schoolName": "甲学院", "isFullTime": False},
+                    {"schoolName": "乙学院", "isUnifiedAdmission": True},
+                ]
+            },
+            "evidence": [
+                {"field": "education.0.schoolName", "quote": "甲学院"},
+                {"field": "education.0.isFullTime", "quote": "非全日制"},
+                {"field": "education.1.schoolName", "quote": "乙学院"},
+                {"field": "education.1.isUnifiedAdmission", "quote": "统招"},
+            ],
+        }
+        profile, _, warnings = validate_mapped_profile(json.dumps(response), source)
+        self.assertTrue(warnings)
+        self.assertIsNone(profile.education[0].is_full_time)
+        self.assertIsNone(profile.education[1].is_unified_admission)
+
+        response["profile"]["education"][1]["isUnifiedAdmission"] = False
+        response["evidence"][-1]["quote"] = "非统招"
+        profile, _, _ = validate_mapped_profile(json.dumps(response), source)
+        self.assertIs(profile.education[1].is_unified_admission, False)
+
+        for phrase, marker, value in (
+            ("不是统招", "统招", True),
+            ("不属于统招", "统招", True),
+            ("并非非统招", "非统招", False),
+        ):
+            with self.subTest(phrase=phrase):
+                source = SourceText(f"教育经历\n乙学院\n招生方式：{phrase}")
+                response["profile"]["education"] = [
+                    {"schoolName": "乙学院", "isUnifiedAdmission": value}
+                ]
+                response["evidence"] = [
+                    {"field": "education.0.schoolName", "quote": "乙学院"},
+                    {"field": "education.0.isUnifiedAdmission", "quote": marker},
+                ]
+                profile, _, _ = validate_mapped_profile(json.dumps(response), source)
+                self.assertIsNone(profile.education[0].is_unified_admission)
 
     def test_cloud_mapping_keeps_intent_evidence_in_the_candidates_own_option(self):
         applied = "应聘职位：合成航空接待\n应聘企业：合成机场\n工作地点：杭州"

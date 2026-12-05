@@ -172,7 +172,7 @@ async function submit() {
   const currentCatalog = catalog.value
   if (!currentCatalog || busy.value || invalidScope.value || incompatibleScope.value) return
   if (picker.value && !chosen.value) {
-    showIssue(action.value === 'bind' ? '请选择要绑定的启用词条。' : '请选择职位所属的启用行业。')
+    showIssue(action.value === 'bind' ? '请选择要绑定的启用词条。' : '请选择岗位所属的启用行业。')
     return
   }
   const newTerm: NewTerm | undefined = action.value === 'create' ? {
@@ -304,7 +304,7 @@ onBeforeUnmount(() => searchRequest?.abort())
               </div>
             </template>
             <div v-if="picker" class="decision-picker">
-              <h4>{{ action === 'bind' ? `从「${catalogLabel}」选择标准词条` : `从「${catalogLabels.industry}」选择职位所属行业 *` }}</h4>
+              <h4>{{ action === 'bind' ? `从「${catalogLabel}」选择标准词条` : `从「${catalogLabels.industry}」选择岗位所属行业 *` }}</h4>
               <div class="term-search">
                 <input v-model="searchDraft" type="search" aria-label="搜索标准词条" placeholder="名称、编码或别名" maxlength="256" @keydown.enter.prevent="findTerms">
                 <button class="register-button" type="button" @click="findTerms">搜索词条</button>

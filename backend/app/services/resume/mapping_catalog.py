@@ -352,7 +352,7 @@ def create_term(
     if catalog == "company" and code is None:
         raise _invalid("新增企业需要提供 18 位统一社会信用代码")
     if catalog != "position" and new_term.industry_code is not None:
-        raise _invalid("只有职位词条接受所属行业")
+        raise _invalid("只有岗位词条接受所属行业")
     if catalog != "certificate" and new_term.certificate_type is not None:
         raise _invalid("当前词库不接受证书类型")
     values = {spec.label: label, **actor_fields(actor)}
@@ -370,7 +370,7 @@ def create_term(
             raise resume_conflict("词条名称或别名已存在，请绑定已有词条")
     if catalog == "position":
         if not new_term.industry_code:
-            raise _invalid("新增职位需要选择启用的行业")
+            raise _invalid("新增岗位需要选择启用的行业")
         industry = resolve_target(connection, "industry", new_term.industry_code, ())
         values["industry_json"] = [industry]
     if catalog == "industry":

@@ -13,6 +13,11 @@ from uuid import uuid4
 from xml.etree import ElementTree
 from zipfile import ZipFile
 
+from cryptography.fernet import Fernet
+from fastapi.testclient import TestClient
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import select, text, update
+
 from app.apps.web.main import create_app
 from app.cli.object_storage_cli import ObjectStore
 from app.common.enums.resume_enums import ParseStatus, ResumeStatus
@@ -23,6 +28,7 @@ from app.core.database.engine import database_engine
 from app.dao.resume import ResumeDAO
 from app.dao.system import ExportDAO, write_operation_log
 from app.exception.error_codes import ErrorCode
+from app.exception.resume_errors import CloudError
 from app.models.resume import (
     resume,
     resume_award,
@@ -44,10 +50,6 @@ from app.models.system import sys_export_item
 from app.schemas.resume.parsing import ParseOutcome
 from app.schemas.resume.profile import ResumeProfile
 from app.schemas.resume.response import EvidenceItem
-from cryptography.fernet import Fernet
-from fastapi.testclient import TestClient
-from httpx import ASGITransport, AsyncClient
-from sqlalchemy import select, text, update
 
 BASE = "/v1/resumes"
 PHONE = "13800138000"
@@ -442,6 +444,198 @@ class ResumeWorkflowTests(unittest.TestCase):
         self.assertEqual(masked["rawText"], original.replace("wx_unindexed", "****"))
         self.assertTrue(masked["textTruncated"])
         self.assertFalse(masked["contactsMaskedInEvidence"])
+
+    def test_paste_preserves_exact_input_and_exposes_masked_source_before_mapping(self):
+        raw = " \r\n姓名：粘贴测试候选人\r\n手机号：13800138000\r\n公司：测试企业\r\n  "
+        payload = {"requestKey": uuid4().hex, "text": raw}
+        with patch.object(self.service, "schedule_parse_dispatch") as dispatch:
+            receipt = self.envelope(
+                self.client.post(BASE + "/paste", json=payload), 202
+            )
+            replay = self.envelope(self.client.post(BASE + "/paste", json=payload), 202)
+            self.envelope(
+                self.client.post(BASE + "/paste", json=payload | {"text": raw + "改"}),
+                409,
+            )
+        self.assertGreaterEqual(dispatch.call_count, 1)
+        self.assertTrue(replay["replayed"])
+        self.assertEqual(
+            (replay["resumeId"], replay["taskId"]),
+            (receipt["resumeId"], receipt["taskId"]),
+        )
+        resume_id, task_id = receipt["resumeId"], receipt["taskId"]
+        self.assertTrue(self.attempts(resume_id)[0]["hasSnapshot"])
+        path = f"{BASE}/{resume_id}/parse-tasks/{task_id}/source"
+        masked = self.envelope(self.client.get(path, params={"maskContacts": "true"}))
+        self.assertEqual(masked["rawText"], raw.replace(PHONE, "****"))
+        self.assertEqual(masked["evidence"], [])
+        original = self.client.get(f"{BASE}/{resume_id}/original")
+        self.assertEqual(original.content, raw.encode("utf-8"))
+
+        archive = self.service.archive
+        claimed = archive.claim(int(resume_id), int(task_id), "paste-worker", 360)
+        self.assertEqual(claimed["reusable_raw_text"], raw)
+        self.assertTrue(self.service._parse_one(claimed, int(task_id), "paste-worker"))
+        self.assertEqual(
+            self.detail(resume_id)["latestTask"]["status"], ParseStatus.SUCCEEDED
+        )
+        self.assertEqual(self.envelope(self.client.get(path))["rawText"], raw)
+
+    def test_file_source_checkpoint_survives_unexpected_mapping_failure_and_can_retry(
+        self,
+    ):
+        raw = "姓名：留存原文候选人\n联系方式：13800138000\n职位：工程师"
+        item = self.upload([("known-original.txt", raw.encode(), "text/plain")])[
+            "items"
+        ][0]
+        resume_id = item["resumeId"]
+        task_id = self.detail(resume_id)["latestTask"]["id"]
+        claimed = self.service.archive.claim(
+            int(resume_id), int(task_id), "file-worker", 360
+        )
+        path = f"{BASE}/{resume_id}/parse-tasks/{task_id}/source"
+
+        def fail_after_checkpoint(source):
+            checkpoint = self.service.parse_source(
+                resume_id, task_id, mask_contacts=True
+            )
+            self.assertEqual(checkpoint.raw_text, source.value.replace(PHONE, "****"))
+            self.assertEqual(checkpoint.evidence, [])
+            raise RuntimeError("synthetic mapper failure")
+
+        with patch(
+            "app.services.resume.parsing.map_local_profile",
+            side_effect=fail_after_checkpoint,
+        ) as mapper:
+            self.assertTrue(
+                self.service._parse_one(claimed, int(task_id), "file-worker")
+            )
+        mapper.assert_called_once()
+        detail = self.detail(resume_id)
+        self.assertEqual(detail["latestTask"]["status"], ParseStatus.FAILED)
+        self.assertEqual(self.envelope(self.client.get(path))["rawText"], raw)
+        retry = self.envelope(
+            self.client.post(
+                f"{BASE}/{resume_id}/parse-tasks",
+                json={
+                    "expectedRevision": detail["revision"],
+                    "reason": "验证原文重试",
+                },
+            ),
+            202,
+        )
+        retry_id = int(retry["latestTask"]["id"])
+        self.assertNotEqual(str(retry_id), task_id)
+        latest, retained = self.attempts(resume_id)
+        self.assertEqual((latest["id"], latest["hasSnapshot"]), (str(retry_id), False))
+        self.assertEqual((retained["id"], retained["hasSnapshot"]), (task_id, True))
+        claimed = self.service.archive.claim(
+            int(resume_id), retry_id, "retry-worker", 360
+        )
+        self.assertEqual(claimed["reusable_raw_text"], raw)
+        self.assertTrue(self.service._parse_one(claimed, retry_id, "retry-worker"))
+        self.assertEqual(
+            self.detail(resume_id)["latestTask"]["status"], ParseStatus.SUCCEEDED
+        )
+        self.assertEqual(
+            self.client.get(f"{BASE}/{resume_id}/original").content, raw.encode()
+        )
+
+    def test_docx_native_text_survives_cloud_failure_without_short_circuiting_retry(
+        self,
+    ):
+        word = io.BytesIO()
+        native = "姓名：本地提取候选人"
+        full = f"{native}\n职位：云端转写补充内容"
+        with ZipFile(word, "w") as archive:
+            archive.writestr(
+                "word/document.xml",
+                '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+                f"<w:body><w:p><w:r><w:t>{native}</w:t></w:r></w:p></w:body></w:document>",
+            )
+        item = self.upload(
+            [
+                (
+                    "native-fallback.docx",
+                    word.getvalue(),
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                )
+            ]
+        )["items"][0]
+        resume_id = item["resumeId"]
+        first = self.detail(resume_id)["latestTask"]["id"]
+        parser = self.service.parser
+
+        def failed_transcription(record, task_id, blob, extension):
+            self.assertEqual(
+                (task_id, blob, extension), (int(first), word.getvalue(), "docx")
+            )
+            self.assertEqual(
+                self.service.parse_source(resume_id, first).raw_text, native
+            )
+            raise CloudError("CLOUD_REJECTED")
+
+        def verify_ready_for_structuring(task_id, source):
+            self.assertEqual(source.value, full)
+            self.assertEqual(
+                self.service.parse_source(resume_id, str(task_id)).raw_text, full
+            )
+            return ParseOutcome(profile=ResumeProfile(basic={"name": "本地提取候选人"}))
+
+        claimed = self.service.archive.claim(
+            int(resume_id), int(first), "native-worker", 360
+        )
+        with (
+            patch.object(parser.settings, "resume_parser_cloud_enabled", True),
+            patch.object(
+                parser.cloud, "document", side_effect=failed_transcription
+            ) as transcription,
+        ):
+            self.assertTrue(
+                self.service._parse_one(claimed, int(first), "native-worker")
+            )
+        transcription.assert_called_once()
+        detail = self.detail(resume_id)
+        self.assertEqual(detail["latestTask"]["failureCode"], "CLOUD_REJECTED")
+        source = self.service.parse_source(resume_id, first)
+        self.assertEqual(source.raw_text, native)
+        self.assertTrue(
+            any("完整转写仍待完成" in warning for warning in source.warnings)
+        )
+
+        retry = self.envelope(
+            self.client.post(
+                f"{BASE}/{resume_id}/parse-tasks",
+                json={
+                    "expectedRevision": detail["revision"],
+                    "reason": "重新完整转写",
+                },
+            ),
+            202,
+        )
+        second = int(retry["latestTask"]["id"])
+        reclaimed = self.service.archive.claim(
+            int(resume_id), second, "full-worker", 360
+        )
+        self.assertNotIn("reusable_raw_text", reclaimed)
+        with (
+            patch.object(parser.settings, "resume_parser_cloud_enabled", True),
+            patch.object(
+                parser.cloud, "document", return_value=(full, False)
+            ) as transcription,
+            patch.object(
+                parser, "_map_cloud", side_effect=verify_ready_for_structuring
+            ),
+        ):
+            self.assertTrue(self.service._parse_one(reclaimed, second, "full-worker"))
+        transcription.assert_called_once()
+        self.assertEqual(
+            self.detail(resume_id)["latestTask"]["status"], ParseStatus.SUCCEEDED
+        )
+        self.assertEqual(self.service.parse_source(resume_id, first).raw_text, native)
+        self.assertEqual(
+            self.service.parse_source(resume_id, str(second)).raw_text, full
+        )
 
     def test_parse_source_recovers_html_attributes_only_from_matching_attachment(self):
         asset = "gender-female@2x.12345678901234567890abcdefabcdef.png"

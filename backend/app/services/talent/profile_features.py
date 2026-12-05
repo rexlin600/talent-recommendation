@@ -17,7 +17,11 @@ from app.common.util.people_actions import (
 )
 from app.common.util.resume_contact_mask import ResumeContactMask
 from app.common.util.resume_education_order import education_recency_key
-from app.services.talent.profile_dimensions import experience_period
+from app.services.talent.profile_dimensions import (
+    ADMISSION_MODES,
+    STUDY_MODES,
+    experience_period,
+)
 
 GROUPS = {
     "education": "教育背景",
@@ -179,6 +183,12 @@ def _education(item, row, frozen):
         ("degree", "学历或学位", degree),
         ("major", "专业", subject),
         ("period", "就读时间", experience_period(row)),
+        ("studyMode", "学习方式", STUDY_MODES.get(row.get("is_full_time"))),
+        (
+            "admissionMode",
+            "招生方式",
+            ADMISSION_MODES.get(row.get("is_unified_admission")),
+        ),
         ("coursework", "课程", row.get("coursework")),
         ("activities", "在校活动", row.get("activity_description")),
     )
@@ -588,12 +598,10 @@ def _context_attributes(frozen, rows, grouped):
         if location[0] == "resume_education":
             school, _ = _catalog(frozen, "school", row.get("school_id"))
             attributes[location].extend(_school_attributes(school))
-            if row.get("is_full_time") in (0, 1):
-                attributes[location].append(
-                    _attribute(
-                        "study_mode", "全日制" if row["is_full_time"] else "非全日制"
-                    )
-                )
+            if study_mode := STUDY_MODES.get(row.get("is_full_time")):
+                attributes[location].append(_attribute("study_mode", study_mode))
+            if admission_mode := ADMISSION_MODES.get(row.get("is_unified_admission")):
+                attributes[location].append(_attribute("admission_mode", admission_mode))
         elif location[0] == "resume_work_experience":
             attributes[location].extend(_employment_attributes(row, frozen))
     for item in grouped["management"]:

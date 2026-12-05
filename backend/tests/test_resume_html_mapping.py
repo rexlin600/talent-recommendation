@@ -74,7 +74,7 @@ class ResumeHTMLMappingTests(unittest.TestCase):
     <span class="new-education-experiences__item-name">合成学院</span>
     <span class="new-education-experiences__item-time">2015-2018</span>
     <div class="new-education-experiences__item-bottom">
-      <span>计算机应用</span><span>大专</span><span>全日制</span>
+      <span>计算机应用</span><span>大专</span><span>全日制</span><span>非统招</span>
     </div>
   </div>
   <div class="new-work-experiences__item">
@@ -109,6 +109,11 @@ class ResumeHTMLMappingTests(unittest.TestCase):
             ("合成学院", "计算机应用", 2, True),
         )
         self.assertIsNone(ed.degree_name)
+        self.assertIs(ed.is_unified_admission, False)
+        self.assertIn(
+            ("education.0.isUnifiedAdmission", "非统招"),
+            {(item.field, item.quote) for item in result.evidence},
+        )
         self.assertEqual(ed.start_precision, 1)
         self.assertEqual(
             [entry.position_title for entry in p.work], ["行政专员", "运营专员"]
@@ -355,6 +360,8 @@ class ResumeHTMLMappingTests(unittest.TestCase):
 
         self.assertEqual(len(result.profile.education), 1)
         education = result.profile.education[0]
+        self.assertIsNone(education.is_full_time)
+        self.assertIs(education.is_unified_admission, True)
         self.assertEqual(
             (
                 education.school_name,

@@ -12,7 +12,7 @@ export const basisLabels = {
 } satisfies Record<Feature['basis'], string>
 
 export const catalogLabels = {
-  school: '院校', major: '专业', industry: '行业', company: '企业', position: '职位',
+  school: '院校', major: '专业', industry: '行业', company: '企业', position: '岗位',
   function: '职能', skill: '技能', language: '语言', certificate: '证书',
 } satisfies Record<Feature['catalogRefs'][number]['catalog'], string>
 

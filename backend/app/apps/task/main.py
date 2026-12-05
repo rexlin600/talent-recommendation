@@ -2,6 +2,7 @@ from asyncio import to_thread
 
 from pyxxl.executor import JobHandler
 
+from app.apps.task.jobs.job_jobs import register_job_jobs
 from app.apps.task.jobs.resume_jobs import (
     CLOUD_CLEANUP,
     EXPORT_DISPATCH,
@@ -16,6 +17,9 @@ from app.core.database.engine import database_engine
 from app.core.task.job_contract import bind_job
 from app.core.task.xxl_job import run_executor
 from app.exception.errors import MissingSetting
+from app.services.job.intake import JobIntake
+from app.services.job.portrait import JobPortraitWorker
+from app.services.job.worker import JobWorker
 from app.services.resume.service import ResumeService
 from app.services.talent.profile_assistance import ProfileAssistanceService
 from app.services.talent.profile_worker import ProfileWorker
@@ -93,6 +97,11 @@ def main() -> None:
         if settings.database_url:
             service = ResumeService(database_engine(settings), settings)
             register_business_jobs(handler, service)
+            register_job_jobs(
+                handler,
+                JobWorker(JobIntake(service.engine, settings)),
+                JobPortraitWorker(service.engine, settings),
+            )
         run_executor(settings, handler=handler)
     except MissingSetting as error:
         raise SystemExit(str(error)) from None

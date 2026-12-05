@@ -82,6 +82,7 @@ class ParseOutcome:
     failure_reason: str | None = None
     parser_version: str = LOCAL_VERSION
     transient: bool = False
+    extraction_complete: bool = True
 
 
 @dataclass(frozen=True)

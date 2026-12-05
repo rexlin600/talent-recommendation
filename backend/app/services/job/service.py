@@ -1,0 +1,626 @@
+"""Workflows for managing jobs, their original inputs, and current typed archive."""
+
+from collections import defaultdict
+from datetime import timedelta
+from uuid import uuid4
+
+from sqlalchemy import text
+
+from app.common.enums.job_enums import (
+    JobIngestMethod,
+    JobQualityStatus,
+    JobStatus,
+)
+from app.common.util.database_util import database_now
+from app.common.util.datetime_util import api_time, database_time
+from app.common.util.resume_crypto_util import ResumeCrypto
+from app.common.util.value_util import canonical, fingerprint, idstr
+from app.dao.job import JobDAO
+from app.dao.job_portrait import JobPortraitDAO
+from app.dao.system import list_operation_logs, write_operation_log
+from app.exception.error_codes import ErrorCode
+from app.exception.errors import BusinessError
+from app.schemas.job import (
+    ConfirmJob,
+    CreateJob,
+    EditJob,
+    JobActivity,
+    JobAttempt,
+    JobDetail,
+    JobPage,
+    JobProfile,
+    JobProfileFields,
+    JobProfileSections,
+    JobSearch,
+    JobSnapshot,
+    JobSource,
+    JobSummary,
+    ReplaceJobSource,
+    UpdateRecruiting,
+)
+from app.schemas.job_portrait import JobPortraitState, JobPortraitView
+from app.services.job.intake import JobIntake
+
+SECTIONS = {
+    "client": "job_client",
+    "work_schedule": "job_work_schedule",
+    "requirements": "job_requirement",
+    "qualification": "job_qualification",
+    "work_locations": "job_work_location",
+    "compensation_items": "job_compensation_item",
+    "employment_plan": "job_employment_plan",
+    "employment_stages": "job_employment_stage",
+    "onboarding": "job_onboarding",
+    "interview": "job_interview",
+    "interview_rounds": "job_interview_round",
+    "recruiting_contacts": "job_recruiting_contact",
+}
+CONTACT_CHANNELS = {"phone": "phone_ciphertext", "wechat": "wechat_ciphertext"}
+ROW_METADATA = {
+    "id",
+    "job_id",
+    "created_by",
+    "created_at",
+    "updated_by",
+    "updated_at",
+    "is_deleted",
+}
+MANUAL_PARSER = "job-manual-v1"
+
+
+class JobService:
+    def __init__(self, engine, settings, intake=None):
+        self.engine = engine
+        # Parent-row locks serialize writes. READ COMMITTED avoids unrelated job gap locks.
+        self.write_engine = engine.execution_options(isolation_level="READ COMMITTED")
+        self.settings = settings
+        self.actor = settings.resume_actor
+        self.crypto = ResumeCrypto(settings.resume_data_key)
+        self.intake = intake if intake is not None else JobIntake(engine, settings)
+
+    def search(self, params: JobSearch) -> JobPage:
+        with self.engine.connect() as conn:
+            rows, counts = JobDAO(conn).search(params)
+        return JobPage(
+            items=[_summary(row) for row in rows],
+            total=sum(counts.values())
+            if params.status is None
+            else counts.get(params.status, 0),
+            page_no=params.page_no,
+            page_size=params.page_size,
+            status_counts={status.value: counts.get(status, 0) for status in JobStatus},
+        )
+
+    def detail(self, job_id: int) -> JobDetail:
+        with self.engine.connect() as conn:
+            return _detail(JobDAO(conn), job_id)
+
+    def activity(self, job_id: int) -> list[JobActivity]:
+        with self.engine.connect() as conn:
+            _job(JobDAO(conn), job_id)
+            return [
+                JobActivity(
+                    id=str(row.id),
+                    action=row.action,
+                    reason=row.reason,
+                    created_by=row.created_by,
+                    created_at=api_time(row.created_at),
+                )
+                for row in list_operation_logs(
+                    conn, "job", job_id, limit=200, excluded_actions=("fork_profile",)
+                )
+            ]
+
+    def create(self, body: CreateJob) -> JobDetail:
+        key = body.request_key or uuid4().hex
+        with self.write_engine.begin() as conn:
+            return self._manual(JobDAO(conn), body, "manual", key, "1")
+
+    def replace_source(self, job_id: int, body: ReplaceJobSource) -> JobDetail:
+        with self.write_engine.begin() as conn:
+            dao = JobDAO(conn)
+            row = _job(dao, job_id, lock=True)
+            version = "manual-" + fingerprint(body.request_key or uuid4().hex)
+            allow_create = row.change_token == body.edit_token
+            if not allow_create and (
+                body.request_key is None
+                or dao.source_by_version(job_id, version) is None
+            ):
+                raise BusinessError(
+                    ErrorCode.VERSION_CONFLICT, "岗位已经更新，请刷新后再修改来源。"
+                )
+            base = dao.read_current_fact(job_id, include_recruiting_contacts=True)
+            return self._manual(
+                dao,
+                body,
+                row.source_system,
+                row.source_job_key,
+                version,
+                allow_create=allow_create,
+                base=base,
+            )
+
+    def _manual(
+        self,
+        dao: JobDAO,
+        body: CreateJob,
+        system: str,
+        key: str,
+        version: str,
+        *,
+        allow_create: bool = True,
+        base=None,
+    ) -> JobDetail:
+        payload = body.model_dump(
+            mode="json",
+            exclude_unset=True,
+            exclude={
+                "request_key": True,
+                "edit_token": True,
+                "details": {"recruiting_contacts": {"__all__": set(CONTACT_CHANNELS)}},
+            },
+        )
+        receipt = dao.ingest(
+            system,
+            key,
+            version,
+            self._manual_digest(body, payload),
+            JobIngestMethod.MANUAL,
+            MANUAL_PARSER,
+            self.actor,
+            jd_text=body.jd_text,
+            structured_content=payload,
+        )
+        job_id, task_id = receipt["job_id"], receipt["task_id"]
+        if dao.snapshot(task_id) is not None:
+            return _detail(dao, job_id)
+        if not allow_create:
+            raise BusinessError(
+                ErrorCode.VERSION_CONFLICT, "岗位已经更新，请刷新后再修改来源。"
+            )
+        now = database_now(dao.connection)
+        if not dao.claim_task(task_id, self.actor, now, now + timedelta(minutes=1)):
+            raise BusinessError(
+                ErrorCode.VERSION_CONFLICT, "此来源的解析任务已由其他工作者处理。"
+            )
+        if not dao.finish_task(
+            task_id,
+            self.actor,
+            now,
+            raw_text=body.jd_text,
+            parsed_json=payload,
+            quality_status=JobQualityStatus.PASSED,
+        ):
+            raise BusinessError(
+                ErrorCode.VERSION_CONFLICT, "无法完成手工来源的解析记录。"
+            )
+        parent = _job(dao, job_id, lock=True)
+        if parent.current_input_id != receipt["source_id"]:
+            dao.select_source(
+                job_id, receipt["source_id"], parent.change_token, self.actor
+            )
+        fields = _profile_fields(dao, body)
+        details = self._detail_fields(job_id, body, base=base)
+        if base is not None:
+            fields, details = dao.normalize_profile_sections(
+                fields,
+                details,
+                previous_profile=base["profile"],
+                load_details=lambda table: base["details"][table.name],
+            )
+            fields = {
+                key: base["profile"][key]
+                for key in JobProfileFields.model_fields
+                if key in base["profile"]
+            } | fields
+            details = _inherited_details(base, set(details)) | details
+        dao.materialize_current(
+            job_id,
+            task_id,
+            self.actor,
+            fields=fields,
+            details=details,
+        )
+        action = "replace_source" if isinstance(body, ReplaceJobSource) else "create"
+        self._record(dao, job_id, action)
+        return _detail(dao, job_id)
+
+    def _manual_digest(self, body, payload):
+        channels = [
+            {
+                key: getattr(row, key).get_secret_value()
+                if getattr(row, key) is not None
+                else None
+                for key in CONTACT_CHANNELS.keys() & row.model_fields_set
+            }
+            for row in body.details.recruiting_contacts
+        ]
+        if any(value is not None for row in channels for value in row.values()):
+            return self.crypto.identity_hash(
+                "job-contact",
+                "manual-source-v1",
+                canonical([payload, channels]).decode(),
+            ).hex()
+        return (
+            fingerprint([payload, channels]) if any(channels) else fingerprint(payload)
+        )
+
+    def _detail_fields(self, job_id, body, *, base=None):
+        data = {
+            key: [row.model_dump() for row in getattr(body.details, key)]
+            for key in body.details.model_fields_set
+            if key != "recruiting_contacts"
+        }
+        for row in data.get("requirements", []):
+            if row.get("certificate_id") is not None:
+                row["certificate_id"] = int(row["certificate_id"])
+        if "recruiting_contacts" in body.details.model_fields_set:
+            contacts = (
+                {
+                    (row["sort_order"], row["name"]): row
+                    for row in base["details"]["job_recruiting_contact"]
+                }
+                if base is not None
+                else {}
+            )
+            rows = []
+            for input_row in body.details.recruiting_contacts:
+                item = input_row.model_dump(exclude=set(CONTACT_CHANNELS))
+                saved = contacts.get((input_row.sort_order, input_row.name))
+                if (
+                    saved is not None
+                    and "contact_type" not in input_row.model_fields_set
+                ):
+                    item["contact_type"] = saved["contact_type"]
+                for key, column in CONTACT_CHANNELS.items():
+                    if key not in input_row.model_fields_set:
+                        if saved is not None:
+                            item[column] = saved[column]
+                        continue
+                    secret = getattr(input_row, key)
+                    item[column] = (
+                        self.crypto.encrypt_contact(
+                            secret.get_secret_value(),
+                            context=f"job-contact:v1:{job_id}:{key}:".encode(),
+                        ).decode("ascii")
+                        if secret is not None
+                        else None
+                    )
+                rows.append(item)
+            data["recruiting_contacts"] = rows
+        return {SECTIONS[key]: value for key, value in data.items()}
+
+    def edit(self, job_id: int, body: EditJob) -> JobDetail:
+        with self.write_engine.begin() as conn:
+            dao = JobDAO(conn)
+            _job(dao, job_id, lock=True)
+            base = dao.read_current_fact(job_id, include_recruiting_contacts=True)
+            if dao.save_current(
+                job_id,
+                body.edit_token,
+                self.actor,
+                fields=_profile_fields(dao, body),
+                details=self._detail_fields(job_id, body, base=base),
+            ):
+                self._record(dao, job_id, "edit_profile")
+            return _detail(dao, job_id)
+
+    def confirm(self, job_id: int, body: ConfirmJob) -> JobDetail:
+        with self.write_engine.begin() as conn:
+            dao = JobDAO(conn)
+            head = _job(dao, job_id, lock=True)
+            dao.confirm_current(
+                job_id, body.edit_token, self.actor, review_note=body.review_note
+            )
+            if self.settings.job_portrait_model_enabled:
+                JobPortraitDAO(conn).enqueue(
+                    job_id,
+                    head.facts_token,
+                    self.settings.job_portrait_model,
+                    self.actor,
+                )
+            self._record(dao, job_id, "confirm_profile", reason=body.review_note)
+            return _detail(dao, job_id)
+
+    def portrait(self, job_id: int) -> JobPortraitView | None:
+        with self.engine.connect() as conn:
+            _job(JobDAO(conn), job_id)
+            result = JobPortraitDAO(conn).current(job_id, ready_only=False)
+            if result is None:
+                return None
+            result["refresh_available"] = (
+                result["refresh_available"]
+                and self.settings.job_portrait_model_enabled
+                and self.settings.dashscope_api_key is not None
+            )
+            return JobPortraitView.model_validate(result)
+
+    def request_portrait(self, job_id: int) -> JobPortraitView:
+        if (
+            not self.settings.job_portrait_model_enabled
+            or self.settings.dashscope_api_key is None
+        ):
+            raise BusinessError(
+                ErrorCode.DEPENDENCY_UNAVAILABLE, "岗位画像的模型服务尚未启用。"
+            )
+        with self.write_engine.begin() as conn:
+            job = _job(JobDAO(conn), job_id, lock=True)
+            if job.confirmed_at is None:
+                raise BusinessError(ErrorCode.VERSION_CONFLICT, "请先确认岗位档案。")
+            portraits = JobPortraitDAO(conn)
+            latest = portraits.enqueue(
+                job_id,
+                job.facts_token,
+                self.settings.job_portrait_model,
+                self.actor,
+            )
+            if latest["state"] == JobPortraitState.FAILED:
+                latest = portraits.retry(job_id, int(latest["id"]), self.actor)
+            return JobPortraitView.model_validate(latest)
+
+    def dispatch_portraits(self, job_id: int) -> None:
+        from app.services.job.portrait import JobPortraitWorker
+
+        JobPortraitWorker(self.engine, self.settings).dispatch(limit=1, job_id=job_id)
+
+    def update_recruiting(self, job_id: int, body: UpdateRecruiting) -> JobDetail:
+        with self.write_engine.begin() as conn:
+            dao = JobDAO(conn)
+            row = _job(dao, job_id, lock=True)
+            headcount = (
+                body.open_headcount
+                if "open_headcount" in body.model_fields_set
+                else row.open_headcount
+            )
+            note = (
+                body.headcount_change_note
+                if "headcount_change_note" in body.model_fields_set
+                else row.headcount_change_note
+            )
+            dao.update_recruiting(
+                job_id,
+                body.edit_token,
+                self.actor,
+                status=body.status,
+                open_headcount=headcount,
+                headcount_change_note=note,
+            )
+            self._record(dao, job_id, "update_recruiting")
+            return _detail(dao, job_id)
+
+    def select_source(
+        self, job_id: int, source_id: int, edit_token: int
+    ) -> tuple[JobDetail, int | None]:
+        with self.write_engine.begin() as conn:
+            dao = JobDAO(conn)
+            head = _job(dao, job_id, lock=True)
+            changed = dao.select_source(job_id, source_id, edit_token, self.actor)
+            task_id = None
+            if changed:
+                origin = (
+                    dao.snapshot(head.parse_snapshot_id)
+                    if head.parse_snapshot_id
+                    else None
+                )
+                if origin is None or origin.input_id != source_id:
+                    source = dao.read_source(source_id)
+                    if source.file_id is None and not source.jd_text:
+                        raise BusinessError(
+                            ErrorCode.INVALID_REQUEST,
+                            "此来源没有可重新解析的岗位正文或文件。",
+                        )
+                    task_id = dao.retry_parse(
+                        source_id,
+                        self.intake.parser_version,
+                        self.actor,
+                        reuse_pending=True,
+                    )
+                self._record(dao, job_id, "select_source")
+            return _detail(dao, job_id), task_id
+
+    def sources(self, job_id: int) -> list[JobSource]:
+        with self.engine.connect() as conn:
+            dao = JobDAO(conn)
+            parent = _job(dao, job_id)
+            attempts = defaultdict(list)
+            snapshot_text = {}
+            for row in dao.source_attempts(job_id):
+                snapshot = None
+                if row.snapshot_id is not None:
+                    snapshot = JobSnapshot(
+                        id=str(row.snapshot_id),
+                        raw_text=row.snapshot_raw_text,
+                        parsed_json=row.snapshot_parsed_json,
+                        field_confidence=row.snapshot_field_confidence,
+                        quality_status=row.snapshot_quality_status,
+                        quality_findings=row.snapshot_quality_findings,
+                    )
+                    if row.snapshot_raw_text is not None:
+                        snapshot_text.setdefault(row.input_id, row.snapshot_raw_text)
+                attempts[row.input_id].append(
+                    JobAttempt(
+                        id=str(row.id),
+                        attempt_no=row.attempt_no,
+                        status=row.status,
+                        parser_version=row.parser_version,
+                        started_at=api_time(row.started_at),
+                        finished_at=api_time(row.finished_at),
+                        failure_code=row.failure_code,
+                        failure_reason=row.failure_reason,
+                        snapshot=snapshot,
+                    )
+                )
+            sources = []
+            for row in dao.sources(job_id):
+                metadata = (
+                    row.structured_content
+                    if row.file_id and isinstance(row.structured_content, dict)
+                    else {}
+                )
+                locator = metadata.get("locator") or {}
+                method = (
+                    locator.get("extraction_method")
+                    if isinstance(locator, dict)
+                    else None
+                )
+                warnings = metadata.get("warnings")
+                sources.append(
+                    JobSource(
+                        id=str(row.id),
+                        source_version=row.source_version,
+                        source_sequence=idstr(row.source_sequence),
+                        source_url=row.source_url,
+                        source_locator=row.source_locator,
+                        received_at=api_time(row.received_at),
+                        ingest_method=row.ingest_method,
+                        jd_text=(
+                            row.jd_text
+                            if row.jd_text is not None
+                            else metadata.get("raw_text") or snapshot_text.get(row.id)
+                        ),
+                        extraction_method=method
+                        if method in ("native", "vision", "cloud-document")
+                        else None,
+                        extraction_complete=metadata.get("extraction_complete"),
+                        extraction_warnings=[
+                            item for item in warnings if isinstance(item, str)
+                        ]
+                        if isinstance(warnings, list)
+                        else [],
+                        file_name=row.file_name,
+                        mime_type=row.mime_type,
+                        size_bytes=idstr(row.size_bytes),
+                        selected=row.id == parent.current_input_id,
+                        original_url=f"/v1/jobs/{job_id}/sources/{row.id}/original"
+                        if row.file_id or row.jd_text
+                        else None,
+                        attempts=attempts[row.id],
+                    )
+                )
+            return sources
+
+    def _record(
+        self, dao: JobDAO, job_id: int, action: str, *, reason: str | None = None
+    ):
+        write_operation_log(
+            dao.connection,
+            "job",
+            job_id,
+            action=action,
+            reason=reason,
+            actor=self.actor,
+        )
+
+
+def _job(dao, job_id, *, lock=False):
+    row = dao.get(job_id, lock=lock)
+    if row is None:
+        raise BusinessError(ErrorCode.NOT_FOUND, "岗位不存在。")
+    return row
+
+
+def _summary(row):
+    fields = {name: row[name] for name in JobSummary.model_fields}
+    fields.update(
+        id=str(row.id),
+        created_at=api_time(row.created_at),
+        updated_at=api_time(row.updated_at),
+    )
+    return JobSummary(**fields)
+
+
+def _profile_view(row, *, schedule_text):
+    fields = {key: row[key] for key in JobProfile.model_fields if key in row}
+    fields.update(
+        company_id=idstr(row["company_id"]),
+        parse_snapshot_id=str(row["parse_snapshot_id"]),
+        confirmed_at=api_time(row["confirmed_at"]),
+        valid_until=api_time(row["valid_until"]),
+        schedule_text=schedule_text,
+    )
+    return JobProfile(**fields)
+
+
+def _detail(dao, job_id):
+    row = dao.summary(job_id)
+    if row is None:
+        raise BusinessError(ErrorCode.NOT_FOUND, "岗位不存在。")
+    data = dao.read_current_fact(job_id, include_recruiting_contacts=True)
+    profile = None
+    details = JobProfileSections()
+    if data is not None:
+        fields = {}
+        for key, table in SECTIONS.items():
+            items = []
+            for child in data["details"][table]:
+                values = {
+                    name: idstr(value) if name == "certificate_id" else value
+                    for name, value in child.items()
+                    if name not in ROW_METADATA
+                    and name not in CONTACT_CHANNELS.values()
+                }
+                if key == "recruiting_contacts":
+                    values.update(
+                        {
+                            f"has_{channel}": bool(child[column])
+                            for channel, column in CONTACT_CHANNELS.items()
+                        }
+                    )
+                items.append(values)
+            fields[key] = items
+        details = JobProfileSections(**fields)
+        schedule_text = (
+            details.work_schedule[0].schedule_text if details.work_schedule else None
+        )
+        profile = _profile_view(data["profile"], schedule_text=schedule_text)
+    return JobDetail(
+        job=_summary(row),
+        profile=profile,
+        details=details,
+        selected_source_id=idstr(row.current_input_id),
+    )
+
+
+def _profile_fields(dao, body):
+    fields = body.profile.model_dump(exclude_unset=True)
+    company_id = fields.get("company_id")
+    if company_id is not None:
+        company_name = dao.connection.scalar(
+            text(
+                "SELECT company_name FROM kb_company WHERE id = :id AND is_deleted = 0 AND state = 1"
+            ),
+            {"id": int(company_id)},
+        )
+        if company_name is None:
+            raise BusinessError(
+                ErrorCode.INVALID_REQUEST, "所选企业词条不存在或已停用。"
+            )
+        fields["company_id"] = int(company_id)
+        if "company_name" not in fields:
+            fields["company_name"] = company_name
+    if "valid_until" in fields:
+        fields["valid_until"] = database_time(api_time(fields["valid_until"]))
+    return fields
+
+
+def _inherited_details(base, overwritten):
+    details = {
+        table: [
+            {key: row[key] for key in row.keys() - ROW_METADATA}
+            for row in rows
+            if table != "job_requirement" or row["evidence_origin"] != 3
+        ]
+        for table, rows in base["details"].items()
+        if table not in overwritten
+    }
+    original = base["profile"]
+    for row in details.get("job_requirement", []):
+        locator = row["evidence_locator"]
+        if not (isinstance(locator, dict) and "retainedFrom" in locator):
+            row["evidence_locator"] = {
+                "retainedFrom": {
+                    "parseSnapshotId": str(original["parse_snapshot_id"]),
+                },
+                "locator": locator,
+            }
+    return details

@@ -1,17 +1,22 @@
 <script setup lang="ts">
 import { Close, Document, UploadFilled } from '@element-plus/icons-vue'
 import { computed, nextTick, ref, watch } from 'vue'
-import { resumeApi, resumeChannels, resumeErrorMessage, type BatchDetail, type ResumeChannel } from '../../api/resumes'
+import { resumeApi, resumeChannels, resumeErrorMessage, type BatchDetail, type IntakeReceipt, type ResumeChannel } from '../../api/resumes'
 import RecordDrawer from '../../components/management/RecordDrawer.vue'
 
-const emit = defineEmits<{ close: []; imported: [receipt: BatchDetail] }>()
+const emit = defineEmits<{ close: []; imported: [receipt: BatchDetail]; pasted: [receipt: IntakeReceipt] }>()
 
 const maxFiles = 100
 const maxBytes = 50 * 1024 * 1024
+const maxTextLength = 120_000
 
 const channel = ref<ResumeChannel>(100)
 const sourceLabel = ref('')
 const identityMatchAllowed = ref(true)
+const inputMode = ref<'file' | 'paste'>('file')
+const pastedText = ref('')
+const textField = ref<HTMLTextAreaElement>()
+const textInvalid = ref(false)
 const files = ref<{ id: number; file: File; issue: string }[]>([])
 const fileInput = ref<HTMLInputElement>()
 const filePicker = ref<HTMLButtonElement>()
@@ -24,10 +29,13 @@ const invalidCount = computed(() => files.value.filter(item => item.issue).lengt
 const results = computed(() => new Map(partial.value?.items.map(item => [item.ordinal, item])))
 let nextId = 0
 let batchKey = ''
+let pasteKey = ''
 
 watch([channel, sourceLabel, identityMatchAllowed], () => {
   clearSubmission()
 }, { flush: 'sync' })
+watch(inputMode, () => { error.value = ''; textInvalid.value = false })
+watch(pastedText, () => { pasteKey = ''; error.value = ''; textInvalid.value = false }, { flush: 'sync' })
 
 function clearSubmission() {
   batchKey = ''
@@ -93,6 +101,7 @@ function newBatchKey() {
 
 async function submit() {
   if (busy.value) return
+  if (inputMode.value === 'paste') return submitText()
   if (!files.value.length || invalidCount.value) {
     error.value = invalidCount.value ? '请处理有问题的文件后再接入。' : '请添加至少一份简历。'
     filePicker.value?.focus()
@@ -122,6 +131,26 @@ async function submit() {
   }
 }
 
+async function submitText() {
+  const hasText = Boolean(pastedText.value.trim())
+  textInvalid.value = !hasText || Array.from(pastedText.value).length > maxTextLength
+  if (textInvalid.value) {
+    error.value = hasText ? '简历原文最多 120,000 个字符。' : '请粘贴简历原文。'
+    textField.value?.focus()
+    return
+  }
+  busy.value = true
+  error.value = ''
+  try {
+    pasteKey ||= newBatchKey()
+    emit('pasted', await resumeApi.paste({ text: pastedText.value, requestKey: pasteKey }))
+  } catch (cause) {
+    error.value = resumeErrorMessage(cause, '文字接入未完成，请重试本次提交。')
+  } finally {
+    busy.value = false
+  }
+}
+
 function requestClose() {
   if (!busy.value) emit('close')
 }
@@ -129,8 +158,12 @@ function requestClose() {
 
 <template>
   <RecordDrawer open title="接入简历" @close="requestClose">
+    <template #tabs>
+      <button type="button" :aria-pressed="inputMode === 'file'" :disabled="busy" @click="inputMode = 'file'">上传文件</button>
+      <button type="button" :aria-pressed="inputMode === 'paste'" :disabled="busy" @click="inputMode = 'paste'">粘贴文字</button>
+    </template>
     <form id="resume-intake" class="drawer-stack" novalidate :aria-busy="busy" @submit.prevent="submit">
-      <fieldset :disabled="busy" class="form-fieldset">
+      <fieldset v-if="inputMode === 'file'" :disabled="busy" class="form-fieldset">
         <section class="detail-section">
           <div class="detail-section-heading">
             <h3>上传文件</h3>
@@ -183,18 +216,29 @@ function requestClose() {
           </div>
         </section>
       </fieldset>
-      <p v-if="partial" class="drawer-note" role="status">
+      <fieldset v-else :disabled="busy" class="form-fieldset">
+        <section class="detail-section">
+          <label class="form-field">
+            <span>简历原文</span>
+            <textarea ref="textField" v-model="pastedText" rows="12" required
+              :aria-describedby="textInvalid ? 'resume-paste-limit resume-intake-error' : 'resume-paste-limit'"
+              :aria-invalid="textInvalid || undefined" />
+          </label>
+          <p id="resume-paste-limit" class="secondary">每次粘贴一份简历，最多 120,000 个字符。</p>
+        </section>
+      </fieldset>
+      <p v-if="inputMode === 'file' && partial" class="drawer-note" role="status">
         已受理 {{ partial.acceptedCount }} 份，未受理 {{ partial.rejectedCount }} 份。可重试本批或查看完整结果。
       </p>
-      <p v-if="error" class="register-warning" role="alert">{{ error }}</p>
-      <p v-if="busy" class="drawer-note" role="status">正在上传文件并登记解析任务。</p>
+      <p v-if="error" id="resume-intake-error" class="register-warning" role="alert">{{ error }}</p>
+      <p v-if="busy" class="drawer-note" role="status">{{ inputMode === 'file' ? '正在上传文件并登记解析任务。' : '正在保存原文并登记解析任务。' }}</p>
     </form>
     <template #footer>
       <button class="register-button" type="button" :disabled="busy" @click="requestClose">取消</button>
-      <button v-if="partial" class="register-button" type="button" :disabled="busy"
+      <button v-if="inputMode === 'file' && partial" class="register-button" type="button" :disabled="busy"
         @click="emit('imported', partial)">查看批次结果</button>
       <button class="register-button primary" type="submit" form="resume-intake" :disabled="busy">
-        {{ busy ? '正在接入…' : partial ? '重试本批' : files.length ? '接入 ' + files.length + ' 份简历' : '接入简历' }}
+        {{ busy ? '正在接入…' : inputMode === 'paste' ? '接入文字' : partial ? '重试本批' : files.length ? '接入 ' + files.length + ' 份简历' : '接入简历' }}
       </button>
     </template>
   </RecordDrawer>

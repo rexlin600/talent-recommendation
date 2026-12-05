@@ -30,8 +30,8 @@ const quick: FilterField[] = [
   { key: 'city', label: '当前城市' }, { key: 'degree', label: '学历', options: degrees },
 ]
 const advanced: FilterField[] = [
-  { key: 'company', label: '任职公司' }, { key: 'role', label: '任职职位' },
-  { key: 'intent', label: '期望职位' }, { key: 'expectedCity', label: '期望城市' },
+  { key: 'company', label: '任职公司' }, { key: 'role', label: '任职岗位' },
+  { key: 'intent', label: '期望岗位' }, { key: 'expectedCity', label: '期望城市' },
   { key: 'skill', label: '技能' }, { key: 'years', label: '最低工作年限', type: 'number' },
 ]
 const columns = [
@@ -72,7 +72,7 @@ function exportSelected() {
   const people = store.data.talents.filter(person => selected.value.includes(person.id))
   const csvCell = (value: string) => '"' + (/^[\s=+@-]/.test(value) ? "'" + value : value).replaceAll('"', '""') + '"'
   const csv = [
-    ['人才 ID', '姓名', '城市', '职位', '公司', '工作年限', '学历', '技能', '档案状态', '画像状态'],
+    ['人才 ID', '姓名', '城市', '岗位', '公司', '工作年限', '学历', '技能', '档案状态', '画像状态'],
     ...people.map(({ id, data, state, profile }) => [id, data.name, data.city, data.role, data.company,
       data.years, data.degree, data.skills, state, profile]),
   ].map(row => row.map(csvCell).join(',')).join('\r\n')

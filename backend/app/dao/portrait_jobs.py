@@ -1,117 +1,158 @@
-"""Read the confirmed, currently recruiting positions used in a portrait comparison."""
+"""Read the current published job portrait for talent recall."""
 
-from sqlalchemy import JSON, and_, column, func, or_, select, table
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.engine import Connection
 
+from app.common.enums.job_enums import JobStatus
 from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError
+from app.models.job import (
+    JOB_ARCHIVE_FIELD_TABLES,
+    job,
+    job_basic,
+    job_compensation,
+    job_recruiting,
+    job_work_address,
+)
+from app.models.job_portrait import (
+    job_portrait_build,
+    job_portrait_condition,
+    job_profile,
+)
+from app.schemas.job_portrait import JobPortraitState
 
-_JOB = table(
-    "job",
-    *(
-        column(k)
-        for k in ["id", "tenant_id", "current_profile_version", "status", "is_deleted"]
-    ),
-)
-_PROFILE = table(
-    "job_profile",
-    *(
-        column(k)
-        for k in [
-            "id",
-            "job_id",
-            "profile_version",
-            "state",
-            "title",
-            "title_concept_code",
-            "company_id",
-            "company_name",
-            "work_city",
-            "work_city_code",
-            "salary_min",
-            "salary_max",
-            "salary_currency",
-            "salary_period",
-            "education_level_min",
-            "work_years_min",
-            "work_years_max",
-            "industry_concept_code",
-            "confirmed_at",
-            "valid_until",
-            "is_deleted",
-        ]
-    ),
-)
-_REQUIREMENT = table(
-    "job_requirement",
-    *(
-        column(k)
-        for k in [
-            "id",
-            "job_profile_id",
-            "requirement_type",
-            "concept_code",
-            "certificate_id",
-            "requirement_name",
-            "evidence_origin",
-            "evidence_text",
-            "experience_group",
-            "is_must_have",
-            "min_proficiency_code",
-            "min_years",
-            "weight",
-            "is_deleted",
-        ]
-    ),
-    column("evidence_locator", JSON),
+_READY = JobPortraitState.READY
+_FACT_FIELDS = (
+    "title",
+    "title_concept_code",
+    "company_id",
+    "company_name",
+    "work_city",
+    "work_city_code",
+    "work_mode",
+    "employment_type",
+    "expected_start_date",
+    "salary_min",
+    "salary_max",
+    "salary_currency",
+    "salary_period",
+    "industry_concept_code",
+    "confirmed_at",
+    "valid_until",
 )
 
 
-def _current_profiles():
-    j, p = _JOB.c, _PROFILE.c
-    return _JOB.join(
-        _PROFILE,
+def _current_facts(expected_token=None):
+    j = job.c
+    filters = (
+        j.tenant_id == 0,
+        j.is_deleted == 0,
+        j.parse_snapshot_id.is_not(None),
+        j.confirmed_at.is_not(None),
+        or_(j.valid_until.is_(None), j.valid_until > func.now(3)),
+    )
+    if expected_token is not None:
+        filters += (j.facts_token == expected_token,)
+    return filters
+
+
+def _fact_fields():
+    j = job.c
+    return (
+        j.id,
+        j.id.label("job_id"),
+        j.facts_token,
+        *(JOB_ARCHIVE_FIELD_TABLES.get(name, job).c[name] for name in _FACT_FIELDS),
+    )
+
+
+def _recruiting():
+    r = job_recruiting.c
+    return r.job_id == job.c.id, r.is_deleted == 0, r.status == JobStatus.RECRUITING
+
+
+def _current_archive(*, include_compensation=True):
+    basic = job_basic.c
+    archived = job.join(job_recruiting, and_(*_recruiting())).join(
+        job_basic, and_(basic.job_id == job.c.id, basic.is_deleted == 0)
+    )
+    if not include_compensation:
+        return archived
+    for section in (job_compensation, job_work_address):
+        c = section.c
+        archived = archived.outerjoin(
+            section, and_(c.job_id == job.c.id, c.is_deleted == 0)
+        )
+    return archived
+
+
+def _current_portraits(portrait_id=None, *, include_compensation=True):
+    j, q, p = job.c, job_profile.c, job_portrait_build.c
+    archived = _current_archive(include_compensation=include_compensation)
+    return archived.join(job_profile, and_(q.job_id == j.id, q.is_deleted == 0)).join(
+        job_portrait_build,
         and_(
-            p.job_id == j.id,
-            p.profile_version == j.current_profile_version,
-            j.tenant_id == 0,
-            j.status == 2,
-            j.is_deleted == 0,
-            p.state == 2,
+            p.job_profile_id == q.id,
+            p.facts_token == j.facts_token,
+            p.state == _READY,
             p.is_deleted == 0,
-            or_(p.valid_until.is_(None), p.valid_until > func.now(3)),
+            p.id == (q.current_build_id if portrait_id is None else portrait_id),
         ),
     )
 
 
-def lock_current_job(connection, job_id, version):
-    j = _JOB.c
-    row = connection.scalar(select(j.id).select_from(_current_profiles()).where(
-        j.id == job_id, j.current_profile_version == version,
-    ).with_for_update())
-    if row is None:
-        raise BusinessError(ErrorCode.VERSION_CONFLICT, "所选岗位已更新或不再招聘，请刷新后重新选择。")
+def _changed():
+    return BusinessError(
+        ErrorCode.VERSION_CONFLICT,
+        "所选岗位的信息已更新或已停止招聘，请刷新后重新选择。",
+    )
+
+
+def lock_current_job(connection, job_id, expected_token):
+    j = job.c
+    identity = connection.scalar(
+        select(j.id)
+        .where(*_current_facts(expected_token), j.id == job_id)
+        .with_for_update()
+    )
+    if identity is None:
+        raise _changed()
+    # Writers lock the parent before updating recruitment. Use the same lock order
+    # and verify the recruitment row with a current read inside the transaction.
+    recruiting = job_recruiting.c
+    active = connection.scalar(
+        select(recruiting.id)
+        .where(
+            recruiting.job_id == identity,
+            recruiting.is_deleted == 0,
+            recruiting.status == JobStatus.RECRUITING,
+        )
+        .with_for_update()
+    )
+    if active is None:
+        raise _changed()
 
 
 def list_job_options(connection: Connection, search: str = "") -> list[dict]:
-    j, p = _JOB.c, _PROFILE.c
-    query = select(j.id, p.profile_version, p.title, p.company_name).select_from(
-        _current_profiles()
+    j, b = job.c, job_basic.c
+    query = (
+        select(j.id, b.title, b.company_name)
+        .select_from(_current_portraits(include_compensation=False))
+        .where(*_current_facts())
     )
     if term := search.strip():
         query = query.where(
             or_(
-                p.title.contains(term, autoescape=True),
-                p.company_name.contains(term, autoescape=True),
+                b.title.contains(term, autoescape=True),
+                b.company_name.contains(term, autoescape=True),
             )
         )
     rows = connection.execute(
-        query.order_by(p.confirmed_at.desc(), j.id.desc()).limit(50)
+        query.order_by(j.confirmed_at.desc(), j.id.desc()).limit(50)
     )
     return [
         {
             "id": str(row.id),
-            "version": row.profile_version,
             "title": row.title or f"岗位 #{row.id}",
             "company": row.company_name,
         }
@@ -119,34 +160,56 @@ def list_job_options(connection: Connection, search: str = "") -> list[dict]:
     ]
 
 
-def read_job_requirements(
-    connection: Connection, job_id: int, version: int
-) -> tuple[dict, list[dict]]:
-    p, r = _PROFILE.c, _REQUIREMENT.c
-    # Read the selected revision and all its requirements in a single snapshot.
-    statement = (
-        select(_PROFILE, _REQUIREMENT)
-        .select_from(
-            _current_profiles().outerjoin(
-                _REQUIREMENT, and_(r.job_profile_id == p.id, r.is_deleted == 0)
-            )
+def read_current_fact(connection: Connection, job_id: int, expected_token=None) -> dict:
+    j = job.c
+    row = (
+        connection.execute(
+            select(*_fact_fields())
+            .select_from(_current_archive())
+            .where(*_current_facts(expected_token), j.id == job_id)
         )
-        .where(_JOB.c.id == job_id, p.profile_version == version)
-        .order_by(r.id)
+        .mappings()
+        .first()
     )
-    rows = connection.execute(statement).mappings().all()
-    if not rows:
-        raise BusinessError(
-            ErrorCode.VERSION_CONFLICT, "所选岗位已更新或不再招聘，请刷新后重新选择。"
-        )
-    header = {col.name: rows[0][col] for col in p}
-    requirements = []
-    for row in rows:
-        if row[r.id] is not None:
-            item = {col.name: row[col] for col in r}
-            # Model suggestions remain identifiable even when imported with a mandatory flag.
-            item["effective_must_have"] = (
-                item["evidence_origin"] in (1, 2) and item["is_must_have"] == 1
+    if row is None:
+        raise _changed()
+    return dict(row)
+
+
+def read_job_requirements(
+    connection: Connection,
+    job_id: int,
+    *,
+    expected_token: int | None = None,
+    portrait_id: int | None = None,
+) -> tuple[dict, list[dict]]:
+    j, p, c = job.c, job_portrait_build.c, job_portrait_condition.c
+    header = (
+        connection.execute(
+            select(
+                *_fact_fields(),
+                p.id.label("portrait_id"),
+                p.job_profile_id,
             )
-            requirements.append(item)
-    return header, requirements
+            .select_from(_current_portraits(portrait_id))
+            .where(*_current_facts(expected_token), j.id == job_id)
+        )
+        .mappings()
+        .first()
+    )
+    if header is None:
+        read_current_fact(connection, job_id, expected_token)
+        raise BusinessError(
+            ErrorCode.VERSION_CONFLICT,
+            "岗位画像尚未就绪，请生成画像后再匹配。",
+        )
+    rows = connection.execute(
+        select(job_portrait_condition)
+        .where(
+            c.job_profile_id == header["job_profile_id"],
+            c.job_portrait_build_id == header["portrait_id"],
+            c.is_deleted == 0,
+        )
+        .order_by(c.sort_order)
+    ).mappings()
+    return dict(header), [dict(row) for row in rows]

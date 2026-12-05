@@ -48,7 +48,7 @@ INTENT_FIELDS = (
     ("salaryText", "期望薪资"),
     ("noticePeriodDays", "到岗时间"),
     ("expectedIndustry", "期望行业"),
-    ("expectedTitle", "期望职位"),
+    ("expectedTitle", "期望岗位"),
 )
 EXPERIENCES = (
     ("education", "教育经历"),

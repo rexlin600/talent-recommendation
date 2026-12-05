@@ -42,7 +42,7 @@
     --font-size-caption: 0.65625rem;
     font-size: var(--font-size-body);
   }
-  :is(.resume-workspace, .record-drawer.resume-detail, .record-drawer.talent-dossier) {
+  :is(.record-workspace, .record-drawer.record-detail, .record-drawer.talent-dossier) {
     --font-size-title: 1rem;
     --font-size-emphasis: 0.875rem;
     --font-size-section: 0.875rem;

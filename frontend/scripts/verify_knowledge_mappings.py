@@ -44,7 +44,7 @@ CATALOG_FIELDS = {
     "school": ("院校词库", "标准院校编号"),
     "major": ("专业词库", "标准专业编码"),
     "company": ("企业词库", "标准公司编号"),
-    "position": ("职位词库", "标准职位编码"),
+    "position": ("岗位词库", "标准岗位编码"),
     "industry": ("行业词库", "标准行业编码"),
     "function": ("职能词库", "标准职能编码"),
     "skill": ("技能与工具词库", "标准技能编码"),
@@ -488,7 +488,7 @@ def verify_single_review(page, item, output=None):
         ).to_have_count(0)
         if item["catalog"] == "position":
             expect(
-                method.get_by_role("heading", name="从「行业词库」选择职位所属行业 *")
+                method.get_by_role("heading", name="从「行业词库」选择岗位所属行业 *")
             ).to_be_visible()
         select_action(panel, "bind")
     capture(page, output, "04-单条审核面板")

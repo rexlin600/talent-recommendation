@@ -14,7 +14,17 @@ talent_resume = Table(
     Column("bind_method", mysql.TINYINT(unsigned=True), nullable=False),
     Column("bind_reason", mysql.JSON(none_as_null=True), nullable=False),
     *audit_columns(),
-    Index("uk_talent_resume_current", "resume_id", "is_deleted", unique=True),
-    Index("idx_talent_resume_owner", "talent_id", "is_deleted", "resume_id"),
     **MYSQL_TABLE_OPTIONS,
+)
+Index(
+    "uk_talent_resume_current",
+    talent_resume.c.resume_id,
+    talent_resume.c.is_deleted,
+    unique=True,
+)
+Index(
+    "idx_talent_resume_owner",
+    talent_resume.c.talent_id,
+    talent_resume.c.is_deleted,
+    talent_resume.c.resume_id,
 )

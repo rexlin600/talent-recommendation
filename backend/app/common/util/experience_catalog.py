@@ -9,6 +9,7 @@ from app.common.util.resume_text_util import resume_lookup_key
 
 _CLAUSES = re.compile(r"[。！？；;，,\n]+")
 _TITLE_PARTS = re.compile(r"[()\[\]/／、|]+")
+_TITLE_QUALIFIERS = re.compile(r"(?<=\()[^()]+(?=\))|(?<=\[)[^\[\]]+(?=\])")
 _POSITION_QUALIFIER = re.compile(r"^(?:高级|资深|初级|见习)|(?:岗位|一职|工作)$")
 _CONTEXT_ONLY = re.compile(
     r"未曾|没有|并非|不涉及|未涉及|计划|打算|未来|希望|岗位要求|职位要求|"
@@ -118,9 +119,10 @@ def position_clues(row):
             if _CONTEXT_ONLY.search(key) or _NEGATED.search(key):
                 continue
             yield ExperienceClue(basis, text, key, "exact")
-            head = key.partition("(")[0].strip()
-            for part in _TITLE_PARTS.split(key):
-                part = part.strip()
+            head = key.partition("(")[0].partition("[")[0].strip()
+            # A catalog category can itself contain a separator, such as 党务/党群.
+            parts = (*_TITLE_QUALIFIERS.findall(key), *_TITLE_PARTS.split(key))
+            for part in dict.fromkeys(value.strip() for value in parts):
                 stripped = _POSITION_QUALIFIER.sub("", part).strip()
                 for term in dict.fromkeys((part, stripped)):
                     if len(term) >= 2 and term != key:

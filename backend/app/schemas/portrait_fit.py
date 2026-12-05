@@ -2,13 +2,13 @@ from typing import Annotated, Literal
 
 from pydantic import Field, model_validator
 
+from app.schemas.job_portrait import PortraitTier
 from app.schemas.resume.profile import RecordId, RequiredName, ResumeData
 from app.schemas.talent_profile import ProfileEvidence
 
 
 class JobOption(ResumeData):
     id: RecordId
-    version: int
     title: str
     company: str | None = None
 
@@ -20,7 +20,6 @@ class FitTarget(ResumeData):
 class CatalogTarget(FitTarget):
     kind: Literal["catalog"]
     job_id: RecordId
-    job_version: int = Field(ge=1)
 
 
 class ManualTarget(FitTarget):
@@ -42,6 +41,7 @@ Target = Annotated[CatalogTarget | ManualTarget, Field(discriminator="kind")]
 class RequirementResult(ResumeData):
     requirement: str
     required: bool
+    tier: PortraitTier | None = None
     state: Literal["supported", "gap", "unknown"]
     observation: str
     experience_group: str | None = None
@@ -50,6 +50,5 @@ class RequirementResult(ResumeData):
 
 class JobComparison(ResumeData):
     title: str
-    job_version: int | None = None
     profile_version: int
     results: list[RequirementResult]

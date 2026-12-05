@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 
 from app.apps.task.install_resume_jobs import install
+from app.apps.task.jobs.job_jobs import JOB_JOBS
 from app.apps.task.jobs.resume_jobs import RESUME_JOBS
 from app.apps.task.jobs.talent_jobs import (
     PROFILE_BUILD,
@@ -43,7 +44,7 @@ class ProfileSchedulerInstallTests(unittest.TestCase):
                 c.exec_driver_sql(statement.group())
                 self.addCleanup(self.drop_test_table, engine, table)
 
-        all_jobs = (*RESUME_JOBS, *TALENT_JOBS)
+        all_jobs = (*RESUME_JOBS, *TALENT_JOBS, *JOB_JOBS)
         first = install(engine, "portrait-integration-test")
         self.assertEqual(first["added"], len(all_jobs))
         with engine.begin() as c:

@@ -18,6 +18,12 @@ from app.common.util.resume_demographics import (
     gender_from_text,
     reported_age_from_quote,
 )
+from app.common.util.resume_education_mode import (
+    EDUCATION_MODES,
+    education_mode_offset,
+    education_modes,
+    split_education_mode_suffix,
+)
 from app.common.util.resume_file_util import SourceText
 from app.common.util.resume_text_util import (
     resume_compact_key,
@@ -227,6 +233,16 @@ def _add(
     for key, value in values.items():
         if key not in row and value not in (None, ""):
             row[key] = value
+            if key in EDUCATION_MODES and (
+                span := education_mode_offset(line.raw, key, value)
+            ):
+                start, end = span
+                evidence.append(
+                    source.evidence(
+                        f"{path}.{key}", line.raw[start:end], line.offset + start
+                    )
+                )
+                continue
             for index in range(0, len(line.raw), 1000):
                 evidence.append(
                     source.evidence(
@@ -610,7 +626,8 @@ def _add_pdf_evaluation(data, lines, source, evidence) -> None:
 def _enrich_pdf_education(data, lines, source, evidence, parse_range) -> None:
     education = data.setdefault("education", [])
     for heading, date in pairwise(lines):
-        school = _PDF_SCHOOL.fullmatch(_CJK_GAP.sub("", heading.text))
+        heading_text, modes = split_education_mode_suffix(heading.text)
+        school = _PDF_SCHOOL.fullmatch(_CJK_GAP.sub("", heading_text))
         dates = resume_compact_key(date.text)
         if not school or not _PDF_RANGE.fullmatch(dates):
             continue
@@ -621,6 +638,7 @@ def _enrich_pdf_education(data, lines, source, evidence, parse_range) -> None:
             "schoolName": school["school"][:192],
             "majorName": school["major"].strip(),
             "educationLevel": EDUCATION[school["level"]],
+            **modes,
         }
         if item := _append_or_match(
             education, "schoolName", values["schoolName"], values | period
@@ -740,7 +758,11 @@ def enrich_word_export(data, source, evidence, parse_range) -> None:
             heading, date_line = sections[section][number : number + 2]
             _add(row, values, path, source, evidence, heading)
             if section == "education":
-                for token in date_line.text[date_line.text.find(" ") + 1 :].split():
+                date_end = _WORD_PERIOD.search(date_line.text).end()
+                education_text = date_line.text[date_end:]
+                period.update(education_modes(education_text))
+                level_text, _ = split_education_mode_suffix(education_text)
+                for token in level_text.strip(" ()·|").split():
                     if token in EDUCATION:
                         period["educationLevel"] = EDUCATION[token]
                         break
@@ -757,14 +779,21 @@ def enrich_word_export(data, source, evidence, parse_range) -> None:
 
 
 def _layout_education(line: _Line, source: SourceText, parse_range) -> dict:
-    dated = _DATES.fullmatch(line.text) or (
-        source.pages and _DATES_FIRST.fullmatch(line.text)
+    header, trailing_modes = split_education_mode_suffix(line.text)
+    dated = _DATES.fullmatch(header) or (
+        source.pages and _DATES_FIRST.fullmatch(header)
     )
     school = _SCHOOL.match(dated["name"]) if dated else None
     if not school:
         return {}
     values = {"schoolName": school[1], **parse_range(dated["dates"])}
     major = dated["name"][school.end() :].strip()
+    major, major_modes = split_education_mode_suffix(major)
+    values.update(
+        (field, value)
+        for field, value in (trailing_modes | major_modes).items()
+        if trailing_modes.get(field, value) == major_modes.get(field, value)
+    )
     if source.pages:
         columns = re.split(r"[ \t]{2,}", major)
         if columns[0] in EDUCATION:
@@ -838,6 +867,9 @@ def enrich_layout_fields(
                     if label["label"] in labels
                 }
                 _add(row, values, f"education.{index}", source, evidence, line)
+            elif modes := education_modes(line.text):
+                flush_education()
+                _add(row, modes, f"education.{index}", source, evidence, line)
             elif not date_match and not _SCHOOL.match(line.text):
                 activity_lines.append(line)
             else:

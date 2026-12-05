@@ -11,7 +11,7 @@ const main = ref<HTMLElement | null>(null)
 const collapsed = ref(window.matchMedia('(max-width: 600px)').matches)
 const navigationKey = 'workbench-navigation-collapsed'
 const connectionLabels = { idle: '等待检查服务', checking: '正在检查服务', online: '服务已连接', offline: '服务连接失败' }
-const localRecords = computed(() => route.name === 'jobs' || (route.name === 'talents' && isTalentExampleView(route.query)))
+const localRecords = computed(() => route.name === 'talents' && isTalentExampleView(route.query))
 
 function toggleNavigation() {
   collapsed.value = !collapsed.value

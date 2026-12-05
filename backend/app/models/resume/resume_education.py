@@ -38,12 +38,23 @@ resume_education = Table(
         nullable=False,
         server_default=text("2"),
     ),
+    Column(
+        "is_unified_admission",
+        mysql.TINYINT(unsigned=True),
+        nullable=False,
+        server_default=text("2"),
+        comment="招生方式 0 非统招、1 统招、2 未知",
+    ),
     *audit_columns(),
     Column("coursework", mysql.TEXT()),
     Column("activity_description", mysql.TEXT()),
     CheckConstraint("is_ongoing IN (0, 1, 2)", name="ck_resume_education_is_ongoing"),
     CheckConstraint(
         "is_full_time IN (0, 1, 2)", name="ck_resume_education_is_full_time"
+    ),
+    CheckConstraint(
+        "is_unified_admission IN (0, 1, 2)",
+        name="ck_resume_education_is_unified_admission",
     ),
     **MYSQL_TABLE_OPTIONS,
 )

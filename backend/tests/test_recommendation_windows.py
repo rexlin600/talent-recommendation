@@ -15,6 +15,7 @@ from app.core.config import Settings
 from app.core.database.engine import database_engine
 from app.dao.talent_construction import mark_profile_pending
 from app.dao.talent_profile import refresh_resume_portrait_knowledge
+from app.models.job import job_basic, job_qualification, job_recruiting
 from app.models.knowledge import kb_mapping_occurrence
 from app.models.recommendation import (
     recommend_window,
@@ -105,20 +106,23 @@ class RecommendationWindowMySQLTests(unittest.TestCase):
             c.execute(delete(recommend_window_item).where(i.window_id.in_(windows)))
             c.execute(delete(recommend_window).where(w.job_id.in_(self.jobs)))
             c.execute(delete(talent_job_match).where(m.job_id.in_(self.jobs)))
-            for job, (source, task, snapshot) in self.jobs.items():
+            for job, (profile, task, snapshot) in self.jobs.items():
+                for table in (job_basic, job_qualification, job_recruiting):
+                    c.execute(delete(table).where(table.c.job_id == job))
                 c.execute(
-                    text(
-                        "DELETE FROM job_requirement WHERE job_profile_id IN (SELECT id FROM job_profile WHERE job_id=:id)"
-                    ),
-                    {"id": job},
+                    text("DELETE FROM job_portrait_condition WHERE job_profile_id=:id"),
+                    {"id": profile},
                 )
-                c.execute(text("DELETE FROM job_profile WHERE job_id=:id"), {"id": job})
+                c.execute(
+                    text("DELETE FROM job_portrait_build WHERE job_profile_id=:id"),
+                    {"id": profile},
+                )
+                c.execute(text("DELETE FROM job_profile WHERE id=:id"), {"id": profile})
                 c.execute(
                     text("DELETE FROM job_parse_snapshot WHERE id=:id"),
                     {"id": snapshot},
                 )
                 c.execute(text("DELETE FROM job_parse_task WHERE id=:id"), {"id": task})
-                c.execute(text("DELETE FROM job_source WHERE id=:id"), {"id": source})
                 c.execute(text("DELETE FROM job WHERE id=:id"), {"id": job})
             profiles = select(talent_profile.c.id).where(
                 talent_profile.c.talent_id.in_(list(self.owners))
@@ -231,67 +235,131 @@ class RecommendationWindowMySQLTests(unittest.TestCase):
     def job(self, *, min_years=2):
         with self.engine.begin() as c:
             job = c.execute(
-                text(
-                    "INSERT INTO job(source_system,source_job_key,current_profile_version,status) VALUES (:marker,:key,1,2)"
-                ),
-                {"marker": self.marker, "key": uuid4().hex},
-            ).lastrowid
-            source = c.execute(
                 text("""
-                INSERT INTO job_source(job_id, source_version, ingest_method, jd_text, sha256)
-                VALUES (:job,'1',1,'模拟岗位要求',:digest)
-            """),
-                {"job": job, "digest": sha256(self.marker.encode()).hexdigest()},
-            ).lastrowid
-            task = c.execute(
-                text("""
-                INSERT INTO job_parse_task(job_source_id, attempt_no, status, parser_version)
-                VALUES (:source,1,3,'recommendation-fixture')
-            """),
-                {"source": source},
-            ).lastrowid
-            snapshot = c.execute(
-                text("""
-                INSERT INTO job_parse_snapshot(parse_task_id, parsed_json, quality_status)
-                VALUES (:task,JSON_OBJECT(),1)
-            """),
-                {"task": task},
-            ).lastrowid
-            self.jobs[job] = source, task, snapshot
-            profile = c.execute(
-                text(
-                    "INSERT INTO job_profile(job_id,profile_version,parse_snapshot_id,state,title,confirmed_at,work_years_min) VALUES (:job,1,:snapshot,2,:title,CURRENT_TIMESTAMP,:years)"
-                ),
+                INSERT INTO job(source_system,source_job_key,facts_token,confirmed_at)
+                VALUES (:marker,:key,1,CURRENT_TIMESTAMP)
+                """),
                 {
-                    "job": job,
-                    "snapshot": snapshot,
-                    "title": f"合成岗位 {self.marker}",
-                    "years": min_years,
+                    "marker": self.marker,
+                    "key": uuid4().hex,
                 },
             ).lastrowid
             c.execute(
+                job_basic.insert().values(job_id=job, title=f"合成岗位 {self.marker}")
+            )
+            c.execute(
+                job_qualification.insert().values(job_id=job, work_years_min=min_years)
+            )
+            c.execute(job_recruiting.insert().values(job_id=job, status=2))
+            task = c.execute(
                 text("""
-                INSERT INTO job_requirement(job_profile_id,requirement_type,concept_code,requirement_name,evidence_origin,experience_group,is_must_have)
-                VALUES (:profile,2,:code,:name,1,'same-delivery',:mandatory)
+                INSERT INTO job_parse_task(tenant_id, submitted_at)
+                VALUES (0,CURRENT_TIMESTAMP)
             """),
+            ).lastrowid
+            snapshot = c.execute(
+                text("""
+                INSERT INTO job_parse_snapshot(
+                    parse_task_id, job_id, input_id, source_version, ingest_method, input_text,
+                    sha256, attempt_no, status, parser_version, parsed_json, quality_status
+                ) VALUES (:task,:job,:job,'1',1,'模拟岗位要求',:digest,1,3,'recommendation-fixture',JSON_OBJECT(),1)
+            """),
+                {
+                    "task": task,
+                    "job": job,
+                    "digest": sha256(self.marker.encode()).hexdigest(),
+                },
+            ).lastrowid
+            profile = c.execute(
+                text("INSERT INTO job_profile(job_id) VALUES (:job)"),
+                {"job": job},
+            ).lastrowid
+            self.jobs[job] = profile, task, snapshot
+            c.execute(
+                text("UPDATE job SET parse_snapshot_id=:snapshot WHERE id=:job"),
+                {"job": job, "snapshot": snapshot},
+            )
+            self.publish_job_portrait(c, job, profile, 1, 1, min_years=min_years)
+        return job
+
+    def publish_job_portrait(
+        self, conn, job, profile, facts_token, build_key, *, min_years=2
+    ):
+        portrait = conn.execute(
+            text("""
+            INSERT INTO job_portrait_build(job_profile_id,facts_token,
+                input_digest,model_version,producer_version,state)
+            VALUES (:profile,:token,:digest,'fixture','fixture',3)
+        """),
+            {
+                "profile": profile,
+                "token": facts_token,
+                "digest": sha256(f"{job}:{facts_token}:{build_key}".encode()).digest(),
+            },
+        ).lastrowid
+        proof = (
+            '[{"sourceTable":"job","sourceId":"'
+            + str(job)
+            + '","field":"title","quote":"测试依据"}]'
+        )
+        conn.execute(
+            text("""
+            INSERT INTO job_portrait_condition (
+                job_profile_id,job_portrait_build_id,sort_order,tier,dimension,kind,label,concept_code,min_value,unit,
+                experience_group,basis,evidence
+            ) VALUES (:profile,:portrait,:sort_order,:tier,:dimension,:kind,:label,:code,:minimum,:unit,
+                :group_key,'explicit',:proof)
+        """),
+            [
+                {
+                    "profile": profile,
+                    "portrait": portrait,
+                    "sort_order": index + 1,
+                    "tier": "required" if index == 0 else "bonus",
+                    "dimension": "capability",
+                    "kind": "tool",
+                    "label": name,
+                    "code": code,
+                    "minimum": None,
+                    "unit": None,
+                    "group_key": "same-delivery",
+                    "proof": proof,
+                }
+                for index, (code, name) in enumerate(
+                    zip(self.codes, self.names, strict=True)
+                )
+            ]
+            + (
                 [
                     {
                         "profile": profile,
-                        "code": code,
-                        "name": name,
-                        "mandatory": index == 0,
+                        "portrait": portrait,
+                        "sort_order": len(self.codes) + 1,
+                        "tier": "hard",
+                        "dimension": "basic",
+                        "kind": "work_years",
+                        "label": "工作经验",
+                        "code": None,
+                        "minimum": min_years,
+                        "unit": "year",
+                        "group_key": None,
+                        "proof": proof,
                     }
-                    for index, (code, name) in enumerate(
-                        zip(self.codes, self.names, strict=True)
-                    )
-                ],
-            )
-        return job
+                ]
+                if min_years is not None
+                else []
+            ),
+        )
+        conn.execute(
+            text("UPDATE job_profile SET current_build_id=:build WHERE id=:profile"),
+            {"build": portrait, "profile": profile},
+        )
+        return portrait
 
-    def open(self, job, size=2, version=1):
+    def open(self, job, size=2):
         return self.client.post(
             f"/v1/recommendations/jobs/{job}/windows",
-            json={"jobVersion": version, "size": size},
+            json={"size": size},
         )
 
     def envelope(self, response):
@@ -374,6 +442,39 @@ class RecommendationWindowMySQLTests(unittest.TestCase):
         self.assertNotIn(late, self.match_rows(job))
         self.assertEqual(self.envelope(self.client.get(window)), again)
 
+    def test_no_explicit_requirements_preserves_candidates_and_skips_enhanced_recall(
+        self,
+    ):
+        job = self.job()
+        candidate = self.applicant(months=None)
+        with self.engine.begin() as c:
+            c.execute(
+                text("""
+                    DELETE c FROM job_portrait_condition c
+                    JOIN job_profile p ON p.id=c.job_profile_id
+                    WHERE p.job_id=:job AND c.sort_order<>1
+                """),
+                {"job": job},
+            )
+            c.execute(
+                text("""
+                    UPDATE job_portrait_condition c
+                    JOIN job_profile p ON p.id=c.job_profile_id
+                    SET c.label='工作经验不限',c.kind='experience',c.concept_code=NULL
+                    WHERE p.job_id=:job
+                """),
+                {"job": job},
+            )
+        response = self.envelope(self.open(job))
+        self.assertEqual((response["unknownCount"], response["excludedCount"]), (0, 0))
+        self.assertEqual(
+            [int(row["talentId"]) for row in response["items"]], [candidate]
+        )
+        self.assertEqual(response["items"][0]["requirements"], [])
+        self.assertEqual(response["items"][0]["reason"], "岗位未设置必备筛选条件")
+        self.lexical.assert_not_called()
+        self.vector.assert_not_called()
+
     def test_recall_deduplicates_and_rejects_old_generation_and_profile_version(self):
         job = self.job()
         base = self.applicant()
@@ -427,22 +528,23 @@ class RecommendationWindowMySQLTests(unittest.TestCase):
             ).all()
         self.assertCountEqual(owners, [base, current])
 
-    def test_job_versions_must_be_current_and_confirmed_when_opened_or_refilled(self):
+    def test_changed_job_blocks_recommendations_until_its_current_portrait_is_ready(
+        self,
+    ):
         job = self.job()
-        self.assertEqual(self.open(job, version=2).status_code, 409)
         window = self.envelope(self.open(job))["id"]
         with self.engine.begin() as c:
             c.execute(
-                text(
-                    "INSERT INTO job_profile(job_id,profile_version,parse_snapshot_id,state,title) VALUES (:id,2,:snapshot,1,'新版草稿')"
-                ),
-                {"id": job, "snapshot": self.jobs[job][2]},
-            )
-            c.execute(
-                text("UPDATE job SET current_profile_version=2 WHERE id=:id"),
+                text("UPDATE job SET facts_token=2, confirmed_at=NULL WHERE id=:id"),
                 {"id": job},
             )
-        self.assertEqual(self.open(job, version=2).status_code, 409)
+        self.assertEqual(self.open(job).status_code, 409)
+        with self.engine.begin() as c:
+            c.execute(
+                text("UPDATE job SET confirmed_at=CURRENT_TIMESTAMP WHERE id=:id"),
+                {"id": job},
+            )
+        self.assertEqual(self.open(job).status_code, 409)
         self.assertEqual(
             self.client.get(f"/v1/recommendations/windows/{window}").status_code, 409
         )
@@ -453,10 +555,28 @@ class RecommendationWindowMySQLTests(unittest.TestCase):
             409,
         )
         with self.engine.begin() as c:
-            c.execute(
-                text(
-                    "UPDATE job_profile SET state=2,confirmed_at=CURRENT_TIMESTAMP WHERE job_id=:id AND profile_version=2"
-                ),
-                {"id": job},
-            )
-        self.assertEqual(self.envelope(self.open(job, version=2))["jobVersion"], 2)
+            self.publish_job_portrait(c, job, self.jobs[job][0], 2, 2)
+        published = self.envelope(self.open(job))
+        self.assertNotIn("jobVersion", published)
+        self.assertNotIn("jobPortraitVersion", published)
+
+    def test_window_keeps_independent_portrait_generation_for_same_fact(self):
+        job = self.job()
+        first = self.envelope(self.open(job))
+        with self.engine.begin() as c:
+            replacement = self.publish_job_portrait(c, job, self.jobs[job][0], 1, 2)
+        second = self.envelope(self.open(job))
+        first_again = self.envelope(
+            self.client.get(f"/v1/recommendations/windows/{first['id']}")
+        )
+        self.assertEqual(first_again, first)
+        with self.engine.connect() as c:
+            windows = recommend_window.c
+            pinned = c.scalars(
+                select(windows.job_portrait_id)
+                .where(windows.id.in_((int(first["id"]), int(second["id"]))))
+                .order_by(windows.id)
+            ).all()
+        self.assertEqual(len(pinned), 2)
+        self.assertNotEqual(pinned[0], pinned[1])
+        self.assertEqual(pinned[1], replacement)

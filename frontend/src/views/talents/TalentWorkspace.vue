@@ -35,14 +35,14 @@ let rebuildTrigger: HTMLElement | null = null
 const states = [1, 2, 3, 4] as const
 const educationLevels = [1, 2, 3, 4, 5, 6].map(resumeEducationLabel)
 const quick: FilterField[] = [
-  { key: 'q', label: '搜索人才', type: 'search', placeholder: '姓名、人才 ID、任职公司、任职职位' },
+  { key: 'q', label: '搜索人才', type: 'search', placeholder: '姓名、人才 ID、任职公司、任职岗位' },
   { key: 'city', label: '所在地' },
   { key: 'education', label: '学历', options: educationLevels },
 ]
 const advanced: FilterField[] = [
   { key: 'school', label: '毕业院校' },
   { key: 'company', label: '任职公司' },
-  { key: 'position', label: '任职职位' },
+  { key: 'position', label: '任职岗位' },
   { key: 'expectedCity', label: '期望城市' },
   { key: 'jobSearchStatus', label: '求职状态', options: [...talentJobSearchLabels] },
 ]
@@ -51,7 +51,7 @@ const columns = [
   { key: 'intent', label: '求职意向', width: 157, minWidth: 124, grow: true },
   { key: 'work', label: '最近任职', width: 199, minWidth: 157, grow: true },
   { key: 'industry', label: '行业', width: 108, minWidth: 80, insertBefore: 'portrait' },
-  { key: 'position', label: '职位', width: 126, minWidth: 88, insertBefore: 'portrait' },
+  { key: 'position', label: '岗位', width: 126, minWidth: 88, insertBefore: 'portrait' },
   { key: 'roleTags', label: '岗位标签', width: 168, minWidth: 126, insertBefore: 'portrait' },
   { key: 'portrait', label: '个人优势', width: 274, minWidth: 196, grow: true },
   { key: 'risk', label: '风险与冲突', width: 153, minWidth: 114 },
