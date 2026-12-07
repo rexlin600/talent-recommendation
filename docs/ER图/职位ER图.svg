@@ -295,9 +295,11 @@ text {font-family:-apple-system,"PingFang SC","Microsoft YaHei","Noto Sans CJK S
 <text x="1018" y="257" class="field key" data-column="id">PK id</text>
 <text x="1143" y="257" class="field" data-column="job_id">job_id</text>
 <text x="1298" y="257" class="field" data-column="parse_task_id">parse_task_id</text>
+<text x="1466" y="257" class="field" data-column="status">status</text>
 <text x="1018" y="279" class="field" data-column="input_id">input_id</text>
-<text x="1188" y="279" class="field" data-column="attempt_no">attempt_no</text>
-<text x="1358" y="279" class="field" data-column="raw_text">raw_text</text>
+<text x="1143" y="279" class="field" data-column="attempt_no">attempt_no</text>
+<text x="1298" y="279" class="field" data-column="raw_text">raw_text</text>
+<text x="1426" y="279" class="field" data-column="quality_status">quality_status</text>
 </g>
 <g id="job_parse_task" data-graph-role="node" data-graph-bounds="1890 180 2329 296" data-node-id="job_parse_task" data-table-category="parse" data-table-role="detail">
 <title>解析批次 · job_parse_task</title>
@@ -318,6 +320,8 @@ text {font-family:-apple-system,"PingFang SC","Microsoft YaHei","Noto Sans CJK S
 <text x="631" y="1477" class="field" data-column="job_profile_id">job_profile_id</text>
 <text x="506" y="1499" class="field" data-column="state">state</text>
 <text x="706" y="1499" class="field" data-column="finished_at">finished_at</text>
+<text x="506" y="1521" class="field" data-column="facts_token">facts_token</text>
+<text x="706" y="1521" class="field" data-column="base_build_id">base_build_id</text>
 </g>
 <g id="job_profile" data-graph-role="node" data-graph-bounds="1040 1400 1450 1510" data-node-id="job_profile" data-table-category="portrait" data-table-role="detail">
 <title>画像主档 · job_profile</title>
@@ -340,13 +344,17 @@ text {font-family:-apple-system,"PingFang SC","Microsoft YaHei","Noto Sans CJK S
 <text x="1922" y="1477" class="field" data-column="tier">tier</text>
 <text x="1576" y="1499" class="field" data-column="job_portrait_build_id">job_portrait_build_id</text>
 <text x="1820" y="1499" class="field" data-column="evidence">evidence</text>
+<text x="1576" y="1521" class="field" data-column="enabled">enabled</text>
+<text x="1701" y="1521" class="field" data-column="priority">priority</text>
+<text x="1820" y="1521" class="field" data-column="rule">rule</text>
+<text x="1922" y="1521" class="field" data-column="adjustment">adjustment</text>
 </g>
 <g id="reading-guide" data-graph-role="reserved" data-graph-bounds="44 129 928 330" >
 <rect x="44" y="129" width="884" height="201" rx="11" fill="#fff" stroke="#d4dfeb" />
 <text x="69" y="166" class="guide-title" >章节与明细的归属</text>
 <text x="69" y="205" class="muted" >章节主表以唯一 job_id 关联岗位，可随档案一次确认。</text>
 <text x="69" y="245" class="muted" >一对多明细用同一 job_id 关联其章节主表。</text>
-<text x="69" y="283" class="muted" >招聘状态独立维护。客户和面试共用联系人。</text>
+<text x="69" y="283" class="muted" >招聘状态 · 1 草稿、2 招聘中、3 暂停、4 已关闭、5 已满员</text>
 </g>
 <text x="1032" y="674" class="count" text-anchor="end">1</text>
 <text x="882" y="479" class="count" text-anchor="start">0..1</text>

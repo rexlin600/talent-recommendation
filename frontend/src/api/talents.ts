@@ -53,7 +53,7 @@ export const talentApi = {
     }, base),
 }
 
-export const talentStateLabels = { 1: '正常', 2: '停用', 3: '已归档', 4: '已合并' } as const
+export const talentStateLabels = { 1: '正常', 2: '停用', 3: '已归档', 4: '已合并' } as const satisfies Record<TalentSummary['state'], string>
 export const talentJobSearchLabels = ['未知', '求职中', '在看机会', '暂不考虑'] as const
 
 export const talentStateLabel = (state: TalentSummary['state']) => talentStateLabels[state] ?? '未知'
@@ -63,7 +63,7 @@ const profileStateLabels = {
   1: '待生成',
   2: '可用',
   3: '已撤下',
-  4: '失败',
+  4: '生成失败',
   5: '生成中',
   6: '待更新',
 } satisfies Record<components['schemas']['ProfileState'], string>

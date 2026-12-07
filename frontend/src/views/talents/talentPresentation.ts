@@ -1,5 +1,10 @@
-import type { ProfileEvidence, ProfileItem, TalentDetail, TalentPortrait, TalentSummary } from '../../api/talents'
+import { talentProfileStatus, talentStateLabels, type ProfileEvidence, type ProfileItem, type TalentDetail, type TalentPortrait, type TalentSummary } from '../../api/talents'
+import type { Talent } from '../../domain/recruitment'
 import { formatResumePeriod, resumeEducationLabel } from '../resumes/resumePresentation'
+
+export const talentExampleStateLabel = (state: Talent['state']) => talentStateLabels[state === '活跃' ? 1 : 2]
+const exampleProfileStates = { 待构建: 1, 已就绪: 2, 待更新: 6 } as const
+export const talentExampleProfileLabel = (state: Talent['profile']) => talentProfileStatus(exampleProfileStates[state]).status
 
 export function talentJobPeriod(row: TalentSummary, mode: 'detail' | 'list' = 'detail') {
   return formatResumePeriod({

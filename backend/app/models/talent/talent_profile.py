@@ -1,6 +1,7 @@
 from sqlalchemy import Column, Index, Table, text
 from sqlalchemy.dialects import mysql
 
+from app.common.enums.talent_enums import ProfileState
 from app.models.table_columns import MYSQL_TABLE_OPTIONS, audit_columns, primary_id
 
 from ._metadata import metadata
@@ -21,7 +22,11 @@ talent_profile = Table(
     Column("input_digest", mysql.BINARY(32)),
     Column("generator_version", mysql.VARCHAR(64)),
     Column(
-        "state", mysql.TINYINT(unsigned=True), nullable=False, server_default=text("1")
+        "state",
+        mysql.TINYINT(unsigned=True),
+        nullable=False,
+        server_default=text("1"),
+        comment=ProfileState.__doc__,
     ),
     Column("generated_at", mysql.DATETIME(fsp=3)),
     Column("failure_code", mysql.VARCHAR(64, charset="ascii", collation="ascii_bin")),

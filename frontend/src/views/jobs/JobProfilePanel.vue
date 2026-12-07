@@ -4,7 +4,7 @@ import type { JobProfileInput, JobRecordFields, JobSection } from '../../api/job
 import JobInputField from './JobInputField.vue'
 import { fieldLabel, profileChapters, profileGroups, sectionSpecs, type JobField } from './jobProfileFields'
 
-const props = defineProps<{ editing?: boolean }>()
+const props = defineProps<{ editing?: boolean; minimumEducationLabel?: string }>()
 const data = defineModel<JobProfileInput>({ required: true })
 const headingPrefix = useId()
 let nextKey = 0
@@ -61,7 +61,8 @@ function fieldsFor(name: JobSection, row: JobRecordFields, fields: JobField[]) {
 
 function readFacts(fields: JobField[], row: JobRecordFields) {
   return fields.flatMap(field => {
-    const value = fieldLabel(row[field.key], field)
+    const value = field.key === 'educationLevelMin' && props.minimumEducationLabel
+      ? props.minimumEducationLabel : fieldLabel(row[field.key], field)
     if (!value.trim()) return []
     const displayLength = [...value].reduce((length, character) => length + (character.charCodeAt(0) > 255 ? 2 : 1), 0)
     const wide = /[\r\n]/.test(value) || displayLength > 36

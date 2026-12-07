@@ -1,6 +1,7 @@
 from sqlalchemy import Column, Index, Table, text
 from sqlalchemy.dialects import mysql
 
+from app.common.enums.resume_enums import ResumeStatus
 from app.models.table_columns import MYSQL_TABLE_OPTIONS, audit_columns, primary_id
 
 from ._metadata import baseline_metadata
@@ -36,7 +37,11 @@ resume = Table(
     ),
     Column("credentials", mysql.JSON(none_as_null=True)),
     Column(
-        "status", mysql.TINYINT(unsigned=True), nullable=False, server_default=text("1")
+        "status",
+        mysql.TINYINT(unsigned=True),
+        nullable=False,
+        server_default=text("1"),
+        comment=ResumeStatus.__doc__,
     ),
     Column("invalid_reason", mysql.VARCHAR(1000)),
     *audit_columns(),
@@ -51,7 +56,7 @@ resume = Table(
     Column(
         "portrait_knowledge_snapshot",
         mysql.JSON(none_as_null=True),
-        comment="简历档案确认入库时冻结的画像词库依据",
+        comment="当前档案的词库依据、确定性引用及可用原文证据",
     ),
     Column(
         "manual_profile_protection",

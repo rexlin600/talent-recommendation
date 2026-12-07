@@ -1,6 +1,7 @@
 from sqlalchemy import Column, Index, Table, text
 from sqlalchemy.dialects import mysql
 
+from app.common.enums.talent_enums import MatchStatus
 from app.models.table_columns import MYSQL_TABLE_OPTIONS, audit_columns, primary_id
 
 from ._metadata import metadata
@@ -15,7 +16,11 @@ talent_match_candidate = Table(
     Column("matched_evidence", mysql.JSON(none_as_null=True), nullable=False),
     Column("rule_version", mysql.VARCHAR(32), nullable=False),
     Column(
-        "status", mysql.TINYINT(unsigned=True), nullable=False, server_default=text("1")
+        "status",
+        mysql.TINYINT(unsigned=True),
+        nullable=False,
+        server_default=text("1"),
+        comment=MatchStatus.__doc__,
     ),
     Column("reviewed_by", mysql.VARCHAR(64)),
     Column("reviewed_at", mysql.DATETIME(fsp=3)),

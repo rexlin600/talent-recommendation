@@ -4,7 +4,7 @@
     data-max-total-bends="8" data-max-bends-per-edge="2" data-max-route-stretch="1.35"
     data-max-bridged-crossings="0" data-min-label-clearance="4" data-min-segment-length="16">
   <title id="diagram-title">岗位管理域架构</title>
-  <desc id="diagram-description">岗位主表保存来源、原文、文件和档案元数据。十个页面章节分别对应按 job_id 关联的主表；工作地址、任职资格、薪资福利、面试流程和试用试岗培训各有一对多明细。招聘状态独立维护，客户和面试共用联系人。解析映射使用 job_mapping.md，最新岗位事实写入唯一一份当前档案。独立岗位画像结合对应原文、结构化事实和规则，使用 job_portrait.md 推理并发布当前画像。</desc>
+  <desc id="diagram-description">岗位文件按格式进入本地解析、百炼文件转写或视觉转写，汇入内容原文。云端转写和字段映射使用 backend/app/prompts/job/ 中的模板。后端校验原文引文并规范化字段，最新岗位事实写入唯一一份当前档案。岗位主表保存来源、原文、文件和档案元数据。十个页面章节分别对应按 job_id 关联的主表。工作地址、任职资格、薪资福利、面试流程和试用试岗培训各有一对多明细。招聘状态独立维护，客户和面试共用联系人。单个和批量发布逐岗校验，确认当前档案、切换为招聘中并登记对应版本的画像任务。后台使用 job_portrait.md 异步构建画像，完成后可用于人才召回。招聘中锁定档案，可更新缺口并暂停招聘。暂停后可修订档案并再次发布。</desc>
   <defs>
     <marker id="arrow-main" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="18" markerHeight="18" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1 L11 6 L1 11 Z" fill="#23484d"/></marker>
     <marker id="arrow-teal" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1 L11 6 L1 11 Z" fill="#15756b"/></marker>
@@ -13,6 +13,7 @@
     <marker id="arrow-amber" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1 L11 6 L1 11 Z" fill="#8a5e24"/></marker>
     <marker id="arrow-red" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1 L11 6 L1 11 Z" fill="#924e3d"/></marker>
     <marker id="arrow-blue" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1 L11 6 L1 11 Z" fill="#326a7a"/></marker>
+    <marker id="arrow-rose" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1 L11 6 L1 11 Z" fill="#9e3363"/></marker>
   </defs>
   <style>
     text {font-family:"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif}
@@ -29,13 +30,14 @@
     .small {font-size:13px}
     .code {font:13.2px Menlo,Consolas,"PingFang SC",monospace}
     .field-table {font:12.5px Menlo,Consolas,monospace}
-    .prompt-path {font:600 16px Menlo,Consolas,"PingFang SC",monospace}
+    .prompt-file {font:600 13.2px Menlo,Consolas,"PingFang SC",monospace;text-decoration:underline}
+    .prompt-path {font:600 16px Menlo,Consolas,"PingFang SC",monospace;text-decoration:underline}
   </style>
   <rect data-graph-role="background" width="2650" height="2175" fill="#fffefd"/>
   <g id="heading" data-graph-role="reserved" data-graph-bounds="48,16,948,133">
     <path d="M52 82 Q247 90 454 81" fill="none" stroke="#e9d599" stroke-width="8" stroke-linecap="round" opacity=".8"/>
     <text x="48" y="74" class="headline">岗位管理域架构</text>
-    <text x="49" y="110" class="headline-note">主表保存来源和档案信息，十个岗位章节分别建表，独立画像一岗一条</text>
+    <text x="49" y="110" class="headline-note">发布即确认当前档案，招聘中锁定档案，后台为已发布版本构建画像</text>
   </g>
   <g id="legend" data-graph-role="reserved" data-graph-bounds="1720,55,2602,137">
     <rect x="1795" y="66" width="176" height="34" rx="17" fill="#eef4f3" stroke="none"/>
@@ -49,7 +51,7 @@
     <text x="2245" y="88" class="column-label" fill="#644598">映射与校验</text>
     <rect x="2386" y="66" width="176" height="34" rx="17" fill="#fbeae1" stroke="none"/>
     <path d="M2401 83 L2432 83" stroke="#8a5e24" stroke-width="2.7" stroke-linecap="round" fill="none" stroke-dasharray="3 4"/>
-    <text x="2442" y="88" class="column-label" fill="#8a5e24">事实确认</text>
+    <text x="2442" y="88" class="column-label" fill="#8a5e24">岗位发布</text>
   </g>
   <g id="intake" data-graph-role="node" data-node-id="intake" data-graph-bounds="48,146,348,333">
     <rect x="49" y="147" width="298" height="185" rx="11" fill="#f8efd9" stroke="#91651c" stroke-opacity=".37" stroke-width="1.7"/>
@@ -78,7 +80,7 @@
     <path d="M765 161 q18 -4 37 -1" fill="none" stroke="#15756b" stroke-width="5" stroke-linecap="round"/>
     <text x="768" y="187" class="step" fill="#15756b">03</text>
     <g transform="translate(770 208) scale(1.02083)" fill="none" stroke="#15756b" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" data-graph-role="decoration"><path d="m7.5 16 .3-6.8 32.6-.3-.1 7.2zM10.2 16.3l.3 23.9 27.4-.2.4-23.6"/><path d="m20.1 22.3 8.5-.1-.1 4.7-8.3.2zM16 35l5.5-.1m7.2.2 4.3-.1"/></g>
-    <text x="832" y="246" class="stage-title">提取岗位原文</text>
+    <text x="832" y="246" class="stage-title">解析岗位原文</text>
     <path d="M771 266 L1083 266" stroke="#15756b" stroke-width="0.75" stroke-linecap="round" fill="none"/>
     <text x="772" y="292" class="stage-detail">沿用简历按格式分流，本地优先、云端补足</text>
     <text x="772" y="313" class="stage-detail">原文写入主表和快照，重试复用检查点</text>
@@ -88,61 +90,76 @@
     <path d="M1173 161 q18 -4 37 -1" fill="none" stroke="#644598" stroke-width="5" stroke-linecap="round"/>
     <text x="1176" y="187" class="step" fill="#644598">04</text>
     <g transform="translate(1178 208) scale(1.02083)" fill="none" stroke="#644598" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" data-graph-role="decoration"><path d="M9.5 5.4h17.2l7.5 7.1v6.4M26.5 5.6l-.2 7.5 7.6-.3M10 5.6l-.2 36 16.9-.3M15 17l12-.2m-12 5.4 6.9.1m-6.9 5.4 5.6-.2m-5.6 5.4 6.2-.2"/><circle cx="32" cy="28.9" r="7.4"/><path d="m37 34.4 6.1 6.4"/></g>
-    <text x="1240" y="246" class="stage-title">岗位事实抽取与校验</text>
+    <text x="1240" y="246" class="stage-title">LLM映射与字段规范化</text>
     <path d="M1179 266 L1647 266" stroke="#644598" stroke-width="0.75" stroke-linecap="round" fill="none"/>
     <text x="1180" y="292" class="stage-detail">候选字段带原文引文，后端回查证据及定位</text>
     <text x="1180" y="313" class="stage-detail">统一归一类型、枚举和明细，关联唯一启用词条</text>
   </g>
-  <g id="review" data-graph-role="node" data-node-id="review" data-graph-bounds="1720,146,2112,333">
-    <rect x="1721" y="147" width="390" height="185" rx="11" fill="#fbeae1" stroke="#985c48" stroke-opacity=".37" stroke-width="1.7"/>
+  <g id="review" data-graph-role="node" data-node-id="review" data-graph-bounds="1720,146,2020,333">
+    <rect x="1721" y="147" width="298" height="185" rx="11" fill="#fbeae1" stroke="#985c48" stroke-opacity=".37" stroke-width="1.7"/>
     <path d="M1737 161 q18 -4 37 -1" fill="none" stroke="#985c48" stroke-width="5" stroke-linecap="round"/>
     <text x="1740" y="187" class="step" fill="#985c48">05</text>
     <g transform="translate(1742 208) scale(1.02083)" fill="none" stroke="#985c48" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" data-graph-role="decoration"><circle cx="24.2" cy="12.2" r="6.8"/><path d="M11 39.3l.6-6.8c.6-5.6 5.3-9.5 12.6-9.5 7.1 0 12 3.8 12.3 9.4l.5 7.4zM17 39.2v-6.1m13.9 6.1v-5.8"/></g>
-    <text x="1804" y="246" class="stage-title">事实档案确认</text>
-    <path d="M1743 266 L2089 266" stroke="#985c48" stroke-width="0.75" stroke-linecap="round" fill="none"/>
-    <text x="1744" y="292" class="stage-detail">更新当前事实、仅存快照或记录失败</text>
-    <text x="1744" y="313" class="stage-detail">人工核对并确认当前档案</text>
+    <text x="1804" y="246" class="stage-title">核对岗位档案</text>
+    <path d="M1743 266 L1997 266" stroke="#985c48" stroke-width="0.75" stroke-linecap="round" fill="none"/>
+    <text x="1744" y="292" class="stage-detail">查看结构化字段和原文证据</text>
+    <text x="1744" y="313" class="stage-detail">可修订并保存当前档案</text>
   </g>
-  <g id="consume" data-graph-role="node" data-node-id="consume" data-graph-bounds="2162,146,2602,333">
-    <rect x="2163" y="147" width="438" height="185" rx="11" fill="#e8f2e6" stroke="#4c7352" stroke-opacity=".37" stroke-width="1.7"/>
-    <path d="M2179 161 q18 -4 37 -1" fill="none" stroke="#4c7352" stroke-width="5" stroke-linecap="round"/>
-    <text x="2182" y="187" class="step" fill="#4c7352">06</text>
-    <g transform="translate(2184 208) scale(1.02083)" fill="none" stroke="#4c7352" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" data-graph-role="decoration"><ellipse cx="20.6" cy="20.3" rx="11.7" ry="11.8"/><path d="m29.4 29 10.4 10.8m-10.5-8.7 9 9.8M16 18l9-.2m-9 5.6 6-.2"/></g>
-    <text x="2246" y="246" class="stage-title">独立画像与人才召回</text>
-    <path d="M2185 266 L2579 266" stroke="#4c7352" stroke-width="0.75" stroke-linecap="round" fill="none"/>
-    <text x="2186" y="292" class="stage-detail">从原文与当前已确认事实推理岗位条件</text>
-    <text x="2186" y="313" class="stage-detail">每岗一个画像主档，发布成功后可用于召回</text>
+  <g id="post-job" data-graph-role="node" data-node-id="post-job" data-graph-bounds="2060,146,2308,333">
+    <rect x="2061" y="147" width="246" height="185" rx="11" fill="#f8efd9" stroke="#91651c" stroke-opacity=".37" stroke-width="1.7"/>
+    <path d="M2077 161 q18 -4 37 -1" fill="none" stroke="#91651c" stroke-width="5" stroke-linecap="round"/>
+    <text x="2080" y="187" class="step" fill="#91651c">06</text>
+    <g transform="translate(2082 208)" fill="none" stroke="#91651c" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" data-graph-role="decoration"><rect x="8" y="17" width="32" height="22" rx="3"/><path d="M16 17v-5a8 8 0 0 1 16 0v5M24 25v5"/></g>
+    <text x="2144" y="246" class="stage-title">发布岗位</text>
+    <path d="M2083 266 L2285 266" stroke="#91651c" stroke-width="0.75" stroke-linecap="round" fill="none"/>
+    <text x="2084" y="284" class="stage-detail">操作列发布 · 勾选批量发布</text>
+    <text x="2084" y="304" class="stage-detail">确认档案并进入招聘中</text>
+    <text x="2084" y="324" class="stage-detail">锁定档案并登记画像构建</text>
+  </g>
+  <g id="consume" data-graph-role="node" data-node-id="consume" data-graph-bounds="2350,146,2602,333">
+    <rect x="2351" y="147" width="250" height="185" rx="11" fill="#e8f2e6" stroke="#4c7352" stroke-opacity=".37" stroke-width="1.7"/>
+    <path d="M2367 161 q18 -4 37 -1" fill="none" stroke="#4c7352" stroke-width="5" stroke-linecap="round"/>
+    <text x="2370" y="187" class="step" fill="#4c7352">07</text>
+    <g transform="translate(2372 208) scale(1.02083)" fill="none" stroke="#4c7352" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" data-graph-role="decoration"><ellipse cx="20.6" cy="20.3" rx="11.7" ry="11.8"/><path d="m29.4 29 10.4 10.8m-10.5-8.7 9 9.8M16 18l9-.2m-9 5.6 6-.2"/></g>
+    <text x="2434" y="246" class="stage-title">画像与召回</text>
+    <path d="M2373 266 L2579 266" stroke="#4c7352" stroke-width="0.75" stroke-linecap="round" fill="none"/>
+    <text x="2374" y="292" class="stage-detail">后台立即领取画像任务</text>
+    <text x="2374" y="313" class="stage-detail">当前版本就绪后用于召回</text>
   </g>
   <path id="intake-to-dispatch" data-edge-id="intake-to-dispatch" data-graph-role="edge" data-source="intake" data-target="dispatch" d="M 348,233 L 398,233" fill="none" stroke="#23484d" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-main)"/>
   <path id="dispatch-to-extract" data-edge-id="dispatch-to-extract" data-graph-role="edge" data-source="dispatch" data-target="extract" d="M 698,233 L 748,233" fill="none" stroke="#23484d" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-main)"/>
   <path id="extract-to-project" data-edge-id="extract-to-project" data-graph-role="edge" data-source="extract" data-target="project" d="M 1106,233 L 1156,233" fill="none" stroke="#23484d" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-main)"/>
   <path id="project-to-review" data-edge-id="project-to-review" data-graph-role="edge" data-source="project" data-target="review" d="M 1670,233 L 1720,233" fill="none" stroke="#23484d" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-main)"/>
-  <path id="review-to-consume" data-edge-id="review-to-consume" data-graph-role="edge" data-source="review" data-target="consume" d="M 2112,233 L 2162,233" fill="none" stroke="#23484d" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-main)"/>
+  <path id="review-to-post-job" data-edge-id="review-to-post-job" data-graph-role="edge" data-source="review" data-target="post-job" d="M 2020,233 L 2060,233" fill="none" stroke="#23484d" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-main)"/>
+  <path id="post-job-to-consume" data-edge-id="post-job-to-consume" data-graph-role="edge" data-source="post-job" data-target="consume" d="M 2308,233 L 2350,233" fill="none" stroke="#23484d" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-main)"/>
   <g id="format-matrix" data-graph-role="container" data-graph-bounds="48,410,980,1268">
     <rect x="49" y="411" width="930" height="856" rx="12" fill="#f1f8f5" stroke="#427c75" stroke-width="1.45" stroke-dasharray="2.4 2.7" data-graph-role="decoration" data-owner="format-matrix"/>
   </g>
   <g id="format-matrix-title" data-graph-role="reserved" data-graph-bounds="72,420,956,471">
-    <text x="72" y="456" class="panel-title" fill="#15756b">原文提取与来源定位</text>
+    <text x="72" y="456" class="panel-title" fill="#15756b">解析原文</text>
   </g>
   <g id="field-mapping" data-graph-role="container" data-graph-bounds="1020,410,1876,1268">
     <rect x="1021" y="411" width="854" height="856" rx="12" fill="#f7f4fb" stroke="#705b9f" stroke-width="1.45" stroke-dasharray="2.4 2.7" data-graph-role="decoration" data-owner="field-mapping"/>
   </g>
   <g id="field-mapping-title" data-graph-role="reserved" data-graph-bounds="1044,420,1852,471">
-    <text x="1044" y="456" class="panel-title" fill="#644598">岗位事实抽取与证据校验</text>
+    <text x="1044" y="456" class="panel-title" fill="#644598">LLM映射与字段规范化</text>
   </g>
   <g id="disposition" data-graph-role="container" data-graph-bounds="1916,410,2602,1268">
     <rect x="1917" y="411" width="684" height="856" rx="12" fill="#fcf4eb" stroke="#8f6447" stroke-width="1.45" stroke-dasharray="2.4 2.7" data-graph-role="decoration" data-owner="disposition"/>
   </g>
   <g id="disposition-title" data-graph-role="reserved" data-graph-bounds="1940,420,2578,471">
-    <text x="1940" y="456" class="panel-title" fill="#985c48">质量判定与事实确认</text>
+    <text x="1940" y="456" class="panel-title" fill="#985c48">质量判定与岗位发布</text>
   </g>
     <path d="M927 333 L927 410" stroke="#15756b" stroke-width="2" stroke-linecap="round" fill="none" stroke-dasharray="4 6" data-graph-role="decoration" data-owner="format-matrix"/>
     <path d="M1413 333 L1413 410" stroke="#644598" stroke-width="2" stroke-linecap="round" fill="none" stroke-dasharray="4 6" data-graph-role="decoration" data-owner="field-mapping"/>
     <path d="M2010 333 L2010 410" stroke="#8a5e24" stroke-width="2" stroke-linecap="round" fill="none" stroke-dasharray="4 6" data-graph-role="decoration" data-owner="disposition"/>
-  <g id="format-columns" data-graph-role="reserved" data-graph-bounds="74,482,954,509">
-    <text x="74" y="501" class="column-label" fill="#15756b">输入格式与条件</text>
-    <text x="302" y="501" class="column-label" fill="#15756b">提取路径</text>
-    <text x="663" y="501" class="column-label" fill="#15756b">持久化与原文证据</text>
+  <g id="format-intro" data-graph-role="reserved" data-graph-bounds="74,474,954,494">
+    <text x="74" y="489" class="detail" fill="#53676b">按实际文件格式分流。岗位云解析开关未设置时沿用简历配置。</text>
+  </g>
+  <g id="format-columns" data-graph-role="reserved" data-graph-bounds="74,500,954,524">
+    <text x="74" y="518" class="column-label" fill="#15756b">文件类型</text>
+    <text x="333" y="518" class="column-label" fill="#15756b">解析器</text>
+    <text x="820.5" y="518" class="column-label" fill="#466847" text-anchor="middle">内容原文</text>
   </g>
   <g id="mapping-caption" data-graph-role="reserved" data-graph-bounds="1045,482,1852,509">
     <text x="1045" y="501" class="column-label" fill="#644598">系统提示词与原文片段</text>
@@ -152,122 +169,126 @@
     <text x="1942" y="501" class="column-label" fill="#8a5e24">解析结果</text>
     <text x="2282" y="501" class="column-label" fill="#8a5e24">工作台处置</text>
   </g>
-  <g id="plain-input" data-graph-role="node" data-node-id="plain-input" data-graph-bounds="74,523,262,575">
-    <rect x="74" y="523" width="188" height="52" rx="9" fill="#fffefd" stroke="#b0c9be"/>
-    <g transform="translate(84 532) scale(0.54167)" fill="none" stroke="#15756b" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" data-graph-role="decoration"><path d="M12 5.5 29 5l8.8 8.8-.2 28.9-25.8-.5zM28.8 5.6l-.1 8.4 8.8-.3M17 21.1l15-.4m-15 6.9 14.8-.5m-14.8 7 9.6-.2"/></g>
-    <text x="118" y="544" class="lane-title" fill="#15756b">粘贴 / 纯文本</text>
-    <text x="118" y="563" class="detail">TXT / Markdown</text>
+  <g id="plain-input" data-graph-role="node" data-node-id="plain-input" data-graph-bounds="74,536,293,598">
+    <rect x="74" y="536" width="219" height="62" rx="9" fill="#fffefd" stroke="#b0c9be"/>
+    <g transform="translate(84 553) scale(0.54167)" fill="none" stroke="#15756b" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" data-graph-role="decoration"><path d="M12 5.5 29 5l8.8 8.8-.2 28.9-25.8-.5zM28.8 5.6l-.1 8.4 8.8-.3M17 21.1l15-.4m-15 6.9 14.8-.5m-14.8 7 9.6-.2"/></g>
+    <text x="118" y="562" class="lane-title" fill="#15756b">纯文本</text>
+    <text x="118" y="582" class="code">txt · md · markdown</text>
   </g>
-  <g id="plain-parser" data-graph-role="node" data-node-id="plain-parser" data-graph-bounds="302,523,623,575">
-    <rect x="302" y="523" width="321" height="52" rx="9" fill="#e1f2ed" stroke="#a1c6bf"/>
-    <text x="314" y="544" class="lane-title" fill="#15756b">原样保存 / 本地解码</text>
-    <text x="314" y="563" class="detail">粘贴先存正文，文件解码后按文本行定位</text>
+  <g id="plain-parser" data-graph-role="node" data-node-id="plain-parser" data-graph-bounds="333,536,647,598">
+    <rect x="333" y="536" width="314" height="62" rx="9" fill="#e1f2ed" stroke="#a1c6bf"/>
+    <text x="345" y="562" class="lane-title" fill="#15756b">codecs + charset-normalizer</text>
+    <text x="345" y="582" class="detail">识别字符编码，解码后按正文行定位</text>
   </g>
-  <g id="markup-input" data-graph-role="node" data-node-id="markup-input" data-graph-bounds="74,615,262,667">
-    <rect x="74" y="615" width="188" height="52" rx="9" fill="#fffefd" stroke="#b0c9be"/>
-    <g transform="translate(84 624) scale(0.54167)" fill="none" stroke="#15756b" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" data-graph-role="decoration"><path d="M12 5.5 29 5l8.8 8.8-.2 28.9-25.8-.5zM28.8 5.6l-.1 8.4 8.8-.3M17 21.1l15-.4m-15 6.9 14.8-.5m-14.8 7 9.6-.2"/></g>
-    <text x="118" y="636" class="lane-title" fill="#15756b">网页及标记文本</text>
-    <text x="118" y="655" class="detail">HTML、邮件、XML</text>
+  <g id="markup-input" data-graph-role="node" data-node-id="markup-input" data-graph-bounds="74,638,293,750">
+    <rect x="74" y="638" width="219" height="112" rx="9" fill="#fffefd" stroke="#b0c9be"/>
+    <path d="M86 675 H281 M86 713 H281" stroke="#d7e7e0" stroke-width="0.85" fill="none"/>
+    <text x="86" y="663" class="lane-title" fill="#15756b">网页</text>
+    <text x="138" y="663" class="code">html · htm</text>
+    <text x="86" y="700" class="lane-title" fill="#15756b">邮件</text>
+    <text x="138" y="700" class="code">eml · mht · mhtml</text>
+    <text x="86" y="737" class="lane-title" fill="#15756b">标记</text>
+    <text x="138" y="737" class="code">xml</text>
   </g>
-  <g id="markup-parser" data-graph-role="node" data-node-id="markup-parser" data-graph-bounds="302,615,623,667">
-    <rect x="302" y="615" width="321" height="52" rx="9" fill="#e1f2ed" stroke="#a1c6bf"/>
-    <text x="314" y="636" class="lane-title" fill="#15756b">本地提取可见正文</text>
-    <text x="314" y="655" class="detail">复用简历的网页、邮件封装和 XML 解析</text>
+  <g id="markup-parser" data-graph-role="node" data-node-id="markup-parser" data-graph-bounds="333,638,647,750">
+    <rect x="333" y="638" width="314" height="112" rx="9" fill="#e1f2ed" stroke="#a1c6bf"/>
+    <path d="M345 675 H635 M345 713 H635" stroke="#b6d5ce" stroke-width="0.85" fill="none"/>
+    <text x="345" y="663" class="lane-title" fill="#15756b">lxml.html</text>
+    <text x="345" y="700" class="lane-title" fill="#15756b">email + lxml.html</text>
+    <text x="345" y="737" class="lane-title" fill="#15756b">defusedxml</text>
   </g>
-  <g id="table-input" data-graph-role="node" data-node-id="table-input" data-graph-bounds="74,707,262,759">
-    <rect x="74" y="707" width="188" height="52" rx="9" fill="#fffefd" stroke="#b0c9be"/>
-    <g transform="translate(84 716) scale(0.54167)" fill="none" stroke="#15756b" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" data-graph-role="decoration"><path d="M10.4 6.3 29.9 6l7.9 8-.2 27.5-27.2-.2zM29.7 6.5v7.7l7.5-.2"/><rect x="15.2" y="19.4" width="17.6" height="15" rx="1.3"/><path d="m15.5 24.4 17-.4m-17 5.5 16.8-.3M21 19.8v14m5.6-14v14"/></g>
-    <text x="118" y="728" class="lane-title" fill="#15756b">CSV / XLSX</text>
-    <text x="118" y="747" class="detail">横排按行，纵排按表</text>
+  <g id="table-input" data-graph-role="node" data-node-id="table-input" data-graph-bounds="74,790,293,836">
+    <rect x="74" y="790" width="219" height="46" rx="9" fill="#fffefd" stroke="#b0c9be"/>
+    <g transform="translate(84 800) scale(0.54167)" fill="none" stroke="#15756b" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" data-graph-role="decoration"><path d="M10.4 6.3 29.9 6l7.9 8-.2 27.5-27.2-.2zM29.7 6.5v7.7l7.5-.2"/><rect x="15.2" y="19.4" width="17.6" height="15" rx="1.3"/><path d="m15.5 24.4 17-.4m-17 5.5 16.8-.3M21 19.8v14m5.6-14v14"/></g>
+    <text x="118" y="809" class="lane-title" fill="#15756b">表格</text>
+    <text x="118" y="827" class="code">csv · xlsx</text>
   </g>
-  <g id="table-parser" data-graph-role="node" data-node-id="table-parser" data-graph-bounds="302,707,623,759">
-    <rect x="302" y="707" width="321" height="52" rx="9" fill="#e1f2ed" stroke="#a1c6bf"/>
-    <text x="314" y="728" class="lane-title" fill="#15756b">csv / openpyxl</text>
-    <text x="314" y="747" class="detail">原行及工作表定位随各条岗位留存</text>
+  <g id="table-parser" data-graph-role="node" data-node-id="table-parser" data-graph-bounds="333,790,647,836">
+    <rect x="333" y="790" width="314" height="46" rx="9" fill="#e1f2ed" stroke="#a1c6bf"/>
+    <text x="345" y="809" class="lane-title" fill="#15756b">csv / openpyxl</text>
+    <text x="345" y="827" class="detail">横排按行拆分，纵排按表单拆分</text>
   </g>
-  <g id="native-input" data-graph-role="node" data-node-id="native-input" data-graph-bounds="74,799,262,851">
-    <rect x="74" y="799" width="188" height="52" rx="9" fill="#fffefd" stroke="#b0c9be"/>
-    <g transform="translate(84 808) scale(0.54167)" fill="none" stroke="#15756b" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" data-graph-role="decoration"><path d="M10 20.5 10.4 5 28.6 5.5l7.1 7.7-.2 7.2m-25.2 7.4.1 13.7 25 .5V28.2M28.4 5.8l.1 7.6 7.1-.3M4.7 17l.1 5.1 6-.1m32.5-5-.1 5.1-6-.1m-32.5 9v-5.1l6 .1m32.6 5-.1-5.1-6 .1M13.8 24.2l20.1-.2m-17.6 8.1 12.7-.3m-12.7 5.1 9.1.2"/></g>
-    <text x="118" y="820" class="lane-title" fill="#15756b">PDF / DOCX</text>
-    <text x="118" y="839" class="detail">优先提取原生正文</text>
+  <g id="native-input" data-graph-role="node" data-node-id="native-input" data-graph-bounds="74,876,293,922">
+    <rect x="74" y="876" width="219" height="46" rx="9" fill="#fffefd" stroke="#b0c9be"/>
+    <g transform="translate(84 886) scale(0.54167)" fill="none" stroke="#15756b" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" data-graph-role="decoration"><path d="M10 20.5 10.4 5 28.6 5.5l7.1 7.7-.2 7.2m-25.2 7.4.1 13.7 25 .5V28.2M28.4 5.8l.1 7.6 7.1-.3M4.7 17l.1 5.1 6-.1m32.5-5-.1 5.1-6 .1m-32.5 9v-5.1l6 .1m32.6 5-.1-5.1-6 .1M13.8 24.2l20.1-.2m-17.6 8.1 12.7-.1m-12.7 5.1 9.1.2"/></g>
+    <text x="118" y="895" class="lane-title" fill="#15756b">PDF / Word</text>
+    <text x="118" y="913" class="code">pdf · docx</text>
   </g>
-  <g id="native-parser" data-graph-role="node" data-node-id="native-parser" data-graph-bounds="302,799,623,851">
-    <rect x="302" y="799" width="321" height="52" rx="9" fill="#e1f2ed" stroke="#a1c6bf"/>
-    <text x="314" y="820" class="lane-title" fill="#15756b">优先使用本地解析</text>
-    <text x="314" y="839" class="detail">PDF 读取文字层，DOCX 读取文档正文</text>
+  <g id="native-parser" data-graph-role="node" data-node-id="native-parser" data-graph-bounds="333,876,647,922">
+    <rect x="333" y="876" width="314" height="46" rx="9" fill="#e1f2ed" stroke="#a1c6bf"/>
+    <text x="345" y="895" class="lane-title" fill="#15756b">pypdf / DOCX XML</text>
+    <text x="345" y="913" class="detail">优先读取 PDF 文字层和 DOCX 本地正文</text>
   </g>
-  <g id="cloud-doc-input" data-graph-role="node" data-node-id="cloud-doc-input" data-graph-bounds="74,891,262,943">
-    <rect x="74" y="891" width="188" height="52" rx="9" fill="#fffefd" stroke="#b0c9be"/>
-    <g transform="translate(84 900) scale(0.54167)" fill="none" stroke="#326a7a" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" data-graph-role="decoration"><path d="m12 5.7 17.3-.4 8.9 8.5-.4 28.2-26-.3zM29.3 5.7l-.1 8.4 8.3-.4"/><rect x="16.8" y="19.6" width="15.9" height="13.1" rx="1.2"/><path d="M17 24.6h15.5m-15.5 3.9 15.5-.1m-10.3-8.5v12.5m5.2-12.5v12.5M17 37.3l9.3-.4"/></g>
-    <text x="118" y="912" class="lane-title" fill="#326a7a">扫描 PDF / 旧文档</text>
-    <text x="118" y="931" class="detail">本地正文不足时</text>
+  <g id="cloud-doc-input" data-graph-role="node" data-node-id="cloud-doc-input" data-graph-bounds="74,962,293,1026">
+    <rect x="74" y="962" width="219" height="64" rx="9" fill="#fffefd" stroke="#a6c7d1"/>
+    <g transform="translate(84 980) scale(0.54167)" fill="none" stroke="#326a7a" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" data-graph-role="decoration"><path d="m12 5.7 17.3-.4 8.9 8.5-.4 28.2-26-.3zM29.3 5.7l-.1 9.4 8.9-.2"/><rect x="16.8" y="19.6" width="15.9" height="13.1" rx="1.2"/><path d="M17 24.6h15.5m-15.5 3.9 15.5-.1m-10.3-8.5v12.5m5.2-12.5v12.5M17 37.3l9.3-.4"/></g>
+    <text x="118" y="989" class="lane-title" fill="#326a7a">Word / PowerPoint</text>
+    <text x="118" y="1009" class="code">doc · ppt · pptx</text>
   </g>
-  <g id="cloud-doc-parser" data-graph-role="node" data-node-id="cloud-doc-parser" data-graph-bounds="302,891,623,943">
-    <rect x="302" y="891" width="321" height="52" rx="9" fill="#e6f3f7" stroke="#a6c7d1"/>
-    <text x="314" y="912" class="lane-title" fill="#326a7a">百炼 Files + qwen-doc-turbo</text>
-    <text x="314" y="931" class="detail">整份转写，临时文件即时清理和定时补清</text>
+  <g id="cloud-doc-parser" data-graph-role="node" data-node-id="cloud-doc-parser" data-graph-bounds="333,962,647,1026">
+    <rect x="333" y="962" width="314" height="64" rx="9" fill="#e6f3f7" stroke="#a6c7d1"/>
+    <text x="345" y="983" class="lane-title" fill="#326a7a">百炼 Files + qwen-doc-turbo</text>
+    <text x="345" y="1001" class="detail">整份转写，临时文件即时清理和定时补清</text>
+    <a href="../../backend/app/prompts/job/parse_file_prompt.md"><text x="345" y="1018" class="prompt-file" fill="#326a7a">parse_file_prompt.md</text></a>
   </g>
-  <g id="visual-input" data-graph-role="node" data-node-id="visual-input" data-graph-bounds="74,983,262,1035">
-    <rect x="74" y="983" width="188" height="52" rx="9" fill="#fffefd" stroke="#b0c9be"/>
-    <g transform="translate(84 992) scale(0.54167)" fill="none" stroke="#326a7a" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" data-graph-role="decoration"><path d="M17 10.5 17.3 5 35 5.4l5.8 5.7-.5 23.9-4.9.4M10 16l.1-9 6.9.2M10 16.4l19-.3 5.5 5.6-.5 19.8-25.8.6L8 16.6Z"/><path d="m28.8 16.2-.2 6 5.7-.2M13 27.5l15.1-.4M13 32.5l12 .1M13 37l7.2-.2"/></g>
-    <text x="118" y="1004" class="lane-title" fill="#326a7a">图片文件</text>
-    <text x="118" y="1023" class="detail">JPG / PNG 等</text>
+  <g id="visual-input" data-graph-role="node" data-node-id="visual-input" data-graph-bounds="74,1066,293,1130">
+    <rect x="74" y="1066" width="219" height="64" rx="9" fill="#fffefd" stroke="#dcb8ca"/>
+    <g transform="translate(84 1085) scale(0.54167)" fill="none" stroke="#9e3363" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" data-graph-role="decoration"><rect x="6" y="8" width="36" height="31" rx="4"/><circle cx="31.5" cy="17.5" r="3.5"/><path d="m7 32 11-11 8 8 4-4 11 10"/></g>
+    <text x="118" y="1087" class="lane-title" fill="#9e3363">图片</text>
+    <text x="118" y="1104" class="code">jpg · jpeg · png</text>
+    <text x="118" y="1121" class="code">gif · bmp</text>
   </g>
-  <g id="visual-parser" data-graph-role="node" data-node-id="visual-parser" data-graph-bounds="302,983,623,1035">
-    <rect x="302" y="983" width="321" height="52" rx="9" fill="#e6f3f7" stroke="#a6c7d1"/>
-    <text x="314" y="1004" class="lane-title" fill="#326a7a">视觉转写 · qwen3.8-flash</text>
-    <text x="314" y="1023" class="detail">图片直接转写，PDF 逐页补读并保留页码</text>
+  <g id="visual-parser" data-graph-role="node" data-node-id="visual-parser" data-graph-bounds="333,1066,647,1130">
+    <rect x="333" y="1066" width="314" height="64" rx="9" fill="#fbe7f0" stroke="#dcb8ca"/>
+    <text x="345" y="1087" class="lane-title" fill="#9e3363">视觉转写 · qwen3.8-flash</text>
+    <text x="345" y="1105" class="detail">图片直接转写，PDF 扫描页逐页补读</text>
+    <a href="../../backend/app/prompts/job/parse_visual_prompt.md"><text x="345" y="1122" class="prompt-file" fill="#9e3363">parse_visual_prompt.md</text></a>
   </g>
-  <g id="provider-switch" data-graph-role="node" data-node-id="provider-switch" data-graph-bounds="74,1075,623,1127">
-    <rect x="74" y="1075" width="549" height="52" rx="9" fill="#f7fbfd" stroke="#a6c7d1"/>
-    <text x="86" y="1096" class="lane-title" fill="#326a7a">云解析配置</text>
-    <text x="86" y="1115" class="detail">默认沿用简历配置，关闭云解析时走本地路径。</text>
+  <g id="raw-content" data-graph-role="node" data-node-id="raw-content" data-graph-bounds="687,536,954,1130">
+    <rect x="687" y="536" width="267" height="594" rx="9" fill="#e8f2e5" stroke="#a8bfa2"/>
+    <g transform="translate(701 549) scale(0.75000)" fill="none" stroke="#466847" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" data-graph-role="decoration"><path d="m7.5 16 .3-6.8 32.6-.3-.1 7.2zM10.2 16.3l.3 23.9 27.4-.2.4-23.6"/><path d="m20.1 22.3 8.5-.1-.1 4.7-8.3.2zM16 35l5.5-.1m7.2.2 4.3-.1"/></g>
+    <text x="745" y="572" class="subheading" fill="#466847">岗位原文</text>
+    <text x="703" y="605" class="detail">来自文件解析或粘贴 JD</text>
+    <text x="703" y="626" class="detail">原文保存后进入字段映射</text>
+    <path d="M703 652 H938 M703 761 H938 M703 885 H938 M703 995 H938" stroke="#b9ceb4" stroke-width="0.9" stroke-linecap="round" fill="none"/>
+    <text x="703" y="680" class="lane-title" fill="#466847">当前正文</text>
+    <text x="703" y="705" class="code">job.jd_text</text>
+    <text x="703" y="728" class="detail">保存当前来源的岗位正文</text>
+    <text x="703" y="789" class="lane-title" fill="#466847">解析检查点</text>
+    <text x="703" y="814" class="code">job_parse_snapshot.input_text</text>
+    <text x="703" y="837" class="detail">完整原文供重试复用</text>
+    <text x="703" y="858" class="detail">映射失败后仍可查看已存原文</text>
+    <text x="703" y="913" class="lane-title" fill="#466847">原件与条目</text>
+    <text x="703" y="939" class="detail">原件 ID、摘要和格式随来源保存</text>
+    <text x="703" y="960" class="detail">按文件与条目序号定位岗位</text>
+    <text x="703" y="1023" class="lane-title" fill="#466847">字段证据定位</text>
+    <text x="703" y="1049" class="detail">正文行号和可识别的 PDF 页码</text>
+    <text x="703" y="1070" class="detail">表格工作表与数据行或字段行</text>
+    <text x="703" y="1091" class="detail">可下载原件核对内容</text>
   </g>
-  <g id="raw-content" data-graph-role="node" data-node-id="raw-content" data-graph-bounds="663,523,954,1127">
-    <rect x="663" y="523" width="291" height="604" rx="9" fill="#e8f2e5" stroke="#a8bfa2"/>
-    <g transform="translate(679 541) scale(0.75000)" fill="none" stroke="#466847" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" data-graph-role="decoration"><path d="m7.5 16 .3-6.8 32.6-.3-.1 7.2zM10.2 16.3l.3 23.9 27.4-.2.4-23.6"/><path d="m20.1 22.3 8.5-.1-.1 4.7-8.3.2zM16 35l5.5-.1m7.2.2 4.3-.1"/></g>
-    <text x="722" y="566" class="subheading" fill="#466847">岗位原文与定位</text>
-    <path d="M677 602 L940 602" stroke="#b9ceb4" stroke-width="0.9" stroke-linecap="round" fill="none"/>
-    <text x="677" y="628" class="lane-title" fill="#466847">当前岗位与原件 · job</text>
-    <text x="677" y="652" class="detail">主表保存来源和档案元数据</text>
-    <text x="677" y="673" class="detail">直接保存原文及文件 ID、摘要与格式</text>
-    <text x="677" y="694" class="detail">文件与条目序号定位原件中的岗位</text>
-    <path d="M677 733 L940 733" stroke="#b9ceb4" stroke-width="0.9" stroke-linecap="round" fill="none"/>
-    <text x="677" y="759" class="lane-title" fill="#466847">正文检查点</text>
-    <text x="677" y="783" class="detail">主表 jd_text 留存当前原文</text>
-    <text x="677" y="804" class="detail">快照保存 input_text，重试复用原文</text>
-    <text x="677" y="825" class="detail">可以下载原件核对提取和转写内容</text>
-    <path d="M677 882 L940 882" stroke="#b9ceb4" stroke-width="0.9" stroke-linecap="round" fill="none"/>
-    <text x="677" y="908" class="lane-title" fill="#466847">字段证据定位</text>
-    <text x="677" y="932" class="detail">有页面信息时保留页码，正文按行定位</text>
-    <text x="677" y="953" class="detail">表格保留工作表与数据行或字段行</text>
-    <text x="677" y="974" class="detail">普通文本保留行号</text>
-    <path d="M677 991 L940 991" stroke="#b9ceb4" stroke-width="0.9" stroke-linecap="round" fill="none"/>
-    <text x="677" y="1017" class="lane-title" fill="#466847">批次任务与单份快照</text>
-    <text x="677" y="1041" class="code">job_parse_task · 批次任务</text>
-    <text x="677" y="1062" class="code">job_parse_snapshot · 单份尝试</text>
-    <text x="677" y="1086" class="small" fill="#466847">同批逐份处理，重试追加该份快照。</text>
-    <text x="677" y="1107" class="small" fill="#466847">字段映射失败时，已存原文仍可查看。</text>
+  <path id="plain-input-to-plain-parser" data-edge-id="plain-input-to-plain-parser" data-graph-role="edge" data-source="plain-input" data-target="plain-parser" d="M 293,567 L 333,567" fill="none" stroke="#15756b" stroke-width="1.45" stroke-linecap="round" marker-end="url(#arrow-teal)"/>
+  <path id="plain-parser-to-raw-content" data-edge-id="plain-parser-to-raw-content" data-graph-role="edge" data-source="plain-parser" data-target="raw-content" d="M 647,567 L 687,567" fill="none" stroke="#15756b" stroke-width="1.45" stroke-linecap="round" marker-end="url(#arrow-teal)"/>
+  <path id="html-input-to-parser" data-edge-id="html-input-to-parser" data-graph-role="edge" data-source="markup-input" data-target="markup-parser" d="M 293,657 L 333,657" fill="none" stroke="#15756b" stroke-width="1.45" stroke-linecap="round" marker-end="url(#arrow-teal)"/>
+  <path id="html-parser-to-raw-content" data-edge-id="html-parser-to-raw-content" data-graph-role="edge" data-source="markup-parser" data-target="raw-content" d="M 647,657 L 687,657" fill="none" stroke="#15756b" stroke-width="1.45" stroke-linecap="round" marker-end="url(#arrow-teal)"/>
+  <path id="mail-input-to-parser" data-edge-id="mail-input-to-parser" data-graph-role="edge" data-source="markup-input" data-target="markup-parser" d="M 293,694 L 333,694" fill="none" stroke="#15756b" stroke-width="1.45" stroke-linecap="round" marker-end="url(#arrow-teal)"/>
+  <path id="mail-parser-to-raw-content" data-edge-id="mail-parser-to-raw-content" data-graph-role="edge" data-source="markup-parser" data-target="raw-content" d="M 647,694 L 687,694" fill="none" stroke="#15756b" stroke-width="1.45" stroke-linecap="round" marker-end="url(#arrow-teal)"/>
+  <path id="xml-input-to-parser" data-edge-id="xml-input-to-parser" data-graph-role="edge" data-source="markup-input" data-target="markup-parser" d="M 293,731 L 333,731" fill="none" stroke="#15756b" stroke-width="1.45" stroke-linecap="round" marker-end="url(#arrow-teal)"/>
+  <path id="xml-parser-to-raw-content" data-edge-id="xml-parser-to-raw-content" data-graph-role="edge" data-source="markup-parser" data-target="raw-content" d="M 647,731 L 687,731" fill="none" stroke="#15756b" stroke-width="1.45" stroke-linecap="round" marker-end="url(#arrow-teal)"/>
+  <path id="table-input-to-table-parser" data-edge-id="table-input-to-table-parser" data-graph-role="edge" data-source="table-input" data-target="table-parser" d="M 293,813 L 333,813" fill="none" stroke="#15756b" stroke-width="1.45" stroke-linecap="round" marker-end="url(#arrow-teal)"/>
+  <path id="table-parser-to-raw-content" data-edge-id="table-parser-to-raw-content" data-graph-role="edge" data-source="table-parser" data-target="raw-content" d="M 647,813 L 687,813" fill="none" stroke="#15756b" stroke-width="1.45" stroke-linecap="round" marker-end="url(#arrow-teal)"/>
+  <path id="native-input-to-native-parser" data-edge-id="native-input-to-native-parser" data-graph-role="edge" data-source="native-input" data-target="native-parser" d="M 293,899 L 333,899" fill="none" stroke="#15756b" stroke-width="1.45" stroke-linecap="round" marker-end="url(#arrow-teal)"/>
+  <path id="native-parser-to-raw-content" data-edge-id="native-parser-to-raw-content" data-graph-role="edge" data-source="native-parser" data-target="raw-content" d="M 647,899 L 687,899" fill="none" stroke="#15756b" stroke-width="1.45" stroke-linecap="round" marker-end="url(#arrow-teal)"/>
+  <path id="cloud-doc-input-to-cloud-doc-parser" data-edge-id="cloud-doc-input-to-cloud-doc-parser" data-graph-role="edge" data-source="cloud-doc-input" data-target="cloud-doc-parser" d="M 293,994 L 333,994" fill="none" stroke="#326a7a" stroke-width="1.45" stroke-linecap="round" marker-end="url(#arrow-blue)"/>
+  <path id="cloud-doc-parser-to-raw-content" data-edge-id="cloud-doc-parser-to-raw-content" data-graph-role="edge" data-source="cloud-doc-parser" data-target="raw-content" d="M 647,994 L 687,994" fill="none" stroke="#326a7a" stroke-width="1.45" stroke-linecap="round" marker-end="url(#arrow-blue)"/>
+  <path id="visual-input-to-visual-parser" data-edge-id="visual-input-to-visual-parser" data-graph-role="edge" data-source="visual-input" data-target="visual-parser" d="M 293,1098 L 333,1098" fill="none" stroke="#9e3363" stroke-width="1.45" stroke-linecap="round" marker-end="url(#arrow-rose)"/>
+  <path id="visual-parser-to-raw-content" data-edge-id="visual-parser-to-raw-content" data-graph-role="edge" data-source="visual-parser" data-target="raw-content" d="M 647,1098 L 687,1098" fill="none" stroke="#9e3363" stroke-width="1.45" stroke-linecap="round" marker-end="url(#arrow-rose)"/>
+  <path id="native-to-cloud-doc" data-edge-id="native-to-cloud-doc" data-graph-role="edge" data-source="native-parser" data-target="cloud-doc-parser" d="M 488,922 L 488,962" fill="none" stroke="#326a7a" stroke-width="1.45" stroke-linecap="round" marker-end="url(#arrow-blue)"/>
+  <g id="cloud-fallback-label" data-graph-role="reserved" data-graph-bounds="506,927,646,957">
+    <text x="506" y="947" class="small" fill="#326a7a">本地正文不足时</text>
   </g>
-  <path id="plain-input-to-plain-parser" data-edge-id="plain-input-to-plain-parser" data-graph-role="edge" data-source="plain-input" data-target="plain-parser" d="M 262,549 L 302,549" fill="none" stroke="#15756b" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-teal)"/>
-  <path id="plain-parser-to-raw-content" data-edge-id="plain-parser-to-raw-content" data-graph-role="edge" data-source="plain-parser" data-target="raw-content" d="M 623,549 L 663,549" fill="none" stroke="#15756b" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-teal)"/>
-  <path id="markup-input-to-markup-parser" data-edge-id="markup-input-to-markup-parser" data-graph-role="edge" data-source="markup-input" data-target="markup-parser" d="M 262,641 L 302,641" fill="none" stroke="#15756b" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-teal)"/>
-  <path id="markup-parser-to-raw-content" data-edge-id="markup-parser-to-raw-content" data-graph-role="edge" data-source="markup-parser" data-target="raw-content" d="M 623,641 L 663,641" fill="none" stroke="#15756b" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-teal)"/>
-  <path id="table-input-to-table-parser" data-edge-id="table-input-to-table-parser" data-graph-role="edge" data-source="table-input" data-target="table-parser" d="M 262,733 L 302,733" fill="none" stroke="#15756b" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-teal)"/>
-  <path id="table-parser-to-raw-content" data-edge-id="table-parser-to-raw-content" data-graph-role="edge" data-source="table-parser" data-target="raw-content" d="M 623,733 L 663,733" fill="none" stroke="#15756b" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-teal)"/>
-  <path id="native-input-to-native-parser" data-edge-id="native-input-to-native-parser" data-graph-role="edge" data-source="native-input" data-target="native-parser" d="M 262,825 L 302,825" fill="none" stroke="#15756b" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-teal)"/>
-  <path id="native-parser-to-raw-content" data-edge-id="native-parser-to-raw-content" data-graph-role="edge" data-source="native-parser" data-target="raw-content" d="M 623,825 L 663,825" fill="none" stroke="#15756b" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-teal)"/>
-  <path id="cloud-doc-input-to-cloud-doc-parser" data-edge-id="cloud-doc-input-to-cloud-doc-parser" data-graph-role="edge" data-source="cloud-doc-input" data-target="cloud-doc-parser" d="M 262,917 L 302,917" fill="none" stroke="#326a7a" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-blue)"/>
-  <path id="cloud-doc-parser-to-raw-content" data-edge-id="cloud-doc-parser-to-raw-content" data-graph-role="edge" data-source="cloud-doc-parser" data-target="raw-content" d="M 623,917 L 663,917" fill="none" stroke="#326a7a" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-blue)"/>
-  <path id="visual-input-to-visual-parser" data-edge-id="visual-input-to-visual-parser" data-graph-role="edge" data-source="visual-input" data-target="visual-parser" d="M 262,1009 L 302,1009" fill="none" stroke="#326a7a" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-blue)"/>
-  <path id="visual-parser-to-raw-content" data-edge-id="visual-parser-to-raw-content" data-graph-role="edge" data-source="visual-parser" data-target="raw-content" d="M 623,1009 L 663,1009" fill="none" stroke="#326a7a" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-blue)"/>
-  <path id="native-to-cloud-doc" data-edge-id="native-to-cloud-doc" data-graph-role="edge" data-source="native-parser" data-target="cloud-doc-parser" d="M 500,851 L 500,891" fill="none" stroke="#326a7a" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-blue)"/>
-  <g id="cloud-fallback-label" data-graph-role="reserved" data-graph-bounds="511,856,621,885">
-    <text x="511" y="874" class="small" fill="#326a7a">正文不足时兜底</text>
-  </g>
-  <path id="cloud-doc-to-visual" data-edge-id="cloud-doc-to-visual" data-graph-role="edge" data-source="cloud-doc-parser" data-target="visual-parser" d="M 500,943 L 500,983" fill="none" stroke="#326a7a" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-blue)"/>
-  <g id="visual-fallback-label" data-graph-role="reserved" data-graph-bounds="511,948,621,977">
-    <text x="511" y="966" class="small" fill="#326a7a">PDF 转写仍不足</text>
+  <path id="cloud-doc-to-visual" data-edge-id="cloud-doc-to-visual" data-graph-role="edge" data-source="cloud-doc-parser" data-target="visual-parser" d="M 488,1026 L 488,1066" fill="none" stroke="#9e3363" stroke-width="1.45" stroke-linecap="round" marker-end="url(#arrow-rose)"/>
+  <g id="visual-fallback-label" data-graph-role="reserved" data-graph-bounds="506,1031,646,1061">
+    <text x="506" y="1051" class="small" fill="#9e3363">PDF 扫描页待补</text>
   </g>
   <g id="extraction-retry" data-graph-role="node" data-node-id="extraction-retry" data-graph-bounds="74,1171,494,1243">
     <rect x="74" y="1171" width="420" height="72" rx="9" fill="#fffefd" stroke="#b0c9be"/>
@@ -283,8 +304,9 @@
   </g>
   <g id="model-mapping" data-graph-role="node" data-node-id="model-mapping" data-graph-bounds="1045,523,1396,579">
     <rect x="1045" y="523" width="351" height="56" rx="9" fill="#efe9fa" stroke="#baabd7"/>
-    <text x="1057" y="545" class="subheading" fill="#644598">岗位解析 · qwen3.8-flash</text>
-    <text x="1057" y="569" class="detail">提示词 · <tspan class="code" fill="#644598">job_mapping.md</tspan></text>
+    <text x="1057" y="545" class="subheading" fill="#644598">LLM · 结构化映射</text>
+    <text x="1384" y="545" class="code" fill="#644598" text-anchor="end">qwen3.8-flash</text>
+    <a href="../../backend/app/prompts/job/struct_mapping_prompt.md"><text x="1057" y="567" class="prompt-file" fill="#644598">struct_mapping_prompt.md</text></a>
   </g>
   <g id="backend-validation" data-graph-role="node" data-node-id="backend-validation" data-graph-bounds="1436,523,1852,579">
     <rect x="1436" y="523" width="416" height="56" rx="9" fill="#e8f2e5" stroke="#bbcfb4"/>
@@ -408,21 +430,21 @@
     <rect x="1942" y="623" width="300" height="94" rx="9" fill="#e8f2e5" stroke="#a7be9f"/>
     <text x="1954" y="648" class="subheading" fill="#466847">解析成功 · 更新当前档案</text>
     <text x="1954" y="670" class="detail">标题可用且仍为当前来源。</text>
-    <text x="1954" y="688" class="detail">执行期间档案未被改变。</text>
+    <text x="1954" y="688" class="detail">档案未变更且岗位未在招聘中。</text>
   </g>
   <g id="verify" data-graph-role="node" data-node-id="verify" data-graph-bounds="2282,623,2566,717">
     <rect x="2282" y="623" width="284" height="94" rx="9" fill="#e8f2e5" stroke="#a7be9f"/>
     <g transform="translate(2292 632) scale(0.54167)" fill="none" stroke="#466847" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" data-graph-role="decoration"><circle cx="24.2" cy="12.2" r="6.8"/><path d="M11 39.3l.6-6.8c.6-5.6 5.3-9.5 12.6-9.5 7.1 0 12 3.8 12.3 9.4l.5 7.4zM17 39.2v-6.1m13.9 6.1v-5.8"/></g>
     <text x="2326" y="648" class="lane-title" fill="#466847">核对并编辑当前档案</text>
     <text x="2294" y="670" class="detail">在详情核对字段、原文证据与解析发现。</text>
-    <text x="2294" y="688" class="detail">保存当前档案，核对后确认。</text>
+    <text x="2294" y="688" class="detail">修订结果保存到当前档案。</text>
   </g>
   <path id="passed-to-verify" data-edge-id="passed-to-verify" data-graph-role="edge" data-source="passed" data-target="verify" d="M 2242,670 L 2282,670" fill="none" stroke="#466847" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-green)"/>
   <g id="snapshot-only" data-graph-role="node" data-node-id="snapshot-only" data-graph-bounds="1942,757,2242,851">
     <rect x="1942" y="757" width="300" height="94" rx="9" fill="#fff0db" stroke="#d9bc8e"/>
     <text x="1954" y="782" class="subheading" fill="#8a5e24">解析成功 · 仅存快照</text>
     <text x="1954" y="804" class="detail">标题不可用时记录阻断原因。</text>
-    <text x="1954" y="822" class="detail">来源已切换或档案已更新时，仍保留快照。</text>
+    <text x="1954" y="822" class="detail">来源变更、档案变更或招聘中时仅存快照。</text>
   </g>
   <g id="correct" data-graph-role="node" data-node-id="correct" data-graph-bounds="2282,757,2566,851">
     <rect x="2282" y="757" width="284" height="94" rx="9" fill="#fff0db" stroke="#d9bc8e"/>
@@ -446,21 +468,22 @@
     <text x="2294" y="956" class="detail">核对文件后也可补交手工来源。</text>
   </g>
   <path id="failed-to-retry" data-edge-id="failed-to-retry" data-graph-role="edge" data-source="failed" data-target="retry" d="M 2242,938 L 2282,938" fill="none" stroke="#924e3d" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-red)"/>
-  <g id="confirm" data-graph-role="node" data-node-id="confirm" data-graph-bounds="1942,1025,2566,1109">
+  <g id="publish-validation" data-graph-role="node" data-node-id="publish-validation" data-graph-bounds="1942,1025,2566,1109">
     <rect x="1942" y="1025" width="624" height="84" rx="9" fill="#e8f2e5" stroke="#a7be9f"/>
     <g transform="translate(1952 1034) scale(0.54167)" fill="none" stroke="#466847" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" data-graph-role="decoration"><ellipse cx="24" cy="10" rx="15.4" ry="5.8"/><path d="m8.6 10 .4 26.9c.1 7 30.3 6.7 30.1-.4L39.4 10M9 19.2c1.7 6.8 27.5 6.8 30.3.1M9.1 28c2.1 6.8 27.6 6.8 30.1.4"/><path d="m15 18 .7.2m-.7 8.4.7.2m-.7 8.2.7.2"/></g>
-    <text x="1986" y="1050" class="subheading" fill="#466847">人工确认 · 当前岗位档案</text>
-    <text x="1954" y="1072" class="detail">确认前核对标题、当前来源、快照质量与有效期。</text>
-    <text x="1954" y="1090" class="detail">确认信息与画像构建登记在同一事务中。</text>
+    <text x="1986" y="1050" class="subheading" fill="#466847">发布时校验当前档案</text>
+    <text x="1954" y="1072" class="detail">校验标题、当前来源、快照质量与有效期。</text>
+    <text x="1954" y="1090" class="detail">当前来源解析完成且具有可用档案时方可发布。</text>
   </g>
-  <path id="verify-to-confirm" data-edge-id="verify-to-confirm" data-graph-role="edge" data-source="verify" data-target="confirm" d="M 2566,670 L 2587,670 L 2587,1067 L 2566,1067" fill="none" stroke="#466847" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-green)"/>
+  <path id="verify-to-publish-validation" data-edge-id="verify-to-publish-validation" data-graph-role="edge" data-source="verify" data-target="publish-validation" d="M 2566,670 L 2587,670 L 2587,1067 L 2566,1067" fill="none" stroke="#466847" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-green)"/>
   <g id="recruiting" data-graph-role="node" data-node-id="recruiting" data-graph-bounds="1942,1149,2566,1243">
     <rect x="1942" y="1149" width="624" height="94" rx="9" fill="#fffefd" stroke="#dec4a7"/>
-    <text x="1954" y="1174" class="subheading" fill="#8a5e24">维护招聘状态与缺口</text>
-    <text x="1954" y="1196" class="detail">有效已确认事实可启动招聘，暂停恢复沿用本轮开始日期。</text>
-    <text x="1954" y="1214" class="detail">在 job_recruiting 独立维护状态、缺口与变更说明。</text>
+    <text x="1954" y="1174" class="subheading" fill="#8a5e24">发布岗位 · 招聘中</text>
+    <text x="1954" y="1195" class="detail">在同一事务内确认档案、切换为招聘中并登记画像构建。</text>
+    <text x="1954" y="1213" class="detail">招聘状态 · 1 草稿、2 招聘中、3 暂停、4 已关闭、5 已满员</text>
+    <text x="1954" y="1231" class="detail">修改流程  暂停招聘 → 修改档案 → 再次发布。</text>
   </g>
-  <path id="confirm-to-recruiting" data-edge-id="confirm-to-recruiting" data-graph-role="edge" data-source="confirm" data-target="recruiting" d="M 2259,1109 L 2259,1149" fill="none" stroke="#466847" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-green)"/>
+  <path id="publish-validation-to-recruiting" data-edge-id="publish-validation-to-recruiting" data-graph-role="edge" data-source="publish-validation" data-target="recruiting" d="M 2259,1109 L 2259,1149" fill="none" stroke="#466847" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-green)"/>
   <g id="portrait-lane" data-graph-role="container" data-graph-bounds="48,1310,2602,1664">
     <rect x="49" y="1311" width="2552" height="352" rx="12" fill="#f5f7f3" stroke="#698368" stroke-width="1.45" stroke-dasharray="2.4 2.7" data-graph-role="decoration" data-owner="portrait-lane"/>
   </g>
@@ -468,21 +491,21 @@
     <text x="72" y="1356" class="panel-title" fill="#466847">独立岗位画像与人才召回</text>
   </g>
   <g id="portrait-lane-caption" data-graph-role="reserved" data-graph-bounds="74,1376,2576,1401">
-    <text x="74" y="1394" class="detail" fill="#466847">使用当前已确认档案及其解析快照原文，结合规则与 LLM 构建可举证的岗位条件。候选侧使用人才画像事实。</text>
+    <text x="74" y="1394" class="detail" fill="#466847">发布事务提交后立即异步调度画像。定时任务补调度招聘中岗位，构建失败可对同一版本重试。</text>
   </g>
   <path d="M2259 1268 L2259 1310" stroke="#466847" stroke-width="2" stroke-linecap="round" fill="none" stroke-dasharray="4 6" data-graph-role="decoration" data-owner="portrait-lane"/>
   <g id="portrait-input" data-graph-role="node" data-node-id="portrait-input" data-graph-bounds="74,1420,470,1535">
     <rect x="74" y="1420" width="396" height="115" rx="9" fill="#fffefd" stroke="#bbcdc0"/>
-    <text x="90" y="1448" class="subheading" fill="#15756b">对应原文与当前已确认岗位事实</text>
-    <text x="90" y="1471" class="code">job · job_* · job_parse_snapshot</text>
-<text x="90" y="1490" class="detail">读取当前章节、明细及对应快照原文。</text>
+    <text x="90" y="1448" class="subheading" fill="#15756b">已发布档案与待构建任务</text>
+    <text x="90" y="1471" class="code">job_recruiting · job_portrait_build</text>
+<text x="90" y="1490" class="detail">读取已发布版本的章节、明细和快照原文。</text>
 <text x="90" y="1509" class="detail">截取匹配相关原文片段，过滤敏感信息。</text>
-<text x="90" y="1528" class="detail">按输入指纹与模型版本复用同一任务。</text>
+<text x="90" y="1528" class="detail">按档案版本和输入指纹复用同一任务。</text>
   </g>
   <g id="portrait-model" data-graph-role="node" data-node-id="portrait-model" data-graph-bounds="510,1420,910,1535">
     <rect x="510" y="1420" width="400" height="115" rx="9" fill="#f0eafa" stroke="#cbbce1"/>
     <text x="526" y="1448" class="subheading" fill="#644598">岗位画像构建 · 独立 LLM</text>
-    <text x="526" y="1471" class="detail">提示词 · <tspan class="code" fill="#644598">job_portrait.md</tspan></text>
+    <a href="../../backend/app/prompts/job_portrait.md"><text x="526" y="1471" class="prompt-file" fill="#644598">job_portrait.md</text></a>
     <text x="526" y="1490" class="detail">代码生成可核验门槛，LLM 提出分级条件。</text>
     <text x="526" y="1509" class="detail">后端校验事实字段或原文行号，映射人才维度。</text>
     <text x="526" y="1528" class="detail">Worker 持有租约，失败或超时可重试。</text>
@@ -491,9 +514,9 @@
     <rect x="950" y="1420" width="500" height="115" rx="9" fill="#e9f3e7" stroke="#b4cbb0"/>
     <text x="966" y="1448" class="subheading" fill="#466847">发布岗位画像与条件明细</text>
     <text x="966" y="1471" class="code">job_profile · job_portrait_build · job_portrait_condition</text>
-<text x="966" y="1490" class="detail">对齐人才画像七维，按要求类型展示五级条件。</text>
-<text x="966" y="1509" class="detail">提取完成后，未提出要求的类型显示不限。</text>
-<text x="966" y="1528" class="detail">一岗一条主档，对外使用最新有效画像。</text>
+    <text x="966" y="1490" class="detail">构建状态 · 排队、推理中、可用、失败、已替代</text>
+    <text x="966" y="1509" class="detail">按条件用途展示。人工校准保留原始条件。</text>
+    <text x="966" y="1528" class="detail">校准版记录 base_build_id，并切换生效指针。</text>
   </g>
   <g id="talent-dimensions" data-graph-role="node" data-node-id="talent-dimensions" data-graph-bounds="1490,1538,1970,1637">
     <rect x="1490" y="1538" width="480" height="99" rx="9" fill="#e8f4ee" stroke="#accdc0"/>
@@ -505,11 +528,13 @@
   <g id="portrait-recall" data-graph-role="node" data-node-id="portrait-recall" data-graph-bounds="2010,1420,2576,1637">
     <rect x="2010" y="1420" width="566" height="217" rx="9" fill="#e8f2e5" stroke="#b4cbb0"/>
     <text x="2026" y="1448" class="subheading" fill="#466847">召回、画像对比与推荐窗口</text>
-    <text x="2026" y="1471" class="detail">读取招聘中且档案有效的当前画像。</text>
-<text x="2026" y="1490" class="detail">按条件与人才事实核对门槛，为匹配、召回和排序提供信号。</text>
+    <text x="2026" y="1471" class="detail">读取招聘中、档案有效且构建完成的当前画像。</text>
+    <text x="2026" y="1490" class="detail">核验启用的门槛，按条件优先级召回与排序。</text>
     <line x1="2026" x2="2558" y1="1532" y2="1532" stroke="#b4cbb0"/>
     <text x="2026" y="1564" class="lane-title" fill="#466847">推荐窗口</text>
     <text x="2026" y="1588" class="detail">绑定当前事实与画像构建，消费前复验。</text>
+    <text x="2026" y="1607" class="detail">同一档案校准生效后，读取或补位时重算窗口。</text>
+    <text x="2026" y="1626" class="detail">旧窗通过 replacement_window_id 关联新窗。</text>
   </g>
   <g id="portrait-kb-note" data-graph-role="node" data-node-id="portrait-kb-note" data-graph-bounds="74,1575,1450,1637">
     <rect x="74" y="1575" width="1376" height="62" rx="9" fill="#fffefd" stroke="#b9ceb4"/>
@@ -524,12 +549,12 @@
     <rect x="49" y="1707" width="2552" height="261" rx="12" fill="#f7f4fb" stroke="#8c77b0" stroke-width="1.45" stroke-dasharray="2.4 2.7" data-graph-role="decoration" data-owner="prompt-contracts"/>
   </g>
   <g id="prompt-contracts-title" data-graph-role="reserved" data-graph-bounds="74,1713,2576,1756">
-    <text x="74" y="1743" class="panel-title" fill="#644598">岗位解析与画像构建提示词</text>
+    <text x="74" y="1743" class="panel-title" fill="#644598">字段映射与画像构建提示词</text>
   </g>
   <g id="job-mapping-prompt" data-graph-role="node" data-node-id="job-mapping-prompt" data-graph-bounds="74,1763,1297,1929">
     <rect x="74" y="1763" width="1223" height="166" rx="9" fill="#fffefd" stroke="#cbbce1"/>
-    <text x="90" y="1792" class="subheading" fill="#644598">岗位解析 · JD 明示事实抽取</text>
-    <text x="90" y="1819" class="prompt-path" fill="#644598">backend/app/prompts/job_mapping.md</text>
+    <text x="90" y="1792" class="subheading" fill="#644598">结构化映射 · JD 明示事实抽取</text>
+    <a href="../../backend/app/prompts/job/struct_mapping_prompt.md"><text x="90" y="1819" class="prompt-path" fill="#644598">backend/app/prompts/job/struct_mapping_prompt.md</text></a>
     <text x="1269" y="1819" text-anchor="end" class="code" fill="#644598">RESUME_MAPPING_MODEL</text>
     <text x="90" y="1847" class="detail">输入</text>
     <text x="139" y="1847" class="code">segments {id, label, text}</text>
@@ -537,11 +562,12 @@
     <text x="139" y="1871" class="code">candidates {field, segment, quote, value}</text>
     <text x="90" y="1898" class="detail">摘录明示事实和逐字引文，保留范围、单位与否定限定。</text>
     <text x="90" y="1918" class="detail">后端核验引文与字段类型，归一到岗位事实档案。</text>
+    <a href="../../backend/app/prompts/job/struct_mapping_additional_prompt.md"><text x="1269" y="1918" class="prompt-file" fill="#644598" text-anchor="end">struct_mapping_additional_prompt.md</text></a>
   </g>
   <g id="job-portrait-prompt" data-graph-role="node" data-node-id="job-portrait-prompt" data-graph-bounds="1337,1763,2576,1929">
     <rect x="1337" y="1763" width="1239" height="166" rx="9" fill="#fffefd" stroke="#cbbce1"/>
     <text x="1353" y="1792" class="subheading" fill="#644598">岗位画像构建 · 条件推理与举证</text>
-    <text x="1353" y="1819" class="prompt-path" fill="#644598">backend/app/prompts/job_portrait.md</text>
+    <a href="../../backend/app/prompts/job_portrait.md"><text x="1353" y="1819" class="prompt-path" fill="#644598">backend/app/prompts/job_portrait.md</text></a>
     <text x="2548" y="1819" text-anchor="end" class="code" fill="#644598">JOB_PORTRAIT_MODEL</text>
     <text x="1353" y="1847" class="detail">输入</text>
     <text x="1402" y="1847" class="code">facts {ref, field, text} + original {ref, field, line, text}</text>
@@ -565,12 +591,12 @@
     <g transform="translate(712 2035) scale(0.79167)" fill="none" stroke="#23484d" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" data-graph-role="decoration"><rect x="11.5" y="11.5" width="25" height="25" rx="3.7"/><path d="M17 5v6m7-6v6m7-6v6m-14 26v6m7-6v6m7-6v6M5 17h6m-6 7h6m-6 7h6m26-14h6m-6 7h6m-6 7h6"/><path d="m26.3 16.2-8.6 9.1 5.7-.1-1.8 6.6 8.4-9.4-5.7.1z"/></g>
     <text x="761" y="2052" class="subheading" fill="#23484d">解析批次与单份快照</text>
     <text x="761" y="2077" class="code">job_parse_task · job_parse_snapshot</text>
-    <text x="761" y="2100" class="detail">快照保存每次解析的原文、文件引用、输出和执行状态。</text>
+    <text x="761" y="2100" class="detail">快照保存原文、文件引用、输出、执行状态和质量状态。</text>
     <path d="M1334 2030 L1334 2110" stroke="#b3cac6" stroke-width="1" stroke-linecap="round" fill="none"/>
     <g transform="translate(1352 2035) scale(0.79167)" fill="none" stroke="#23484d" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" data-graph-role="decoration"><path d="M14 13.5 14.2 7l17.4-.2 5.8 5.6-.2 22-5.4.4M10 13.5l15.6-.1 6.4 6.4-.3 21.6-21.5.4zM25.5 13.9v6.2l6.4-.4"/><path d="m15.5 28.4 3.7 3.7 6.7-7.2M14.8 36.2l11.5-.3"/></g>
     <text x="1401" y="2052" class="subheading" fill="#23484d">当前章节、明细与招聘数据</text>
     <text x="1401" y="2077" class="code">job_* · job_id 关联章节和岗位</text>
-    <text x="1401" y="2100" class="detail">十张章节主表和一对多明细存放当前事实，招聘状态独立维护。</text>
+    <text x="1401" y="2100" class="detail">十张章节主表和一对多明细保存当前事实，招聘状态独立维护。</text>
     <path d="M1974 2030 L1974 2110" stroke="#b3cac6" stroke-width="1" stroke-linecap="round" fill="none"/>
     <g transform="translate(1992 2035) scale(0.79167)" fill="none" stroke="#23484d" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" data-graph-role="decoration"><rect x="13" y="8" width="26" height="32" rx="3.3"/><path d="M17 12H8m9 7H8m9 7H8m9 7H8m12.7-16.6 12.2-.4M20.7 22l11.7-.2M20.7 28l11.9-.3m-11.9 6 7.2-.3"/></g>
     <text x="2041" y="2052" class="subheading" fill="#23484d">独立岗位画像与审计</text>

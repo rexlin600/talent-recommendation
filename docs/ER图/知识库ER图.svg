@@ -459,13 +459,13 @@
       <text x="112" y="1627" class="unique">subject_type, request_key</text>
     </g>
     <g id="kb_mapping_occurrence" data-graph-role="node" data-node-id="kb_mapping_occurrence" data-graph-bounds="550 1380 916 1725" data-section="mapping-review" data-schema="5. schema_kb.sql" data-domain="local">
-      <title>kb_mapping_occurrence · 词条出现项与复核状态</title>
+      <title>kb_mapping_occurrence · 词条出现项与处理状态</title>
       <rect x="550" y="1380" width="366" height="345" fill="#ffffff" rx="8" />
       <path d="M 550 1428 V 1388 Q 550 1380 558 1380 H 908 Q 916 1380 916 1388 V 1428 Z" fill="#ede9fe" />
       <rect x="550" y="1380" width="366" height="345" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
       <line x1="551" y1="1428" x2="915" y2="1428" stroke="#e2e8f0" />
       <text x="565" y="1401" class="table">kb_mapping_occurrence</text>
-      <text x="565" y="1419" class="caption" fill="#5b21b6">词条出现项与复核状态</text>
+      <text x="565" y="1419" class="caption" fill="#5b21b6">词条出现项与处理状态</text>
       <text x="565" y="1447" class="pk-tag">PK</text>
       <text x="592" y="1447" class="column pk" data-column="id" data-nullable="false">id</text>
       <text x="901" y="1447" class="type" text-anchor="end">BIGINT</text>
@@ -485,7 +485,7 @@
       <text x="901" y="1566" class="type" text-anchor="end">VARCHAR(192)</text>
       <text x="592" y="1583" class="column" data-column="term_key" data-nullable="false">term_key</text>
       <text x="901" y="1583" class="type" text-anchor="end">VARCHAR(512)</text>
-      <text x="592" y="1600" class="column" data-column="status" data-nullable="false">status</text>
+      <text x="592" y="1600" class="column" data-column="status" data-nullable="false"><title>pending 待审、deferred 暂缓、ignored 忽略、mapped 已映射</title>status</text>
       <text x="901" y="1600" class="type" text-anchor="end">VARCHAR(16)</text>
       <text x="592" y="1617" class="column ref" data-column="reference" data-nullable="true">reference</text>
       <text x="901" y="1617" class="type" text-anchor="end">VARCHAR(64) ?</text>

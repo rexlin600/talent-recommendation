@@ -4,7 +4,8 @@
 -- 相同渠道、来源键和内容摘要的重放复用原记录。输入变更另建文档 人员归属由人才域维护。
 -- 当前档案写入简历明细。revision 用于并发校验 confirmed_at 记录确认时间 profile_parse_task_id 指向当前资料所据的解析尝试。
 -- 应用枚举沿用下列稳定编码。平台已知时 具名渠道使用同名平台码 自动化渠道 401、402、403 分别对应 201、203、202。
--- 手动导入和其他类渠道（100、209、306、500）的平台留空。接入方式单独记录。标记无效时须填写原因。
+-- 手动导入和其他类渠道（100、209、306、500）的平台码为 500。接入方式单独记录。标记无效时须填写原因。
+-- 状态 3 对应当前档案已确认入库，解析任务成功后仍可能进入待复核。
 -- 逻辑删除时将 is_deleted 更新为该行 ID。基本信息和自我评价每份简历最多各一条未删除记录。
 -- 经历日期与精度成对填写。年精度存 1 月 1 日 月精度存当月 1 日 日精度存实际日期。
 -- 比较经历区间时 开始端取所示期间的首日 结束端取末日。至今的结束日期和精度均留空。
@@ -19,7 +20,7 @@ CREATE TABLE resume (
   channel_code SMALLINT UNSIGNED NOT NULL
     COMMENT '建档渠道 100 手动导入、201 BOSS直聘、202 智联招聘、203 58同城、204 鱼泡网、205 拉勾网、206 猎聘、207 前程无忧、208 赶集网、209 其他招聘平台、300 小红书、301 快手、302 抖音、303 微信公众号、304 微博、305 知乎、306 其他新媒体、401 BOSS自动化、402 58同城自动化、403 智联招聘自动化、500 其他',
   platform_code SMALLINT UNSIGNED NOT NULL DEFAULT 500
-    COMMENT '来源平台 201 BOSS直聘、202 智联招聘、203 58同城、204 鱼泡网、205 拉勾网、206 猎聘、207 前程无忧、208 赶集网、300 小红书、301 快手、302 抖音、303 微信公众号、304 微博、305 知乎、500 其他（含手动导入）',
+    COMMENT '来源平台 201 BOSS直聘、202 智联招聘、203 58同城、204 鱼泡网、205 拉勾网、206 猎聘、207 前程无忧、208 赶集网、300 小红书、301 快手、302 抖音、303 微信公众号、304 微博、305 知乎、500 其他（含手动导入或未知）',
   ingest_method TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '接入方式 1 手动上传、2 平台下载、3 自动化抓取、4 新媒体线索、5 其他',
   source_key VARCHAR(256) COLLATE utf8mb4_bin NOT NULL COMMENT '渠道来源键',
   source_url VARCHAR(1024) NULL COMMENT '来源链接',
@@ -33,7 +34,7 @@ CREATE TABLE resume (
   sha256 CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT 'SHA-256 摘要',
   credentials JSON NULL COMMENT '来源业务引用',
   status TINYINT UNSIGNED NOT NULL DEFAULT 1
-    COMMENT '简历状态 1 待解析、2 解析中、3 已解析、4 解析失败、5 待复核、6 无效',
+    COMMENT '简历状态 1 待解析、2 解析中、3 已入库、4 解析失败、5 待复核、6 无效',
   invalid_reason VARCHAR(1000) NULL COMMENT '无效原因',
   created_by VARCHAR(64) NOT NULL DEFAULT '9527' COMMENT '创建人',
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',

@@ -17,7 +17,9 @@ export const catalogLabels: Record<CatalogName, string> = {
   ethnicity: '民族词库', school: '院校词库', major: '专业词库', company: '企业词库', position: '岗位词库', industry: '行业词库',
   function: '职能词库', skill: '技能与工具词库', language: '语言词库', certificate: '证书资质词库', region: '地区词库',
 }
-export const mappingStatuses = { pending: '待审核', deferred: '暂缓', ignored: '已忽略', mapped: '人工已绑定' } as const
+export const mappingStatuses = {
+  pending: '待审', deferred: '暂缓', ignored: '忽略', mapped: '已映射',
+} as const satisfies Record<MappingOccurrence['status'], string>
 
 const base = '/v1/knowledge/mappings'
 export const mappingApi = {

@@ -42,7 +42,7 @@ function update(event: Event) {
     <span>{{ field.label }}<span v-if="field.required" aria-hidden="true"> *</span></span>
     <select v-if="field.options" :value="controlValue" :required="field.required" @change="update">
       <option value="">请选择</option>
-      <option v-for="[value, label] in field.options" :key="value" :value="value">{{ label }}</option>
+      <option v-for="[value, label, disabled] in field.options" :key="value" :value="value" :disabled="disabled">{{ label }}</option>
     </select>
     <textarea v-else-if="field.input === 'textarea'" :value="controlValue" rows="3" :maxlength="field.length" @input="update" />
     <input v-else :value="controlValue" :type="field.input || 'text'" :required="field.required"

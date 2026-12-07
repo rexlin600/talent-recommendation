@@ -229,6 +229,7 @@ class JobWorker:
             publish = (
                 head.current_input_id == attempt.input_id
                 and head.facts_token == attempt.facts_token
+                and head.status != JobStatus.RECRUITING
                 and result.snapshot["quality_status"] != JobQualityStatus.BLOCKED
             )
             if publish:

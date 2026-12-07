@@ -159,11 +159,11 @@ export function maskEmail(value: string) {
 }
 
 export function statusTone(status: string) {
-  if (['已入库', '已解析', '活跃', '正常', '已就绪', '招聘中', '已确认', '可下载', '成功'].includes(status)) return 'positive'
-  if (['待确认', '待解析', '待执行', '待生成'].includes(status)) return 'pending'
-  if (['待复核', '待构建', '待更新', '已暂停', '待核对', '已合并'].includes(status)) return 'warning'
-  if (['异常', '解析失败', '失败', '停用'].includes(status)) return 'danger'
-  if (['解析中', '生成中', '执行中'].includes(status)) return 'progress'
+  if (['已入库', '活跃', '正常', '已就绪', '招聘中', '已确认', '已生成', '可用', '成功'].includes(status)) return 'positive'
+  if (['待确认', '待解析', '待执行', '待生成', '草稿', '排队'].includes(status)) return 'pending'
+  if (['待复核', '待构建', '待更新', '暂停', '已暂停', '待核对', '已合并'].includes(status)) return 'warning'
+  if (['异常', '解析失败', '生成失败', '失败', '停用', '无效'].includes(status)) return 'danger'
+  if (['解析中', '生成中', '执行中', '推理中'].includes(status)) return 'progress'
   return 'neutral'
 }
 

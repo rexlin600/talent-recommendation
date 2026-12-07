@@ -1,10 +1,13 @@
 """Workflows for managing jobs, their original inputs, and current typed archive."""
 
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
+from logging import getLogger
 from uuid import uuid4
 
 from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.common.enums.job_enums import (
     JobIngestMethod,
@@ -21,7 +24,6 @@ from app.dao.system import list_operation_logs, write_operation_log
 from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError
 from app.schemas.job import (
-    ConfirmJob,
     CreateJob,
     EditJob,
     JobActivity,
@@ -31,14 +33,20 @@ from app.schemas.job import (
     JobProfile,
     JobProfileFields,
     JobProfileSections,
+    JobPublishResult,
     JobSearch,
     JobSnapshot,
     JobSource,
     JobSummary,
+    PublishJobs,
     ReplaceJobSource,
     UpdateRecruiting,
 )
-from app.schemas.job_portrait import JobPortraitState, JobPortraitView
+from app.schemas.job_portrait import (
+    JobPortraitState,
+    JobPortraitView,
+    UpdateJobPortrait,
+)
 from app.services.job.intake import JobIntake
 
 SECTIONS = {
@@ -66,6 +74,7 @@ ROW_METADATA = {
     "is_deleted",
 }
 MANUAL_PARSER = "job-manual-v1"
+logger = getLogger(__name__)
 
 
 class JobService:
@@ -120,6 +129,7 @@ class JobService:
         with self.write_engine.begin() as conn:
             dao = JobDAO(conn)
             row = _job(dao, job_id, lock=True)
+            dao.require_archive_editable(job_id)
             version = "manual-" + fingerprint(body.request_key or uuid4().hex)
             allow_create = row.change_token == body.edit_token
             if not allow_create and (
@@ -305,23 +315,6 @@ class JobService:
                 self._record(dao, job_id, "edit_profile")
             return _detail(dao, job_id)
 
-    def confirm(self, job_id: int, body: ConfirmJob) -> JobDetail:
-        with self.write_engine.begin() as conn:
-            dao = JobDAO(conn)
-            head = _job(dao, job_id, lock=True)
-            dao.confirm_current(
-                job_id, body.edit_token, self.actor, review_note=body.review_note
-            )
-            if self.settings.job_portrait_model_enabled:
-                JobPortraitDAO(conn).enqueue(
-                    job_id,
-                    head.facts_token,
-                    self.settings.job_portrait_model,
-                    self.actor,
-                )
-            self._record(dao, job_id, "confirm_profile", reason=body.review_note)
-            return _detail(dao, job_id)
-
     def portrait(self, job_id: int) -> JobPortraitView | None:
         with self.engine.connect() as conn:
             _job(JobDAO(conn), job_id)
@@ -345,8 +338,10 @@ class JobService:
             )
         with self.write_engine.begin() as conn:
             job = _job(JobDAO(conn), job_id, lock=True)
-            if job.confirmed_at is None:
-                raise BusinessError(ErrorCode.VERSION_CONFLICT, "请先确认岗位档案。")
+            if job.status != JobStatus.RECRUITING or job.confirmed_at is None:
+                raise BusinessError(
+                    ErrorCode.VERSION_CONFLICT, "请先发布岗位，再生成画像。"
+                )
             portraits = JobPortraitDAO(conn)
             latest = portraits.enqueue(
                 job_id,
@@ -358,35 +353,110 @@ class JobService:
                 latest = portraits.retry(job_id, int(latest["id"]), self.actor)
             return JobPortraitView.model_validate(latest)
 
+    def calibrate_portrait(
+        self, job_id: int, body: UpdateJobPortrait
+    ) -> JobPortraitView:
+        with self.write_engine.begin() as conn:
+            dao = JobDAO(conn)
+            _job(dao, job_id, lock=True)
+            result = JobPortraitDAO(conn).calibrate(job_id, body, self.actor)
+            if str(result["id"]) != body.expected_portrait_id:
+                self._record(dao, job_id, "calibrate_portrait")
+            return JobPortraitView.model_validate(result)
+
     def dispatch_portraits(self, job_id: int) -> None:
         from app.services.job.portrait import JobPortraitWorker
 
         JobPortraitWorker(self.engine, self.settings).dispatch(limit=1, job_id=job_id)
 
-    def update_recruiting(self, job_id: int, body: UpdateRecruiting) -> JobDetail:
+    def dispatch_published_portraits(self, job_ids: list[int]) -> None:
+        with ThreadPoolExecutor(max_workers=min(4, len(job_ids))) as pool:
+            list(pool.map(self.dispatch_portraits, job_ids))
+
+    def publish(self, job_id: int, edit_token: int) -> tuple[JobDetail, bool]:
         with self.write_engine.begin() as conn:
             dao = JobDAO(conn)
             row = _job(dao, job_id, lock=True)
-            headcount = (
-                body.open_headcount
-                if "open_headcount" in body.model_fields_set
-                else row.open_headcount
+            if row.status == JobStatus.RECRUITING:
+                return _detail(dao, job_id), False
+            return self._update_recruiting(
+                dao,
+                row,
+                UpdateRecruiting(edit_token=edit_token, status=JobStatus.RECRUITING),
             )
-            note = (
-                body.headcount_change_note
-                if "headcount_change_note" in body.model_fields_set
-                else row.headcount_change_note
+
+    def publish_many(
+        self, body: PublishJobs
+    ) -> tuple[list[JobPublishResult], list[int]]:
+        results, queued = [], []
+        for item in body.jobs:
+            job_id = int(item.job_id)
+            try:
+                _, dispatch = self.publish(job_id, item.edit_token)
+            except BusinessError as error:
+                results.append(
+                    JobPublishResult(
+                        job_id=item.job_id, published=False, message=str(error)
+                    )
+                )
+            except SQLAlchemyError as error:
+                logger.warning(
+                    "Job publication failed job_id=%d error_type=%s",
+                    job_id,
+                    type(error).__name__,
+                )
+                results.append(
+                    JobPublishResult(
+                        job_id=item.job_id,
+                        published=False,
+                        message="岗位发布失败，请稍后重试。",
+                    )
+                )
+            else:
+                results.append(JobPublishResult(job_id=item.job_id, published=True))
+                if dispatch:
+                    queued.append(job_id)
+        return results, queued
+
+    def update_recruiting(
+        self, job_id: int, body: UpdateRecruiting
+    ) -> tuple[JobDetail, bool]:
+        with self.write_engine.begin() as conn:
+            dao = JobDAO(conn)
+            return self._update_recruiting(dao, _job(dao, job_id, lock=True), body)
+
+    def _update_recruiting(
+        self, dao, row, body: UpdateRecruiting
+    ) -> tuple[JobDetail, bool]:
+        headcount = (
+            body.open_headcount
+            if "open_headcount" in body.model_fields_set
+            else row.open_headcount
+        )
+        note = (
+            body.headcount_change_note
+            if "headcount_change_note" in body.model_fields_set
+            else row.headcount_change_note
+        )
+        publishing = (
+            row.status != JobStatus.RECRUITING and body.status == JobStatus.RECRUITING
+        )
+        dao.update_recruiting(
+            row.id,
+            body.edit_token,
+            self.actor,
+            status=body.status,
+            open_headcount=headcount,
+            headcount_change_note=note,
+        )
+        queued = False
+        if publishing and self.settings.job_portrait_model_enabled:
+            portrait = JobPortraitDAO(dao.connection).enqueue(
+                row.id, row.facts_token, self.settings.job_portrait_model, self.actor
             )
-            dao.update_recruiting(
-                job_id,
-                body.edit_token,
-                self.actor,
-                status=body.status,
-                open_headcount=headcount,
-                headcount_change_note=note,
-            )
-            self._record(dao, job_id, "update_recruiting")
-            return _detail(dao, job_id)
+            queued = portrait["state"] == JobPortraitState.QUEUED
+        self._record(dao, row.id, "publish_job" if publishing else "update_recruiting")
+        return _detail(dao, row.id), queued
 
     def select_source(
         self, job_id: int, source_id: int, edit_token: int
@@ -442,6 +512,7 @@ class JobService:
                         id=str(row.id),
                         attempt_no=row.attempt_no,
                         status=row.status,
+                        quality_status=row.snapshot_quality_status,
                         parser_version=row.parser_version,
                         started_at=api_time(row.started_at),
                         finished_at=api_time(row.finished_at),
@@ -499,15 +570,12 @@ class JobService:
                 )
             return sources
 
-    def _record(
-        self, dao: JobDAO, job_id: int, action: str, *, reason: str | None = None
-    ):
+    def _record(self, dao: JobDAO, job_id: int, action: str):
         write_operation_log(
             dao.connection,
             "job",
             job_id,
             action=action,
-            reason=reason,
             actor=self.actor,
         )
 

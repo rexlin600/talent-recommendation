@@ -7,6 +7,8 @@ class BindingMethod(IntEnum):
 
 
 class TalentState(IntEnum):
+    """档案状态 1 正常、2 停用、3 已归档、4 已合并"""
+
     ACTIVE = 1
     DISABLED = 2
     ARCHIVED = 3
@@ -14,6 +16,8 @@ class TalentState(IntEnum):
 
 
 class MatchStatus(IntEnum):
+    """审核状态 1 待审、2 已确认并绑定、3 已拒绝、4 已过期"""
+
     PENDING = 1
     ACCEPTED = 2
     REJECTED = 3
@@ -21,6 +25,8 @@ class MatchStatus(IntEnum):
 
 
 class ProfileState(IntEnum):
+    """画像状态 1 待生成、2 可用、3 已撤下、4 生成失败、5 生成中、6 待更新"""
+
     PENDING = 1
     AVAILABLE = 2
     WITHDRAWN = 3

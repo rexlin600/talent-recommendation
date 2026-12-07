@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import {
-  jobApi, jobError, jobParseStatuses, jobStatuses,
+  jobApi, jobError, jobParseStatuses, jobPublishBlocker, jobQualityStatuses, jobStatuses,
   type JobActivity, type JobDetail, type JobProfileInput, type JobRecordFields,
   type JobSections, type JobSource, type JobStatus,
 } from '../../api/jobs'
@@ -15,13 +15,13 @@ import JobCreateDialog from './JobCreateDialog.vue'
 import JobFieldEvidence from './JobFieldEvidence.vue'
 import JobProfilePanel from './JobProfilePanel.vue'
 import JobPortraitPanel from './JobPortraitPanel.vue'
-import { copyJobFacts, copyJobSections, sectionSpecs } from './jobProfileFields'
+import { copyJobFacts, copyJobSections, jobMinimumEducation, sectionSpecs } from './jobProfileFields'
 
 const props = defineProps<{ id: string; initialTab?: 'source' }>()
 const emit = defineEmits<{ close: []; changed: [] }>()
-const tabs = [['profile', '岗位详情'], ['portrait', '岗位画像'], ['source', '岗位原文'], ['evidence', '字段证据'], ['logs', '处理日志']] as const
+const tabs = [['profile', '岗位详情'], ['source', '岗位原文'], ['evidence', '字段证据'], ['logs', '处理日志']] as const
 const tab = ref<typeof tabs[number][0]>(props.initialTab ?? 'profile')
-const action = ref<'edit' | 'confirm' | 'recruiting' | 'replace'>()
+const action = ref<'edit' | 'recruiting' | 'replace'>()
 const data = ref<JobDetail>()
 const sources = ref<JobSource[]>([])
 const activity = ref<JobActivity[]>([])
@@ -33,7 +33,6 @@ const busy = ref(false)
 const error = ref('')
 const notice = ref('')
 const reload = ref(0)
-const reviewNote = ref('')
 const status = ref<JobStatus>(1)
 const headcount = ref<number | ''>('')
 const headcountNote = ref('')
@@ -71,13 +70,16 @@ const shownFields = computed<JobProfileInput>(() => ({
 }))
 const title = computed(() => {
   if (action.value === 'edit') return '编辑岗位'
-  if (action.value === 'confirm') return '确认岗位档案'
   if (action.value === 'recruiting') return '更新招聘状态'
   return '岗位详情'
 })
 const positionName = computed(() => profile.value?.title || job.value?.title)
 const sourceForProfile = computed(() => profile.value?.parseSnapshotId
   ? sources.value.find(source => source.attempts.some(attempt => attempt.snapshot?.id === profile.value?.parseSnapshotId)) : undefined)
+const minimumEducation = computed(() => {
+  const snapshot = sourceForProfile.value?.attempts.find(attempt => attempt.snapshot?.id === profile.value?.parseSnapshotId)?.snapshot
+  return jobMinimumEducation(profile.value?.educationLevelMin, snapshot?.parsedJson)
+})
 const shownSource = computed(() => sources.value.find(source => source.id === selectedSourceId.value)
   ?? sources.value.find(source => source.selected) ?? sources.value[0])
 const originalText = computed(() => shownSource.value?.jdText
@@ -93,21 +95,24 @@ const evidenceAttempt = computed(() => {
 })
 const parseState = computed(() => job.value?.latestParseStatus)
 const running = computed(() => parseState.value === 1 || parseState.value === 2)
-const canEdit = computed(() => Boolean(job.value?.hasArchive) && !running.value)
-const sourceNeedsCorrection = computed(() => !running.value &&
+const recruiting = computed(() => job.value?.status === 2)
+const canEdit = computed(() => Boolean(job.value?.hasArchive) && !running.value && !recruiting.value)
+const canPublish = computed(() => job.value && !jobPublishBlocker(job.value))
+const sourceNeedsCorrection = computed(() => !recruiting.value && !running.value &&
   (parseState.value === 4 || job.value?.latestParseQualityStatus === 3))
 const stateChoices = Object.entries(jobStatuses).map(([value, label]) => [Number(value) as JobStatus, label] as const)
 const primaryAction = computed(() => {
-  if (canEdit.value) return job.value?.archiveConfirmed
-    ? { label: '编辑岗位', run: startEditing }
-    : { label: '确认岗位', run: startConfirm }
+  if (canPublish.value) return { label: '发布', run: publishProfile }
+  if (canEdit.value) return { label: '编辑岗位', run: startEditing }
   return { label: '招聘状态', run: startRecruiting }
 })
 const hasMoreActions = computed(() => primaryAction.value.run !== startRecruiting || sourceNeedsCorrection.value)
 const activityLabels: Record<string, string> = {
   create: '录入岗位',
   edit_profile: '更新岗位信息',
-  confirm_profile: '确认岗位',
+  calibrate_portrait: '校准岗位画像',
+  confirm_profile: '档案确认',
+  publish_job: '发布岗位',
   update_recruiting: '更新招聘状态',
   initialize_recruiting: '初始化招聘缺口',
   select_source: '选用岗位来源',
@@ -128,7 +133,11 @@ const history = computed(() => {
       actor: '系统',
       action: `第 ${attempt.attemptNo} 次解析`,
       reason: sourceLabel(source),
-      result: attempt.failureReason || (attempt.snapshot?.qualityStatus === 3 ? '字段不足，未生成档案' : jobParseStatuses[attempt.status]),
+      result: [
+        jobParseStatuses[attempt.status],
+        attempt.qualityStatus ? '质量 ' + jobQualityStatuses[attempt.qualityStatus] : '',
+        attempt.failureReason,
+      ].filter(Boolean).join(' · '),
     }]
   }))
   return [...operations, ...parsing].sort((left, right) => Date.parse(left.at) - Date.parse(right.at))
@@ -173,7 +182,7 @@ watch([tab, reload], ([current], _, onCleanup) => {
 })
 
 watch(action, value => {
-  if (value === 'edit' || value === 'confirm' || value === 'recruiting') {
+  if (value === 'edit' || value === 'recruiting') {
     void nextTick(() => document.querySelector<HTMLElement>('dialog[open] form :is(input, textarea, select)')?.focus())
   }
 })
@@ -199,14 +208,6 @@ function startEditing() {
   error.value = ''
 }
 
-function startConfirm() {
-  if (!job.value || !canEdit.value) return
-  actionToken = job.value.editToken
-  reviewNote.value = ''
-  action.value = 'confirm'
-  error.value = ''
-}
-
 function startRecruiting() {
   if (!job.value) return
   actionToken = job.value.editToken
@@ -220,7 +221,7 @@ function startRecruiting() {
 
 function startReplacement() {
   const current = data.value
-  if (!current || busy.value) return
+  if (!current || busy.value || recruiting.value) return
   const fields = copyJobFacts(current.profile)
   fields.title ||= current.job.title
   fields.companyName ||= current.job.companyName
@@ -280,11 +281,13 @@ function saveProfile() {
     closeAction()
     return
   }
-  void mutate(() => jobApi.save(props.id, actionToken, { profile: profileFields, details }), '已保存岗位信息，请确认更新。')
+  void mutate(() => jobApi.save(props.id, actionToken, { profile: profileFields, details }), '已保存岗位信息。')
 }
 
-function confirmProfile() {
-  void mutate(() => jobApi.confirm(props.id, actionToken, reviewNote.value.trim()), '已确认岗位。')
+function publishProfile() {
+  const current = job.value
+  if (!current || !canPublish.value) return
+  void mutate(() => jobApi.publish(props.id, current.editToken), '岗位已发布，当前为招聘中。')
 }
 
 function updateRecruiting() {
@@ -323,11 +326,11 @@ function viewAttemptEvidence(sourceId: string, attemptId: string) {
 }
 
 function canRetry(source: JobSource) {
-  if (!source.jdText && !source.originalUrl) return false
+  if (recruiting.value || (!source.jdText && !source.originalUrl)) return false
   const latest = source.attempts[0]
   if (!latest) return source.selected
   if (latest.status === 1 || latest.status === 2) return false
-  if (latest.status === 4 || latest.status === 5 || latest.snapshot?.qualityStatus === 3) return true
+  if (latest.status === 4 || latest.status === 5 || latest.qualityStatus === 3) return true
   const snapshotId = profile.value?.parseSnapshotId
   return source.selected && (!snapshotId || !source.attempts.some(attempt => attempt.snapshot?.id === snapshotId))
 }
@@ -344,12 +347,12 @@ function canRetry(source: JobSource) {
         <button type="button" class="register-button primary" :disabled="busy || loading" @click="primaryAction.run()">{{ primaryAction.label }}</button>
         <template v-if="hasMoreActions" #more>
           <button v-if="primaryAction.run !== startRecruiting" type="button" :disabled="busy || loading" @click="startRecruiting">招聘状态</button>
-          <button v-if="primaryAction.run === startConfirm" type="button" :disabled="busy || loading" @click="startEditing">编辑岗位</button>
+          <button v-if="canEdit && primaryAction.run !== startEditing" type="button" :disabled="busy || loading" @click="startEditing">编辑岗位</button>
           <button v-if="sourceNeedsCorrection" type="button" :disabled="busy || loading" @click="startReplacement">补录岗位来源</button>
         </template>
       </DrawerActions>
     </template>
-    <div ref="panel" class="drawer-stack">
+    <div ref="panel" class="drawer-stack job-detail-content">
       <p v-if="error" ref="actionError" class="register-warning" tabindex="-1" role="alert">
         {{ error }}<button v-if="!action && !busy" type="button" class="text-button" @click="reload++">重新读取</button>
       </p>
@@ -357,16 +360,12 @@ function canRetry(source: JobSource) {
       <form v-if="action === 'edit'" id="job-edit" @submit.prevent="saveProfile">
         <fieldset class="form-fieldset" :disabled="busy"><JobProfilePanel v-model="editor" editing /></fieldset>
       </form>
-      <form v-else-if="action === 'confirm'" id="job-confirm" class="detail-section drawer-stack" @submit.prevent="confirmProfile">
-        <p class="drawer-note">确认后，系统会根据当前岗位信息生成岗位画像。</p>
-        <label class="form-field"><span>确认说明（选填）</span>
-          <textarea v-model="reviewNote" maxlength="1000" rows="4" :disabled="busy" />
-        </label>
-      </form>
       <form v-else-if="action === 'recruiting'" id="job-recruiting" class="detail-section form-grid" @submit.prevent="updateRecruiting">
+        <p v-if="recruiting" class="drawer-note full-field">修改岗位档案前，请先暂停招聘。</p>
         <label class="form-field"><span>招聘状态</span>
           <select v-model="status" :disabled="busy">
-            <option v-for="[value, label] in stateChoices" :key="value" :value="value" :disabled="value === 2 && !job?.archiveConfirmed && job?.status !== 2">{{ label }}</option>
+            <option v-for="[value, label] in stateChoices" :key="value" :value="value"
+              :disabled="(value === 2 && !recruiting) || (value === 1 && recruiting)">{{ label }}</option>
           </select>
         </label>
         <label class="form-field"><span>当前缺口</span><input v-model.number="headcount" :disabled="busy" type="number" min="0" max="4294967295" step="1"></label>
@@ -389,22 +388,24 @@ function canRetry(source: JobSource) {
             <div v-if="job.recruitingStartedOn"><dt>本轮开始</dt><dd>{{ job.recruitingStartedOn }}</dd></div>
           </dl>
         </header>
-        <section v-if="tab === 'profile'" class="job-overview-information" aria-label="岗位信息">
-          <p v-if="!job.hasArchive" class="drawer-note job-profile-notice">
-            {{ running ? '正在解析岗位信息。' : '暂无结构化岗位信息。' }}
-            <button type="button" class="text-button" @click="changeTab('source')">查看岗位原文</button>
-          </p>
-          <JobProfilePanel :model-value="shownFields" />
-        </section>
-        <JobPortraitPanel v-else-if="tab === 'portrait'" :job-id="id"
-          :archive-confirmed="job.archiveConfirmed" :edit-token="job.editToken" />
+        <div v-if="tab === 'profile'" class="job-read-panels">
+          <section class="job-overview-information" aria-label="岗位信息">
+            <p v-if="!job.hasArchive" class="drawer-note job-profile-notice">
+              {{ running ? '正在解析岗位信息。' : '暂无结构化岗位信息。' }}
+              <button type="button" class="text-button" @click="changeTab('source')">查看岗位原文</button>
+            </p>
+            <JobProfilePanel :model-value="shownFields" :minimum-education-label="minimumEducation?.label" />
+          </section>
+          <JobPortraitPanel :job-id="id" :archive-confirmed="job.archiveConfirmed" :edit-token="job.editToken"
+            :recruiting="recruiting" :minimum-education="minimumEducation" />
+        </div>
         <template v-else-if="tab === 'source'">
           <section class="detail-section">
             <div class="detail-section-heading record-original-heading">
               <h3>岗位原文</h3>
               <div class="job-detail-states">
                 <a v-if="shownSource?.originalUrl" :href="jobApi.originalHref(id, shownSource.id)" class="register-button record-original-download">下载原件</a>
-                <button type="button" class="text-button" :disabled="busy" @click="startReplacement">补录岗位来源</button>
+                <button v-if="!recruiting" type="button" class="text-button" :disabled="busy" @click="startReplacement">补录岗位来源</button>
               </div>
             </div>
             <label v-if="shownSource" class="form-field job-source-selector"><span>原文来源</span>
@@ -454,7 +455,7 @@ function canRetry(source: JobSource) {
             <div class="detail-section-heading job-source-heading">
               <h3>{{ sourceLabel(source) }}</h3>
               <span v-if="source.selected" class="record-tag">当前来源</span>
-              <button v-else-if="source.id === sourceForProfile?.id || source.jdText || source.originalUrl"
+              <button v-else-if="!recruiting && (source.id === sourceForProfile?.id || source.jdText || source.originalUrl)"
                 type="button" class="text-button" :disabled="busy"
                 @click="mutate(() => jobApi.selectSource(id, source.id, job!.editToken),
                   source.id === sourceForProfile?.id ? '已选用该来源。' : '已选用来源，解析完成后更新岗位。')">选为当前来源</button>
@@ -465,6 +466,7 @@ function canRetry(source: JobSource) {
               <li v-for="(attempt, index) in source.attempts" :key="attempt.id">
                 <div>
                   <strong>第 {{ attempt.attemptNo }} 次解析</strong><small v-if="attempt.failureReason">{{ attempt.failureReason }}</small>
+                  <small v-if="attempt.qualityStatus">质量 · {{ jobQualityStatuses[attempt.qualityStatus] }}</small>
                 </div>
                 <RecordTime v-if="attempt.finishedAt || attempt.startedAt" :value="attempt.finishedAt || attempt.startedAt || ''" />
                 <RecordStatus :status="jobParseStatuses[attempt.status]" />
@@ -480,7 +482,6 @@ function canRetry(source: JobSource) {
     <template v-if="action" #footer>
       <button type="button" class="register-button" :disabled="busy" @click="closeAction">取消</button>
       <button v-if="action === 'edit'" type="submit" form="job-edit" class="register-button primary" :disabled="busy">保存岗位信息</button>
-      <button v-else-if="action === 'confirm'" type="submit" form="job-confirm" class="register-button primary" :disabled="busy">确认岗位</button>
       <button v-else-if="action === 'recruiting'" type="submit" form="job-recruiting" class="register-button primary" :disabled="busy">保存招聘状态</button>
     </template>
   </RecordDrawer>
@@ -522,6 +523,16 @@ function canRetry(source: JobSource) {
 .job-summary-organization { color: var(--candidate-green); font-weight: var(--font-weight-semibold); }
 .job-summary-headcount { color: var(--candidate-blue); font-weight: var(--font-weight-semibold); }
 .job-detail-states { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.job-detail-content { container: job-detail-content / inline-size; }
+.job-read-panels {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+}
+@container job-detail-content (min-width: 56rem) {
+  .job-read-panels { grid-template-columns: minmax(0, 62fr) minmax(0, 38fr); }
+}
 .job-overview-information {
   display: grid;
   min-inline-size: 0;

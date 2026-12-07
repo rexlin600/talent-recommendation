@@ -11,9 +11,9 @@ from playwright.sync_api import expect, sync_playwright
 from verify_resume_workspace import no_page_overflow
 
 PAGES = (
-    ("resumes", "简历管理", ("全部简历", "待解析", "解析中", "已解析", "解析失败", "待复核", "标记无效")),
-    ("talents", "人才管理", ("全部人才", "活跃", "待构建画像", "待更新画像", "冻结")),
-    ("jobs", "岗位管理", ("全部岗位", "待启动", "招聘中", "已暂停", "已关闭", "已满员")),
+    ("resumes", "简历管理", ("全部简历", "待解析", "解析中", "已入库", "解析失败", "待复核", "无效")),
+    ("talents", "人才管理", ("全部人才", "正常", "停用", "已归档", "已合并")),
+    ("jobs", "岗位管理", ("全部岗位", "草稿", "招聘中", "暂停", "已关闭", "已满员")),
 )
 MODULE_LINKS = (
     ("评测中心", "查看人才", "人才管理"),
@@ -37,7 +37,7 @@ def exercise(browser, url):
                 for tab, label in zip(tabs.all(), statuses, strict=True):
                     expect(tab).to_have_accessible_name(re.compile(rf"^{label}\s*\d+$"))
                     expect(tab).to_be_in_viewport(ratio=0.99)
-                    if path == "resumes" and label == "已解析":
+                    if path == "resumes" and label == "已入库":
                         expect(tab.locator('svg[aria-hidden="true"]')).to_be_visible()
                 no_page_overflow(page)
                 table = page.get_by_role("table")

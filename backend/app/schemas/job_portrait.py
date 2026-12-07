@@ -2,11 +2,11 @@
 
 from datetime import datetime
 from decimal import Decimal
-from enum import IntEnum
 from typing import Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 
+from app.common.enums.job_enums import JobPortraitState
 from app.schemas.job import JobData, JobNotice
 from app.schemas.resume.profile import RecordId
 
@@ -50,14 +50,6 @@ PortraitDimension = Literal[
     "credentials",
     "capability",
 ]
-
-
-class JobPortraitState(IntEnum):
-    QUEUED = 1
-    RUNNING = 2
-    READY = 3
-    FAILED = 4
-    SUPERSEDED = 5
 
 
 class JobPortraitEvidence(JobData):
@@ -157,6 +149,72 @@ PORTRAIT_KIND_DIMENSIONS = {
 }
 
 
+PortraitPriority = Literal[1, 2, 3]
+PortraitUse = Literal["qualification", "recall", "ranking", "opportunity", "review"]
+
+
+class JobPortraitTerm(JobData):
+    kind: PortraitKind
+    label: str = Field(min_length=1, max_length=192)
+    concept_code: str | None = Field(default=None, max_length=64)
+    certificate_id: RecordId | None = None
+    min_value: Decimal | None = Field(
+        default=None, ge=0, max_digits=10, decimal_places=2
+    )
+    max_value: Decimal | None = Field(
+        default=None, ge=0, max_digits=10, decimal_places=2
+    )
+    unit: str | None = Field(default=None, max_length=16, pattern=r"^[A-Za-z0-9_/]+$")
+    min_proficiency_code: int | None = Field(default=None, ge=0, le=5)
+
+    @field_validator("certificate_id", mode="before")
+    @classmethod
+    def serialize_certificate_id(cls, value):
+        return str(value) if isinstance(value, int) else value
+
+    @model_validator(mode="after")
+    def valid_range(self):
+        if not self.label.strip():
+            raise ValueError("请填写条件名称")
+        if (
+            self.min_value is not None
+            and self.max_value is not None
+            and self.min_value > self.max_value
+        ):
+            raise ValueError("条件下限不能高于上限")
+        return self
+
+
+class JobPortraitRule(JobData):
+    operator: Literal["all", "any"] = "all"
+    same_experience: bool = False
+    terms: list[JobPortraitTerm] = Field(min_length=2, max_length=8)
+
+
+class JobPortraitAdjustment(JobData):
+    operation: Literal["calibrated", "relaxed", "added", "disabled"]
+    editor: str
+    edited_at: datetime
+    baseline: JobPortraitTerm | None = None
+    baseline_rule: JobPortraitRule | None = None
+    baseline_tier: PortraitTier | None = None
+    baseline_priority: PortraitPriority | None = None
+    original_differs: bool = False
+
+
+class JobPortraitEdit(JobPortraitTerm):
+    condition_id: RecordId | None = None
+    tier: PortraitTier
+    priority: PortraitPriority = 2
+    enabled: bool = True
+    rule: JobPortraitRule | None = None
+
+
+class UpdateJobPortrait(JobData):
+    expected_portrait_id: RecordId
+    condition: JobPortraitEdit
+
+
 class JobPortraitCondition(JobData):
     id: RecordId
     sort_order: int
@@ -173,6 +231,13 @@ class JobPortraitCondition(JobData):
     min_proficiency_code: int | None = None
     experience_group: str | None = None
     evidence: list[JobPortraitEvidence]
+    priority: PortraitPriority = 2
+    enabled: bool = True
+    rule: JobPortraitRule | None = None
+    adjustment: JobPortraitAdjustment | None = None
+    use: PortraitUse = "review"
+    talent_target: str | None = None
+    review_reason: str | None = None
 
     @field_validator("id", "certificate_id", mode="before")
     @classmethod
@@ -195,9 +260,10 @@ class JobPortraitView(JobData):
     coverage_complete: bool
     refresh_available: bool
     refreshing: bool
+    base_build_id: RecordId | None = None
     conditions: list[JobPortraitCondition] = Field(default_factory=list)
 
-    @field_validator("id", "job_id", "job_profile_id", mode="before")
+    @field_validator("id", "job_id", "job_profile_id", "base_build_id", mode="before")
     @classmethod
     def serialize_identifiers(cls, value):
         return str(value) if isinstance(value, int) else value

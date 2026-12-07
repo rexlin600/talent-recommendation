@@ -1,7 +1,5 @@
 import unittest
 
-from sqlalchemy import create_engine, text
-
 from app.dao.portrait_jobs import (
     list_job_options,
     lock_current_job,
@@ -10,6 +8,7 @@ from app.dao.portrait_jobs import (
 )
 from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError
+from sqlalchemy import create_engine, text
 
 
 class PortraitJobReadTests(unittest.TestCase):
@@ -35,13 +34,14 @@ class PortraitJobReadTests(unittest.TestCase):
             """CREATE TABLE job_profile (id INTEGER PRIMARY KEY, job_id INTEGER UNIQUE,
                 current_build_id INTEGER, is_deleted INTEGER DEFAULT 0)""",
             """CREATE TABLE job_portrait_build (id INTEGER PRIMARY KEY, job_profile_id INTEGER,
-                facts_token INTEGER DEFAULT 2,
+                facts_token INTEGER DEFAULT 2, base_build_id INTEGER,
                 state INTEGER DEFAULT 3, is_deleted INTEGER DEFAULT 0)""",
             """CREATE TABLE job_portrait_condition (id INTEGER PRIMARY KEY, job_profile_id INTEGER,
                 job_portrait_build_id INTEGER,
                 sort_order INTEGER, tier TEXT, dimension TEXT, kind TEXT, label TEXT, concept_code TEXT,
                 certificate_id INTEGER, min_value NUMERIC, max_value NUMERIC, unit TEXT, min_proficiency_code INTEGER,
-                experience_group TEXT, basis TEXT, evidence JSON, is_deleted INTEGER DEFAULT 0,
+                experience_group TEXT, basis TEXT, evidence JSON, priority INTEGER DEFAULT 2,
+                enabled INTEGER DEFAULT 1, rule JSON, adjustment JSON, is_deleted INTEGER DEFAULT 0,
                 updated_at DATETIME, updated_by TEXT, created_at DATETIME, created_by TEXT)""",
         ):
             self.db.exec_driver_sql(ddl)

@@ -384,14 +384,30 @@ class ReplaceJobSource(CreateJob, JobEditRequest):
     pass
 
 
-class ConfirmJob(JobEditRequest):
-    review_note: str | None = Field(default=None, max_length=1000)
-
-
 class UpdateRecruiting(JobEditRequest):
     status: JobStatus
     open_headcount: UInt | None = None
     headcount_change_note: str | None = Field(default=None, max_length=2000)
+
+
+class JobPublishTarget(JobEditRequest):
+    job_id: RecordId
+
+
+class PublishJobs(JobData):
+    jobs: list[JobPublishTarget] = Field(min_length=1, max_length=100)
+
+    @model_validator(mode="after")
+    def check_duplicates(self):
+        if len({int(item.job_id) for item in self.jobs}) != len(self.jobs):
+            raise ValueError("同一岗位只能选择一次。")
+        return self
+
+
+class JobPublishResult(JobData):
+    job_id: RecordId
+    published: bool
+    message: JobNotice | None = None
 
 
 class JobSummary(JobData):
@@ -452,7 +468,7 @@ class JobSnapshot(JobData):
     raw_text: str | None
     parsed_json: JsonValue
     field_confidence: JsonValue
-    quality_status: JobQualityStatus
+    quality_status: JobQualityStatus | None
     quality_findings: JsonValue
 
     @field_validator("quality_findings")
@@ -476,6 +492,7 @@ class JobAttempt(JobData):
     id: RecordId
     attempt_no: int
     status: JobParseStatus
+    quality_status: JobQualityStatus | None = None
     parser_version: str
     started_at: datetime | None
     finished_at: datetime | None

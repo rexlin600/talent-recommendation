@@ -3,7 +3,8 @@
 from sqlalchemy import CheckConstraint, Column, Index, text
 from sqlalchemy.dialects import mysql
 
-from app.models.job import _ascii, _table
+from app.common.enums.job_enums import JobPortraitState
+from app.models.job import _ascii, _check_codes, _table
 
 job_profile = _table(
     "job_profile",
@@ -16,11 +17,16 @@ job_portrait_build = _table(
     "job_portrait_build",
     Column("job_profile_id", mysql.BIGINT(), nullable=False),
     Column("facts_token", mysql.INTEGER(unsigned=True), nullable=False),
+    Column("base_build_id", mysql.BIGINT(), comment="人工生效版本所依据的 AI 构建 ID"),
     Column("input_digest", mysql.BINARY(32), nullable=False),
     Column("model_version", mysql.VARCHAR(96), nullable=False),
     Column("producer_version", mysql.VARCHAR(64), nullable=False),
     Column(
-        "state", mysql.TINYINT(unsigned=True), nullable=False, server_default=text("1")
+        "state",
+        mysql.TINYINT(unsigned=True),
+        nullable=False,
+        server_default=text("1"),
+        comment=JobPortraitState.__doc__,
     ),
     Column(
         "attempt_no",
@@ -34,7 +40,7 @@ job_portrait_build = _table(
     Column("finished_at", mysql.DATETIME(fsp=3)),
     Column("failure_code", _ascii(64)),
     Column("failure_reason", mysql.VARCHAR(512)),
-    CheckConstraint("state IN (1, 2, 3, 4, 5)", name="ck_job_portrait_build_state"),
+    _check_codes("ck_current_job_portrait_build_state", "state", JobPortraitState),
 )
 Index(
     "uk_job_portrait_build_input",
@@ -77,21 +83,46 @@ job_portrait_condition = _table(
     Column("experience_group", _ascii(64)),
     Column("basis", _ascii(16), nullable=False),
     Column("evidence", mysql.JSON(none_as_null=True), nullable=False),
+    Column(
+        "priority",
+        mysql.TINYINT(unsigned=True),
+        nullable=False,
+        server_default=text("2"),
+        comment="优先级 1 补充、2 常规、3 高",
+    ),
+    Column(
+        "enabled",
+        mysql.TINYINT(unsigned=True),
+        nullable=False,
+        server_default=text("1"),
+        comment="条件启用状态 0 已停用、1 启用",
+    ),
+    Column("rule", mysql.JSON(none_as_null=True), comment="结构化复合条件及经历范围"),
+    Column(
+        "adjustment",
+        mysql.JSON(none_as_null=True),
+        comment="人工修改、原始条件及审计信息",
+    ),
     CheckConstraint(
         "tier IN ('hard', 'required', 'requirement', 'preferred', 'bonus')",
-        name="ck_job_portrait_condition_tier",
+        name="ck_current_job_portrait_condition_tier",
     ),
     CheckConstraint(
-        "basis IN ('explicit', 'inferred')", name="ck_job_portrait_condition_basis"
+        "basis IN ('explicit', 'inferred')",
+        name="ck_current_job_portrait_condition_basis",
     ),
     CheckConstraint(
-        "tier <> 'hard' OR basis = 'explicit'", name="ck_job_portrait_condition_hard"
+        "tier <> 'hard' OR basis = 'explicit'",
+        name="ck_current_job_portrait_condition_hard",
     ),
-    CheckConstraint("min_value <= max_value", name="ck_job_portrait_condition_range"),
     CheckConstraint(
-        "JSON_TYPE(evidence) = 'ARRAY' AND JSON_LENGTH(evidence) > 0",
-        name="ck_job_portrait_condition_evidence",
+        "min_value <= max_value", name="ck_current_job_portrait_condition_range"
     ),
+    CheckConstraint(
+        "JSON_TYPE(evidence) = 'ARRAY' AND (JSON_LENGTH(evidence) > 0 OR adjustment IS NOT NULL)",
+        name="ck_job_portrait_calibration_evidence",
+    ),
+    CheckConstraint("priority IN (1, 2, 3)", name="ck_job_portrait_condition_priority"),
 )
 Index(
     "uk_job_portrait_condition_order",

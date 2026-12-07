@@ -61,7 +61,7 @@
       <text x="429" y="262" class="type" text-anchor="end">VARCHAR(16)</text>
       <text x="106" y="279" class="column" data-column="kind" data-nullable="false">kind</text>
       <text x="429" y="279" class="type" text-anchor="end">VARCHAR(16)</text>
-      <text x="106" y="296" class="column" data-column="status" data-nullable="false">status</text>
+      <text x="106" y="296" class="column" data-column="status" data-nullable="false"><title>pending 待执行、running 执行中、ready 已生成、failed 失败</title>status</text>
       <text x="429" y="296" class="type" text-anchor="end">VARCHAR(16)</text>
       <text x="106" y="313" class="column ref" data-column="retry_of" data-nullable="true">retry_of</text>
       <text x="429" y="313" class="type" text-anchor="end">BIGINT ?</text>

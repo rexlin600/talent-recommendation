@@ -110,13 +110,16 @@ kb_mapping_occurrence = Table(
     Column("subject_id", mysql.BIGINT(), nullable=False, comment="所属业务对象 ID"),
     Column("source_resume_id", mysql.BIGINT(), comment="人才画像词条的证据简历 ID"),
     Column(
-        "path", _ascii(128), nullable=False, comment="标准引用字段路径，包含记录序号"
+        "path",
+        _ascii(128),
+        nullable=False,
+        comment="字段映射路径，semantic. 前缀用于兼容历史候选记录",
     ),
     Column(
         "source_field",
         _ascii(128),
         nullable=False,
-        comment="原值字段路径，用于定位证据",
+        comment="原值字段路径或来源经历表、行及证据字段",
     ),
     Column("parse_task_id", mysql.BIGINT(), comment="来源解析任务 ID"),
     Column("catalog", _ascii(32), nullable=False, comment=_CATALOG_COMMENT),

@@ -108,7 +108,7 @@ function intentFields(row: TalentSummary) {
     { label: '城市', value: row.expectedCity },
     { label: '薪资', value: salaryLabel(row) },
     { label: '到岗', value: row.noticePeriodDays == null ? '' : row.noticePeriodDays === 0 ? '随时' : row.noticePeriodDays + ' 天内' },
-    { label: '状态', value: row.jobSearchStatus ? talentJobSearchLabel(row.jobSearchStatus) : '' },
+    { label: '求职状态', value: row.jobSearchStatus == null ? '' : talentJobSearchLabel(row.jobSearchStatus) },
   ].filter(field => field.value)
 }
 

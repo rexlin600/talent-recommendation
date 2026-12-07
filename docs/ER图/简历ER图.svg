@@ -75,7 +75,7 @@
       <text x="1391" y="279" class="type" text-anchor="end">VARCHAR(256)</text>
       <text x="990" y="296" class="column" data-column="sha256" data-nullable="false">sha256</text>
       <text x="1391" y="296" class="type" text-anchor="end">CHAR(64)</text>
-      <text x="990" y="313" class="column" data-column="status" data-nullable="false">status</text>
+      <text x="990" y="313" class="column" data-column="status" data-nullable="false"><title>1 待解析、2 解析中、3 已入库、4 解析失败、5 待复核、6 无效</title>status</text>
       <text x="1391" y="313" class="type" text-anchor="end">TINYINT UNSIGNED</text>
       <text x="990" y="330" class="column" data-column="file_id" data-nullable="true">file_id</text>
       <text x="1391" y="330" class="type" text-anchor="end">VARCHAR(128) ?</text>
@@ -112,7 +112,7 @@
       <text x="1867" y="262" class="type" text-anchor="end">BIGINT</text>
       <text x="1594" y="279" class="column" data-column="attempt_no" data-nullable="false">attempt_no</text>
       <text x="1867" y="279" class="type" text-anchor="end">INT UNSIGNED</text>
-      <text x="1594" y="296" class="column" data-column="status" data-nullable="false">status</text>
+      <text x="1594" y="296" class="column" data-column="status" data-nullable="false"><title>1 待执行、2 执行中、3 成功、4 失败、5 已取消</title>status</text>
       <text x="1867" y="296" class="type" text-anchor="end">TINYINT UNSIGNED</text>
       <text x="1594" y="313" class="column" data-column="parser_version" data-nullable="true">parser_version</text>
       <text x="1867" y="313" class="type" text-anchor="end">VARCHAR(64) ?</text>

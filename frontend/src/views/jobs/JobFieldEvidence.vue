@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { JobSource } from '../../api/jobs'
+import { jobQualityStatuses, type JobSource } from '../../api/jobs'
 
 const props = defineProps<{ snapshot: NonNullable<JobSource['attempts'][number]['snapshot']> }>()
 
@@ -37,6 +37,7 @@ const findings = computed(() => {
 </script>
 
 <template>
+  <p v-if="snapshot.qualityStatus" class="secondary">质量 · {{ jobQualityStatuses[snapshot.qualityStatus] }}</p>
   <ul v-if="findings.length" class="detail-list job-evidence-findings" aria-label="解析发现">
     <li v-for="finding in findings" :key="finding">{{ finding }}</li>
   </ul>

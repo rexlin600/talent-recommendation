@@ -1,6 +1,7 @@
 from sqlalchemy import Column, Index, Table, text
 from sqlalchemy.dialects import mysql
 
+from app.common.enums.resume_enums import ParseStatus
 from app.models.table_columns import MYSQL_TABLE_OPTIONS, audit_columns, primary_id
 
 from ._metadata import baseline_metadata
@@ -17,7 +18,11 @@ resume_parse_task = Table(
         server_default=text("1"),
     ),
     Column(
-        "status", mysql.TINYINT(unsigned=True), nullable=False, server_default=text("1")
+        "status",
+        mysql.TINYINT(unsigned=True),
+        nullable=False,
+        server_default=text("1"),
+        comment=ParseStatus.__doc__,
     ),
     Column("parser_version", mysql.VARCHAR(64)),
     Column("locked_by", mysql.VARCHAR(64)),

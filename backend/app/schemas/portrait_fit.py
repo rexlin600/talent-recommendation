@@ -2,7 +2,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field, model_validator
 
-from app.schemas.job_portrait import PortraitTier
+from app.schemas.job_portrait import PortraitPriority, PortraitTier
 from app.schemas.resume.profile import RecordId, RequiredName, ResumeData
 from app.schemas.talent_profile import ProfileEvidence
 
@@ -42,6 +42,7 @@ class RequirementResult(ResumeData):
     requirement: str
     required: bool
     tier: PortraitTier | None = None
+    priority: PortraitPriority = 2
     state: Literal["supported", "gap", "unknown"]
     observation: str
     experience_group: str | None = None

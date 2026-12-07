@@ -23,7 +23,7 @@ function readIntent(entries: Field[], index: number): ResumeReadRow {
 
 export function talentIntentRows(detail: TalentDetail, portrait?: TalentPortrait, resume?: ResumeDetail): ResumeReadRow[] {
   const intents = portrait?.dimensions?.find(item => item.key === 'intent')?.items ?? []
-  const status = detail.jobSearchStatus ? talentJobSearchLabel(detail.jobSearchStatus) : null
+  const status = detail.jobSearchStatus == null ? null : talentJobSearchLabel(detail.jobSearchStatus)
   const archived = resume?.profile?.intents
   const applicationHeaders = resume?.applicationHeaderIntentIndexes ?? []
   if ((!intents.length || applicationHeaders.length) && archived?.length) {

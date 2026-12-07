@@ -374,6 +374,7 @@ class JobIntake:
             dao = JobDAO(conn)
             if dao.get(job_id, lock=True) is None:
                 raise BusinessError(ErrorCode.NOT_FOUND, "找不到岗位。")
+            dao.require_archive_editable(job_id)
             source = self._source(dao, job_id, source_id)
             if source.file_id is None and not source.jd_text:
                 raise BusinessError(

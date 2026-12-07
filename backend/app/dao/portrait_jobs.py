@@ -20,6 +20,7 @@ from app.models.job_portrait import (
     job_profile,
 )
 from app.schemas.job_portrait import JobPortraitState
+from app.services.job.portrait_rules import project_conditions
 
 _READY = JobPortraitState.READY
 _FACT_FIELDS = (
@@ -176,6 +177,19 @@ def read_current_fact(connection: Connection, job_id: int, expected_token=None) 
     return dict(row)
 
 
+def calibrated_portrait_id(connection, job_id, expected_token):
+    j, p = job.c, job_portrait_build.c
+    return connection.scalar(
+        select(p.id)
+        .select_from(_current_portraits(include_compensation=False))
+        .where(
+            *_current_facts(expected_token),
+            j.id == job_id,
+            p.base_build_id.is_not(None),
+        )
+    )
+
+
 def read_job_requirements(
     connection: Connection,
     job_id: int,
@@ -190,6 +204,7 @@ def read_job_requirements(
                 *_fact_fields(),
                 p.id.label("portrait_id"),
                 p.job_profile_id,
+                p.base_build_id,
             )
             .select_from(_current_portraits(portrait_id))
             .where(*_current_facts(expected_token), j.id == job_id)
@@ -212,4 +227,6 @@ def read_job_requirements(
         )
         .order_by(c.sort_order)
     ).mappings()
-    return dict(header), [dict(row) for row in rows]
+    return dict(header), project_conditions(
+        rows, work_city=header["work_city"], work_city_code=header["work_city_code"]
+    )

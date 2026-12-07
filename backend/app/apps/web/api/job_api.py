@@ -23,7 +23,6 @@ from app.exception.errors import BusinessError
 from app.schemas.common.request import PageRequest
 from app.schemas.common.response import ApiResponse, ErrorDetails, Page
 from app.schemas.job import (
-    ConfirmJob,
     CreateJob,
     EditJob,
     JobActivity,
@@ -33,14 +32,16 @@ from app.schemas.job import (
     JobEditRequest,
     JobPage,
     JobPasteReceipt,
+    JobPublishResult,
     JobRetry,
     JobSearch,
     JobSource,
     PasteJob,
+    PublishJobs,
     ReplaceJobSource,
     UpdateRecruiting,
 )
-from app.schemas.job_portrait import JobPortraitView
+from app.schemas.job_portrait import JobPortraitView, UpdateJobPortrait
 from app.schemas.resume.profile import RecordId
 from app.services.job.intake import MAX_BATCH_FILES
 from app.services.job.service import JobService
@@ -128,6 +129,19 @@ def get_batch(
     return ApiResponse[JobBatch].ok(JobBatch.model_validate(result), request_id)
 
 
+@router.post("/publish", operation_id="publishJobs", summary="批量发布岗位")
+def publish_jobs(
+    body: PublishJobs,
+    service: Service,
+    request_id: RequestId,
+    background: BackgroundTasks,
+) -> ApiResponse[list[JobPublishResult]]:
+    results, queued = service.publish_many(body)
+    if queued:
+        background.add_task(service.dispatch_published_portraits, queued)
+    return ApiResponse[list[JobPublishResult]].ok(results, request_id)
+
+
 @router.get("/{job_id}", operation_id="getJob", summary="查看当前岗位档案")
 def get_job(
     job_id: RecordId,
@@ -161,19 +175,18 @@ def edit(
 
 
 @router.post(
-    "/{job_id}/facts/confirm",
-    operation_id="confirmJobProfile",
-    summary="确认岗位档案并提交岗位画像构建",
+    "/{job_id}/publish", operation_id="publishJob", summary="发布岗位并提交画像构建"
 )
-def confirm(
+def publish_job(
     job_id: RecordId,
-    body: ConfirmJob,
+    body: JobEditRequest,
     service: Service,
     request_id: RequestId,
     background: BackgroundTasks,
 ) -> ApiResponse[JobDetail]:
-    detail = service.confirm(int(job_id), body)
-    background.add_task(service.dispatch_portraits, int(job_id))
+    detail, queued = service.publish(int(job_id), body.edit_token)
+    if queued:
+        background.add_task(service.dispatch_portraits, int(job_id))
     return ApiResponse[JobDetail].ok(detail, request_id)
 
 
@@ -206,6 +219,18 @@ def request_portrait(
     return ApiResponse[JobPortraitView].ok(result, request_id)
 
 
+@router.put(
+    "/{job_id}/portrait",
+    operation_id="calibrateJobPortrait",
+    summary="校准并即时生效岗位画像",
+)
+def calibrate_portrait(
+    job_id: RecordId, body: UpdateJobPortrait, service: Service, request_id: RequestId
+) -> ApiResponse[JobPortraitView]:
+    result = service.calibrate_portrait(int(job_id), body)
+    return ApiResponse[JobPortraitView].ok(result, request_id)
+
+
 @router.patch(
     "/{job_id}/recruiting",
     operation_id="updateJobRecruiting",
@@ -216,10 +241,12 @@ def update_recruiting(
     body: UpdateRecruiting,
     service: Service,
     request_id: RequestId,
+    background: BackgroundTasks,
 ) -> ApiResponse[JobDetail]:
-    return ApiResponse[JobDetail].ok(
-        service.update_recruiting(int(job_id), body), request_id
-    )
+    detail, queued = service.update_recruiting(int(job_id), body)
+    if queued:
+        background.add_task(service.dispatch_portraits, int(job_id))
+    return ApiResponse[JobDetail].ok(detail, request_id)
 
 
 @router.get(

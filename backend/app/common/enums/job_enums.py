@@ -2,6 +2,8 @@ from enum import IntEnum
 
 
 class JobStatus(IntEnum):
+    """招聘状态 1 草稿、2 招聘中、3 暂停、4 已关闭、5 已满员"""
+
     DRAFT = 1
     RECRUITING = 2
     PAUSED = 3
@@ -10,6 +12,8 @@ class JobStatus(IntEnum):
 
 
 class JobParseStatus(IntEnum):
+    """执行状态 1 待执行、2 执行中、3 成功、4 失败、5 已取消"""
+
     PENDING = 1
     RUNNING = 2
     SUCCEEDED = 3
@@ -26,9 +30,21 @@ class JobIngestMethod(IntEnum):
 
 
 class JobQualityStatus(IntEnum):
+    """质量状态 1 通过、2 待复核、3 阻断"""
+
     PASSED = 1
     REVIEW = 2  # Stored on legacy snapshots.
     BLOCKED = 3
+
+
+class JobPortraitState(IntEnum):
+    """画像构建状态 1 排队、2 推理中、3 可用、4 失败、5 已替代"""
+
+    QUEUED = 1
+    RUNNING = 2
+    READY = 3
+    FAILED = 4
+    SUPERSEDED = 5
 
 
 class JobUrgency(IntEnum):

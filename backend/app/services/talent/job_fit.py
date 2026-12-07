@@ -19,6 +19,11 @@ from app.models.talent import talent_profile, talent_profile_evidence
 from app.schemas.portrait_fit import CatalogTarget, JobComparison, RequirementResult
 from app.schemas.talent_profile import ProfileEvidence
 from app.services.job.portrait_facts import MINIMUM_EDUCATION
+from app.services.job.portrait_rules import (
+    FUNCTION_PATTERNS,
+    OPPORTUNITY_FIELDS,
+    term_label,
+)
 from app.services.talent.profile import read_current_profile
 from app.services.talent.profile_credential_facts import (
     _validity as reported_credential_validity,
@@ -33,6 +38,10 @@ _EXACT_ACADEMIC = {
     "普通高中": 1,
     "高级中学": 1,
     "高中毕业": 1,
+    "中专": 1,
+    "职业高中": 1,
+    "职高": 1,
+    "中等专业学校": 1,
     "专科": 2,
     "大学专科": 2,
     "大学本科": 3,
@@ -134,13 +143,10 @@ _PORTRAIT_COMPARABLE = {
     "achievement",
     "major",
 }
-_OPPORTUNITY_KINDS = {
-    "work_city",
-    "work_mode",
-    "work_schedule",
-    "employment_type",
-    "salary",
-}
+_OPPORTUNITY_KINDS = {*OPPORTUNITY_FIELDS, "work_schedule"}
+_OTHER_ACTOR = re.compile(
+    r"团队(?:负责|完成|承接|处理)|同事|第三方|协助|学习|观摩|未(?:曾|参与|负责|处理)|没有|计划|待(?:处理|参与)|需要|要求"
+)
 _OVERALL_LANGUAGE = {"", "综合", "听说读写", "听、说、读、写"}
 
 
@@ -179,6 +185,16 @@ class Criterion:
     experience_group: str | None = None
     tier: str | None = None
     options: tuple["Criterion", ...] = ()
+    priority: int = 2
+    operator: str = "any"
+    same_experience: bool = False
+    months_threshold: Decimal | None = None
+
+    @property
+    def needs_duration(self):
+        return self.kind == "years" or any(
+            option.needs_duration for option in self.options
+        )
 
 
 def manual_criterion(text, required):
@@ -271,46 +287,97 @@ def catalog_criteria(header, rows):
 def _portrait_criteria(rows):
     for row in rows:
         kind, tier = row["kind"], row["tier"]
-        name = row["label"]
-        if unrestricted_requirement(name) or kind in _OPPORTUNITY_KINDS:
+        if (
+            not row.get("enabled", True)
+            or unrestricted_requirement(row["label"])
+            or kind in _OPPORTUNITY_KINDS
+        ):
             continue
         required = tier in {"hard", "required"} and row["basis"] == "explicit"
-        minimum, maximum = row["min_value"], row["max_value"]
-        if (
-            kind == "education"
-            and row["unit"] == "degree"
-            and minimum in MINIMUM_EDUCATION
-        ):
-            level = MINIMUM_EDUCATION[minimum]
-            yield Criterion(f"{level}及以上", required, level, "degree", tier=tier)
-            continue
-        if kind == "work_years" and row["unit"] == "year":
-            if minimum is not None and minimum > 0:
-                yield Criterion(
-                    name if maximum is None else f"至少 {minimum:g} 年工作经验",
-                    required,
-                    "工作经验",
-                    "years",
-                    years=minimum,
-                    tier=tier,
-                )
-            if maximum is not None:
-                yield Criterion(
-                    name if minimum is None else f"至多 {maximum:g} 年工作经验",
-                    required,
-                    "工作经验",
-                    "years",
-                    years=maximum,
-                    maximum=True,
-                    tier=tier,
-                )
-            if minimum is not None or maximum is not None:
-                continue
-        criterion = _portrait_criterion(name, required, row)
-        if _CHOICE.search(name):
-            options = _explicit_options(name, kind, required, row)
-            criterion = replace(criterion, kind="unresolved", options=options)
-        yield criterion
+        if rule := row.get("rule"):
+            terms = (
+                term | {"tier": tier, "priority": row.get("priority", 2)}
+                for term in rule["terms"]
+            )
+            options = tuple(
+                criterion
+                for term in terms
+                for criterion in _typed_criteria(term, required)
+            )
+            yield Criterion(
+                row["label"],
+                required,
+                row["label"],
+                "group",
+                tier=tier,
+                options=options,
+                operator=rule["operator"],
+                same_experience=rule["same_experience"],
+                priority=row.get("priority", 2),
+            )
+        else:
+            yield from _typed_criteria(row, required)
+
+
+def _typed_criteria(row, required):
+    name, kind, tier = row["label"], row["kind"], row["tier"]
+    unit, priority = row.get("unit"), row.get("priority", 2)
+    minimum = (
+        Decimal(str(row["min_value"])) if row.get("min_value") is not None else None
+    )
+    maximum = (
+        Decimal(str(row["max_value"])) if row.get("max_value") is not None else None
+    )
+    if kind == "education" and unit == "degree" and minimum in MINIMUM_EDUCATION:
+        level = MINIMUM_EDUCATION[minimum]
+        yield Criterion(
+            f"{level}及以上", required, level, "degree", tier=tier, priority=priority
+        )
+        return
+    if (
+        kind == "work_years"
+        and unit in {"year", "month"}
+        and (minimum is not None or maximum is not None)
+    ):
+        thresholds = tuple(
+            Criterion(
+                term_label(
+                    row
+                    | {
+                        "min_value": None if cap else limit,
+                        "max_value": limit if cap else None,
+                    }
+                ),
+                required,
+                "工作经验",
+                "years",
+                months_threshold=limit * 12 if unit == "year" else limit,
+                maximum=cap,
+                tier=tier,
+                priority=priority,
+            )
+            for cap, limit in ((False, minimum), (True, maximum))
+            if limit is not None and (cap or limit > 0)
+        )
+        if len(thresholds) == 2:
+            yield Criterion(
+                name,
+                required,
+                name,
+                "group",
+                tier=tier,
+                priority=priority,
+                options=thresholds,
+                operator="all",
+            )
+        elif thresholds:
+            yield thresholds[0]
+        return
+    criterion = _portrait_criterion(name, required, row)
+    if _CHOICE.search(name):
+        options = _explicit_options(name, kind, required, row)
+        criterion = replace(criterion, kind="unresolved", options=options)
+    yield criterion
 
 
 def _portrait_criterion(name, required, row):
@@ -321,8 +388,13 @@ def _portrait_criterion(name, required, row):
         "",
         name.strip(),
     )
-    grade = row["min_proficiency_code"] or 0
-    years = row["min_value"] if row["unit"] == "year" else None
+    priority = row.get("priority", 2)
+    grade = row.get("min_proficiency_code") or 0
+    years = (
+        Decimal(str(row["min_value"]))
+        if row.get("unit") == "year" and row.get("min_value") is not None
+        else None
+    )
     if match_kind == "industry" and years is not None:
         subject = _TRAILING_YEARS.sub("", _LEADING_YEARS.sub("", subject))
     if match_kind in {"skill", "language"}:
@@ -333,15 +405,15 @@ def _portrait_criterion(name, required, row):
         kind == "education"
         and (declared := manual_criterion(subject, required)).kind == "degree"
     ):
-        return replace(declared, text=name, tier=tier)
+        return replace(declared, text=name, tier=tier, priority=priority)
     if (
         kind not in _PORTRAIT_COMPARABLE
         or _COMPOUND.search(norm(subject))
         or kind == "industry"
-        and row["max_value"] is not None
+        and row.get("max_value") is not None
     ):
         match_kind = "unresolved"
-    ref = row["certificate_id"] if match_kind == "certificate" else row["concept_code"]
+    ref = row.get("certificate_id" if match_kind == "certificate" else "concept_code")
     return Criterion(
         name,
         required,
@@ -350,8 +422,9 @@ def _portrait_criterion(name, required, row):
         level=grade,
         years=years,
         ref=str(ref or ""),
-        experience_group=row["experience_group"],
+        experience_group=row.get("experience_group"),
         tier=tier,
+        priority=priority,
     )
 
 
@@ -506,7 +579,9 @@ def assess(rule, facts, months, as_of):
             if months is None
             else _threshold(
                 Decimal(months),
-                rule.years * 12,
+                rule.months_threshold
+                if rule.months_threshold is not None
+                else rule.years * 12,
                 f"当前画像累计工作 {months} 个月",
                 rule.maximum,
             )
@@ -748,7 +823,15 @@ def assess(rule, facts, months, as_of):
 
 def _occupational_evidence(rule, experiences):
     term = norm(rule.subject)
-    if rule.kind not in {"company", "business_domain", "client_sector", "project"}:
+    if rule.kind not in {
+        "company",
+        "business_domain",
+        "client_sector",
+        "project",
+        "function",
+        "experience",
+        "responsibility_scope",
+    }:
         return None
     if rule.level or rule.years is not None:
         return None
@@ -757,12 +840,18 @@ def _occupational_evidence(rule, experiences):
         "project": "项目记录",
         "business_domain": "本人处理的业务",
         "client_sector": "服务的客户行业",
+        "function": "经手职能",
+        "experience": "相关经历",
+        "responsibility_scope": "本人负责范围",
     }
     suffixes = {
         "company": ("任职经验", "工作经验", "经历"),
         "project": ("项目经验", "项目经历", "经验", "经历"),
         "business_domain": ("业务经验", "领域经验", "经验"),
         "client_sector": ("行业客户经验", "客户经验", "行业"),
+        "function": ("工作经验", "经验"),
+        "experience": ("相关经验", "工作经验", "任职经验", "经验", "经历"),
+        "responsibility_scope": (),
     }
     for suffix in suffixes[rule.kind]:
         if term.endswith(suffix):
@@ -787,6 +876,44 @@ def _occupational_evidence(rule, experiences):
             if item.kind != "project" or not item.project or norm(item.project) != term:
                 continue
             name, evidence = item.project, item.project
+        elif rule.kind in {"function", "experience", "responsibility_scope"}:
+            statements = (
+                part.strip()
+                for statement in (item.responsibilities, item.activity)
+                if statement
+                for part in re.split(r"[。；;\n，,]", statement)
+                if part.strip()
+            )
+            pattern = FUNCTION_PATTERNS.get(term)
+            evidence = next(
+                (
+                    part
+                    for part in statements
+                    if not _OTHER_ACTOR.search(part)
+                    and (
+                        pattern
+                        and pattern.search(part)
+                        or norm(part) == term
+                        or re.match(
+                            r"^(?:本人|独立|主导|负责|执行|承担|处理|受理|交付)", part
+                        )
+                        and term in norm(part)
+                    )
+                ),
+                None,
+            )
+            if evidence is None and rule.kind == "experience":
+                evidence = next(
+                    (
+                        name
+                        for name in (item.position, item.role, item.function_name)
+                        if name and norm(name) == term
+                    ),
+                    None,
+                )
+            if evidence is None:
+                continue
+            name = rule.subject
         else:
             relationship = {
                 "business_domain": "direct_business",
@@ -1123,8 +1250,25 @@ def _requirement_evidence(
     *,
     scoped=False,
     strict=False,
+    work_evidence=(),
 ):
     if rule.options:
+        if rule.same_experience and not scoped:
+            scopes = _scoped_facts(facts)
+            by_key = {_experience_key(item.source): item for item in experiences}
+            for key in sorted(scopes.keys() | by_key.keys()):
+                result = _requirement_evidence(
+                    rule,
+                    scopes.get(key, []),
+                    None,
+                    as_of,
+                    [by_key[key]] if key in by_key else [],
+                    scoped=True,
+                    strict=strict,
+                )
+                if result[0] == "supported":
+                    return "supported", "同段经历 · " + result[1], result[2]
+            return "unknown", "当前画像缺少满足本条件组的同段经历证据", []
         options = [
             _requirement_evidence(
                 option,
@@ -1136,9 +1280,23 @@ def _requirement_evidence(
                 industry_durations,
                 scoped=scoped,
                 strict=strict,
+                work_evidence=work_evidence,
             )
             for option in rule.options
         ]
+        if rule.operator == "all":
+            if gaps := [
+                (note, proof) for state, note, proof in options if state == "gap"
+            ]:
+                return "gap", "存在明确差距 · " + gaps[0][0], gaps[0][1]
+            if all(state == "supported" for state, _, _ in options):
+                return (
+                    "supported",
+                    "全部满足 · "
+                    + "；".join(dict.fromkeys(note for _, note, _ in options)),
+                    [item for _, _, proof in options for item in proof],
+                )
+            return "unknown", "尚无足够材料确认全部条件", []
         for state, note, proof in options:
             if state == "supported":
                 return "supported", "满足其中一项 · " + note, proof
@@ -1205,7 +1363,9 @@ def _requirement_evidence(
         )
         if match:
             return match
-    if state == "unknown" or rule.kind == "years":
+    if rule.kind == "years" and state != "unknown":
+        return state, note, list(work_evidence)
+    if state == "unknown":
         return state, note, []
     for item in facts:
         if assess(rule, [item], months, as_of) == (state, note):
@@ -1265,7 +1425,13 @@ def compare_criteria(
     for rule in sorted(criteria, key=lambda r: not r.required):
         if unrestricted_requirement(rule.text):
             continue
-        key = (norm(rule.text), rule.kind, rule.ref, rule.experience_group)
+        key = (
+            norm(rule.text),
+            rule.kind,
+            rule.ref,
+            rule.experience_group,
+            rule.options,
+        )
         if key not in tasks:
             tasks[key] = rule
             if rule.experience_group:
@@ -1300,15 +1466,15 @@ def compare_criteria(
                 occupation.credentials if occupation else (),
                 occupation.industry_durations if occupation else (),
                 strict=strict,
+                work_evidence=work_evidence,
             )
         state, note, evidence = match
-        if rule.kind == "years" and state != "unknown" and not rule.experience_group:
-            evidence = list(work_evidence)
         results.append(
             RequirementResult(
                 requirement=rule.text,
                 required=rule.required,
                 tier=rule.tier,
+                priority=rule.priority,
                 state=state,
                 observation=note,
                 experience_group=rule.experience_group,
@@ -1349,7 +1515,7 @@ def compare_job(engine, talent_id, target):
             if (
                 career
                 and months is not None
-                and any(rule.kind == "years" for rule in criteria)
+                and any(rule.needs_duration for rule in criteria)
             )
             else []
         )

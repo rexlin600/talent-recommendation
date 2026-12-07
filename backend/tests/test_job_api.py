@@ -1,24 +1,33 @@
 import os
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 from uuid import uuid4
+
+from cryptography.fernet import Fernet
+from fastapi.testclient import TestClient
+from pydantic import SecretStr
+from sqlalchemy import delete, select
 
 from app.apps.web.main import create_app
 from app.core.config import Settings
 from app.core.database.engine import database_engine
 from app.dao.job import JobDAO
+from app.dao.job_portrait import JobPortraitDAO
+from app.exception.error_codes import ErrorCode
+from app.exception.errors import BusinessError
 from app.models.job import (
     baseline_metadata,
     job,
     job_parse_snapshot,
     job_parse_task,
 )
-from app.models.job_portrait import job_profile
+from app.models.job_portrait import (
+    job_portrait_build,
+    job_portrait_condition,
+    job_profile,
+)
 from app.models.system import sys_operation_log
 from app.services.job.service import JobService
-from cryptography.fernet import Fernet
-from fastapi.testclient import TestClient
-from sqlalchemy import delete, select
 
 
 @unittest.skipUnless(
@@ -41,6 +50,7 @@ class JobAPIMySQLTests(unittest.TestCase):
         self.key = uuid4().hex
         self.addCleanup(self.remove_job)
         job_service = JobService(self.engine, settings, intake=object())
+        self.job_service = job_service
         self.crypto = job_service.crypto
         self.client = self.enterContext(
             TestClient(
@@ -74,6 +84,9 @@ class JobAPIMySQLTests(unittest.TestCase):
                     job_profile,
                 ):
                     conn.execute(delete(table).where(table.c.job_id.in_(ids)))
+            profiles = select(job_profile.c.id).where(job_profile.c.job_id.in_(ids))
+            for table in (job_portrait_condition, job_portrait_build):
+                conn.execute(delete(table).where(table.c.job_profile_id.in_(profiles)))
             conn.execute(delete(job_profile).where(job_profile.c.job_id.in_(ids)))
             conn.execute(
                 delete(job_parse_snapshot).where(job_parse_snapshot.c.job_id.in_(ids))
@@ -212,16 +225,15 @@ class JobAPIMySQLTests(unittest.TestCase):
         sources = self.request("GET", target + "/sources")
         self.assertEqual(len(sources), 1)
         self.assertEqual(sources[0]["jdText"], payload["jdText"])
+        self.assertEqual(sources[0]["attempts"][0]["status"], 3)
+        self.assertEqual(sources[0]["attempts"][0]["qualityStatus"], 1)
         self.assertEqual(sources[0]["attempts"][0]["snapshot"]["qualityStatus"], 1)
         self.assertTrue(sources[0]["selected"])
 
-        confirmed = self.request(
-            "POST",
-            profile + "/confirm",
-            json={"editToken": created["job"]["editToken"]},
+        original_token = created["job"]["editToken"]
+        self.request(
+            "POST", profile + "/confirm", code=404, json={"editToken": original_token}
         )
-        self.assertTrue(confirmed["job"]["archiveConfirmed"])
-        original_token = confirmed["job"]["editToken"]
         active = self.request(
             "PATCH",
             target + "/recruiting",
@@ -233,6 +245,9 @@ class JobAPIMySQLTests(unittest.TestCase):
         )
         self.assertEqual(active["job"]["status"], 2)
         self.assertEqual(active["job"]["openHeadcount"], 2)
+        self.assertTrue(active["job"]["archiveConfirmed"])
+        self.assertIsNotNone(active["profile"]["confirmedAt"])
+        self.assertEqual(active["job"]["editToken"], original_token + 1)
         self.request(
             "PATCH",
             target + "/recruiting",
@@ -249,11 +264,25 @@ class JobAPIMySQLTests(unittest.TestCase):
         self.assertEqual(results["list"][0]["id"], job_id)
 
         revised_title = f"修订后 {self.key}"
+        self.request(
+            "PUT",
+            profile,
+            code=409,
+            json={
+                "editToken": active["job"]["editToken"],
+                "profile": {"title": revised_title},
+            },
+        )
+        paused = self.request(
+            "PATCH",
+            target + "/recruiting",
+            json={"editToken": active["job"]["editToken"], "status": 3},
+        )
         changed = self.request(
             "PUT",
             profile,
             json={
-                "editToken": active["job"]["editToken"],
+                "editToken": paused["job"]["editToken"],
                 "profile": {
                     "title": revised_title,
                     "salaryMin": "15000.00",
@@ -292,17 +321,14 @@ class JobAPIMySQLTests(unittest.TestCase):
                 "profile": {"title": "覆盖当前"},
             },
         )
-        self.request(
+        detail = self.request(
             "POST",
-            profile + "/confirm",
-            json={
-                "editToken": changed["job"]["editToken"],
-                "reviewNote": "确认人工修改",
-            },
+            target + "/publish",
+            json={"editToken": changed["job"]["editToken"]},
         )
-        detail = self.request("GET", target)
         self.assertEqual(detail["profile"]["title"], revised_title)
         self.assertTrue(detail["job"]["archiveConfirmed"])
+        self.assertEqual(detail["job"]["status"], 2)
         self.assertNotIn("profileVersion", detail)
         self.assertEqual(
             self.request("GET", target + "/sources")[0]["jdText"], payload["jdText"]
@@ -311,13 +337,134 @@ class JobAPIMySQLTests(unittest.TestCase):
         self.assertEqual(
             [row["action"] for row in activity],
             [
-                "confirm_profile",
+                "publish_job",
                 "edit_profile",
                 "update_recruiting",
-                "confirm_profile",
+                "publish_job",
                 "create",
             ],
         )
+
+    def test_publish_queues_the_current_version_and_batch_keeps_per_job_results(self):
+        service = self.job_service
+        service.settings.job_portrait_model_enabled = True
+        service.settings.dashscope_api_key = SecretStr("test-provider-key")
+        service.dispatch_portraits = Mock()
+        draft = self.request(
+            "POST",
+            "/v1/jobs",
+            code=201,
+            json={"requestKey": self.key, "profile": {"title": "待发布岗位"}},
+        )
+        job_id = draft["job"]["id"]
+        target = f"/v1/jobs/{job_id}"
+        facts, portrait, publish = (
+            target + suffix for suffix in ("/facts", "/portrait", "/publish")
+        )
+        self.assertIsNone(self.request("GET", portrait))
+        edited = self.request(
+            "PUT",
+            facts,
+            json={
+                "editToken": draft["job"]["editToken"],
+                "profile": {"title": "修订待发布岗位"},
+            },
+        )
+        self.assertIsNone(self.request("GET", portrait))
+        self.request("POST", portrait, code=409)
+        service.dispatch_portraits.assert_not_called()
+
+        token = edited["job"]["editToken"]
+        self.request("POST", publish, code=409, json={"editToken": token - 1})
+        with patch.object(
+            JobPortraitDAO,
+            "enqueue",
+            side_effect=BusinessError(ErrorCode.VERSION_CONFLICT, "画像任务登记失败。"),
+        ):
+            self.request("POST", publish, code=409, json={"editToken": token})
+        self.assertEqual(self.request("GET", target), edited)
+        self.assertIsNone(self.request("GET", portrait))
+        service.dispatch_portraits.assert_not_called()
+
+        active = self.request("POST", publish, json={"editToken": token})
+        self.assertEqual(active["job"]["status"], 2)
+        self.assertTrue(active["job"]["archiveConfirmed"])
+        self.assertIsNotNone(active["profile"]["confirmedAt"])
+        first_build = self.request("GET", portrait)
+        self.assertEqual(first_build["state"], 1)
+        self.request("POST", publish, json={"editToken": token})
+        service.dispatch_portraits.assert_called_once_with(int(job_id))
+
+        self.request(
+            "POST",
+            target + "/sources",
+            code=409,
+            json={
+                "editToken": active["job"]["editToken"],
+                "profile": {"title": "不能覆盖在招岗位"},
+            },
+        )
+        active = self.request(
+            "PATCH",
+            target + "/recruiting",
+            json={
+                "editToken": active["job"]["editToken"],
+                "status": 2,
+                "openHeadcount": 3,
+            },
+        )
+        service.dispatch_portraits.assert_called_once_with(int(job_id))
+        paused = self.request(
+            "PATCH",
+            target + "/recruiting",
+            json={"editToken": active["job"]["editToken"], "status": 3},
+        )
+        resumed = self.request(
+            "POST", publish, json={"editToken": paused["job"]["editToken"]}
+        )
+        self.assertEqual(self.request("GET", portrait)["id"], first_build["id"])
+        self.assertEqual(resumed["job"]["openHeadcount"], 3)
+        self.assertEqual(
+            resumed["profile"]["confirmedAt"], active["profile"]["confirmedAt"]
+        )
+
+        paused = self.request(
+            "PATCH",
+            target + "/recruiting",
+            json={"editToken": resumed["job"]["editToken"], "status": 3},
+        )
+        edited = self.request(
+            "PUT",
+            facts,
+            json={
+                "editToken": paused["job"]["editToken"],
+                "profile": {"title": "重新发布岗位"},
+            },
+        )
+        self.assertFalse(edited["job"]["archiveConfirmed"])
+        self.assertIsNone(self.request("GET", portrait))
+        service.dispatch_portraits.reset_mock()
+        missing = "9223372036854775807"
+        results = self.request(
+            "POST",
+            "/v1/jobs/publish",
+            json={
+                "jobs": [
+                    {"jobId": missing, "editToken": 1},
+                    {"jobId": job_id, "editToken": edited["job"]["editToken"]},
+                ]
+            },
+        )
+        self.assertEqual(
+            [(item["jobId"], item["published"]) for item in results],
+            [(missing, False), (job_id, True)],
+        )
+        self.assertIn("岗位不存在", results[0]["message"])
+        published = self.request("GET", target)
+        self.assertEqual(published["job"]["status"], 2)
+        self.assertTrue(published["job"]["archiveConfirmed"])
+        self.assertNotEqual(self.request("GET", portrait)["id"], first_build["id"])
+        service.dispatch_portraits.assert_called_once_with(int(job_id))
 
     def test_typed_sections_preserve_legacy_updates_in_the_current_archive(self):
         customer = f"委托客户 {self.key}"
@@ -435,16 +582,11 @@ class JobAPIMySQLTests(unittest.TestCase):
             )
             self.assertEqual(detail["job"]["headcountChangeNote"], expected)
 
-        confirmed = self.request(
-            "POST",
-            draft_url + "/confirm",
-            json={"editToken": detail["job"]["editToken"]},
-        )
         updated = self.request(
             "PUT",
             draft_url,
             json={
-                "editToken": confirmed["job"]["editToken"],
+                "editToken": detail["job"]["editToken"],
                 "details": {"client": [], "workSchedule": []},
             },
         )

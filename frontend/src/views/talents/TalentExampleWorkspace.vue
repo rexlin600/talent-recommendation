@@ -14,6 +14,7 @@ import RecordStatus from '../../components/management/RecordStatus.vue'
 import RecordTable from '../../components/management/RecordTable.vue'
 import { type FilterField, useRegister } from '../../components/management/useRegister'
 import TalentDetail from './TalentDetail.vue'
+import { talentExampleProfileLabel, talentExampleStateLabel } from './talentPresentation'
 
 const store = useRecruitment()
 const route = useRoute()
@@ -62,7 +63,8 @@ const skillPreview = computed(() => new Map(visible.value.map(({ id, data }) => 
   return [id, { shown: skills.slice(0, 4), remaining: Math.max(0, skills.length - 4) }]
 })))
 const tabs = computed(() => [
-  ['', '全部人才'], ['活跃', '活跃'], ['待构建', '待构建画像'], ['待更新', '待更新画像'], ['冻结', '冻结'],
+  ['', '全部人才'], ['活跃', talentExampleStateLabel('活跃')], ['待构建', talentExampleProfileLabel('待构建')],
+  ['待更新', talentExampleProfileLabel('待更新')], ['冻结', talentExampleStateLabel('冻结')],
 ].map(([value, label]) => ({ value: value!, label: label!, count: count(value!) })))
 watch(filter, () => { page.value = 1 })
 watch([filter, tab], () => { selected.value = [] })
@@ -74,7 +76,7 @@ function exportSelected() {
   const csv = [
     ['人才 ID', '姓名', '城市', '岗位', '公司', '工作年限', '学历', '技能', '档案状态', '画像状态'],
     ...people.map(({ id, data, state, profile }) => [id, data.name, data.city, data.role, data.company,
-      data.years, data.degree, data.skills, state, profile]),
+      data.years, data.degree, data.skills, talentExampleStateLabel(state), talentExampleProfileLabel(profile)]),
   ].map(row => row.map(csvCell).join(',')).join('\r\n')
   const url = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }))
   const link = document.createElement('a')
@@ -156,7 +158,9 @@ function created(id: string) {
           <small v-if="skillPreview.get(row.id)?.remaining" class="skill-overflow">另 {{ skillPreview.get(row.id)?.remaining }} 项</small>
           <template v-if="!row.data.skills">—</template>
         </div>
-        <div v-else-if="column === 'state'" class="cell-block"><RecordStatus :status="row.state" /><RecordStatus :status="row.profile" /></div>
+        <div v-else-if="column === 'state'" class="cell-block">
+          <RecordStatus :status="talentExampleStateLabel(row.state)" /><RecordStatus :status="talentExampleProfileLabel(row.profile)" />
+        </div>
         <div v-else class="cell-actions"><button type="button" class="text-button" @click="open(row.id)">详情</button><button type="button" class="text-button" @click="open(row.id, true)">编辑</button></div>
       </template>
       <template #empty><button type="button" class="text-button" @click="filter = {}; tab = ''">查看全部人才</button></template>

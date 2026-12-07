@@ -48,6 +48,7 @@ talent_profile_signal = Table(
         "publish_status",
         mysql.VARCHAR(16, charset="ascii", collation="ascii_bin"),
         nullable=False,
+        comment="信号发布状态 published 已发布、context 上下文",
     ),
     Column("relevance", mysql.DECIMAL(4, 3)),
     Column("confidence", mysql.DECIMAL(4, 3)),

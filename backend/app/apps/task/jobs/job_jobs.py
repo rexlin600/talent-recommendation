@@ -32,10 +32,20 @@ class PortraitBuildParams(JobParams):
 
 
 DISPATCH = JobSchedule(
-    "jobParseDispatch", "【岗位】解析并生成草稿", "3/10 * * * * ?", 540, DispatchParams
+    "jobParseDispatch",
+    "【岗位】解析并生成草稿",
+    "3/10 * * * * ?",
+    540,
+    DispatchParams,
+    enabled_on_install=True,
 )
 RECOVERY = JobSchedule(
-    "jobParseRecover", "【岗位】回收解析超时任务", "35 * * * * ?", 60, RecoveryParams
+    "jobParseRecover",
+    "【岗位】回收解析超时任务",
+    "35 * * * * ?",
+    60,
+    RecoveryParams,
+    enabled_on_install=True,
 )
 CLOUD_CLEANUP = JobSchedule(
     "jobCloudFileCleanup",
@@ -50,6 +60,7 @@ PORTRAIT_BUILD = JobSchedule(
     "8/15 * * * * ?",
     480,
     PortraitBuildParams,
+    enabled_on_install=True,
 )
 JOB_JOBS = (DISPATCH, RECOVERY, CLOUD_CLEANUP, PORTRAIT_BUILD)
 

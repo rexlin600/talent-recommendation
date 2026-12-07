@@ -5,17 +5,16 @@ from hashlib import sha256
 from unittest.mock import Mock, patch
 from uuid import uuid4
 
-from fastapi.testclient import TestClient
-from sqlalchemy import delete, select, text, update
-
 from app.apps.web.main import create_app
 from app.common.enums.resume_enums import ResumeStatus
 from app.common.util.database_util import inserted
 from app.core.config import Settings
 from app.core.database.engine import database_engine
+from app.dao.job_portrait import JobPortraitDAO
 from app.dao.talent_construction import mark_profile_pending
 from app.dao.talent_profile import refresh_resume_portrait_knowledge
 from app.models.job import job_basic, job_qualification, job_recruiting
+from app.models.job_portrait import job_portrait_build, job_portrait_condition
 from app.models.knowledge import kb_mapping_occurrence
 from app.models.recommendation import (
     recommend_window,
@@ -32,9 +31,13 @@ from app.models.talent import (
     talent_profile_signal,
     talent_resume,
 )
+from app.services.job.service import JobService
 from app.services.talent import recommendation
 from app.services.talent.profile_worker import ProfileWorker
 from app.services.talent.search_projection import candidate_rows
+from cryptography.fernet import Fernet
+from fastapi.testclient import TestClient
+from sqlalchemy import delete, select, text, update
 
 
 @unittest.skipUnless(
@@ -45,6 +48,7 @@ class RecommendationWindowMySQLTests(unittest.TestCase):
         settings = Settings(
             database_url=os.environ["RESUME_WORKFLOW_TEST_URL"],
             recommendation_vector_enabled=True,
+            resume_data_key=Fernet.generate_key().decode(),
         )
         url = settings.require_database_url()
         self.assertIn(url.host, {"127.0.0.1", "localhost", "::1"})
@@ -60,8 +64,13 @@ class RecommendationWindowMySQLTests(unittest.TestCase):
         self.jobs = {}
         self.addCleanup(self.remove_fixtures)
         self.worker = ProfileWorker(self.engine, self.marker)
+        job_service = JobService(self.engine, settings, intake=object())
         self.client = self.enterContext(
-            TestClient(create_app(Mock(engine=self.engine, settings=settings)))
+            TestClient(
+                create_app(
+                    Mock(engine=self.engine, settings=settings), job_service=job_service
+                )
+            )
         )
         self.lexical = self.enterContext(
             patch.object(recommendation, "lexical_candidates", return_value=[])
@@ -580,3 +589,247 @@ class RecommendationWindowMySQLTests(unittest.TestCase):
         self.assertEqual(len(pinned), 2)
         self.assertNotEqual(pinned[0], pinned[1])
         self.assertEqual(pinned[1], replacement)
+
+    def test_calibrating_a_minimum_refreshes_existing_recommendations_and_keeps_the_source(
+        self,
+    ):
+        job = self.job()
+        ready = self.applicant()
+        within_relaxed_limit = self.applicant(months=12)
+        old_window = self.envelope(self.open(job))
+        self.assertEqual(
+            [int(item["talentId"]) for item in old_window["items"]], [ready]
+        )
+
+        path = f"/v1/jobs/{job}/portrait"
+        original = self.envelope(self.client.get(path))
+        minimum = next(
+            row for row in original["conditions"] if row["kind"] == "work_years"
+        )
+        payload = {
+            "expectedPortraitId": original["id"],
+            "condition": {
+                "conditionId": minimum["id"],
+                "kind": "work_years",
+                "label": "工作经验",
+                "tier": "hard",
+                "minValue": 12,
+                "unit": "month",
+                "priority": 3,
+            },
+        }
+        calibrated = self.envelope(self.client.put(path, json=payload))
+        self.assertEqual(calibrated["baseBuildId"], original["id"])
+        condition = next(
+            row for row in calibrated["conditions"] if row["kind"] == "work_years"
+        )
+        self.assertEqual(condition["label"], "至少 12 个月工作经验")
+        self.assertEqual(condition["talentTarget"], "人才画像 · 累计工作月数")
+        self.assertEqual(condition["adjustment"]["operation"], "relaxed")
+        self.assertTrue(condition["adjustment"]["originalDiffers"])
+        self.assertEqual(condition["evidence"], minimum["evidence"])
+        self.assertEqual(self.client.put(path, json=payload).status_code, 409)
+
+        window_path = f"/v1/recommendations/windows/{old_window['id']}"
+        refreshed = self.envelope(self.client.get(window_path))
+        self.assertNotEqual(refreshed["id"], old_window["id"])
+        self.assertCountEqual(
+            [int(item["talentId"]) for item in refreshed["items"]],
+            [ready, within_relaxed_limit],
+        )
+        self.assertEqual(self.envelope(self.client.get(window_path)), refreshed)
+        with self.engine.connect() as c:
+            self.assertEqual(
+                c.scalar(
+                    select(job_qualification.c.work_years_min).where(
+                        job_qualification.c.job_id == job
+                    )
+                ),
+                2,
+            )
+            windows = recommend_window.c
+            self.assertEqual(
+                c.scalar(
+                    select(windows.job_portrait_id).where(
+                        windows.id == int(old_window["id"])
+                    )
+                ),
+                int(original["id"]),
+            )
+
+    def test_priority_change_reorders_supported_candidates_and_running_ai_keeps_the_manual_version(
+        self,
+    ):
+        job = self.job(min_years=None)
+        tenure = self.applicant(months=48, practice="single")
+        both_tools = self.applicant(months=28)
+        opening = self.envelope(self.open(job))
+        self.assertEqual(
+            [int(item["talentId"]) for item in opening["items"]], [both_tools, tenure]
+        )
+        path = f"/v1/jobs/{job}/portrait"
+        original = self.envelope(self.client.get(path))
+        new_condition = {
+            "kind": "work_years",
+            "label": "工作经验",
+            "tier": "preferred",
+            "minValue": 3,
+            "unit": "year",
+            "priority": 3,
+        }
+        result = self.envelope(
+            self.client.put(
+                path,
+                json={"expectedPortraitId": original["id"], "condition": new_condition},
+            )
+        )
+        addition = next(
+            row for row in result["conditions"] if row["kind"] == "work_years"
+        )
+        self.assertEqual(addition["evidence"], [])
+        self.assertEqual(addition["adjustment"]["operation"], "added")
+        url = f"/v1/recommendations/windows/{opening['id']}"
+        first = self.envelope(self.client.get(url))
+        self.assertEqual(
+            [int(item["talentId"]) for item in first["items"]], [tenure, both_tools]
+        )
+        changed = self.envelope(
+            self.client.put(
+                path,
+                json={
+                    "expectedPortraitId": result["id"],
+                    "condition": new_condition
+                    | {"conditionId": addition["id"], "priority": 1},
+                },
+            )
+        )
+        second = self.envelope(self.client.post(url + "/refill"))
+        self.assertEqual(
+            [int(item["talentId"]) for item in second["items"]], [both_tools, tenure]
+        )
+        self.assertNotEqual(first["id"], second["id"])
+
+        with self.engine.begin() as connection:
+            p = job_portrait_build.c
+            profile = self.jobs[job][0]
+            later_build = inserted(
+                connection,
+                job_portrait_build,
+                job_profile_id=profile,
+                facts_token=1,
+                state=3,
+                input_digest=sha256(b"late-ai").digest(),
+                model_version="fixture",
+                producer_version="fixture",
+            )
+            JobPortraitDAO(connection)._advance_publication(
+                {"job_profile_id": profile, "facts_token": 1, "id": later_build},
+                self.marker,
+            )
+            self.assertEqual(
+                connection.scalar(
+                    select(p.base_build_id).where(p.id == int(changed["id"]))
+                ),
+                int(original["id"]),
+            )
+        self.assertEqual(self.envelope(self.client.get(path))["id"], changed["id"])
+
+    def test_correction_back_to_the_quoted_source_is_marked_as_aligned(self):
+        job = self.job()
+        profile, _, snapshot = self.jobs[job]
+        condition = job_portrait_condition.c
+        with self.engine.begin() as connection:
+            connection.execute(
+                update(job_portrait_condition)
+                .where(
+                    condition.job_profile_id == profile, condition.kind == "work_years"
+                )
+                .values(
+                    evidence=[
+                        {
+                            "source_table": "job_parse_snapshot",
+                            "source_id": str(snapshot),
+                            "field": "input_text",
+                            "quote": "工作年限：1年以上",
+                            "line_no": 3,
+                        }
+                    ]
+                )
+            )
+        path = f"/v1/jobs/{job}/portrait"
+        old = self.envelope(self.client.get(path))
+        minimum = next(row for row in old["conditions"] if row["kind"] == "work_years")
+        changed = self.envelope(
+            self.client.put(
+                path,
+                json={
+                    "expectedPortraitId": old["id"],
+                    "condition": {
+                        "conditionId": minimum["id"],
+                        "kind": "work_years",
+                        "tier": "hard",
+                        "label": "工作经验",
+                        "minValue": 12,
+                        "unit": "month",
+                    },
+                },
+            )
+        )
+        updated = next(
+            row for row in changed["conditions"] if row["kind"] == "work_years"
+        )
+        self.assertFalse(updated["adjustment"]["originalDiffers"])
+        self.assertEqual(updated["evidence"][0]["quote"], "工作年限：1年以上")
+
+    def test_same_experience_group_and_relaxed_alternative_use_talent_evidence(self):
+        job = self.job(min_years=None)
+        same = self.applicant(practice="together")
+        split = self.applicant(practice="separate")
+        path = f"/v1/jobs/{job}/portrait"
+        initial = self.envelope(self.client.get(path))
+        rule = {
+            "operator": "all",
+            "sameExperience": True,
+            "terms": [{"kind": "tool", "label": name} for name in self.names],
+        }
+        condition = {
+            "kind": "tool",
+            "label": "月报工具实践",
+            "tier": "required",
+            "rule": rule,
+        }
+        current = self.envelope(
+            self.client.put(
+                path, json={"expectedPortraitId": initial["id"], "condition": condition}
+            )
+        )
+        added = next(row for row in current["conditions"] if row["rule"])
+        self.assertEqual(
+            [term["conceptCode"] for term in added["rule"]["terms"]], self.codes
+        )
+        opened = self.envelope(self.open(job))
+        self.assertEqual([int(item["talentId"]) for item in opened["items"]], [same])
+        self.assertEqual(opened["unknownCount"], 1)
+        match = next(
+            row
+            for row in opened["items"][0]["requirements"]
+            if row["requirement"] == "月报工具实践"
+        )
+        self.assertEqual(match["state"], "supported")
+        self.assertEqual(len({ref["recordId"] for ref in match["evidence"]}), 1)
+
+        relaxed = condition | {
+            "conditionId": added["id"],
+            "rule": rule | {"operator": "any", "sameExperience": False},
+        }
+        self.envelope(
+            self.client.put(
+                path, json={"expectedPortraitId": current["id"], "condition": relaxed}
+            )
+        )
+        updated = self.envelope(
+            self.client.get(f"/v1/recommendations/windows/{opened['id']}")
+        )
+        self.assertCountEqual(
+            [int(item["talentId"]) for item in updated["items"]], [same, split]
+        )

@@ -15,7 +15,11 @@ const selected = ref('')
 const window = ref<Window>()
 const busy = ref(false)
 const error = ref('')
+const refreshed = ref(false)
 const chosen = computed(() => jobs.value.find(job => job.id === selected.value))
+let channel: BroadcastChannel | undefined
+let poll: ReturnType<typeof setInterval> | undefined
+let checking = false
 
 async function run(operation: () => Promise<void>) {
   busy.value = true
@@ -44,21 +48,51 @@ async function open() {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({}), signal: abort.signal,
     }, base)
+    refreshed.value = false
   })
 }
 
-async function refresh(refill = false) {
+async function refresh(refill = false, automatic = false) {
   const id = window.value?.id
-  if (!id) return
-  await run(async () => {
-    window.value = await request<Window>(`/windows/${encodeURIComponent(id)}${refill ? '/refill' : ''}`, {
+  if (!id || busy.value || automatic && checking) return
+  const load = async () => {
+    const current = await request<Window>(`/windows/${encodeURIComponent(id)}${refill ? '/refill' : ''}`, {
       method: refill ? 'POST' : 'GET', signal: abort.signal,
     }, base)
-  })
+    if (window.value?.id !== id || automatic && busy.value) return
+    if (current.id !== id) refreshed.value = true
+    window.value = current
+  }
+  if (!automatic) return run(load)
+  checking = true
+  try {
+    await load()
+  } catch {
+    // Background checks retry while the window is visible.
+  } finally {
+    checking = false
+  }
 }
 
-onMounted(loadJobs)
-onUnmounted(() => abort.abort())
+function checkVisibleWindow() {
+  if (!document.hidden) void refresh(false, true)
+}
+
+onMounted(() => {
+  void loadJobs()
+  if (typeof BroadcastChannel !== 'undefined') {
+    channel = new BroadcastChannel('job-portrait-updated')
+    channel.onmessage = event => { if (event.data === window.value?.jobId) void refresh(false, true) }
+  }
+  poll = setInterval(checkVisibleWindow, 6000)
+  document.addEventListener('visibilitychange', checkVisibleWindow)
+})
+onUnmounted(() => {
+  abort.abort()
+  channel?.close()
+  clearInterval(poll)
+  document.removeEventListener('visibilitychange', checkVisibleWindow)
+})
 </script>
 
 <template>
@@ -85,6 +119,7 @@ onUnmounted(() => abort.abort())
   </section>
   <section v-if="window" class="module-state" aria-label="推荐窗口">
     <h2 class="type-title">{{ window.title }}</h2>
+    <p v-if="refreshed" role="status">已按最新岗位画像刷新。</p>
     <p>已通过 {{ window.items.length }} · 待核验 {{ window.unknownCount }} · 不符合 {{ window.excludedCount }}</p>
     <div>
       <button class="register-button" type="button" :disabled="busy" @click="refresh()">刷新</button>

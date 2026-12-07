@@ -1,22 +1,26 @@
 import type { components, operations } from './schema'
+import { parseStatusLabels } from './resumes'
 
 type Schema = components['schemas']
 
 export const jobStatuses = {
-  1: '待启动',
+  1: '草稿',
   2: '招聘中',
-  3: '已暂停',
+  3: '暂停',
   4: '已关闭',
   5: '已满员',
-} as const
+} as const satisfies Record<Schema['JobStatus'], string>
 
-export const jobParseStatuses = {
-  1: '待解析',
-  2: '解析中',
-  3: '解析完成',
-  4: '解析失败',
-  5: '已取消',
-} as const
+export const jobParseStatuses = parseStatusLabels satisfies Record<Schema['JobParseStatus'], string>
+export const jobQualityStatuses = {
+  1: '通过', 2: '待复核', 3: '阻断',
+} as const satisfies Record<Schema['JobQualityStatus'], string>
+export const jobPortraitStatuses = {
+  1: '排队', 2: '推理中', 3: '可用', 4: '失败', 5: '已替代',
+} as const satisfies Record<Schema['JobPortraitState'], string>
+export const jobPortraitPriorities = {
+  1: '补充', 2: '常规', 3: '高',
+} as const satisfies Record<NonNullable<Schema['JobPortraitCondition']['priority']>, string>
 
 export type JobStatus = Schema['JobStatus']
 export type JobRecordFields = Record<string, unknown>
@@ -25,11 +29,23 @@ export type JobSections = Partial<Record<JobSection, JobRecordFields[]>>
 export type JobProfileInput = { profile: JobRecordFields; details: JobSections }
 export type JobDetail = Schema['JobDetail']
 export type JobPortrait = Schema['JobPortraitView']
+export type JobPortraitCondition = Schema['JobPortraitCondition']
+export type JobPortraitEdit = Schema['JobPortraitEdit']
 export type JobPasteReceipt = Schema['JobPasteReceipt']
 export type JobSource = Schema['JobSource']
 export type JobBatch = Schema['JobBatch']
 export type JobList = Schema['JobPage']
+export type JobPublishTarget = Schema['JobPublishTarget']
+export type JobPublishResult = Schema['JobPublishResult']
 export type JobActivity = Schema['JobActivity']
+
+export function jobPublishBlocker(job: JobList['list'][number]) {
+  if (job.status === 2) return '岗位已在招聘中。'
+  if (job.latestParseStatus === 1 || job.latestParseStatus === 2) return '请等待岗位解析完成。'
+  if (!job.hasArchive) return '暂无可用岗位档案，请检查岗位来源。'
+  if (!job.title?.trim()) return '请填写岗位名称后发布。'
+  return ''
+}
 
 type JobSearch = NonNullable<operations['searchJobs']['parameters']['query']>
 type Envelope<T> = { status: 'ok' | 'error'; msg?: string; data?: T; errorCode?: number }
@@ -82,10 +98,11 @@ export const jobApi = {
   detail: (id: string, signal?: AbortSignal) => get<JobDetail>(jobPath(id), signal),
   save: (id: string, editToken: number, body: JobProfileInput) =>
     send<JobDetail>(factsPath(id), 'PUT', { ...body, editToken }),
-  confirm: (id: string, editToken: number, reviewNote: string) =>
-    send<JobDetail>(factsPath(id) + '/confirm', 'POST', { editToken, reviewNote: reviewNote || null }),
+  publish: (id: string, editToken: number) => send<JobDetail>(jobPath(id) + '/publish', 'POST', { editToken }),
+  publishMany: (jobs: JobPublishTarget[]) => send<JobPublishResult[]>('/publish', 'POST', { jobs }),
   portrait: (id: string, signal?: AbortSignal) => get<JobPortrait | null>(jobPath(id) + '/portrait', signal),
   requestPortrait: (id: string) => send<JobPortrait>(jobPath(id) + '/portrait', 'POST'),
+  calibratePortrait: (id: string, body: Schema['UpdateJobPortrait']) => send<JobPortrait>(jobPath(id) + '/portrait', 'PUT', body),
   recruiting: (id: string, body: Schema['UpdateRecruiting']) =>
     send<JobDetail>(jobPath(id) + '/recruiting', 'PATCH', body),
   sources: (id: string, signal?: AbortSignal) => get<JobSource[]>(jobPath(id) + '/sources', signal),

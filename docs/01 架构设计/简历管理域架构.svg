@@ -356,7 +356,7 @@
 <g id="draft" data-graph-role="node" data-node-id="draft" data-graph-bounds="2260,793,2444,851">
 <rect x="2260" y="793" width="184" height="58" rx="9" fill="#fff0db" stroke="#8a5e24" stroke-width="0.8"/>
 <use href="#i-file-text" transform="translate(2269 803) scale(0.54167)" color="#8a5e24"/>
-<text x="2302" y="816" class="lane-title" style="fill:#8a5e24">新草稿</text>
+<text x="2302" y="816" class="lane-title" style="fill:#8a5e24">人工修订</text>
 <text x="2272" y="839" class="small">补录、修订或恢复历史</text>
 </g>
 <g id="retry" data-graph-role="node" data-node-id="retry" data-graph-bounds="2260,937,2444,995">
@@ -382,7 +382,7 @@
 <text x="1941" y="456" class="panel-title" style="fill:#8f6447">判定与人工处理</text>
 </g>
 <g id="disposition-intro" data-graph-role="reserved" data-graph-bounds="1941,474,2568,498">
-<text x="1941" y="492" class="detail" style="fill:#53676b">按解析和校验结果分流。task 与 resume 分别对应两张表的 status。</text>
+<text x="1941" y="492" class="detail" style="fill:#53676b">task 是解析任务执行状态，resume 是当前简历状态。</text>
 </g>
 <g id="parse-column-labels" data-graph-role="reserved" data-graph-bounds="72,500,957,523">
 <text x="205" y="516" class="column-label" style="fill:#53676b">文件类型</text>
@@ -599,7 +599,7 @@
 <g id="kb-review" data-graph-role="node" data-node-id="kb-review" data-graph-bounds="1628,1500,1910,1624">
 <rect x="1628" y="1500" width="282" height="124" rx="9" fill="#f3edf9" stroke="#d5c6e7" stroke-width="1.4"/>
 <text x="1644" y="1531" class="kb-heading kb-violet">现有人工复核</text>
-<text x="1644" y="1556" class="kb-copy">按待审核词条集中处理</text>
+<text x="1644" y="1556" class="kb-copy">集中处理待审词条</text>
 <text x="1644" y="1578" class="kb-copy">可绑定已有词、登记新词或驳回</text>
 <text x="1644" y="1600" class="kb-code">kb_mapping_review</text>
 </g>

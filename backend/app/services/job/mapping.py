@@ -4,12 +4,11 @@ import json
 import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from functools import cache
-from importlib.resources import files
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.common.enums.job_enums import JobQualityStatus
+from app.prompts.job import read_prompt
 from app.schemas.job import JobProfileFields, JobProfileInputSections
 from app.services.job.parsing import (
     _ALIASES,
@@ -145,11 +144,6 @@ class _Candidates(BaseModel):
 class _Segment:
     text: str
     observation: _Observation
-
-
-@cache
-def _mapping_prompt() -> str:
-    return files("app.prompts").joinpath("job_mapping.md").read_text(encoding="utf-8")
 
 
 def _source_segments(
@@ -438,13 +432,12 @@ def map_job_document(
         },
         ensure_ascii=False,
     )
-    prompt = _mapping_prompt()
+    prompt = read_prompt("struct_mapping")
     best = None
     best_rank = (-1, -1, 0)
     for instruction in (
         prompt,
-        prompt
-        + "\n上次结果缺少可验证的字段或格式不合法。逐项核对片段编号、完整原文引文、值和字段，重新返回符合格式的 JSON。",
+        f"{prompt}\n\n{read_prompt('struct_mapping_additional')}",
     ):
         output, truncated = generate(instruction, payload)
         if truncated:

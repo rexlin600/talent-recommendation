@@ -170,7 +170,11 @@ job_parse_snapshot = _table(
         server_default=text("1"),
     ),
     Column(
-        "status", mysql.TINYINT(unsigned=True), nullable=False, server_default=text("1")
+        "status",
+        mysql.TINYINT(unsigned=True),
+        nullable=False,
+        server_default=text("1"),
+        comment=JobParseStatus.__doc__,
     ),
     Column("parser_version", mysql.VARCHAR(64), nullable=False),
     Column("model_version", mysql.VARCHAR(64)),
@@ -183,10 +187,10 @@ job_parse_snapshot = _table(
     Column("raw_text", mysql.MEDIUMTEXT()),
     Column("parsed_json", mysql.JSON(none_as_null=True)),
     Column("field_confidence", mysql.JSON(none_as_null=True)),
-    Column("quality_status", mysql.TINYINT(unsigned=True)),
+    Column("quality_status", mysql.TINYINT(unsigned=True), comment=JobQualityStatus.__doc__),
     Column("quality_findings", mysql.JSON(none_as_null=True)),
-    _check_codes("ck_job_parse_snapshot_status", "status", JobParseStatus),
-    _check_codes("ck_job_parse_snapshot_quality", "quality_status", JobQualityStatus),
+    _check_codes("ck_current_job_parse_snapshot_status", "status", JobParseStatus),
+    _check_codes("ck_current_job_parse_snapshot_quality", "quality_status", JobQualityStatus),
 )
 Index(
     "uk_job_parse_snapshot_attempt",
@@ -242,24 +246,24 @@ job_basic = _table(
     Column("expected_start_date", mysql.DATE()),
     Column("job_notes", mysql.TEXT()),
     Column("keywords", mysql.JSON(none_as_null=True)),
-    _check_codes("ck_job_basic_urgency", "urgency", JobUrgency),
+    _check_codes("ck_current_job_basic_urgency", "urgency", JobUrgency),
     _check_codes(
-        "ck_job_basic_recruitment_purpose",
+        "ck_current_job_basic_recruitment_purpose",
         "recruitment_purpose",
         RecruitmentPurpose,
     ),
-    _check_codes("ck_job_basic_employment_type", "employment_type", EmploymentType),
-    _check_codes("ck_job_basic_work_mode", "work_mode", WorkMode),
+    _check_codes("ck_current_job_basic_employment_type", "employment_type", EmploymentType),
+    _check_codes("ck_current_job_basic_work_mode", "work_mode", WorkMode),
     CheckConstraint(
-        "position_coefficient >= 0", name="ck_job_basic_position_coefficient"
+        "position_coefficient >= 0", name="ck_current_job_basic_position_coefficient"
     ),
     CheckConstraint(
-        "performance_coefficient >= 0", name="ck_job_basic_performance_coefficient"
+        "performance_coefficient >= 0", name="ck_current_job_basic_performance_coefficient"
     ),
     CheckConstraint(
-        "JSON_TYPE(job_category_path) = 'ARRAY'", name="ck_job_basic_category_path"
+        "JSON_TYPE(job_category_path) = 'ARRAY'", name="ck_current_job_basic_category_path"
     ),
-    CheckConstraint("JSON_TYPE(keywords) = 'ARRAY'", name="ck_job_basic_keywords"),
+    CheckConstraint("JSON_TYPE(keywords) = 'ARRAY'", name="ck_current_job_basic_keywords"),
 )
 Index("uk_job_basic_job", job_basic.c.job_id, unique=True)
 Index(
@@ -293,12 +297,16 @@ job_recruiting = _table(
     "job_recruiting",
     _job_id(),
     Column(
-        "status", mysql.TINYINT(unsigned=True), nullable=False, server_default=text("1")
+        "status",
+        mysql.TINYINT(unsigned=True),
+        nullable=False,
+        server_default=text("1"),
+        comment=JobStatus.__doc__,
     ),
     Column("open_headcount", mysql.INTEGER(unsigned=True)),
     Column("headcount_change_note", mysql.TEXT()),
     Column("recruiting_started_on", mysql.DATE()),
-    _check_codes("ck_job_recruiting_status", "status", JobStatus),
+    _check_codes("ck_current_job_recruiting_status", "status", JobStatus),
 )
 Index("uk_job_recruiting_job", job_recruiting.c.job_id, unique=True)
 Index(
@@ -369,10 +377,10 @@ job_qualification = _table(
     Column("related_experience", mysql.TEXT()),
     Column("other_requirements", mysql.TEXT()),
     Column("bonus_notes", mysql.TEXT()),
-    _check_codes("ck_job_qualification_self_study", "accepts_self_study", Acceptance),
-    _check_codes("ck_job_qualification_interns", "accepts_interns", Acceptance),
+    _check_codes("ck_current_job_qualification_self_study", "accepts_self_study", Acceptance),
+    _check_codes("ck_current_job_qualification_interns", "accepts_interns", Acceptance),
     _check_codes(
-        "ck_job_qualification_fresh_graduates", "accepts_fresh_graduates", Acceptance
+        "ck_current_job_qualification_fresh_graduates", "accepts_fresh_graduates", Acceptance
     ),
 )
 Index("uk_job_qualification_job", job_qualification.c.job_id, unique=True)
@@ -419,7 +427,7 @@ job_compensation_item = _table(
     _job_id(),
     Column("item_code", mysql.SMALLINT(unsigned=True), nullable=False),
     Column("description", mysql.VARCHAR(500)),
-    _check_codes("ck_job_compensation_item_code", "item_code", CompensationItem),
+    _check_codes("ck_current_job_compensation_item_code", "item_code", CompensationItem),
 )
 Index(
     "uk_job_compensation_item_job",
@@ -446,19 +454,19 @@ job_employment_stage = _table(
     Column("pay_description", mysql.VARCHAR(500)),
     Column("assessment_text", mysql.TEXT()),
     Column("notes", mysql.TEXT()),
-    _check_codes("ck_job_employment_stage_type", "stage_type", EmploymentStage),
+    _check_codes("ck_current_job_employment_stage_type", "stage_type", EmploymentStage),
     _check_codes(
-        "ck_job_employment_stage_duration_unit", "duration_unit", DurationUnit
+        "ck_current_job_employment_stage_duration_unit", "duration_unit", DurationUnit
     ),
     CheckConstraint(
         "(duration_value IS NULL AND duration_unit IS NULL) "
         "OR (duration_value IS NOT NULL AND duration_unit IS NOT NULL AND duration_value > 0)",
-        name="ck_job_employment_stage_duration",
+        name="ck_current_job_employment_stage_duration",
     ),
-    _check_codes("ck_job_employment_stage_pay_policy", "pay_policy", PayPolicy),
+    _check_codes("ck_current_job_employment_stage_pay_policy", "pay_policy", PayPolicy),
     CheckConstraint(
         f"off_job_training IS NULL OR (stage_type = {EmploymentStage.TRAINING} AND off_job_training IN (0, 1))",
-        name="ck_job_employment_stage_training",
+        name="ck_current_job_employment_stage_training",
     ),
 )
 Index(
@@ -486,8 +494,8 @@ job_interview_round = _table(
     Column("feedback_days", mysql.SMALLINT(unsigned=True)),
     Column("materials", mysql.TEXT()),
     Column("notes", mysql.TEXT()),
-    CheckConstraint("round_no > 0", name="ck_job_interview_round_no"),
-    _check_codes("ck_job_interview_round_mode", "mode", InterviewMode),
+    CheckConstraint("round_no > 0", name="ck_current_job_interview_round_no"),
+    _check_codes("ck_current_job_interview_round_mode", "mode", InterviewMode),
 )
 Index(
     "uk_job_interview_round_job",
@@ -502,7 +510,7 @@ job_onboarding = _table(
     Column("need_offer", mysql.TINYINT(unsigned=True)),
     Column("materials", mysql.TEXT()),
     Column("notes", mysql.TEXT()),
-    _check_codes("ck_job_onboarding_need_offer", "need_offer", (0, 1)),
+    _check_codes("ck_current_job_onboarding_need_offer", "need_offer", (0, 1)),
 )
 Index("uk_job_onboarding_job", job_onboarding.c.job_id, unique=True)
 
@@ -518,8 +526,8 @@ job_recruiting_contact = _table(
     Column("phone_ciphertext", mysql.VARCHAR(512)),
     Column("wechat_ciphertext", mysql.VARCHAR(512)),
     Column("notes", mysql.VARCHAR(500)),
-    CheckConstraint("interview_round_no > 0", name="ck_job_recruiting_contact_round"),
-    _check_codes("ck_job_recruiting_contact_type", "contact_type", JobContactType),
+    CheckConstraint("interview_round_no > 0", name="ck_current_job_recruiting_contact_round"),
+    _check_codes("ck_current_job_recruiting_contact_type", "contact_type", JobContactType),
 )
 Index(
     "uk_job_recruiting_contact_job",
@@ -538,8 +546,8 @@ job_client = _table(
     Column("public_display", mysql.TINYINT(unsigned=True)),
     Column("display_customer_name", mysql.TINYINT(unsigned=True)),
     Column("introduction", mysql.TEXT()),
-    _check_codes("ck_job_client_public_display", "public_display", (0, 1)),
-    _check_codes("ck_job_client_display_customer", "display_customer_name", (0, 1)),
+    _check_codes("ck_current_job_client_public_display", "public_display", (0, 1)),
+    _check_codes("ck_current_job_client_display_customer", "display_customer_name", (0, 1)),
 )
 Index("uk_job_client_job", job_client.c.job_id, unique=True)
 
@@ -552,12 +560,12 @@ job_work_schedule = _table(
     Column("break_text", mysql.TEXT()),
     Column("rest_text", mysql.TEXT()),
     CheckConstraint(
-        "start_time >= '00:00:00' AND start_time < '24:00:00'",
-        name="ck_job_work_schedule_start",
+        "TIME_TO_SEC(start_time) >= 0 AND TIME_TO_SEC(start_time) < 86400",
+        name="ck_current_job_work_schedule_start_time",
     ),
     CheckConstraint(
-        "end_time >= '00:00:00' AND end_time < '24:00:00'",
-        name="ck_job_work_schedule_end",
+        "TIME_TO_SEC(end_time) >= 0 AND TIME_TO_SEC(end_time) < 86400",
+        name="ck_current_job_work_schedule_end_time",
     ),
 )
 Index("uk_job_work_schedule_job", job_work_schedule.c.job_id, unique=True)

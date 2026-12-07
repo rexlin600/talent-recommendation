@@ -4,7 +4,7 @@ export type JobField = {
   key: string
   label: string
   input?: 'text' | 'textarea' | 'number' | 'date' | 'datetime-local' | 'time'
-  options?: readonly (readonly [number, string])[]
+  options?: readonly (readonly [value: number, label: string, disabled?: boolean])[]
   required?: boolean
   boolean?: boolean
   min?: number
@@ -15,6 +15,7 @@ export type JobField = {
   list?: 'category' | 'keywords'
   readOnly?: boolean
 }
+export type JobMinimumEducation = { level: number; label: string }
 
 export const profileChapters = [
   { key: 'overview', title: '岗位基本信息' },
@@ -52,7 +53,7 @@ const options = (key: string, label: string, values: JobField['options'], requir
 export const employmentTypes = [[1, '全职'], [2, '兼职'], [3, '实习'], [4, '合同用工']] as const
 export const workModes = [[1, '现场'], [2, '混合'], [3, '远程']] as const
 export const salaryPeriods = [[1, '按月'], [2, '按年'], [3, '按日'], [4, '按小时']] as const
-export const educationLevels = [[1, '高中及以下'], [2, '大专'], [3, '本科'], [4, '硕士'], [5, '博士']] as const
+export const educationLevels = [[1, '高中'], [2, '大专'], [3, '本科'], [4, '硕士'], [5, '博士']] as const
 
 export const profileGroups: FieldGroup[] = [
   {
@@ -61,12 +62,12 @@ export const profileGroups: FieldGroup[] = [
     fields: [
       text('title', '岗位名称', 192, true), text('companyName', '用人单位', 192),
       { ...text('jobCategoryPath', '岗位类型'), list: 'category', hint: '按层级填写，用 / 分隔' },
-      options('urgency', '紧急程度', [[1, '普通'], [2, '紧急'], [3, '非常紧急']]),
+      options('urgency', '紧急程度', [[1, '普通'], [2, '紧急'], [3, '特急']]),
       { ...number('openHeadcount', '当前缺口'), readOnly: true },
       number('plannedHeadcount', '计划招聘人数', 4294967295),
       number('positionCoefficient', '岗位系数', 9999.9999, '0.0001'),
       number('performanceCoefficient', '绩效系数', 9999.9999, '0.0001'),
-      options('recruitmentPurpose', '岗位用途', [[1, '项目需求'], [2, '人才储备']]),
+      options('recruitmentPurpose', '招聘性质', [[1, '实际需求'], [2, '人才储备']]),
       { key: 'expectedStartDate', label: '期望到岗日期', input: 'date' },
       options('employmentType', '用工类型', employmentTypes),
       options('workMode', '办公方式', workModes),
@@ -144,7 +145,7 @@ export const sectionSpecs: JobSectionSpec[] = [
       number('minYears', '最低使用年限', 999.9, '0.1'),
       options('minProficiencyCode', '最低熟练度', [[0, '无门槛'], [1, '了解'], [2, '掌握'], [3, '熟练'], [4, '精通'], [5, '专家']]),
       text('conceptCode', '标准概念编码', 64), text('certificateId', '知识库证书 ID', 20),
-      options('evidenceOrigin', '证据来源', [[1, 'JD 明示'], [2, '招聘方补充或确认']], true),
+      options('evidenceOrigin', '证据来源', [[1, 'JD 明示'], [2, '招聘方补充或确认'], [3, '模型建议（历史）', true]], true),
       area('evidenceText', '证据原文', 1000),
     ],
   },
@@ -243,4 +244,32 @@ export function fieldLabel(value: JobRecordFields[string], field: JobField): str
 
 export function optionLabel(value: number | null | undefined, options: NonNullable<JobField['options']>) {
   return options.find(([code]) => code === value)?.[1] ?? ''
+}
+
+export function minimumEducationLabel(level: number | null | undefined) {
+  const name = optionLabel(level, educationLevels)
+  return name ? `${name}及以上` : ''
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
+}
+
+export function jobMinimumEducation(level: number | null | undefined, parsedJson: unknown): JobMinimumEducation | undefined {
+  if (level == null) return
+  const label = minimumEducationLabel(level)
+  if (!label) return
+
+  const parsed = asRecord(parsedJson)
+  const field = 'education_level_min'
+  const records = asRecord(parsed.evidence)[field]
+  if (asRecord(parsed.profile)[field] !== level || !Array.isArray(records)) return { level, label }
+
+  const quotes = new Set(records.flatMap(record => {
+    const quote = asRecord(record).quote
+    return typeof quote === 'string' && quote.trim() ? [quote.trim()] : []
+  }))
+  const [quote] = quotes
+  const hasReadableQuote = quotes.size === 1 && quote && !Number.isFinite(Number(quote)) && !/[\r\n]/.test(quote)
+  return { level, label: hasReadableQuote ? quote : label }
 }

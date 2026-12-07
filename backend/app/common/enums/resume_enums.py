@@ -2,15 +2,19 @@ from enum import IntEnum
 
 
 class ResumeStatus(IntEnum):
+    """简历状态 1 待解析、2 解析中、3 已入库、4 解析失败、5 待复核、6 无效"""
+
     PENDING = 1
     PARSING = 2
-    PARSED = 3
+    PARSED = 3  # 当前简历已确认入库。
     FAILED = 4
     REVIEW = 5
     INVALID = 6
 
 
 class ParseStatus(IntEnum):
+    """任务状态 1 待执行、2 执行中、3 成功、4 失败、5 已取消"""
+
     PENDING = 1
     RUNNING = 2
     SUCCEEDED = 3

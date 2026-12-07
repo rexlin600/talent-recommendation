@@ -16,6 +16,7 @@ INSERT_GROUP = text("""
     VALUES (:app_name, :title, 0, NOW())
 """)
 
+# XXL-JOB initializes the first cron time from a zero next trigger with DO_NOTHING.
 INSERT_JOB = text("""
     INSERT INTO xxl_job_info (
         job_group, job_desc, add_time, update_time, author, schedule_type, schedule_conf,
@@ -25,7 +26,7 @@ INSERT_JOB = text("""
     ) VALUES (
         :group_id, :title, NOW(), NOW(), 'talent-recommendation', 'CRON', :cron,
         :misfire, :route, :handler, :params, :block, :timeout, :retries,
-        'BEAN', '', '', NOW(), '', 0
+        'BEAN', '', '', NOW(), '', :trigger_status
     )
 """)
 
@@ -45,7 +46,7 @@ DELETE_RETIRED_JOB = text("""
 
 
 def install(engine, app_name: str) -> dict[str, int]:
-    added = existing = 0
+    added = enabled = existing = 0
     # The smoke check is seeded by MySQL initialization.
     existing_titles = {"talentRecommendationSmoke": "【手动】检查执行器连通性"}
     with database_lock(engine, "resume-xxl-install") as acquired:
@@ -83,6 +84,7 @@ def install(engine, app_name: str) -> dict[str, int]:
                     existing += 1
                     existing_titles[job.name] = job.title
                     continue
+                trigger_status = int(job.enabled_on_install)
                 connection.execute(
                     INSERT_JOB,
                     values
@@ -95,9 +97,11 @@ def install(engine, app_name: str) -> dict[str, int]:
                         "block": job.block_strategy,
                         "timeout": job.timeout_seconds,
                         "retries": job.scheduler_retries,
+                        "trigger_status": trigger_status,
                     },
                 )
                 added += 1
+                enabled += trigger_status
             renamed = connection.execute(
                 UPDATE_JOB_TITLE,
                 [
@@ -112,6 +116,7 @@ def install(engine, app_name: str) -> dict[str, int]:
             ).rowcount
     return {
         "added": added,
+        "enabled": enabled,
         "existing": existing,
         "renamed": renamed,
         "removed": removed,
@@ -135,7 +140,7 @@ def main() -> None:
     try:
         result = install(engine, args.app_name or settings.xxl_job_app_name)
         print(
-            f"安装 {result['added']} 条暂停的业务任务，"
+            f"安装 {result['added']} 条业务任务，其中 {result['enabled']} 条默认启用，"
             f"保留 {result['existing']} 条业务任务的调度配置，"
             f"更新 {result['renamed']} 条任务名称，"
             f"清理 {result['removed']} 条已下线任务。"

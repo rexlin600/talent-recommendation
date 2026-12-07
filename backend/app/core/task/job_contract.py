@@ -34,6 +34,7 @@ class JobSchedule(Generic[Params]):
     block_strategy: str = "DISCARD_LATER"
     misfire_strategy: str = "DO_NOTHING"
     scheduler_retries: int = 0
+    enabled_on_install: bool = False
 
     def default_params(self) -> str:
         return self.params_type().model_dump_json(by_alias=True)

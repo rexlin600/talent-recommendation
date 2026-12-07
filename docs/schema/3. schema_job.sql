@@ -114,8 +114,8 @@ CREATE TABLE job_parse_snapshot (
   KEY idx_job_parse_snapshot_pick (status, is_deleted, lease_expire_at, id),
   KEY idx_job_parse_snapshot_input_version (job_id, source_version, attempt_no),
   KEY idx_job_parse_snapshot_input (input_id, is_deleted, attempt_no),
-  CONSTRAINT ck_job_parse_snapshot_status CHECK (status IN (1, 2, 3, 4, 5)),
-  CONSTRAINT ck_job_parse_snapshot_quality CHECK (quality_status IN (1, 2, 3))
+  CONSTRAINT ck_current_job_parse_snapshot_status CHECK (status IN (1, 2, 3, 4, 5)),
+  CONSTRAINT ck_current_job_parse_snapshot_quality CHECK (quality_status IN (1, 2, 3))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='单份岗位的解析快照和执行详情';
 
 -- 一岗一行的业务章节。各章按 job_id 直接归属岗位。
@@ -147,14 +147,14 @@ CREATE TABLE job_basic (
   is_deleted BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '删除标记 0 未删除、正整数 已删除',
   PRIMARY KEY (id),
   UNIQUE KEY uk_job_basic_job (job_id),
-  CONSTRAINT ck_job_basic_urgency CHECK (urgency IN (1, 2, 3)),
-  CONSTRAINT ck_job_basic_recruitment_purpose CHECK (recruitment_purpose IN (1, 2)),
-  CONSTRAINT ck_job_basic_employment_type CHECK (employment_type IN (1, 2, 3, 4)),
-  CONSTRAINT ck_job_basic_work_mode CHECK (work_mode IN (1, 2, 3)),
-  CONSTRAINT ck_job_basic_position_coefficient CHECK (position_coefficient >= 0),
-  CONSTRAINT ck_job_basic_performance_coefficient CHECK (performance_coefficient >= 0),
-  CONSTRAINT ck_job_basic_category_path CHECK (JSON_TYPE(job_category_path) = 'ARRAY'),
-  CONSTRAINT ck_job_basic_keywords CHECK (JSON_TYPE(keywords) = 'ARRAY'),
+  CONSTRAINT ck_current_job_basic_urgency CHECK (urgency IN (1, 2, 3)),
+  CONSTRAINT ck_current_job_basic_recruitment_purpose CHECK (recruitment_purpose IN (1, 2)),
+  CONSTRAINT ck_current_job_basic_employment_type CHECK (employment_type IN (1, 2, 3, 4)),
+  CONSTRAINT ck_current_job_basic_work_mode CHECK (work_mode IN (1, 2, 3)),
+  CONSTRAINT ck_current_job_basic_position_coefficient CHECK (position_coefficient >= 0),
+  CONSTRAINT ck_current_job_basic_performance_coefficient CHECK (performance_coefficient >= 0),
+  CONSTRAINT ck_current_job_basic_category_path CHECK (JSON_TYPE(job_category_path) = 'ARRAY'),
+  CONSTRAINT ck_current_job_basic_keywords CHECK (JSON_TYPE(keywords) = 'ARRAY'),
   KEY idx_job_basic_title (title, is_deleted)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='岗位基本信息、用工方式与招聘计划';
 
@@ -209,7 +209,7 @@ CREATE TABLE job_recruiting (
   PRIMARY KEY (id),
   UNIQUE KEY uk_job_recruiting_job (job_id),
   KEY idx_job_recruiting_status (status, is_deleted, job_id),
-  CONSTRAINT ck_job_recruiting_status CHECK (status IN (1, 2, 3, 4, 5))
+  CONSTRAINT ck_current_job_recruiting_status CHECK (status IN (1, 2, 3, 4, 5))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='岗位招聘执行状态与当前缺口';
 
 -- 当前业务明细统一直接关联 job.id。
@@ -222,7 +222,7 @@ CREATE TABLE job_requirement (
   concept_code VARCHAR(64) COLLATE utf8mb4_bin NULL COMMENT '标准概念编码',
   certificate_id BIGINT NULL COMMENT '证书 ID',
   requirement_name VARCHAR(192) NOT NULL COMMENT '要求名称',
-  evidence_origin TINYINT UNSIGNED NOT NULL COMMENT '证据来源 1 JD 明示、2 招聘方补充或确认、3 模型建议',
+  evidence_origin TINYINT UNSIGNED NOT NULL COMMENT '证据来源 1 JD 明示、2 招聘方补充或确认、3 模型建议（历史）',
   evidence_text VARCHAR(1000) NULL COMMENT '证据文本',
   evidence_locator JSON NULL COMMENT '证据定位',
   experience_group VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL COMMENT '同组要求须在同一经历内成立',
@@ -245,7 +245,7 @@ CREATE TABLE job_requirement (
 CREATE TABLE job_qualification (
   id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
   job_id BIGINT NOT NULL COMMENT '所属岗位 ID',
-  education_level_min TINYINT UNSIGNED NULL COMMENT '最低学历层次 1 高中及以下、2 大专、3 本科、4 硕士、5 博士',
+  education_level_min TINYINT UNSIGNED NULL COMMENT '最低学历层次 1 高中、2 大专、3 本科、4 硕士、5 博士',
   work_years_min DECIMAL(4,1) NULL COMMENT '最低工作年限',
   work_years_max DECIMAL(4,1) NULL COMMENT '最高工作年限',
   accepts_self_study TINYINT UNSIGNED NULL COMMENT '接收自考学历 0 否、1 是、2 不限',
@@ -262,9 +262,9 @@ CREATE TABLE job_qualification (
   is_deleted BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '删除标记 0 未删除、正整数 已删除',
   PRIMARY KEY (id),
   UNIQUE KEY uk_job_qualification_job (job_id),
-  CONSTRAINT ck_job_qualification_self_study CHECK (accepts_self_study IN (0, 1, 2)),
-  CONSTRAINT ck_job_qualification_interns CHECK (accepts_interns IN (0, 1, 2)),
-  CONSTRAINT ck_job_qualification_fresh_graduates CHECK (accepts_fresh_graduates IN (0, 1, 2))
+  CONSTRAINT ck_current_job_qualification_self_study CHECK (accepts_self_study IN (0, 1, 2)),
+  CONSTRAINT ck_current_job_qualification_interns CHECK (accepts_interns IN (0, 1, 2)),
+  CONSTRAINT ck_current_job_qualification_fresh_graduates CHECK (accepts_fresh_graduates IN (0, 1, 2))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='原始岗位事实的补充任职条件';
 
 CREATE TABLE job_work_address (
@@ -316,7 +316,7 @@ CREATE TABLE job_compensation_item (
   is_deleted BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '删除标记 0 未删除、正整数 已删除',
   PRIMARY KEY (id),
   UNIQUE KEY uk_job_compensation_item_job (job_id, item_code),
-  CONSTRAINT ck_job_compensation_item_code
+  CONSTRAINT ck_current_job_compensation_item_code
     CHECK (item_code IN (101, 102, 103, 104, 105, 199, 201, 202, 203, 204, 205, 206, 207, 299))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='原始岗位事实的薪资组成与福利';
 
@@ -353,14 +353,14 @@ CREATE TABLE job_employment_stage (
   is_deleted BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '删除标记 0 未删除、正整数 已删除',
   PRIMARY KEY (id),
   UNIQUE KEY uk_job_employment_stage_job (job_id, stage_type),
-  CONSTRAINT ck_job_employment_stage_type CHECK (stage_type IN (1, 2, 3)),
-  CONSTRAINT ck_job_employment_stage_duration_unit CHECK (duration_unit IN (1, 2, 3, 4)),
-  CONSTRAINT ck_job_employment_stage_duration CHECK (
+  CONSTRAINT ck_current_job_employment_stage_type CHECK (stage_type IN (1, 2, 3)),
+  CONSTRAINT ck_current_job_employment_stage_duration_unit CHECK (duration_unit IN (1, 2, 3, 4)),
+  CONSTRAINT ck_current_job_employment_stage_duration CHECK (
     (duration_value IS NULL AND duration_unit IS NULL)
     OR (duration_value IS NOT NULL AND duration_unit IS NOT NULL AND duration_value > 0)
   ),
-  CONSTRAINT ck_job_employment_stage_pay_policy CHECK (pay_policy IN (1, 2, 3)),
-  CONSTRAINT ck_job_employment_stage_training CHECK (
+  CONSTRAINT ck_current_job_employment_stage_pay_policy CHECK (pay_policy IN (1, 2, 3)),
+  CONSTRAINT ck_current_job_employment_stage_training CHECK (
     off_job_training IS NULL OR (stage_type = 3 AND off_job_training IN (0, 1))
   )
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='原始岗位事实的试用、试岗与培训条件';
@@ -398,8 +398,8 @@ CREATE TABLE job_interview_round (
   is_deleted BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '删除标记 0 未删除、正整数 已删除',
   PRIMARY KEY (id),
   UNIQUE KEY uk_job_interview_round_job (job_id, round_no),
-  CONSTRAINT ck_job_interview_round_no CHECK (round_no > 0),
-  CONSTRAINT ck_job_interview_round_mode CHECK (mode IN (1, 2, 3))
+  CONSTRAINT ck_current_job_interview_round_no CHECK (round_no > 0),
+  CONSTRAINT ck_current_job_interview_round_mode CHECK (mode IN (1, 2, 3))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='原始岗位事实的面试轮次';
 
 CREATE TABLE job_onboarding (
@@ -416,7 +416,7 @@ CREATE TABLE job_onboarding (
   is_deleted BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '删除标记 0 未删除、正整数 已删除',
   PRIMARY KEY (id),
   UNIQUE KEY uk_job_onboarding_job (job_id),
-  CONSTRAINT ck_job_onboarding_need_offer CHECK (need_offer IN (0, 1))
+  CONSTRAINT ck_current_job_onboarding_need_offer CHECK (need_offer IN (0, 1))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='原始岗位事实的入职条件与材料';
 
 CREATE TABLE job_recruiting_contact (
@@ -439,8 +439,8 @@ CREATE TABLE job_recruiting_contact (
   is_deleted BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '删除标记 0 未删除、正整数 已删除',
   PRIMARY KEY (id),
   UNIQUE KEY uk_job_recruiting_contact_job (job_id, sort_order),
-  CONSTRAINT ck_job_recruiting_contact_round CHECK (interview_round_no > 0),
-  CONSTRAINT ck_job_recruiting_contact_type CHECK (contact_type IN (1, 2, 3))
+  CONSTRAINT ck_current_job_recruiting_contact_round CHECK (interview_round_no > 0),
+  CONSTRAINT ck_current_job_recruiting_contact_type CHECK (contact_type IN (1, 2, 3))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='原始岗位事实的招聘联系人';
 
 CREATE TABLE job_client (
@@ -461,8 +461,8 @@ CREATE TABLE job_client (
   is_deleted BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '删除标记 0 未删除、正整数 已删除',
   PRIMARY KEY (id),
   UNIQUE KEY uk_job_client_job (job_id),
-  CONSTRAINT ck_job_client_public_display CHECK (public_display IN (0, 1)),
-  CONSTRAINT ck_job_client_display_customer CHECK (display_customer_name IN (0, 1))
+  CONSTRAINT ck_current_job_client_public_display CHECK (public_display IN (0, 1)),
+  CONSTRAINT ck_current_job_client_display_customer CHECK (display_customer_name IN (0, 1))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='原始岗位事实的客户与发布信息';
 
 CREATE TABLE job_work_schedule (
@@ -481,8 +481,8 @@ CREATE TABLE job_work_schedule (
   is_deleted BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '删除标记 0 未删除、正整数 已删除',
   PRIMARY KEY (id),
   UNIQUE KEY uk_job_work_schedule_job (job_id),
-  CONSTRAINT ck_job_work_schedule_start CHECK (start_time >= '00:00:00' AND start_time < '24:00:00'),
-  CONSTRAINT ck_job_work_schedule_end CHECK (end_time >= '00:00:00' AND end_time < '24:00:00')
+  CONSTRAINT ck_current_job_work_schedule_start_time CHECK (TIME_TO_SEC(start_time) >= 0 AND TIME_TO_SEC(start_time) < 86400),
+  CONSTRAINT ck_current_job_work_schedule_end_time CHECK (TIME_TO_SEC(end_time) >= 0 AND TIME_TO_SEC(end_time) < 86400)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='原始岗位事实的工作时间和休息安排';
 
 -- 每个岗位有一个画像主档。发布指针、构建执行和条件各自存储。
@@ -505,10 +505,11 @@ CREATE TABLE job_portrait_build (
   id BIGINT NOT NULL AUTO_INCREMENT COMMENT '画像构建 ID',
   job_profile_id BIGINT NOT NULL COMMENT '画像主档 ID',
   facts_token INT UNSIGNED NOT NULL COMMENT '构建开始时的岗位事实变更令牌',
+  base_build_id BIGINT NULL COMMENT '人工生效版本所依据的 AI 构建 ID',
   input_digest BINARY(32) NOT NULL COMMENT '构建输入 SHA-256 摘要',
   model_version VARCHAR(96) NOT NULL COMMENT '独立画像推理模型版本',
   producer_version VARCHAR(64) NOT NULL COMMENT '画像提示词及校验版本',
-  state TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '1 排队、2 推理中、3 可用、4 失败、5 已替代',
+  state TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '画像构建状态 1 排队、2 推理中、3 可用、4 失败、5 已替代',
   attempt_no SMALLINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '推理尝试次数',
   locked_by VARCHAR(64) NULL COMMENT '推理租约持有者',
   lease_expire_at DATETIME(3) NULL COMMENT '推理租约到期时间',
@@ -526,10 +527,10 @@ CREATE TABLE job_portrait_build (
   UNIQUE KEY uk_job_portrait_build_input (job_profile_id, facts_token, input_digest),
   KEY idx_job_portrait_build_pick (state, is_deleted, lease_expire_at, id),
   KEY idx_job_portrait_build_current (job_profile_id, facts_token, state, is_deleted, id),
-  CONSTRAINT ck_job_portrait_build_state CHECK (state IN (1, 2, 3, 4, 5))
+  CONSTRAINT ck_current_job_portrait_build_state CHECK (state IN (1, 2, 3, 4, 5))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='独立岗位画像推理执行记录';
 
--- 只将可验证硬性条件作为排除依据。其余层级为人才召回或排序的独立信号。
+-- 启用的明示硬性及必要条件用于核验资格。其他条件用于召回、排序或求职意向比较。
 CREATE TABLE job_portrait_condition (
   id BIGINT NOT NULL AUTO_INCREMENT COMMENT '画像条件主键',
   job_profile_id BIGINT NOT NULL COMMENT '画像主档 ID',
@@ -548,6 +549,10 @@ CREATE TABLE job_portrait_condition (
   experience_group VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL COMMENT '要求在同段经历命中的条件分组',
   basis VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '事实明示 explicit、合理推理 inferred',
   evidence JSON NOT NULL COMMENT '可定位到事实版本的证据',
+  priority TINYINT UNSIGNED NOT NULL DEFAULT 2 COMMENT '优先级 1 补充、2 常规、3 高',
+  enabled TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '条件启用状态 0 已停用、1 启用',
+  rule JSON NULL COMMENT '结构化复合条件及经历范围',
+  adjustment JSON NULL COMMENT '人工修改、原始条件及审计信息',
   created_by VARCHAR(64) NOT NULL DEFAULT '9527' COMMENT '创建人',
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
   updated_by VARCHAR(64) NOT NULL DEFAULT '9527' COMMENT '更新人',
@@ -558,9 +563,11 @@ CREATE TABLE job_portrait_condition (
   UNIQUE KEY uk_job_portrait_condition_order (job_portrait_build_id, sort_order),
   KEY idx_job_portrait_condition_concept (dimension, concept_code, tier, job_profile_id),
   KEY idx_job_portrait_condition_profile (job_profile_id, job_portrait_build_id),
-  CONSTRAINT ck_job_portrait_condition_tier CHECK (tier IN ('hard', 'required', 'requirement', 'preferred', 'bonus')),
-  CONSTRAINT ck_job_portrait_condition_basis CHECK (basis IN ('explicit', 'inferred')),
-  CONSTRAINT ck_job_portrait_condition_hard CHECK (tier <> 'hard' OR basis = 'explicit'),
-  CONSTRAINT ck_job_portrait_condition_range CHECK (min_value <= max_value),
-  CONSTRAINT ck_job_portrait_condition_evidence CHECK (JSON_TYPE(evidence) = 'ARRAY' AND JSON_LENGTH(evidence) > 0)
+  CONSTRAINT ck_current_job_portrait_condition_tier CHECK (tier IN (_ascii'hard', _ascii'required', _ascii'requirement', _ascii'preferred', _ascii'bonus')),
+  CONSTRAINT ck_current_job_portrait_condition_basis CHECK (basis IN (_ascii'explicit', _ascii'inferred')),
+  CONSTRAINT ck_current_job_portrait_condition_hard CHECK (tier <> _ascii'hard' OR basis = _ascii'explicit'),
+  CONSTRAINT ck_current_job_portrait_condition_range CHECK (min_value <= max_value),
+  CONSTRAINT ck_job_portrait_condition_priority CHECK (priority IN (1, 2, 3)),
+  CONSTRAINT ck_job_portrait_calibration_evidence
+    CHECK (JSON_TYPE(evidence) = 'ARRAY' AND (JSON_LENGTH(evidence) > 0 OR adjustment IS NOT NULL))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='岗位画像条件、人才召回信号与事实证据';

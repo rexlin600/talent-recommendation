@@ -44,6 +44,7 @@ CREATE TABLE recommend_window (
   job_id BIGINT NOT NULL,
   job_facts_token INTEGER UNSIGNED NOT NULL,
   job_portrait_id BIGINT NOT NULL DEFAULT 0 COMMENT '固定的岗位画像 ID，0 表示历史窗口',
+  replacement_window_id BIGINT NULL COMMENT '同一档案按新生效画像重算的推荐窗口 ID',
   model_version VARCHAR(64) COLLATE utf8mb4_bin NOT NULL,
   upper_talent_id BIGINT NOT NULL,
   after_talent_id BIGINT NOT NULL DEFAULT 0,
@@ -65,7 +66,8 @@ CREATE TABLE recommend_window_item (
   window_id BIGINT NOT NULL,
   talent_id BIGINT NOT NULL,
   match_id BIGINT,
-  decision VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  decision VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL
+    COMMENT '资格核验 eligible 已通过、unknown 待核验、excluded 不符合',
   position INTEGER UNSIGNED,
   PRIMARY KEY (id),
   CONSTRAINT uk_recommend_window_talent UNIQUE (window_id, talent_id),

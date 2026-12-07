@@ -37,8 +37,11 @@ const base = '/v1/resumes'
 const segment = (value: string) => encodeURIComponent(value)
 
 export const resumeStatusLabels: Record<ResumeStatus, string> = {
-  1: '待解析', 2: '解析中', 3: '已入库', 4: '解析失败', 5: '待复核', 6: '标记无效',
+  1: '待解析', 2: '解析中', 3: '已入库', 4: '解析失败', 5: '待复核', 6: '无效',
 }
+export const parseStatusLabels = {
+  1: '待执行', 2: '执行中', 3: '成功', 4: '失败', 5: '已取消',
+} as const satisfies Record<Schema['ParseStatus'], string>
 export const resumeChannelLabels: Record<ResumeChannel, string> = {
   100: '本地导入',
   201: 'BOSS 直聘', 202: '智联招聘', 203: '58 同城', 204: '鱼泡网',

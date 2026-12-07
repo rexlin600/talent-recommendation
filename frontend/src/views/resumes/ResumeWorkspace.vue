@@ -46,7 +46,7 @@ const detailAction = computed(() => {
   return action === 'edit' || action === 'review' || action === 'source' ? action : undefined
 })
 const stateOptions = [1, 2, 3, 4, 5, 6] as const
-const parsedTabLabel = '已解析'
+const legacyStatusQueries = new Map<string, ResumeStatus>([['已解析', 3], ['标记无效', 6]])
 const education = [1, 2, 3, 4, 5, 6].map(resumeEducationLabel)
 
 const quick: FilterField[] = [
@@ -64,7 +64,7 @@ const columns = [
   { key: 'location', label: '所在地', width: 98, minWidth: 76 },
   { key: 'source', label: '来源', width: 70, minWidth: 67 },
   { key: 'work', label: '工作经历', width: 338, minWidth: 248, grow: true },
-  { key: 'status', label: '处理状态', width: 98, minWidth: 90, required: true },
+  { key: 'status', label: '简历状态', width: 98, minWidth: 90, required: true },
   { key: 'issue', label: '说明', width: 162, minWidth: 120 },
   { key: 'createdAt', label: '接入时间', width: 98, minWidth: 90 },
   { key: 'completedAt', label: '解析结束时间', width: 116, minWidth: 112 },
@@ -77,7 +77,7 @@ const options = computed(() => {
     { value: '', label: '全部简历', count: Object.values(counts).reduce((total, count) => total + count, 0) },
     ...stateOptions.map(status => ({
       value: String(status),
-      label: status === 3 ? parsedTabLabel : resumeStatusLabels[status],
+      label: resumeStatusLabels[status],
       count: counts[status] ?? 0,
       icon: status === 3 ? StarFilled : undefined,
     })),
@@ -129,8 +129,9 @@ async function load(quiet = false) {
 }
 
 watch(() => route.query.status, value => {
+  if (typeof value !== 'string') return
   const status = stateOptions.find(option => String(option) === value
-    || resumeStatusLabels[option] === value || (option === 3 && value === parsedTabLabel))
+    || resumeStatusLabels[option] === value) ?? legacyStatusQueries.get(value)
   if (status) tab.value = String(status)
 }, { immediate: true })
 watch([tab, filter, pageSize], () => { page.value = 1 })

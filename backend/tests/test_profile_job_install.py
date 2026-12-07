@@ -45,8 +45,10 @@ class ProfileSchedulerInstallTests(unittest.TestCase):
                 self.addCleanup(self.drop_test_table, engine, table)
 
         all_jobs = (*RESUME_JOBS, *TALENT_JOBS, *JOB_JOBS)
+        enabled_on_install = {"jobParseDispatch", "jobParseRecover", "jobPortraitBuild"}
         first = install(engine, "portrait-integration-test")
         self.assertEqual(first["added"], len(all_jobs))
+        self.assertEqual(first["enabled"], len(enabled_on_install))
         with engine.begin() as c:
             rows = c.execute(
                 text(
@@ -57,7 +59,13 @@ class ProfileSchedulerInstallTests(unittest.TestCase):
             self.assertCountEqual(
                 [(row[0], row[1], row[2], json.loads(row[3]), row[4]) for row in rows],
                 [
-                    (job.name, job.title, job.cron, json.loads(job.default_params()), 0)
+                    (
+                        job.name,
+                        job.title,
+                        job.cron,
+                        json.loads(job.default_params()),
+                        int(job.name in enabled_on_install),
+                    )
                     for job in all_jobs
                 ],
             )
@@ -67,6 +75,12 @@ class ProfileSchedulerInstallTests(unittest.TestCase):
                     "WHERE executor_handler=:name"
                 ),
                 {"params": '{"limit":2}', "name": PROFILE_BUILD.name},
+            )
+            c.execute(
+                text(
+                    "UPDATE xxl_job_info SET trigger_status=0, schedule_conf='17 * * * * ?' "
+                    "WHERE executor_handler='jobParseDispatch'"
+                )
             )
             # Seed records of the retired pipeline; the next install removes them.
             group_id = c.scalar(text("SELECT id FROM xxl_job_group LIMIT 1"))
@@ -81,8 +95,8 @@ class ProfileSchedulerInstallTests(unittest.TestCase):
 
         again = install(engine, "portrait-integration-test")
         self.assertEqual(
-            (again["added"], again["existing"], again["removed"]),
-            (0, len(all_jobs), len(RETIRED_TALENT_JOBS)),
+            (again["added"], again["enabled"], again["existing"], again["removed"]),
+            (0, 0, len(all_jobs), len(RETIRED_TALENT_JOBS)),
         )
         with engine.begin() as c:
             row = c.execute(
@@ -92,6 +106,13 @@ class ProfileSchedulerInstallTests(unittest.TestCase):
                 {"name": PROFILE_BUILD.name},
             ).one()
             self.assertEqual(tuple(row), (PROFILE_BUILD.title, '{"limit":2}', 1))
+            paused_job = c.execute(
+                text(
+                    "SELECT trigger_status, schedule_conf FROM xxl_job_info "
+                    "WHERE executor_handler='jobParseDispatch'"
+                )
+            ).one()
+            self.assertEqual(tuple(paused_job), (0, "17 * * * * ?"))
             self.assertEqual(
                 c.scalar(
                     text(

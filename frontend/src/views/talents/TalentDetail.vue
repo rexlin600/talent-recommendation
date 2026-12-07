@@ -15,6 +15,7 @@ import ProfileAvatar from '../../components/management/ProfileAvatar.vue'
 import ProfileMetadata from '../../components/management/ProfileMetadata.vue'
 import RecordStatus from '../../components/management/RecordStatus.vue'
 import { useAction } from '../../components/management/useAction'
+import { talentExampleProfileLabel, talentExampleStateLabel } from './talentPresentation'
 
 const props = defineProps<{ person?: Talent; initialEdit?: boolean }>()
 const emit = defineEmits<{ close: []; created: [id: string] }>()
@@ -107,7 +108,7 @@ function save() {
         person.history.push({ at, action: '更新人才档案', reason: '' })
       } else {
         person.state = person.state === '活跃' ? '冻结' : '活跃'
-        person.history.push({ at, action: person.state === '活跃' ? '启用人才' : '冻结人才', reason: explanation })
+        person.history.push({ at, action: person.state === '活跃' ? '启用人才' : '停用人才', reason: explanation })
       }
       person.updatedAt = at
     })
@@ -148,7 +149,7 @@ function updateSources(sourceId?: string) {
 
 <template>
   <RecordDrawer open wide
-    :title="mode === 'edit' ? (person ? '编辑人才档案' : '新建人才') : mode === 'state' ? (person?.state === '活跃' ? '冻结人才' : '启用人才') : person?.data.name || '人才详情'"
+    :title="mode === 'edit' ? (person ? '编辑人才档案' : '新建人才') : mode === 'state' ? (person?.state === '活跃' ? '停用人才' : '启用人才') : person?.data.name || '人才详情'"
     :subtitle="person?.id" @close="!busy && emit('close')">
     <template v-if="!mode" #tabs>
       <button v-for="item in tabs" :key="item.key" type="button" :aria-pressed="tab === item.key" @click="tab = item.key; error = ''">{{ item.label }}<span v-if="item.key === 'sources'" class="drawer-tab-count">{{ eligible.length }}</span></button>
@@ -163,7 +164,7 @@ function updateSources(sourceId?: string) {
         </details>
       </template>
       <template v-else>
-        <p class="drawer-note">{{ person?.state === '活跃' ? '冻结后，人才档案和简历关联仍可查看。' : '启用后可以关联简历并更新画像。' }}</p>
+        <p class="drawer-note">{{ person?.state === '活跃' ? '停用后，人才档案和简历关联仍可查看。' : '启用后可以关联简历并更新画像。' }}</p>
         <label class="form-field"><span>变更原因 *</span><textarea v-model="reason" required rows="3" /></label>
       </template>
     </form>
@@ -177,7 +178,7 @@ function updateSources(sourceId?: string) {
               <div class="dossier-line">
                 <strong class="talent-identity-name">{{ person.data.name }}</strong>
                 <span v-if="person.data.years" class="secondary">{{ person.data.years }} 年工作经验</span>
-                <RecordStatus :status="person.state" /><RecordStatus :status="person.profile" />
+                <RecordStatus :status="talentExampleStateLabel(person.state)" /><RecordStatus :status="talentExampleProfileLabel(person.profile)" />
                 <button v-if="selectedSource" type="button" class="text-button dossier-source" :title="selectedSource.id"
                   @click="openSource(selectedSource.id)">主要来源</button>
               </div>
@@ -264,7 +265,7 @@ function updateSources(sourceId?: string) {
         <button type="submit" form="talent-operation" class="register-button primary" :disabled="busy">{{ mode === 'edit' ? '保存人才档案' : '确认状态变更' }}</button>
       </template>
       <template v-else-if="person">
-        <button type="button" class="register-button" :disabled="busy" @click="enter('state')">{{ person.state === '活跃' ? '冻结人才' : '启用人才' }}</button>
+        <button type="button" class="register-button" :disabled="busy" @click="enter('state')">{{ person.state === '活跃' ? '停用人才' : '启用人才' }}</button>
         <button v-if="person.state === '活跃'" type="button" class="register-button" :disabled="busy" @click="updateSources()">更新画像</button>
         <button type="button" class="register-button primary" :disabled="busy" @click="enter('edit')">编辑档案</button>
       </template>

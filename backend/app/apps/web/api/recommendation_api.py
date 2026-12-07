@@ -55,7 +55,8 @@ def get_window(
     window_id: RecordId, service: Service, request_id: RequestId
 ) -> ApiResponse[RecommendationWindow]:
     return ApiResponse[RecommendationWindow].ok(
-        read_window(service.engine, int(window_id)), request_id
+        read_window(service.engine, int(window_id), settings=service.settings),
+        request_id,
     )
 
 
@@ -68,6 +69,9 @@ def refill_window(
     window_id: RecordId, service: Service, request_id: RequestId
 ) -> ApiResponse[RecommendationWindow]:
     result = read_window(
-        service.engine, int(window_id), actor=service.settings.resume_actor
+        service.engine,
+        int(window_id),
+        actor=service.settings.resume_actor,
+        settings=service.settings,
     )
     return ApiResponse[RecommendationWindow].ok(result, request_id)

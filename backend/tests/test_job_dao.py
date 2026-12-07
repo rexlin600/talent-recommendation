@@ -7,6 +7,8 @@ from hashlib import sha256
 from threading import Barrier
 from uuid import uuid4
 
+from sqlalchemy import delete, select, update
+
 from app.common.enums.job_enums import (
     JobIngestMethod,
     JobParseStatus,
@@ -36,7 +38,6 @@ from app.models.job import (
     job_work_address,
 )
 from app.models.job_portrait import job_profile
-from sqlalchemy import delete, select, update
 
 
 @unittest.skipUnless(
@@ -339,7 +340,6 @@ class JobDAOMySQLTests(unittest.TestCase):
             ),
             1,
         )
-        self.dao.confirm_current(job_id, self.dao.get(job_id).change_token, self.actor)
         self.dao.update_recruiting(
             job_id,
             self.dao.get(job_id).change_token,
@@ -348,7 +348,10 @@ class JobDAOMySQLTests(unittest.TestCase):
             open_headcount=5,
             headcount_change_note="启动本轮招聘",
         )
-        started_on = self.dao.get(job_id).recruiting_started_on
+        published = self.dao.get(job_id)
+        self.assertEqual(published.confirmed_by, self.actor)
+        self.assertIsNotNone(published.confirmed_at)
+        started_on = published.recruiting_started_on
         self.assertIsNotNone(started_on)
         self.assertEqual(self.dao.snapshot(first["task_id"]).quality_findings, findings)
         current = self.dao.read_current_fact(job_id, include_recruiting_contacts=True)
@@ -362,6 +365,18 @@ class JobDAOMySQLTests(unittest.TestCase):
                 for row in current["details"]["job_recruiting_contact"]
             ],
             [("招聘测试联系", 2)],
+        )
+        before = self.dao.get(job_id)
+        with self.assertRaisesRegex(BusinessError, "暂停招聘"):
+            self.dao.save_current(
+                job_id, before.change_token, self.actor, fields={"title": "招聘中修订"}
+            )
+        self.dao.update_recruiting(
+            job_id,
+            before.change_token,
+            self.actor,
+            status=JobStatus.PAUSED,
+            open_headcount=5,
         )
         before = self.dao.get(job_id)
         self.assertFalse(
@@ -396,7 +411,24 @@ class JobDAOMySQLTests(unittest.TestCase):
         self.assertEqual(wrong_source.exception.code, ErrorCode.VERSION_CONFLICT)
         self.assertEqual(self.dao.summary(job_id).title, "立即更新当前岗位")
 
+        edit_token = self.dao.get(job_id).change_token
+        with self.assertRaisesRegex(BusinessError, "等待当前来源解析完成"):
+            self.dao.update_recruiting(
+                job_id,
+                edit_token,
+                self.actor,
+                status=JobStatus.RECRUITING,
+                open_headcount=5,
+            )
         latest_snapshot = self.finish_parse(latest["task_id"])
+        with self.assertRaisesRegex(BusinessError, "暂无当前来源对应的可用档案"):
+            self.dao.update_recruiting(
+                job_id,
+                edit_token,
+                self.actor,
+                status=JobStatus.RECRUITING,
+                open_headcount=5,
+            )
         self.dao.materialize_current(
             job_id,
             latest_snapshot,
@@ -425,13 +457,12 @@ class JobDAOMySQLTests(unittest.TestCase):
                 },
             )
         self.assertEqual(foreign_round.exception.code, ErrorCode.INVALID_REQUEST)
-        self.dao.confirm_current(job_id, self.dao.get(job_id).change_token, self.actor)
         self.assertEqual(self.dao.get(job_id).parse_snapshot_id, latest_snapshot)
         self.assertEqual(self.dao.summary(job_id).title, "新岗位数据")
         live_recruiting = self.connection.execute(
             select(job_recruiting).where(job_recruiting.c.job_id == job_id)
         ).one()
-        self.assertEqual(live_recruiting.status, JobStatus.RECRUITING)
+        self.assertEqual(live_recruiting.status, JobStatus.PAUSED)
         self.assertEqual(live_recruiting.open_headcount, 5)
         self.assertEqual(live_recruiting.headcount_change_note, "启动本轮招聘")
         self.assertEqual(live_recruiting.recruiting_started_on, started_on)

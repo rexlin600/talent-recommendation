@@ -1,30 +1,53 @@
 """Independent, lease-protected publication of inferred job portraits."""
 
 from datetime import datetime, timedelta
+from hashlib import sha256
+from uuid import uuid4
 
-from sqlalchemy import exists, insert, literal, select, update
+from sqlalchemy import exists, func, insert, literal, or_, select, update
 from sqlalchemy.engine import Connection
 
-from app.common.enums.job_enums import JobParseStatus
+from app.common.enums.job_enums import JobParseStatus, JobStatus
 from app.common.util.database_util import actor_fields, database_now, inserted, one
 from app.common.util.datetime_util import api_time
 from app.dao.job import JobDAO
 from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError
-from app.models.job import job, job_parse_snapshot
+from app.models.job import job, job_parse_snapshot, job_recruiting, job_work_address
 from app.models.job_portrait import (
     job_portrait_build,
     job_portrait_condition,
     job_profile,
 )
-from app.schemas.job_portrait import PORTRAIT_DIMENSIONS, JobPortraitState
+from app.schemas.job_portrait import (
+    PORTRAIT_DIMENSIONS,
+    PORTRAIT_KIND_DIMENSIONS,
+    JobPortraitAdjustment,
+    JobPortraitState,
+    JobPortraitTerm,
+)
 from app.services.job.knowledge import resolve_job_fields, resolve_job_industry_name
 from app.services.job.portrait_facts import (
     MINIMUM_EDUCATION,
     PRODUCER_VERSION,
     PortraitInputs,
     PortraitOriginal,
+    _private,
     prepare_portrait_inputs,
+)
+from app.services.job.portrait_rules import (
+    OPPORTUNITY_FIELDS,
+    QUALIFICATION_TIERS,
+    SCOPED_KINDS,
+    comparable_problem,
+    condition_metadata,
+    is_relaxation,
+    opportunity_values,
+    original_threshold,
+    project_conditions,
+    term_data,
+    term_label,
+    typed_problem,
 )
 
 _CONDITIONS = (
@@ -41,6 +64,10 @@ _CONDITIONS = (
     "min_proficiency_code",
     "experience_group",
     "evidence",
+    "priority",
+    "enabled",
+    "rule",
+    "adjustment",
 )
 _EXPOSED = (
     "id",
@@ -52,6 +79,7 @@ _EXPOSED = (
     "attempt_no",
     "failure_code",
     "failure_reason",
+    "base_build_id",
 )
 _CATALOG_KINDS = {
     "skill": 1,
@@ -79,12 +107,76 @@ def _conflict(message):
     return BusinessError(ErrorCode.VERSION_CONFLICT, message)
 
 
+def _invalid(message):
+    return BusinessError(ErrorCode.INVALID_REQUEST, message)
+
+
+def _semantic(row):
+    term = JobPortraitTerm.model_validate(term_data(row)).model_dump()
+    if term["kind"] in {"education", "work_years", "salary"} and term["unit"]:
+        term["label"] = None
+    if term["kind"] == "work_years" and term["unit"] == "year":
+        term["unit"] = "month"
+        for key in ("min_value", "max_value"):
+            if term[key] is not None:
+                term[key] *= 12
+    term.update(concept_code=None, certificate_id=None)
+    return term | {key: row.get(key) for key in ("tier", "rule", "experience_group")}
+
+
+def _differs_from_source(row, baseline):
+    if baseline is None or not row["enabled"]:
+        return True
+    ground = []
+    if baseline.get("rule") is None and baseline.get("unit") in {
+        "year",
+        "month",
+        "degree",
+    }:
+        for proof in row["evidence"]:
+            if (
+                proof.get("source_table", proof.get("sourceTable"))
+                != "job_parse_snapshot"
+            ):
+                continue
+            if threshold := original_threshold(baseline["kind"], proof["quote"]):
+                ground.append(_semantic(baseline | threshold))
+    original = (
+        ground[0]
+        if ground and all(value == ground[0] for value in ground)
+        else _semantic(baseline)
+    )
+    return original != _semantic(row)
+
+
+def _check_term(row, *, top):
+    if _private(row["label"]):
+        raise _invalid("画像条件请使用可核对的职业信息。")
+    if issue := typed_problem(row) or comparable_problem(row):
+        raise _invalid(issue)
+    if row["kind"] in OPPORTUNITY_FIELDS and (
+        not top or not any(value is not None for value in opportunity_values(row))
+    ):
+        raise _invalid("请填写可与求职意向对照的岗位条件。")
+
+
+def _recruiting_job():
+    recruiting = job_recruiting.c
+    return exists(
+        select(recruiting.id).where(
+            recruiting.job_id == job.c.id,
+            recruiting.status == JobStatus.RECRUITING,
+            recruiting.is_deleted == 0,
+        )
+    ).correlate(job)
+
+
 class JobPortraitDAO:
     def __init__(self, connection: Connection, tenant_id: int = 0):
         self.connection = connection
         self.tenant_id = tenant_id
 
-    def _head(self, job_id: int, *, lock=False):
+    def _head(self, job_id: int, *, lock=False, recruiting_only=False):
         j = job.c
         stmt = select(j.id, j.facts_token).where(
             j.id == job_id,
@@ -93,6 +185,8 @@ class JobPortraitDAO:
             j.parse_snapshot_id.is_not(None),
             j.confirmed_at.is_not(None),
         )
+        if recruiting_only:
+            stmt = stmt.where(_recruiting_job())
         return one(self.connection, stmt.with_for_update() if lock else stmt)
 
     def _ensure_profile(self, job_id: int, actor: str) -> int:
@@ -158,12 +252,12 @@ class JobPortraitDAO:
     def enqueue(
         self, job_id: int, facts_token: int, model_version: str, actor: str
     ) -> dict:
-        head = self._head(job_id, lock=True)
+        head = self._head(job_id, lock=True, recruiting_only=True)
         if head is None or head.facts_token != facts_token:
-            raise _conflict("岗位原始档案已更新，请刷新后重新生成画像。")
+            raise _conflict("请先发布有效的岗位档案，再生成岗位画像。")
         prepared = self._prepare(job_id)
         if prepared is None:
-            raise _conflict("请先确认岗位原始档案。")
+            raise _conflict("当前岗位缺少可用于生成画像的档案。")
         digest = prepared.digest(model_version)
         profile_id = self._ensure_profile(job_id, actor)
         q, p = job_profile.c, job_portrait_build.c
@@ -210,7 +304,7 @@ class JobPortraitDAO:
         return self._public(row)
 
     def seed_current(self, model_version: str, actor: str, limit: int) -> int:
-        """Queue current confirmed facts from before the portrait feature existed."""
+        """Backfill missing builds for published jobs only."""
         j, q, p = job.c, job_profile.c, job_portrait_build.c
         rows = self.connection.execute(
             select(j.id, j.facts_token)
@@ -222,6 +316,8 @@ class JobPortraitDAO:
                 j.is_deleted == 0,
                 j.parse_snapshot_id.is_not(None),
                 j.confirmed_at.is_not(None),
+                _recruiting_job(),
+                or_(j.valid_until.is_(None), j.valid_until > func.now(3)),
                 ~exists(
                     select(p.id).where(
                         p.job_profile_id == q.id,
@@ -272,13 +368,16 @@ class JobPortraitDAO:
         published = query.where(
             p.id == q.current_build_id, p.state == JobPortraitState.READY
         )
-        row = one(self.connection, published if ready_only else query)
+        previous = one(self.connection, published)
+        if ready_only or previous is not None and previous.base_build_id is not None:
+            return self._public(previous) if previous is not None else None
+        row = one(self.connection, query)
         if (
             not ready_only
             and row is not None
             and row.producer_version == PRODUCER_VERSION
             and row.state in (JobPortraitState.QUEUED, JobPortraitState.RUNNING)
-            and (previous := one(self.connection, published)) is not None
+            and previous is not None
         ):
             return self._public(previous) | {
                 "refresh_available": False,
@@ -313,15 +412,30 @@ class JobPortraitDAO:
                 .mappings()
                 .all()
             )
-        items = [dict(item) for item in conditions]
+        city = None
+        if any(
+            item["kind"] == "work_city" and not item["adjustment"]
+            for item in conditions
+        ):
+            address = job_work_address.c
+            city = one(
+                self.connection,
+                select(address.work_city, address.work_city_code).where(
+                    address.job_id == row["job_id"],
+                    address.is_deleted == 0,
+                ),
+            )
+        items = project_conditions(conditions, **(dict(city) if city else {}))
         for item in items:
             if (
-                item["tier"] == "hard"
+                not item["adjustment"]
+                and item["tier"] == "hard"
                 and item["kind"] == "education"
                 and item["unit"] == "degree"
                 and item["min_value"] == 1
             ):
                 item["label"] = f"{MINIMUM_EDUCATION[1]}及以上"
+            item.update(condition_metadata(item))
         return {key: row[key] for key in _EXPOSED} | {
             "finished_at": api_time(row["finished_at"]),
             "conditions": items,
@@ -332,12 +446,173 @@ class JobPortraitDAO:
                 row["state"] == JobPortraitState.READY
                 and row["producer_version"] == PRODUCER_VERSION
             ),
-            "refresh_available": row["producer_version"] != PRODUCER_VERSION,
+            "refresh_available": row["base_build_id"] is None
+            and row["producer_version"] != PRODUCER_VERSION,
             "refreshing": False,
         }
 
+    def calibrate(self, job_id, body, actor):
+        head = self._head(job_id, lock=True, recruiting_only=True)
+        if head is None:
+            raise _conflict("岗位进入招聘中后才能校准画像。")
+        current = self.current(job_id, ready_only=True)
+        if current is None or str(current["id"]) != body.expected_portrait_id:
+            raise _conflict("岗位画像已更新，请重新读取后再保存。")
+        rows = current["conditions"]
+        edit = body.condition
+        previous = next(
+            (row for row in rows if str(row["id"]) == edit.condition_id), None
+        )
+        if edit.condition_id is not None and previous is None:
+            raise _conflict("该条件已变化，请重新读取岗位画像。")
+        if previous is None and not edit.enabled:
+            raise _invalid("新增条件需要启用。")
+        if (
+            previous
+            and previous["kind"] != edit.kind
+            and {previous["kind"], edit.kind} & OPPORTUNITY_FIELDS.keys()
+        ):
+            raise _invalid("请在原维度内调整求职意向条件。")
+        row = (previous or {}) | edit.model_dump(exclude={"condition_id"})
+        row.update(
+            label=edit.label.strip(),
+            dimension=PORTRAIT_KIND_DIMENSIONS[edit.kind],
+            evidence=previous["evidence"] if previous else [],
+            rule=edit.rule.model_dump(mode="json") if edit.rule else None,
+            basis="explicit"
+            if edit.tier in QUALIFICATION_TIERS
+            else (previous or {}).get("basis", "explicit"),
+        )
+        if previous and previous["kind"] != edit.kind:
+            row["experience_group"] = None
+        if edit.rule:
+            row["experience_group"] = None
+        keep_refs = previous and (previous["kind"], previous["label"]) == (
+            edit.kind,
+            edit.label.strip(),
+        )
+        row.update(
+            concept_code=previous["concept_code"] if keep_refs else None,
+            certificate_id=previous["certificate_id"] if keep_refs else None,
+        )
+
+        if edit.rule:
+            if edit.kind in OPPORTUNITY_FIELDS or _private(row["label"]):
+                raise _invalid("条件组请选择职业类维度和名称。")
+            if edit.rule.same_experience and any(
+                term.kind not in SCOPED_KINDS for term in edit.rule.terms
+            ):
+                raise _invalid("同段经历仅适用于可在任职或项目中核对的条件。")
+            row.update(
+                min_value=None,
+                max_value=None,
+                unit=None,
+                min_proficiency_code=None,
+                concept_code=None,
+                certificate_id=None,
+            )
+            for term in row["rule"]["terms"]:
+                term.update(concept_code=None, certificate_id=None)
+        self._resolve_terms([row])
+        content_changed = previous is None or _semantic(previous) != _semantic(row)
+        if row["enabled"] and (
+            content_changed or previous is None or not previous["enabled"]
+        ):
+            if edit.rule:
+                for term in row["rule"]["terms"]:
+                    _check_term(term, top=False)
+                    term["label"] = term_label(term)
+            else:
+                _check_term(row, top=True)
+            if edit.kind in OPPORTUNITY_FIELDS:
+                if edit.tier != "requirement":
+                    raise _invalid("机会适配条件用于核对求职意向。")
+                if any(
+                    item is not previous
+                    and item["kind"] == edit.kind
+                    and item["enabled"]
+                    for item in rows
+                ):
+                    raise _invalid("已有同类型的机会条件，请校准原条件。")
+        if (
+            previous
+            and not content_changed
+            and row["priority"] == previous["priority"]
+            and row["enabled"] == previous["enabled"]
+        ):
+            return current
+
+        now = database_now(self.connection)
+        old_edit = previous.get("adjustment") if previous else None
+        origin = (
+            old_edit["baseline"]
+            | {
+                "rule": old_edit["baseline_rule"],
+                "tier": old_edit["baseline_tier"],
+                "priority": old_edit["baseline_priority"],
+            }
+            if old_edit and old_edit["baseline"] is not None
+            else None
+            if old_edit
+            else previous
+        )
+        if not row["enabled"]:
+            operation = "disabled"
+        elif origin is None:
+            operation = "added"
+        elif is_relaxation(origin, row):
+            operation = "relaxed"
+        else:
+            operation = "calibrated"
+        if content_changed and not edit.rule and row["enabled"]:
+            row["label"] = term_label(row | {"adjustment": True})
+        row["adjustment"] = JobPortraitAdjustment(
+            operation=operation,
+            editor=actor,
+            edited_at=api_time(now),
+            baseline=JobPortraitTerm.model_validate(term_data(origin))
+            if origin
+            else None,
+            baseline_rule=origin.get("rule") if origin else None,
+            baseline_tier=origin["tier"] if origin else None,
+            baseline_priority=origin["priority"] if origin else None,
+            original_differs=_differs_from_source(row, origin),
+        ).model_dump(mode="json")
+        adjusted = (
+            [row if item is previous else item for item in rows]
+            if previous
+            else [*rows, row]
+        )
+        if len(project_conditions(adjusted)) != len(adjusted):
+            raise _invalid("已有相同的画像条件。")
+        build_id = inserted(
+            self.connection,
+            job_portrait_build,
+            job_profile_id=current["job_profile_id"],
+            facts_token=head.facts_token,
+            base_build_id=current["base_build_id"] or current["id"],
+            input_digest=sha256(uuid4().bytes).digest(),
+            model_version=current["model_version"],
+            producer_version=current["producer_version"],
+            state=JobPortraitState.READY,
+            finished_at=now,
+            **actor_fields(actor),
+        )
+        self._publish_conditions(
+            {"job_profile_id": current["job_profile_id"], "id": build_id},
+            adjusted,
+            actor,
+            resolve=False,
+        )
+        self.connection.execute(
+            update(job_profile)
+            .where(job_profile.c.id == current["job_profile_id"])
+            .values(current_build_id=build_id, updated_by=actor)
+        )
+        return self._public(self._by_id(build_id, job_id))
+
     def retry(self, job_id: int, build_id: int, actor: str) -> dict:
-        head = self._head(job_id, lock=True)
+        head = self._head(job_id, lock=True, recruiting_only=True)
         if head is None:
             raise _conflict("岗位原始档案已更新，请刷新后重试。")
         current = self.current(job_id)
@@ -380,7 +655,7 @@ class JobPortraitDAO:
         job_id: int | None = None,
     ):
         p = job_portrait_build.c
-        owned = self._owned_profile(p)
+        owned = self._owned_profile(p).where(_recruiting_job())
         query = select(
             job_portrait_build, owned.scalar_subquery().label("job_id")
         ).where(
@@ -490,8 +765,9 @@ class JobPortraitDAO:
 
     def _advance_publication(self, build, actor):
         q, p = job_profile.c, job_portrait_build.c
-        published_id = self.connection.scalar(
-            select(p.id)
+        published = one(
+            self.connection,
+            select(p.id, p.base_build_id)
             .select_from(
                 job_profile.join(job_portrait_build, q.current_build_id == p.id)
             )
@@ -502,16 +778,25 @@ class JobPortraitDAO:
                 p.facts_token == build["facts_token"],
                 p.state == JobPortraitState.READY,
                 p.is_deleted == 0,
-            )
+            ),
         )
-        if published_id is None or build["id"] > published_id:
+        if (
+            published is None
+            or published.base_build_id is None
+            and build["id"] > published.id
+        ):
             self.connection.execute(
                 update(job_profile)
                 .where(q.id == build["job_profile_id"], q.is_deleted == 0)
                 .values(current_build_id=build["id"], updated_by=actor)
             )
 
-    def _publish_conditions(self, build, conditions, actor):
+    def _resolve_terms(self, conditions):
+        terms = [
+            term
+            for row in conditions
+            for term in (row["rule"]["terms"] if row.get("rule") else [row])
+        ]
         pairs = [
             (
                 row,
@@ -522,7 +807,7 @@ class JobPortraitDAO:
                     "certificate_id": row.get("certificate_id"),
                 },
             )
-            for row in conditions
+            for row in terms
             if row["kind"] in _CATALOG_KINDS
         ]
         if pairs:
@@ -534,12 +819,27 @@ class JobPortraitDAO:
             for condition, result in pairs:
                 condition.update(
                     concept_code=result.get("concept_code"),
-                    certificate_id=result.get("certificate_id"),
+                    certificate_id=str(result["certificate_id"])
+                    if result.get("certificate_id")
+                    else None,
                 )
+        for term in terms:
+            if term["kind"] == "work_city" and not term.get("concept_code"):
+                profile = {"work_city": term["label"]}
+                resolve_job_fields(self.connection, profile, {})
+                term["concept_code"] = profile.get("work_city_code")
+
+    def _publish_conditions(self, build, conditions, actor, *, resolve=True):
+        conditions = project_conditions(conditions) if resolve else conditions
+        if not conditions:
+            return
+        if resolve:
+            self._resolve_terms(conditions)
+        defaults = {"priority": 2, "enabled": True}
         self.connection.execute(
             insert(job_portrait_condition),
             [
-                {key: row.get(key) for key in _CONDITIONS}
+                {key: row.get(key, defaults.get(key)) for key in _CONDITIONS}
                 | {
                     "job_profile_id": build["job_profile_id"],
                     "job_portrait_build_id": build["id"],

@@ -12,7 +12,7 @@ const maximum = 200
 const pageSize = 10
 const pollMs = 2500
 const labels: Record<ExportReceipt['status'], string> = {
-  pending: '待生成', running: '生成中', ready: '可下载', failed: '失败',
+  pending: '待执行', running: '执行中', ready: '已生成', failed: '失败',
 }
 const formats = [
   { kind: 'xlsx', title: '档案 Excel（XLSX）', description: '导出已确认档案的结构化资料。' },

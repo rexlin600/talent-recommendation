@@ -28,10 +28,10 @@ FIELD_SIZE = 10
 ALIAS_LABEL = "将原词作为别名，后续简历解析和画像构建均可按此别名自动匹配"
 REASON_LABEL = "处理理由（可选）"
 STATUSES = {
-    "pending": "待审核",
+    "pending": "待审",
     "deferred": "暂缓",
-    "ignored": "已忽略",
-    "mapped": "人工已绑定",
+    "ignored": "忽略",
+    "mapped": "已映射",
 }
 ACTIONS = {
     "bind": "绑定已有词条",
@@ -586,7 +586,7 @@ def verify_resume_pending_link(page, base, item, output):
     expect(page.get_by_role("heading", name="词条映射审核", level=1)).to_be_visible()
     expect(page.locator(".scope-bar")).to_be_visible()
     expect(page.get_by_role("combobox", name="审核状态")).to_have_value("pending")
-    expect(table(page).locator("tbody .mapping-state").first).to_have_text("待审核")
+    expect(table(page).locator("tbody .mapping-state").first).to_have_text("待审")
 
 
 def verify_term_batch(page, term, rows):
@@ -844,14 +844,14 @@ def submit_case(page, base, case, output):
     if action in ("bind", "create"):
         capture(page, output, f"05-{ACTIONS[action]}回填结果")
         row = display_case(page, base, current, status="mapped")
-        expect(row.locator(".mapping-state")).to_have_text("人工已绑定")
+        expect(row.locator(".mapping-state")).to_have_text("已映射")
         assert term["reference"] in row.inner_text(), (
             "The backfilled field does not show its reference."
         )
         capture(page, output, f"06-{ACTIONS[action]}后字段")
     if action == "ignore":
         row = display_case(page, base, current, status="ignored")
-        expect(row.locator(".mapping-state")).to_have_text("已忽略")
+        expect(row.locator(".mapping-state")).to_have_text("忽略")
         review = open_review(page, current)
         expect(
             review.get_by_role("radio", name=ACTIONS["bind"], exact=True)

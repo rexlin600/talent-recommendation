@@ -19,11 +19,19 @@ from app.common.util.resume_contact_mask import ResumeContactMask
 from app.models.job import JOB_ARCHIVE_FIELD_TABLES
 from app.schemas.job_portrait import (
     PORTRAIT_KIND_DIMENSIONS,
+    JobPortraitRule,
     PortraitKind,
     PortraitTier,
 )
+from app.services.job.portrait_rules import (
+    FUNCTION_PATTERNS,
+    OPPORTUNITY_FIELDS,
+    SCOPED_KINDS,
+    comparable_problem,
+    original_threshold,
+)
 
-PRODUCER_VERSION = "job-portrait-v8"
+PRODUCER_VERSION = "job-portrait-v9"
 
 _FIELDS = (
     "title",
@@ -289,6 +297,7 @@ class _Proposal(BaseModel):
     kind: PortraitKind
     label: str = Field(min_length=1, max_length=192)
     evidence: list[_Evidence] = Field(min_length=1, max_length=3)
+    rule: JobPortraitRule | None = None
 
 
 class _Response(BaseModel):
@@ -563,12 +572,12 @@ def _anchors_from_fields(fact, typed, industry_name):
             else None,
         ),
     ):
-        code = (
-            fact.get("title_concept_code")
-            if kind == "role"
-            else fact.get("industry_concept_code")
-            if kind == "industry"
-            else None
+        code = fact.get(
+            {
+                "role": "title_concept_code",
+                "industry": "industry_concept_code",
+                "work_city": "work_city_code",
+            }.get(kind)
         )
         _stated_condition(anchors, kind, label, typed[field], concept_code=code)
 
@@ -702,6 +711,7 @@ def _duty_conditions(source):
         if (
             scoped
             or _DUTY_ACTION.search(text)
+            or any(pattern.search(text) for pattern in FUNCTION_PATTERNS.values())
             or (source.complete and _RAW_ITEM.match(source.text))
         ):
             yield _condition(
@@ -891,6 +901,14 @@ def prepare_portrait_inputs(
     original_digest = None
     if original is not None:
         original_parts = _original_segments(original, len(parts))
+        for row in anchors:
+            if row["tier"] == "hard" and row["kind"] in {"education", "work_years"}:
+                proofs = [
+                    part.evidence()
+                    for part in original_parts
+                    if original_threshold(row["kind"], part.text)
+                ]
+                row["evidence"].extend(proofs[:2])
         anchors.extend(_raw_baseline(original_parts, anchors))
         parts.extend(original_parts)
         content_digest = sha256(original.text.encode("utf-8")).hexdigest()
@@ -911,6 +929,75 @@ def _condition_label(row):
     return (
         re.sub(r"[()\[\],。;]", "", label) if row["kind"] == "work_schedule" else label
     )
+
+
+def _complete_alternatives(quote, labels):
+    quote = quote.rstrip("。.;； ")
+    if _CONDITIONAL.search(quote) or len(_CLAUSE.split(quote)) != 1:
+        return False
+    branches = _CHOICE.split(quote)
+    return (
+        len(branches) == len(labels)
+        and {
+            re.sub(r"(?:均可|即可|二选一|优先|加分)$", "", _requirement_key(branch))
+            for branch in branches
+        }
+        == labels
+    )
+
+
+def _ground_rule(rule, evidence):
+    terms = [term.model_dump() for term in rule.terms]
+    if any(
+        _private(term["label"])
+        or _NEGATED.search(term["label"])
+        or term["kind"] in {*OPPORTUNITY_FIELDS, "work_years", "education"}
+        or comparable_problem(term)
+        or any(
+            term[field] is not None
+            for field in (
+                "concept_code",
+                "certificate_id",
+                "min_value",
+                "max_value",
+                "unit",
+                "min_proficiency_code",
+            )
+        )
+        for term in terms
+    ):
+        return None
+    quotes = [item["quote"] for item in evidence]
+    if not all(
+        any(_norm(term["label"]) in _norm(quote) for quote in quotes) for term in terms
+    ):
+        return None
+    common = [
+        quote
+        for quote in quotes
+        if all(_norm(term["label"]) in _norm(quote) for term in terms)
+    ]
+    labels = {_requirement_key(term["label"]) for term in terms}
+    if len(labels) != len(terms):
+        return None
+    if rule.operator == "any" and not any(
+        _complete_alternatives(quote, labels) for quote in common
+    ):
+        return None
+    if rule.operator == "all" and any(_ALTERNATIVE.search(quote) for quote in quotes):
+        return None
+    if rule.same_experience and (
+        any(term["kind"] not in SCOPED_KINDS for term in terms)
+        or not any(re.search(r"同(?:一|个|一段)|同段", quote) for quote in common)
+    ):
+        return None
+    return rule.model_dump(mode="json")
+
+
+def _requirement_key(label):
+    return re.sub(
+        r"^(?:必须|必备|需具备|须具备|需持有|须持有|持有|具备)+", "", _norm(label)
+    ).strip("。；;")
 
 
 def _ground(proposal: _Proposal, by_ref: dict[str, Segment]) -> dict | None:
@@ -985,7 +1072,17 @@ def _ground(proposal: _Proposal, by_ref: dict[str, Segment]) -> dict | None:
         if tier in {"required", "preferred", "bonus"} and tier in clauses
         else "inferred"
     )
-    return _condition(tier, proposal.kind, label, evidence, basis=basis)
+    rule = _ground_rule(proposal.rule, evidence) if proposal.rule else None
+    if proposal.rule and rule is None:
+        return None
+    return _condition(
+        tier,
+        proposal.kind,
+        label,
+        evidence,
+        basis=basis,
+        **({"rule": rule} if rule else {}),
+    )
 
 
 def validated_conditions(inputs: PortraitInputs, content: str | None) -> list[dict]:
@@ -1014,46 +1111,60 @@ def validated_conditions(inputs: PortraitInputs, content: str | None) -> list[di
         )
         return family, _norm(row["label"])
 
-    anchored = {identity(row) for row in inputs.anchors}
+    structured = {
+        (row["kind"], row["tier"], _requirement_key(row["label"]))
+        for row in proposed
+        if row.get("rule")
+    }
+    anchors = [
+        row
+        for row in inputs.anchors
+        if row["tier"] == "hard"
+        or (row["kind"], row["tier"], _requirement_key(row["label"])) not in structured
+    ]
+    anchored = {identity(row) for row in anchors}
     typed_thresholds = {row["kind"] for row in inputs.anchors if row["tier"] == "hard"}
     distinct_model = [
         row
         for row in proposed
-        if identity(row) not in anchored
-        and not any(
-            row["kind"] in _CONTAINED_TYPES
-            and row["kind"] == anchor["kind"]
-            and row["tier"] == anchor["tier"]
-            and _condition_label(row) in _condition_label(anchor)
-            for anchor in inputs.anchors
-        )
-        and not any(
-            row["kind"] == anchor["kind"]
-            and row["tier"] == anchor["tier"]
-            and any(
-                _norm(row["label"]) in _norm(proof["quote"])
-                and source["source_table"] == proof["source_table"]
-                and source["source_id"] == proof["source_id"]
-                and source["field"] == proof["field"]
-                and source.get("line_no") == proof.get("line_no")
-                and _aligned(anchor["label"], proof["quote"])
-                for proof in row["evidence"]
-                for source in anchor["evidence"]
+        if row.get("rule")
+        or (
+            identity(row) not in anchored
+            and not any(
+                row["kind"] in _CONTAINED_TYPES
+                and row["kind"] == anchor["kind"]
+                and row["tier"] == anchor["tier"]
+                and _condition_label(row) in _condition_label(anchor)
+                for anchor in anchors
             )
-            for anchor in inputs.anchors
-        )
-        and not (
-            row["kind"] in typed_thresholds
-            and row["basis"] == "inferred"
-            and all(
-                proof["source_table"] == "job_parse_snapshot"
-                for proof in row["evidence"]
+            and not any(
+                row["kind"] == anchor["kind"]
+                and row["tier"] == anchor["tier"]
+                and any(
+                    _norm(row["label"]) in _norm(proof["quote"])
+                    and source["source_table"] == proof["source_table"]
+                    and source["source_id"] == proof["source_id"]
+                    and source["field"] == proof["field"]
+                    and source.get("line_no") == proof.get("line_no")
+                    and _aligned(anchor["label"], proof["quote"])
+                    for proof in row["evidence"]
+                    for source in anchor["evidence"]
+                )
+                for anchor in anchors
+            )
+            and not (
+                row["kind"] in typed_thresholds
+                and row["basis"] == "inferred"
+                and all(
+                    proof["source_table"] == "job_parse_snapshot"
+                    for proof in row["evidence"]
+                )
             )
         )
     ]
 
     merged = defaultdict(list)
-    for row in (*inputs.anchors, *distinct_model):
+    for row in (*anchors, *distinct_model):
         typed = tuple(
             row.get(name) for name in ("min_value", "max_value", "experience_group")
         )
@@ -1061,7 +1172,11 @@ def validated_conditions(inputs: PortraitInputs, content: str | None) -> list[di
     conditions = [
         min(
             duplicates,
-            key=lambda row: (row["basis"] != "explicit", _TIER_ORDER[row["tier"]]),
+            key=lambda row: (
+                row["basis"] != "explicit",
+                _TIER_ORDER[row["tier"]],
+                not bool(row.get("rule")),
+            ),
         )
         for duplicates in merged.values()
     ]

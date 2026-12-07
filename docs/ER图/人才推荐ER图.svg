@@ -77,6 +77,7 @@
       <text x="586" y="552" class="field">score · score_detail · reason_summary</text>
       <text x="586" y="573" class="field">first_recommended_at · status</text>
       <text x="586" y="594" class="field">fit_verdict · feedback_reason</text>
+      <text x="586" y="615" class="field" data-column="job_portrait_id">job_portrait_id</text>
     </g>
     <g id="recommend_window" data-graph-role="node" data-node-id="recommend_window" data-graph-bounds="1150 178 1572 375" data-schema="4. schema_recommend.sql" data-domain="local" data-section="recommendation-window">
       <title>recommend_window · 一次岗位推荐 · 保留扫描与窗口容量</title>
@@ -91,6 +92,7 @@
       <text x="1166" y="297" class="field">upper_talent_id · after_talent_id</text>
       <text x="1166" y="318" class="field">scan_complete · window_size</text>
       <text x="1166" y="339" class="field">unknown_count · excluded_count</text>
+      <text x="1166" y="360" class="field">job_portrait_id · replacement_window_id</text>
     </g>
     <g id="recommend_window_item" data-graph-role="node" data-node-id="recommend_window_item" data-graph-bounds="1150 445 1572 719" data-schema="4. schema_recommend.sql" data-domain="local" data-section="recommendation-window">
       <title>recommend_window_item · 窗口内候选去重、核验状态与席位</title>
@@ -104,9 +106,9 @@
       <text x="1166" y="522" class="pk">PK id</text>
       <text x="1166" y="543" class="field">window_id · talent_id</text>
       <text x="1166" y="564" class="field">match_id · decision · position</text>
-      <text x="1166" y="602" class="copy">未通过或待核验时 match_id 为空。</text>
-      <text x="1166" y="624" class="copy">通过项取得席位时保留首次推荐时间。</text>
-      <text x="1166" y="646" class="copy">同窗口每个人才最多一项。</text>
+      <text x="1166" y="602" class="copy">eligible 已通过 · unknown 待核验</text>
+      <text x="1166" y="624" class="copy">excluded 不符合 · 待核验或不符合时 match_id 为空</text>
+      <text x="1166" y="646" class="copy">通过项取得席位时记录首次推荐时间。</text>
       <text x="1166" y="668" class="copy">失效的席位由尚有效的候补补齐。</text>
     </g>
   </g>
@@ -123,7 +125,7 @@
     <line x1="48" x2="1572" y1="772" y2="772" stroke="#e2e8f0" />
     <line x1="48" y1="795" x2="79" y2="795" class="logic" />
     <text x="89" y="800" class="copy">应用层逻辑关联，DDL 未声明外键</text>
-    <text x="1572" y="800" class="copy" text-anchor="end">匹配记录保留核验证据，读取时重新检查当前岗位、人才及来源资格。</text>
+    <text x="1572" y="800" class="copy" text-anchor="end">人工校准后按新画像重算。旧窗口通过 replacement_window_id 关联新窗口。</text>
     <text x="48" y="829" class="source">来源  docs/schema/4. schema_recommend.sql</text>
     <text x="1572" y="829" class="copy" text-anchor="end">3 张本域表  ·  2 张跨域引用  ·  展示关键字段</text>
   </g>

@@ -322,10 +322,14 @@ def sync_search_projections(engine, settings, limit):
     return counters
 
 
-def lexical_candidates(settings, terms, concepts, limit=60):
+def lexical_candidates(settings, terms, concepts, limit=60, *, priorities=None):
     if not settings.recommendation_es_index or not settings.elasticsearch_url:
         return []
-    clauses = [{"match": {"signals.label": term}} for term in terms if term]
+    clauses = []
+    for term in filter(None, terms):
+        priority = (priorities or {}).get(term, 2)
+        query = term if priority == 2 else {"query": term, "boost": priority / 2}
+        clauses.append({"match": {"signals.label": query}})
     if concepts:
         clauses.append({"terms": {"signals.concept": sorted(concepts)}})
     if not clauses:

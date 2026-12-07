@@ -1,4 +1,4 @@
-"""Transactional persistence for job intake, parsing and profile review."""
+"""Transactional persistence for job intake, archives and publication."""
 
 import re
 from collections.abc import Mapping, Sequence
@@ -231,6 +231,18 @@ class JobDAO:
         if row is None:
             raise _conflict("岗位不存在或当前租户无权操作。")
         return row
+
+    def _recruiting_status(self, job_id: int):
+        recruiting = job_recruiting.c
+        return self.connection.scalar(
+            select(recruiting.status)
+            .where(recruiting.job_id == job_id, recruiting.is_deleted == 0)
+            .with_for_update()
+        )
+
+    def require_archive_editable(self, job_id: int):
+        if self._recruiting_status(job_id) == JobStatus.RECRUITING:
+            raise _conflict("请先暂停招聘，再修改岗位档案或来源。")
 
     def _field_source_ids(self, job_id):
         row = one(
@@ -697,7 +709,7 @@ class JobDAO:
                 .where(t.id == task_id)
                 .values(input_id=source_id)
             )
-            if (
+            activate = (
                 parent.current_input_id is None
                 or (
                     source_sequence is not None
@@ -709,7 +721,8 @@ class JobDAO:
                     and source_sequence is None
                     and parent.source_sequence is None
                 )
-            ):
+            )
+            if activate and self._recruiting_status(parent.id) != JobStatus.RECRUITING:
                 self._activate_input(
                     parent.id, source_id, metadata | {"jd_text": text}, actor
                 )
@@ -727,6 +740,7 @@ class JobDAO:
         self._check_edit_token(parent, edit_token)
         if parent.current_input_id == source_id:
             return False
+        self.require_archive_editable(job_id)
         source = self._lock_latest_input(job_id, source_id, prefer_current=False)
         if source is None:
             raise _conflict("来源不属于该岗位。")
@@ -981,7 +995,10 @@ class JobDAO:
                 updated_by=worker,
             )
         )
-        if parent.current_input_id == source_id:
+        if (
+            parent.current_input_id == source_id
+            and parent.status != JobStatus.RECRUITING
+        ):
             self.connection.execute(
                 update(job)
                 .where(job.c.id == job_id)
@@ -1236,6 +1253,7 @@ class JobDAO:
                 raise _conflict("解析结果与当前来源不符或未通过校验。")
             if snapshot_id == head.parse_snapshot_id:
                 return
+            self.require_archive_editable(job_id)
             fields, details = self.normalize_profile_sections(fields, details)
             self._validate_profile(fields)
             prepared = self._prepare_details(job_id, details, actor)
@@ -1261,6 +1279,7 @@ class JobDAO:
         with self.connection.begin_nested():
             head = self._lock_job(job_id)
             self._check_edit_token(head, edit_token)
+            self.require_archive_editable(job_id)
             origin = self._snapshot_origin(job_id, head.parse_snapshot_id)
             if origin is None or origin.source_id != head.current_input_id:
                 raise _conflict("请等待当前来源解析完成，再编辑岗位档案。")
@@ -1466,43 +1485,32 @@ class JobDAO:
                     ],
                 )
 
-    def confirm_current(
-        self,
-        job_id: int,
-        edit_token: int,
-        actor: str,
-        *,
-        review_note: str | None = None,
-    ) -> None:
-        with self.connection.begin_nested():
-            parent = self._lock_job(job_id)
-            self._check_edit_token(parent, edit_token)
-            head = self.get(job_id)
-            origin = self._snapshot_origin(job_id, head.parse_snapshot_id)
-            if (
-                not (head.title or "").strip()
-                or origin is None
-                or origin.source_id != head.current_input_id
-                or origin.quality_status
-                not in (JobQualityStatus.PASSED, JobQualityStatus.REVIEW)
-            ):
-                raise _conflict("岗位名称或当前来源的解析结果无法确认。")
-            now = database_now(self.connection)
-            if head.valid_until is not None and head.valid_until <= now:
-                raise _conflict("档案有效期已经截止。")
-            if head.confirmed_at is not None:
-                raise _conflict("当前岗位档案已确认。")
-            self.connection.execute(
-                update(job)
-                .where(job.c.id == job_id)
-                .values(
-                    confirmed_by=actor,
-                    confirmed_at=now,
-                    review_note=review_note,
-                    change_token=job.c.change_token + 1,
-                    updated_by=actor,
-                )
+    def _validate_publication(self, parent, now: datetime) -> None:
+        snapshot = job_parse_snapshot.c
+        latest_status = self.connection.scalar(
+            select(snapshot.status)
+            .where(
+                snapshot.job_id == parent.id,
+                snapshot.input_id == parent.current_input_id,
+                snapshot.is_deleted == 0,
             )
+            .order_by(snapshot.attempt_no.desc())
+            .limit(1)
+        )
+        if latest_status in (JobParseStatus.PENDING, JobParseStatus.RUNNING):
+            raise _conflict("请等待当前来源解析完成，再发布岗位。")
+        origin = self._snapshot_origin(parent.id, parent.parse_snapshot_id)
+        if (
+            origin is None
+            or origin.source_id != parent.current_input_id
+            or origin.quality_status
+            not in (JobQualityStatus.PASSED, JobQualityStatus.REVIEW)
+        ):
+            raise _conflict("暂无当前来源对应的可用档案，请检查岗位来源。")
+        if not (self.get(parent.id).title or "").strip():
+            raise _conflict("请填写岗位名称后发布。")
+        if parent.valid_until is not None and parent.valid_until <= now:
+            raise _conflict("档案有效期已经截止。")
 
     def update_recruiting(
         self,
@@ -1528,6 +1536,8 @@ class JobDAO:
             state = JobStatus(status)
         except ValueError:
             raise _invalid("招聘状态编码无效。") from None
+        if recruiting.status == JobStatus.RECRUITING and state == JobStatus.DRAFT:
+            raise _conflict("招聘中的岗位可暂停或结束招聘。")
         if open_headcount is not None and open_headcount < 0:
             raise _invalid("当前招聘缺口不能为负数。")
         if headcount_change_note is _UNCHANGED:
@@ -1538,12 +1548,12 @@ class JobDAO:
         ):
             raise _invalid("招聘缺口变更备注须在 2000 字以内。")
         first_day = recruiting.recruiting_started_on
+        confirmation = {}
         if state == JobStatus.RECRUITING and recruiting.status != state:
             now = database_now(self.connection)
-            if parent.confirmed_at is None or (
-                parent.valid_until is not None and parent.valid_until <= now
-            ):
-                raise _conflict("启动招聘前需要确认有效的岗位档案。")
+            self._validate_publication(parent, now)
+            if parent.confirmed_at is None:
+                confirmation = {"confirmed_by": actor, "confirmed_at": now}
             if first_day is None or recruiting.status not in (
                 JobStatus.RECRUITING,
                 JobStatus.PAUSED,
@@ -1564,5 +1574,9 @@ class JobDAO:
             self.connection.execute(
                 update(job)
                 .where(job.c.id == job_id)
-                .values(change_token=job.c.change_token + 1, updated_by=actor)
+                .values(
+                    change_token=job.c.change_token + 1,
+                    updated_by=actor,
+                    **confirmation,
+                )
             )

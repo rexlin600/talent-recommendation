@@ -93,7 +93,7 @@ docker compose exec -T elasticsearch sh -ec 'curl -fsS -u "$ELASTICSEARCH_USERNA
 
 启动服务前，确认 `DATABASE_URL` 指向已就绪的业务库。表结构由部署人员手工执行 SQL 维护。已有库仍使用原来的 `RESUME_DATA_KEY`。涉及旧简历数据时，按对应步骤进行备份、迁移和核对。[迁移与运维步骤](<docs/02 功能设计/简历管理/design/03-并发与故障恢复.md#从旧简历表迁移>)
 
-启动 Web 和 Task 后，执行 `uv --directory backend run --locked python -m app.apps.task.install_resume_jobs`。命令会补齐简历、职位和人才任务，并同步所选执行器的任务名称。新建任务默认暂停，重复执行会保留已有调度配置及启停状态。画像全流程需要在 XXL-JOB Admin 启用【人才】调度画像构建、【人才】恢复画像构建及【人才】发布画像。
+启动 Web 和 Task 后，执行 `uv --directory backend run --locked python -m app.apps.task.install_resume_jobs`。命令会补齐简历、岗位和人才任务，并同步所选执行器的任务名称。新建的岗位解析、解析超时回收和岗位画像构建任务默认启用。百炼临时文件清理通过「执行一次」按需运行，其余新任务默认暂停。重复安装沿用已有任务的调度配置和启停状态。人才画像定时生成需在 XXL-JOB Admin 启用「【人才】生成人才画像」。
 
 ## 连接云端服务
 
@@ -206,6 +206,8 @@ test -f frontend/.env || (umask 077; cp frontend/.env.example frontend/.env)
 5. [`5. schema_kb.sql`](docs/schema/5.%20schema_kb.sql) 建立知识库词条、映射出现项和审核记录。
 6. [`6. common.sql`](docs/schema/6.%20common.sql) 建立各业务域共用的导出任务、导出条目和操作日志。
 
+状态取值、工作台文案和存量库同步顺序见[业务表字段与页面状态](docs/schema/README.md)。
+
 #### 简历文档与人才归属
 
 一条 `resume` 对应某个来源的一版单人文档，建档时保存文件引用或冻结的结构化原文。多人文件先拆成单人输入，来源键包含稳定的条目标识，`credentials` 保留原件 ID 和页码或行号以供追溯。
@@ -223,7 +225,7 @@ test -f frontend/.env || (umask 077; cp frontend/.env.example frontend/.env)
 
 #### 岗位接入、解析与画像
 
-岗位工作台通过 `/v1/jobs` 提供文件上传、文本粘贴、岗位详情、原文、字段证据、处理日志和独立的岗位画像 Tab。岗位列表及详情展示招聘状态。[岗位管理数据设计](<docs/02 功能设计/职位管理/README.md>)
+岗位工作台通过 `/v1/jobs` 提供文件上传、文本粘贴、岗位详情、原文、字段证据和处理日志。岗位列表及详情展示招聘状态，详情右栏展示岗位画像和校准记录。[岗位管理数据设计](<docs/02 功能设计/职位管理/README.md>)
 
 1. **接入原文**。按 `tenant_id + source_system + source_job_key` 定位岗位。当前来源、原文和文件引用保存在 `job`。每份输入的解析尝试另有快照，外部接入按来源标识、序号和摘要去重。
 2. **解析与记录**。受理时登记解析批次 `job_parse_task` 和单份快照 `job_parse_snapshot`，重试新增快照。先持久化提取正文，再保存解析输出、字段证据和执行结果。结构化失败时仍可以查看原文。
@@ -234,7 +236,7 @@ test -f frontend/.env || (umask 077; cp frontend/.env.example frontend/.env)
 
 生成窗口时逐项核对已发布画像的条件。标注相同 `experience_group` 的要求在同一段任职或项目中取证。证照有效性和本人实践独立评估，资料不足项留待核验。已核实的优先项与候选人明确意向参与排序。
 
-`POST /v1/recommendations/jobs/{job_id}/windows` 创建窗口。读取和补位分别调用 `GET /v1/recommendations/windows/{window_id}`、`POST /v1/recommendations/windows/{window_id}/refill`。失去资格的匹配退出当前窗口，其余席位保留。岗位失效或条件发生变化后需重新生成窗口。
+`POST /v1/recommendations/jobs/{job_id}/windows` 创建窗口。读取和补位分别调用 `GET /v1/recommendations/windows/{window_id}`、`POST /v1/recommendations/windows/{window_id}/refill`。失去资格的匹配退出当前窗口，其余席位保留。岗位档案变更后需重新生成窗口。同一档案的人工校准版生效后，读取或补位会使用新画像重算窗口，旧窗通过 `replacement_window_id` 记录新窗。
 
 配置 `RECOMMENDATION_ES_INDEX` 并运行 `talentSearchRefresh` 可建立或更新独立的 ES 检索索引。`RECOMMENDATION_VECTOR_ENABLED=true` 启用已配置的百炼嵌入和 DashVector 集合。两个通道独立确认更新、撤回及重试。召回命中回查 MySQL 的当前画像、来源和代次。ES 检索已发布画像中的职业概念和有来源的短标签，例如实际岗位、项目角色和岗位实践。向量检索使用已绑定的标准职业概念。候选人的联系方式、证件和简历证据片段留在业务数据源。岗位条件继续按相应事实和来源逐项核对。
 
@@ -248,7 +250,7 @@ test -f frontend/.env || (umask 077; cp frontend/.env.example frontend/.env)
 
 | 数据 | 维护方式 |
 | --- | --- |
-| 渠道、来源平台 | 简历 DDL 定义稳定数值和允许的组合，应用枚举按相同数值展示名称。具名渠道与平台同码，自动化渠道按所属平台填写，例如 402（58同城自动化）对应 203（58同城）。平台未知时留空。新增编码时同步更新 DDL 和枚举。 |
+| 渠道、来源平台 | 简历 DDL 定义稳定数值和允许的组合，应用枚举按相同数值展示名称。具名渠道与平台同码，自动化渠道按所属平台填写，例如 402（58同城自动化）对应 203（58同城）。平台未知时使用 500。新增编码时同步更新 DDL 和枚举。 |
 | 解析状态、岗位招聘状态、匹配评价、接入方式、日期精度、学历层次、熟练度、计薪周期 | 应用定义稳定枚举，DDL 注明取值。跨流程共用的学历层次、熟练度等复用同一套代码定义。 |
 | 技能、语言、职位、行业、职能、院校专业 | 词典表依次为 `kb_skill`、`kb_language`、`kb_position`、`kb_industry`、`kb_function`、`kb_major`。工具、方法和经验归入技能。别名以字符串数组存于 `aliases`，同表层级用 `parent_code`，目录词条用 `standard_code` 归一到同表标准词条。职位的关联行业以 `kb_position.industry_json` 保存 `kb_industry.concept_code` 数组。 |
 | 公司、院校、证书 | 知识库在 `kb_company`、`kb_school`、`kb_certificate` 维护标准实体和 `aliases` 中的别名。简历、人才和职位保留采集到的名称，确认匹配后填写主数据 ID。985、211、双一流从院校主表读取，个人取得证书的日期和到期日保存在简历证书明细。 |

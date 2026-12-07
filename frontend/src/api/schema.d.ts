@@ -525,6 +525,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/jobs/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 批量发布岗位 */
+        post: operations["publishJobs"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/jobs/{job_id}": {
         parameters: {
             query?: never;
@@ -576,7 +593,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/jobs/{job_id}/facts/confirm": {
+    "/v1/jobs/{job_id}/publish": {
         parameters: {
             query?: never;
             header?: never;
@@ -585,8 +602,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 确认岗位档案并提交岗位画像构建 */
-        post: operations["confirmJobProfile"];
+        /** 发布岗位并提交画像构建 */
+        post: operations["publishJob"];
         delete?: never;
         options?: never;
         head?: never;
@@ -602,7 +619,8 @@ export interface paths {
         };
         /** 读取独立岗位画像 */
         get: operations["getJobPortrait"];
-        put?: never;
+        /** 校准并即时生效岗位画像 */
+        put: operations["calibrateJobPortrait"];
         /** 提交或重试岗位画像 */
         post: operations["requestJobPortrait"];
         delete?: never;
@@ -1336,6 +1354,19 @@ export interface components {
             /** Requestid */
             requestId: string;
         };
+        /** ApiResponse[list[JobPublishResult]] */
+        ApiResponse_list_JobPublishResult__: {
+            status: components["schemas"]["ResponseStatus"];
+            /** Msg */
+            msg: string;
+            /** Data */
+            data: components["schemas"]["JobPublishResult"][] | null;
+            errorCode: components["schemas"]["ErrorCode"] | null;
+            /** Errormsg */
+            errorMsg: string | null;
+            /** Requestid */
+            requestId: string;
+        };
         /** ApiResponse[list[JobSource]] */
         ApiResponse_list_JobSource__: {
             status: components["schemas"]["ResponseStatus"];
@@ -1641,13 +1672,6 @@ export interface components {
          * @enum {integer}
          */
         CompensationItem: 101 | 102 | 103 | 104 | 105 | 199 | 201 | 202 | 203 | 204 | 205 | 206 | 207 | 299;
-        /** ConfirmJob */
-        ConfirmJob: {
-            /** Edittoken */
-            editToken: number;
-            /** Reviewnote */
-            reviewNote?: string | null;
-        };
         /** ConfirmResume */
         ConfirmResume: {
             /** Expectedrevision */
@@ -2218,6 +2242,7 @@ export interface components {
             /** Attemptno */
             attemptNo: number;
             status: components["schemas"]["JobParseStatus"];
+            qualityStatus?: components["schemas"]["JobQualityStatus"] | null;
             /** Parserversion */
             parserVersion: string;
             /** Startedat */
@@ -2461,6 +2486,7 @@ export interface components {
         };
         /**
          * JobParseStatus
+         * @description 执行状态 1 待执行、2 执行中、3 成功、4 失败、5 已取消
          * @enum {integer}
          */
         JobParseStatus: 1 | 2 | 3 | 4 | 5;
@@ -2474,6 +2500,32 @@ export interface components {
             taskId: string;
             /** Batchid */
             batchId?: string | null;
+        };
+        /** JobPortraitAdjustment */
+        JobPortraitAdjustment: {
+            /**
+             * Operation
+             * @enum {string}
+             */
+            operation: "calibrated" | "relaxed" | "added" | "disabled";
+            /** Editor */
+            editor: string;
+            /**
+             * Editedat
+             * Format: date-time
+             */
+            editedAt: string;
+            baseline?: components["schemas"]["JobPortraitTerm-Output"] | null;
+            baselineRule?: components["schemas"]["JobPortraitRule-Output"] | null;
+            /** Baselinetier */
+            baselineTier?: ("hard" | "requirement" | "required" | "preferred" | "bonus") | null;
+            /** Baselinepriority */
+            baselinePriority?: (1 | 2 | 3) | null;
+            /**
+             * Originaldiffers
+             * @default false
+             */
+            originalDiffers: boolean;
         };
         /** JobPortraitCondition */
         JobPortraitCondition: {
@@ -2519,6 +2571,29 @@ export interface components {
             experienceGroup?: string | null;
             /** Evidence */
             evidence: components["schemas"]["JobPortraitEvidence"][];
+            /**
+             * Priority
+             * @default 2
+             * @enum {integer}
+             */
+            priority: 1 | 2 | 3;
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            rule?: components["schemas"]["JobPortraitRule-Output"] | null;
+            adjustment?: components["schemas"]["JobPortraitAdjustment"] | null;
+            /**
+             * Use
+             * @default review
+             * @enum {string}
+             */
+            use: "qualification" | "recall" | "ranking" | "opportunity" | "review";
+            /** Talenttarget */
+            talentTarget?: string | null;
+            /** Reviewreason */
+            reviewReason?: string | null;
         };
         /** JobPortraitDimension */
         JobPortraitDimension: {
@@ -2531,6 +2606,47 @@ export interface components {
             label: string;
             /** Types */
             types: components["schemas"]["JobPortraitType"][];
+        };
+        /** JobPortraitEdit */
+        JobPortraitEdit: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "education" | "education_mode" | "candidate_stage" | "work_years" | "major" | "skill" | "tool" | "method" | "language" | "certificate" | "industry" | "company" | "business_domain" | "client_sector" | "role" | "function" | "responsibility_scope" | "experience" | "project" | "achievement" | "work_city" | "work_mode" | "work_schedule" | "availability" | "employment_type" | "salary" | "other";
+            /** Label */
+            label: string;
+            /** Conceptcode */
+            conceptCode?: string | null;
+            /** Certificateid */
+            certificateId?: string | null;
+            /** Minvalue */
+            minValue?: number | string | null;
+            /** Maxvalue */
+            maxValue?: number | string | null;
+            /** Unit */
+            unit?: string | null;
+            /** Minproficiencycode */
+            minProficiencyCode?: number | null;
+            /** Conditionid */
+            conditionId?: string | null;
+            /**
+             * Tier
+             * @enum {string}
+             */
+            tier: "hard" | "requirement" | "required" | "preferred" | "bonus";
+            /**
+             * Priority
+             * @default 2
+             * @enum {integer}
+             */
+            priority: 1 | 2 | 3;
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            rule?: components["schemas"]["JobPortraitRule-Input"] | null;
         };
         /** JobPortraitEvidence */
         JobPortraitEvidence: {
@@ -2545,11 +2661,88 @@ export interface components {
             /** Lineno */
             lineNo?: number | null;
         };
+        /** JobPortraitRule */
+        "JobPortraitRule-Input": {
+            /**
+             * Operator
+             * @default all
+             * @enum {string}
+             */
+            operator: "all" | "any";
+            /**
+             * Sameexperience
+             * @default false
+             */
+            sameExperience: boolean;
+            /** Terms */
+            terms: components["schemas"]["JobPortraitTerm-Input"][];
+        };
+        /** JobPortraitRule */
+        "JobPortraitRule-Output": {
+            /**
+             * Operator
+             * @default all
+             * @enum {string}
+             */
+            operator: "all" | "any";
+            /**
+             * Sameexperience
+             * @default false
+             */
+            sameExperience: boolean;
+            /** Terms */
+            terms: components["schemas"]["JobPortraitTerm-Output"][];
+        };
         /**
          * JobPortraitState
+         * @description 画像构建状态 1 排队、2 推理中、3 可用、4 失败、5 已替代
          * @enum {integer}
          */
         JobPortraitState: 1 | 2 | 3 | 4 | 5;
+        /** JobPortraitTerm */
+        "JobPortraitTerm-Input": {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "education" | "education_mode" | "candidate_stage" | "work_years" | "major" | "skill" | "tool" | "method" | "language" | "certificate" | "industry" | "company" | "business_domain" | "client_sector" | "role" | "function" | "responsibility_scope" | "experience" | "project" | "achievement" | "work_city" | "work_mode" | "work_schedule" | "availability" | "employment_type" | "salary" | "other";
+            /** Label */
+            label: string;
+            /** Conceptcode */
+            conceptCode?: string | null;
+            /** Certificateid */
+            certificateId?: string | null;
+            /** Minvalue */
+            minValue?: number | string | null;
+            /** Maxvalue */
+            maxValue?: number | string | null;
+            /** Unit */
+            unit?: string | null;
+            /** Minproficiencycode */
+            minProficiencyCode?: number | null;
+        };
+        /** JobPortraitTerm */
+        "JobPortraitTerm-Output": {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "education" | "education_mode" | "candidate_stage" | "work_years" | "major" | "skill" | "tool" | "method" | "language" | "certificate" | "industry" | "company" | "business_domain" | "client_sector" | "role" | "function" | "responsibility_scope" | "experience" | "project" | "achievement" | "work_city" | "work_mode" | "work_schedule" | "availability" | "employment_type" | "salary" | "other";
+            /** Label */
+            label: string;
+            /** Conceptcode */
+            conceptCode?: string | null;
+            /** Certificateid */
+            certificateId?: string | null;
+            /** Minvalue */
+            minValue?: string | null;
+            /** Maxvalue */
+            maxValue?: string | null;
+            /** Unit */
+            unit?: string | null;
+            /** Minproficiencycode */
+            minProficiencyCode?: number | null;
+        };
         /** JobPortraitType */
         JobPortraitType: {
             /**
@@ -2589,6 +2782,8 @@ export interface components {
             refreshAvailable: boolean;
             /** Refreshing */
             refreshing: boolean;
+            /** Basebuildid */
+            baseBuildId?: string | null;
             /** Conditions */
             conditions?: components["schemas"]["JobPortraitCondition"][];
         };
@@ -2780,6 +2975,22 @@ export interface components {
             /** Recruitingcontacts */
             recruitingContacts?: components["schemas"]["JobRecruitingContact"][];
         };
+        /** JobPublishResult */
+        JobPublishResult: {
+            /** Jobid */
+            jobId: string;
+            /** Published */
+            published: boolean;
+            /** Message */
+            message?: string | null;
+        };
+        /** JobPublishTarget */
+        JobPublishTarget: {
+            /** Edittoken */
+            editToken: number;
+            /** Jobid */
+            jobId: string;
+        };
         /** JobQualificationFields */
         JobQualificationFields: {
             acceptsSelfStudy?: components["schemas"]["Acceptance"] | null;
@@ -2794,6 +3005,7 @@ export interface components {
         };
         /**
          * JobQualityStatus
+         * @description 质量状态 1 通过、2 待复核、3 阻断
          * @enum {integer}
          */
         JobQualityStatus: 1 | 2 | 3;
@@ -2948,7 +3160,7 @@ export interface components {
             rawText: string | null;
             parsedJson: components["schemas"]["JsonValue"];
             fieldConfidence: components["schemas"]["JsonValue"];
-            qualityStatus: components["schemas"]["JobQualityStatus"];
+            qualityStatus: components["schemas"]["JobQualityStatus"] | null;
             qualityFindings: components["schemas"]["JsonValue"];
         };
         /** JobSource */
@@ -2991,6 +3203,7 @@ export interface components {
         };
         /**
          * JobStatus
+         * @description 招聘状态 1 草稿、2 招聘中、3 暂停、4 已关闭、5 已满员
          * @enum {integer}
          */
         JobStatus: 1 | 2 | 3 | 4 | 5;
@@ -3663,6 +3876,7 @@ export interface components {
         };
         /**
          * ParseStatus
+         * @description 任务状态 1 待执行、2 执行中、3 成功、4 失败、5 已取消
          * @enum {integer}
          */
         ParseStatus: 1 | 2 | 3 | 4 | 5;
@@ -3929,6 +4143,7 @@ export interface components {
         };
         /**
          * ProfileState
+         * @description 画像状态 1 待生成、2 可用、3 已撤下、4 生成失败、5 生成中、6 待更新
          * @enum {integer}
          */
         ProfileState: 1 | 2 | 3 | 4 | 5 | 6;
@@ -4002,6 +4217,11 @@ export interface components {
             projectAchievements?: string | null;
             /** Techstack */
             techStack?: string | null;
+        };
+        /** PublishJobs */
+        PublishJobs: {
+            /** Jobs */
+            jobs: components["schemas"]["JobPublishTarget"][];
         };
         /** RebuildPortrait */
         RebuildPortrait: {
@@ -4080,6 +4300,12 @@ export interface components {
             required: boolean;
             /** Tier */
             tier?: ("hard" | "requirement" | "required" | "preferred" | "bonus") | null;
+            /**
+             * Priority
+             * @default 2
+             * @enum {integer}
+             */
+            priority: 1 | 2 | 3;
             /**
              * State
              * @enum {string}
@@ -4424,6 +4650,7 @@ export interface components {
         };
         /**
          * ResumeStatus
+         * @description 简历状态 1 待解析、2 解析中、3 已入库、4 解析失败、5 待复核、6 无效
          * @enum {integer}
          */
         ResumeStatus: 1 | 2 | 3 | 4 | 5 | 6;
@@ -4769,6 +4996,7 @@ export interface components {
         };
         /**
          * TalentState
+         * @description 档案状态 1 正常、2 停用、3 已归档、4 已合并
          * @enum {integer}
          */
         TalentState: 1 | 2 | 3 | 4;
@@ -4851,6 +5079,12 @@ export interface components {
             createdAt?: string | null;
             /** Lastactiveat */
             lastActiveAt?: string | null;
+        };
+        /** UpdateJobPortrait */
+        UpdateJobPortrait: {
+            /** Expectedportraitid */
+            expectedPortraitId: string;
+            condition: components["schemas"]["JobPortraitEdit"];
         };
         /** UpdateRecruiting */
         UpdateRecruiting: {
@@ -8006,6 +8240,93 @@ export interface operations {
             };
         };
     };
+    publishJobs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublishJobs"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_list_JobPublishResult__"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+        };
+    };
     getJob: {
         parameters: {
             query?: never;
@@ -8265,7 +8586,7 @@ export interface operations {
             };
         };
     };
-    confirmJobProfile: {
+    publishJob: {
         parameters: {
             query?: never;
             header?: never;
@@ -8276,7 +8597,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ConfirmJob"];
+                "application/json": components["schemas"]["JobEditRequest"];
             };
         };
         responses: {
@@ -8372,6 +8693,95 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponse_Union_JobPortraitView__NoneType__"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+        };
+    };
+    calibrateJobPortrait: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateJobPortrait"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_JobPortraitView_"];
                 };
             };
             /** @description Bad Request */

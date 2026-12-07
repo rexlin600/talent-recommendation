@@ -3,7 +3,7 @@ import { computed, nextTick, onUnmounted, ref, toRaw, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { mappingApi } from '../../api/mappings'
 import {
-  ResumeApiError, resumeApi, resumeErrorMessage,
+  parseStatusLabels, ResumeApiError, resumeApi, resumeErrorMessage,
   type MatchCandidate, type ParseSource, type ResumeDetail, type ResumeProfile,
   type TalentOption,
 } from '../../api/resumes'
@@ -909,7 +909,10 @@ onUnmounted(() => {
         </section>
       </template>
 
-      <RecordHistory v-if="tab === 'logs'" :history="history" />
+      <template v-if="tab === 'logs'">
+        <p v-if="row.latestTask" class="secondary">最近一次解析任务 · {{ parseStatusLabels[row.latestTask.status] }}</p>
+        <RecordHistory :history="history" />
+      </template>
     </div>
 
     <p v-if="error && !conflict" ref="operationAlert" class="inline-error" role="alert" tabindex="-1">{{ error }}</p>

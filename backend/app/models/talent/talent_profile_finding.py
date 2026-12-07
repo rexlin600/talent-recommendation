@@ -23,7 +23,11 @@ talent_profile_finding = Table(
         mysql.VARCHAR(64, charset="ascii", collation="ascii_bin"),
         nullable=False,
     ),
-    Column("verdict", mysql.VARCHAR(24, charset="ascii", collation="ascii_bin")),
+    Column(
+        "verdict",
+        mysql.VARCHAR(24, charset="ascii", collation="ascii_bin"),
+        comment="随结论类型记录风险判定、风险规则键或待核实标记",
+    ),
     Column("display_order", mysql.SMALLINT(unsigned=True)),
     Column("finding_type", mysql.TINYINT(unsigned=True), nullable=False),
     Column(
@@ -42,6 +46,7 @@ talent_profile_finding = Table(
         mysql.TINYINT(unsigned=True),
         nullable=False,
         server_default=text("0"),
+        comment="人工复核状态 0 未复核",
     ),
     Column("reviewed_by", mysql.VARCHAR(64)),
     Column("reviewed_at", mysql.DATETIME(fsp=3)),

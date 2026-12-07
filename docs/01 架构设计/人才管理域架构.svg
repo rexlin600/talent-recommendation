@@ -289,7 +289,7 @@
   <g id="manual-review" data-node-id="manual-review" data-graph-role="node" data-graph-bounds="1002,888,1431,1090" transform="translate(0 620)">
     <rect x="1003" y="889" width="427" height="200" rx="16" fill="#FFF9F4" stroke="#EBCFBE" stroke-opacity="1" stroke-width="1.7" />
     <path d="M 1024,911 v19" fill="none" stroke="#9A593A" stroke-width="5.2" stroke-linecap="round" />
-    <text x="1039" y="929" class="flow-title">待审核</text>
+    <text x="1039" y="929" class="flow-title">待复核</text>
     <text x="1030" y="972" class="flow-copy">resume.status 标记待复核</text>
     <text x="1030" y="1011" class="flow-note">有候选时写入</text>
     <rect x="1024" y="1019" width="315" height="38" rx="8" fill="#FFF0E2" data-graph-role="decoration" data-owner="manual-review" />
@@ -306,7 +306,7 @@
     <rect x="1003" y="1351" width="427" height="107" rx="16" fill="#FFFFFF" stroke="#EBCFBE" stroke-opacity="1" stroke-width="1.7" />
     <path d="M 1024,1373 v19" fill="none" stroke="#9A593A" stroke-width="5.2" stroke-linecap="round" />
     <text x="1039" y="1391" class="flow-title">暂缓、拒绝候选或作废</text>
-    <text x="1030" y="1425" class="flow-note">暂缓或拒绝可留待审核，作废即无效</text>
+    <text x="1030" y="1425" class="flow-note">暂缓或拒绝时保留待复核，作废后为无效</text>
   </g>
   <g id="bind-commit" data-node-id="bind-commit" data-graph-role="node" data-graph-bounds="64,1154,952,1518" transform="translate(0 620)">
     <rect x="65" y="1155" width="886" height="362" rx="16" fill="#F9FDFB" stroke="#BFDCD3" stroke-opacity="1" stroke-width="1.7" />
@@ -368,7 +368,7 @@
     <text x="101" y="782" class="event-key">追加归属</text>
     <text x="101" y="816" class="event-copy">关联已有的人才，沿用有效主简历。</text>
     <rect x="87" y="872" width="698" height="105" rx="10" fill="#F0F8F5" data-graph-role="decoration" data-owner="resume-new" />
-    <text x="104" y="911" class="event-copy">草稿、待确认归属时保留解析快照，生效后再进入画像流程。</text>
+    <text x="104" y="911" class="event-copy">待复核时保留解析快照，确认入库后登记画像任务。</text>
     <text x="104" y="946" class="event-copy">确认入库后登记画像待办，构建取有效主简历和已采纳补充。</text>
   </g>
   <g id="resume-changes" data-graph-role="node" data-node-id="resume-changes" data-graph-bounds="852,480,1484,1004">
@@ -607,7 +607,7 @@
   </g>
   <g id="profile-build-failed" data-graph-role="node" data-graph-bounds="3148,3328,3622,3513">
     <rect x="3149" y="3329" width="472" height="183" rx="15" fill="#F0F4F5" stroke="#CED9DB" stroke-width="1.65" data-graph-role="decoration" data-owner="profile-build-failed" />
-    <text x="3170" y="3368" class="life-title" style="fill:#445E66">4 · 失败</text>
+    <text x="3170" y="3368" class="life-title" style="fill:#445E66">4 · 生成失败</text>
     <text x="3170" y="3406" class="life-small">有效输入的生成或证据校验失败。</text>
     <text x="3170" y="3438" class="life-small">记录失败原因。</text>
   </g>

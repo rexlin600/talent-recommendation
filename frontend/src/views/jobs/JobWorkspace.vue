@@ -2,7 +2,7 @@
 import { List, Plus, Upload } from '@element-plus/icons-vue'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { jobApi, jobError, jobStatuses, type JobList, type JobPasteReceipt, type JobStatus } from '../../api/jobs'
+import { jobApi, jobError, jobPublishBlocker, jobStatuses, type JobList, type JobPasteReceipt, type JobPublishResult, type JobStatus } from '../../api/jobs'
 import FilterBar from '../../components/management/FilterBar.vue'
 import ManagementPage from '../../components/management/ManagementPage.vue'
 import RecordStatus from '../../components/management/RecordStatus.vue'
@@ -12,7 +12,7 @@ import { initialRegisterPageSize, registerDateRange, type FilterField } from '..
 import JobCreateDialog from './JobCreateDialog.vue'
 import JobDetail from './JobDetail.vue'
 import JobIntake from './JobIntake.vue'
-import { educationLevels, employmentTypes, optionLabel, salaryPeriods, workModes } from './jobProfileFields'
+import { educationLevels, employmentTypes, minimumEducationLabel, optionLabel, salaryPeriods, workModes } from './jobProfileFields'
 
 const route = useRoute()
 const router = useRouter()
@@ -25,6 +25,11 @@ const busy = ref(true)
 const error = ref('')
 const reload = ref(0)
 const dialog = ref<'create' | 'upload' | 'history'>()
+type PublicationIssue = { id: string; name: string; message: string }
+const selected = ref<string[]>([])
+const publishing = ref(false)
+const publishError = ref('')
+const publishOutcome = ref<{ published: number; skipped: PublicationIssue[]; failed: PublicationIssue[] }>()
 const jobId = computed(() => typeof route.query.id === 'string' ? route.query.id : '')
 const count = (status: JobStatus) => result.value?.statusCounts?.[status] ?? 0
 const tabs = computed(() => [
@@ -48,7 +53,7 @@ const columns = [
   { key: 'state', label: '招聘状态', width: 139, minWidth: 105, required: true },
   { key: 'source', label: '来源文件', width: 150, minWidth: 96, defaultHidden: true },
   { key: 'update', label: '最近更新', width: 95, minWidth: 84 },
-  { key: 'actions', label: '操作', width: 80, minWidth: 76, required: true },
+  { key: 'actions', label: '操作', width: 112, minWidth: 94, required: true },
 ]
 
 const displayNumber = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 })
@@ -78,20 +83,21 @@ function formatExperience(minimum: string | null, maximum: string | null) {
   return ''
 }
 
-const rows = computed(() => (result.value?.list ?? []).map(row => {
-  const education = optionLabel(row.educationLevelMin, educationLevels)
-  return {
-    ...row,
-    employer: row.companyName || (row.customerName ? `客户 ${row.customerName}` : ''),
-    salary: formatSalary(row),
-    workArrangement: [optionLabel(row.employmentType, employmentTypes), optionLabel(row.workMode, workModes)].filter(Boolean).join(' · '),
-    education: education && (row.educationLevelMin === 1 ? '高中及以上' : `${education}及以上`),
-    experience: formatExperience(row.workYearsMin, row.workYearsMax),
-    urgencyLabel: row.urgency === 3 ? '特急' : row.urgency === 2 ? '紧急' : '',
-  }
-}))
+const rows = computed(() => (result.value?.list ?? []).map(row => ({
+  ...row,
+  publishBlocker: jobPublishBlocker(row),
+  employer: row.companyName || (row.customerName ? `客户 ${row.customerName}` : ''),
+  salary: formatSalary(row),
+  workArrangement: [optionLabel(row.employmentType, employmentTypes), optionLabel(row.workMode, workModes)].filter(Boolean).join(' · '),
+  education: minimumEducationLabel(row.educationLevelMin),
+  experience: formatExperience(row.workYearsMin, row.workYearsMax),
+  urgencyLabel: row.urgency === 3 ? '特急' : row.urgency === 2 ? '紧急' : '',
+})))
+const selectedRows = computed(() => rows.value.filter(row => selected.value.includes(row.id)))
+type JobRow = typeof rows.value[number]
 
 watch([filter, active, pageSize], () => { page.value = 1 }, { flush: 'sync' })
+watch([filter, active, page, pageSize], () => { selected.value = [] })
 watch([filter, active, page, pageSize, reload], ([values, selected, number, size], _, onCleanup) => {
   const controller = new AbortController()
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -154,6 +160,49 @@ function showAllJobs() {
   filter.value = {}
   active.value = ''
 }
+
+async function publishJobs(targets: JobRow[], batch = false) {
+  if (!targets.length || busy.value || publishing.value) return
+  const ready: JobRow[] = []
+  const skipped: PublicationIssue[] = []
+  const names = new Map<string, string>()
+  for (const row of targets) {
+    const name = row.title || `岗位 #${row.id}`
+    names.set(row.id, name)
+    if (row.publishBlocker) skipped.push({ id: row.id, name, message: row.publishBlocker })
+    else ready.push(row)
+  }
+  publishing.value = true
+  publishError.value = ''
+  publishOutcome.value = undefined
+  try {
+    const payload = ready.map(row => ({ jobId: row.id, editToken: row.editToken }))
+    let outcomes: JobPublishResult[] = []
+    if (payload.length && batch) {
+      outcomes = await jobApi.publishMany(payload)
+    } else if (payload[0]) {
+      const { jobId, editToken } = payload[0]
+      await jobApi.publish(jobId, editToken)
+      outcomes = [{ jobId, published: true }]
+    }
+    const published = new Set(outcomes.filter(item => item.published).map(item => item.jobId))
+    selected.value = selected.value.filter(id => !published.has(id))
+    publishOutcome.value = {
+      published: published.size,
+      skipped,
+      failed: outcomes.filter(item => !item.published).map(item => ({
+        id: item.jobId,
+        name: names.get(item.jobId) ?? `岗位 #${item.jobId}`,
+        message: item.message || '岗位发布失败，请重试。',
+      })),
+    }
+  } catch (cause) {
+    publishError.value = jobError(cause, '无法发布岗位。')
+  } finally {
+    publishing.value = false
+    if (ready.length) reload.value++
+  }
+}
 </script>
 
 <template>
@@ -164,12 +213,29 @@ function showAllJobs() {
       <button type="button" class="register-button primary" @click="dialog = 'create'"><Plus aria-hidden="true" />录入岗位</button>
     </template>
     <div v-if="error" class="register-warning" role="alert">{{ error }}<button type="button" class="text-button" @click="reload++">重新读取</button></div>
+    <div v-if="publishError" class="register-warning" role="alert">{{ publishError }}</div>
+    <div v-if="publishOutcome" class="register-warning publish-outcome" role="status">
+      <span>已发布 {{ publishOutcome.published }} 个岗位<span v-if="publishOutcome.failed.length">，{{ publishOutcome.failed.length }} 个发布失败</span><span v-if="publishOutcome.skipped.length">，{{ publishOutcome.skipped.length }} 个未提交</span>。</span>
+      <ul v-if="publishOutcome.failed.length || publishOutcome.skipped.length">
+        <li v-for="item in [...publishOutcome.failed, ...publishOutcome.skipped]" :key="item.id">
+          <button type="button" class="text-button" @click="open(item.id)">{{ item.name }}</button> {{ item.message }}
+        </li>
+      </ul>
+    </div>
     <FilterBar v-model="filter" :quick="quick" :advanced="advanced" quick-date-range
       :date-range="{ label: '最近更新', from: '最近更新（起）', to: '最近更新（止）' }" />
-    <RecordTable v-model:page="page" v-model:page-size="pageSize" table-id="jobs" enforce-min-widths
+    <RecordTable v-model:page="page" v-model:page-size="pageSize" v-model:selected="selected" table-id="jobs" enforce-min-widths
       label="岗位记录" :columns="columns" :rows="rows" :total="result?.total ?? 0" :busy="busy"
       :empty="error ? '暂时无法显示岗位' : hasFilters ? '没有符合条件的岗位' : '暂无岗位记录'">
       <template #summary>岗位记录</template>
+      <template #selection>
+        <div class="selection-bar">
+          <span>已选择 {{ selected.length }} 个岗位</span>
+          <button type="button" class="register-button" :disabled="busy || publishing || !selectedRows.length"
+            @click="publishJobs(selectedRows, true)">{{ publishing ? '发布中…' : '批量发布' }}</button>
+          <button type="button" class="text-button" @click="selected = []">取消选择</button>
+        </div>
+      </template>
       <template #cell="{ row, column }">
         <div v-if="column === 'title'" class="cell-block job-row-identity">
           <button type="button" class="text-button record-name" :title="row.title ?? undefined" @click="open(row.id)">{{ row.title || `岗位 #${row.id}` }}</button>
@@ -199,6 +265,9 @@ function showAllJobs() {
             <RecordStatus :status="jobStatuses[row.status]" />
             <span v-if="row.urgencyLabel" class="job-urgency">{{ row.urgencyLabel }}</span>
           </div>
+          <small v-if="row.status !== 2 && row.publishBlocker" class="job-publish-blocker">
+            {{ row.publishBlocker }}
+          </small>
           <small v-if="row.openHeadcount != null || row.plannedHeadcount != null" class="job-headcounts">
             <span v-if="row.openHeadcount != null">待招 {{ formatNumber(row.openHeadcount) }} 人</span>
             <span v-if="row.plannedHeadcount != null">计划 {{ formatNumber(row.plannedHeadcount) }} 人</span>
@@ -210,6 +279,9 @@ function showAllJobs() {
         <RecordTime v-else-if="column === 'update'" :value="row.updatedAt" />
         <div v-else-if="column === 'actions'" class="cell-actions">
           <button type="button" class="text-button" :aria-label="`查看 ${row.title || '岗位 #' + row.id}`" @click="open(row.id)">详情</button>
+          <button v-if="row.status !== 2" type="button" class="text-button" :disabled="busy || publishing || Boolean(row.publishBlocker)"
+            :title="row.publishBlocker || undefined" :aria-label="`发布 ${row.title || '岗位 #' + row.id}`"
+            @click="publishJobs([row])">发布</button>
         </div>
       </template>
       <template #empty>
@@ -234,11 +306,12 @@ function showAllJobs() {
 .job-row-context { color: var(--quiet); font-size: var(--font-size-body); }
 .job-row-organization { color: var(--candidate-teal); }
 .job-row-identity .job-row-summary { color: var(--quiet); }
-.job-salary, .job-urgency { color: var(--candidate-orange); }
+.job-salary, .job-urgency, .job-publish-blocker { color: var(--candidate-orange); }
 .job-education { color: var(--candidate-purple); }
 .job-salary, .job-headcounts { font-variant-numeric: tabular-nums; }
 .job-statuses, .cell-block :is(.job-headcounts, .job-row-identifiers) { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; }
 .job-urgency, .job-headcounts > span, .job-row-identifiers > :last-child { white-space: nowrap; }
+.publish-outcome ul { margin: 4px 0 0; padding-inline-start: 1.25em; }
 .job-workspace :deep(.register-table td :is(.record-status, .cell-actions .text-button)) { font-weight: var(--font-weight-regular); }
 @media (width > 880px) {
   .job-workspace :deep(.register-table td[data-column='title']) { vertical-align: top; }

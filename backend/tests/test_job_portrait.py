@@ -4,16 +4,16 @@ import unittest
 from datetime import timedelta
 from decimal import Decimal
 from hashlib import sha256
+from time import monotonic
 from uuid import uuid4
 
-from sqlalchemy import delete, select, update
-
-from app.common.enums.job_enums import JobQualityStatus
+from app.common.enums.job_enums import JobQualityStatus, JobStatus
 from app.common.util.database_util import database_now
 from app.core.config import Settings
 from app.core.database.engine import database_engine
 from app.dao.job import JobDAO
 from app.dao.job_portrait import JobPortraitDAO
+from app.exception.errors import BusinessError
 from app.models.job import (
     JOB_ARCHIVE_FIELD_TABLES,
     job,
@@ -37,6 +37,7 @@ from app.services.job.portrait_facts import (
     prepare_portrait_inputs,
     validated_conditions,
 )
+from sqlalchemy import delete, select, update
 
 _FIELD_SOURCE_IDS = {"job_duty": 19, "job_qualification": 21}
 
@@ -59,6 +60,38 @@ def _response(payload, *, phrase="SQL", tier="required", group="facts", kind="to
 
 
 class JobPortraitEvidenceTests(unittest.TestCase):
+    def test_grounded_alternative_replaces_the_quoted_sentence_with_one_rule(self):
+        original = PortraitOriginal(
+            9, "input_text", "任职要求\n必须持有叉车证或焊工证\n"
+        )
+        prepared = prepare_portrait_inputs(
+            {}, {}, field_source_ids={}, original=original
+        )
+        segment = json.loads(prepared.model_text())["original"][0]
+        candidate = {
+            "kind": "certificate",
+            "tier": "required",
+            "label": "持有叉车证或焊工证",
+            "evidence": [{"ref": segment["ref"], "quote": segment["text"]}],
+            "rule": {
+                "operator": "any",
+                "terms": [
+                    {"kind": "certificate", "label": "叉车证"},
+                    {"kind": "certificate", "label": "焊工证"},
+                ],
+            },
+        }
+        conditions = validated_conditions(
+            prepared, json.dumps({"conditions": [candidate]})
+        )
+        self.assertEqual(len(conditions), 1)
+        self.assertEqual(conditions[0]["tier"], "required")
+        self.assertEqual(conditions[0]["rule"]["operator"], "any")
+        self.assertEqual(conditions[0]["evidence"][0]["line_no"], 2)
+        candidate["rule"]["operator"] = "all"
+        with self.assertRaises(InvalidPortraitOutput):
+            validated_conditions(prepared, json.dumps({"conditions": [candidate]}))
+
     def test_high_school_bucket_generates_a_high_school_minimum(self):
         source = prepare_portrait_inputs(
             {"education_level_min": 1}, {}, field_source_ids=_FIELD_SOURCE_IDS
@@ -463,7 +496,17 @@ class JobPortraitMySQLTests(unittest.TestCase):
             )
             connection.execute(delete(job).where(job.c.id == self.job_id))
 
-    def prepare_fact(self, details=None, *, education_level_min=3):
+    def set_status(self, dao, status):
+        head = dao.get(self.job_id)
+        dao.update_recruiting(
+            self.job_id,
+            head.change_token,
+            self.actor,
+            status=status,
+            open_headcount=head.open_headcount,
+        )
+
+    def prepare_fact(self, details=None, *, education_level_min=3, published=True):
         with self.engine.begin() as connection:
             parsed_source = (
                 "岗位职责\n日常独立编写 SQL 查询。\n负责维护 DuckDB 数据查询流程。"
@@ -507,9 +550,8 @@ class JobPortraitMySQLTests(unittest.TestCase):
                 },
                 details=details,
             )
-            dao.confirm_current(
-                self.job_id, dao.get(self.job_id).change_token, self.actor
-            )
+            if published:
+                self.set_status(dao, JobStatus.RECRUITING)
             return receipt["task_id"]
 
     def enqueue(self):
@@ -520,6 +562,17 @@ class JobPortraitMySQLTests(unittest.TestCase):
                 self.settings.job_portrait_model,
                 self.actor,
             )
+
+    def test_backfill_queues_published_jobs_only(self):
+        self.prepare_fact(published=False)
+        with self.assertRaisesRegex(BusinessError, "先发布"):
+            self.enqueue()
+        with self.engine.begin() as connection:
+            portraits = JobPortraitDAO(connection)
+            model = self.settings.job_portrait_model
+            self.assertEqual(portraits.seed_current(model, self.actor, 1), 0)
+            self.set_status(JobDAO(connection), JobStatus.RECRUITING)
+            self.assertEqual(portraits.seed_current(model, self.actor, 1), 1)
 
     def test_independent_chain_failure_retry_and_publication(self):
         self.prepare_fact(education_level_min=1)
@@ -616,6 +669,13 @@ class JobPortraitMySQLTests(unittest.TestCase):
         self.enqueue()
         with self.engine.begin() as connection:
             dao = JobDAO(connection)
+            claimed = JobPortraitDAO(connection).claim(
+                self.actor,
+                self.settings.job_portrait_model,
+                database_now(connection),
+                60,
+                job_id=self.job_id,
+            )
             replacement = "岗位职责：负责维护 PostgreSQL。"
             receipt = dao.ingest(
                 "portrait-test",
@@ -627,6 +687,17 @@ class JobPortraitMySQLTests(unittest.TestCase):
                 self.actor,
                 jd_text=replacement,
             )
+            self.assertNotEqual(
+                dao.get(self.job_id).current_input_id, receipt["source_id"]
+            )
+            with self.assertRaisesRegex(BusinessError, "暂停招聘"):
+                dao.select_source(
+                    self.job_id,
+                    receipt["source_id"],
+                    dao.get(self.job_id).change_token,
+                    self.actor,
+                )
+            self.set_status(dao, JobStatus.PAUSED)
             dao.select_source(
                 self.job_id,
                 receipt["source_id"],
@@ -644,12 +715,8 @@ class JobPortraitMySQLTests(unittest.TestCase):
             self.assertNotIn("PostgreSQL", payload)
             return _response(payload, phrase="DuckDB", group="original")
 
-        self.assertEqual(
-            JobPortraitWorker(self.engine, self.settings, generate=generate).dispatch(
-                1, job_id=self.job_id
-            )["succeeded"],
-            1,
-        )
+        worker = JobPortraitWorker(self.engine, self.settings, generate=generate)
+        self.assertEqual(worker._run(claimed, monotonic() + 30), "succeeded")
         self.assertEqual(len(calls), 1)
         with self.engine.connect() as connection:
             view = JobPortraitView.model_validate(
@@ -669,15 +736,14 @@ class JobPortraitMySQLTests(unittest.TestCase):
         def generate(_model, _prompt, payload, _timeout):
             with self.engine.begin() as connection:
                 dao = JobDAO(connection)
+                self.set_status(dao, JobStatus.PAUSED)
                 dao.save_current(
                     self.job_id,
                     dao.get(self.job_id).change_token,
                     self.actor,
                     fields={"title": "不同岗位事实"},
                 )
-                dao.confirm_current(
-                    self.job_id, dao.get(self.job_id).change_token, self.actor
-                )
+                self.set_status(dao, JobStatus.RECRUITING)
             return _response(payload)
 
         self.assertEqual(
@@ -803,6 +869,7 @@ class JobPortraitMySQLTests(unittest.TestCase):
         self.assertEqual(worker.dispatch(1, job_id=self.job_id)["succeeded"], 1)
         with self.engine.begin() as connection:
             dao = JobDAO(connection)
+            self.set_status(dao, JobStatus.PAUSED)
             dao.save_current(
                 self.job_id,
                 dao.get(self.job_id).change_token,

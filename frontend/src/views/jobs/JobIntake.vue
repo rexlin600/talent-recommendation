@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Close, Document, UploadFilled } from '@element-plus/icons-vue'
 import { computed, ref, watch } from 'vue'
-import { jobApi, jobError, jobParseStatuses, newJobIntakeKey, type JobBatch, type JobPasteReceipt } from '../../api/jobs'
+import { jobApi, jobError, jobParseStatuses, jobQualityStatuses, newJobIntakeKey, type JobBatch, type JobPasteReceipt } from '../../api/jobs'
 import RecordDrawer from '../../components/management/RecordDrawer.vue'
 import RecordStatus from '../../components/management/RecordStatus.vue'
 import RecordTime from '../../components/management/RecordTime.vue'
@@ -40,7 +40,8 @@ const allowed = '.pdf,.doc,.docx,.ppt,.pptx,.txt,.md,.markdown,.html,.htm,.xml,.
 const issues = computed(() => new Map(staged.value.map(({ id, file }) => [id, fileIssue(file)])))
 const hasIssues = computed(() => Array.from(issues.value.values()).some(Boolean))
 const countLabels = [
-  ['pending', '待解析'], ['running', '解析中'], ['succeeded', '已完成'], ['failed', '失败'], ['cancelled', '已取消'],
+  ['pending', jobParseStatuses[1]], ['running', jobParseStatuses[2]], ['succeeded', jobParseStatuses[3]],
+  ['failed', jobParseStatuses[4]], ['cancelled', jobParseStatuses[5]],
 ] as const
 
 function fileIssue(file: File) {
@@ -252,6 +253,7 @@ function sizeLabel(file: File) {
             <li v-for="item in batch.items" :key="item.id">
               <div><strong>{{ item.fileName || (item.jobId ? `岗位 #${item.jobId}` : '导入文件') }}</strong>
                 <small v-if="item.jobId">岗位 #{{ item.jobId }} · 第 {{ item.attemptNo }} 次解析</small>
+                <small v-if="item.qualityStatus">质量 · {{ jobQualityStatuses[item.qualityStatus] }}</small>
                 <small v-if="item.failureReason" class="inline-error">{{ item.failureReason }}</small>
               </div>
               <RecordStatus v-if="item.status" :status="jobParseStatuses[item.status]" />
