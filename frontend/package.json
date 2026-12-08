@@ -13,6 +13,7 @@
     "preview": "vite preview",
     "typecheck": "pnpm run check:typography && vue-tsc --noEmit",
     "check:typography": "node scripts/check-typography.mjs",
+    "test:recommendations": "node --test scripts/test-recommendation-selection.mjs",
     "api:generate": "pnpm run api:export && openapi-typescript .generated/openapi.json -o src/api/schema.d.ts",
     "api:check": "pnpm run api:export && openapi-typescript .generated/openapi.json -o src/api/schema.d.ts --check",
     "api:export": "mkdir -p .generated && uv run --directory ../backend --locked python -m app.apps.web.api.export_openapi > .generated/openapi.json"

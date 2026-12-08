@@ -3,6 +3,8 @@ from datetime import date, datetime
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
+from pydantic import ValidationError
+
 from app.exception.errors import BusinessError
 from app.schemas.portrait_fit import CatalogTarget, ManualTarget
 from app.schemas.talent_occupational_facts import OccupationalFacts
@@ -17,7 +19,6 @@ from app.services.talent.job_fit import (
     manual_criterion,
 )
 from app.services.talent.recommendation import _fit_intent, _search_input
-from pydantic import ValidationError
 
 
 def fact(label, basis, historical=False, refs=(), evidence=(), **fields):
@@ -29,6 +30,16 @@ def fact(label, basis, historical=False, refs=(), evidence=(), **fields):
         fields=[SimpleNamespace(key=k, value=v) for k, v in fields.items()],
         catalog_refs=[SimpleNamespace(catalog=c, reference=r) for c, r in refs],
         evidence=list(evidence),
+    )
+
+
+def source_proof(kind, record, snippet):
+    return ProfileEvidence(
+        resume_id="1",
+        revision=1,
+        source_type=kind,
+        record_id=str(record),
+        snippet=snippet,
     )
 
 
@@ -343,7 +354,14 @@ class JobFitRules(unittest.TestCase):
         ]
         portrait = SimpleNamespace(feature_groups=[SimpleNamespace(items=self.facts)])
         criteria = list(catalog_criteria({"portrait_token": "current"}, rows))
-        results = compare_criteria(portrait, criteria, 6, date.today(), strict=True)
+        results = compare_criteria(
+            portrait,
+            criteria,
+            6,
+            date.today(),
+            strict=True,
+            work_evidence=[source_proof("resume_basic", 1, "归档工作经验 6 个月")],
+        )
         self.assertEqual(
             [(row.tier, row.required, row.state) for row in results],
             [
@@ -355,6 +373,72 @@ class JobFitRules(unittest.TestCase):
         self.assertEqual(results[1].requirement, "普通话")
         self.assertEqual(results[2].requirement, "Excel")
 
+    def test_strict_gate_rejects_unproven_support_and_unproven_contradiction(self):
+        today = date(2026, 12, 8)
+        profile = SimpleNamespace(feature_groups=[])
+        rule = Criterion(
+            "至少一年",
+            True,
+            "工作经验",
+            "years",
+            years=1,
+            facet_code="BASIC.WORK_MONTHS",
+        )
+        for duration in (9, 20):
+            with self.subTest(duration=duration):
+                self.assertEqual(
+                    compare_criteria(profile, [rule], duration, today, strict=True)[
+                        0
+                    ].state,
+                    "unknown",
+                )
+        proof = [source_proof("resume_basic", 1, "归档总工龄 20 个月")]
+        self.assertEqual(
+            compare_criteria(
+                profile, [rule], 20, today, strict=True, work_evidence=proof
+            )[0].state,
+            "supported",
+        )
+
+    def test_unproven_subterm_cannot_make_group_pass(self):
+        profile = SimpleNamespace(
+            feature_groups=[
+                SimpleNamespace(
+                    items=[
+                        fact("Excel", "skill_declared", level="熟练"),  # no source
+                        fact(
+                            "Python",
+                            "skill_declared",
+                            level="熟练",
+                            evidence=[source_proof("resume_skill", 2, "熟练 Python")],
+                        ),
+                    ]
+                )
+            ]
+        )
+        excel = Criterion("Excel", True, "Excel", "skill", term_id="1")
+        python = Criterion("Python", True, "Python", "skill", term_id="2")
+        rules = [
+            Criterion(
+                operator,
+                True,
+                operator,
+                "group",
+                options=(excel, python),
+                operator=operator,
+                facet_code="SKILL.TOOL",
+            )
+            for operator in ("all", "any")
+        ]
+        conjunction, choice = compare_criteria(
+            profile, rules, None, date(2026, 12, 8), strict=True
+        )
+        self.assertEqual((conjunction.state, choice.state), ("partial", "supported"))
+        self.assertEqual(
+            [term.state for term in choice.terms], ["unknown", "supported"]
+        )
+        self.assertEqual([ref.record_id for ref in choice.evidence], ["2"])
+
     def test_simple_alternative_matches_one_branch_without_combining_conjunction(self):
         rows = [
             portrait_row("Excel 或 Python", "tool"),
@@ -363,7 +447,25 @@ class JobFitRules(unittest.TestCase):
         ]
         criteria = list(catalog_criteria({"portrait_token": "current"}, rows))
         portrait = SimpleNamespace(
-            feature_groups=[SimpleNamespace(items=self.facts)], occupational_facts=None
+            feature_groups=[
+                SimpleNamespace(
+                    items=[
+                        fact(
+                            "Excel",
+                            "skill_declared",
+                            level="熟练",
+                            evidence=[source_proof("resume_skill", 2, "熟练 Excel")],
+                        ),
+                        fact(
+                            "大专",
+                            "education_record",
+                            degree="大专",
+                            evidence=[source_proof("resume_education", 3, "大专学历")],
+                        ),
+                    ]
+                )
+            ],
+            occupational_facts=None,
         )
         results = compare_criteria(
             portrait, criteria, None, date(2026, 12, 5), strict=True
@@ -539,6 +641,24 @@ class JobFitRules(unittest.TestCase):
                     next(row.evidence[0].record_id for row in results if row.evidence),
                     "23",
                 )
+
+    def test_strict_responsibility_needs_affirmed_personal_performance(self):
+        rule = Criterion(
+            "仓库出入库复核", True, "仓库出入库复核", "responsibility_scope"
+        )
+        for responsibility, expected in (
+            ("本人未独立负责仓库出入库复核", "unknown"),
+            ("本人不负责仓库出入库复核", "unknown"),
+            ("本人并未实际执行仓库出入库复核", "unknown"),
+            ("本人独立负责仓库出入库复核", "supported"),
+        ):
+            with self.subTest(responsibility=responsibility):
+                profile = self.occupation("work", responsibilities=responsibility)
+                item = compare_criteria(
+                    profile, [rule], None, date(2026, 12, 8), strict=True
+                )[0]
+                self.assertEqual(item.state, expected)
+                self.assertEqual(bool(item.evidence), expected == "supported")
 
     def test_function_semantics_support_only_function_preferences(self):
         occupation = self.occupation(
@@ -991,7 +1111,13 @@ class JobFitRules(unittest.TestCase):
         self.assertIn("2028-01-01", valid.evidence[0].snippet)
 
     def test_strict_scoped_practice_is_distinct_from_disclosed_skill_grade(self):
-        item = fact("SQL", "skill_declared", refs=[("skill", "S1")], level="熟练")
+        item = fact(
+            "SQL",
+            "skill_declared",
+            refs=[("skill", "S1")],
+            level="熟练",
+            evidence=[source_proof("resume_skill", 2, "技能：熟练 SQL")],
+        )
         docs = SimpleNamespace(feature_groups=[SimpleNamespace(items=[item])])
         today = date(2026, 12, 3)
         grade = Criterion("熟练SQL", True, "SQL", "skill", level=3, ref="S1")

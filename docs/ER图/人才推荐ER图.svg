@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1622 856" width="1622" height="856" role="img" aria-labelledby="title desc" data-diagram-type="er" data-style-id="1" data-quality-profile="showcase" data-min-node-gap="40" data-min-segment-length="16" data-max-bridged-crossings="0">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1622 1404" width="1622" height="1404" role="img" aria-labelledby="title desc" data-diagram-type="er" data-style-id="1" data-quality-profile="showcase" data-min-node-gap="40" data-min-segment-length="16" data-max-bridged-crossings="0">
   <title id="title">人才推荐 ER 图</title>
   <desc id="desc">岗位当前事实与画像、人才画像参与推荐。推荐窗口是主表，窗口明细记录资格核验与候选席位，通过匹配结果追溯推荐证据。</desc>
   <style>
@@ -17,10 +17,10 @@
     .cardinality { font-weight: 600; fill: #1e40af; }
     .logic { fill: none; stroke: #2563eb; stroke-width: 1.5; stroke-dasharray: 5 4; }
   </style>
-  <rect x="0" y="0" width="1622" height="856" fill="#ffffff" data-graph-role="background" />
+  <rect x="0" y="0" width="1622" height="1404" fill="#ffffff" data-graph-role="background" />
   <g id="heading" data-graph-role="reserved" data-graph-bounds="48 29 1572 98">
     <text x="48" y="62" class="title">人才推荐 ER 图</text>
-    <text x="49" y="91" class="subtitle">按当前岗位条件核验资格、记录匹配证据与窗口补位</text>
+    <text x="49" y="91" class="subtitle">以岗找人：岗位、人才、席位、逐条证据和招聘反馈</text>
   </g>
   <line x1="48" x2="1572" y1="110" y2="110" stroke="#e2e8f0" />
   <g id="sections">
@@ -40,13 +40,13 @@
   </g>
   <g id="tables">
     <g id="job" data-graph-role="node" data-node-id="job" data-graph-bounds="48 178 420 320" data-schema="3. schema_job.sql" data-domain="external" data-section="input-versions">
-      <title>job · 岗位域 · 当前已确认档案</title>
+      <title>job · 岗位域 · 岗位档案与当前事实版本</title>
       <rect x="48" y="178" width="372" height="142" rx="8" fill="#ffffff" />
       <path d="M 48 232 V 186 Q 48 178 56 178 H 412 Q 420 178 420 186 V 232 Z" fill="#eaf0f6" />
       <rect x="48" y="178" width="372" height="142" rx="8" fill="none" stroke="#d1d5db" stroke-width="1.5" />
       <line x1="49" x2="419" y1="232" y2="232" stroke="#e2e8f0" />
       <text x="64" y="202" class="table">job</text>
-      <text x="64" y="222" class="caption" fill="#334155">岗位域 · 当前已确认档案</text>
+      <text x="64" y="222" class="caption" fill="#334155">岗位域 · 岗位档案与当前事实版本</text>
       <text x="64" y="255" class="pk">PK id</text>
       <text x="64" y="276" class="field">facts_token · parse_snapshot_id</text>
       <text x="64" y="297" class="field">confirmed_at · valid_until</text>
@@ -109,7 +109,7 @@
       <text x="1166" y="602" class="copy">eligible 已通过 · unknown 待核验</text>
       <text x="1166" y="624" class="copy">excluded 不符合 · 待核验或不符合时 match_id 为空</text>
       <text x="1166" y="646" class="copy">通过项取得席位时记录首次推荐时间。</text>
-      <text x="1166" y="668" class="copy">失效的席位由尚有效的候补补齐。</text>
+      <text x="1166" y="668" class="copy">有空席才补位；不覆盖仍有效的在席人才。</text>
     </g>
   </g>
   <g id="annotations">
@@ -121,12 +121,63 @@
     <text x="1001" y="528" class="cardinality" font-size="12" text-anchor="start" data-graph-role="label" data-owner="talent_job_match--recommend_window_item">0..1</text>
     <text x="1141" y="528" class="cardinality" font-size="12" text-anchor="end" data-graph-role="label" data-owner="talent_job_match--recommend_window_item">0..*</text>
   </g>
-  <g id="legend" data-graph-role="reserved" data-graph-bounds="48 772 1572 838">
+  <g id="review-history">
+    <rect x="24" y="773" width="1574" height="291" rx="12" fill="#f4f8fc" stroke="#c8d8e8" data-graph-role="container"/>
+    <text x="48" y="814" class="group-title" fill="#1e40af">席位的证据与反馈</text>
+    <text x="48" y="852" class="copy">每行关联一次窗口中的一个人，</text>
+    <text x="48" y="877" class="copy">不是人才档案的永久结论。</text>
+    <text x="48" y="927" class="copy">证据快照保留当次核验的判断与依据；</text>
+    <text x="48" y="952" class="copy">待核验／明确排除按窗口明细 ID 翻页。</text>
+    <path id="window_item--condition" data-graph-role="edge" data-source="recommend_window_item" data-target="talent_job_match_item" data-relation-field="window_item_id" data-source-cardinality="1" data-target-cardinality="0..*" d="M 1260 719 V 754 H 755 V 841" class="logic"/>
+    <path id="window_item--feedback" data-graph-role="edge" data-source="recommend_window_item" data-target="talent_job_match_feedback" data-relation-field="window_item_id" data-source-cardinality="1" data-target-cardinality="0..*" d="M 1450 719 V 841" class="logic"/>
+    <text x="770" y="817" class="cardinality" font-size="12">0..*</text>
+    <text x="1465" y="817" class="cardinality" font-size="12">0..*</text>
+    <g id="talent_job_match_item" data-graph-role="node" data-node-id="talent_job_match_item" data-graph-bounds="510 841 1002 1038" data-schema="4. schema_recommend.sql" data-domain="local">
+      <rect x="510" y="841" width="492" height="197" rx="8" fill="#fff" stroke="#cbd5e1"/>
+      <text x="528" y="876" class="table">talent_job_match_item</text>
+      <text x="528" y="902" class="caption" fill="#115e59">条件核验快照</text>
+      <text x="528" y="938" class="pk">PK id</text>
+      <text x="528" y="965" class="field">UK (window_item_id, requirement_id)</text>
+      <text x="528" y="996" class="field">verdict · qualification · result (JSON)</text>
+    </g>
+    <g id="talent_job_match_feedback" data-graph-role="node" data-node-id="talent_job_match_feedback" data-graph-bounds="1080 841 1572 1038" data-schema="4. schema_recommend.sql" data-domain="local">
+      <rect x="1080" y="841" width="492" height="197" rx="8" fill="#fff" stroke="#cbd5e1"/>
+      <text x="1098" y="876" class="table">talent_job_match_feedback</text>
+      <text x="1098" y="902" class="caption" fill="#115e59">人工反馈历史</text>
+      <text x="1098" y="938" class="pk">PK id</text>
+      <text x="1098" y="965" class="field">UK (window_item_id, request_key)</text>
+      <text x="1098" y="996" class="field">kind · requirement_id? · verdict? · reason</text>
+    </g>
+  </g>
+  <g id="workspace-project-source">
+    <rect x="24" y="1078" width="1574" height="222" rx="12" fill="#f8fafc" stroke="#dbe4ee" data-graph-role="container"/>
+    <text x="48" y="1118" class="group-title" fill="#334155">左栏项目的数据来源</text>
+    <text x="48" y="1167" class="copy">项目 ID = 上方 job.id。</text>
+    <text x="48" y="1194" class="copy">只列在招岗位，但无已发布画像的岗位</text>
+    <text x="48" y="1219" class="copy">仍可见；不能为它生成推荐。</text>
+    <path id="job--basic" data-graph-role="edge" data-source="job" data-target="job_basic" data-relation-field="job_id" d="M 48 305 H 16 V 1281 H 716 V 1264" class="logic"/>
+    <path id="job--portrait" data-graph-role="edge" data-source="job" data-target="job_portrait" data-relation-field="job_id + facts_token" d="M 48 292 H 7 V 1290 H 1305 V 1264" class="logic"/>
+    <g id="job_basic" data-graph-role="node" data-node-id="job_basic" data-graph-bounds="510 1106 1002 1264" data-schema="3. schema_job.sql" data-domain="external">
+      <rect x="510" y="1106" width="492" height="158" rx="8" fill="#fff" stroke="#cbd5e1"/>
+      <text x="528" y="1140" class="table">job_basic</text>
+      <text x="528" y="1167" class="caption" fill="#334155">岗位基础档案 · 招聘状态、名称、企业与缺口</text>
+      <text x="528" y="1206" class="field">UK job_id · status = 2 · is_deleted = 0</text>
+      <text x="528" y="1236" class="field">title · company_name · open_headcount</text>
+    </g>
+    <g id="job_portrait" data-graph-role="node" data-node-id="job_portrait" data-graph-bounds="1080 1106 1572 1264" data-schema="3. schema_job.sql" data-domain="external">
+      <rect x="1080" y="1106" width="492" height="158" rx="8" fill="#fff" stroke="#cbd5e1"/>
+      <text x="1098" y="1140" class="table">job_portrait</text>
+      <text x="1098" y="1167" class="caption" fill="#334155">岗位画像主档 · 当前事实版本与发布令牌</text>
+      <text x="1098" y="1206" class="field">UK job_id · facts_token · change_token</text>
+      <text x="1098" y="1236" class="field">facet_version · lexicon_version</text>
+    </g>
+  </g>
+  <g id="legend" transform="translate(0 548)" data-graph-role="reserved" data-graph-bounds="48 1320 1572 1386">
     <line x1="48" x2="1572" y1="772" y2="772" stroke="#e2e8f0" />
     <line x1="48" y1="795" x2="79" y2="795" class="logic" />
     <text x="89" y="800" class="copy">应用层逻辑关联，DDL 未声明外键</text>
     <text x="1572" y="800" class="copy" text-anchor="end">人工校准后按新画像重算。旧窗口通过 replacement_window_id 关联新窗口。</text>
     <text x="48" y="829" class="source">来源  docs/schema/4. schema_recommend.sql</text>
-    <text x="1572" y="829" class="copy" text-anchor="end">3 张本域表  ·  2 张跨域引用  ·  展示关键字段</text>
+    <text x="1572" y="829" class="copy" text-anchor="end">5 张本域表  ·  4 张跨域引用  ·  展示关键字段</text>
   </g>
 </svg>

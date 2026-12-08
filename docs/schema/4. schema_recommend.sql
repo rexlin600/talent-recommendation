@@ -1,6 +1,10 @@
 -- 推荐域表结构参考，适用于 MySQL 8.0 / PolarDB MySQL 8.0 兼容库。
 -- 审计时间和应用连接统一使用东八区（UTC+08:00）。逻辑删除时将 is_deleted 更新为该行 ID。
 -- 首期 tenant_id 固定为 0。应用在写入事务中校验岗位、人才、匹配结果的归属及数据范围。
+-- 以岗找人工作台：左栏项目沿用岗位域 job.id，并非独立的项目表。
+-- 招聘状态在 job_basic.status；可用画像在 job_portrait；两者的 DDL 见 3. schema_job.sql。
+-- 项目列表只查询窗口，不在每次选岗时创建窗口；右栏经岗位 ID 与事实令牌恢复未替代窗口。
+-- 本次仅补齐建库参考中的字段说明，已有库不必重跑 CREATE TABLE。
 -- 连接时选择目标业务库。
 
 SET NAMES utf8mb4;
@@ -45,20 +49,21 @@ CREATE TABLE talent_job_match (
 
 CREATE TABLE recommend_window (
   id BIGINT NOT NULL AUTO_INCREMENT,
-  job_id BIGINT NOT NULL,
-  job_title VARCHAR(192) NULL,
-  job_facts_token INTEGER UNSIGNED NOT NULL,
+  job_id BIGINT NOT NULL COMMENT '招聘中项目对应的岗位档案 job.id',
+  job_title VARCHAR(192) NULL COMMENT '创建窗口时的岗位名称，历史回看使用',
+  job_facts_token INTEGER UNSIGNED NOT NULL COMMENT '创建窗口时的岗位事实版本，不跨版本恢复窗口',
   job_portrait_token VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT ''
     COMMENT '打开窗口时的岗位画像变更令牌，空值表示早期窗口',
-  replacement_window_id BIGINT NULL COMMENT '同一档案按新生效画像重算的推荐窗口 ID',
-  model_version VARCHAR(64) COLLATE utf8mb4_bin NOT NULL,
+  replacement_window_id BIGINT NULL COMMENT '重算后的窗口 ID，NULL 表示尚未被替代',
+  model_version VARCHAR(64) COLLATE utf8mb4_bin NOT NULL
+    COMMENT '窗口采用的匹配规则版本，版本变化时另建替代窗口',
   facet_version INTEGER UNSIGNED NULL,
   lexicon_version INTEGER UNSIGNED NULL,
   assessed_on DATE NULL,
   upper_talent_id BIGINT NOT NULL,
   after_talent_id BIGINT NOT NULL DEFAULT 0,
-  scan_complete TINYINT UNSIGNED NOT NULL DEFAULT 0,
-  window_size SMALLINT UNSIGNED NOT NULL,
+  scan_complete TINYINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '是否已扫描完该窗口的候选基础池',
+  window_size SMALLINT UNSIGNED NOT NULL COMMENT '该窗口正式席位上限，满席时不补位',
   unknown_count INTEGER UNSIGNED NOT NULL DEFAULT 0,
   excluded_count INTEGER UNSIGNED NOT NULL DEFAULT 0,
   created_by VARCHAR(64) NOT NULL DEFAULT '9527',
@@ -67,6 +72,7 @@ CREATE TABLE recommend_window (
   updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
   is_deleted BIGINT UNSIGNED NOT NULL DEFAULT 0,
   PRIMARY KEY (id),
+  -- 工作台在同岗位、同事实版本的活动窗口中按 id 取最新，再核对 replacement_window_id。
   KEY idx_recommend_window_job (job_id, job_facts_token, is_deleted, id)
 )ENGINE=InnoDB CHARSET=utf8mb4 COMMENT='岗位推荐窗口、画像变更校验和资格扫描游标' COLLATE utf8mb4_0900_ai_ci;
 
@@ -82,6 +88,7 @@ CREATE TABLE recommend_window_item (
   PRIMARY KEY (id),
   CONSTRAINT uk_recommend_window_talent UNIQUE (window_id, talent_id),
   CONSTRAINT uk_recommend_window_position UNIQUE (window_id, position),
+  -- 复核列表在该窗口内按 id 游标翻页，并按 decision 与资格证据过滤。
   KEY idx_recommend_window_item_match (match_id)
 )ENGINE=InnoDB CHARSET=utf8mb4 COMMENT='推荐窗口的人才去重、匹配结果和可见状态' COLLATE utf8mb4_0900_ai_ci;
 

@@ -2,8 +2,9 @@
 
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
+from unicodedata import category
 
-from sqlalchemy import func, select, update
+from sqlalchemy import and_, func, select, update
 from sqlalchemy.dialects.mysql import insert
 
 from app.common.enums.recommendation_enums import (
@@ -13,12 +14,15 @@ from app.common.enums.recommendation_enums import (
 from app.common.enums.talent_enums import ProfileState
 from app.common.facets import FACET_VERSION
 from app.common.util.database_util import actor_fields, database_now, inserted
+from app.common.util.resume_contact_mask import ResumeContactMask
 from app.dao.portrait_jobs import (
     current_portrait_token,
     lock_current_job,
     read_current_fact,
     read_job_requirements,
+    visible_window_owner,
 )
+from app.dao.talent_sources import primary_resume_city
 from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError
 from app.models.recommendation import (
@@ -27,13 +31,21 @@ from app.models.recommendation import (
     talent_job_match,
     talent_job_match_item,
 )
+from app.models.resume import (
+    resume,
+    resume_basic,
+    resume_education,
+    resume_work_experience,
+)
 from app.models.system import sys_talent_search_refresh
-from app.models.talent import talent
+from app.models.talent import talent, talent_portrait
 from app.schemas.job_portrait import PORTRAIT_KIND_DIMENSIONS, canonical_portrait_tier
 from app.schemas.recommendation import (
     RecommendationCandidate,
     RecommendationExclusion,
+    RecommendationProfileSummary,
     RecommendationReview,
+    RecommendationReviewPage,
     RecommendationWindow,
 )
 from app.services.concepts import (
@@ -43,6 +55,7 @@ from app.services.concepts import (
     requirement_expansions,
 )
 from app.services.job.portrait_rules import comparable_problem
+from app.services.talent.directory import directory_resume_source
 from app.services.talent.job_fit import (
     catalog_criteria,
     compare_criteria,
@@ -54,10 +67,15 @@ from app.services.talent.profile import read_current_profile
 from app.services.talent.profile_facet_projection import read_published_match_facts
 from app.services.talent.profile_visibility import current_publications
 from app.services.talent.recommendation_feedback import feedback_by_item
-from app.services.talent.search_projection import candidate_rows, lexical_candidates
+from app.services.talent.search_projection import (
+    can_recommend,
+    candidate_rows,
+    lexical_candidates,
+)
 from app.services.talent.vector_recall import vector_candidates
 
-MODEL_VERSION = "facet-match-v1"
+MODEL_VERSION = "facet-match-v3"
+_PROFILE_MASK = ResumeContactMask([])
 _BATCH_SIZE = 120
 _CANDIDATE_CATALOGS = {
     "skill": "skill",
@@ -220,6 +238,15 @@ def _ranking_hits(results):
     return verified, hits["preferred"], hits["tag"]
 
 
+def _qualification_decision(results):
+    hard = [result for result in results if result.required]
+    if any(result.state == "gap" and result.evidence for result in hard):
+        return RecommendationDecision.EXCLUDED
+    if any(result.state != "supported" or not result.evidence for result in hard):
+        return RecommendationDecision.UNKNOWN
+    return RecommendationDecision.ELIGIBLE
+
+
 def _fit_intent(portrait, header, today):
     summary = assess_opportunities(portrait, header, None, today)
     return summary.status, summary.fields, summary.source
@@ -336,15 +363,10 @@ def _evaluate(connection, window, rows, header, criteria, today, actor, requirem
             portrait, criteria, months, today, strict=True, work_evidence=proof
         )
         opportunity = assess_opportunities(portrait, header, requirements, today)
-        hard = {result.state for result in results if result.required}
+        decision = _qualification_decision(results)
         results.extend(opportunity.results)
         match_id = None
-        if "gap" in hard:
-            decision = RecommendationDecision.EXCLUDED
-        elif hard & {"partial", "unknown"}:
-            decision = RecommendationDecision.UNKNOWN
-        else:
-            decision = RecommendationDecision.ELIGIBLE
+        if decision == RecommendationDecision.ELIGIBLE:
             match_id = _save_match(
                 connection,
                 window,
@@ -429,8 +451,8 @@ def _match_order(row):
     return (
         -sum(preferred),
         tuple(-count for count in preferred),
-        intent,
         tuple(-count for count in detail.get("tag_hits", (0, 0, 0))),
+        intent,
         row["talent_id"],
     )
 
@@ -482,6 +504,7 @@ def _read_window(connection, window_id, *, lock=False):
     statement = select(recommend_window).where(
         recommend_window.c.id == window_id,
         recommend_window.c.is_deleted == 0,
+        visible_window_owner(recommend_window.c.job_id),
     )
     row = (
         connection.execute(statement.with_for_update() if lock else statement)
@@ -564,78 +587,238 @@ def _window_item_details(connection, identifiers):
     return grouped
 
 
-def _window_review(connection, window, now):
-    item, match = recommend_window_item.c, talent_job_match_item.c
-    pending = connection.execute(
-        select(item.id, item.talent_id, item.profile_version)
+def _live_review_rows(
+    connection,
+    window_id,
+    now,
+    decision,
+    limit,
+    *,
+    requirement_id=None,
+    after_id=0,
+    contact_permission=None,
+):
+    """Apply source validity before the visible page limit without offset drift."""
+    item, detail, t, p = (
+        recommend_window_item.c,
+        talent_job_match_item.c,
+        talent.c,
+        talent_portrait.c,
+    )
+    source = recommend_window_item.join(talent, t.id == item.talent_id).join(
+        talent_portrait, p.talent_id == t.id
+    )
+    statement = (
+        select(item.id, item.talent_id, item.profile_version, t.contact_consent_status)
+        .select_from(source)
         .where(
-            item.window_id == window["id"],
-            item.decision == RecommendationDecision.UNKNOWN,
-            item.profile_version.is_not(None),
+            item.window_id == window_id,
+            item.decision == decision,
+            item.profile_version == p.profile_version,
+            can_recommend(now.date()),
         )
-        .order_by(item.id)
-        .limit(window["window_size"])
-    ).all()
-    live = (
-        current_publications(
+    )
+    if contact_permission == "confirmed":
+        statement = statement.where(t.contact_consent_status == 1)
+    elif contact_permission == "unknown":
+        statement = statement.where(t.contact_consent_status != 1)
+    if requirement_id is not None:
+        states = (
+            ("partial", "unknown")
+            if decision == RecommendationDecision.UNKNOWN
+            else ("gap",)
+        )
+        statement = statement.where(
+            select(detail.id)
+            .where(
+                detail.window_item_id == item.id,
+                detail.requirement_id == requirement_id,
+                detail.qualification == 1,
+                detail.verdict.in_(states),
+            )
+            .exists()
+        )
+    visible = []
+    # SQL handles normal eligibility. Publication/source verification may reject
+    # further rows, so keep seeking beyond the first SQL page to fill the result.
+    while len(visible) < limit:
+        rows = connection.execute(
+            statement.where(item.id > after_id).order_by(item.id).limit(_BATCH_SIZE)
+        ).all()
+        if not rows:
+            break
+        live = current_publications(
             connection,
             candidate_rows(
-                connection, now.date(), owners=tuple(row.talent_id for row in pending)
+                connection, now.date(), owners=tuple(row.talent_id for row in rows)
             ),
             for_directory=True,
         )
-        if pending
-        else {}
-    )
-    pending = [
-        row
-        for row in pending
-        if live.get(row.talent_id, {}).get("profile_version") == row.profile_version
-    ]
-    item_ids = [row.id for row in pending]
+        visible.extend(
+            row
+            for row in rows
+            if live.get(row.talent_id, {}).get("profile_version") == row.profile_version
+        )
+        after_id = rows[-1].id
+        if len(rows) < _BATCH_SIZE:
+            break
+    return visible[:limit]
+
+
+def _reviews_for_rows(connection, rows):
+    item_ids = [row.id for row in rows]
     by_item = _window_item_details(connection, item_ids)
     feedback = feedback_by_item(connection, item_ids)
-    exclusions = connection.execute(
+    return [
+        RecommendationReview(
+            talent_id=str(row.talent_id),
+            profile_version=row.profile_version,
+            contact_permission="confirmed"
+            if row.contact_consent_status == 1
+            else "unknown",
+            requirements=by_item.get(row.id, []),
+            feedback=feedback.get(row.id, []),
+        )
+        for row in rows
+    ]
+
+
+def _window_review(connection, window, now):
+    pending = _live_review_rows(
+        connection,
+        window["id"],
+        now,
+        RecommendationDecision.UNKNOWN,
+        window["window_size"],
+    )
+    return (
+        _reviews_for_rows(connection, pending),
+        _review_groups(
+            connection, window["id"], RecommendationDecision.EXCLUDED, ("gap",)
+        ),
+        _review_groups(
+            connection,
+            window["id"],
+            RecommendationDecision.UNKNOWN,
+            ("partial", "unknown"),
+        ),
+    )
+
+
+def _review_groups(connection, window_id, decision, verdicts):
+    item, match = recommend_window_item.c, talent_job_match_item.c
+    rows = connection.execute(
         select(match.requirement_id, func.min(match.label), func.count())
         .join(recommend_window_item, item.id == match.window_item_id)
         .where(
-            item.window_id == window["id"],
-            item.decision == RecommendationDecision.EXCLUDED,
+            item.window_id == window_id,
+            item.decision == decision,
             match.qualification == 1,
-            match.verdict == "gap",
+            match.verdict.in_(verdicts),
         )
         .group_by(match.requirement_id)
         .order_by(func.count().desc(), match.requirement_id)
     )
-    return (
-        [
-            RecommendationReview(
-                talent_id=str(row.talent_id),
-                profile_version=row.profile_version,
-                requirements=by_item.get(row.id, []),
-                feedback=feedback.get(row.id, []),
-            )
-            for row in pending
-        ],
-        [
-            RecommendationExclusion(
-                requirement_id=str(requirement_id), label=label, count=count
-            )
-            for requirement_id, label, count in exclusions
-        ],
+    return [
+        RecommendationExclusion(
+            requirement_id=str(requirement_id), label=label, count=count
+        )
+        for requirement_id, label, count in rows
+    ]
+
+
+def _name_label(value):
+    # A parsed "name" is untrusted text, not a contact field. Fall back to the
+    # talent id instead of exposing pasted phone numbers, emails or markup.
+    value = (value or "").strip()
+    if not value or not any(char.isalpha() for char in value):
+        return None
+    if not all(
+        char.isalpha() or category(char).startswith("M") or char in " .·・-'’"
+        for char in value
+    ):
+        return None
+    return value
+
+
+def _profile_label(value):
+    normalized = " ".join((value or "").split())
+    return _PROFILE_MASK.text(normalized) if normalized else None
+
+
+def _visible_profiles(connection, visible, today):
+    if not visible:
+        return {}
+    versions = {row["talent_id"]: row["profile_version"] for row in visible}
+    t, p, r = talent.c, talent_portrait.c, resume.c
+    basic, work, education = (
+        resume_basic.c,
+        resume_work_experience.c,
+        resume_education.c,
     )
+    rows = connection.execute(
+        select(
+            t.id,
+            p.profile_version,
+            basic.name,
+            work.position_title,
+            work.company_name,
+            education.education_level,
+            p.total_work_months,
+            primary_resume_city(
+                basic.current_city_code,
+                basic.current_location_raw,
+                basic.current_location,
+            ).label("current_location"),
+        )
+        .select_from(
+            directory_resume_source(with_intent=False).join(
+                talent_portrait, and_(p.talent_id == t.id, p.is_deleted == 0)
+            )
+        )
+        .where(
+            t.id.in_(versions),
+            can_recommend(today),
+            r.id == p.published_resume_id,
+            r.revision == p.published_resume_revision,
+        )
+    )
+    return {
+        row.id: (
+            _name_label(row.name),
+            RecommendationProfileSummary(
+                recent_position=_profile_label(row.position_title),
+                recent_company=_profile_label(row.company_name),
+                education_level=row.education_level
+                if row.education_level in {1, 2, 3, 4, 5, 6}
+                else None,
+                total_work_months=row.total_work_months,
+                current_location=_profile_label(row.current_location),
+            ),
+        )
+        for row in rows
+        if versions[row.id] == row.profile_version
+    }
 
 
-def _response(connection, window, header, now, *, archived=False):
+def _response(connection, window, header, now, *, archived=False, requirements=None):
     matches = _live_matches(connection, window, now)
-    visible = sorted(
-        (row for row in matches if row["position"] is not None),
-        key=lambda row: row["position"],
-    )
-    pending, exclusions = _window_review(connection, window, now)
+    visible = [row for row in matches if row["position"] is not None]
+    if archived:
+        visible.sort(key=lambda row: row["position"])
+    pending, exclusions, pending_conditions = _window_review(connection, window, now)
+    profiles = {} if archived else _visible_profiles(connection, visible, now.date())
     item_ids = [row["item_id"] for row in visible]
     details = _window_item_details(connection, item_ids)
     feedback = feedback_by_item(connection, item_ids)
+    has_more = not archived and (
+        not window["scan_complete"] or len(matches) > len(visible)
+    )
+    criteria = (
+        list(catalog_criteria(header, requirements))
+        if requirements is not None
+        else None
+    )
     return RecommendationWindow(
         id=str(window["id"]),
         job_id=str(window["job_id"]),
@@ -643,10 +826,24 @@ def _response(connection, window, header, now, *, archived=False):
         size=window["window_size"],
         unknown_count=window["unknown_count"],
         excluded_count=window["excluded_count"],
-        has_more=not archived
-        and (not window["scan_complete"] or len(matches) > len(visible)),
+        has_more=has_more,
+        scan_complete=bool(window["scan_complete"]),
+        can_refill=has_more and len(visible) < window["window_size"],
+        has_qualification_rules=None
+        if criteria is None
+        else any(rule.required for rule in criteria),
+        has_effective_criteria=None
+        if criteria is None
+        else any(
+            rule.required
+            or rule.use_rank is not False
+            and rule.tier in {"preferred", "tag"}
+            and rule.use not in {"opportunity", "review"}
+            for rule in criteria
+        ),
         pending=pending,
         exclusion_reasons=exclusions,
+        pending_conditions=pending_conditions,
         facet_version=window["facet_version"],
         lexicon_version=window["lexicon_version"],
         archived=archived,
@@ -654,9 +851,18 @@ def _response(connection, window, header, now, *, archived=False):
             RecommendationCandidate(
                 match_id=str(row["match_id"]),
                 talent_id=str(row["talent_id"]),
+                display_name=profiles.get(row["talent_id"], (None, None))[0],
+                profile_summary=profiles.get(row["talent_id"], (None, None))[1],
                 position=row["position"],
                 profile_version=row["profile_version"],
                 score=row["score"],
+                preferred_hits=list(
+                    (row["score_detail"] or {}).get(
+                        "preferred_hits",
+                        (row["score_detail"] or {}).get("priority_hits", ()),
+                    )
+                ),
+                tag_hits=list((row["score_detail"] or {}).get("tag_hits", ())),
                 reason=row["reason_summary"],
                 requirements=details.get(row["item_id"])
                 or [
@@ -786,6 +992,7 @@ def open_window(engine, settings, job_id, size, actor):
             _read_window(connection, window_id),
             header,
             database_now(connection),
+            requirements=requirements,
         )
 
 
@@ -909,7 +1116,7 @@ def read_window(engine, window_id, *, actor=None, settings=None, historical=Fals
                 requirements,
             )
             window = _read_window(connection, window_id)
-        return _response(connection, window, header, now)
+        return _response(connection, window, header, now, requirements=requirements)
 
 
 def _recall_names(connection, settings, expansions):
@@ -925,45 +1132,40 @@ def _recall_names(connection, settings, expansions):
     )
 
 
+def window_reviews(engine, window_id, query):
+    decision = (
+        RecommendationDecision.UNKNOWN
+        if query.decision == "pending"
+        else RecommendationDecision.EXCLUDED
+    )
+    with engine.connect() as connection:
+        _read_window(connection, window_id)
+        rows = _live_review_rows(
+            connection,
+            window_id,
+            database_now(connection),
+            decision,
+            query.page_size + 1,
+            requirement_id=int(query.requirement_id) if query.requirement_id else None,
+            after_id=int(query.after_id) if query.after_id else 0,
+            contact_permission=query.contact_permission,
+        )
+        items = rows[: query.page_size]
+        return RecommendationReviewPage(
+            items=_reviews_for_rows(connection, items),
+            next_cursor=str(items[-1].id) if len(rows) > query.page_size else None,
+        )
+
+
 def exclusion_details(engine, window_id, requirement_id):
     with engine.connect() as connection:
         window = _read_window(connection, window_id)
-        item, match = recommend_window_item.c, talent_job_match_item.c
-        rows = connection.execute(
-            select(item.id, item.talent_id, item.profile_version)
-            .join(talent_job_match_item, match.window_item_id == item.id)
-            .where(
-                item.window_id == window["id"],
-                item.decision == RecommendationDecision.EXCLUDED,
-                match.requirement_id == requirement_id,
-                match.qualification == 1,
-                match.verdict == "gap",
-            )
-            .order_by(item.id)
-            .limit(window["window_size"])
-        ).all()
-        if not rows:
-            return []
-        live = current_publications(
+        rows = _live_review_rows(
             connection,
-            candidate_rows(
-                connection,
-                database_now(connection).date(),
-                owners=tuple(row.talent_id for row in rows),
-            ),
-            for_directory=True,
+            window_id,
+            database_now(connection),
+            RecommendationDecision.EXCLUDED,
+            window["window_size"],
+            requirement_id=requirement_id,
         )
-        rows = [
-            row
-            for row in rows
-            if live.get(row.talent_id, {}).get("profile_version") == row.profile_version
-        ]
-        details = _window_item_details(connection, [row.id for row in rows])
-        return [
-            RecommendationReview(
-                talent_id=str(row.talent_id),
-                profile_version=row.profile_version,
-                requirements=details.get(row.id, []),
-            )
-            for row in rows
-        ]
+        return _reviews_for_rows(connection, rows)

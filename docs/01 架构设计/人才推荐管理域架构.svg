@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2448 1704" width="2448" height="1704" role="img" aria-labelledby="title desc" data-diagram-type="architecture" data-style-id="1" data-quality-profile="showcase" data-min-node-gap="40" data-max-bends-per-edge="2" data-max-bridged-crossings="0">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2448 2004" width="2448" height="2004" role="img" aria-labelledby="title desc" data-diagram-type="architecture" data-style-id="1" data-quality-profile="showcase" data-min-node-gap="40" data-max-bends-per-edge="2" data-max-bridged-crossings="0">
   <title id="title">人才推荐管理域架构</title>
-  <desc id="desc">按招聘中岗位的生效画像生成召回请求，复查索引结果并从 MySQL 读取资格候选。窗口逐项核对硬性条件，先比较有证据的优先条件命中总数，再依次比较高、常规、补充优先级的命中数、求职意向、有证据的岗位标签命中数与人才 ID，保存首次推荐时间和补位游标。</desc>
+  <desc id="desc">按招聘中岗位的生效画像生成召回请求，复查索引结果并从 MySQL 读取资格候选。窗口逐项核对硬性条件，先比较有证据的优先条件命中总数，再依次比较高、常规、补充优先级的命中数、有证据的岗位标签加分、求职意向与人才 ID，保存首次推荐时间和补位游标。</desc>
   <style>
 text{font-family:'Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif;fill:#183138}
 .heading{font-size:49px;font-weight:700}.subtitle{font-size:23px;fill:#3d565b}
@@ -13,10 +13,10 @@ text{font-family:'Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei','Noto Sa
       <path d="M 0 1 L 9 5 L 0 9 Z" fill="#28565f" />
     </marker>
   </defs>
-  <rect x="0" y="0" width="2448" height="1704" fill="#fff" data-graph-role="background" />
+  <rect x="0" y="0" width="2448" height="2004" fill="#fff" data-graph-role="background" />
   <g id="heading" data-graph-role="reserved" data-graph-bounds="48 29 2400 131">
     <text x="48" y="79" class="heading">人才推荐管理域架构</text>
-    <text x="48" y="119" class="subtitle">岗位生效画像 · 词法与向量召回 · 资格核验 · 推荐窗口</text>
+    <text x="48" y="119" class="subtitle">以岗找人 / 招聘中项目 → 生效画像 → 多路召回 → 资格核验 → 候选席位</text>
   </g>
   <rect x="28" y="151" width="2392" height="212" rx="14" fill="#f5f9f7" stroke="#b9ceca" stroke-width="1.5" stroke-dasharray="5 5" />
   <g id="relationships">
@@ -59,8 +59,8 @@ text{font-family:'Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei','Noto Sa
   <g id="index" data-graph-role="node" data-node-id="index" data-graph-bounds="1902 193 2400 339">
     <rect x="1902" y="193" width="498" height="146" rx="12" fill="#edf4e9" stroke="#b9d2b2" stroke-width="1.5" />
     <text x="1926" y="235" class="component">人才检索投影</text>
-    <text x="1926" y="267" class="copy">从 MySQL 已发布画像异步投影</text>
-    <text x="1926" y="295" class="copy">词法信号进入 ES，标准概念进入向量库</text>
+    <text x="1926" y="267" class="copy">本人实操从已确认经历提取，保留原文</text>
+    <text x="1926" y="295" class="copy">画像发布后投影到 ES 与已启用向量库</text>
     <text x="1926" y="323" class="copy">两路各自确认人才 ID、画像版本和代次</text>
   </g>
   <g id="recall-heading" data-graph-role="reserved" data-graph-bounds="48 383 1048 454">
@@ -142,8 +142,8 @@ text{font-family:'Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei','Noto Sa
   <g id="verify" data-graph-role="node" data-node-id="verify" data-graph-bounds="48 1066 546 1255">
     <rect x="48" y="1066" width="498" height="189" rx="12" fill="#e8f4f1" stroke="#a9cfc5" stroke-width="1.5" />
     <text x="72" y="1108" class="component">核验硬性条件</text>
-    <text x="72" y="1141" class="copy">按发布的人才事实逐项复核</text>
-    <text x="72" y="1170" class="copy">复合条件支持全部、任一及同段经历</text>
+    <text x="72" y="1141" class="copy">硬条件必须可追溯，岗位标题不等于实操</text>
+    <text x="72" y="1170" class="copy">先核证，再聚合全部、任一和同段要求</text>
     <text x="72" y="1199" class="copy">不符合、待核验写入窗口明细</text>
     <text x="72" y="1228" class="copy">已通过者写入人才匹配结果</text>
   </g>
@@ -160,16 +160,16 @@ text{font-family:'Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei','Noto Sa
     <text x="1308" y="1108" class="component">按优先条件命中排序</text>
     <text x="1308" y="1141" class="key">先比有证据的优先条件命中总数</text>
     <text x="1308" y="1170" class="copy">同数依次比高、常规、补充级命中数</text>
-    <text x="1308" y="1199" class="copy">再比意向和有证据的标签命中数</text>
+    <text x="1308" y="1199" class="copy">再比有证据的标签加分，其次求职意向</text>
     <text x="1308" y="1228" class="copy">仍并列时按人才 ID 升序</text>
   </g>
   <g id="publish" data-graph-role="node" data-node-id="publish" data-graph-bounds="1902 1066 2400 1255">
     <rect x="1902" y="1066" width="498" height="189" rx="12" fill="#edf4e9" stroke="#b9d2b2" stroke-width="1.5" />
     <text x="1926" y="1108" class="component">发布并维护窗口</text>
     <text x="1926" y="1141" class="key">占用席位时记录首次推荐时间</text>
-    <text x="1926" y="1170" class="copy">失效席位按顺序从当前候补补齐</text>
+    <text x="1926" y="1170" class="copy">有空席才继续核验补位，并非下一批</text>
     <text x="1926" y="1199" class="copy">读取或补位时校验当前岗位资格</text>
-    <text x="1926" y="1228" class="copy">同一档案的生效画像变化后重算窗口</text>
+    <text x="1926" y="1228" class="copy">画像或规则变更创建替代窗口</text>
   </g>
   <path d="M 48 1288 H 2400" fill="none" stroke="#cbd7d9" />
   <g id="example-heading" data-graph-role="reserved" data-graph-bounds="48 1299 2400 1375">
@@ -237,5 +237,18 @@ text{font-family:'Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei','Noto Sa
     <text x="2250" y="1565" class="copy" text-anchor="middle">2</text>
     <text x="1284" y="1601" class="muted">只计有证据的命中，同段条件组按一组计。仍并列时按人才 ID 升序。</text>
     <text x="1284" y="1633" class="key">乙命中两项优先条件，排在命中一项的甲前。</text>
+  </g>
+  <g id="workspace-journey">
+    <line x1="48" y1="1689" x2="2400" y2="1689" stroke="#b9ceca"/>
+    <text x="48" y="1740" class="section">以岗找人工作台</text>
+    <text x="48" y="1780" class="muted">两个区域共享选中岗位；切换时只展示该岗位的推荐数据。</text>
+    <rect x="48" y="1810" width="684" height="148" rx="10" fill="#edf5f1" stroke="#b9ceca"/>
+    <text x="75" y="1854" class="component">左栏 30% · 招聘中项目</text>
+    <text x="75" y="1895" class="copy">岗位档案及招聘状态来自 job 与 job_basic。</text>
+    <text x="75" y="1931" class="muted">搜索、选择岗位；招聘状态不等于画像可推荐。</text>
+    <rect x="762" y="1810" width="1638" height="148" rx="10" fill="#eff5fa" stroke="#b9cbdc"/>
+    <text x="792" y="1854" class="component">右栏 70% · 当前岗位的人才推荐</text>
+    <text x="792" y="1895" class="copy">在窗口内查看已入席人才、分级命中及证据；待核验与明确排除按条件翻页。</text>
+    <text x="792" y="1931" class="muted">实时已入席人才按可见性补读姓名；历史窗口查询与当期推荐独立。</text>
   </g>
 </svg>

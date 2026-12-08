@@ -7,7 +7,11 @@ from sqlalchemy import select, update
 from app.common.util.database_util import database_now, inserted
 from app.common.util.datetime_util import api_time
 from app.common.util.resume_profile_util import redact_resume_text
-from app.dao.portrait_jobs import current_portrait_token, lock_current_job
+from app.dao.portrait_jobs import (
+    current_portrait_token,
+    lock_current_job,
+    visible_window_owner,
+)
 from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError
 from app.models.recommendation import (
@@ -83,6 +87,7 @@ def record_feedback(engine, window_id, talent_id, body, actor):
                 .where(
                     window.id == window_id,
                     window.is_deleted == 0,
+                    visible_window_owner(window.job_id),
                     item.talent_id == talent_id,
                 )
                 .with_for_update()

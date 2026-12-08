@@ -4,7 +4,11 @@ import type { components } from '../../api/schema'
 import { sourceTypeLabels } from '../../views/talents/sourceRegister'
 
 type Result = components['schemas']['RequirementResult']
-defineProps<{ items: Result[]; jobId?: string }>()
+defineProps<{ items: Result[]; jobId?: string; talentId?: string; allowFeedback?: boolean }>()
+defineEmits<{ review: [requirementId: string] }>()
+const grades = {
+  EXACT: '精确对应', NARROWER: '下位概念对应', IMPLIES: '定向关系支持', BROADER: '仅上位概念', RELATED: '仅相关',
+} as const
 const states = { supported: '满足', partial: '部分满足', gap: '明确不满足', unknown: '资料不足' } as const
 function evidenceRows(item: Result) {
   return [item, ...(item.terms ?? [])].filter(row => row.evidence?.length || row.jobEvidence?.length)
@@ -26,6 +30,7 @@ function conditionBadge(item: Result) {
         <strong>{{ item.requirement }}</strong>
         <span v-if="item.facetName" class="job-match-tier">{{ item.facetName }}</span>
         <span class="job-match-tier">{{ conditionBadge(item) }}</span>
+        <span v-if="item.matchGrade" class="job-match-grade">{{ grades[item.matchGrade] }}</span>
       </div>
       <p>{{ item.observation }}</p>
       <template v-if="item.terms?.length">
@@ -34,6 +39,7 @@ function conditionBadge(item: Result) {
           <li v-for="(term, termIndex) in item.terms" :key="term.termId || termIndex" :data-fit-state="term.state">
             <span class="job-match-state">{{ states[term.state] }}</span> {{ term.requirement }}
             <span v-if="term.facetName" class="job-match-tier">{{ term.facetName }}</span>
+            <span v-if="term.matchGrade" class="job-match-grade">{{ grades[term.matchGrade] }}</span>
             <p>{{ term.observation }}</p>
           </li>
         </ul>
@@ -44,7 +50,7 @@ function conditionBadge(item: Result) {
         <div v-for="(row, rowIndex) in evidenceRows(item)" :key="row.termId || rowIndex">
           <strong v-if="row !== item">{{ row.requirement }}</strong>
           <template v-if="row.jobEvidence?.length">
-            <RouterLink v-if="jobId" class="text-button" :to="{ name: 'jobs', query: { id: jobId, requirement: row.termId || item.requirementId || undefined } }">岗位依据</RouterLink>
+            <RouterLink v-if="jobId" class="text-button" :to="{ name: 'jobs', query: { id: jobId, requirement: row.termId || item.requirementId || undefined } }">岗位依据（打开当前岗位）</RouterLink>
             <span v-else class="secondary">岗位依据</span>
             <ul class="job-match-evidence" aria-label="岗位条件证据">
               <li v-for="(source, sourceIndex) in row.jobEvidence" :key="sourceIndex">
@@ -57,12 +63,16 @@ function conditionBadge(item: Result) {
             <ul class="job-match-evidence" aria-label="人才资料证据">
               <li v-for="(source, sourceIndex) in row.evidence" :key="sourceIndex">
                 <q>{{ source.snippet }}</q>
-                <span> · {{ sourceTypeLabels[source.sourceType] }} · 修订 {{ source.revision }}</span>
+                <span> · 简历 #{{ source.resumeId }} · 修订 {{ source.revision }} · {{ sourceTypeLabels[source.sourceType] }} #{{ source.recordId }}</span>
+                <span v-if="source.supplementId"> · 补充采纳 #{{ source.supplementId }}</span>
+                <RouterLink v-if="talentId" class="source-link" :to="{ name: 'resumes', query: { id: source.resumeId, fromTalent: talentId, action: 'source' } }">打开当前来源档案</RouterLink>
               </li>
             </ul>
           </template>
         </div>
       </details>
+      <button v-if="allowFeedback && item.requirementId" class="text-button job-match-feedback" type="button"
+        :aria-label="'反馈条件：' + item.requirement" @click="$emit('review', item.requirementId)">反馈此条件</button>
     </li>
   </ul>
 </template>
@@ -71,7 +81,7 @@ function conditionBadge(item: Result) {
 .job-match-results, .job-match-evidence { margin: 0; padding: 0; list-style: none; }
 .job-match-result { padding-block: 8px; border-block-end: 1px solid var(--soft-rule); overflow-wrap: anywhere; }
 .job-match-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; }
-.job-match-tier, .job-match-evidence span { color: var(--quiet); font-size: var(--font-size-caption); }
+.job-match-tier, .job-match-grade, .job-match-evidence span { color: var(--quiet); font-size: var(--font-size-caption); }
 .job-match-result p { margin: 3px 0 0; color: var(--quiet); }
 .job-match-state {
   padding: 2px 7px;
@@ -92,4 +102,6 @@ function conditionBadge(item: Result) {
 .job-match-terms li { padding-block: 3px; }
 .job-match-evidence { margin-block-start: 5px; padding-inline-start: 8px; border-inline-start: 2px solid var(--rule); }
 .job-match-evidence li + li { margin-block-start: 4px; }
+.source-link { display: block; width: fit-content; }
+.job-match-feedback { margin-block-start: 4px; }
 </style>

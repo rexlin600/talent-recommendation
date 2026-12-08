@@ -92,12 +92,12 @@ def _meaningful_intent(intent):
     )
 
 
-def _directory_source():
+def directory_resume_source(*, with_intent=True):
     # Match the résumé ordering used to choose the education and work summaries.
     education = resume_education
     work = resume_work_experience
     intent = resume_intent
-    return (
+    source = (
         primary_resume_source()
         .outerjoin(
             education,
@@ -120,16 +120,18 @@ def _directory_source():
                 ),
             ),
         )
-        .outerjoin(
-            intent,
-            and_(
-                intent.c.resume_id == resume.c.id,
-                intent.c.id
-                == _selected_row(
-                    intent, lambda c: (c.is_primary.desc(),), where=_meaningful_intent
-                ),
+    )
+    if not with_intent:
+        return source
+    return source.outerjoin(
+        intent,
+        and_(
+            intent.c.resume_id == resume.c.id,
+            intent.c.id
+            == _selected_row(
+                intent, lambda c: (c.is_primary.desc(),), where=_meaningful_intent
             ),
-        )
+        ),
     )
 
 
@@ -146,7 +148,7 @@ def _directory_cities():
 
 
 def _select_summary(source=None, cities=None, *, include_demographics=False):
-    source = _directory_source() if source is None else source
+    source = directory_resume_source() if source is None else source
     location, expected_city = _directory_cities() if cities is None else cities
     t, p, r = talent.c, talent_portrait.c, resume.c
     basic, education, work, intent = (
@@ -379,7 +381,7 @@ def _published_filter(
 
 def list_talents(engine: Engine, params: TalentDirectorySearch) -> TalentList:
     t = talent.c
-    source = _directory_source()
+    source = directory_resume_source()
     location, expected_city = _directory_cities()
     filters = _directory_filters(params, location, expected_city)
     visible = _select_summary(source, (location, expected_city)).where(*filters)

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
 import type { components } from '../../api/schema'
 import { request, resumeErrorMessage } from '../../api/resumes'
 import RecordTime from './RecordTime.vue'
@@ -10,8 +10,9 @@ type Input = components['schemas']['RecommendationFeedbackInput']
 const props = defineProps<{
   windowId: string; talentId: string; requirements: Requirement[]; records?: Feedback[]; readonly: boolean; allowFit: boolean
 }>()
-const emit = defineEmits<{ saved: [record: Feedback] }>()
+const emit = defineEmits<{ saved: [record: Feedback, windowId: string, talentId: string] }>()
 const kindLabels = { fit: '整体评价', follow_up: '补证', mapping: '映射问题', calibration: '建议校准' } as const
+const quickVerdicts = [1, 2, 3] as const
 const verdictLabels = { 1: '匹配', 2: '不匹配', 3: '信息不足' } as const
 const kind = ref<Input['kind']>(props.allowFit ? 'fit' : 'follow_up')
 const requirementId = ref('')
@@ -21,6 +22,10 @@ const editing = ref(false)
 const saving = ref(false)
 const error = ref('')
 const saved = ref(false)
+const reasonInput = ref<HTMLTextAreaElement>()
+const latestFit = computed(() => props.records?.filter(record => record.kind === 'fit' && record.verdict != null)
+  .reduce<Feedback | undefined>((latest, current) => !latest || current.id.length > latest.id.length ||
+    current.id.length === latest.id.length && current.id > latest.id ? current : latest, undefined))
 const requirements = computed(() => props.requirements.filter(requirement => requirement.requirementId))
 const availableKinds = computed(() => (['fit', 'follow_up', 'mapping', 'calibration'] as const)
   .filter(value => value === 'fit' ? props.allowFit : requirements.value.length > 0))
@@ -31,6 +36,7 @@ onBeforeUnmount(() => controller.abort())
 
 async function save() {
   if (saving.value || props.readonly || !canSave.value) return
+  const { windowId, talentId } = props
   const payload = {
     kind: kind.value, reason: reason.value.trim(),
     requirementId: kind.value === 'fit' ? undefined : requirementId.value,
@@ -41,12 +47,12 @@ async function save() {
   saving.value = true
   error.value = ''
   try {
-    const record = await request<Feedback>(`/windows/${encodeURIComponent(props.windowId)}/candidates/${encodeURIComponent(props.talentId)}/feedback`, {
+    const record = await request<Feedback>(`/windows/${encodeURIComponent(windowId)}/candidates/${encodeURIComponent(talentId)}/feedback`, {
       method: 'POST', signal: controller.signal, headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...payload, requestKey: attempt.requestKey }),
     }, '/v1/recommendations')
     if (controller.signal.aborted) return
-    emit('saved', record)
+    emit('saved', record, windowId, talentId)
     editing.value = false
     saved.value = true
     reason.value = ''
@@ -58,13 +64,28 @@ async function save() {
   }
 }
 
+function start(nextKind?: Input['kind'], target?: string, nextVerdict: Input['verdict'] = null) {
+  if (props.readonly || saving.value) return
+  const next = nextKind ?? (props.allowFit ? 'fit' : 'follow_up')
+  if (kind.value !== next || requirementId.value !== (target ?? '') || verdict.value !== nextVerdict) reason.value = ''
+  kind.value = next
+  requirementId.value = target ?? ''
+  verdict.value = nextVerdict
+  editing.value = true
+  saved.value = false
+  error.value = ''
+  if (target || nextVerdict) void nextTick(() => reasonInput.value?.focus())
+}
+
 function requirementName(id: string) {
   return requirements.value.find(requirement => requirement.requirementId === id)?.requirement || `条件 #${id}`
 }
 </script>
 
 <template>
+  <slot :review="(id: string) => start('follow_up', id)" />
   <div v-if="records?.length || !readonly && (allowFit || requirements.length)" class="recommendation-feedback">
+    <div v-if="latestFit?.verdict" class="feedback-verdict">最新人工评价：<strong>{{ verdictLabels[latestFit.verdict] }}</strong></div>
     <details v-if="records?.length">
       <summary>反馈记录（{{ records.length }}）</summary>
       <ul>
@@ -78,7 +99,13 @@ function requirementName(id: string) {
       </ul>
     </details>
     <template v-if="!readonly">
-      <button v-if="!editing" type="button" class="text-button" @click="editing = true; saved = false; error = ''">记录反馈</button>
+      <div v-if="!editing" class="feedback-entry">
+        <button type="button" class="text-button" @click="start()">{{ latestFit ? '更新评价或记录反馈' : '记录反馈' }}</button>
+        <template v-if="allowFit && !latestFit">
+          <button v-for="value in quickVerdicts" :key="value" type="button" class="quick-verdict"
+            @click="start('fit', undefined, value)">评为{{ verdictLabels[value] }}</button>
+        </template>
+      </div>
       <form v-else @submit.prevent="save">
         <fieldset :disabled="saving">
           <label>反馈类型
@@ -98,7 +125,7 @@ function requirementName(id: string) {
               <option v-for="requirement in requirements" :key="requirement.requirementId!" :value="requirement.requirementId">{{ requirement.requirement }}</option>
             </select>
           </label>
-          <label>原因<textarea v-model="reason" rows="2" maxlength="500" required /></label>
+          <label>原因<textarea ref="reasonInput" v-model="reason" rows="2" maxlength="500" required /></label>
           <p v-if="error" class="inline-error" role="alert">{{ error }}</p>
           <div class="feedback-actions">
             <button type="button" class="text-button" @click="editing = false">取消</button>
@@ -113,10 +140,14 @@ function requirementName(id: string) {
 
 <style scoped>
 .recommendation-feedback { margin-block-start: 6px; display: grid; gap: 4px; }
+.feedback-verdict { color: var(--quiet); font-size: var(--font-size-meta); }
+.feedback-verdict strong { color: var(--ink); }
 .recommendation-feedback summary { cursor: pointer; color: var(--accent); }
 .recommendation-feedback ul { margin: 0; padding-inline-start: 1.3em; }
 .recommendation-feedback p { margin: 3px 0; overflow-wrap: anywhere; }
-.recommendation-feedback > .text-button { justify-self: start; }
+.feedback-entry { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
+.quick-verdict { padding: 2px 6px; border: 1px solid var(--rule); border-radius: 4px; background: var(--paper); color: var(--accent); font-size: var(--font-size-caption); }
+.quick-verdict:hover { background: var(--accent-soft); }
 .recommendation-feedback fieldset { display: grid; gap: 6px; min-width: 0; border: 1px solid var(--rule); margin: 0; padding: 8px; }
 .recommendation-feedback label { display: grid; gap: 3px; }
 .recommendation-feedback time { margin-inline-start: 8px; }

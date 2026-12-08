@@ -1144,6 +1144,9 @@ class ProfileLifecycleTests(unittest.TestCase):
             )
 
     def test_secondary_adoption_becomes_evidence_and_revocation_retires_it(self):
+        from app.services.talent.profile_facet_projection import (
+            read_published_match_facts,
+        )
         from app.services.talent.profile_worker import ProfileWorker
 
         _, owner = self.intake()
@@ -1179,8 +1182,21 @@ class ProfileLifecycleTests(unittest.TestCase):
                 p.talent_id == owner, e.supplement_id == int(adopted["supplementId"])
             )
         )
+        current_version = evidence.where(e.profile_version == p.profile_version)
+
+        def includes_supplement(payload):
+            if isinstance(payload, dict):
+                return payload.get("supplementId") == adopted["supplementId"] or any(
+                    includes_supplement(value) for value in payload.values()
+                )
+            return isinstance(payload, list) and any(
+                includes_supplement(value) for value in payload
+            )
+
+        active_path = f"/v1/talents/{owner}/profile"
+        adopted_edition = self.envelope(self.client.get(active_path))
         with self.engine.connect() as connection:
-            self.assertIn(source["revision"], connection.scalars(evidence).all())
+            self.assertIn(source["revision"], connection.scalars(current_version).all())
         self.envelope(
             self.client.post(
                 path,
@@ -1192,9 +1208,35 @@ class ProfileLifecycleTests(unittest.TestCase):
                 },
             )
         )
+        self.assertFalse(
+            includes_supplement(self.envelope(self.client.get(active_path)))
+        )
         worker.build(100)
+        renewed = self.envelope(self.client.get(active_path))
+        self.assertGreater(renewed["profileVersion"], adopted_edition["profileVersion"])
+        self.assertFalse(includes_supplement(renewed))
         with self.engine.connect() as connection:
-            self.assertEqual(connection.scalars(evidence).all(), [])
+            self.assertEqual(connection.scalars(current_version).all(), [])
+            self.assertIn(source["revision"], connection.scalars(evidence).all())
+            profile_id = connection.scalar(select(p.id).where(p.talent_id == owner))
+            snapshot = read_published_match_facts(
+                connection, profile_id, renewed["profileVersion"]
+            )
+            self.assertIsNotNone(snapshot)
+            self.assertFalse(
+                includes_supplement(
+                    [
+                        snapshot.occupational_facts.model_dump(
+                            mode="json", by_alias=True
+                        ),
+                        *[
+                            group.model_dump(mode="json", by_alias=True)
+                            for group in snapshot.feature_groups
+                        ],
+                    ]
+                )
+            )
+
         # Editing a re-adopted source invalidates the old decision even if its text is restored later.
         second = self.envelope(self.client.post(path, json=request))
         current = self.detail(str(secondary))

@@ -176,7 +176,9 @@ _PORTRAIT_COMPARABLE = {
 }
 _OPPORTUNITY_KINDS = {*OPPORTUNITY_FIELDS, "work_schedule"}
 _OTHER_ACTOR = re.compile(
-    r"团队(?:负责|完成|承接|处理)|同事|第三方|协助|学习|观摩|未(?:曾|参与|负责|处理)|没有|计划|待(?:处理|参与)|需要|要求"
+    r"团队(?:负责|完成|承接|处理)|同事|第三方|协助|学习|观摩|未曾|没有|计划|待(?:处理|参与)|需要|要求"
+    r"|(?:未|不)\s*(?:(?:直接|独立|实际|亲自|单独)\s*)*"
+    r"(?:负责|承担|执行|完成|处理|受理|交付|参与|涉及|复核|核对|办理|操作|开展|登记)"
 )
 _OVERALL_LANGUAGE = {"", "综合", "听说读写", "听、说、读、写"}
 _FORTUNE_LISTING = re.compile(
@@ -1882,7 +1884,17 @@ def _driving_practice(rule, facts):
     return "unknown", "驾驶证与岗位名称均无法单独证明驾驶实操，当前缺少本人执行记录", []
 
 
-def _requirement_evidence(
+def _requirement_evidence(rule, *args, strict=False, **kwargs):
+    result = _compare_requirement(rule, *args, strict=strict, **kwargs)
+    # Strict catalog comparisons and recommendations share the same rule. Apply
+    # this before group aggregation so an unsupported branch cannot supply the
+    # missing half of an ALL or become the winning arm of an ANY.
+    if strict and rule.required and result[0] in {"supported", "gap"} and not result[2]:
+        return "unknown", "现有判断缺少可回查的简历或画像证据，需补充核验", []
+    return result
+
+
+def _compare_requirement(
     rule,
     facts,
     months,
@@ -2232,6 +2244,33 @@ def _match_experience_group(rules, scoped, experiences, as_of, *, strict):
     ]
 
 
+def _review_question(rule):
+    label = f"「{rule.text}」"
+    if rule.same_experience or rule.experience_group:
+        return f"请指出哪一段教育、任职或项目同时支持{label}，并补充对应事实、职责或起止月份。"
+    if (
+        rule.kind in {"years", "experience"}
+        or rule.needs_duration
+        or rule.recency_months
+    ):
+        return f"请补充{label}所指经历的起止年月、本人职责和可核验的实践记录。"
+    if rule.kind == "certificate":
+        return f"请确认{label}的证书名称、等级及有效期；已经续期时补充续期状态，不需提供证件号码。"
+    if rule.kind in {
+        "degree",
+        "education",
+        "academic_degree",
+        "education_mode",
+        "major",
+    }:
+        return f"请补充符合{label}的教育记录、专业及学历或学位是否已取得。"
+    if rule.kind in {"skill", "project", "responsibility_scope", "achievement"}:
+        return (
+            f"请举例说明本人在哪项工作或项目中完成了{label}，具体负责哪些步骤或产出。"
+        )
+    return f"请核实{label}所需的具体事实或凭证。"
+
+
 def compare_criteria(
     portrait, criteria, months, as_of, *, strict=False, work_evidence=()
 ):
@@ -2324,10 +2363,10 @@ def compare_criteria(
                 experience_group=rule.experience_group,
                 evidence=evidence,
                 job_evidence=list(rule.job_evidence),
-                match_grade=grade_checks.get(rule),
+                match_grade=grade_checks.get(rule) if state != "unknown" else None,
                 operator=rule.operator if rule.options else None,
                 same_experience=rule.same_experience,
-                review_question=f"请核实「{rule.text}」所需的具体事实或凭证。"
+                review_question=_review_question(rule)
                 if state in ("partial", "unknown")
                 else None,
                 terms=[
@@ -2342,7 +2381,9 @@ def compare_criteria(
                         observation=term_match[1],
                         evidence=term_match[2],
                         job_evidence=list(option.job_evidence),
-                        match_grade=grade_checks.get(option),
+                        match_grade=grade_checks.get(option)
+                        if term_match[0] != "unknown"
+                        else None,
                     )
                     for option in rule.options
                     if (term_match := term_checks.get(option)) is not None

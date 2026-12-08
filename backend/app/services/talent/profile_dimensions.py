@@ -12,7 +12,10 @@ from app.common.util.project_industry_context import (
     work_industry_contexts,
 )
 from app.common.util.resume_text_util import resume_lookup_key
-from app.services.talent.practice_labels import practice_labels
+from app.services.talent.practice_labels import (
+    practice_labels,
+    responsibility_practices,
+)
 
 WORK = "resume_work_experience"
 PROJECT = "resume_project_experience"
@@ -768,32 +771,36 @@ def skill_mentions(frozen):
             .get("talent_nonpractice_terms", {})
             .get(_experience_ref(table, row), ())
         )
-        if complete:
-            if table == PROJECT:
-                continue
-            archive_skills = [
+        archive_skills = (
+            [
                 item
-                for item in _archived_candidates(frozen, table, row)
+                for item in _archived_candidates(frozen, table, row) or ()
                 if item["catalog"] == "skill"
             ]
-            if any(
+            if complete
+            else []
+        )
+        blockers.update(
+            resume_lookup_key(name)
+            for item in archive_skills
+            if item["relation"] in {"team_environment", "self_reported_skill"}
+            for name in (item.get("rawTerm"), item.get("lookupTerm"), item.get("name"))
+            if name
+        )
+        for field in ("responsibilities", "work_content", "project_content"):
+            for label, excerpt in responsibility_practices(row.get(field)):
+                if resume_lookup_key(label) not in blockers:
+                    yield table, row, label, excerpt, 3, 0
+        if complete and (
+            table == PROJECT
+            or any(
                 skill["relation"] == "practiced_skill"
                 and skill.get("conceptCode")
                 and not skill.get("inferred")
                 for skill in archive_skills
-            ):
-                continue
-            blockers.update(
-                resume_lookup_key(name)
-                for item in archive_skills
-                if item["relation"] in {"team_environment", "self_reported_skill"}
-                for name in (
-                    item.get("rawTerm"),
-                    item.get("lookupTerm"),
-                    item.get("name"),
-                )
-                if name
             )
+        ):
+            continue
         if table == PROJECT:
             for token in _STACK_SEPARATORS.split(row.get("tech_stack") or ""):
                 token = token.strip()

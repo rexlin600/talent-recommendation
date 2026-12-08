@@ -137,6 +137,7 @@ class ProfileWorker:
     def _reusable(self, row, digest, lexicon_version):
         if (
             row["input_digest"] != digest
+            or row["generator_version"] != GENERATOR_VERSION
             or row["source_manifest"] is None
             or row["facet_version"] != FACET_VERSION
             or row["lexicon_version"] != lexicon_version

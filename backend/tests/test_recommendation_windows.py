@@ -5,7 +5,12 @@ from hashlib import sha256
 from unittest.mock import Mock, patch
 from uuid import uuid4
 
+from cryptography.fernet import Fernet
+from fastapi.testclient import TestClient
+from sqlalchemy import delete, select, text, update
+
 from app.apps.web.main import create_app
+from app.common.enums.recommendation_enums import RecommendationDecision
 from app.common.enums.resume_enums import ResumeStatus
 from app.common.util.database_util import database_now, inserted
 from app.core.config import Settings
@@ -44,13 +49,10 @@ from app.services.job.service import JobService
 from app.services.talent import recommendation
 from app.services.talent.profile_worker import ProfileWorker
 from app.services.talent.search_projection import candidate_rows
-from cryptography.fernet import Fernet
-from fastapi.testclient import TestClient
-from sqlalchemy import delete, select, text, update
 
 
 class RecommendationOrderingTests(unittest.TestCase):
-    def test_verified_preferences_rank_before_priority_intent_and_tags(self):
+    def test_verified_preferences_then_bonus_then_intent(self):
         def result(label, tier, priority, *, proof=True, group=None):
             return RequirementResult(
                 requirement=label,
@@ -99,8 +101,34 @@ class RecommendationOrderingTests(unittest.TestCase):
         ]
         self.assertEqual(
             [row["talent_id"] for row in sorted(rows, key=recommendation._match_order)],
-            [5, 4, 3, 2, 6, 1],
+            [5, 2, 4, 3, 6, 1],
         )
+        other_hard = result("工作年限", "hard", 2)
+        for state, proof, expected in (
+            ("supported", True, RecommendationDecision.ELIGIBLE),
+            ("supported", False, RecommendationDecision.UNKNOWN),
+            ("partial", True, RecommendationDecision.UNKNOWN),
+            ("unknown", False, RecommendationDecision.UNKNOWN),
+            ("gap", True, RecommendationDecision.EXCLUDED),
+            ("gap", False, RecommendationDecision.UNKNOWN),
+        ):
+            with self.subTest(state=state, proof=proof):
+                self.assertEqual(
+                    recommendation._qualification_decision(
+                        [
+                            hard,
+                            other_hard.model_copy(
+                                update={
+                                    "state": state,
+                                    "evidence": other_hard.evidence if proof else [],
+                                }
+                            ),
+                            higher,
+                            *tags,
+                        ]
+                    ),
+                    expected,
+                )
         verified, preferred, tag_hits = recommendation._ranking_hits(
             [
                 result("自动补全", "preferred", 3, proof=False),
@@ -325,7 +353,7 @@ class RecommendationWindowMySQLTests(unittest.TestCase):
             self.worker._publish(staged, self.worker._generate(staged)), "published"
         )
 
-    def job(self, *, min_years=2):
+    def job(self, *, min_years=2, skill_kind="tool"):
         with self.engine.begin() as c:
             job = c.execute(
                 text("""
@@ -376,10 +404,14 @@ class RecommendationWindowMySQLTests(unittest.TestCase):
                 text("UPDATE job SET parse_snapshot_id=:snapshot WHERE id=:job"),
                 {"job": job, "snapshot": snapshot},
             )
-            self.publish_job_portrait(c, job, profile, 1, min_years=min_years)
+            self.publish_job_portrait(
+                c, job, profile, 1, min_years=min_years, skill_kind=skill_kind
+            )
         return job
 
-    def publish_job_portrait(self, conn, job, profile, facts_token, *, min_years=2):
+    def publish_job_portrait(
+        self, conn, job, profile, facts_token, *, min_years=2, skill_kind="tool"
+    ):
         change_token = uuid4().hex
         proof = [
             {
@@ -393,7 +425,7 @@ class RecommendationWindowMySQLTests(unittest.TestCase):
             {
                 "tier": "hard" if index == 0 else "preferred",
                 "dimension": "skill_method",
-                "kind": "tool",
+                "kind": skill_kind,
                 "label": name,
                 "concept_code": code,
                 "experience_group": "same-delivery",
@@ -527,6 +559,35 @@ class RecommendationWindowMySQLTests(unittest.TestCase):
         self.assertNotIn(late, self.match_rows(job))
         self.assertEqual(self.envelope(self.client.get(window)), again)
 
+    def test_refill_ranks_visible_seats_again_without_rewriting_admission_history(self):
+        job = self.job()
+        withdrawn = self.applicant(practice="separate")
+        retained = self.applicant(practice="separate")
+        strong = self.applicant()
+        with patch.object(recommendation, "_BATCH_SIZE", 2):
+            opened = self.envelope(self.open(job))
+            self.assertEqual(
+                [item["talentId"] for item in opened["items"]],
+                [str(withdrawn), str(retained)],
+            )
+            url = f"/v1/recommendations/windows/{opened['id']}"
+            with self.engine.begin() as connection:
+                connection.execute(
+                    update(talent)
+                    .where(talent.c.id == withdrawn)
+                    .values(do_not_contact=1)
+                )
+            refilled = self.envelope(self.client.post(url + "/refill"))
+        self.assertEqual(
+            [(item["talentId"], item["position"]) for item in refilled["items"]],
+            [(str(strong), 3), (str(retained), 2)],
+        )
+        history = self.envelope(self.client.get(url, params={"historical": "true"}))
+        self.assertEqual(
+            [item["talentId"] for item in history["items"]],
+            [str(retained), str(strong)],
+        )
+
     def test_no_explicit_requirements_preserves_candidates_and_skips_enhanced_recall(
         self,
     ):
@@ -643,6 +704,290 @@ class RecommendationWindowMySQLTests(unittest.TestCase):
                 select(c.talent_id).where(c.window_id == int(opening["id"]))
             ).all()
         self.assertCountEqual(owners, [base, current])
+
+    def test_current_seats_can_identify_people_without_leaking_contacts_or_historical_names(
+        self,
+    ):
+        job = self.job()
+        owner = self.applicant()
+        contactlike = self.applicant()
+        with self.engine.begin() as conn:
+            conn.execute(
+                update(resume_basic)
+                .where(resume_basic.c.resume_id == self.owners[contactlike])
+                .values(name="person@example.test")
+            )
+            inserted(
+                conn,
+                resume_work_experience,
+                resume_id=self.owners[owner],
+                sort_no=0,
+                is_ongoing=1,
+                company_name="示例企业 person@example.test",
+                position_title="运营专员",
+            )
+        current = self.envelope(self.open(job))
+        names = {
+            int(item["talentId"]): item["displayName"] for item in current["items"]
+        }
+        self.assertEqual(names, {owner: "推荐用合成候选人", contactlike: None})
+        summary = next(
+            item["profileSummary"]
+            for item in current["items"]
+            if item["talentId"] == str(owner)
+        )
+        self.assertEqual(summary["recentPosition"], "运营专员")
+        self.assertEqual(summary["recentCompany"], "示例企业 ****")
+        self.assertEqual(summary["totalWorkMonths"], 36)
+        url = f"/v1/recommendations/windows/{current['id']}"
+        archived = self.envelope(self.client.get(url, params={"historical": "true"}))
+        self.assertTrue(archived["archived"])
+        self.assertTrue(all(item["displayName"] is None for item in archived["items"]))
+        self.assertTrue(
+            all(item["profileSummary"] is None for item in archived["items"])
+        )
+        with self.engine.begin() as conn:
+            conn.execute(
+                update(talent).where(talent.c.id == owner).values(do_not_contact=1)
+            )
+        active = self.envelope(self.client.get(url))
+        self.assertNotIn(str(owner), [item["talentId"] for item in active["items"]])
+
+    def test_recommendation_uses_direct_practice_and_does_not_reuse_old_projection(
+        self,
+    ):
+        self.names = ["客户投诉", "库存管理"]
+        with self.engine.begin() as conn:
+            conn.execute(
+                text(
+                    "UPDATE kb_skill SET concept_name=:label,skill_kind='METHOD' WHERE concept_code=:code"
+                ),
+                [
+                    {"code": c, "label": n}
+                    for c, n in zip(self.codes, self.names, strict=True)
+                ],
+            )
+        job = self.job(min_years=None, skill_kind="method")
+
+        def owner_with(responsibilities):
+            owner = self.applicant(practice="none")
+            with self.engine.begin() as conn:
+                doc = self.owners[owner]
+                inserted(
+                    conn,
+                    resume_work_experience,
+                    resume_id=doc,
+                    sort_no=0,
+                    company_name="合成企业",
+                    position_title="客户投诉专员",
+                    responsibilities=responsibilities,
+                )
+                refresh_resume_portrait_knowledge(conn, doc)
+                mark_profile_pending(conn, owner, self.marker)
+            self.publish(owner)
+            return owner
+
+        best = owner_with(
+            "工作职责：接待顾客、处理客户投诉，记录运营工单。主要负责库存管理工作。"
+        )
+        eligible = owner_with("独立处理客户投诉。")
+        uncertain = owner_with("团队负责接待、处理客户投诉。本人协助库存管理。")
+        with self.engine.begin() as conn:
+            conn.execute(
+                update(talent_portrait)
+                .where(talent_portrait.c.talent_id == best)
+                .values(generator_version="portrait-rules-26")
+            )
+        self.publish(best)
+        window = self.envelope(self.open(job))
+        self.assertTrue(window["hasQualificationRules"])
+        self.assertTrue(window["hasEffectiveCriteria"])
+        self.assertEqual(
+            [int(item["talentId"]) for item in window["items"]], [best, eligible]
+        )
+        self.assertEqual(
+            [int(item["talentId"]) for item in window["pending"]], [uncertain]
+        )
+        self.assertTrue(window["items"][0]["requirements"][0]["evidence"][0]["snippet"])
+        self.assertGreater(
+            sum(window["items"][0]["preferredHits"]),
+            sum(window["items"][1]["preferredHits"]),
+        )
+
+    def test_review_pagination_survives_withdrawal_and_filters_evidence_and_permission(
+        self,
+    ):
+        job = self.job()
+        withdrawn = self.applicant(months=None)
+        first_pending = self.applicant(months=None)
+        next_pending = self.applicant(months=None)
+        rejected = self.applicant(months=1)
+        eligible = self.applicant()
+        opening = self.envelope(self.open(job, size=1))
+        self.assertEqual((opening["unknownCount"], opening["excludedCount"]), (3, 1))
+        self.assertEqual(len(opening["pendingConditions"]), 1)
+        missing = opening["pendingConditions"][0]["requirementId"]
+        self.assertTrue(opening["scanComplete"])
+        self.assertFalse(opening["canRefill"])
+        self.assertEqual(int(opening["items"][0]["talentId"]), eligible)
+        self.assertEqual(len(opening["items"][0]["preferredHits"]), 3)
+        with self.engine.begin() as conn:
+            conn.execute(
+                update(talent)
+                .where(talent.c.id == withdrawn)
+                .values(contact_consent_status=2)
+            )
+            conn.execute(
+                update(talent)
+                .where(talent.c.id == next_pending)
+                .values(contact_consent_status=1)
+            )
+        path = f"/v1/recommendations/windows/{opening['id']}/reviews"
+        selector = {"decision": "pending", "requirementId": missing, "pageSize": 1}
+        first = self.envelope(self.client.get(path, params=selector))
+        self.assertEqual(
+            [str(first_pending)], [row["talentId"] for row in first["items"]]
+        )
+        self.assertEqual(first["items"][0]["contactPermission"], "unknown")
+        self.assertTrue(first["nextCursor"])
+        second = self.envelope(
+            self.client.get(path, params={**selector, "afterId": first["nextCursor"]})
+        )
+        self.assertEqual(
+            [str(next_pending)], [row["talentId"] for row in second["items"]]
+        )
+        self.assertEqual(second["items"][0]["contactPermission"], "confirmed")
+        self.assertIsNone(second["nextCursor"])
+        eligible_contact = self.envelope(
+            self.client.get(path, params={**selector, "contactPermission": "confirmed"})
+        )
+        self.assertEqual(eligible_contact, second)
+        none = self.envelope(
+            self.client.get(
+                path, params={**selector, "requirementId": "9007199254740993"}
+            )
+        )
+        self.assertEqual(none, {"items": [], "nextCursor": None})
+        excluded = self.envelope(
+            self.client.get(
+                path, params={"decision": "excluded", "requirementId": missing}
+            )
+        )
+        self.assertEqual(
+            [str(rejected)], [row["talentId"] for row in excluded["items"]]
+        )
+        self.assertEqual(
+            self.client.get(path, params={"decision": "eligible"}).status_code, 422
+        )
+
+    def test_history_discovery_survives_close_and_keeps_candidate_data_private(self):
+        job = self.job()
+        self.applicant()
+        first = self.envelope(self.open(job))
+        second = self.envelope(self.open(job))
+        with self.engine.begin() as conn:
+            conn.execute(
+                update(job_basic).where(job_basic.c.job_id == job).values(status=4)
+            )
+        path = "/v1/recommendations/history"
+        params = {"jobId": str(job), "search": self.marker, "pageSize": 1}
+        page = self.envelope(self.client.get(path, params=params))
+        self.assertEqual(page["total"], 2)
+        entry = page["list"][0]
+        self.assertEqual(
+            set(entry),
+            {"id", "jobId", "title", "createdAt", "recruiting", "replacementWindowId"},
+        )
+        self.assertEqual(entry["id"], second["id"])
+        self.assertFalse(entry["recruiting"])
+        self.assertEqual(
+            self.envelope(self.client.get(path, params={**params, "pageNo": 2}))[
+                "list"
+            ][0]["id"],
+            first["id"],
+        )
+        with self.engine.begin() as conn:
+            conn.execute(text("UPDATE job SET tenant_id=5 WHERE id=:id"), {"id": job})
+        self.assertEqual(
+            self.envelope(self.client.get(path, params=params))["total"], 0
+        )
+
+    def test_workspace_readiness_and_last_window_follow_published_basis(self):
+        job = self.job()
+        path = f"/v1/recommendations/projects/{job}"
+
+        def project():
+            detail = self.envelope(self.client.get(path))
+            listed = self.envelope(
+                self.client.get(
+                    "/v1/recommendations/projects", params={"search": self.marker}
+                )
+            )
+            self.assertEqual(listed["list"], [detail])
+            return detail["ready"], detail["latestWindowId"]
+
+        self.assertEqual(project(), (True, None))
+        first = self.envelope(self.open(job))
+        self.assertEqual(project(), (True, first["id"]))
+        # A newer failed build does not erase the last published portrait.
+        with self.engine.begin() as c:
+            c.execute(
+                update(job_portrait).where(job_portrait.c.job_id == job).values(state=4)
+            )
+        self.assertEqual(project(), (True, first["id"]))
+        self.assertEqual(
+            self.envelope(
+                self.client.get(f"/v1/recommendations/windows/{first['id']}")
+            )["jobId"],
+            str(job),
+        )
+        # A new facts revision, however, makes both the old portrait and old window ineligible.
+        with self.engine.begin() as c:
+            c.execute(text("UPDATE job SET facts_token=2 WHERE id=:id"), {"id": job})
+        self.assertEqual(project(), (False, None))
+        self.assertEqual(self.open(job).status_code, 409)
+        with self.engine.begin() as c:
+            self.publish_job_portrait(c, job, self.jobs[job][0], 2)
+        self.assertEqual(project(), (True, None))
+        second = self.envelope(self.open(job))
+        self.assertEqual(project(), (True, second["id"]))
+        self.assertNotEqual(first["id"], second["id"])
+        with self.engine.begin() as c:
+            c.execute(
+                update(job_basic).where(job_basic.c.job_id == job).values(status=3)
+            )
+        self.assertEqual(self.client.get(path).status_code, 404)
+        self.assertEqual(self.open(job).status_code, 409)
+
+    def test_window_archive_requires_visible_owning_project_even_when_recruitment_ends(
+        self,
+    ):
+        job = self.job()
+        window = self.envelope(self.open(job))["id"]
+        url = f"/v1/recommendations/windows/{window}"
+        with self.engine.begin() as c:
+            c.execute(
+                update(job_basic).where(job_basic.c.job_id == job).values(status=4)
+            )
+        self.assertTrue(
+            self.envelope(self.client.get(url, params={"historical": "true"}))[
+                "archived"
+            ]
+        )
+        with self.engine.begin() as c:
+            c.execute(text("UPDATE job SET tenant_id=2 WHERE id=:id"), {"id": job})
+        self.assertEqual(
+            self.client.get(url, params={"historical": "true"}).status_code, 404
+        )
+        self.assertEqual(self.client.get(url + "/exclusions/1").status_code, 404)
+        with self.engine.begin() as c:
+            c.execute(
+                text("UPDATE job SET tenant_id=0,is_deleted=1 WHERE id=:id"),
+                {"id": job},
+            )
+        self.assertEqual(
+            self.client.get(url, params={"historical": "true"}).status_code, 404
+        )
 
     def test_changed_job_blocks_recommendations_until_its_current_portrait_is_ready(
         self,
