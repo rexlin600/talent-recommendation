@@ -8,7 +8,7 @@ from app.apps.web.main import create_app
 from app.core.config import Settings
 from app.core.database.engine import database_engine
 from app.models.resume import resume
-from app.models.talent import talent, talent_profile, talent_resume
+from app.models.talent import talent, talent_portrait, talent_resume
 from fastapi.testclient import TestClient
 from sqlalchemy import delete, insert, update
 
@@ -50,7 +50,7 @@ class ProfileWebMySQLTests(unittest.TestCase):
                 )
             )
             c.execute(
-                insert(talent_profile).values(
+                insert(talent_portrait).values(
                     talent_id=self.owner,
                     profile_version=0,
                     state=1,
@@ -70,7 +70,7 @@ class ProfileWebMySQLTests(unittest.TestCase):
     def remove_fixture(self):
         with self.engine.begin() as c:
             c.execute(
-                delete(talent_profile).where(talent_profile.c.talent_id == self.owner)
+                delete(talent_portrait).where(talent_portrait.c.talent_id == self.owner)
             )
             c.execute(
                 delete(talent_resume).where(talent_resume.c.talent_id == self.owner)
@@ -102,8 +102,8 @@ class ProfileWebMySQLTests(unittest.TestCase):
         """A manifest older than the live résumé revision must hide every stored fact."""
         with self.engine.begin() as c:
             c.execute(
-                update(talent_profile)
-                .where(talent_profile.c.talent_id == self.owner)
+                update(talent_portrait)
+                .where(talent_portrait.c.talent_id == self.owner)
                 .values(
                     state=2,
                     profile_version=1,

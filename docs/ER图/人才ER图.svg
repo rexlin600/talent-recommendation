@@ -54,15 +54,15 @@ text { font-family:'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'N
     <path id="owns-binding" d="M 845 420 V 492" class="relation" data-graph-role="edge" data-source="talent" data-target="talent_resume" data-relation-field="talent_id" data-source-cardinality="1" data-target-cardinality="0..*" />
     <path id="owns-identity" d="M 1040 344 H 1091 V 764 H 1040" class="relation" data-graph-role="edge" data-source="talent" data-target="talent_identity" data-relation-field="talent_id" data-source-cardinality="1" data-target-cardinality="0..*" />
     <path id="owns-match" d="M 1040 310 H 1122 V 978 H 1040" class="relation" data-graph-role="edge" data-source="talent" data-target="talent_match_candidate" data-relation-field="talent_id" data-source-cardinality="1" data-target-cardinality="0..*" />
-    <path id="owns-portrait" d="M 1040 246 L 1172 246" class="relation" data-graph-role="edge" data-source="talent" data-target="talent_profile" data-relation-field="talent_id" data-source-cardinality="1" data-target-cardinality="0..1" />
-    <path id="owns-supplement" d="M 822 205 L 822 178 L 1955 178 L 1955 205" class="relation" data-graph-role="edge" data-source="talent" data-target="talent_profile_supplement" data-relation-field="talent_id" data-source-cardinality="1" data-target-cardinality="0..*" />
-    <path id="publishes-signal" d="M 1377 435 L 1377 508" class="relation" data-graph-role="edge" data-source="talent_profile" data-target="talent_profile_signal" data-relation-field="profile_id + profile_version" data-source-cardinality="1" data-target-cardinality="0..*" />
-    <path id="publishes-finding" d="M 1172 403 H 1150 V 854 H 1172" class="relation" data-graph-role="edge" data-source="talent_profile" data-target="talent_profile_finding" data-relation-field="profile_id + profile_version" data-source-cardinality="1" data-target-cardinality="0..*" />
-    <path id="proof-for-metric" d="M 1710 538 L 1610 538 L 1610 393 L 1582 393" class="relation target" data-graph-role="edge" data-source="talent_profile_evidence" data-target="talent_profile" data-relation-field="target_kind=PROFILE_FIELD" data-source-cardinality="0..*" data-target-cardinality="1" marker-end="url(#arrow-target)" />
-    <path id="proof-for-signal" d="M 1710 642 L 1582 642" class="relation target" data-graph-role="edge" data-source="talent_profile_evidence" data-target="talent_profile_signal" data-relation-field="target_kind=SIGNAL" data-source-cardinality="0..*" data-target-cardinality="1" marker-end="url(#arrow-target)" />
-    <path id="proof-for-finding" d="M 1710 873 L 1582 873" class="relation target" data-graph-role="edge" data-source="talent_profile_evidence" data-target="talent_profile_finding" data-relation-field="target_kind=FINDING" data-source-cardinality="0..*" data-target-cardinality="1" marker-end="url(#arrow-target)" />
-    <path id="adopted-proof" d="M 1935 412 L 1935 487" class="relation" data-graph-role="edge" data-source="talent_profile_supplement" data-target="talent_profile_evidence" data-relation-field="supplement_id" data-source-cardinality="0..1" data-target-cardinality="0..*" />
-    <path id="proof-from-source" d="M 1935 967 L 1935 1100 L 293 1100 L 293 1007" class="relation source" data-graph-role="edge" data-source="talent_profile_evidence" data-target="resume_details" data-relation-field="source_revision + source_row / original_locator" data-source-cardinality="0..*" data-target-cardinality="1" marker-end="url(#arrow-source)" />
+    <path id="owns-portrait" d="M 1040 246 L 1172 246" class="relation" data-graph-role="edge" data-source="talent" data-target="talent_portrait" data-relation-field="talent_id" data-source-cardinality="1" data-target-cardinality="0..1" />
+    <path id="owns-supplement" d="M 822 205 L 822 178 L 1955 178 L 1955 205" class="relation" data-graph-role="edge" data-source="talent" data-target="talent_portrait_supplement" data-relation-field="talent_id" data-source-cardinality="1" data-target-cardinality="0..*" />
+    <path id="publishes-signal" d="M 1377 435 L 1377 508" class="relation" data-graph-role="edge" data-source="talent_portrait" data-target="talent_portrait_signal" data-relation-field="profile_id + profile_version" data-source-cardinality="1" data-target-cardinality="0..*" />
+    <path id="publishes-finding" d="M 1172 403 H 1150 V 854 H 1172" class="relation" data-graph-role="edge" data-source="talent_portrait" data-target="talent_portrait_finding" data-relation-field="profile_id + profile_version" data-source-cardinality="1" data-target-cardinality="0..*" />
+    <path id="proof-for-metric" d="M 1710 538 L 1610 538 L 1610 393 L 1582 393" class="relation target" data-graph-role="edge" data-source="talent_portrait_evidence" data-target="talent_portrait" data-relation-field="target_kind=PROFILE_FIELD" data-source-cardinality="0..*" data-target-cardinality="1" marker-end="url(#arrow-target)" />
+    <path id="proof-for-signal" d="M 1710 642 L 1582 642" class="relation target" data-graph-role="edge" data-source="talent_portrait_evidence" data-target="talent_portrait_signal" data-relation-field="target_kind=SIGNAL" data-source-cardinality="0..*" data-target-cardinality="1" marker-end="url(#arrow-target)" />
+    <path id="proof-for-finding" d="M 1710 873 L 1582 873" class="relation target" data-graph-role="edge" data-source="talent_portrait_evidence" data-target="talent_portrait_finding" data-relation-field="target_kind=FINDING" data-source-cardinality="0..*" data-target-cardinality="1" marker-end="url(#arrow-target)" />
+    <path id="adopted-proof" d="M 1935 412 L 1935 487" class="relation" data-graph-role="edge" data-source="talent_portrait_supplement" data-target="talent_portrait_evidence" data-relation-field="supplement_id" data-source-cardinality="0..1" data-target-cardinality="0..*" />
+    <path id="proof-from-source" d="M 1935 967 L 1935 1100 L 293 1100 L 293 1007" class="relation source" data-graph-role="edge" data-source="talent_portrait_evidence" data-target="resume_details" data-relation-field="source_revision + source_row / original_locator" data-source-cardinality="0..*" data-target-cardinality="1" marker-end="url(#arrow-source)" />
   </g>
   <g id="entities">
     <g data-node-id="resume" data-domain="external" id="resume" data-graph-role="node" data-section="resume-source" data-graph-bounds="54 205 528 417">
@@ -164,13 +164,13 @@ text { font-family:'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'N
       <text x="667" y="1017" class="field" text-anchor="start">talent_id · resume_id</text>
       <text x="667" y="1036" class="field" text-anchor="start">score · status · reviewed_by</text>
     </g>
-    <g data-node-id="talent_profile" data-domain="talent" id="talent_profile" data-graph-role="node" data-section="talent-portrait" data-graph-bounds="1172 205 1582 435">
-      <title>talent_profile · 一人一条 · 规则汇总及发布信息</title>
+    <g data-node-id="talent_portrait" data-domain="talent" id="talent_portrait" data-graph-role="node" data-section="talent-portrait" data-graph-bounds="1172 205 1582 435">
+      <title>talent_portrait · 一人一条 · 规则汇总及发布信息</title>
       <rect x="1172" y="205" width="410" height="230" fill="#ffffff" rx="9" />
       <path d="M1172 263 V214 Q1172 205 1181 205 H1573 Q1582 205 1582 214 V263 Z" fill="#ede9fe" />
       <rect x="1172" y="205" width="410" height="230" fill="none" rx="9" stroke="#a78bfa" stroke-width="2" />
       <line x1="1173" y1="263" x2="1581" y2="263" stroke="#d9c6ef" stroke-width="1.65" stroke-dasharray="" />
-      <text x="1189" y="230" class="table" text-anchor="start">talent_profile</text>
+      <text x="1189" y="230" class="table" text-anchor="start">talent_portrait</text>
       <text x="1189" y="252" class="caption" style="fill:#5b21b6" text-anchor="start">一人一条 · 规则汇总及发布信息</text>
       <text x="1189" y="287" class="field" text-anchor="start">
         <tspan class="pk">PK id</tspan>    UK  talent_id</text>
@@ -182,13 +182,13 @@ text { font-family:'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'N
       <text x="1189" y="401" class="field" text-anchor="start">avg_tenure_months · job_change_count</text>
       <text x="1189" y="420" class="field" text-anchor="start">summary_text · summary_method</text>
     </g>
-    <g data-node-id="talent_profile_signal" data-domain="talent" id="talent_profile_signal" data-graph-role="node" data-section="talent-portrait" data-graph-bounds="1172 508 1582 723">
-      <title>talent_profile_signal · 推荐派生项 · RULE / LLM / RULE_LLM</title>
+    <g data-node-id="talent_portrait_signal" data-domain="talent" id="talent_portrait_signal" data-graph-role="node" data-section="talent-portrait" data-graph-bounds="1172 508 1582 723">
+      <title>talent_portrait_signal · 推荐派生项 · RULE / LLM / RULE_LLM</title>
       <rect x="1172" y="508" width="410" height="215" fill="#ffffff" rx="9" />
       <path d="M1172 566 V517 Q1172 508 1181 508 H1573 Q1582 508 1582 517 V566 Z" fill="#ede9fe" />
       <rect x="1172" y="508" width="410" height="215" fill="none" rx="9" stroke="#d9c6ef" stroke-width="1.5" />
       <line x1="1173" y1="566" x2="1581" y2="566" stroke="#d9c6ef" stroke-width="1.65" stroke-dasharray="" />
-      <text x="1189" y="533" class="table" text-anchor="start">talent_profile_signal</text>
+      <text x="1189" y="533" class="table" text-anchor="start">talent_portrait_signal</text>
       <text x="1189" y="555" class="caption" style="fill:#5b21b6" text-anchor="start">推荐派生项 · RULE / LLM / RULE_LLM</text>
       <text x="1189" y="590" class="field" text-anchor="start">
         <tspan class="pk">PK id</tspan>
@@ -200,13 +200,13 @@ text { font-family:'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'N
       <text x="1189" y="685" class="field" text-anchor="start">method · producer_key</text>
       <text x="1189" y="704" class="field" text-anchor="start">relevance · confidence</text>
     </g>
-    <g data-node-id="talent_profile_finding" data-domain="talent" id="talent_profile_finding" data-graph-role="node" data-section="talent-portrait" data-graph-bounds="1172 796 1582 1019">
-      <title>talent_profile_finding · 规则检查、优势、跨源冲突与复核</title>
+    <g data-node-id="talent_portrait_finding" data-domain="talent" id="talent_portrait_finding" data-graph-role="node" data-section="talent-portrait" data-graph-bounds="1172 796 1582 1019">
+      <title>talent_portrait_finding · 规则检查、优势、跨源冲突与复核</title>
       <rect x="1172" y="796" width="410" height="223" fill="#ffffff" rx="9" />
       <path d="M1172 854 V805 Q1172 796 1181 796 H1573 Q1582 796 1582 805 V854 Z" fill="#ede9fe" />
       <rect x="1172" y="796" width="410" height="223" fill="none" rx="9" stroke="#d9c6ef" stroke-width="1.5" />
       <line x1="1173" y1="854" x2="1581" y2="854" stroke="#d9c6ef" stroke-width="1.65" stroke-dasharray="" />
-      <text x="1189" y="821" class="table" text-anchor="start">talent_profile_finding</text>
+      <text x="1189" y="821" class="table" text-anchor="start">talent_portrait_finding</text>
       <text x="1189" y="843" class="caption" style="fill:#5b21b6" text-anchor="start">规则检查、优势、跨源冲突与复核</text>
       <text x="1189" y="878" class="field" text-anchor="start">
         <tspan class="pk">PK id</tspan>
@@ -217,13 +217,13 @@ text { font-family:'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'N
       <text x="1189" y="954" class="field" text-anchor="start">review_status · reviewed_by · reviewed_at</text>
       <text x="1189" y="973" class="field" text-anchor="start">title · finding_text</text>
     </g>
-    <g data-node-id="talent_profile_supplement" data-domain="talent" id="talent_profile_supplement" data-graph-role="node" data-section="talent-portrait" data-graph-bounds="1710 205 2115 412">
-      <title>talent_profile_supplement · 其他简历的采纳和撤销决定</title>
+    <g data-node-id="talent_portrait_supplement" data-domain="talent" id="talent_portrait_supplement" data-graph-role="node" data-section="talent-portrait" data-graph-bounds="1710 205 2115 412">
+      <title>talent_portrait_supplement · 其他简历的采纳和撤销决定</title>
       <rect x="1710" y="205" width="405" height="207" fill="#ffffff" rx="9" />
       <path d="M1710 263 V214 Q1710 205 1719 205 H2106 Q2115 205 2115 214 V263 Z" fill="#ede9fe" />
       <rect x="1710" y="205" width="405" height="207" fill="none" rx="9" stroke="#d9c6ef" stroke-width="1.5" />
       <line x1="1711" y1="263" x2="2114" y2="263" stroke="#d9c6ef" stroke-width="1.65" stroke-dasharray="" />
-      <text x="1727" y="230" class="table" text-anchor="start">talent_profile_supplement</text>
+      <text x="1727" y="230" class="table" text-anchor="start">talent_portrait_supplement</text>
       <text x="1727" y="252" class="caption" style="fill:#5b21b6" text-anchor="start">其他简历的采纳和撤销决定</text>
       <text x="1727" y="287" class="field" text-anchor="start">
         <tspan class="pk">PK id</tspan>
@@ -234,13 +234,13 @@ text { font-family:'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'N
       <text x="1727" y="363" class="field" text-anchor="start">adoption_method · adopted_at</text>
       <text x="1727" y="382" class="field" text-anchor="start">revoked_at · revoke_reason</text>
     </g>
-    <g data-node-id="talent_profile_evidence" data-domain="talent" id="talent_profile_evidence" data-graph-role="node" data-section="talent-portrait" data-graph-bounds="1710 487 2115 967">
-      <title>talent_profile_evidence · 统一证据 · 与目标共用同一画像版本</title>
+    <g data-node-id="talent_portrait_evidence" data-domain="talent" id="talent_portrait_evidence" data-graph-role="node" data-section="talent-portrait" data-graph-bounds="1710 487 2115 967">
+      <title>talent_portrait_evidence · 统一证据 · 与目标共用同一画像版本</title>
       <rect x="1710" y="487" width="405" height="480" fill="#ffffff" rx="9" />
       <path d="M1710 545 V496 Q1710 487 1719 487 H2106 Q2115 487 2115 496 V545 Z" fill="#ede9fe" />
       <rect x="1710" y="487" width="405" height="480" fill="none" rx="9" stroke="#d9c6ef" stroke-width="1.5" />
       <line x1="1711" y1="545" x2="2114" y2="545" stroke="#d9c6ef" stroke-width="1.65" stroke-dasharray="" />
-      <text x="1727" y="512" class="table" text-anchor="start">talent_profile_evidence</text>
+      <text x="1727" y="512" class="table" text-anchor="start">talent_portrait_evidence</text>
       <text x="1727" y="534" class="caption" style="fill:#5b21b6" text-anchor="start">统一证据 · 与目标共用同一画像版本</text>
       <text x="1727" y="569" class="field" text-anchor="start">
         <tspan class="pk">PK id</tspan>

@@ -6,8 +6,8 @@ from app.models.table_columns import MYSQL_TABLE_OPTIONS, audit_columns, primary
 
 from ._metadata import metadata
 
-talent_profile = Table(
-    "talent_profile",
+talent_portrait = Table(
+    "talent_portrait",
     metadata,
     primary_id(),
     Column("talent_id", mysql.BIGINT(), nullable=False),
@@ -21,6 +21,8 @@ talent_profile = Table(
     ),
     Column("input_digest", mysql.BINARY(32)),
     Column("generator_version", mysql.VARCHAR(64)),
+    Column("facet_version", mysql.INTEGER(unsigned=True)),
+    Column("lexicon_version", mysql.INTEGER(unsigned=True)),
     Column(
         "state",
         mysql.TINYINT(unsigned=True),
@@ -50,19 +52,19 @@ talent_profile = Table(
 )
 Index(
     "uk_talent_profile_talent",
-    talent_profile.c.talent_id,
+    talent_portrait.c.talent_id,
     unique=True,
 )
 Index(
     "idx_talent_profile_state",
-    talent_profile.c.is_deleted,
-    talent_profile.c.state,
-    talent_profile.c.talent_id,
+    talent_portrait.c.is_deleted,
+    talent_portrait.c.state,
+    talent_portrait.c.talent_id,
 )
 Index(
     "idx_talent_profile_filter",
-    talent_profile.c.is_deleted,
-    talent_profile.c.state,
-    talent_profile.c.total_work_months,
-    talent_profile.c.seniority_level,
+    talent_portrait.c.is_deleted,
+    talent_portrait.c.state,
+    talent_portrait.c.total_work_months,
+    talent_portrait.c.seniority_level,
 )

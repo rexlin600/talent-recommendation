@@ -4,7 +4,7 @@
     data-max-total-bends="8" data-max-bends-per-edge="2" data-max-route-stretch="1.35"
     data-max-bridged-crossings="0" data-min-label-clearance="4" data-min-segment-length="16">
   <title id="diagram-title">岗位管理域架构</title>
-  <desc id="diagram-description">岗位文件按格式进入本地解析、百炼文件转写或视觉转写，汇入内容原文。云端转写和字段映射使用 backend/app/prompts/job/ 中的模板。后端校验原文引文并规范化字段，最新岗位事实写入唯一一份当前档案。岗位主表保存来源、原文、文件和档案元数据。十个页面章节分别对应按 job_id 关联的主表。工作地址、任职资格、薪资福利、面试流程和试用试岗培训各有一对多明细。招聘状态独立维护，客户和面试共用联系人。单个和批量发布逐岗校验，确认当前档案、切换为招聘中并登记对应版本的画像任务。后台使用 job_portrait.md 异步构建画像，完成后可用于人才召回。招聘中锁定档案，可更新缺口并暂停招聘。暂停后可修订档案并再次发布。</desc>
+  <desc id="diagram-description">岗位文件按格式进入本地解析、百炼文件转写或视觉转写，汇入内容原文。云端转写和字段映射使用 backend/app/prompts/job/ 中的模板。后端校验原文引文并规范化字段，最新岗位事实写入唯一一份当前档案。岗位主表保存来源、原文、文件和档案元数据。十个页面章节分别对应按 job_id 关联的主表。工作地址、任职资格、薪资福利、面试流程和试用试岗培训各有一对多明细。招聘状态独立维护，客户和面试共用联系人。单个和批量发布逐岗校验，确认当前档案、切换为招聘中并在 job_portrait 登记画像任务。后台使用 job_portrait.md 异步生成画像，成功后替换当前条件并用于人才召回。招聘中锁定档案，可更新缺口并暂停招聘。暂停后可修订档案并再次发布。</desc>
   <defs>
     <marker id="arrow-main" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="18" markerHeight="18" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1 L11 6 L1 11 Z" fill="#23484d"/></marker>
     <marker id="arrow-teal" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1 L11 6 L1 11 Z" fill="#15756b"/></marker>
@@ -340,12 +340,12 @@
   <g id="experience-rule" data-graph-role="node" data-node-id="experience-rule" data-graph-bounds="1286,719,1512,775">
     <rect x="1286" y="719" width="226" height="56" rx="9" fill="#e8f2e5" stroke="#bbcfb4"/>
     <text x="1298" y="741" class="lane-title" fill="#466847">经验区间</text>
-    <text x="1298" y="760" class="detail">归一上下限并记录歧义</text>
+    <text x="1298" y="760" class="detail">保留完整原文与上下限</text>
   </g>
   <g id="experience-output" data-graph-role="node" data-node-id="experience-output" data-graph-bounds="1552,719,1852,775">
     <rect x="1552" y="719" width="300" height="56" rx="9" fill="#e8f2e5" stroke="#bbcfb4"/>
     <text x="1564" y="741" class="code" fill="#466847">job_qualification</text>
-    <text x="1564" y="761" class="code" fill="#466847">work_years_min=3 · work_years_max=5</text>
+    <text x="1564" y="761" class="code" fill="#466847">qualification_text · 工作经验 3–5 年</text>
   </g>
   <path id="experience-example-to-experience-rule" data-edge-id="experience-example-to-experience-rule" data-graph-role="edge" data-source="experience-example" data-target="experience-rule" d="M 1246,747 L 1286,747" fill="none" stroke="#466847" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-green)"/>
   <path id="experience-rule-to-experience-output" data-edge-id="experience-rule-to-experience-output" data-graph-role="edge" data-source="experience-rule" data-target="experience-output" d="M 1512,747 L 1552,747" fill="none" stroke="#466847" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-green)"/>
@@ -361,7 +361,7 @@
   </g>
   <g id="probation-output" data-graph-role="node" data-node-id="probation-output" data-graph-bounds="1552,815,1852,871">
     <rect x="1552" y="815" width="300" height="56" rx="9" fill="#e8f2e5" stroke="#bbcfb4"/>
-    <text x="1564" y="837" class="code" fill="#466847">job_employment_stage</text>
+    <text x="1564" y="837" class="code" fill="#466847">job_employment_plan</text>
     <text x="1564" y="857" class="code" fill="#466847">duration_value=3 · duration_unit=4</text>
   </g>
   <path id="probation-example-to-probation-rule" data-edge-id="probation-example-to-probation-rule" data-graph-role="edge" data-source="probation-example" data-target="probation-rule" d="M 1246,843 L 1286,843" fill="none" stroke="#466847" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-green)"/>
@@ -374,11 +374,11 @@
   <g id="interview-rule" data-graph-role="node" data-node-id="interview-rule" data-graph-bounds="1286,911,1512,967">
     <rect x="1286" y="911" width="226" height="56" rx="9" fill="#e8f2e5" stroke="#bbcfb4"/>
     <text x="1298" y="933" class="lane-title" fill="#466847">轮次 / 方式 / 反馈</text>
-    <text x="1298" y="952" class="detail">以面试章节归集轮次明细</text>
+    <text x="1298" y="952" class="detail">同表按轮次归档</text>
   </g>
   <g id="interview-output" data-graph-role="node" data-node-id="interview-output" data-graph-bounds="1552,911,1852,967">
     <rect x="1552" y="911" width="300" height="56" rx="9" fill="#e8f2e5" stroke="#bbcfb4"/>
-    <text x="1564" y="933" class="code" fill="#466847">job_interview_round</text>
+    <text x="1564" y="933" class="code" fill="#466847">job_interview</text>
     <text x="1564" y="953" class="code" fill="#466847">round_no = 1 · feedback_days = 0</text>
   </g>
   <path id="interview-example-to-interview-rule" data-edge-id="interview-example-to-interview-rule" data-graph-role="edge" data-source="interview-example" data-target="interview-rule" d="M 1246,939 L 1286,939" fill="none" stroke="#466847" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-green)"/>
@@ -391,31 +391,22 @@
   </g>
   <g id="profile-details" data-graph-role="node" data-node-id="profile-details" data-graph-bounds="1045,1112,1852,1243">
     <rect x="1045" y="1112" width="807" height="131" rx="9" fill="#fffefd" stroke="#b8cbaf"/>
-    <text x="1057" y="1131" class="subheading" fill="#466847">岗位结构化档案 · 十个章节</text>
-    <text x="1390" y="1131" class="small">章节主表以 job_id 唯一归属岗位，明细按同一 job_id 关联。</text>
-    <text x="1057" y="1151" class="column-label" fill="#466847">基础章节</text>
-    <text x="1057" y="1168" class="field-table">job_client</text>
-    <text x="1057" y="1184" class="field-table">job_basic</text>
-    <text x="1057" y="1200" class="field-table">job_duty</text>
-    <text x="1057" y="1216" class="field-table">job_work_schedule</text>
-    <text x="1057" y="1232" class="field-table">job_work_address</text>
-    <text x="1255" y="1151" class="column-label" fill="#466847">任职与入职章节</text>
+    <text x="1057" y="1131" class="subheading" fill="#466847">岗位结构化档案</text>
+    <text x="1390" y="1131" class="small">按 job_id 归属岗位，地址、轮次、联系人和阶段可多条。</text>
+    <text x="1057" y="1151" class="column-label" fill="#466847">基础事实</text>
+    <text x="1057" y="1168" class="field-table">job_basic</text>
+    <text x="1057" y="1184" class="field-table">job_duty</text>
+    <text x="1057" y="1200" class="field-table">job_work_schedule</text>
+    <text x="1255" y="1151" class="column-label" fill="#466847">任职与入职</text>
     <text x="1255" y="1168" class="field-table">job_qualification</text>
     <text x="1255" y="1184" class="field-table">job_compensation</text>
-    <text x="1255" y="1200" class="field-table">job_interview</text>
-    <text x="1255" y="1216" class="field-table">job_onboarding</text>
-    <text x="1255" y="1232" class="field-table">job_employment_plan</text>
-    <text x="1453" y="1151" class="column-label" fill="#466847">一对多明细</text>
-    <text x="1453" y="1168" class="field-table">job_work_location</text>
-    <text x="1453" y="1184" class="field-table">job_requirement</text>
-    <text x="1453" y="1200" class="field-table">job_compensation_item</text>
-    <text x="1453" y="1216" class="field-table">job_interview_round</text>
-    <text x="1453" y="1232" class="field-table">job_employment_stage</text>
-    <text x="1651" y="1151" class="column-label" fill="#466847">独立与共用表</text>
-    <text x="1651" y="1168" class="field-table">job_recruiting</text>
-    <text x="1651" y="1184" class="field-table">job_recruiting_contact</text>
-    <text x="1651" y="1200" class="small">招聘状态独立更新</text>
-    <text x="1651" y="1216" class="small">客户和面试共用联系人</text>
+    <text x="1255" y="1200" class="field-table">job_onboarding</text>
+    <text x="1453" y="1151" class="column-label" fill="#466847">地址与用工</text>
+    <text x="1453" y="1168" class="field-table">job_work_address</text>
+    <text x="1453" y="1184" class="field-table">job_employment_plan</text>
+    <text x="1651" y="1151" class="column-label" fill="#466847">面试与联系人</text>
+    <text x="1651" y="1168" class="field-table">job_interview</text>
+    <text x="1651" y="1184" class="field-table">job_contact</text>
     <path d="M1247 1139 L1247 1236" stroke="#d1dfce" stroke-width="0.8" stroke-linecap="round" fill="none"/>
     <path d="M1445 1139 L1445 1236" stroke="#d1dfce" stroke-width="0.8" stroke-linecap="round" fill="none"/>
     <path d="M1643 1139 L1643 1236" stroke="#d1dfce" stroke-width="0.8" stroke-linecap="round" fill="none"/>
@@ -491,32 +482,32 @@
     <text x="72" y="1356" class="panel-title" fill="#466847">独立岗位画像与人才召回</text>
   </g>
   <g id="portrait-lane-caption" data-graph-role="reserved" data-graph-bounds="74,1376,2576,1401">
-    <text x="74" y="1394" class="detail" fill="#466847">发布事务提交后立即异步调度画像。定时任务补调度招聘中岗位，构建失败可对同一版本重试。</text>
+    <text x="74" y="1394" class="detail" fill="#466847">发布事务提交后立即异步调度画像。定时任务补调度招聘中岗位，生成失败时可重试。</text>
   </g>
   <path d="M2259 1268 L2259 1310" stroke="#466847" stroke-width="2" stroke-linecap="round" fill="none" stroke-dasharray="4 6" data-graph-role="decoration" data-owner="portrait-lane"/>
   <g id="portrait-input" data-graph-role="node" data-node-id="portrait-input" data-graph-bounds="74,1420,470,1535">
     <rect x="74" y="1420" width="396" height="115" rx="9" fill="#fffefd" stroke="#bbcdc0"/>
     <text x="90" y="1448" class="subheading" fill="#15756b">已发布档案与待构建任务</text>
-    <text x="90" y="1471" class="code">job_recruiting · job_portrait_build</text>
-<text x="90" y="1490" class="detail">读取已发布版本的章节、明细和快照原文。</text>
+    <text x="90" y="1471" class="code">job_basic · job_portrait</text>
+<text x="90" y="1490" class="detail">读取已确认的章节、明细和快照原文。</text>
 <text x="90" y="1509" class="detail">截取匹配相关原文片段，过滤敏感信息。</text>
-<text x="90" y="1528" class="detail">按档案版本和输入指纹复用同一任务。</text>
+<text x="90" y="1528" class="detail">按档案令牌和输入摘要复用任务。</text>
   </g>
   <g id="portrait-model" data-graph-role="node" data-node-id="portrait-model" data-graph-bounds="510,1420,910,1535">
     <rect x="510" y="1420" width="400" height="115" rx="9" fill="#f0eafa" stroke="#cbbce1"/>
     <text x="526" y="1448" class="subheading" fill="#644598">岗位画像构建 · 独立 LLM</text>
-    <a href="../../backend/app/prompts/job_portrait.md"><text x="526" y="1471" class="prompt-file" fill="#644598">job_portrait.md</text></a>
+    <a href="../../backend/app/prompts/job/job_portrait.md"><text x="526" y="1471" class="prompt-file" fill="#644598">job_portrait.md</text></a>
     <text x="526" y="1490" class="detail">代码生成可核验门槛，LLM 提出分级条件。</text>
-    <text x="526" y="1509" class="detail">后端校验事实字段或原文行号，映射人才维度。</text>
+    <text x="526" y="1509" class="detail">后端校验原文引文并绑定可对照的人才字段。</text>
     <text x="526" y="1528" class="detail">Worker 持有租约，失败或超时可重试。</text>
   </g>
   <g id="portrait-publish" data-graph-role="node" data-node-id="portrait-publish" data-graph-bounds="950,1420,1450,1535">
     <rect x="950" y="1420" width="500" height="115" rx="9" fill="#e9f3e7" stroke="#b4cbb0"/>
     <text x="966" y="1448" class="subheading" fill="#466847">发布岗位画像与条件明细</text>
-    <text x="966" y="1471" class="code">job_profile · job_portrait_build · job_portrait_condition</text>
-    <text x="966" y="1490" class="detail">构建状态 · 排队、推理中、可用、失败、已替代</text>
-    <text x="966" y="1509" class="detail">按条件用途展示。人工校准保留原始条件。</text>
-    <text x="966" y="1528" class="detail">校准版记录 base_build_id，并切换生效指针。</text>
+    <text x="966" y="1471" class="code">job_portrait · 四张条件表</text>
+    <text x="966" y="1490" class="detail">生成状态 · 排队、推理中、可用、失败</text>
+    <text x="966" y="1509" class="detail">生效层级 · 硬性条件、优先条件、岗位标签</text>
+    <text x="966" y="1528" class="detail">人工校准直接更新当前画像并保留原始依据。</text>
   </g>
   <g id="talent-dimensions" data-graph-role="node" data-node-id="talent-dimensions" data-graph-bounds="1490,1538,1970,1637">
     <rect x="1490" y="1538" width="480" height="99" rx="9" fill="#e8f4ee" stroke="#accdc0"/>
@@ -528,12 +519,13 @@
   <g id="portrait-recall" data-graph-role="node" data-node-id="portrait-recall" data-graph-bounds="2010,1420,2576,1637">
     <rect x="2010" y="1420" width="566" height="217" rx="9" fill="#e8f2e5" stroke="#b4cbb0"/>
     <text x="2026" y="1448" class="subheading" fill="#466847">召回、画像对比与推荐窗口</text>
-    <text x="2026" y="1471" class="detail">读取招聘中、档案有效且构建完成的当前画像。</text>
-    <text x="2026" y="1490" class="detail">核验启用的门槛，按条件优先级召回与排序。</text>
+    <text x="2026" y="1471" class="detail">读取招聘中、档案有效且画像已生效的岗位。</text>
+    <text x="2026" y="1490" class="detail">核验硬性条件，依据有证据的优先命中排序。</text>
+    <text x="2026" y="1509" class="detail">岗位标签补充召回，风险标签供人工核验。</text>
     <line x1="2026" x2="2558" y1="1532" y2="1532" stroke="#b4cbb0"/>
     <text x="2026" y="1564" class="lane-title" fill="#466847">推荐窗口</text>
-    <text x="2026" y="1588" class="detail">绑定当前事实与画像构建，消费前复验。</text>
-    <text x="2026" y="1607" class="detail">同一档案校准生效后，读取或补位时重算窗口。</text>
+    <text x="2026" y="1588" class="detail">记录档案和画像的变更令牌，读取前复验。</text>
+    <text x="2026" y="1607" class="detail">同一档案的画像变化后，读取或补位时重算窗口。</text>
     <text x="2026" y="1626" class="detail">旧窗通过 replacement_window_id 关联新窗。</text>
   </g>
   <g id="portrait-kb-note" data-graph-role="node" data-node-id="portrait-kb-note" data-graph-bounds="74,1575,1450,1637">
@@ -559,7 +551,7 @@
     <text x="90" y="1847" class="detail">输入</text>
     <text x="139" y="1847" class="code">segments {id, label, text}</text>
     <text x="90" y="1871" class="detail">输出</text>
-    <text x="139" y="1871" class="code">candidates {field, segment, quote, value}</text>
+    <text x="139" y="1871" class="code">candidates {field, segment, quote, value} + duty_summary</text>
     <text x="90" y="1898" class="detail">摘录明示事实和逐字引文，保留范围、单位与否定限定。</text>
     <text x="90" y="1918" class="detail">后端核验引文与字段类型，归一到岗位事实档案。</text>
     <a href="../../backend/app/prompts/job/struct_mapping_additional_prompt.md"><text x="1269" y="1918" class="prompt-file" fill="#644598" text-anchor="end">struct_mapping_additional_prompt.md</text></a>
@@ -567,14 +559,14 @@
   <g id="job-portrait-prompt" data-graph-role="node" data-node-id="job-portrait-prompt" data-graph-bounds="1337,1763,2576,1929">
     <rect x="1337" y="1763" width="1239" height="166" rx="9" fill="#fffefd" stroke="#cbbce1"/>
     <text x="1353" y="1792" class="subheading" fill="#644598">岗位画像构建 · 条件推理与举证</text>
-    <a href="../../backend/app/prompts/job_portrait.md"><text x="1353" y="1819" class="prompt-path" fill="#644598">backend/app/prompts/job_portrait.md</text></a>
+    <a href="../../backend/app/prompts/job/job_portrait.md"><text x="1353" y="1819" class="prompt-path" fill="#644598">backend/app/prompts/job/job_portrait.md</text></a>
     <text x="2548" y="1819" text-anchor="end" class="code" fill="#644598">JOB_PORTRAIT_MODEL</text>
     <text x="1353" y="1847" class="detail">输入</text>
     <text x="1402" y="1847" class="code">facts {ref, field, text} + original {ref, field, line, text}</text>
     <text x="1353" y="1871" class="detail">输出</text>
     <text x="1402" y="1871" class="code">conditions {tier, kind, label, evidence: [{ref, quote}]}</text>
-    <text x="1353" y="1898" class="detail">条件有五个层级，每条引用 1–3 段快照原文或结构化事实，保留并列与可替代关系。</text>
-    <text x="1353" y="1918" class="detail">代码生成可核验门槛，后端复核原文行号、事实字段与人才维度。</text>
+    <text x="1353" y="1898" class="detail">硬性条件、优先条件、岗位标签各按原文用语归类，保留并列与可替代关系。</text>
+    <text x="1353" y="1918" class="detail">每条引用 1–3 段快照原文或结构化事实，后端校验引文并映射人才证据字段。</text>
   </g>
   <g id="prompt-contracts-policy" data-graph-role="reserved" data-graph-bounds="74,1937,2576,1962">
     <text x="74" y="1956" class="detail" fill="#644598">两路分别发送系统提示词和动态输入。结果需要纠错时追加校验指令，最多再请求一次。</text>
@@ -596,11 +588,11 @@
     <g transform="translate(1352 2035) scale(0.79167)" fill="none" stroke="#23484d" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" data-graph-role="decoration"><path d="M14 13.5 14.2 7l17.4-.2 5.8 5.6-.2 22-5.4.4M10 13.5l15.6-.1 6.4 6.4-.3 21.6-21.5.4zM25.5 13.9v6.2l6.4-.4"/><path d="m15.5 28.4 3.7 3.7 6.7-7.2M14.8 36.2l11.5-.3"/></g>
     <text x="1401" y="2052" class="subheading" fill="#23484d">当前章节、明细与招聘数据</text>
     <text x="1401" y="2077" class="code">job_* · job_id 关联章节和岗位</text>
-    <text x="1401" y="2100" class="detail">十张章节主表和一对多明细保存当前事实，招聘状态独立维护。</text>
+    <text x="1401" y="2100" class="detail">十张档案业务表保存当前事实，招聘状态随基本信息维护。</text>
     <path d="M1974 2030 L1974 2110" stroke="#b3cac6" stroke-width="1" stroke-linecap="round" fill="none"/>
     <g transform="translate(1992 2035) scale(0.79167)" fill="none" stroke="#23484d" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" data-graph-role="decoration"><rect x="13" y="8" width="26" height="32" rx="3.3"/><path d="M17 12H8m9 7H8m9 7H8m9 7H8m12.7-16.6 12.2-.4M20.7 22l11.7-.2M20.7 28l11.9-.3m-11.9 6 7.2-.3"/></g>
     <text x="2041" y="2052" class="subheading" fill="#23484d">独立岗位画像与审计</text>
-    <text x="2041" y="2077" class="code">job_profile · job_portrait_build · job_portrait_condition</text>
-    <text x="2041" y="2100" class="detail">一岗一条主档，构建和条件保留推理与证据。</text>
+    <text x="2041" y="2077" class="code">job_portrait · 四张条件表</text>
+    <text x="2041" y="2100" class="detail">主档记录生成状态，条件保留证据及校准信息。</text>
   </g>
 </svg>

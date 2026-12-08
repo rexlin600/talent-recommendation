@@ -381,7 +381,7 @@ def rows_for_group(base, group, *, status="pending"):
 
 
 def verify_group_page(page, view, data, page_no):
-    region = page.get_by_role("region", name="词条分组" if view == "term" else "简历分组")
+    region = page.get_by_role("region", name="词条分组" if view == "term" else "来源分组")
     groups = region.locator(".group-row")
     expect(groups).to_have_count(len(data["list"]))
     expect(groups.locator(".group-label strong")).to_have_text(
@@ -654,7 +654,7 @@ def check_readonly(browser, base, size, output):
     )
     try:
         source = show_board(page, base)
-        expect(page.get_by_role("button", name="按简历", exact=True)).to_have_attribute(
+        expect(page.get_by_role("button", name="按来源", exact=True)).to_have_attribute(
             "aria-pressed", "true"
         )
         verify_group_page(page, "resume", source, 1)
@@ -838,7 +838,7 @@ def submit_case(page, base, case, output):
     ], "Decision exceeded the manually selected scope."
     expect(board_dialog(page)).not_to_be_visible()
     result = page.get_by_role("status", name="审核结果")
-    expect(result).to_contain_text("已处理 1 处，涉及 1 份简历")
+    expect(result).to_contain_text("已处理 1 处 · 1 份简历")
     expect(result).to_contain_text(f"#{occurrence['resumeId']}")
     current = verify_effect(base, action, occurrence, old_detail, term)
     if action in ("bind", "create"):

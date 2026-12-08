@@ -10,8 +10,13 @@ import { resumeDictionaryRows, summarizeResumeDictionary } from '../resumes/Resu
 import { resumeSummaryWorkDuration } from '../resumes/resumePresentation'
 import PortraitSupplements from './PortraitSupplements.vue'
 import PortraitReader from './PortraitReader.vue'
+import PortraitDimensionFacts from './PortraitDimensionFacts.vue'
+import PortraitFindings from './PortraitFindings.vue'
+import PortraitJobFit from './PortraitJobFit.vue'
+import PortraitSections from './PortraitSections.vue'
 import PortraitSourceRegister from './PortraitSourceRegister.vue'
 import TalentBasicCard from './TalentBasicCard.vue'
+import { portraitDimensions } from './talentPresentation'
 
 const props = defineProps<{ id: string }>()
 const emit = defineEmits<{ close: []; changed: [] }>()
@@ -60,6 +65,14 @@ const busy = ref(false)
 let mutation: AbortController | undefined
 const canRebuild = computed(() => detail.value?.state === 1 && portrait.value?.primaryResumeId && [2, 4, 6].includes(portrait.value.state))
 const published = computed(() => portrait.value?.state === 2 ? portrait.value : undefined)
+const dimensions = computed(() => portraitDimensions.map(dimension => ({
+  ...dimension, facts: published.value?.dimensions?.find(facts => facts.key === dimension.key),
+})))
+const evidenceChapters = [
+  ...portraitDimensions.map(dimension => dimension.key === 'education' ? { ...dimension, title: '教育与专业' } : dimension),
+  { key: 'risk', title: '风险与冲突核实' },
+]
+const riskLabels = { triggered: '命中 · 待核实', not_triggered: '未命中', insufficient: '资料不足' } as const
 watch(() => props.id, () => {
   mutation?.abort(); busy.value = false; editing.value = false; reason.value = ''; conflict.value = false
   actionError.value = ''; notice.value = ''; scrollPositions.portrait = 0; scrollPositions.sources = 0
@@ -123,7 +136,7 @@ async function rebuild() {
     <template #heading-actions><button class="register-button icon-button" type="button" aria-label="刷新人才画像" title="刷新人才画像" :disabled="busy" @click="reload"><Refresh /></button></template>
     <template v-if="detail" #tabs>
       <button type="button" :aria-pressed="tab === 'portrait'" :aria-controls="panelId + '-portrait'" @click="chooseTab('portrait')">人才画像</button>
-      <button type="button" :aria-pressed="tab === 'sources'" :aria-controls="panelId + '-sources'" @click="chooseTab('sources')">关联简历</button>
+      <button type="button" :aria-pressed="tab === 'sources'" :aria-controls="panelId + '-sources'" @click="chooseTab('sources')">来源与证据</button>
     </template>
     <div v-if="detail" ref="dossier" class="dossier-body">
       <div :id="panelId + '-' + tab" class="dossier-panel">
@@ -136,6 +149,9 @@ async function rebuild() {
           </p>
           <PortraitReader :key="id + '-' + (published?.profileVersion ?? 0)" :portrait="published" :detail="detail" :resume="primaryResume?.record">
             <template #basic><TalentBasicCard :detail="detail" v-bind="basicCardProps" /></template>
+            <template #comparison>
+              <PortraitJobFit v-if="published" :talent-id="id" :profile-version="published.profileVersion" @refresh="reload" />
+            </template>
           </PortraitReader>
         </template>
         <template v-else>
@@ -150,6 +166,31 @@ async function rebuild() {
             </button>
             <PortraitSupplements v-if="supplementOpen" :key="id" :talent-id="id" @changed="reload(); emit('changed')" />
           </div>
+          <section v-if="published" class="portrait-source-evidence" aria-label="本版画像证据">
+            <p class="secondary">画像版本 {{ published.profileVersion }} · 证据覆盖等级 1–5 级</p>
+            <PortraitSections :key="id + '-' + published.profileVersion" :chapters="evidenceChapters"
+              directory-label="画像证据目录" chapter-group-label="七维事实与风险">
+              <template v-for="dimension in dimensions" #[dimension.key]>
+                <p class="coverage-level">证据覆盖 {{ dimension.facts?.score == null ? '—（暂无证据）' : dimension.facts.score + ' 级' }}</p>
+                <PortraitDimensionFacts :dimension-key="dimension.key" :dimension="dimension.facts" :detail="detail" />
+              </template>
+              <template #risk>
+                <template v-if="published.riskAssessment?.checks.length">
+                  <p class="coverage-level">评估日 {{ published.riskAssessment.assessedOn }} · 供人工核实</p>
+                  <details v-for="check in published.riskAssessment.checks" :key="check.key" class="risk-check">
+                    <summary>{{ check.label }}<span class="secondary">{{ riskLabels[check.status] }}</span></summary>
+                    <p>{{ check.basis }}</p>
+                    <PortraitFindings :findings="check.items" :detail="detail" />
+                    <PortraitFindings v-if="check.contextItems?.length" :findings="check.contextItems" :detail="detail" label="相关记录" />
+                  </details>
+                </template>
+                <PortraitFindings v-else-if="published.risks?.length" :findings="published.risks" :detail="detail" />
+                <p v-else class="coverage-level">本版暂无风险核对记录。</p>
+              </template>
+            </PortraitSections>
+          </section>
+          <p v-else-if="profileError" class="inline-error profile-note" role="alert">{{ profileError }} <button type="button" class="text-button" @click="reload">重新加载</button></p>
+          <p v-else-if="portrait" class="profile-note">{{ portrait.message || '当前暂无已发布的画像证据。' }}</p>
         </template>
       </div>
     </div>
@@ -181,6 +222,12 @@ async function rebuild() {
 .profile-note { margin: 0 0 10px; padding: 7px 11px; border-inline-start: 2px solid var(--rule); color: var(--quiet); }
 .empty-message { color: var(--quiet); }
 .supplement-action { margin-top: 12px; }
+.portrait-source-evidence { margin-top: var(--section-gap); }
+.coverage-level { margin: 2px 0 6px; color: var(--quiet); }
+.risk-check { padding-block: 5px; border-top: 1px solid var(--soft-rule); }
+.risk-check summary { cursor: pointer; }
+.risk-check summary span { margin-inline-start: 8px; }
+.risk-check p { margin: 5px 0; }
 .rebuild-form { display: grid; gap: 5px; width: 100%; }
 .rebuild-form label { display: grid; gap: 4px; }
 .rebuild-form textarea { border: 1px solid var(--control-border); border-radius: 4px; padding: 4px 6px; font: inherit; }

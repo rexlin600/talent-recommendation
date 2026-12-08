@@ -5,12 +5,15 @@ from app.models.table_columns import MYSQL_TABLE_OPTIONS, audit_columns, primary
 
 from ._metadata import metadata
 
-talent_profile_signal = Table(
-    "talent_profile_signal",
+talent_portrait_signal = Table(
+    "talent_portrait_signal",
     metadata,
     primary_id(),
     Column("profile_id", mysql.BIGINT(), nullable=False),
     Column("profile_version", mysql.INTEGER(unsigned=True), nullable=False),
+    Column("facet_code", mysql.VARCHAR(48, charset="ascii", collation="ascii_bin")),
+    Column("facet_version", mysql.INTEGER(unsigned=True)),
+    Column("lexicon_version", mysql.INTEGER(unsigned=True)),
     Column("signal_key", mysql.BINARY(32), nullable=False),
     Column(
         "signal_type",
@@ -61,17 +64,26 @@ talent_profile_signal = Table(
 )
 Index(
     "idx_profile_signal_owner",
-    talent_profile_signal.c.profile_id,
-    talent_profile_signal.c.profile_version,
-    talent_profile_signal.c.signal_type,
-    talent_profile_signal.c.id,
+    talent_portrait_signal.c.profile_id,
+    talent_portrait_signal.c.profile_version,
+    talent_portrait_signal.c.signal_type,
+    talent_portrait_signal.c.id,
 )
 Index(
     "idx_profile_signal_recall",
-    talent_profile_signal.c.catalog_type,
-    talent_profile_signal.c.concept_code,
-    talent_profile_signal.c.relation_type,
-    talent_profile_signal.c.publish_status,
-    talent_profile_signal.c.profile_id,
-    talent_profile_signal.c.profile_version,
+    talent_portrait_signal.c.catalog_type,
+    talent_portrait_signal.c.concept_code,
+    talent_portrait_signal.c.relation_type,
+    talent_portrait_signal.c.publish_status,
+    talent_portrait_signal.c.profile_id,
+    talent_portrait_signal.c.profile_version,
+)
+Index(
+    "idx_profile_signal_facet",
+    talent_portrait_signal.c.facet_code,
+    talent_portrait_signal.c.catalog_type,
+    talent_portrait_signal.c.concept_code,
+    talent_portrait_signal.c.publish_status,
+    talent_portrait_signal.c.profile_id,
+    talent_portrait_signal.c.profile_version,
 )

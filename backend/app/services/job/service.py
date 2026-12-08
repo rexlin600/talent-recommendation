@@ -6,7 +6,6 @@ from datetime import timedelta
 from logging import getLogger
 from uuid import uuid4
 
-from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.common.enums.job_enums import (
@@ -24,6 +23,7 @@ from app.dao.system import list_operation_logs, write_operation_log
 from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError
 from app.schemas.job import (
+    JOB_DETAIL_TABLES,
     CreateJob,
     EditJob,
     JobActivity,
@@ -48,21 +48,10 @@ from app.schemas.job_portrait import (
     UpdateJobPortrait,
 )
 from app.services.job.intake import JobIntake
+from app.services.job.knowledge import resolve_job_fields
+from app.services.job.parsing import work_schedule_times
 
-SECTIONS = {
-    "client": "job_client",
-    "work_schedule": "job_work_schedule",
-    "requirements": "job_requirement",
-    "qualification": "job_qualification",
-    "work_locations": "job_work_location",
-    "compensation_items": "job_compensation_item",
-    "employment_plan": "job_employment_plan",
-    "employment_stages": "job_employment_stage",
-    "onboarding": "job_onboarding",
-    "interview": "job_interview",
-    "interview_rounds": "job_interview_round",
-    "recruiting_contacts": "job_recruiting_contact",
-}
+SECTIONS = JOB_DETAIL_TABLES
 CONTACT_CHANNELS = {"phone": "phone_ciphertext", "wechat": "wechat_ciphertext"}
 ROW_METADATA = {
     "id",
@@ -89,7 +78,8 @@ class JobService:
 
     def search(self, params: JobSearch) -> JobPage:
         with self.engine.connect() as conn:
-            rows, counts = JobDAO(conn).search(params)
+            dao = JobDAO(conn)
+            rows, counts = dao.search(params)
         return JobPage(
             items=[_summary(row) for row in rows],
             total=sum(counts.values())
@@ -167,7 +157,7 @@ class JobService:
             exclude={
                 "request_key": True,
                 "edit_token": True,
-                "details": {"recruiting_contacts": {"__all__": set(CONTACT_CHANNELS)}},
+                "details": {"contacts": {"__all__": set(CONTACT_CHANNELS)}},
             },
         )
         receipt = dao.ingest(
@@ -209,15 +199,8 @@ class JobService:
             dao.select_source(
                 job_id, receipt["source_id"], parent.change_token, self.actor
             )
-        fields = _profile_fields(dao, body)
-        details = self._detail_fields(job_id, body, base=base)
+        fields, details = self._archive_values(dao, job_id, body, base=base)
         if base is not None:
-            fields, details = dao.normalize_profile_sections(
-                fields,
-                details,
-                previous_profile=base["profile"],
-                load_details=lambda table: base["details"][table.name],
-            )
             fields = {
                 key: base["profile"][key]
                 for key in JobProfileFields.model_fields
@@ -243,7 +226,7 @@ class JobService:
                 else None
                 for key in CONTACT_CHANNELS.keys() & row.model_fields_set
             }
-            for row in body.details.recruiting_contacts
+            for row in body.details.contacts
         ]
         if any(value is not None for row in channels for value in row.values()):
             return self.crypto.identity_hash(
@@ -259,22 +242,19 @@ class JobService:
         data = {
             key: [row.model_dump() for row in getattr(body.details, key)]
             for key in body.details.model_fields_set
-            if key != "recruiting_contacts"
+            if key != "contacts"
         }
-        for row in data.get("requirements", []):
-            if row.get("certificate_id") is not None:
-                row["certificate_id"] = int(row["certificate_id"])
-        if "recruiting_contacts" in body.details.model_fields_set:
+        if "contacts" in body.details.model_fields_set:
             contacts = (
                 {
                     (row["sort_order"], row["name"]): row
-                    for row in base["details"]["job_recruiting_contact"]
+                    for row in base["details"]["job_contact"]
                 }
                 if base is not None
                 else {}
             )
             rows = []
-            for input_row in body.details.recruiting_contacts:
+            for input_row in body.details.contacts:
                 item = input_row.model_dump(exclude=set(CONTACT_CHANNELS))
                 saved = contacts.get((input_row.sort_order, input_row.name))
                 if (
@@ -297,20 +277,69 @@ class JobService:
                         else None
                     )
                 rows.append(item)
-            data["recruiting_contacts"] = rows
+            data["contacts"] = rows
         return {SECTIONS[key]: value for key, value in data.items()}
+
+    def _archive_values(self, dao, job_id, body, *, base):
+        fields = body.profile.model_dump(exclude_unset=True)
+        if "valid_until" in fields:
+            fields["valid_until"] = database_time(api_time(fields["valid_until"]))
+        details = self._detail_fields(job_id, body, base=base)
+        # Normalize legacy single-city input before joining it with inherited facts.
+        fields, details = dao.normalize_profile_sections(
+            fields,
+            details,
+            previous_profile=base["profile"] if base else None,
+            load_details=lambda table: base["details"][table.name] if base else [],
+        )
+        for row in details.get("job_work_address", ()):
+            if not row.get("location_text"):
+                row["location_text"] = row.get("work_city") or row.get("address_detail")
+        for row in details.get("job_work_schedule", ()):
+            start, end = work_schedule_times(
+                row.get("schedule_text"), row.get("start_time"), row.get("end_time")
+            )
+            if row.get("start_time") is None and start is not None:
+                row["start_time"] = start
+            if row.get("end_time") is None and end is not None:
+                row["end_time"] = end
+        context = {}
+        if base:
+            for name in (
+                "title",
+                "title_concept_code",
+                "company_name",
+                "industry_concept_code",
+            ):
+                context[name] = base["profile"].get(name)
+        context.update(fields)
+        if "title" in fields and "title_concept_code" not in fields:
+            context.pop("title_concept_code", None)
+        if (
+            "title" in fields or "company_name" in fields
+        ) and "industry_concept_code" not in fields:
+            context.pop("industry_concept_code", None)
+        resolve_job_fields(dao.connection, context, details)
+        if "title" in fields:
+            fields.setdefault("title_concept_code", context.get("title_concept_code"))
+        if "title" in fields or "company_name" in fields:
+            fields.setdefault(
+                "industry_concept_code", context.get("industry_concept_code")
+            )
+        return fields, details
 
     def edit(self, job_id: int, body: EditJob) -> JobDetail:
         with self.write_engine.begin() as conn:
             dao = JobDAO(conn)
             _job(dao, job_id, lock=True)
             base = dao.read_current_fact(job_id, include_recruiting_contacts=True)
+            fields, details = self._archive_values(dao, job_id, body, base=base)
             if dao.save_current(
                 job_id,
                 body.edit_token,
                 self.actor,
-                fields=_profile_fields(dao, body),
-                details=self._detail_fields(job_id, body, base=base),
+                fields=fields,
+                details=details,
             ):
                 self._record(dao, job_id, "edit_profile")
             return _detail(dao, job_id)
@@ -360,7 +389,7 @@ class JobService:
             dao = JobDAO(conn)
             _job(dao, job_id, lock=True)
             result = JobPortraitDAO(conn).calibrate(job_id, body, self.actor)
-            if str(result["id"]) != body.expected_portrait_id:
+            if result["change_token"] != body.expected_change_token:
                 self._record(dao, job_id, "calibrate_portrait")
             return JobPortraitView.model_validate(result)
 
@@ -538,10 +567,13 @@ class JobService:
                 sources.append(
                     JobSource(
                         id=str(row.id),
+                        source_system=parent.source_system,
+                        source_job_key=parent.source_job_key,
                         source_version=row.source_version,
                         source_sequence=idstr(row.source_sequence),
                         source_url=row.source_url,
                         source_locator=row.source_locator,
+                        source_updated_at=api_time(row.source_updated_at),
                         received_at=api_time(row.received_at),
                         ingest_method=row.ingest_method,
                         jd_text=(
@@ -560,6 +592,7 @@ class JobService:
                         else [],
                         file_name=row.file_name,
                         mime_type=row.mime_type,
+                        file_extension=row.file_extension,
                         size_bytes=idstr(row.size_bytes),
                         selected=row.id == parent.current_input_id,
                         original_url=f"/v1/jobs/{job_id}/sources/{row.id}/original"
@@ -593,6 +626,10 @@ def _summary(row):
         id=str(row.id),
         created_at=api_time(row.created_at),
         updated_at=api_time(row.updated_at),
+        benefits=row.benefits or [],
+    )
+    fields["start_time"], fields["end_time"] = work_schedule_times(
+        row.schedule_text, row.start_time, row.end_time
     )
     return JobSummary(**fields)
 
@@ -600,7 +637,6 @@ def _summary(row):
 def _profile_view(row, *, schedule_text):
     fields = {key: row[key] for key in JobProfile.model_fields if key in row}
     fields.update(
-        company_id=idstr(row["company_id"]),
         parse_snapshot_id=str(row["parse_snapshot_id"]),
         confirmed_at=api_time(row["confirmed_at"]),
         valid_until=api_time(row["valid_until"]),
@@ -622,12 +658,12 @@ def _detail(dao, job_id):
             items = []
             for child in data["details"][table]:
                 values = {
-                    name: idstr(value) if name == "certificate_id" else value
+                    name: value
                     for name, value in child.items()
                     if name not in ROW_METADATA
                     and name not in CONTACT_CHANNELS.values()
                 }
-                if key == "recruiting_contacts":
+                if key == "contacts":
                     values.update(
                         {
                             f"has_{channel}": bool(child[column])
@@ -649,46 +685,9 @@ def _detail(dao, job_id):
     )
 
 
-def _profile_fields(dao, body):
-    fields = body.profile.model_dump(exclude_unset=True)
-    company_id = fields.get("company_id")
-    if company_id is not None:
-        company_name = dao.connection.scalar(
-            text(
-                "SELECT company_name FROM kb_company WHERE id = :id AND is_deleted = 0 AND state = 1"
-            ),
-            {"id": int(company_id)},
-        )
-        if company_name is None:
-            raise BusinessError(
-                ErrorCode.INVALID_REQUEST, "所选企业词条不存在或已停用。"
-            )
-        fields["company_id"] = int(company_id)
-        if "company_name" not in fields:
-            fields["company_name"] = company_name
-    if "valid_until" in fields:
-        fields["valid_until"] = database_time(api_time(fields["valid_until"]))
-    return fields
-
-
 def _inherited_details(base, overwritten):
-    details = {
-        table: [
-            {key: row[key] for key in row.keys() - ROW_METADATA}
-            for row in rows
-            if table != "job_requirement" or row["evidence_origin"] != 3
-        ]
+    return {
+        table: [{key: row[key] for key in row.keys() - ROW_METADATA} for row in rows]
         for table, rows in base["details"].items()
         if table not in overwritten
     }
-    original = base["profile"]
-    for row in details.get("job_requirement", []):
-        locator = row["evidence_locator"]
-        if not (isinstance(locator, dict) and "retainedFrom" in locator):
-            row["evidence_locator"] = {
-                "retainedFrom": {
-                    "parseSnapshotId": str(original["parse_snapshot_id"]),
-                },
-                "locator": locator,
-            }
-    return details

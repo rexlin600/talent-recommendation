@@ -21,8 +21,6 @@ from pydantic.alias_generators import to_camel
 
 from app.common.constants.job_constants import MAX_JOB_TEXT
 from app.common.enums.job_enums import (
-    Acceptance,
-    CompensationItem,
     DurationUnit,
     EmploymentStage,
     EmploymentType,
@@ -52,14 +50,16 @@ UInt = Annotated[int, Field(strict=True, ge=0, le=2**32 - 1)]
 UShort = Annotated[int, Field(strict=True, ge=0, le=65535)]
 PositiveShort = Annotated[int, Field(strict=True, ge=1, le=65535)]
 Salary = Annotated[Decimal, Field(ge=0, max_digits=12, decimal_places=2)]
-Years = Annotated[Decimal, Field(ge=0, max_digits=4, decimal_places=1)]
 Duration = Annotated[Decimal, Field(gt=0, max_digits=6, decimal_places=2)]
 Coefficient = Annotated[Decimal, Field(ge=0, max_digits=8, decimal_places=4)]
-CategoryNode = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=128)
+ListItem = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=16000)
 ]
-Keyword = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
+Benefit = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True, max_length=500, pattern=r"^[^/\n]+/[^\n]+$"
+    ),
 ]
 Code = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9._-]{1,12}$")]
 Concept = Annotated[str, StringConstraints(max_length=8)]
@@ -79,7 +79,6 @@ class JobSearch(PageRequest, JobData):
     q: str = Field(default="", max_length=128)
     status: JobStatus | None = None
     city: str | None = Field(default=None, max_length=128)
-    education_level: int | None = Field(default=None, ge=1, le=5)
     employment_type: EmploymentType | None = None
     work_mode: WorkMode | None = None
     updated_from: AwareDatetime | None = None
@@ -100,8 +99,6 @@ class JobProfileFields(JobData):
     title: Title | None = None
     title_concept_code: Concept | None = None
     source_job_no: str | None = Field(default=None, max_length=128)
-    job_category_path: list[CategoryNode] | None = Field(default=None, max_length=8)
-    company_id: RecordId | None = None
     company_name: str | None = Field(default=None, max_length=192)
     work_city: str | None = Field(default=None, max_length=128)
     work_city_code: Code | None = None
@@ -109,13 +106,11 @@ class JobProfileFields(JobData):
     salary_max: Salary | None = None
     salary_currency: str | None = Field(default=None, pattern=r"^[A-Z]{3}$")
     salary_period: Literal[1, 2, 3, 4] | None = None
-    education_level_min: Literal[1, 2, 3, 4, 5] | None = None
-    work_years_min: Years | None = None
-    work_years_max: Years | None = None
     industry_concept_code: Concept | None = None
-    summary_text: Text | None = None
-    responsibilities: Text | None = None
-    work_context: JsonValue = None
+    summary_text: str | None = Field(default=None, max_length=100)
+    responsibilities: list[ListItem] | None = Field(default=None, max_length=100)
+    work_context: list[ListItem] | None = Field(default=None, max_length=100)
+    qualification_text: Text | None = None
     planned_headcount: UInt | None = None
     urgency: JobUrgency | None = None
     recruitment_purpose: RecruitmentPurpose | None = None
@@ -126,40 +121,15 @@ class JobProfileFields(JobData):
     position_coefficient: Coefficient | None = None
     performance_coefficient: Coefficient | None = None
     job_notes: Text | None = None
-    keywords: list[Keyword] | None = Field(default=None, max_length=100)
     salary_notes: Text | None = None
     benefit_notes: Text | None = None
+    benefits: list[Benefit] | None = Field(default=None, max_length=100)
     valid_until: datetime | None = None
 
 
-class JobRequirementFields(JobData):
-    requirement_type: Literal[1, 2, 3, 4, 5, 6, 7, 8, 9]
-    concept_code: str | None = Field(default=None, max_length=64)
-    certificate_id: RecordId | None = None
-    requirement_name: Title
-    evidence_origin: Literal[1, 2, 3] = 2
-    evidence_text: str | None = Field(default=None, max_length=1000)
-    evidence_locator: JsonValue = None
-    experience_group: str | None = Field(
-        default=None, pattern=r"^[a-zA-Z0-9._-]{1,64}$"
-    )
-    is_must_have: bool = False
-    min_proficiency_code: Literal[0, 1, 2, 3, 4, 5] = 0
-    min_years: Years | None = None
-    weight: int = Field(default=1, strict=True, ge=0, le=255)
-
-
-class JobQualificationFields(JobData):
-    accepts_self_study: Acceptance | None = None
-    accepts_interns: Acceptance | None = None
-    accepts_fresh_graduates: Acceptance | None = None
-    related_experience: Text | None = None
-    other_requirements: Text | None = None
-    bonus_notes: Text | None = None
-
-
-class JobWorkLocationFields(JobData):
+class JobWorkAddressFields(JobData):
     sort_order: UShort
+    work_city: str | None = Field(default=None, max_length=128)
     province_code: Code | None = None
     city_code: Code | None = None
     district_code: Code | None = None
@@ -167,13 +137,9 @@ class JobWorkLocationFields(JobData):
     address_detail: str | None = Field(default=None, max_length=300)
 
 
-class JobCompensationFields(JobData):
-    item_code: CompensationItem
-    description: str | None = Field(default=None, max_length=500)
-
-
-class JobEmploymentStageFields(JobData):
-    stage_type: EmploymentStage
+class JobEmploymentPlanFields(JobData):
+    stage_type: Literal[0, 1, 2, 3]
+    summary_text: Text | None = None
     duration_value: Duration | None = None
     duration_unit: DurationUnit | None = None
     pay_policy: PayPolicy | None = None
@@ -184,6 +150,21 @@ class JobEmploymentStageFields(JobData):
 
     @model_validator(mode="after")
     def check_stage(self):
+        stage_fields = (
+            self.duration_value,
+            self.duration_unit,
+            self.pay_policy,
+            self.off_job_training,
+            self.pay_description,
+            self.assessment_text,
+            self.notes,
+        )
+        if self.stage_type == 0 and (
+            not self.summary_text or any(value is not None for value in stage_fields)
+        ):
+            raise ValueError("用工说明行只填写统一用工说明")
+        if self.stage_type != 0 and self.summary_text is not None:
+            raise ValueError("统一用工说明须填写在说明行")
         if (self.duration_value is None) != (self.duration_unit is None):
             raise ValueError("时长和单位必须一起填写")
         if (
@@ -196,16 +177,12 @@ class JobEmploymentStageFields(JobData):
 
 class JobOnboardingFields(JobData):
     need_offer: bool | None = None
-    materials: Text | None = None
-    notes: Text | None = None
+    items: list[ListItem] | None = Field(default=None, max_length=100)
 
 
 class JobInterviewFields(JobData):
+    round_no: UShort
     process_summary: Text | None = None
-
-
-class JobInterviewRoundFields(JobData):
-    round_no: PositiveShort
     mode: InterviewMode | None = None
     interviewer_role: str | None = Field(default=None, max_length=128)
     location_text: str | None = Field(default=None, max_length=300)
@@ -214,19 +191,24 @@ class JobInterviewRoundFields(JobData):
     materials: Text | None = None
     notes: Text | None = None
 
-
-class JobEmploymentPlanFields(JobData):
-    summary_text: Text | None = None
-
-
-class JobClientFields(JobData):
-    project_name: str | None = Field(default=None, max_length=192)
-    customer_name: str | None = Field(default=None, max_length=192)
-    group_tag: str | None = Field(default=None, max_length=128)
-    store_info: str | None = Field(default=None, max_length=256)
-    public_display: bool | None = None
-    display_customer_name: bool | None = None
-    introduction: Text | None = None
+    @model_validator(mode="after")
+    def check_round(self):
+        round_fields = (
+            self.mode,
+            self.interviewer_role,
+            self.location_text,
+            self.schedule_text,
+            self.feedback_days,
+            self.materials,
+            self.notes,
+        )
+        if self.round_no == 0 and (
+            not self.process_summary or any(value is not None for value in round_fields)
+        ):
+            raise ValueError("面试说明行只填写统一面试说明")
+        if self.round_no != 0 and self.process_summary is not None:
+            raise ValueError("统一面试说明须填写在说明行")
+        return self
 
 
 class JobWorkScheduleFields(JobData):
@@ -244,7 +226,7 @@ class JobWorkScheduleFields(JobData):
         return clock
 
 
-class JobRecruitingContactFields(JobData):
+class JobContactFields(JobData):
     sort_order: UShort
     interview_round_no: PositiveShort | None = None
     contact_type: JobContactType | None = None
@@ -254,7 +236,7 @@ class JobRecruitingContactFields(JobData):
     notes: str | None = Field(default=None, max_length=500)
 
 
-class JobRecruitingContactInput(JobRecruitingContactFields):
+class JobContactInput(JobContactFields):
     phone: SecretStr | None = None
     wechat: SecretStr | None = None
 
@@ -275,51 +257,42 @@ class JobRecruitingContactInput(JobRecruitingContactFields):
         return SecretStr(value)
 
 
-class JobRecruitingContact(JobRecruitingContactFields):
+class JobContact(JobContactFields):
     has_phone: bool = False
     has_wechat: bool = False
 
 
+JOB_DETAIL_TABLES = {
+    "work_schedule": "job_work_schedule",
+    "work_addresses": "job_work_address",
+    "employment_plan": "job_employment_plan",
+    "onboarding": "job_onboarding",
+    "interview": "job_interview",
+    "contacts": "job_contact",
+}
+
+
 class JobProfileSections(JobData):
-    client: list[JobClientFields] = Field(default_factory=list, max_length=1)
     work_schedule: list[JobWorkScheduleFields] = Field(
         default_factory=list, max_length=1
     )
-    requirements: list[JobRequirementFields] = Field(
-        default_factory=list, max_length=200
-    )
-    qualification: list[JobQualificationFields] = Field(
-        default_factory=list, max_length=1
-    )
-    work_locations: list[JobWorkLocationFields] = Field(
-        default_factory=list, max_length=100
-    )
-    compensation_items: list[JobCompensationFields] = Field(
+    work_addresses: list[JobWorkAddressFields] = Field(
         default_factory=list, max_length=100
     )
     employment_plan: list[JobEmploymentPlanFields] = Field(
-        default_factory=list, max_length=1
-    )
-    employment_stages: list[JobEmploymentStageFields] = Field(
-        default_factory=list, max_length=3
+        default_factory=list, max_length=4
     )
     onboarding: list[JobOnboardingFields] = Field(default_factory=list, max_length=1)
-    interview: list[JobInterviewFields] = Field(default_factory=list, max_length=1)
-    interview_rounds: list[JobInterviewRoundFields] = Field(
-        default_factory=list, max_length=100
-    )
-    recruiting_contacts: list[JobRecruitingContact] = Field(
-        default_factory=list, max_length=100
-    )
+    interview: list[JobInterviewFields] = Field(default_factory=list, max_length=101)
+    contacts: list[JobContact] = Field(default_factory=list, max_length=100)
 
     @model_validator(mode="after")
     def check_duplicates(self):
         for rows, key in (
-            (self.work_locations, "sort_order"),
-            (self.compensation_items, "item_code"),
-            (self.employment_stages, "stage_type"),
-            (self.interview_rounds, "round_no"),
-            (self.recruiting_contacts, "sort_order"),
+            (self.work_addresses, "sort_order"),
+            (self.employment_plan, "stage_type"),
+            (self.interview, "round_no"),
+            (self.contacts, "sort_order"),
         ):
             if len({getattr(row, key) for row in rows}) != len(rows):
                 raise ValueError("同一模块中的序号或类型不能重复")
@@ -327,9 +300,7 @@ class JobProfileSections(JobData):
 
 
 class JobProfileInputSections(JobProfileSections):
-    recruiting_contacts: list[JobRecruitingContactInput] = Field(
-        default_factory=list, max_length=100
-    )
+    contacts: list[JobContactInput] = Field(default_factory=list, max_length=100)
 
 
 class JobProfileInput(JobData):
@@ -421,16 +392,12 @@ class JobSummary(JobData):
     archive_confirmed: bool
     title: str | None
     company_name: str | None
-    customer_name: str | None
     source_job_no: str | None
     work_city: str | None
     salary_min: Decimal | None
     salary_max: Decimal | None
     salary_currency: str | None
     salary_period: int | None
-    work_years_min: Decimal | None
-    work_years_max: Decimal | None
-    education_level_min: int | None
     planned_headcount: int | None
     employment_type: EmploymentType | None
     work_mode: WorkMode | None
@@ -438,6 +405,9 @@ class JobSummary(JobData):
     expected_start_date: date | None
     summary_text: str | None
     schedule_text: str | None
+    start_time: time | None
+    end_time: time | None
+    benefits: list[Benefit] = Field(default_factory=list)
     source_file_name: str | None
     latest_parse_status: JobParseStatus | None
     latest_parse_quality_status: JobQualityStatus | None
@@ -451,7 +421,9 @@ class JobPage(Page[JobSummary]):
 
 class JobProfile(JobProfileFields):
     title: str | None = None
+    qualification_text: str | None = None
     parse_snapshot_id: RecordId
+    confirmed_by: str | None = None
     confirmed_at: datetime | None
     review_note: str | None
 
@@ -503,10 +475,13 @@ class JobAttempt(JobData):
 
 class JobSource(JobData):
     id: RecordId
+    source_system: str
+    source_job_key: str
     source_version: str
     source_sequence: str | None
     source_url: str | None
     source_locator: JsonValue
+    source_updated_at: datetime | None
     received_at: datetime
     ingest_method: JobIngestMethod
     jd_text: str | None
@@ -515,6 +490,7 @@ class JobSource(JobData):
     extraction_warnings: list[str] = Field(default_factory=list)
     file_name: str | None
     mime_type: str | None
+    file_extension: str | None
     size_bytes: str | None
     selected: bool
     original_url: str | None

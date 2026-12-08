@@ -16,11 +16,14 @@ export const jobQualityStatuses = {
   1: '通过', 2: '待复核', 3: '阻断',
 } as const satisfies Record<Schema['JobQualityStatus'], string>
 export const jobPortraitStatuses = {
-  1: '排队', 2: '推理中', 3: '可用', 4: '失败', 5: '已替代',
+  1: '排队', 2: '推理中', 3: '可用', 4: '失败',
 } as const satisfies Record<Schema['JobPortraitState'], string>
 export const jobPortraitPriorities = {
   1: '补充', 2: '常规', 3: '高',
 } as const satisfies Record<NonNullable<Schema['JobPortraitCondition']['priority']>, string>
+export const jobPortraitTiers = {
+  hard: '硬性条件', preferred: '优先条件', tag: '岗位标签',
+} as const satisfies Record<Schema['JobPortraitCondition']['tier'], string>
 
 export type JobStatus = Schema['JobStatus']
 export type JobRecordFields = Record<string, unknown>

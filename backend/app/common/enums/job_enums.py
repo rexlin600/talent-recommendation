@@ -38,13 +38,12 @@ class JobQualityStatus(IntEnum):
 
 
 class JobPortraitState(IntEnum):
-    """画像构建状态 1 排队、2 推理中、3 可用、4 失败、5 已替代"""
+    """画像生成状态 1 排队、2 推理中、3 可用、4 失败"""
 
     QUEUED = 1
     RUNNING = 2
     READY = 3
     FAILED = 4
-    SUPERSEDED = 5
 
 
 class JobUrgency(IntEnum):

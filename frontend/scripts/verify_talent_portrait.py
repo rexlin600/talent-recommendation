@@ -8,7 +8,7 @@ from playwright.sync_api import expect, sync_playwright
 from verify_resume_detail import check_intent_presentation
 
 PORTRAIT_CHAPTERS = [
-    "基本信息", "个人优势", "求职意向", "教育经历", "工作经历", "项目经历", "技能与资质", "岗位画像标签",
+    "基本信息", "个人优势", "岗位要求对照", "求职意向", "教育经历", "工作经历", "项目经历", "技能与资质", "岗位画像标签",
 ]
 SUMMARY_COLUMNS = (
     ("industry", "行业", "industries"),
@@ -418,7 +418,7 @@ def check_unavailable_states(page, drawer, portrait, profile_url):
         else:
             expect(rebuild).to_have_count(0)
         if state in (3, 6):
-            tab(drawer, "关联简历").click()
+            tab(drawer, "来源与证据").click()
             basics = drawer.get_by_role("region", name="基本信息", exact=True)
             expect(basics.locator(".record-status").first).to_be_visible()
             expect(basics.get_by_role("region", name="七维画像", exact=True)).to_have_count(0)
@@ -498,7 +498,7 @@ def check_linked_resumes(page, drawer, portrait):
     page.goto(
         f"/talents?id={portrait['talentId']}&tab=sources", wait_until="networkidle"
     )
-    tab_linked = tab(drawer, "关联简历")
+    tab_linked = tab(drawer, "来源与证据")
     expect(tab_linked).to_have_attribute("aria-pressed", "true")
     expect(drawer.get_by_role("navigation", name="人才画像目录", exact=True)).to_have_count(0)
     expect(basics.get_by_role("region", name="七维画像", exact=True)).to_be_visible()

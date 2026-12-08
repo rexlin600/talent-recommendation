@@ -6,7 +6,7 @@ from hashlib import sha256
 from typing import TYPE_CHECKING
 
 from pydantic import ValidationError
-from sqlalchemy import select, update
+from sqlalchemy import and_, case, func, or_, select, update
 
 from app.common.enums.resume_enums import ResumeStatus
 from app.common.enums.talent_enums import ProfileState
@@ -14,19 +14,26 @@ from app.common.util.database_util import locked_insert, one
 from app.common.util.resume_profile_util import redact_resume_text
 from app.common.util.resume_text_util import resume_lookup_key
 from app.dao import talent_construction as construction
+from app.dao.job_portrait import JobPortraitDAO
 from app.dao.resume import ResumeDAO
 from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError
 from app.exception.resume_errors import resume_conflict
+from app.models.job import job
+from app.models.job_portrait import job_portrait
 from app.models.knowledge import (
     CATALOGS,
+    JOB_MAPPING_SUBJECT,
     RESUME_MAPPING_SUBJECT,
     TALENT_MAPPING_SUBJECT,
     kb_mapping_occurrence,
     kb_mapping_review,
 )
-from app.models.talent import talent_profile
+from app.models.resume import resume
+from app.models.talent import talent_portrait
+from app.schemas.resume.mapping import MappingSelection
 from app.schemas.resume.profile import ResumeProfile
+from app.services.concepts import publish_lexicon
 from app.services.resume import mapping_catalog
 from app.services.resume.archive_semantics_review import (
     apply_archive_semantic_review,
@@ -88,7 +95,8 @@ class MappingReviewService:
                 next(iter(scopes)) if len(scopes) == 1 else RESUME_MAPPING_SUBJECT
             )
             if (
-                scopes == {TALENT_MAPPING_SUBJECT}
+                scopes
+                and scopes <= {TALENT_MAPPING_SUBJECT, JOB_MAPPING_SUBJECT}
                 and body.action in ("bind", "create")
                 and "publish_alias" not in body.model_fields_set
             ):
@@ -134,9 +142,39 @@ class MappingReviewService:
         if request["result"] is not None:
             return _receipt(request["result"])
         conflicts = {}
-        work = self._prepare(connection, body, initial, conflicts)
+        selections = list(body.items)
+        explicit_ids = {item.id for item in selections}
+        if body.publish_alias:
+            linked = self._linked_selections(connection, body.catalog, explicit_ids)
+            selections.extend(linked)
+            initial |= self._subjects(connection, linked)
+        work = self._prepare(connection, body, selections, initial, conflicts)
+        manual_keys = {
+            (row["term_key"], tuple(sorted(row["qualifiers"])))
+            for *_, items in work
+            for row in items
+            if str(row["id"]) in explicit_ids
+        }
+        for *_, items in work:
+            items[:] = [
+                row
+                for row in items
+                if str(row["id"]) in explicit_ids
+                or (row["term_key"], tuple(sorted(row["qualifiers"]))) in manual_keys
+            ]
+        work = [entry for entry in work if entry[-1]]
         target = self._target(connection, body, work, conflicts)
         self._publish_aliases(connection, body, work, target)
+        if target is not None and (body.publish_alias or body.action == "create"):
+            publish_lexicon(
+                connection,
+                self.archive.actor,
+                {
+                    "catalog": body.catalog,
+                    "requestKey": request_key,
+                    "reference": target,
+                },
+            )
         receipt = {
             "requestKey": request_key,
             "applied": 0,
@@ -144,16 +182,25 @@ class MappingReviewService:
             "reference": target,
             "resumeCount": 0,
             "resumes": [],
+            "jobCount": 0,
+            "jobs": [],
         }
         for document, profile, items in work:
             if not items:
                 continue
-            effective = self._apply(
-                connection, body, request["id"], document, profile, items, target
-            )
+            if document.get("job_portrait_token"):
+                effective = self._apply_job(
+                    connection, body, request["id"], document, items, target
+                )
+                receipt["jobs"].append(effective)
+                receipt["jobCount"] += 1
+            else:
+                effective = self._apply(
+                    connection, body, request["id"], document, profile, items, target
+                )
+                receipt["resumes"].append(effective)
+                receipt["resumeCount"] += 1
             receipt["applied"] += len(items)
-            receipt["resumeCount"] += 1
-            receipt["resumes"].append(effective)
         receipt["conflicts"] = [
             conflicts[item.id] for item in body.items if item.id in conflicts
         ]
@@ -187,19 +234,83 @@ class MappingReviewService:
                     occurrence.subject_type,
                 ).where(
                     occurrence.subject_type.in_(
-                        (RESUME_MAPPING_SUBJECT, TALENT_MAPPING_SUBJECT)
+                        (
+                            RESUME_MAPPING_SUBJECT,
+                            TALENT_MAPPING_SUBJECT,
+                            JOB_MAPPING_SUBJECT,
+                        )
                     ),
                     occurrence.id.in_([int(item.id) for item in items]),
                 )
             )
         }
 
-    def _prepare(self, connection, body, initial, conflicts):
+    @staticmethod
+    def _linked_selections(connection, catalog, explicit_ids):
+        o, r = kb_mapping_occurrence.c, resume.c
+        submitted = connection.execute(
+            select(o.term_key, o.qualifiers, o.subject_type).where(
+                o.id.in_([int(identifier) for identifier in explicit_ids]),
+                o.catalog == catalog,
+                o.is_active.is_(True),
+            )
+        )
+        terms = defaultdict(set)
+        scopes = defaultdict(set)
+        for term_key, qualifiers, scope in submitted:
+            keys = tuple(sorted(qualifiers))
+            terms[term_key].add(keys)
+            scopes[term_key, keys].add(scope)
+        if not terms:
+            return []
+        source = kb_mapping_occurrence.outerjoin(
+            resume,
+            and_(
+                o.subject_type == RESUME_MAPPING_SUBJECT,
+                r.id == o.subject_id,
+            ),
+        )
+        revision = case(
+            (
+                or_(
+                    o.subject_type != RESUME_MAPPING_SUBJECT,
+                    o.path.startswith("semantic."),
+                ),
+                func.coalesce(o.review_id, 0),
+            ),
+            else_=r.revision,
+        )
+        linked = connection.execute(
+            select(o.id, o.term_key, o.qualifiers, revision, o.subject_type)
+            .select_from(source)
+            .where(
+                o.catalog == catalog,
+                o.term_key.in_(terms),
+                o.is_active.is_(True),
+                o.status == "pending",
+            )
+        )
+        return [
+            MappingSelection(id=str(identifier), revision=version)
+            for identifier, key, qualifiers, version, scope in linked
+            if str(identifier) not in explicit_ids
+            and version is not None
+            and tuple(sorted(qualifiers)) in terms[key]
+            and (
+                scope == JOB_MAPPING_SUBJECT
+                or JOB_MAPPING_SUBJECT in scopes[key, tuple(sorted(qualifiers))]
+            )
+        ]
+
+    def _prepare(self, connection, body, selections, initial, conflicts):
         occurrence = kb_mapping_occurrence
         per_resume = defaultdict(list)
-        for item in body.items:
+        per_job = defaultdict(list)
+        for item in selections:
             if (subject := initial.get(item.id)) is None:
                 conflicts[item.id] = _rejected(item.id, "词条出现项不存在")
+            elif subject[1] == JOB_MAPPING_SUBJECT:
+                per_job[subject[2]].append(item)
             else:
                 per_resume[subject[0]].append(item)
         work = []
@@ -227,10 +338,10 @@ class MappingReviewService:
         active_portraits = (
             set(
                 connection.scalars(
-                    select(talent_profile.c.talent_id).where(
-                        talent_profile.c.talent_id.in_(portrait_ids),
-                        talent_profile.c.is_deleted == 0,
-                        talent_profile.c.state == ProfileState.AVAILABLE,
+                    select(talent_portrait.c.talent_id).where(
+                        talent_portrait.c.talent_id.in_(portrait_ids),
+                        talent_portrait.c.is_deleted == 0,
+                        talent_portrait.c.state == ProfileState.AVAILABLE,
                     )
                 )
             )
@@ -319,7 +430,106 @@ class MappingReviewService:
                 conflicts[item.id] = _rejected(item.id, reason)
             if eligible:
                 work.append((document, profile, eligible))
+        for job_id, selections in sorted(per_job.items()):
+            eligible = self._job_review_items(
+                connection, body, job_id, selections, conflicts
+            )
+            if eligible:
+                work.append(
+                    (
+                        {
+                            "id": job_id,
+                            "job_portrait_token": eligible[0]["job_portrait_token"],
+                        },
+                        None,
+                        eligible,
+                    )
+                )
         return work
+
+    @staticmethod
+    def _job_review_items(connection, body, job_id, selections, conflicts):
+        owner = connection.execute(
+            select(job.c.id, job.c.facts_token)
+            .where(
+                job.c.id == job_id,
+                job.c.tenant_id == 0,
+                job.c.is_deleted == 0,
+            )
+            .with_for_update()
+        ).one_or_none()
+        portrait = job_portrait.c
+        token = (
+            connection.scalar(
+                select(portrait.change_token)
+                .where(
+                    portrait.job_id == job_id,
+                    portrait.facts_token == owner.facts_token,
+                    portrait.is_deleted == 0,
+                )
+                .with_for_update()
+            )
+            if owner
+            else None
+        )
+        occurrence = kb_mapping_occurrence
+        rows = {}
+        if token:
+            rows = {
+                str(row["id"]): row
+                for row in connection.execute(
+                    select(occurrence)
+                    .where(
+                        occurrence.c.subject_type == JOB_MAPPING_SUBJECT,
+                        occurrence.c.subject_id == job_id,
+                        occurrence.c.job_portrait_token == token,
+                        occurrence.c.is_active.is_(True),
+                        occurrence.c.id.in_([int(item.id) for item in selections]),
+                    )
+                    .with_for_update()
+                ).mappings()
+            }
+        accepted = []
+        for item in selections:
+            row = rows.get(item.id)
+            if not row or item.revision != (row["review_id"] or 0):
+                reason = "岗位画像或审核状态已更新，请刷新后重新选择"
+            elif row["catalog"] != body.catalog:
+                reason = "词条出现项与所选目录不一致"
+            elif row["status"] not in ("pending", "deferred", "ignored"):
+                reason = "词条出现项已经完成审核"
+            else:
+                accepted.append(row)
+                continue
+            conflicts[item.id] = _rejected(item.id, reason)
+        return accepted
+
+    def _apply_job(self, connection, body, review_id, document, items, target):
+        occurrence = kb_mapping_occurrence
+        status = (
+            "mapped"
+            if target is not None
+            else "ignored"
+            if body.action == "ignore"
+            else "deferred"
+        )
+        connection.execute(
+            update(occurrence)
+            .where(occurrence.c.id.in_([row["id"] for row in items]))
+            .values(status=status, reference=target, review_id=review_id)
+        )
+        token = document["job_portrait_token"]
+        if target is not None:
+            token = JobPortraitDAO(connection).apply_mapping_review(
+                document["id"],
+                token,
+                {
+                    row["job_requirement_term_id"]: (row["catalog"], target)
+                    for row in items
+                },
+                self.archive.actor,
+            )
+        return {"jobId": str(document["id"]), "portraitToken": token}
 
     def _target(self, connection, body, work, conflicts):
         if not work or body.action not in ("bind", "create"):

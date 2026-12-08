@@ -44,6 +44,12 @@ resume_intent = Table(
     Column("preference_note", mysql.VARCHAR(500)),
     Column("available_on", mysql.DATE()),
     Column("reported_on", mysql.DATE()),
+    Column("preference", mysql.VARCHAR(16, charset="ascii", collation="ascii_bin")),
+    Column("night_shift_acceptance", mysql.TINYINT(unsigned=True)),
+    Column("rotating_shift_acceptance", mysql.TINYINT(unsigned=True)),
+    Column("travel_acceptance", mysql.TINYINT(unsigned=True)),
+    Column("on_site_assignment_acceptance", mysql.TINYINT(unsigned=True)),
+    Column("max_travel_days_per_month", mysql.TINYINT(unsigned=True)),
     **MYSQL_TABLE_OPTIONS,
 )
 Index(

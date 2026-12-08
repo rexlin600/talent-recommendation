@@ -2,8 +2,6 @@ import unittest
 from datetime import datetime, timedelta
 from unittest.mock import MagicMock, patch
 
-from sqlalchemy import create_engine, select
-
 from app.core.config import Settings
 from app.dao.talent_search import mark_search_dirty
 from app.exception.errors import MissingSetting
@@ -14,6 +12,7 @@ from app.services.talent.search_projection import (
     sync_search_projections,
 )
 from app.services.talent.vector_recall import VectorProjectionError, _fragments
+from sqlalchemy import create_engine, select
 
 _OWNER = 42
 _NOW = datetime(2026, 12, 4, 9, 0)
@@ -25,7 +24,7 @@ class SearchLabelTests(unittest.TestCase):
     ):
         with create_engine("sqlite://").begin() as connection:
             connection.exec_driver_sql("""
-                CREATE TABLE talent_profile_signal (
+                CREATE TABLE talent_portrait_signal (
                     id INTEGER PRIMARY KEY,
                     profile_id INTEGER NOT NULL DEFAULT 42,
                     profile_version INTEGER NOT NULL DEFAULT 2,
@@ -33,6 +32,7 @@ class SearchLabelTests(unittest.TestCase):
                     signal_type TEXT NOT NULL,
                     catalog_type TEXT NOT NULL,
                     concept_code TEXT,
+                    facet_code TEXT,
                     scope_key TEXT NOT NULL DEFAULT '9/resume_work_experience/5',
                     relation_type TEXT NOT NULL,
                     publish_status TEXT NOT NULL,
@@ -40,7 +40,7 @@ class SearchLabelTests(unittest.TestCase):
                 )
             """)
             connection.exec_driver_sql(
-                """INSERT INTO talent_profile_signal
+                """INSERT INTO talent_portrait_signal
                 (signal_type, catalog_type, concept_code, relation_type,
                  publish_status, details_json) VALUES (?, ?, ?, ?, ?, json_object('name', ?))""",
                 [
@@ -95,7 +95,7 @@ class SearchLabelTests(unittest.TestCase):
                 ],
             )
             connection.exec_driver_sql("""
-                INSERT INTO talent_profile_signal (
+                INSERT INTO talent_portrait_signal (
                     signal_type, catalog_type, concept_code, scope_key, relation_type,
                     publish_status, details_json
                 ) VALUES (

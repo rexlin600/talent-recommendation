@@ -4,7 +4,6 @@ import re
 from collections.abc import Mapping, Sequence
 from datetime import datetime
 
-from pydantic.alias_generators import to_camel
 from sqlalchemy import (
     and_,
     case,
@@ -40,29 +39,24 @@ from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError
 from app.models.job import (
     JOB_ARCHIVE_FIELD_TABLES,
+    JOB_BASIC_FACT_DEFAULTS,
     job,
     job_basic,
-    job_client,
-    job_compensation,
-    job_compensation_item,
+    job_contact,
     job_duty,
     job_employment_plan,
-    job_employment_stage,
     job_interview,
-    job_interview_round,
     job_onboarding,
     job_parse_snapshot,
     job_parse_task,
-    job_qualification,
-    job_recruiting,
-    job_recruiting_contact,
-    job_requirement,
+    job_primary_address,
     job_work_address,
-    job_work_location,
     job_work_schedule,
+    primary_job_address_id,
 )
-from app.models.job_portrait import job_profile
+from app.models.job_portrait import job_portrait
 from app.schemas.job import JobSearch
+from app.services.job.portrait_knowledge import sync_job_portrait_occurrences
 
 _SOURCE_FIELDS = {
     "source_url",
@@ -88,7 +82,10 @@ _INPUT_FIELDS = tuple(
         }
     )
 )
-_HEAD_FACT_FIELDS = ("title", "company_name", "work_city")
+_ADDRESS_PROJECTIONS = {
+    "work_city": job_primary_address.c.work_city,
+    "work_city_code": job_primary_address.c.city_code.label("work_city_code"),
+}
 _INPUT_ID_OFFSET = 2**62
 _MAX_SIGNED_ID = 2**63 - 1
 _PROFILE_FIELDS = JOB_ARCHIVE_FIELD_TABLES.keys() | {"valid_until"}
@@ -105,33 +102,20 @@ _RECRUITING_FIELDS = (
     "recruiting_started_on",
 )
 _DETAIL_ORDER = {
-    job_client.name: "id",
     job_work_schedule.name: "id",
-    job_requirement.name: "id",
-    job_qualification.name: "id",
-    job_work_location.name: "sort_order",
-    job_compensation_item.name: "item_code",
-    job_employment_stage.name: "stage_type",
-    job_recruiting_contact.name: "sort_order",
+    job_work_address.name: "sort_order",
+    job_employment_plan.name: "stage_type",
+    job_contact.name: "sort_order",
     job_onboarding.name: "id",
-    job_interview.name: "id",
-    job_interview_round.name: "round_no",
-    job_employment_plan.name: "id",
+    job_interview.name: "round_no",
 }
 _DETAILS = {name: job.metadata.tables[name] for name in _DETAIL_ORDER}
-_CHAPTER_DETAILS = {
-    job_work_address: job_work_location.name,
-    job_qualification: job_requirement.name,
-    job_compensation: job_compensation_item.name,
-    job_interview: job_interview_round.name,
-    job_employment_plan: job_employment_stage.name,
-}
-_NESTED_CHAPTERS = {job_qualification, job_interview, job_employment_plan}
-_SINGLETON_DETAILS = {
-    job_client.name,
-    job_work_schedule.name,
-    job_onboarding.name,
-    *(table.name for table in _NESTED_CHAPTERS),
+_SINGLETON_DETAILS = {job_work_schedule.name, job_onboarding.name}
+_DETAIL_ORDER_BOUNDS = {
+    job_work_address.name: (1, 65535),
+    job_contact.name: (1, 65535),
+    job_interview.name: (0, 65535),
+    job_employment_plan.name: (0, 3),
 }
 _DETAIL_META = {
     "id",
@@ -143,29 +127,22 @@ _DETAIL_META = {
     "is_deleted",
 }
 _CONFIRMATION_FIELDS = {"confirmed_by", "confirmed_at", "review_note"}
-_DATA_FIELDS = _PROFILE_FIELDS | _CONFIRMATION_FIELDS
-_DETAIL_DEFAULTS = {"is_must_have": 0, "min_proficiency_code": 0, "weight": 1}
+_DATA_FIELDS = _PROFILE_FIELDS | _CONFIRMATION_FIELDS | _ADDRESS_PROJECTIONS.keys()
 _SUMMARY_PROFILE_FIELDS = (
+    "title",
+    "company_name",
+    "source_job_no",
     "salary_min",
     "salary_max",
     "salary_currency",
     "salary_period",
-    "work_years_min",
-    "work_years_max",
-    "education_level_min",
+    "benefits",
     "planned_headcount",
     "employment_type",
     "work_mode",
     "urgency",
     "expected_start_date",
 )
-_CLIENT_TEXT_LIMITS = {
-    "project_name": 192,
-    "customer_name": 192,
-    "group_tag": 128,
-    "store_info": 256,
-    "introduction": 16000,
-}
 _UNCHANGED = object()
 
 
@@ -178,10 +155,8 @@ def _conflict(message):
 
 
 def _archive_join():
-    recruiting = job_recruiting.c
     joined = job.outerjoin(
-        job_recruiting,
-        and_(recruiting.job_id == job.c.id, recruiting.is_deleted == 0),
+        job_primary_address, job_primary_address.c.id == primary_job_address_id()
     )
     for table in _ARCHIVE_TABLE_FIELDS:
         joined = joined.outerjoin(
@@ -191,10 +166,7 @@ def _archive_join():
 
 
 def _detail_fields(name):
-    table = _DETAILS[name]
-    return (
-        set(table.c.keys()) - _DETAIL_META - set(_ARCHIVE_TABLE_FIELDS.get(table, ()))
-    )
+    return set(_DETAILS[name].c.keys()) - _DETAIL_META
 
 
 class JobDAO:
@@ -209,7 +181,8 @@ class JobDAO:
             select(
                 job,
                 *(table.c[field] for field, table in JOB_ARCHIVE_FIELD_TABLES.items()),
-                *(job_recruiting.c[field] for field in _RECRUITING_FIELDS),
+                *(job_basic.c[field] for field in _RECRUITING_FIELDS),
+                *_ADDRESS_PROJECTIONS.values(),
             )
             .select_from(_archive_join())
             .where(*self._job_scope(job_id))
@@ -233,7 +206,7 @@ class JobDAO:
         return row
 
     def _recruiting_status(self, job_id: int):
-        recruiting = job_recruiting.c
+        recruiting = job_basic.c
         return self.connection.scalar(
             select(recruiting.status)
             .where(recruiting.job_id == job_id, recruiting.is_deleted == 0)
@@ -247,7 +220,10 @@ class JobDAO:
     def _field_source_ids(self, job_id):
         row = one(
             self.connection,
-            select(*(table.c.id.label(table.name) for table in _ARCHIVE_TABLE_FIELDS))
+            select(
+                *(table.c.id.label(table.name) for table in _ARCHIVE_TABLE_FIELDS),
+                job_primary_address.c.id.label(job_work_address.name),
+            )
             .select_from(_archive_join())
             .where(*self._job_scope(job_id)),
         )
@@ -271,28 +247,19 @@ class JobDAO:
         )
         profile_fields = {
             field: JOB_ARCHIVE_FIELD_TABLES[field].c[field]
-            for field in (*_SUMMARY_PROFILE_FIELDS, *_HEAD_FACT_FIELDS)
-        }
-        client, schedule = job_client.c, job_work_schedule.c
-        basic, duty = job_basic.c, job_duty.c
-        profile_fields["customer_name"] = case(
-            (client.id.is_not(None), client.customer_name),
-            else_=func.nullif(duty.work_context["customer_name"].as_string(), ""),
-        ).label("customer_name")
-        profile_fields["source_job_no"] = func.coalesce(
-            basic.source_job_no,
-            func.nullif(duty.work_context["source_job_no"].as_string(), ""),
-        ).label("source_job_no")
-        summary_text = func.substr(
-            func.coalesce(func.nullif(duty.summary_text, ""), duty.responsibilities),
-            1,
-            200,
+            for field in _SUMMARY_PROFILE_FIELDS
+        } | _ADDRESS_PROJECTIONS
+        schedule = job_work_schedule.c
+        duty = job_duty.c
+        summary_text = func.coalesce(
+            func.nullif(duty.summary_text, ""),
+            func.substr(duty.responsibilities[0].as_string(), 1, 100),
         )
         query = (
             select(
                 j.id,
                 j.change_token.label("edit_token"),
-                *(job_recruiting.c[field] for field in _RECRUITING_FIELDS),
+                *(job_basic.c[field] for field in _RECRUITING_FIELDS),
                 j.parse_snapshot_id.is_not(None).label("has_archive"),
                 j.confirmed_at.is_not(None).label("archive_confirmed"),
                 j.current_input_id,
@@ -300,16 +267,15 @@ class JobDAO:
                 j.updated_at,
                 *profile_fields.values(),
                 summary_text.label("summary_text"),
-                func.substr(schedule.schedule_text, 1, 160).label("schedule_text"),
+                schedule.schedule_text,
+                schedule.start_time,
+                schedule.end_time,
                 j.file_name.label("source_file_name"),
                 snapshot.c.status.label("latest_parse_status"),
                 snapshot.c.quality_status.label("latest_parse_quality_status"),
             )
             .select_from(
                 _archive_join()
-                .outerjoin(
-                    job_client, and_(client.job_id == j.id, client.is_deleted == 0)
-                )
                 .outerjoin(
                     job_work_schedule,
                     and_(schedule.job_id == j.id, schedule.is_deleted == 0),
@@ -331,29 +297,39 @@ class JobDAO:
 
     def search(self, params: JobSearch):
         query, profile_fields = self._summary_query()
+        addresses = job_work_address.c
+
+        def address_contains(term):
+            return (
+                select(addresses.id)
+                .where(
+                    addresses.job_id == job.c.id,
+                    addresses.is_deleted == 0,
+                    or_(
+                        addresses.work_city.contains(term, autoescape=True),
+                        addresses.location_text.contains(term, autoescape=True),
+                        addresses.address_detail.contains(term, autoescape=True),
+                    ),
+                )
+                .correlate(job)
+                .exists()
+            )
+
         term = params.q.strip()
         if term:
             query = query.where(
                 or_(
                     *(
                         profile_fields[field].contains(term, autoescape=True)
-                        for field in (
-                            "title",
-                            "company_name",
-                            "customer_name",
-                            "source_job_no",
-                            "work_city",
-                        )
+                        for field in ("title", "company_name", "source_job_no")
                     ),
+                    address_contains(term),
                     job.c.file_name.contains(term, autoescape=True),
                 )
             )
         if city := (params.city or "").strip():
-            query = query.where(
-                profile_fields["work_city"].contains(city, autoescape=True)
-            )
+            query = query.where(address_contains(city))
         for field, value in (
-            ("education_level_min", params.education_level),
             ("employment_type", params.employment_type),
             ("work_mode", params.work_mode),
         ):
@@ -371,7 +347,7 @@ class JobDAO:
             )
         }
         if params.status is not None:
-            query = query.where(job_recruiting.c.status == params.status)
+            query = query.where(job_basic.c.status == params.status)
         rows = list(
             self.connection.execute(
                 query.order_by(job.c.updated_at.desc(), job.c.id.desc())
@@ -644,7 +620,7 @@ class JobDAO:
             if parent.is_deleted:
                 raise _conflict("该来源已归属于删除的岗位。")
             if parent.current_input_id is None:
-                for table in (job_recruiting, job_profile):
+                for table in (job_basic, job_portrait):
                     locked_insert(
                         self.connection, table, job_id=parent.id, **actor_fields(actor)
                     )
@@ -1131,7 +1107,7 @@ class JobDAO:
             "details": {
                 name: self._detail_rows(name, job_id)
                 for name, table in _DETAILS.items()
-                if table is not job_recruiting_contact or include_recruiting_contacts
+                if table is not job_contact or include_recruiting_contacts
             },
             "field_source_ids": self._field_source_ids(job_id),
         }
@@ -1144,92 +1120,80 @@ class JobDAO:
             .where(c.job_id == job_id, c.is_deleted == 0)
             .order_by(c[_DETAIL_ORDER[name]])
         )
-        rows = list(
+        return list(
             self.connection.execute(
                 statement.with_for_update() if lock else statement
             ).mappings()
         )
-        if table in _NESTED_CHAPTERS:
-            values = _detail_fields(name)
-            rows = [
-                row for row in rows if any(row[field] is not None for field in values)
-            ]
-        if table in _ARCHIVE_TABLE_FIELDS:
-            fields = _ARCHIVE_TABLE_FIELDS[table]
-            return [
-                {key: value for key, value in row.items() if key not in fields}
-                for row in rows
-            ]
-        return rows
 
     def normalize_profile_sections(
         self, fields, details, *, previous_profile=None, load_details=None
     ):
-        """Translate legacy inputs to typed fields without discarding other context."""
+        """Normalize input defaults and address aliases before persisting the archive."""
         fields, details = dict(fields), dict(details or {})
 
-        def update_singleton(table, patch):
-            if not patch or table.name in details:
-                return
-            existing = load_details(table) if load_details is not None else []
+        schedule = fields.pop("schedule_text", _UNCHANGED)
+        if schedule is not _UNCHANGED and job_work_schedule.name not in details:
+            existing = (
+                load_details(job_work_schedule) if load_details is not None else []
+            )
             row = (
-                {key: existing[0][key] for key in existing[0].keys() - _DETAIL_META}
+                {
+                    key: existing[0][key]
+                    for key in _detail_fields(job_work_schedule.name)
+                }
                 if existing
                 else {}
             )
-            updated = row | patch
-            details[table.name] = (
-                [updated]
-                if any(value is not None for value in updated.values())
-                else []
+            row["schedule_text"] = schedule
+            details[job_work_schedule.name] = (
+                [row] if any(value is not None for value in row.values()) else []
             )
 
-        if "schedule_text" in fields:
-            update_singleton(
-                job_work_schedule, {"schedule_text": fields.pop("schedule_text")}
+        address_changes = {}
+        for source, field in (
+            ("work_city", "work_city"),
+            ("work_city_code", "city_code"),
+        ):
+            if source in fields:
+                address_changes[field] = fields.pop(source)
+        address_table = job_work_address.name
+        if address_changes and address_table not in details:
+            existing = (
+                load_details(job_work_address) if load_details is not None else []
             )
+            rows = [
+                {field: row[field] for field in _detail_fields(address_table)}
+                for row in existing
+            ]
+            if "work_city" in address_changes:
+                city = address_changes["work_city"]
+                if not rows or rows[0]["work_city"] != city:
+                    address_changes = {
+                        "province_code": None,
+                        "city_code": None,
+                        "district_code": None,
+                        "location_text": city,
+                        "address_detail": None,
+                        **address_changes,
+                    }
+            if rows:
+                rows[0].update(address_changes)
+                rows = [
+                    row
+                    for row in rows
+                    if any(value for key, value in row.items() if key != "sort_order")
+                ]
+            elif any(address_changes.values()):
+                rows = [{"sort_order": 1, **address_changes}]
+            details[address_table] = rows
 
-        context = fields.get("work_context")
-        if not isinstance(context, dict):
-            return fields, details
-        context = dict(context)
-        legacy_types = _CLIENT_TEXT_LIMITS | {
-            "public_display": None,
-            "display_customer_name": None,
-            "source_job_no": 128,
-        }
-        accepted = {}
-        alias_keys = set()
-        for key, max_length in legacy_types.items():
-            aliases = (key, to_camel(key))
-            alias_keys.update(aliases)
-            for alias in aliases:
-                if alias not in context:
-                    continue
-                value = context[alias]
-                valid = value is None or (
-                    isinstance(value, str) and len(value) <= max_length
-                    if max_length is not None
-                    else type(value) in (bool, int) and value in (0, 1)
-                )
-                if valid:
-                    accepted.setdefault(key, value)
-                    del context[alias]
-        if accepted:
-            if "source_job_no" in accepted:
-                fields.setdefault("source_job_no", accepted.pop("source_job_no"))
-            update_singleton(job_client, accepted)
-            previous = (
-                previous_profile["work_context"]
-                if previous_profile is not None
-                else None
-            )
-            prior_extra = (
-                {key: value for key, value in previous.items() if key not in alias_keys}
-                if isinstance(previous, dict)
-                else {}
-            )
-            fields["work_context"] = (prior_extra | context) or None
+        for field, default in JOB_BASIC_FACT_DEFAULTS.items():
+            if field in fields or previous_profile is None:
+                value = fields.get(field)
+                if field == "company_name" and isinstance(value, str):
+                    value = value.strip() or None
+                fields[field] = default if value is None else value
         return fields, details
 
     def materialize_current(
@@ -1326,20 +1290,9 @@ class JobDAO:
     def _write_current_archive(
         self, job_id, snapshot_id, profile, details, changed_details, actor
     ):
-        self._replace_archive_fields(
-            job_id,
-            profile,
-            details,
-            actor,
-        )
+        self._replace_archive_fields(job_id, profile, actor)
         self._replace_details(
-            job_id,
-            {
-                name: details.get(name, [])
-                for name in changed_details
-                if _DETAILS[name] not in _NESTED_CHAPTERS
-            },
-            actor,
+            job_id, {name: details.get(name, []) for name in changed_details}, actor
         )
         j = job.c
         self.connection.execute(
@@ -1354,42 +1307,76 @@ class JobDAO:
                 **dict.fromkeys(_CONFIRMATION_FIELDS),
             )
         )
-        self.connection.execute(
-            update(job_profile)
-            .where(
-                job_profile.c.job_id == job_id,
-                job_profile.c.current_build_id.is_not(None),
+        p = job_portrait.c
+        cleared = self.connection.execute(
+            update(job_portrait)
+            .where(p.job_id == job_id, p.facts_token.is_not(None))
+            .values(
+                facts_token=None,
+                change_token=None,
+                facet_version=None,
+                lexicon_version=None,
+                published_producer_version=None,
+                is_calibrated=0,
+                input_digest=None,
+                model_version=None,
+                producer_version=None,
+                state=None,
+                attempt_no=0,
+                locked_by=None,
+                lease_expire_at=None,
+                started_at=None,
+                finished_at=None,
+                failure_code=None,
+                failure_reason=None,
+                updated_by=actor,
             )
-            .values(current_build_id=None, updated_by=actor)
         )
+        if cleared.rowcount:
+            sync_job_portrait_occurrences(self.connection, job_id, None, [], actor=actor)
 
     @staticmethod
     def _validate_profile(fields, previous=None):
         if fields.keys() - _PROFILE_FIELDS:
             raise _invalid("岗位档案包含无效字段。")
         values = dict(previous or {}) | dict(fields)
-        for lower, upper in (
-            ("salary_min", "salary_max"),
-            ("work_years_min", "work_years_max"),
+        low, high = values.get("salary_min"), values.get("salary_max")
+        if (
+            low is not None
+            and low < 0
+            or high is not None
+            and high < 0
+            or low is not None
+            and high is not None
+            and low > high
         ):
-            low, high = values.get(lower), values.get(upper)
-            if (
-                low is not None
-                and low < 0
-                or high is not None
-                and high < 0
-                or low is not None
-                and high is not None
-                and low > high
-            ):
-                raise _invalid("薪资和工作年限的区间无效。")
+            raise _invalid("薪资区间无效。")
         currency = values.get("salary_currency")
         if currency is not None and not re.fullmatch(r"[A-Z]{3}", currency):
             raise _invalid("薪资币种需要三位大写代码。")
-        for field, maximum in (("salary_period", 4), ("education_level_min", 5)):
-            value = values.get(field)
-            if value is not None and value not in range(1, maximum + 1):
-                raise _invalid("计薪周期或学历编码无效。")
+        period = values.get("salary_period")
+        if period is not None and period not in range(1, 5):
+            raise _invalid("计薪周期编码无效。")
+        summary = values.get("summary_text")
+        if summary is not None and (not isinstance(summary, str) or len(summary) > 100):
+            raise _invalid("岗位摘要须在 100 字以内。")
+        for field in ("responsibilities", "work_context", "benefits"):
+            JobDAO._validate_ordered_text(values.get(field))
+        if any(
+            not left.strip() or not right.strip()
+            for left, _, right in (
+                item.partition("/") for item in values.get("benefits") or []
+            )
+        ):
+            raise _invalid("薪资福利须使用「项目/说明」格式。")
+
+    @staticmethod
+    def _validate_ordered_text(value):
+        if value is not None and (
+            not isinstance(value, list)
+            or any(not isinstance(item, str) or not item.strip() for item in value)
+        ):
+            raise _invalid("岗位档案有序列表须由非空文本组成。")
 
     def _prepare_details(self, job_id, details, actor, *, previous=None):
         if details.keys() - _DETAILS.keys():
@@ -1397,25 +1384,41 @@ class JobDAO:
         prepared = {}
         now = database_now(self.connection) if details else None
         for name, rows in details.items():
-            table = _DETAILS[name]
             if name in _SINGLETON_DETAILS and len(rows) > 1:
                 raise _invalid("单条章节每个岗位最多只能保存一条记录。")
             allowed = _detail_fields(name)
             if any(row.keys() - allowed for row in rows):
                 raise _invalid("岗位档案明细包含无效字段。")
-            if table is job_interview_round:
-                round_numbers = [row.get("round_no") for row in rows]
+            if name in _DETAIL_ORDER_BOUNDS:
+                key = _DETAIL_ORDER[name]
+                low, high = _DETAIL_ORDER_BOUNDS[name]
+                numbers = [row.get(key) for row in rows]
                 if any(
-                    type(number) is not int or not 1 <= number <= 65535
-                    for number in round_numbers
-                ) or len(set(round_numbers)) != len(round_numbers):
-                    raise _invalid("面试轮次必须是有效且唯一的正整数。")
-            if table is job_requirement and any(
-                row.get("evidence_origin") == 3 for row in rows
-            ):
-                raise _invalid("请只在岗位档案中登记原文或人工确认的要求。")
+                    type(number) is not int or not low <= number <= high
+                    for number in numbers
+                ) or len(set(numbers)) != len(numbers):
+                    raise _invalid("岗位档案明细的编号须有效且唯一。")
+                rows = sorted(rows, key=lambda row: row[key])
+            if name == job_onboarding.name:
+                for row in rows:
+                    self._validate_ordered_text(row.get("items"))
+            elif name == job_work_address.name:
+                rows = [
+                    dict(row)
+                    | {
+                        "location_text": row.get("location_text")
+                        or row.get("work_city")
+                        or row.get("address_detail")
+                        or row.get("district_code")
+                        or row.get("city_code")
+                        or row.get("province_code")
+                    }
+                    for row in rows
+                ]
+                if any(not row["location_text"] for row in rows):
+                    raise _invalid("岗位工作地址须包含地点说明或行政区划。")
             prepared[name] = [
-                {key: row.get(key, _DETAIL_DEFAULTS.get(key)) for key in allowed}
+                {key: row.get(key) for key in allowed}
                 | {
                     "id": position,
                     "job_id": job_id,
@@ -1427,10 +1430,10 @@ class JobDAO:
                 for position, row in enumerate(rows, 1)
             ]
 
-        round_name, contact_name = job_interview_round.name, job_recruiting_contact.name
+        round_name, contact_name = job_interview.name, job_contact.name
         if round_name in prepared or contact_name in prepared:
             combined = (previous or {}) | prepared
-            numbers = {row["round_no"] for row in combined.get(round_name, [])}
+            numbers = {row["round_no"] for row in combined.get(round_name, [])} - {0}
             if any(
                 row["interview_round_no"] is not None
                 and row["interview_round_no"] not in numbers
@@ -1439,26 +1442,10 @@ class JobDAO:
                 raise _invalid("招聘联系人只能关联当前岗位的面试轮次。")
         return prepared
 
-    def _replace_archive_fields(self, job_id, profile, details, actor):
-        archive_tables = _ARCHIVE_TABLE_FIELDS | dict.fromkeys(
-            (job_interview, job_employment_plan), ()
-        )
-        for table, fields in archive_tables.items():
+    def _replace_archive_fields(self, job_id, profile, actor):
+        for table, fields in _ARCHIVE_TABLE_FIELDS.items():
             values = {field: profile.get(field) for field in fields}
-            stored = table.c.job_id == job_id
-            section = details.get(table.name, ()) if table in _NESTED_CHAPTERS else ()
-            if table in _NESTED_CHAPTERS:
-                fields = _detail_fields(table.name)
-                values.update(
-                    {name: section[0].get(name) for name in fields}
-                    if section
-                    else dict.fromkeys(fields)
-                )
-            if (
-                section
-                or details.get(_CHAPTER_DETAILS.get(table))
-                or any(value is not None for value in values.values())
-            ):
+            if any(value is not None for value in values.values()):
                 statement = mysql_insert(table).values(
                     job_id=job_id, **values, **actor_fields(actor)
                 )
@@ -1468,7 +1455,7 @@ class JobDAO:
                     )
                 )
             else:
-                self.connection.execute(delete(table).where(stored))
+                self.connection.execute(delete(table).where(table.c.job_id == job_id))
 
     def _replace_details(self, job_id, details, actor):
         for name, rows in details.items():
@@ -1526,8 +1513,8 @@ class JobDAO:
         self._check_edit_token(parent, edit_token)
         recruiting = one(
             self.connection,
-            select(job_recruiting)
-            .where(job_recruiting.c.job_id == job_id, job_recruiting.c.is_deleted == 0)
+            select(job_basic)
+            .where(job_basic.c.job_id == job_id, job_basic.c.is_deleted == 0)
             .with_for_update(),
         )
         if recruiting is None:
@@ -1561,8 +1548,8 @@ class JobDAO:
                 first_day = now.date()
         with self.connection.begin_nested():
             self.connection.execute(
-                update(job_recruiting)
-                .where(job_recruiting.c.id == recruiting.id)
+                update(job_basic)
+                .where(job_basic.c.id == recruiting.id)
                 .values(
                     status=state,
                     open_headcount=open_headcount,

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { jobQualityStatuses, type JobSource } from '../../api/jobs'
+import { jobLocatorLabel } from './jobProfileFields'
 
 const props = defineProps<{ snapshot: NonNullable<JobSource['attempts'][number]['snapshot']> }>()
 
@@ -12,21 +13,11 @@ function text(value: unknown) {
   return typeof value === 'string' ? value.trim() : ''
 }
 
-function location(value: unknown) {
-  const locator = object(value)
-  return [
-    text(locator.sheet) && `工作表 ${locator.sheet}`,
-    typeof locator.page === 'number' ? `第 ${locator.page} 页` : '',
-    typeof locator.row === 'number' ? `第 ${locator.row} 行` : '',
-    typeof locator.line === 'number' ? `第 ${locator.line} 行` : '',
-  ].filter(Boolean).join(' · ')
-}
-
 const rows = computed(() => Object.entries(object(object(props.snapshot.parsedJson).evidence)).flatMap(([field, records]) => (
   Array.isArray(records) ? records.flatMap((item, index) => {
     const evidence = object(item)
     const quote = text(evidence.quote)
-    return quote ? [{ key: `${field}:${index}`, label: text(evidence.label) || field, quote, location: location(evidence.locator) }] : []
+    return quote ? [{ key: `${field}:${index}`, label: text(evidence.label) || field, quote, location: jobLocatorLabel(evidence.locator) }] : []
   }) : []
 )))
 const findings = computed(() => {

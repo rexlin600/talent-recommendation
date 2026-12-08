@@ -4,8 +4,12 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from sqlalchemy import Connection, Engine
 
-from app.common.constants.talent_constants import PROFILE_GENERATOR_VERSION
+from app.common.constants.talent_constants import (
+    DIMENSION_LABELS,
+    PROFILE_GENERATOR_VERSION,
+)
 from app.common.enums.talent_enums import ProfileState, TalentState
+from app.common.facets import RISK_FACETS
 from app.common.util.database_util import one
 from app.common.util.datetime_util import api_time
 from app.common.util.people_actions import people_actions
@@ -34,12 +38,12 @@ from app.services.talent.directory import _select_summary, _visible_talents
 from app.services.talent.profile_coverage import coverage_scores
 from app.services.talent.profile_dimensions import generate_dimensions
 from app.services.talent.profile_display import (
-    DIMENSION_LABELS,
     item_fields,
     portrait_tags,
     published_findings,
     restore_published_semantics,
 )
+from app.services.talent.profile_facet_projection import read_published_match_facts
 from app.services.talent.profile_findings import summarize
 from app.services.talent.profile_occupational_facts import occupational_facts
 from app.services.talent.profile_risk import TIMELINE_RISK_PRODUCERS
@@ -215,7 +219,8 @@ def _portrait_contents(
             checks=[
                 {
                     "key": check["key"],
-                    "label": check["label"],
+                    "facet_code": RISK_FACETS[check["key"]][0],
+                    "label": RISK_FACETS[check["key"]][1],
                     "status": verdicts[check["key"]].name.lower()
                     if check["key"] in verdicts
                     else check["status"],
@@ -231,6 +236,8 @@ def _portrait_contents(
         )
     return {
         **_career_display(publication),
+        "facet_version": publication.get("facet_version"),
+        "lexicon_version": publication.get("lexicon_version"),
         "feature_groups": list(feature_groups.values()),
         "featured_features": [
             feature_groups[ref["group"]].items[ref["index"]]
@@ -330,7 +337,21 @@ def read_current_profile(connection: Connection, talent_id: int) -> TalentPortra
     contents["coverage_scores"] = [
         ProfileCoverageScore.model_validate(score) for score in scores
     ]
-    contents["occupational_facts"] = occupational_facts(inputs, dimensions, assessed_at)
+    match_facts = (
+        read_published_match_facts(
+            connection,
+            publication["profile_id"],
+            publication["profile_version"],
+            include_work_evidence=False,
+        )
+        if publication.get("facet_version") is not None
+        else None
+    )
+    contents["occupational_facts"] = (
+        match_facts.occupational_facts
+        if match_facts is not None
+        else occupational_facts(inputs, dimensions, assessed_at)
+    )
     contents["model_assistance"] = assistance
     contents["tags"] = portrait_tags(
         connection,

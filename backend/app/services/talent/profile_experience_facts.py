@@ -218,7 +218,7 @@ def _experience(period, source, parent, primary, knowledge, dimensions, ref):
         "endDate": _date_text(row, "end_date"),
         "startPrecision": row.get("start_precision"),
         "endPrecision": row.get("end_precision"),
-        "ongoing": None if row.get("is_ongoing") is None else bool(row["is_ongoing"]),
+        "ongoing": {0: False, 1: True}.get(row.get("is_ongoing")),
         "department": _masked(row.get("department_name")),
         "employerNature": employer_nature_label(row.get("industry_name")),
         "workCity": _masked(row.get("work_city")),

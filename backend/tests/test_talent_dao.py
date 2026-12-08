@@ -30,11 +30,11 @@ TALENT_TABLES = {
     "talent",
     "talent_identity",
     "talent_match_candidate",
-    "talent_profile",
-    "talent_profile_evidence",
-    "talent_profile_finding",
-    "talent_profile_signal",
-    "talent_profile_supplement",
+    "talent_portrait",
+    "talent_portrait_evidence",
+    "talent_portrait_finding",
+    "talent_portrait_signal",
+    "talent_portrait_supplement",
     "talent_resume",
 }
 

@@ -1,4 +1,4 @@
-from sqlalchemy import CheckConstraint, Column, Index, Table, text
+from sqlalchemy import Column, Index, Table, text
 from sqlalchemy.dialects import mysql
 
 from app.models.table_columns import MYSQL_TABLE_OPTIONS, audit_columns, primary_id
@@ -41,7 +41,6 @@ resume_basic = Table(
         comment="民族知识库标准编码",
     ),
     Column("current_location_raw", mysql.VARCHAR(128)),
-    CheckConstraint("gender_code IN (1, 2, 3)", name="ck_resume_basic_gender_code"),
     **MYSQL_TABLE_OPTIONS,
 )
 Index(

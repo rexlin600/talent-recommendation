@@ -13,8 +13,8 @@ const props = defineProps<{ items: MappingOccurrence[] }>()
 const emit = defineEmits<{ close: []; applied: [receipt: MappingReceipt] }>()
 
 const actions = [
-  { value: 'bind', label: '绑定已有词条', effect: '将所选词条的标准引用回填到所选简历字段。' },
-  { value: 'create', label: '新增并绑定', effect: '创建词条后，将其标准引用回填到所选简历字段。' },
+  { value: 'bind', label: '绑定已有词条', effect: '将所选出现项关联到已有标准词条。' },
+  { value: 'create', label: '新增并绑定', effect: '创建标准词条并关联所选出现项。' },
   { value: 'ignore', label: '忽略', effect: '将所选项标记为已忽略并记录理由。' },
   { value: 'defer', label: '暂缓', effect: '将所选项标记为暂缓，供后续继续审核。' },
 ] as const
@@ -63,12 +63,14 @@ const catalogLabel = computed(() => catalog.value ? catalogLabels[catalog.value]
 const availableActions = computed(() => catalog.value === 'region'
   ? actions.filter(item => item.value !== 'create') : actions)
 const isBinding = computed(() => action.value === 'bind' || action.value === 'create')
-const hasPortrait = computed(() => props.items.some(item => item.talentId))
 const actionEffect = computed(() => {
-  if (hasPortrait.value && isBinding.value) return '审核后，所选人才画像将重新构建并采用标准词条。'
+  if (isBinding.value && props.items.some(item => item.jobId || item.talentId)) {
+    return '审核通过后，受影响的画像将采用标准词条，新的对照和推荐将按更新后的词条核对。'
+  }
   return actions.find(item => item.value === action.value)?.effect
 })
-const resumeCount = computed(() => new Set(props.items.map(item => item.resumeId)).size)
+const resumeCount = computed(() => new Set(props.items.flatMap(item => item.resumeId ? [item.resumeId] : [])).size)
+const jobCount = computed(() => new Set(props.items.flatMap(item => item.jobId ? [item.jobId] : [])).size)
 const commonOriginal = computed(() => {
   const first = props.items[0]
   return first && props.items.every(item => item.termKey === first.termKey) ? first.original : ''
@@ -234,7 +236,7 @@ onBeforeUnmount(() => searchRequest?.abort())
       <section class="detail-section" :aria-labelledby="formId + '-scope'">
         <div class="detail-section-heading scope-heading">
           <h3 :id="formId + '-scope'">处理范围</h3>
-          <span>{{ items.length }} 处字段，涉及 {{ resumeCount }} 份简历</span>
+          <span>{{ items.length }} 处词条<template v-if="resumeCount"> · {{ resumeCount }} 份简历</template><template v-if="jobCount"> · {{ jobCount }} 个岗位</template></span>
         </div>
         <dl v-if="catalogLabel" class="scope-catalog">
           <dt>目标知识库</dt>
@@ -245,10 +247,12 @@ onBeforeUnmount(() => searchRequest?.abort())
           <li v-for="item in items" :key="item.id">
             <dl class="detail-facts scope-fields">
               <div><dt>字段原文</dt><dd class="scope-original">{{ item.original }}</dd></div>
-              <div><dt>{{ item.talentId ? '映射到的画像' : '映射到简历字段' }}</dt><dd>{{ item.talentId ? '人才画像 #' + item.talentId : evidenceFieldLabel(item.path) }}</dd></div>
+              <div v-if="item.jobId"><dt>岗位要求</dt><dd>{{ item.candidateName || '岗位' }} #{{ item.jobId }}</dd></div>
+              <div v-else-if="item.talentId"><dt>人才画像</dt><dd>人才 #{{ item.talentId }}</dd></div>
+              <div v-else><dt>简历字段</dt><dd>{{ evidenceFieldLabel(item.path) }}</dd></div>
             </dl>
             <div class="scope-source">
-              <span>{{ item.candidateName }} #{{ item.resumeId }} · {{ item.confirmed ? '已确认' : '待复核' }}</span>
+              <span v-if="item.resumeId">{{ item.candidateName }} #{{ item.resumeId }} · {{ item.confirmed ? '已确认' : '待复核' }}</span>
               <span v-if="item.context">{{ item.context }}</span>
               <span v-if="item.qualifiers.length">适用限定 {{ item.qualifiers.join(' / ') }}</span>
             </div>
@@ -342,7 +346,7 @@ onBeforeUnmount(() => searchRequest?.abort())
           </label>
           <label v-if="isBinding && !incompatibleScope" class="check-label">
             <input v-model="publishAlias" type="checkbox">
-            将原词作为别名，后续简历解析和画像构建均可按此别名自动匹配
+            将原词登记为别名，供后续简历解析和两侧画像归一使用
           </label>
         </section>
       </fieldset>

@@ -621,26 +621,31 @@ class ExperienceFactsTests(unittest.TestCase):
         self.assertEqual(archived["industryDurations"], [])
 
     def test_employer_nature_is_preserved_without_creating_industry_tenure(self):
-        entry = work(
-            1, industry_name="国有企业", responsibilities="本人负责新能源行业的设备调试"
-        )
-        frozen = {
-            "primary_resume_id": 11,
-            "sources": [{"resume_id": 11, "revision": 7}],
-            "facts": {WORK: [entry]},
-            "knowledge": {},
-        }
-        dimensions = generate_dimensions(frozen, ASSESSED_AT)
-        self.assertNotIn(
-            "国有企业", [row["label"] for row in dimensions["industry_company"]]
-        )
-        self.assertIsNone(dimensions["experience"][0]["facts"]["industry_name"])
-        facts = experience_facts(frozen, dimensions, ASSESSED_AT)
-        self.assertEqual(facts["experiences"][0]["employerNature"], "国有企业")
-        self.assertEqual(
-            facts["experiences"][0]["industries"][0]["relationship"], "direct_business"
-        )
-        self.assertEqual(facts["industryDurations"], [])
+        for attribute in ("国有企业", "发债企业", "高新技术企业"):
+            with self.subTest(attribute=attribute):
+                entry = work(
+                    1,
+                    industry_name=attribute,
+                    responsibilities="本人负责新能源行业的设备调试",
+                )
+                frozen = {
+                    "primary_resume_id": 11,
+                    "sources": [{"resume_id": 11, "revision": 7}],
+                    "facts": {WORK: [entry]},
+                    "knowledge": {},
+                }
+                dimensions = generate_dimensions(frozen, ASSESSED_AT)
+                self.assertNotIn(
+                    attribute, [row["label"] for row in dimensions["industry_company"]]
+                )
+                self.assertIsNone(dimensions["experience"][0]["facts"]["industry_name"])
+                facts = experience_facts(frozen, dimensions, ASSESSED_AT)
+                self.assertEqual(facts["experiences"][0]["employerNature"], attribute)
+                self.assertEqual(
+                    facts["experiences"][0]["industries"][0]["relationship"],
+                    "direct_business",
+                )
+                self.assertEqual(facts["industryDurations"], [])
 
     def test_preserves_relations_normalization_business_scope_and_source_revision(self):
         job = work(

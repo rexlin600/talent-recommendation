@@ -2,12 +2,16 @@
 import { useId } from 'vue'
 import ArchiveReaderLayout from '../../components/management/ArchiveReaderLayout.vue'
 
-defineProps<{ chapters: { key: string; title: string; count?: number; unit?: string }[] }>()
+withDefaults(defineProps<{
+  chapters: { key: string; title: string; count?: number; unit?: string }[]
+  directoryLabel?: string
+  chapterGroupLabel?: string
+}>(), { directoryLabel: '人才画像目录', chapterGroupLabel: '人才画像章节' })
 const headingPrefix = useId()
 </script>
 
 <template>
-  <ArchiveReaderLayout :chapters="chapters" directory-label="人才画像目录" chapter-group-label="人才画像章节">
+  <ArchiveReaderLayout :chapters="chapters" :directory-label="directoryLabel" :chapter-group-label="chapterGroupLabel">
     <div class="profile-sections portrait-sections">
       <section v-for="chapter in chapters" :key="chapter.key" class="detail-section portrait-chapter"
         :data-portrait-section="chapter.key" :data-reader-section="chapter.key" :aria-labelledby="headingPrefix + '-' + chapter.key">

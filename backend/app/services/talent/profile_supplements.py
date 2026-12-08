@@ -16,7 +16,7 @@ from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError
 from app.models.resume import resume
 from app.models.talent import talent
-from app.models.talent import talent_profile_supplement as supplement
+from app.models.talent import talent_portrait_supplement as supplement
 from app.schemas.profile_supplement import SupplementCandidate
 
 _TABLES = {

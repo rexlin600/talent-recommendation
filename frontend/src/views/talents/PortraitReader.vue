@@ -51,6 +51,7 @@ const assistance = computed(() => props.portrait?.modelAssistance)
 const chapters = computed(() => [
   { key: 'basic', title: '基本信息' },
   { key: 'strengths', title: '个人优势' },
+  ...(props.portrait ? [{ key: 'comparison', title: '岗位要求对照' }] : []),
   { key: 'intent', title: '求职意向', count: intentRows.value.length },
   { key: 'education', title: '教育经历', count: portraitExperienceCount('education', props.portrait, props.detail), unit: '段' },
   { key: 'work', title: '工作经历', count: portraitExperienceCount('work', props.portrait, props.detail), unit: '段' },
@@ -96,6 +97,7 @@ function qualification(item: ProfileItem) {
         {{ expandStrengths ? '收起其他优势' : `展开其余 ${strengths.length - strengthLimit} 条优势` }}
       </button>
     </template>
+    <template #comparison><slot name="comparison" /></template>
     <template #intent><TalentArchiveFacts :detail="detail" :rows="intentRows" /></template>
     <template #work><TalentExperienceSection kind="work" :portrait="portrait" :detail="detail" /></template>
     <template #project><TalentExperienceSection kind="project" :portrait="portrait" :detail="detail" /></template>

@@ -9,7 +9,13 @@ from app.common.constants.talent_constants import (
     EXPERIENCE_CLASSIFICATION_MAX_CANDIDATES,
     EXPERIENCE_CLASSIFICATION_MIN_CONFIDENCE,
 )
-from app.schemas.resume.profile import Precision, RecordId, ResumeData, Salary
+from app.schemas.resume.profile import (
+    IntentPreference,
+    Precision,
+    RecordId,
+    ResumeData,
+    Salary,
+)
 
 IndustryRelationship = Literal[
     "work_industry",
@@ -29,6 +35,7 @@ class OccupationalSource(ResumeData):
     resume_id: RecordId
     revision: int = Field(ge=0)
     source_type: Literal[
+        "resume_basic",
         "resume_work_experience",
         "resume_project_experience",
         "resume_certificate",
@@ -266,6 +273,18 @@ class OccupationalIntent(ResumeData):
     preference_note: str | None = None
     available_on: date | None = None
     reported_on: date | None = None
+    preference: IntentPreference | None = None
+    night_shift_acceptance: bool | None = None
+    rotating_shift_acceptance: bool | None = None
+    travel_acceptance: bool | None = None
+    on_site_assignment_acceptance: bool | None = None
+    max_travel_days_per_month: int | None = Field(default=None, ge=0, le=31)
+    source: OccupationalSource
+
+
+class OccupationalLocation(ResumeData):
+    code: str
+    label: str
     source: OccupationalSource
 
 
@@ -275,3 +294,4 @@ class OccupationalFacts(ResumeData):
     industry_durations: list[IndustryDuration]
     credentials: list[OccupationalCredential]
     job_intent_options: list[OccupationalIntent]
+    current_location: OccupationalLocation | None = None

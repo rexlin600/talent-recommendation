@@ -201,6 +201,7 @@ class ProfileRiskCheck(ResumeData):
         "education_period_overlap",
         "career_period_overlap",
     ]
+    facet_code: str | None = None
     label: str
     status: Literal["triggered", "not_triggered", "insufficient"]
     basis: str
@@ -219,6 +220,8 @@ class TalentPortrait(ResumeData):
     talent_version: int
     state: ProfileState
     profile_version: int
+    facet_version: int | None = None
+    lexicon_version: int | None = None
     primary_resume_id: RecordId | None
     generated_at: datetime | None = None
     assessed_at: datetime | None = None

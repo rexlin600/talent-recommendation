@@ -27,17 +27,14 @@ from app.models.job import (
     job_basic,
     job_compensation,
     job_duty,
-    job_employment_plan,
     job_interview,
-    job_interview_round,
     job_onboarding,
     job_parse_snapshot,
     job_parse_task,
     job_qualification,
-    job_recruiting,
     job_work_address,
 )
-from app.models.job_portrait import job_profile
+from app.models.job_portrait import job_portrait
 
 
 @unittest.skipUnless(
@@ -192,20 +189,22 @@ class JobDAOMySQLTests(unittest.TestCase):
                 "title": "初版职位",
                 "company_name": "测试企业",
                 "work_city": "测试城市",
-                "responsibilities": "维护职位档案",
+                "responsibilities": ["维护职位档案", "核对职位来源"],
                 "salary_min": Decimal("12345.67"),
-                "education_level_min": 3,
-                "work_years_min": Decimal("2.5"),
+                "qualification_text": "本科及以上，至少有 2.5 年档案维护经验",
+                "benefits": ["底薪/5000", "社保/最低基数"],
                 "expected_start_date": date(2027, 2, 1),
             },
             details={
                 "job_work_schedule": [{"start_time": time(9, 15)}],
-                "job_interview_round": [
+                "job_interview": [
                     {"round_no": 1, "mode": 1},
                     {"round_no": 2, "mode": 2},
                 ],
-                "job_onboarding": [{"need_offer": 1, "materials": "初始入职材料"}],
-                "job_recruiting_contact": [
+                "job_onboarding": [
+                    {"need_offer": 1, "items": ["初始入职材料", "确认时间"]}
+                ],
+                "job_contact": [
                     {"sort_order": 1, "interview_round_no": 2, "name": "招聘测试联系"}
                 ],
             },
@@ -224,8 +223,12 @@ class JobDAOMySQLTests(unittest.TestCase):
             (job_basic, "title", "初版职位"),
             (job_compensation, "salary_min", Decimal("12345.67")),
             (job_work_address, "work_city", "测试城市"),
-            (job_duty, "responsibilities", "维护职位档案"),
-            (job_qualification, "work_years_min", Decimal("2.5")),
+            (job_duty, "responsibilities", ["维护职位档案", "核对职位来源"]),
+            (
+                job_qualification,
+                "qualification_text",
+                "本科及以上，至少有 2.5 年档案维护经验",
+            ),
             (job_basic, "expected_start_date", date(2027, 2, 1)),
         ):
             self.assertEqual(
@@ -235,21 +238,13 @@ class JobDAOMySQLTests(unittest.TestCase):
                 value,
             )
         self.assertEqual(
-            self.dao.read_current_fact(job_id)["details"]["job_qualification"],
-            [],
+            self.dao.summary(job_id).benefits, ["底薪/5000", "社保/最低基数"]
         )
+        self.assertEqual(self.dao.summary(job_id).summary_text, "维护职位档案")
         self.assertIn(
             "job_basic", self.dao.read_current_fact(job_id)["field_source_ids"]
         )
-        self.assertIsNotNone(
-            self.connection.scalar(
-                select(job_interview.c.id).where(job_interview.c.job_id == job_id)
-            )
-        )
-        self.assertEqual(
-            self.dao.read_current_fact(job_id)["details"]["job_interview"], []
-        )
-        rounds = job_interview_round.c
+        rounds = job_interview.c
         live_rounds = (
             select(rounds.id, rounds.round_no, rounds.materials)
             .where(rounds.job_id == job_id)
@@ -261,27 +256,26 @@ class JobDAOMySQLTests(unittest.TestCase):
         saved_rounds = self.connection.execute(live_rounds).all()
         self.assertEqual([row.round_no for row in saved_rounds], [1, 2])
         self.assertEqual(
-            self.connection.execute(live_onboarding).one().materials, "初始入职材料"
+            self.connection.execute(live_onboarding).mappings().one()["items"],
+            ["初始入职材料", "确认时间"],
         )
         self.dao.save_current(
             job_id,
             self.dao.get(job_id).change_token,
             self.actor,
             fields={},
-            details={
-                "job_onboarding": [{"need_offer": 0, "materials": "确认入职材料"}]
-            },
+            details={"job_onboarding": [{"need_offer": 0, "items": ["确认入职材料"]}]},
         )
         edited_onboarding = self.connection.execute(live_onboarding).one()
         self.assertEqual(self.connection.execute(live_rounds).all(), saved_rounds)
-        self.assertEqual(edited_onboarding.materials, "确认入职材料")
+        self.assertEqual(edited_onboarding._mapping["items"], ["确认入职材料"])
         self.dao.save_current(
             job_id,
             self.dao.get(job_id).change_token,
             self.actor,
             fields={},
             details={
-                "job_interview_round": [
+                "job_interview": [
                     {"round_no": 1, "mode": 1, "materials": "面试材料"},
                     {"round_no": 2, "mode": 2},
                 ]
@@ -297,8 +291,8 @@ class JobDAOMySQLTests(unittest.TestCase):
                 self.actor,
                 fields={},
                 details={
-                    "job_interview_round": [],
-                    "job_recruiting_contact": [
+                    "job_interview": [],
+                    "job_contact": [
                         {
                             "sort_order": 1,
                             "interview_round_no": 1,
@@ -314,28 +308,24 @@ class JobDAOMySQLTests(unittest.TestCase):
             job_id,
             self.dao.get(job_id).change_token,
             self.actor,
-            fields={},
-            details={"job_qualification": [{"accepts_interns": 1}]},
-        )
-        self.dao.save_current(
-            job_id,
-            self.dao.get(job_id).change_token,
-            self.actor,
-            fields={"education_level_min": 4},
+            fields={"qualification_text": "有同类维护经验，接受实习生"},
         )
         qualification = self.dao.read_current_fact(job_id)
-        section = qualification["details"]["job_qualification"][0]
-        self.assertEqual(section["accepts_interns"], 1)
-        self.assertNotIn("education_level_min", section)
-        self.assertEqual(qualification["profile"]["education_level_min"], 4)
-        self.assertEqual(qualification["profile"]["work_years_min"], Decimal("2.5"))
         self.assertEqual(
-            qualification["field_source_ids"]["job_qualification"], section["id"]
+            qualification["profile"]["qualification_text"], "有同类维护经验，接受实习生"
+        )
+        self.assertEqual(
+            qualification["field_source_ids"]["job_qualification"],
+            self.connection.scalar(
+                select(job_qualification.c.id).where(
+                    job_qualification.c.job_id == job_id
+                )
+            ),
         )
         self.assertEqual(
             len(
                 self.connection.scalars(
-                    select(job_profile.c.id).where(job_profile.c.job_id == job_id)
+                    select(job_portrait.c.id).where(job_portrait.c.job_id == job_id)
                 ).all()
             ),
             1,
@@ -362,7 +352,7 @@ class JobDAOMySQLTests(unittest.TestCase):
         self.assertEqual(
             [
                 (row["name"], row["interview_round_no"])
-                for row in current["details"]["job_recruiting_contact"]
+                for row in current["details"]["job_contact"]
             ],
             [("招聘测试联系", 2)],
         )
@@ -434,7 +424,7 @@ class JobDAOMySQLTests(unittest.TestCase):
             latest_snapshot,
             self.actor,
             fields={"title": "新岗位数据", "planned_headcount": 7},
-            details={"job_interview_round": [{"round_no": 1, "mode": 2}]},
+            details={"job_interview": [{"round_no": 1, "mode": 2}]},
         )
         self.assertEqual(self.dao.get(job_id).title, "新岗位数据")
         self.assertIsNone(self.dao.get(job_id).confirmed_at)
@@ -451,7 +441,7 @@ class JobDAOMySQLTests(unittest.TestCase):
                 self.actor,
                 fields={"title": "无效修改不应写入"},
                 details={
-                    "job_recruiting_contact": [
+                    "job_contact": [
                         {"sort_order": 1, "interview_round_no": 2, "name": "旧面试轮次"}
                     ]
                 },
@@ -460,7 +450,7 @@ class JobDAOMySQLTests(unittest.TestCase):
         self.assertEqual(self.dao.get(job_id).parse_snapshot_id, latest_snapshot)
         self.assertEqual(self.dao.summary(job_id).title, "新岗位数据")
         live_recruiting = self.connection.execute(
-            select(job_recruiting).where(job_recruiting.c.job_id == job_id)
+            select(job_basic).where(job_basic.c.job_id == job_id)
         ).one()
         self.assertEqual(live_recruiting.status, JobStatus.PAUSED)
         self.assertEqual(live_recruiting.open_headcount, 5)
@@ -483,61 +473,76 @@ class JobDAOMySQLTests(unittest.TestCase):
         current = self.dao.read_current_fact(job_id, include_recruiting_contacts=True)
         self.assertEqual(current["profile"]["title"], "新岗位数据")
         self.assertEqual(current["details"]["job_onboarding"], [])
-        self.assertEqual(current["details"]["job_recruiting_contact"], [])
+        self.assertEqual(current["details"]["job_contact"], [])
         self.assertIsNone(current["profile"]["salary_min"])
-        self.assertIsNone(current["profile"]["education_level_min"])
+        self.assertIsNone(current["profile"]["qualification_text"])
 
-    def test_materializes_chapter_rows_for_details_without_explicit_summary_fields(
-        self,
-    ):
+    def test_merged_chapters_preserve_order_and_primary_address_alias(self):
         imported = self.ingest(1)
         job_id = imported["job_id"]
-        detail_to_chapter = {
-            "job_work_location": (
-                job_work_address,
-                {"sort_order": 1, "location_text": "分部"},
-            ),
-            "job_requirement": (
-                job_qualification,
-                {
-                    "requirement_type": 1,
-                    "requirement_name": "Python",
-                    "evidence_origin": 1,
-                },
-            ),
-            "job_compensation_item": (job_compensation, {"item_code": 101}),
-            "job_interview_round": (job_interview, {"round_no": 1}),
-            "job_employment_stage": (job_employment_plan, {"stage_type": 1}),
-        }
         self.dao.materialize_current(
             job_id,
             self.finish_parse(imported["task_id"]),
             self.actor,
-            fields={"title": "仅有明细的职位"},
-            details={name: [row] for name, (_, row) in detail_to_chapter.items()},
+            fields={"title": "多地岗位"},
+            details={
+                "job_work_address": [
+                    {"sort_order": 8, "location_text": "绵阳市"},
+                    {
+                        "sort_order": 2,
+                        "location_text": "成都市锦江区",
+                        "work_city": "四川省/成都市/锦江区",
+                        "city_code": "510100",
+                        "province_code": "510000",
+                        "district_code": "510104",
+                        "address_detail": "一号楼",
+                    },
+                ],
+                "job_interview": [
+                    {"round_no": 0, "process_summary": "统一预约"},
+                    {"round_no": 1, "mode": 1},
+                ],
+                "job_employment_plan": [
+                    {"stage_type": 0, "summary_text": "先试岗再培训"},
+                    {"stage_type": 3, "notes": "带教培训"},
+                ],
+            },
         )
-        chapter_queries = {
-            name: select(chapter.c.id).where(chapter.c.job_id == job_id)
-            for name, (chapter, _) in detail_to_chapter.items()
-        }
-        for name, query in chapter_queries.items():
-            with self.subTest(section=name):
-                self.assertIsNotNone(self.connection.scalar(query))
-        displayed = self.dao.read_current_fact(job_id)["details"]
-        for name in ("job_qualification", "job_interview", "job_employment_plan"):
-            self.assertEqual(displayed[name], [])
+        current = self.dao.read_current_fact(job_id)
+        profile = current["profile"]
+        self.assertEqual(profile["company_name"], "未提及")
+        self.assertEqual(profile["employment_type"], 1)
+        self.assertEqual(profile["work_mode"], 1)
+        self.assertEqual(profile["position_coefficient"], Decimal("1.0000"))
+        self.assertEqual(profile["performance_coefficient"], Decimal("1.0000"))
+        self.assertEqual(profile["urgency"], 1)
+        self.assertEqual(profile["recruitment_purpose"], 1)
+        self.assertIsNone(profile["planned_headcount"])
+        self.assertIsNone(profile["expected_start_date"])
+        self.assertEqual(profile["work_city"], "四川省/成都市/锦江区")
+        self.assertEqual(
+            [row["sort_order"] for row in current["details"]["job_work_address"]],
+            [2, 8],
+        )
+        self.assertEqual(
+            [row["round_no"] for row in current["details"]["job_interview"]], [0, 1]
+        )
+        self.assertEqual(
+            [row["stage_type"] for row in current["details"]["job_employment_plan"]],
+            [0, 3],
+        )
         self.dao.save_current(
             job_id,
             self.dao.get(job_id).change_token,
             self.actor,
-            fields={},
-            details={"job_interview_round": []},
+            fields={"work_city": "北京市"},
         )
-        for name, query in chapter_queries.items():
-            with self.subTest(section=name):
-                self.assertEqual(
-                    self.connection.scalar(query) is None, name == "job_interview_round"
-                )
+        updated = self.dao.read_current_fact(job_id)["details"]["job_work_address"]
+        self.assertEqual(updated[0]["location_text"], "北京市")
+        for field in ("province_code", "city_code", "district_code", "address_detail"):
+            self.assertIsNone(updated[0][field])
+        self.assertEqual(updated[1]["location_text"], "绵阳市")
+        self.assertEqual(self.dao.summary(job_id).work_city, "北京市")
 
     def test_snapshot_checkpoints_preserve_historical_input_and_current_job_original(
         self,
@@ -711,10 +716,10 @@ class JobDAOMySQLTests(unittest.TestCase):
                     )
                 )
                 connection.execute(
-                    delete(job_profile).where(job_profile.c.job_id == record)
+                    delete(job_portrait).where(job_portrait.c.job_id == record)
                 )
                 connection.execute(
-                    delete(job_recruiting).where(job_recruiting.c.job_id == record)
+                    delete(job_basic).where(job_basic.c.job_id == record)
                 )
                 connection.execute(delete(job).where(job.c.id == record))
                 connection.execute(

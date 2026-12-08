@@ -7,9 +7,7 @@ const props = defineProps<{ field: JobField }>()
 const model = defineModel<JobRecordFields[string]>()
 const listDraft = ref('')
 function parseList(value: string) {
-  const separator = props.field.list === 'category' ? /[/／＞>»→]/ : /[,，、；;\n]/
-  const items = value.split(separator).map(item => item.trim()).filter(Boolean)
-  return props.field.list === 'keywords' ? [...new Set(items)] : items
+  return value.split(/\r?\n/).map(item => item.trim()).filter(Boolean)
 }
 watch(() => [props.field, model.value] as const, ([field, value]) => {
   if (field.list && JSON.stringify(parseList(listDraft.value)) !== JSON.stringify(value ?? [])) {
@@ -21,6 +19,7 @@ const controlValue = computed(() => {
   if (model.value == null || typeof model.value === 'object') return ''
   if (props.field.options) return Number(model.value)
   if (props.field.input === 'datetime-local') return String(model.value).slice(0, 16)
+  if (props.field.input === 'time') return String(model.value).slice(0, 8)
   return typeof model.value === 'number' || typeof model.value === 'string' ? model.value : ''
 })
 
@@ -44,7 +43,8 @@ function update(event: Event) {
       <option value="">请选择</option>
       <option v-for="[value, label, disabled] in field.options" :key="value" :value="value" :disabled="disabled">{{ label }}</option>
     </select>
-    <textarea v-else-if="field.input === 'textarea'" :value="controlValue" rows="3" :maxlength="field.length" @input="update" />
+    <textarea v-else-if="field.input === 'textarea'" :value="controlValue" rows="3" :maxlength="field.length"
+      :required="field.required" :placeholder="field.hint" @input="update" />
     <input v-else :value="controlValue" :type="field.input || 'text'" :required="field.required"
       :min="field.min" :max="field.max" :step="field.input === 'time' ? '1' : field.step" :maxlength="field.length" :placeholder="field.hint" @input="update">
   </label>

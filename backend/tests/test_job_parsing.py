@@ -5,6 +5,10 @@ from decimal import Decimal
 from io import BytesIO
 from zipfile import ZipFile
 
+from openpyxl import Workbook
+from pypdf import PdfWriter
+from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
+
 from app.common.enums.job_enums import JobQualityStatus
 from app.services.job.parsing import (
     JobDocument,
@@ -12,12 +16,38 @@ from app.services.job.parsing import (
     extract_job_documents,
     parse_job_document,
 )
-from openpyxl import Workbook
-from pypdf import PdfWriter
-from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 
 
 class JobParsingTests(unittest.TestCase):
+    def test_extracts_only_a_fixed_interval_from_the_work_schedule(self):
+        cases = (
+            ("早九晚六，不定时工作制，月休4天", (time(9), time(18))),
+            ("朝九晚五 周末双休", (time(9), time(17))),
+            ("早上 8 点半下午 5 点，双休", (time(8, 30), time(17))),
+            ("上六休一，早8点至晚5点", (time(8), time(17))),
+            ("周一至五，9点-17:30，12:00-14:00午休", (time(9), time(17, 30))),
+            ("上班时间：09:00，下班时间：18:00", (time(9), time(18))),
+            ("22:00-次日06:00（固定夜班）", (time(22), time(6))),
+            ("轮班制，参考 9:00-18:00", (None, None)),
+            ("早九晚六或者晚五", (None, None)),
+            ("早班8:30-17:00，晚班10:00-20:00", (None, None)),
+            ("早班8:30-17:00，晚班另行安排", (None, None)),
+            ("9:00-18:00，弹性半小时", (None, None)),
+            ("上班9:00-9:30，下班18:00", (None, None)),
+            ("每天8-12小时，随业务安排", (None, None)),
+            ("午休：12:00-13:00", (None, None)),
+        )
+        for description, expected in cases:
+            with self.subTest(description=description):
+                result = parse_job_document(
+                    JobDocument(f"岗位名称：档案管理员\n工作时间说明：{description}")
+                )
+                [schedule] = result.details["job_work_schedule"]
+                self.assertEqual(schedule["schedule_text"], description)
+                self.assertEqual(
+                    (schedule.get("start_time"), schedule.get("end_time")), expected
+                )
+
     def test_local_jd_produces_typed_profile_and_evidence(self):
         raw = """职位名称：平台工程师
 公司：示例科技
@@ -53,42 +83,35 @@ class JobParsingTests(unittest.TestCase):
         self.assertEqual(result.profile["salary_max"], Decimal(20000))
         self.assertEqual(result.profile["salary_currency"], "CNY")
         self.assertEqual(result.profile["salary_period"], 1)
-        self.assertEqual(result.profile["work_years_min"], Decimal(3))
-        self.assertEqual(result.profile["work_years_max"], Decimal(5))
-        self.assertEqual(result.profile["education_level_min"], 3)
+        qualification = result.profile["qualification_text"]
+        self.assertIn("工作经验：3-5年", qualification)
+        self.assertIn("学历要求：本科及以上", qualification)
         self.assertEqual(result.profile["planned_headcount"], 2)
         self.assertEqual(result.profile["expected_start_date"], date(2026, 12, 25))
         self.assertEqual(
-            result.profile["responsibilities"], "维护内部平台\n支持其他团队"
+            result.profile["responsibilities"], ["维护内部平台", "支持其他团队"]
         )
         self.assertNotIn("work_city", result.profile)
+        self.assertIn("接受自考：不限", qualification)
+        self.assertIn("接受应届生：否", qualification)
         self.assertEqual(
-            result.details["job_qualification"],
-            [{"accepts_self_study": 2, "accepts_fresh_graduates": 0}],
-        )
-        self.assertEqual(
-            [row["location_text"] for row in result.details["job_work_location"]],
+            [row["location_text"] for row in result.details["job_work_address"]],
             ["杭州", "上海"],
         )
+        self.assertIn("必备技能：Python、SQL", qualification)
+        self.assertIn("技能：SQL、监控", qualification)
         self.assertEqual(
-            {
-                row["requirement_name"]: row["is_must_have"]
-                for row in result.details["job_requirement"]
-            },
-            {"Python": 1, "SQL": 1, "监控": 0},
+            result.profile["benefits"],
+            ["社保/提供", "公积金/提供", "餐食/提供", "补充保险/提供"],
         )
-        self.assertEqual(
-            [row["item_code"] for row in result.details["job_compensation_item"]],
-            [201, 202, 203, 207],
-        )
-        probation, training = result.details["job_employment_stage"]
+        probation, training = result.details["job_employment_plan"]
         self.assertEqual(
             (probation["duration_value"], probation["duration_unit"]),
             (Decimal("3.00"), 4),
         )
         self.assertEqual((training["off_job_training"], training["pay_policy"]), (0, 2))
         self.assertEqual(result.details["job_onboarding"][0]["need_offer"], 1)
-        self.assertEqual(result.details["job_interview_round"][0]["feedback_days"], 2)
+        self.assertEqual(result.details["job_interview"][0]["feedback_days"], 2)
         snapshot = result.snapshot["parsed_json"]
         self.assertEqual(
             snapshot["evidence"]["title"][0]["locator"], {"format": "txt", "line": 1}
@@ -99,7 +122,9 @@ class JobParsingTests(unittest.TestCase):
             "2026-12-25",
         )
 
-    def test_ambiguous_ranges_and_sensitive_facts_are_retained_only_as_evidence(self):
+    def test_qualification_keeps_source_wording_and_contact_data_stays_in_original(
+        self,
+    ):
         result = parse_job_document(
             JobDocument(
                 "职位名称：实施顾问\n薪资：人民币20K-15K/月\n工作年限：2个月\n"
@@ -113,8 +138,6 @@ class JobParsingTests(unittest.TestCase):
             {finding["field"] for finding in result.snapshot["quality_findings"]},
             {
                 "salary",
-                "experience",
-                "education_level_min",
                 "expected_start_date",
                 "training",
             },
@@ -127,15 +150,18 @@ class JobParsingTests(unittest.TestCase):
             "expected_start_date",
         ):
             self.assertNotIn(key, result.profile)
-        self.assertEqual(
-            result.details["job_qualification"], [{"other_requirements": "沟通顺畅"}]
+        self.assertIn(
+            "任职要求：沟通顺畅；年龄18-30岁；男性优先",
+            result.profile["qualification_text"],
         )
-        self.assertNotIn("job_recruiting_contact", result.details)
-        self.assertNotIn("duration_value", result.details["job_employment_stage"][0])
+        self.assertIn("学历要求：高中或大专", result.profile["qualification_text"])
+        self.assertNotIn("13812341234", repr(result.profile))
+        self.assertNotIn("job_contact", result.details)
+        self.assertNotIn("duration_value", result.details["job_employment_plan"][0])
         self.assertIn("13812341234", result.snapshot["raw_text"])
         self.assertIn(
             "年龄18-30岁",
-            result.snapshot["parsed_json"]["evidence"]["other_requirements"][0][
+            result.snapshot["parsed_json"]["evidence"]["qualification_text"][-1][
                 "quote"
             ],
         )
@@ -161,9 +187,12 @@ class JobParsingTests(unittest.TestCase):
             [finding["field"] for finding in result.snapshot["quality_findings"]],
             ["title"],
         )
-        self.assertEqual(
-            result.profile, {"title": "数据分析师", "salary_notes": "面议"}
-        )
+        self.assertEqual(result.profile["title"], "数据分析师")
+        self.assertEqual(result.profile["salary_notes"], "面议")
+        self.assertEqual(result.profile["company_name"], "未提及")
+        self.assertEqual(result.profile["employment_type"], 1)
+        self.assertEqual(result.profile["work_mode"], 1)
+        self.assertNotIn("planned_headcount", result.profile)
 
     def test_csv_keeps_per_vacancy_locator_and_quoted_multiline_cells(self):
         docs = extract_job_documents(
@@ -172,7 +201,7 @@ class JobParsingTests(unittest.TestCase):
         )
         self.assertEqual([doc.locator["row"] for doc in docs], [2, 3, 4])
         results = [parse_job_document(doc) for doc in docs]
-        self.assertEqual(results[0].profile["responsibilities"], "第一行\n第二行")
+        self.assertEqual(results[0].profile["responsibilities"], ["第一行", "第二行"])
         self.assertEqual(results[0].profile["planned_headcount"], 3)
         self.assertEqual(
             results[1].snapshot["quality_status"], JobQualityStatus.BLOCKED
@@ -289,12 +318,10 @@ class JobParsingTests(unittest.TestCase):
         result = parse_job_document(document)
         self.assertEqual(document.locator["row"], 5)
         self.assertEqual(result.profile["title"], "档案管理员")
-        self.assertEqual(result.profile["work_city"], "杭州市")
+        self.assertEqual(result.profile["work_city"], "浙江省/杭州市/西湖区")
         self.assertEqual(result.profile["source_job_no"], "POS-001")
-        self.assertEqual(result.profile["job_category_path"], ["运营类"])
-        self.assertEqual(
-            result.details["job_client"], [{"customer_name": "职位客户示例"}]
-        )
+        self.assertNotIn("job_category_path", result.profile)
+        self.assertEqual(result.profile["company_name"], "职位客户示例")
         self.assertEqual(
             result.details["job_work_schedule"],
             [
@@ -305,31 +332,30 @@ class JobParsingTests(unittest.TestCase):
                 }
             ],
         )
-        self.assertNotIn("company_name", result.profile)
-        self.assertNotIn("employment_type", result.profile)
-        self.assertEqual(result.profile["education_level_min"], 1)
-        self.assertEqual(result.profile["work_years_min"], Decimal(1))
+        self.assertEqual(result.profile["employment_type"], 1)
+        self.assertIn("学历要求：高中", result.profile["qualification_text"])
+        self.assertIn("工作经验：一年以上", result.profile["qualification_text"])
         self.assertEqual(result.profile["salary_currency"], "CNY")
         self.assertEqual(result.profile["salary_min"], Decimal(6000))
         self.assertEqual(result.profile["salary_max"], Decimal(8000))
         self.assertNotIn("salary_period", result.profile)
         self.assertEqual(
-            [row["address_detail"] for row in result.details["job_work_location"]],
+            [row["address_detail"] for row in result.details["job_work_address"]],
             ["档案室", "办事处"],
         )
         self.assertEqual(
-            result.details["job_interview_round"],
+            result.details["job_interview"],
             [{"round_no": 1, "mode": 1, "location_text": "档案室", "feedback_days": 0}],
         )
         self.assertEqual(
-            result.details["job_onboarding"], [{"need_offer": 0, "materials": "证件"}]
+            result.details["job_onboarding"], [{"need_offer": 0, "items": ["携带证件"]}]
         )
         self.assertEqual(
-            result.details["job_employment_stage"],
+            result.details["job_employment_plan"],
             [{"stage_type": 1, "duration_value": Decimal(2), "duration_unit": 4}],
         )
         self.assertEqual(
-            result.details["job_recruiting_contact"],
+            result.details["job_contact"],
             [
                 {
                     "sort_order": 1,
@@ -343,9 +369,8 @@ class JobParsingTests(unittest.TestCase):
         self.assertIn("13800001234", document.raw_text)
         self.assertNotIn("13800001234", repr(result.snapshot["parsed_json"]))
         self.assertNotIn("only_in_original", repr(result.snapshot["parsed_json"]))
-        self.assertNotIn("18-40", repr(result.profile))
         evidence = result.snapshot["parsed_json"]["evidence"]
-        self.assertEqual(evidence["work_locations"][0]["locator"]["row"], 15)
+        self.assertEqual(evidence["work_addresses"][0]["locator"]["row"], 15)
         self.assertEqual(evidence["salary"][0]["locator"]["row"], 25)
 
     def test_explicit_client_and_recruiting_metadata_keep_distinct_typed_values(self):
@@ -372,18 +397,18 @@ C 端是否展示：否
 午休时间：按排班安排
 """)
         )
-        self.assertEqual(result.profile["job_category_path"], ["物流", "仓储", "操作"])
+        self.assertNotIn("job_category_path", result.profile)
         self.assertEqual(result.profile["position_coefficient"], Decimal("1.20"))
         self.assertEqual(result.profile["performance_coefficient"], Decimal("1.10"))
         self.assertEqual(result.profile["planned_headcount"], 18)
         self.assertEqual(result.profile["expected_start_date"], date(2026, 12, 20))
-        self.assertEqual(result.profile["keywords"], ["到货", "验收"])
+        self.assertNotIn("keywords", result.profile)
         self.assertEqual(
             result.recruiting,
             {"open_headcount": 12, "headcount_change_note": "两地分批补充"},
         )
-        self.assertEqual(result.details["job_client"][0]["public_display"], False)
-        self.assertEqual(result.details["job_client"][0]["display_customer_name"], True)
+        self.assertEqual(result.profile["company_name"], "仓储集团")
+        self.assertNotIn("job_client", result.details)
         self.assertEqual(
             result.details["job_work_schedule"],
             [
@@ -391,6 +416,30 @@ C 端是否展示：否
                     "schedule_text": "8:00-17:00 或 20:00-5:00",
                     "break_text": "按排班安排",
                 }
+            ],
+        )
+
+    def test_benefits_keep_alternative_amounts_and_context_is_explicit(self):
+        result = parse_job_document(
+            JobDocument(
+                "岗位名称：技术员\n用人单位：甲公司\n客户：乙公司\n"
+                "职责：1. 维护设备；2. 记录故障\n工作环境：高空作业、交通不便\n"
+                "福利：底薪5000元、按件提成、全勤/200、社保/最低基数、社保/全额、公积金/全额10%、公积金/最低基数5%"
+            )
+        )
+        self.assertEqual(result.profile["company_name"], "甲公司")
+        self.assertEqual(result.profile["responsibilities"], ["维护设备", "记录故障"])
+        self.assertEqual(result.profile["work_context"], ["高空作业", "交通不便"])
+        self.assertEqual(
+            result.profile["benefits"],
+            [
+                "底薪/5000",
+                "提成/按件提成",
+                "全勤/200",
+                "社保/最低基数",
+                "社保/全额",
+                "公积金/全额10%",
+                "公积金/最低基数5%",
             ],
         )
 
@@ -412,7 +461,7 @@ C 端是否展示：否
             with self.subTest(locator=document.locator):
                 result = parse_job_document(document)
                 self.assertEqual(result.profile["title"], "财务专员")
-                self.assertEqual(result.profile["education_level_min"], 2)
+                self.assertIn("学历要求：大专", result.profile["qualification_text"])
                 self.assertNotIn("招聘人数", result.snapshot["raw_text"])
 
     def test_pdf_native_text_and_page_location(self):

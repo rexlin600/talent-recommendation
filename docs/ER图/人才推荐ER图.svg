@@ -34,7 +34,7 @@
   <g id="links">
     <path id="job--recommend_window" data-graph-role="edge" data-source="job" data-target="recommend_window" data-relation-field="job_id + job_facts_token" d="M 420 234 H 1150" class="logic" />
     <path id="job--talent_job_match" data-graph-role="edge" data-source="job" data-target="talent_job_match" data-relation-field="job_id + job_facts_token" d="M 420 280 H 487 V 461 H 570" class="logic" />
-    <path id="talent_profile--talent_job_match" data-graph-role="edge" data-source="talent_profile" data-target="talent_job_match" data-relation-field="talent_id + profile_version" d="M 420 518 H 570" class="logic" />
+    <path id="talent_portrait--talent_job_match" data-graph-role="edge" data-source="talent_portrait" data-target="talent_job_match" data-relation-field="talent_id + profile_version" d="M 420 518 H 570" class="logic" />
     <path id="recommend_window--recommend_window_item" data-graph-role="edge" data-source="recommend_window" data-target="recommend_window_item" data-relation-field="window_id" d="M 1361 375 V 445" class="logic" data-source-cardinality="1" data-target-cardinality="0..*" />
     <path id="talent_job_match--recommend_window_item" data-graph-role="edge" data-source="talent_job_match" data-target="recommend_window_item" data-relation-field="match_id" d="M 992 540 H 1150" class="logic" data-source-cardinality="0..1" data-target-cardinality="0..*" />
   </g>
@@ -51,13 +51,13 @@
       <text x="64" y="276" class="field">facts_token · parse_snapshot_id</text>
       <text x="64" y="297" class="field">confirmed_at · valid_until</text>
     </g>
-    <g id="talent_profile" data-graph-role="node" data-node-id="talent_profile" data-graph-bounds="48 449 420 591" data-schema="2. schema_talent.sql" data-domain="external" data-section="input-versions">
-      <title>talent_profile · 人才域 · 当前已发布画像</title>
+    <g id="talent_portrait" data-graph-role="node" data-node-id="talent_portrait" data-graph-bounds="48 449 420 591" data-schema="2. schema_talent.sql" data-domain="external" data-section="input-versions">
+      <title>talent_portrait · 人才域 · 当前已发布画像</title>
       <rect x="48" y="449" width="372" height="142" rx="8" fill="#ffffff" />
       <path d="M 48 503 V 457 Q 48 449 56 449 H 412 Q 420 449 420 457 V 503 Z" fill="#eaf0f6" />
       <rect x="48" y="449" width="372" height="142" rx="8" fill="none" stroke="#d1d5db" stroke-width="1.5" />
       <line x1="49" x2="419" y1="503" y2="503" stroke="#e2e8f0" />
-      <text x="64" y="473" class="table">talent_profile</text>
+      <text x="64" y="473" class="table">talent_portrait</text>
       <text x="64" y="493" class="caption" fill="#334155">人才域 · 当前已发布画像</text>
       <text x="64" y="526" class="pk">PK id</text>
       <text x="64" y="547" class="field">talent_id · profile_version</text>
@@ -77,7 +77,7 @@
       <text x="586" y="552" class="field">score · score_detail · reason_summary</text>
       <text x="586" y="573" class="field">first_recommended_at · status</text>
       <text x="586" y="594" class="field">fit_verdict · feedback_reason</text>
-      <text x="586" y="615" class="field" data-column="job_portrait_id">job_portrait_id</text>
+      <text x="586" y="615" class="field" data-column="job_portrait_token">job_portrait_token</text>
     </g>
     <g id="recommend_window" data-graph-role="node" data-node-id="recommend_window" data-graph-bounds="1150 178 1572 375" data-schema="4. schema_recommend.sql" data-domain="local" data-section="recommendation-window">
       <title>recommend_window · 一次岗位推荐 · 保留扫描与窗口容量</title>
@@ -92,7 +92,7 @@
       <text x="1166" y="297" class="field">upper_talent_id · after_talent_id</text>
       <text x="1166" y="318" class="field">scan_complete · window_size</text>
       <text x="1166" y="339" class="field">unknown_count · excluded_count</text>
-      <text x="1166" y="360" class="field">job_portrait_id · replacement_window_id</text>
+      <text x="1166" y="360" class="field">job_portrait_token · replacement_window_id</text>
     </g>
     <g id="recommend_window_item" data-graph-role="node" data-node-id="recommend_window_item" data-graph-bounds="1150 445 1572 719" data-schema="4. schema_recommend.sql" data-domain="local" data-section="recommendation-window">
       <title>recommend_window_item · 窗口内候选去重、核验状态与席位</title>
@@ -115,7 +115,7 @@
   <g id="annotations">
     <text x="780" y="222" class="relation" font-size="12" text-anchor="middle" data-graph-role="label" data-owner="job--recommend_window">当前岗位事实</text>
     <text x="529" y="448" class="relation" font-size="12" text-anchor="middle" data-graph-role="label" data-owner="job--talent_job_match">当前岗位事实</text>
-    <text x="495" y="505" class="relation" font-size="12" text-anchor="middle" data-graph-role="label" data-owner="talent_profile--talent_job_match">人才画像版本</text>
+    <text x="495" y="505" class="relation" font-size="12" text-anchor="middle" data-graph-role="label" data-owner="talent_portrait--talent_job_match">人才画像版本</text>
     <text x="1371" y="395" class="cardinality" font-size="12" text-anchor="start" data-graph-role="label" data-owner="recommend_window--recommend_window_item">1</text>
     <text x="1371" y="433" class="cardinality" font-size="12" text-anchor="start" data-graph-role="label" data-owner="recommend_window--recommend_window_item">0..*</text>
     <text x="1001" y="528" class="cardinality" font-size="12" text-anchor="start" data-graph-role="label" data-owner="talent_job_match--recommend_window_item">0..1</text>

@@ -8,7 +8,8 @@ const emit = defineEmits<{ close: []; created: [id: string] }>()
 const fieldValue = (key: string) => String(props.replacing?.profile[key] ?? '')
 const fields = reactive({
   title: fieldValue('title'), companyName: fieldValue('companyName'), workCity: fieldValue('workCity'),
-  jdText: props.replacing?.jdText ?? '', requirements: '', projectName: '', customerName: '',
+  jdText: props.replacing?.jdText ?? '', qualificationText: '',
+  responsibilities: '',
 })
 const busy = ref(false)
 const error = ref('')
@@ -31,38 +32,35 @@ async function submit() {
     error.value = '岗位描述最多 100000 个字符。'
     return
   }
-  const lines = fields.requirements.split(/\r?\n/).map(line => line.trim()).filter(Boolean)
-  if (lines.length > 200 || lines.some(line => Array.from(line).length > 192)) {
-    error.value = '最多填写 200 项必要技能，每项不超过 192 个字符。'
+  const responsibilities = fields.responsibilities.split(/\r?\n/).map(line => line.trim()).filter(Boolean)
+  if (responsibilities.length > 100) {
+    error.value = '最多填写 100 项岗位职责。'
     return
   }
-  const requirements: JobRecordFields[] = lines
-    .map(requirementName => ({ requirementName, requirementType: 1, evidenceOrigin: 2, isMustHave: true, weight: 1 }))
   busy.value = true
   error.value = ''
   try {
     key ||= newJobIntakeKey()
-    const previousDuties = props.replacing?.profile.responsibilities
-    const duties = previousDuties && previousDuties !== props.replacing?.jdText
-      ? previousDuties : Array.from(jdText).length <= 16000 ? jdText || null : null
+    const workCity = fields.workCity.trim() || null
     const body = {
       requestKey: key,
       jdText: jdText || undefined,
       profile: {
-        ...props.replacing?.profile,
         title,
         companyName: fields.companyName.trim() || null,
-        workCity: fields.workCity.trim() || null,
-        responsibilities: duties,
+        workCity: props.replacing && workCity === (fieldValue('workCity').trim() || null) ? undefined : workCity,
       },
     }
     const detail = props.replacing
       ? await jobApi.replaceSource(props.replacing.id, { ...body, editToken: props.replacing.editToken })
-      : await jobApi.create({ ...body, details: {
-        requirements,
-        client: fields.projectName.trim() || fields.customerName.trim()
-          ? [{ projectName: fields.projectName.trim() || null, customerName: fields.customerName.trim() || null }] : [],
-      } })
+      : await jobApi.create({
+        ...body,
+        profile: {
+          ...body.profile,
+          qualificationText: fields.qualificationText.trim() || null,
+          responsibilities: responsibilities.length ? responsibilities : null,
+        },
+      })
     emit('created', detail.job.id)
   } catch (cause) {
     error.value = jobError(cause, '录入岗位失败，请重试。')
@@ -81,11 +79,14 @@ async function submit() {
           <div class="form-grid">
             <label class="form-field full-field"><span>岗位名称 *</span><input v-model="fields.title" maxlength="192" required></label>
             <label class="form-field"><span>用人单位</span><input v-model="fields.companyName" maxlength="192"></label>
-            <label class="form-field"><span>工作城市</span><input v-model="fields.workCity" maxlength="128"></label>
-            <label v-if="!replacing" class="form-field"><span>所属项目</span><input v-model="fields.projectName" maxlength="192"></label>
-            <label v-if="!replacing" class="form-field"><span>客户</span><input v-model="fields.customerName" maxlength="192"></label>
+            <label class="form-field"><span>工作区域</span><input v-model="fields.workCity" maxlength="128" placeholder="例如 北京/北京市/朝阳区"></label>
             <label class="form-field full-field"><span>岗位描述</span><textarea v-model="fields.jdText" rows="6" maxlength="100000" :required="Boolean(replacing)" /></label>
-            <label v-if="!replacing" class="form-field full-field"><span>必要技能</span><textarea v-model="fields.requirements" rows="3" placeholder="每行填写一项技能" /></label>
+            <label v-if="!replacing" class="form-field full-field">
+              <span>岗位职责</span><textarea v-model="fields.responsibilities" rows="3" maxlength="16000" placeholder="每行填写一项" />
+            </label>
+            <label v-if="!replacing" class="form-field full-field">
+              <span>任职资格说明</span><textarea v-model="fields.qualificationText" rows="3" maxlength="16000" />
+            </label>
           </div>
         </section>
       </fieldset>

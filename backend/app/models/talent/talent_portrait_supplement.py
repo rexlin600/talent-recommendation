@@ -5,8 +5,8 @@ from app.models.table_columns import MYSQL_TABLE_OPTIONS, audit_columns, primary
 
 from ._metadata import metadata
 
-talent_profile_supplement = Table(
-    "talent_profile_supplement",
+talent_portrait_supplement = Table(
+    "talent_portrait_supplement",
     metadata,
     primary_id(),
     Column("talent_id", mysql.BIGINT(), nullable=False),
@@ -47,14 +47,14 @@ talent_profile_supplement = Table(
 )
 Index(
     "idx_talent_profile_supplement_owner",
-    talent_profile_supplement.c.talent_id,
-    talent_profile_supplement.c.is_deleted,
-    talent_profile_supplement.c.supplement_type,
-    talent_profile_supplement.c.id,
+    talent_portrait_supplement.c.talent_id,
+    talent_portrait_supplement.c.is_deleted,
+    talent_portrait_supplement.c.supplement_type,
+    talent_portrait_supplement.c.id,
 )
 Index(
     "idx_talent_profile_supplement_source",
-    talent_profile_supplement.c.source_resume_id,
-    talent_profile_supplement.c.is_deleted,
-    talent_profile_supplement.c.talent_id,
+    talent_portrait_supplement.c.source_resume_id,
+    talent_portrait_supplement.c.is_deleted,
+    talent_portrait_supplement.c.talent_id,
 )

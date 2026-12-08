@@ -1,4 +1,4 @@
-from sqlalchemy import CheckConstraint, Column, Index, Table, text
+from sqlalchemy import Column, Index, Table, text
 from sqlalchemy.dialects import mysql
 
 from app.models.table_columns import MYSQL_TABLE_OPTIONS, audit_columns, primary_id
@@ -48,14 +48,6 @@ resume_education = Table(
     *audit_columns(),
     Column("coursework", mysql.TEXT()),
     Column("activity_description", mysql.TEXT()),
-    CheckConstraint("is_ongoing IN (0, 1, 2)", name="ck_resume_education_is_ongoing"),
-    CheckConstraint(
-        "is_full_time IN (0, 1, 2)", name="ck_resume_education_is_full_time"
-    ),
-    CheckConstraint(
-        "is_unified_admission IN (0, 1, 2)",
-        name="ck_resume_education_is_unified_admission",
-    ),
     **MYSQL_TABLE_OPTIONS,
 )
 Index(

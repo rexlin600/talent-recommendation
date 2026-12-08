@@ -149,6 +149,9 @@ class Education(Dated):
     activity_description: LongText | None = None
 
 
+IntentPreference = Literal["preferred", "acceptable", "excluded", "unspecified"]
+
+
 class Intent(ResumeData):
     is_primary: bool = False
     expected_title: Name | None = None
@@ -180,6 +183,12 @@ class Intent(ResumeData):
     preference_note: str | None = Field(default=None, max_length=500)
     available_on: date | None = None
     reported_on: date | None = None
+    preference: IntentPreference | None = None
+    night_shift_acceptance: bool | None = None
+    rotating_shift_acceptance: bool | None = None
+    travel_acceptance: bool | None = None
+    on_site_assignment_acceptance: bool | None = None
+    max_travel_days_per_month: int | None = Field(default=None, ge=0, le=31)
 
     @model_validator(mode="after")
     def valid_salary(self):
@@ -189,6 +198,8 @@ class Intent(ResumeData):
             and self.salary_min > self.salary_max
         ):
             raise ValueError("薪资下限不能大于上限")
+        if self.travel_acceptance is False and self.max_travel_days_per_month:
+            raise ValueError("不接受出差时，每月可出差天数须为空或 0")
         return self
 
 

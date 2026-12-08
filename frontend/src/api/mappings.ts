@@ -20,6 +20,7 @@ export const catalogLabels: Record<CatalogName, string> = {
 export const mappingStatuses = {
   pending: '待审', deferred: '暂缓', ignored: '忽略', mapped: '已映射',
 } as const satisfies Record<MappingOccurrence['status'], string>
+export const mappingSubjectLabels = { resume: '简历', talent: '人才画像', job: '岗位' } as const
 
 const base = '/v1/knowledge/mappings'
 export const mappingApi = {

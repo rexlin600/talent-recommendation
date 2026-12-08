@@ -10,18 +10,20 @@ from app.common.constants.talent_constants import (
     EXPERIENCE_CLASSIFICATION_VERSION,
     RECALL_LABEL_SIGNAL,
 )
+from app.common.facets import FACET_VERSION, RISK_FACETS
 from app.common.util.credential_privacy import mask_credential_identifiers
 from app.common.util.database_util import actor_fields, inserted
 from app.common.util.resume_contact_mask import ResumeContactMask
 from app.dao.talent_profile import input_digest, source_content_hash
 from app.models.talent import (
-    talent_profile_evidence,
-    talent_profile_finding,
-    talent_profile_signal,
+    talent_portrait_evidence,
+    talent_portrait_finding,
+    talent_portrait_signal,
 )
 from app.schemas.talent_occupational_facts import OccupationalFacts
 from app.services.talent.profile_dimensions import PROJECT, WORK
 from app.services.talent.profile_display import recall_tags
+from app.services.talent.profile_facet_projection import projected_signals
 from app.services.talent.profile_risk import (
     RULE_VERSION,
     TIMELINE_RISK_PRODUCERS,
@@ -312,6 +314,9 @@ def _findings(summary, model_assistance):
             yield (
                 {
                     "finding_type": kind,
+                    "facet_code": RISK_FACETS[verdict][0]
+                    if verdict in RISK_FACETS
+                    else None,
                     "finding_code": item["code"],
                     "title": _text(item["title"])[:192],
                     "finding_text": _text(item["detail"]),
@@ -333,6 +338,7 @@ def _findings(summary, model_assistance):
         yield (
             {
                 "finding_type": 3,
+                "facet_code": RISK_FACETS[check["key"]][0],
                 "finding_code": check["key"],
                 "title": _text(check["label"]),
                 "finding_text": _text(check["basis"]),
@@ -441,6 +447,80 @@ class _Evidence:
         return rows.values()
 
 
+def _persist_signals(connection, edition, rows, audit, proof, lexicon_version):
+    signals = {}
+    for values, refs in rows:
+        chosen, combined = signals.setdefault(values["signal_key"], (values, []))
+        if chosen["method"] == values["method"]:
+            combined.extend(refs)
+    signal_fields = (
+        "facet_code",
+        "catalog_type",
+        "concept_code",
+        "value_num",
+        "value_code",
+        "unit",
+        "details_json",
+        "relevance",
+        "confidence",
+    )
+    connection.execute(
+        insert(talent_portrait_signal),
+        [
+            {
+                **dict.fromkeys(signal_fields),
+                **edition,
+                **values,
+                **audit,
+                "facet_version": FACET_VERSION,
+                "lexicon_version": lexicon_version,
+            }
+            for values, _ in signals.values()
+        ],
+    )
+    s = talent_portrait_signal.c
+    result = connection.execute(
+        select(s.signal_key, s.id).where(
+            s.profile_id == edition["profile_id"],
+            s.profile_version == edition["profile_version"],
+        )
+    )
+    return [
+        edition
+        | {"target_kind": "signal", "target_id": signal_id, "target_key": ""}
+        | ref
+        | audit
+        for key, signal_id in result
+        if key in signals
+        for ref in proof.build(signals[key][1])
+    ]
+
+
+def backfill_facet_facts(
+    connection,
+    frozen,
+    summary,
+    occupation,
+    metrics,
+    *,
+    profile_id,
+    profile_version,
+    lexicon_version,
+    actor,
+):
+    """Fill an existing frozen edition without replacing its legacy facts or reviews."""
+    evidence = _persist_signals(
+        connection,
+        {"profile_id": profile_id, "profile_version": profile_version},
+        projected_signals(frozen, summary, occupation, metrics),
+        actor_fields(actor),
+        _Evidence(frozen),
+        lexicon_version,
+    )
+    if evidence:
+        connection.execute(insert(talent_portrait_evidence), evidence)
+
+
 def write_facts(
     connection,
     frozen,
@@ -454,17 +534,22 @@ def write_facts(
     model_assistance=None,
     talent_semantics=None,
     career_metrics=None,
+    lexicon_version=0,
 ):
     """Replace the current edition; retain historically reviewed findings."""
     f, e, s = (
-        talent_profile_finding.c,
-        talent_profile_evidence.c,
-        talent_profile_signal.c,
+        talent_portrait_finding.c,
+        talent_portrait_evidence.c,
+        talent_portrait_signal.c,
     )
     edition = {"profile_id": profile_id, "profile_version": profile_version}
     audit = actor_fields(actor)
     proof = _Evidence(frozen)
-    connection.execute(delete(talent_profile_signal).where(s.profile_id == profile_id))
+    connection.execute(
+        delete(talent_portrait_signal).where(
+            s.profile_id == profile_id, s.profile_version == profile_version
+        )
+    )
     reviewed = {
         (row["finding_key"], row["evidence_digest"]): row
         for row in connection.execute(
@@ -484,14 +569,17 @@ def write_facts(
         f.profile_id == profile_id, f.review_status != 0
     )
     connection.execute(
-        delete(talent_profile_evidence).where(
+        delete(talent_portrait_evidence).where(
             e.profile_id == profile_id,
+            e.profile_version == profile_version,
             (e.target_kind != "finding") | e.target_id.not_in(historical_reviewed),
         )
     )
     connection.execute(
-        delete(talent_profile_finding).where(
-            f.profile_id == profile_id, f.review_status == 0
+        delete(talent_portrait_finding).where(
+            f.profile_id == profile_id,
+            f.profile_version == profile_version,
+            f.review_status == 0,
         )
     )
 
@@ -513,23 +601,24 @@ def write_facts(
     occupation = OccupationalFacts.model_validate(occupational_facts).model_dump(
         mode="json", by_alias=True, exclude_none=True
     )
-    signals = {}
-    for values, refs in chain(
-        _semantic_signals(frozen, talent_semantics),
-        _experience_signals(occupation),
-        _aggregate_signals(occupation),
-        _recall_signals(dimensions or {}, summary),
-    ):
-        chosen, combined = signals.setdefault(values["signal_key"], (values, []))
-        if chosen["method"] == values["method"]:
-            combined.extend(refs)
-    for values, refs in signals.values():
-        signal = inserted(
-            connection, talent_profile_signal, **edition, **values, **audit
-        )
-        link("signal", signal, proof.build(refs))
-
     metrics = career_metrics or {}
+    evidence_rows.extend(
+        _persist_signals(
+            connection,
+            edition,
+            chain(
+                _semantic_signals(frozen, talent_semantics),
+                _experience_signals(occupation),
+                _aggregate_signals(occupation),
+                _recall_signals(dimensions or {}, summary),
+                projected_signals(frozen, summary, occupation, metrics),
+            ),
+            audit,
+            proof,
+            lexicon_version,
+        )
+    )
+
     work_proofs = [
         _model_proof(item["source"], item["source"])
         for item in occupation["experiences"]
@@ -621,7 +710,7 @@ def write_facts(
         )
         finding = inserted(
             connection,
-            talent_profile_finding,
+            talent_portrait_finding,
             finding_key=key,
             evidence_digest=digest,
             **edition,
@@ -631,4 +720,4 @@ def write_facts(
         )
         link("finding", finding, rows)
     if evidence_rows:
-        connection.execute(insert(talent_profile_evidence), evidence_rows)
+        connection.execute(insert(talent_portrait_evidence), evidence_rows)

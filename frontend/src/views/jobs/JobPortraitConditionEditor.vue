@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, useId } from 'vue'
-import { jobPortraitPriorities, type JobPortraitCondition, type JobPortraitEdit } from '../../api/jobs'
+import { jobPortraitPriorities, jobPortraitTiers, type JobPortraitCondition, type JobPortraitEdit } from '../../api/jobs'
 import type { components } from '../../api/schema'
 import { educationLevels } from './jobProfileFields'
 
@@ -18,16 +18,14 @@ const id = useId()
 const original = props.condition
 const degreeOptions = educationLevels.map(([, label]) => label)
 const proficiencyOptions = ['无门槛', '了解', '掌握', '熟练', '精通', '专家']
-const tiers = [
-  { value: 'hard', label: '硬性条件' }, { value: 'required', label: '必要条件' },
-  { value: 'preferred', label: '优先条件' }, { value: 'bonus', label: '加分项' },
-  { value: 'requirement', label: '召回线索' },
-] as const
+const tiers = Object.entries(jobPortraitTiers)
 const opportunityKinds: Kind[] = ['work_city', 'work_mode', 'employment_type', 'availability', 'salary']
 const proficiencyKinds: Kind[] = ['skill', 'tool', 'method', 'language']
 const scopedKinds: Kind[] = ['role', 'function', 'responsibility_scope', 'industry', 'company', 'business_domain',
   'client_sector', 'experience', 'project', 'achievement', 'skill', 'tool', 'method']
-const reviewKinds: Kind[] = ['candidate_stage', 'work_schedule', 'other']
+const recencyKinds: Kind[] = ['industry', 'role', 'function', 'project', 'experience', 'skill', 'tool', 'method']
+const experienceThresholdKinds: Kind[] = ['industry', 'role', 'skill', 'tool', 'method']
+const reviewKinds: Kind[] = ['candidate_stage', 'work_schedule', 'risk', 'other']
 let nextKey = 0
 
 function draft(seed?: Term, kind: Kind = 'skill'): Draft {
@@ -35,6 +33,8 @@ function draft(seed?: Term, kind: Kind = 'skill'): Draft {
     key: nextKey++, kind: seed?.kind ?? kind, label: seed?.label ?? '', unit: seed?.unit ?? null,
     minValue: seed?.minValue != null ? Number(seed.minValue) : null,
     maxValue: seed?.maxValue != null ? Number(seed.maxValue) : null,
+    maxSoft: seed?.maxSoft ?? false,
+    recencyMonths: seed?.recencyMonths ?? null,
     minProficiencyCode: seed?.minProficiencyCode ?? null,
   }
 }
@@ -46,7 +46,7 @@ const enabled = ref(original?.enabled ?? true)
 const grouped = ref(Boolean(original?.rule))
 const operator = ref(original?.rule?.operator ?? 'all')
 const sameExperience = ref(original?.rule?.sameExperience ?? false)
-const tier = ref<JobPortraitEdit['tier']>(original?.tier ?? 'required')
+const tier = ref<JobPortraitEdit['tier']>(original?.tier ?? 'hard')
 const priority = ref<JobPortraitEdit['priority']>(original?.priority ?? 2)
 const localError = ref('')
 const isOpportunity = computed(() => opportunityKinds.includes(main.value.kind))
@@ -76,18 +76,22 @@ function numberValue(value: Term['minValue']) {
 
 function serialize(term: Draft): Term {
   const { kind } = term
-  const value: Term = { kind, label: term.label.trim() }
+  const value: Term = { kind, label: term.label.trim(), maxSoft: false, recencyMonths: term.recencyMonths || null }
   if (kind === 'education') {
     if (!term.minValue) throw new Error('请选择最低学历。')
     return { ...value, label: `${degreeOptions[Number(term.minValue) - 1]}及以上`, minValue: term.minValue, unit: 'degree' }
   }
-  if (kind === 'work_years' || kind === 'salary' || kind === 'industry' && term.minValue != null && term.minValue !== '') {
+  const yearsThreshold = experienceThresholdKinds.includes(kind) && numberValue(term.minValue) != null
+  if (kind === 'work_years' || kind === 'salary' || yearsThreshold) {
     const minValue = numberValue(term.minValue)
-    const maxValue = kind === 'industry' ? null : numberValue(term.maxValue)
+    const maxValue = yearsThreshold ? null : numberValue(term.maxValue)
     if (minValue == null && maxValue == null) throw new Error('请填写下限或上限。')
     if (minValue != null && maxValue != null && Number(minValue) > Number(maxValue)) throw new Error('下限不能高于上限。')
     const unit = kind === 'salary' ? `${currency.value}/${period.value}` : term.unit || 'year'
-    return { ...value, label: value.label || (kind === 'salary' ? '薪资' : '累计工作时间'), minValue, maxValue, unit }
+    return { ...value, label: value.label || (kind === 'salary' ? '薪资' : '累计工作时间'), minValue, maxValue, unit,
+      maxSoft: kind === 'work_years' && maxValue != null && Boolean(term.maxSoft),
+      minProficiencyCode: term.minProficiencyCode,
+    }
   }
   if (proficiencyKinds.includes(kind) && term.minProficiencyCode) value.minProficiencyCode = term.minProficiencyCode
   if (!value.label) throw new Error('请填写条件值。')
@@ -97,13 +101,14 @@ function serialize(term: Draft): Term {
 function save() {
   localError.value = ''
   try {
-    const fields = { conditionId: original?.id, tier: isOpportunity.value ? 'requirement' as const : tier.value, priority: priority.value, enabled: enabled.value }
+    const fields = { conditionId: original?.id, tier: isOpportunity.value ? 'tag' as const : tier.value, priority: priority.value, enabled: enabled.value }
     if (!enabled.value && original) {
       emit('save', { ...fields, kind: original.kind, label: original.label,
         minValue: original.minValue, maxValue: original.maxValue, unit: original.unit,
+        maxSoft: original.maxSoft, recencyMonths: original.recencyMonths,
         minProficiencyCode: original.minProficiencyCode, rule: original.rule })
     } else if (grouped.value) {
-      emit('save', { ...fields, kind: original?.kind ?? terms.value[0].kind, label: title.value.trim(),
+      emit('save', { ...fields, kind: original?.kind ?? terms.value[0].kind, label: title.value.trim(), maxSoft: false, recencyMonths: original?.recencyMonths,
         rule: { operator: operator.value, sameExperience: operator.value === 'all' && canGroupByExperience.value && sameExperience.value, terms: terms.value.map(serialize) } })
     } else {
       emit('save', { ...fields, ...serialize(main.value), rule: null })
@@ -123,7 +128,7 @@ function save() {
       <template v-if="enabled">
         <div class="editor-grid">
           <label v-if="!isOpportunity" class="editor-field"><span :id="`${id}-tier`">条件层级</span>
-            <select v-model="tier" :aria-labelledby="`${id}-tier`"><option v-for="option in tiers" :key="option.value" :value="option.value">{{ option.label }}</option></select>
+            <select v-model="tier" :aria-labelledby="`${id}-tier`"><option v-for="[value, label] in tiers" :key="value" :value="value">{{ label }}</option></select>
           </label>
           <label class="editor-field"><span :id="`${id}-priority`">优先级</span>
             <select v-model="priority" :aria-labelledby="`${id}-priority`">
@@ -131,7 +136,7 @@ function save() {
             </select>
           </label>
         </div>
-        <button v-if="!isOpportunity && (tier === 'hard' || tier === 'required')" class="text-button" type="button" @click="tier = 'preferred'">放宽为优先条件</button>
+        <button v-if="!isOpportunity && tier === 'hard'" class="text-button" type="button" @click="tier = 'preferred'">放宽为优先条件</button>
         <label v-if="!isOpportunity" class="editor-check"><input v-model="grouped" type="checkbox" /> 使用条件组</label>
         <template v-if="grouped">
           <label class="editor-field"><span>条件组名称</span><input v-model.trim="title" maxlength="192" required /></label>
@@ -145,9 +150,9 @@ function save() {
             <strong>子条件 {{ index + 1 }}</strong>
             <button v-if="terms.length > 2" class="text-button" type="button" :aria-label="`删除子条件 ${index + 1}`" @click="terms.splice(index, 1)">删除</button>
           </div>
-          <label class="editor-field"><span>条件类型</span>
+          <label class="editor-field"><span>条件名称</span>
             <select :value="term.kind" :disabled="isOpportunity && Boolean(original)" @change="setKind(term, ($event.target as HTMLSelectElement).value as Kind)">
-              <option v-for="type in typesFor(term)" :key="type.kind" :value="type.kind">{{ type.label }}</option>
+              <option v-for="type in typesFor(term)" :key="type.kind" :value="type.kind">{{ type.facetName || type.label }}</option>
             </select>
           </label>
           <label v-if="term.kind === 'education'" class="editor-field"><span>最低学历</span>
@@ -165,6 +170,7 @@ function save() {
               <label class="editor-field"><span>币种</span><input v-model.trim="currency" pattern="[A-Z]{3}" maxlength="3" required /></label>
               <label class="editor-field"><span>计薪周期</span><select v-model="period" required><option value="" disabled>请选择</option><option v-for="item in salaryPeriods" :key="item.value" :value="item.value">{{ item.label }}</option></select></label>
             </div>
+            <label v-if="term.kind === 'work_years' && numberValue(term.maxValue) != null" class="editor-check"><input v-model="term.maxSoft" type="checkbox" /> 超过工龄上限时仅提示</label>
           </template>
           <label v-else-if="term.kind === 'work_mode' || term.kind === 'employment_type'" class="editor-field"><span>条件值</span>
             <select v-model="term.label" required><option value="" disabled>请选择</option><option v-for="value in (term.kind === 'work_mode' ? ['现场', '混合', '远程'] : ['全职', '兼职', '实习', '合同用工'])" :key="value">{{ value }}</option></select>
@@ -175,7 +181,8 @@ function save() {
           <label v-if="proficiencyKinds.includes(term.kind)" class="editor-field"><span>最低熟练度</span>
             <select v-model="term.minProficiencyCode"><option :value="null">不限</option><option v-for="(level, index) in proficiencyOptions.slice(1)" :key="level" :value="index + 1">{{ level }}</option></select>
           </label>
-          <label v-if="term.kind === 'industry'" class="editor-field"><span>最少行业年限（选填）</span><input v-model.number="term.minValue" type="number" step="0.01" min="0" max="99" /></label>
+          <label v-if="experienceThresholdKinds.includes(term.kind)" class="editor-field"><span>最少相关年限（选填）</span><input v-model.number="term.minValue" type="number" step="0.01" min="0" max="99" /></label>
+          <label v-if="recencyKinds.includes(term.kind)" class="editor-field"><span>近期要求（距今月数，选填）</span><input v-model.number="term.recencyMonths" type="number" step="1" min="1" max="1200" /></label>
         </div>
         <button v-if="grouped && terms.length < 8" class="text-button" type="button" @click="terms.push(draft())">添加子条件</button>
       </template>

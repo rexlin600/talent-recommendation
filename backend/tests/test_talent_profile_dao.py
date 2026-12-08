@@ -16,11 +16,11 @@ from app.models.knowledge import kb_mapping_occurrence
 from app.models.system import sys_talent_search_refresh
 from app.models.talent import (
     talent,
-    talent_profile,
-    talent_profile_evidence,
-    talent_profile_finding,
-    talent_profile_signal,
-    talent_profile_supplement,
+    talent_portrait,
+    talent_portrait_evidence,
+    talent_portrait_finding,
+    talent_portrait_signal,
+    talent_portrait_supplement,
     talent_resume,
 )
 from app.services.talent.profile_assistance import _display_value, _safe_text
@@ -314,14 +314,14 @@ class PortraitDAOMySQLTests(unittest.TestCase):
         models = [
             talent,
             talent_resume,
-            talent_profile,
-            talent_profile_evidence,
-            talent_profile_finding,
-            talent_profile_signal,
+            talent_portrait,
+            talent_portrait_evidence,
+            talent_portrait_finding,
+            talent_portrait_signal,
             sys_talent_search_refresh,
             r.resume,
             *dao._FACT_COLUMNS,
-            talent_profile_supplement,
+            talent_portrait_supplement,
             kb_mapping_occurrence,
         ]
         for name in [model.name for model in models] + ["kb_skill"]:
@@ -385,7 +385,7 @@ class PortraitDAOMySQLTests(unittest.TestCase):
             )
         )
         self.c.execute(
-            insert(talent_profile_supplement).values(
+            insert(talent_portrait_supplement).values(
                 id=7,
                 talent_id=1,
                 supplement_type=1,
@@ -406,7 +406,7 @@ class PortraitDAOMySQLTests(unittest.TestCase):
 
     def _profile(self, owner, primary):
         self.c.execute(
-            insert(talent_profile).values(
+            insert(talent_portrait).values(
                 talent_id=owner,
                 published_resume_id=primary,
                 published_resume_revision=primary,
@@ -422,20 +422,22 @@ class PortraitDAOMySQLTests(unittest.TestCase):
         def states():
             return list(
                 self.c.scalars(
-                    select(talent_profile.c.state).order_by(talent_profile.c.talent_id)
+                    select(talent_portrait.c.state).order_by(
+                        talent_portrait.c.talent_id
+                    )
                 )
             )
 
         mark_revised_source_pending(self.c, 22, "test")
         self.assertEqual(states(), [6, 2])
-        self.c.execute(update(talent_profile).values(state=2))
+        self.c.execute(update(talent_portrait).values(state=2))
         self.c.execute(
-            update(talent_profile_supplement).values(revoked_at=datetime(2025, 2, 1))
+            update(talent_portrait_supplement).values(revoked_at=datetime(2025, 2, 1))
         )
         mark_revised_source_pending(self.c, 22, "test")
         self.assertEqual(states(), [2, 2])
         self.c.execute(
-            update(talent_profile_supplement).values(revoked_at=None, is_deleted=7)
+            update(talent_portrait_supplement).values(revoked_at=None, is_deleted=7)
         )
         mark_revised_source_pending(self.c, 22, "test")
         self.assertEqual(states(), [2, 2])
@@ -505,7 +507,7 @@ class PortraitDAOMySQLTests(unittest.TestCase):
 
         self._profile(1, 21)
         profile_id = self.c.scalar(
-            select(talent_profile.c.id).where(talent_profile.c.talent_id == 1)
+            select(talent_portrait.c.id).where(talent_portrait.c.talent_id == 1)
         )
         occupation = occupational_facts(frozen, dimensions, assessed)
 
@@ -521,21 +523,21 @@ class PortraitDAOMySQLTests(unittest.TestCase):
             )
 
         publish(3)
-        t = talent_profile_signal.c
+        t = talent_portrait_signal.c
         self.assertIn(
             "credential_validity",
             self.c.scalars(
                 select(t.signal_type).where(t.profile_id == profile_id)
             ).all(),
         )
-        e = talent_profile_evidence.c
+        e = talent_portrait_evidence.c
         evidence = self.c.execute(
             select(e.source_record_id, e.source_revision).where(
                 e.profile_id == profile_id
             )
         ).all()
         self.assertIn((102, 22), evidence)
-        f = talent_profile_finding.c
+        f = talent_portrait_finding.c
         self.assertEqual(
             self.c.scalar(
                 select(f.verdict).where(
@@ -556,7 +558,7 @@ class PortraitDAOMySQLTests(unittest.TestCase):
             .limit(1)
         ).one()
         self.c.execute(
-            update(talent_profile_finding)
+            update(talent_portrait_finding)
             .where(f.id == first.id)
             .values(review_status=1)
         )

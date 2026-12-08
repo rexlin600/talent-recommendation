@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { Close, EditPen, Search, Suitcase, Warning } from '@element-plus/icons-vue'
 import { ResumeApiError } from '../../api/resumes'
 import { talentApi, talentErrorMessage, type FitTarget, type JobComparison, type JobOption } from '../../api/talents'
+import JobMatchResults from '../../components/management/JobMatchResults.vue'
 
 const props = defineProps<{ talentId: string; profileVersion: number }>()
 const emit = defineEmits<{ refresh: [] }>()
@@ -26,8 +27,6 @@ const firstField = ref<HTMLInputElement>()
 const trigger = ref<HTMLButtonElement>()
 const resultHeading = ref<HTMLElement>()
 let request: AbortController | undefined
-const stateLabels = { supported: '支持', gap: '明确差距', unknown: '待核实' }
-const tierLabels = { hard: '硬性', required: '必要', requirement: '岗位要求', preferred: '优先', bonus: '加分' }
 function conditions(value: string) {
   return [...new Set(value.split(/\r?\n/).map(line => line.trim()).filter(Boolean))]
 }
@@ -41,9 +40,11 @@ const conclusion = computed(() => {
   const must = all.filter(row => row.required)
   if (!all.length) return '此岗位尚未登记可对照的条件'
   if (!must.length) return '本次对照用于核对岗位要求和加权条件'
-  if (must.some(row => row.state === 'gap')) return '部分必要条件存在明确差距'
-  if (must.some(row => row.state === 'unknown')) return '部分必要条件仍需核实'
-  return '所列必要条件均有资料支持'
+  if (must.some(row => row.state === 'gap')) return '自动核验发现硬性条件存在明确差距'
+  if (must.some(row => row.state === 'unknown' || row.state === 'partial')) return '部分自动核验的硬性条件仍需核实'
+  return all.some(row => row.tier === 'hard' && !row.required)
+    ? '自动核验的硬性条件均满足，另有条件需人工核实'
+    : '自动核验的硬性条件均满足'
 })
 function resetResult() {
   request?.abort()
@@ -98,7 +99,7 @@ async function compare() {
   request = controller
   const base = { expectedProfileVersion: props.profileVersion }
   const target: FitTarget = mode.value === 'catalog' && selectedJob.value
-    ? { ...base, kind: 'catalog', jobId: selectedJob.value.id }
+    ? { ...base, kind: 'catalog', jobId: selectedJob.value.id, expectedChangeToken: selectedJob.value.changeToken ?? undefined }
     : { ...base, kind: 'manual', title: title.value.trim(), required: requiredLines.value, preferred: preferredLines.value }
   loading.value = true
   try {
@@ -134,7 +135,7 @@ async function compare() {
         <template v-if="mode === 'manual'">
           <label>岗位名称<input ref="firstField" v-model="title" maxlength="192" placeholder="例如 教学助理" required></label>
           <div class="requirements">
-            <label>必要条件<textarea v-model="required" rows="3" placeholder="每行一项，例如&#10;熟练使用 Excel&#10;普通话二级甲等" /></label>
+            <label>硬性条件<textarea v-model="required" rows="3" placeholder="每行一项，例如&#10;熟练使用 Excel&#10;普通话二级甲等" /></label>
             <label>优先条件<textarea v-model="preferred" rows="3" placeholder="每行一项，可选" /></label>
           </div>
           <p v-if="invalid" class="inline-error" role="alert">每栏最多 30 项，每项最多 192 字。</p>
@@ -152,10 +153,7 @@ async function compare() {
       <section v-if="result" class="fit-result" data-fit-result aria-live="polite">
         <div class="result-title"><component :is="result.results.some(row => row.state === 'gap' && row.required) ? Warning : Suitcase" aria-hidden="true" /><h4 ref="resultHeading" tabindex="-1">{{ result.title }}</h4></div>
         <strong class="conclusion">{{ conclusion }}</strong>
-        <ul><li v-for="(item, index) in result.results" :key="index" :data-fit-state="item.state">
-          <div><span class="verdict">{{ stateLabels[item.state] }}</span><strong>{{ item.requirement }}</strong><small>{{ item.tier ? tierLabels[item.tier] : item.required ? '必要' : '优先' }}</small></div>
-          <p>{{ item.observation }}</p>
-        </li></ul>
+        <JobMatchResults :items="result.results" :job-id="mode === 'catalog' ? selectedJob?.id : undefined" />
       </section>
     </template>
   </div>
@@ -163,7 +161,7 @@ async function compare() {
 
 <style scoped>
 .job-fit { color: var(--ink); }
-.fit-intro, .fit-controls, .submit-row, .catalog-empty, .result-title, .fit-result li div { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
+.fit-intro, .fit-controls, .submit-row, .catalog-empty, .result-title { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
 .fit-intro, .fit-controls { justify-content: space-between; }
 .fit-intro p, .fit-form p { margin: 0; color: var(--quiet); }
 .job-fit button svg, .catalog-empty svg { width: 15px; height: 15px; vertical-align: middle; }
@@ -180,13 +178,6 @@ async function compare() {
 .fit-result { border-top: 1px solid var(--rule); margin-top: 14px; padding-top: 12px; }
 .result-title svg { width: 16px; color: var(--accent); }
 .result-title h4 { margin: 0; font-size: var(--font-size-subheading); }
-.result-title small, .fit-result li small { margin-left: 6px; color: var(--quiet); font-size: var(--font-size-caption); }
 .conclusion { display: block; margin: 5px 0; }
-.fit-result ul { padding: 0; margin: 0; list-style: none; }
-.fit-result li { padding: 8px 0; border-bottom: 1px solid var(--soft-rule); overflow-wrap: anywhere; }
-.fit-result li p { color: var(--quiet); margin: 3px 0 0; }
-.verdict { display: inline-block; padding: 2px 7px; border-radius: 12px; color: #365b75; background: #ebf1f5; font-size: var(--font-size-caption); }
-[data-fit-state=supported] .verdict { color: #285f50; background: #e7f3ec; }
-[data-fit-state=gap] .verdict { color: #8a462d; background: #faede3; }
 @container (max-width: 500px) { .requirements { grid-template-columns: 1fr; } }
 </style>

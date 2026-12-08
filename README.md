@@ -182,7 +182,7 @@ test -f frontend/.env || (umask 077; cp frontend/.env.example frontend/.env)
 - [Swagger UI](http://127.0.0.1:8000/docs)和 [OpenAPI JSON](http://127.0.0.1:8000/openapi.json)由 FastAPI 提供。
 - Vite 将 `/v1` 原样转发到后端，可以通过前端地址访问 [Web 就绪检查](http://127.0.0.1:5173/v1/ready)。后端地址变化时，可参考 [`frontend/.env.example`](frontend/.env.example)设置 `API_PROXY_TARGET`。
 
-## 接口与迁移
+## 接口与表结构
 
 - 后端按应用入口和业务职责分层。Web 路由在 `app/apps/web/api/`，任务处理器在 `app/apps/task/jobs/`，内部 RPC 路由在 `app/apps/rpc/api/`。业务逻辑按领域放在 `app/services/`，由对应的 Web 路由、RPC 接口或任务处理器调用。
 - 公共常量、枚举和工具分别放在 `app/common/constants/`、`app/common/enums/`、`app/common/util/`。模块按职责分别使用 `<purpose>_constants.py`、`<purpose>_enums.py`、`<purpose>_util.py` 命名。服务层组织业务流程和事务，查询投影由 DAO 维护。
@@ -197,16 +197,31 @@ test -f frontend/.env || (umask 077; cp frontend/.env.example frontend/.env)
 
 ### 业务表 DDL
 
-业务表适用于 MySQL 8.0 和 PolarDB MySQL 8.0。部署人员根据目标业务库的实际表结构手工执行所需 SQL，并核对应用所需的表、列、索引和约束。下列六份 SQL 供查阅现行表定义。Compose 初始化的 XXL-JOB 使用独立库。
+业务表适用于 MySQL 8.0 和 PolarDB MySQL 8.0。新库按以下顺序执行六份建表 SQL。部署前核对目标业务库的表、列、索引和键。Compose 初始化的 XXL-JOB 使用独立库。
 
-1. [`1. schema_resume.sql`](docs/schema/1.%20schema_resume.sql) 定义简历渠道和平台编码，建立简历文档、解析任务、快照和简历明细。已有库在启动新版服务前执行[教育经历招生方式迁移](docs/schema/migrations/2026-12-05-resume-education-admission.sql)。
+1. [`1. schema_resume.sql`](docs/schema/1.%20schema_resume.sql) 定义简历渠道和平台编码，建立简历文档、解析任务、快照和简历明细。
 2. [`2. schema_talent.sql`](docs/schema/2.%20schema_talent.sql) 建立人才、简历归属、身份线索、疑似匹配和当前画像。
-3. [`3. schema_job.sql`](docs/schema/3.%20schema_job.sql) 建立岗位主表、当前档案、解析批次与快照和独立岗位画像。已有库按[岗位管理的数据迁移步骤](<docs/02 功能设计/职位管理/README.md#工作台与存量库升级>)升级。
+3. [`3. schema_job.sql`](docs/schema/3.%20schema_job.sql) 建立岗位主表、当前档案、解析批次与快照和独立岗位画像。
 4. [`4. schema_recommend.sql`](docs/schema/4.%20schema_recommend.sql) 保存岗位与人才的匹配结果、首次推荐时间和人工匹配评价。
 5. [`5. schema_kb.sql`](docs/schema/5.%20schema_kb.sql) 建立知识库词条、映射出现项和审核记录。
 6. [`6. common.sql`](docs/schema/6.%20common.sql) 建立各业务域共用的导出任务、导出条目和操作日志。
 
-状态取值、工作台文案和存量库同步顺序见[业务表字段与页面状态](docs/schema/README.md)。
+状态取值和工作台文案见[业务表字段与页面状态](docs/schema/README.md)。
+
+### 人才与岗位画像统一条件切换
+
+在与源库隔离的副本先跑审计和迁移演练。`--audit` 读取旧条件，列出需要确认保留原门槛还是转人工复核的记录。`--approved-review-only` 接收已审核的记录键 JSON 数组。涉及本科等明确门槛的复合条件须核对剩余硬门槛是否仍生效。
+
+此命令适用于已使用 `job_portrait`、四张旧岗位条件表和 `talent_portrait` 的存量库。仍使用 `job_profile`、`job_portrait_build` 或 `talent_profile` 的库需先完成档案结构对齐。新库直接使用上面的六份 DDL。
+
+```sh
+uv --directory backend run --locked python -m app.cli.cutover_portrait_facets --audit
+uv --directory backend run --locked python -m app.cli.cutover_portrait_facets --apply
+```
+
+正式切换在同一维护窗内冻结写入口、停派发并排空旧任务。备份源库、旧应用与索引配置后，将 `DATABASE_URL` 指向待迁移库。启用搜索时，将 `RECOMMENDATION_ES_INDEX` 和已启用向量通道的 `DASHVECTOR_COLLECTION` 指向新目标，加 `--refresh-search` 回填并核对代次。确认旧条件、画像、证据与搜索投影一致后统一开放新 Web、任务和前端。旧四表保留作归档。切换命令可在相同输入上重跑。开放写入后的回退须保留并校验新版增量。
+
+[统一语言重构方案](<docs/01 架构设计/人才画像×岗位画像统一语言重构方案.md>)
 
 #### 简历文档与人才归属
 
@@ -236,13 +251,13 @@ test -f frontend/.env || (umask 077; cp frontend/.env.example frontend/.env)
 
 生成窗口时逐项核对已发布画像的条件。标注相同 `experience_group` 的要求在同一段任职或项目中取证。证照有效性和本人实践独立评估，资料不足项留待核验。已核实的优先项与候选人明确意向参与排序。
 
-`POST /v1/recommendations/jobs/{job_id}/windows` 创建窗口。读取和补位分别调用 `GET /v1/recommendations/windows/{window_id}`、`POST /v1/recommendations/windows/{window_id}/refill`。失去资格的匹配退出当前窗口，其余席位保留。岗位档案变更后需重新生成窗口。同一档案的人工校准版生效后，读取或补位会使用新画像重算窗口，旧窗通过 `replacement_window_id` 记录新窗。
+`POST /v1/recommendations/jobs/{job_id}/windows` 创建窗口。读取和补位分别调用 `GET /v1/recommendations/windows/{window_id}`、`POST /v1/recommendations/windows/{window_id}/refill`。失去资格的匹配退出当前窗口，其余席位保留。岗位档案变更后需重新生成窗口。同一档案的生效画像变化后，读取或补位会使用最新条件重算窗口，旧窗通过 `replacement_window_id` 记录新窗。
 
 配置 `RECOMMENDATION_ES_INDEX` 并运行 `talentSearchRefresh` 可建立或更新独立的 ES 检索索引。`RECOMMENDATION_VECTOR_ENABLED=true` 启用已配置的百炼嵌入和 DashVector 集合。两个通道独立确认更新、撤回及重试。召回命中回查 MySQL 的当前画像、来源和代次。ES 检索已发布画像中的职业概念和有来源的短标签，例如实际岗位、项目角色和岗位实践。向量检索使用已绑定的标准职业概念。候选人的联系方式、证件和简历证据片段留在业务数据源。岗位条件继续按相应事实和来源逐项核对。
 
 #### 推荐质量反馈
 
-每条 `talent_job_match` 对应一次确定的岗位与人才匹配结果，保留所用画像和匹配模型标识。结果首次正式提供给使用方时记录 `first_recommended_at`。复核人按当时的岗位要求和人才资料给出“匹配”“不匹配”或“信息不足”，可附上判断依据。每条结果保留最近一次评价，重复提供或更正评价均按同一条结果统计。候选人的联系、面试、Offer 和入职由外部招聘系统管理。
+每条 `talent_job_match` 对应一次确定的岗位与人才匹配结果，保留岗位画像变更令牌、人才画像标识和匹配模型。结果首次正式提供给使用方时记录 `first_recommended_at`。复核人按当时的岗位要求和人才资料给出“匹配”“不匹配”或“信息不足”，可附上判断依据。每条结果保留最近一次评价，重复提供或更正评价均按同一条结果统计。候选人的联系、面试、Offer 和入职由外部招聘系统管理。
 
 按首次推荐时间选取已提供的结果，可进一步按岗位和模型版本分组。**已评推荐匹配率** = 匹配数 ÷（匹配数 + 不匹配数）。同时展示**可判定评价覆盖率** =（匹配数 + 不匹配数）÷ 已提供结果数，并单列信息不足和未评价数量。分母为零时显示“暂无数据”。查看、采纳和忽略只表示使用方对推荐列表的操作。
 
@@ -253,7 +268,7 @@ test -f frontend/.env || (umask 077; cp frontend/.env.example frontend/.env)
 | 渠道、来源平台 | 简历 DDL 定义稳定数值和允许的组合，应用枚举按相同数值展示名称。具名渠道与平台同码，自动化渠道按所属平台填写，例如 402（58同城自动化）对应 203（58同城）。平台未知时使用 500。新增编码时同步更新 DDL 和枚举。 |
 | 解析状态、岗位招聘状态、匹配评价、接入方式、日期精度、学历层次、熟练度、计薪周期 | 应用定义稳定枚举，DDL 注明取值。跨流程共用的学历层次、熟练度等复用同一套代码定义。 |
 | 技能、语言、职位、行业、职能、院校专业 | 词典表依次为 `kb_skill`、`kb_language`、`kb_position`、`kb_industry`、`kb_function`、`kb_major`。工具、方法和经验归入技能。别名以字符串数组存于 `aliases`，同表层级用 `parent_code`，目录词条用 `standard_code` 归一到同表标准词条。职位的关联行业以 `kb_position.industry_json` 保存 `kb_industry.concept_code` 数组。 |
-| 公司、院校、证书 | 知识库在 `kb_company`、`kb_school`、`kb_certificate` 维护标准实体和 `aliases` 中的别名。简历、人才和职位保留采集到的名称，确认匹配后填写主数据 ID。985、211、双一流从院校主表读取，个人取得证书的日期和到期日保存在简历证书明细。 |
+| 公司、院校、证书 | 知识库在 `kb_company`、`kb_school`、`kb_certificate` 维护标准实体和 `aliases` 中的别名。简历和人才保留采集到的名称，确认匹配后填写主数据 ID。岗位保留用工单位名称，企业名录用于辅助行业归一。985、211、双一流从院校主表读取，个人取得证书的日期和到期日保存在简历证书明细。 |
 | 地区 | `kb_region` 保存县以上行政区划代码，编码规则同 GB/T 2260，分为省级、地级、县级三层，上级以 `parent_code` 关联。直辖市辖区和省、自治区直辖县级单位直接挂在省级条目下，不设占位条目。`aliases` 保存通行简称，同名简称只归层级最高的条目。[地区种子](docs/种子数据/11-地区_kb_region.sql) |
 
 标准职位使用 `ZW` 加六位数字流水号，标准行业使用 `HY` 加六位数字流水号。编码分配后固定。职位、行业只归属一个招聘渠道时填写 `source`，多渠道或未知时留空。渠道编号 `10` 对应 BOSS 直聘，`11` 对应 58 同城。职能和院校专业编码为 8 位，每位可用 `0–9` 或 `A–Z`。

@@ -903,6 +903,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/recommendations/windows/{window_id}/candidates/{talent_id}/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 记录该次推荐或某条条件的反馈 */
+        post: operations["recordRecommendationFeedback"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/recommendations/windows/{window_id}/exclusions/{requirement_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查看同一硬门槛的有效排除明细 */
+        get: operations["listRecommendationExclusionDetails"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/knowledge/mappings/groups": {
         parameters: {
             query?: never;
@@ -975,11 +1009,6 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /**
-         * Acceptance
-         * @enum {integer}
-         */
-        Acceptance: 0 | 1 | 2;
         /** ApiResponse[BatchDetail] */
         ApiResponse_BatchDetail_: {
             status: components["schemas"]["ResponseStatus"];
@@ -1232,6 +1261,18 @@ export interface components {
             /** Requestid */
             requestId: string;
         };
+        /** ApiResponse[RecommendationFeedback] */
+        ApiResponse_RecommendationFeedback_: {
+            status: components["schemas"]["ResponseStatus"];
+            /** Msg */
+            msg: string;
+            data: components["schemas"]["RecommendationFeedback"] | null;
+            errorCode: components["schemas"]["ErrorCode"] | null;
+            /** Errormsg */
+            errorMsg: string | null;
+            /** Requestid */
+            requestId: string;
+        };
         /** ApiResponse[RecommendationWindow] */
         ApiResponse_RecommendationWindow_: {
             status: components["schemas"]["ResponseStatus"];
@@ -1393,6 +1434,19 @@ export interface components {
             /** Requestid */
             requestId: string;
         };
+        /** ApiResponse[list[RecommendationReview]] */
+        ApiResponse_list_RecommendationReview__: {
+            status: components["schemas"]["ResponseStatus"];
+            /** Msg */
+            msg: string;
+            /** Data */
+            data: components["schemas"]["RecommendationReview"][] | null;
+            errorCode: components["schemas"]["ErrorCode"] | null;
+            /** Errormsg */
+            errorMsg: string | null;
+            /** Requestid */
+            requestId: string;
+        };
         /** ApiResponse[list[SupplementCandidate]] */
         ApiResponse_list_SupplementCandidate__: {
             status: components["schemas"]["ResponseStatus"];
@@ -1416,7 +1470,7 @@ export interface components {
              * Sourcetype
              * @enum {string}
              */
-            sourceType: "resume_work_experience" | "resume_project_experience" | "resume_certificate" | "resume_self_evaluation" | "resume_skill" | "resume_award" | "resume_intent";
+            sourceType: "resume_basic" | "resume_work_experience" | "resume_project_experience" | "resume_certificate" | "resume_self_evaluation" | "resume_skill" | "resume_award" | "resume_intent";
             /** Recordid */
             recordId: string;
             /** Supplementid */
@@ -1647,6 +1701,8 @@ export interface components {
             kind: "catalog";
             /** Jobid */
             jobId: string;
+            /** Expectedchangetoken */
+            expectedChangeToken?: string | null;
         };
         /** Certificate */
         Certificate: {
@@ -1667,11 +1723,6 @@ export interface components {
             /** Validitynote */
             validityNote?: string | null;
         };
-        /**
-         * CompensationItem
-         * @enum {integer}
-         */
-        CompensationItem: 101 | 102 | 103 | 104 | 105 | 199 | 201 | 202 | 203 | 204 | 205 | 206 | 207 | 299;
         /** ConfirmResume */
         ConfirmResume: {
             /** Expectedrevision */
@@ -1758,11 +1809,6 @@ export interface components {
             /** Activitydescription */
             activityDescription?: string | null;
         };
-        /**
-         * EmploymentStage
-         * @enum {integer}
-         */
-        EmploymentStage: 1 | 2 | 3;
         /**
          * EmploymentType
          * @enum {integer}
@@ -2127,6 +2173,18 @@ export interface components {
             availableOn?: string | null;
             /** Reportedon */
             reportedOn?: string | null;
+            /** Preference */
+            preference?: ("preferred" | "acceptable" | "excluded" | "unspecified") | null;
+            /** Nightshiftacceptance */
+            nightShiftAcceptance?: boolean | null;
+            /** Rotatingshiftacceptance */
+            rotatingShiftAcceptance?: boolean | null;
+            /** Travelacceptance */
+            travelAcceptance?: boolean | null;
+            /** Onsiteassignmentacceptance */
+            onSiteAssignmentAcceptance?: boolean | null;
+            /** Maxtraveldayspermonth */
+            maxTravelDaysPerMonth?: number | null;
         };
         /** Intent */
         "Intent-Output": {
@@ -2180,6 +2238,18 @@ export interface components {
             availableOn?: string | null;
             /** Reportedon */
             reportedOn?: string | null;
+            /** Preference */
+            preference?: ("preferred" | "acceptable" | "excluded" | "unspecified") | null;
+            /** Nightshiftacceptance */
+            nightShiftAcceptance?: boolean | null;
+            /** Rotatingshiftacceptance */
+            rotatingShiftAcceptance?: boolean | null;
+            /** Travelacceptance */
+            travelAcceptance?: boolean | null;
+            /** Onsiteassignmentacceptance */
+            onSiteAssignmentAcceptance?: boolean | null;
+            /** Maxtraveldayspermonth */
+            maxTravelDaysPerMonth?: number | null;
         };
         /** IntentConcept */
         IntentConcept: {
@@ -2336,37 +2406,66 @@ export interface components {
             createdAt: string;
             counts: components["schemas"]["JobBatchCounts"];
         };
-        /** JobClientFields */
-        JobClientFields: {
-            /** Projectname */
-            projectName?: string | null;
-            /** Customername */
-            customerName?: string | null;
-            /** Grouptag */
-            groupTag?: string | null;
-            /** Storeinfo */
-            storeInfo?: string | null;
-            /** Publicdisplay */
-            publicDisplay?: boolean | null;
-            /** Displaycustomername */
-            displayCustomerName?: boolean | null;
-            /** Introduction */
-            introduction?: string | null;
-        };
         /** JobComparison */
         JobComparison: {
             /** Title */
             title: string;
             /** Profileversion */
             profileVersion: number;
+            /** Jobchangetoken */
+            jobChangeToken?: string | null;
+            /** Facetversion */
+            facetVersion?: number | null;
+            /** Lexiconversion */
+            lexiconVersion?: number | null;
             /** Results */
             results: components["schemas"]["RequirementResult"][];
         };
-        /** JobCompensationFields */
-        JobCompensationFields: {
-            itemCode: components["schemas"]["CompensationItem"];
-            /** Description */
-            description?: string | null;
+        /** JobContact */
+        JobContact: {
+            /** Sortorder */
+            sortOrder: number;
+            /** Interviewroundno */
+            interviewRoundNo?: number | null;
+            contactType?: components["schemas"]["JobContactType"] | null;
+            /** Name */
+            name: string;
+            /** Department */
+            department?: string | null;
+            /** Rolename */
+            roleName?: string | null;
+            /** Notes */
+            notes?: string | null;
+            /**
+             * Hasphone
+             * @default false
+             */
+            hasPhone: boolean;
+            /**
+             * Haswechat
+             * @default false
+             */
+            hasWechat: boolean;
+        };
+        /** JobContactInput */
+        JobContactInput: {
+            /** Sortorder */
+            sortOrder: number;
+            /** Interviewroundno */
+            interviewRoundNo?: number | null;
+            contactType?: components["schemas"]["JobContactType"] | null;
+            /** Name */
+            name: string;
+            /** Department */
+            department?: string | null;
+            /** Rolename */
+            roleName?: string | null;
+            /** Notes */
+            notes?: string | null;
+            /** Phone */
+            phone?: string | null;
+            /** Wechat */
+            wechat?: string | null;
         };
         /**
          * JobContactType
@@ -2387,13 +2486,14 @@ export interface components {
             editToken: number;
         };
         /** JobEmploymentPlanFields */
-        JobEmploymentPlanFields: {
+        "JobEmploymentPlanFields-Input": {
+            /**
+             * Stagetype
+             * @enum {integer}
+             */
+            stageType: 0 | 1 | 2 | 3;
             /** Summarytext */
             summaryText?: string | null;
-        };
-        /** JobEmploymentStageFields */
-        "JobEmploymentStageFields-Input": {
-            stageType: components["schemas"]["EmploymentStage"];
             /** Durationvalue */
             durationValue?: number | string | null;
             durationUnit?: components["schemas"]["DurationUnit"] | null;
@@ -2407,9 +2507,15 @@ export interface components {
             /** Notes */
             notes?: string | null;
         };
-        /** JobEmploymentStageFields */
-        "JobEmploymentStageFields-Output": {
-            stageType: components["schemas"]["EmploymentStage"];
+        /** JobEmploymentPlanFields */
+        "JobEmploymentPlanFields-Output": {
+            /**
+             * Stagetype
+             * @enum {integer}
+             */
+            stageType: 0 | 1 | 2 | 3;
+            /** Summarytext */
+            summaryText?: string | null;
             /** Durationvalue */
             durationValue?: string | null;
             durationUnit?: components["schemas"]["DurationUnit"] | null;
@@ -2430,13 +2536,10 @@ export interface components {
         JobIngestMethod: 1 | 2 | 3 | 4 | 5;
         /** JobInterviewFields */
         JobInterviewFields: {
-            /** Processsummary */
-            processSummary?: string | null;
-        };
-        /** JobInterviewRoundFields */
-        JobInterviewRoundFields: {
             /** Roundno */
             roundNo: number;
+            /** Processsummary */
+            processSummary?: string | null;
             mode?: components["schemas"]["InterviewMode"] | null;
             /** Interviewerrole */
             interviewerRole?: string | null;
@@ -2455,10 +2558,8 @@ export interface components {
         JobOnboardingFields: {
             /** Needoffer */
             needOffer?: boolean | null;
-            /** Materials */
-            materials?: string | null;
-            /** Notes */
-            notes?: string | null;
+            /** Items */
+            items?: string[] | null;
         };
         /** JobOption */
         JobOption: {
@@ -2468,6 +2569,8 @@ export interface components {
             title: string;
             /** Company */
             company?: string | null;
+            /** Changetoken */
+            changeToken?: string | null;
         };
         /** JobPage */
         JobPage: {
@@ -2518,7 +2621,7 @@ export interface components {
             baseline?: components["schemas"]["JobPortraitTerm-Output"] | null;
             baselineRule?: components["schemas"]["JobPortraitRule-Output"] | null;
             /** Baselinetier */
-            baselineTier?: ("hard" | "requirement" | "required" | "preferred" | "bonus") | null;
+            baselineTier?: ("hard" | "preferred" | "tag") | null;
             /** Baselinepriority */
             baselinePriority?: (1 | 2 | 3) | null;
             /**
@@ -2529,6 +2632,16 @@ export interface components {
         };
         /** JobPortraitCondition */
         JobPortraitCondition: {
+            /** Facetcode */
+            facetCode?: string | null;
+            /** Facetname */
+            facetName?: string | null;
+            /** Catalog */
+            catalog?: string | null;
+            /** Conceptref */
+            conceptRef?: string | null;
+            /** Termid */
+            termId?: string | null;
             /** Id */
             id: string;
             /** Sortorder */
@@ -2537,17 +2650,17 @@ export interface components {
              * Tier
              * @enum {string}
              */
-            tier: "hard" | "requirement" | "required" | "preferred" | "bonus";
+            tier: "hard" | "preferred" | "tag";
             /**
              * Dimension
              * @enum {string}
              */
-            dimension: "basic" | "intent" | "industry" | "occupation" | "experience" | "credentials" | "capability";
+            dimension: "basic" | "intent" | "industry_role" | "skill_method" | "certificate" | "language" | "risk";
             /**
              * Kind
              * @enum {string}
              */
-            kind: "education" | "education_mode" | "candidate_stage" | "work_years" | "major" | "skill" | "tool" | "method" | "language" | "certificate" | "industry" | "company" | "business_domain" | "client_sector" | "role" | "function" | "responsibility_scope" | "experience" | "project" | "achievement" | "work_city" | "work_mode" | "work_schedule" | "availability" | "employment_type" | "salary" | "other";
+            kind: "education" | "education_mode" | "school_tier" | "current_location" | "candidate_stage" | "work_years" | "major" | "skill" | "tool" | "method" | "language" | "certificate" | "industry" | "company" | "business_domain" | "client_sector" | "role" | "function" | "responsibility_scope" | "experience" | "project" | "achievement" | "work_city" | "work_mode" | "work_schedule" | "availability" | "employment_type" | "salary" | "risk" | "other";
             /** Label */
             label: string;
             /**
@@ -2563,6 +2676,13 @@ export interface components {
             minValue?: string | null;
             /** Maxvalue */
             maxValue?: string | null;
+            /**
+             * Maxsoft
+             * @default false
+             */
+            maxSoft: boolean;
+            /** Recencymonths */
+            recencyMonths?: number | null;
             /** Unit */
             unit?: string | null;
             /** Minproficiencycode */
@@ -2582,6 +2702,23 @@ export interface components {
              * @default true
              */
             enabled: boolean;
+            /** Strength */
+            strength?: ("MUST" | "SHOULD" | "NICE") | null;
+            /**
+             * Usegate
+             * @default false
+             */
+            useGate: boolean;
+            /**
+             * Userank
+             * @default false
+             */
+            useRank: boolean;
+            /**
+             * Userecall
+             * @default false
+             */
+            useRecall: boolean;
             rule?: components["schemas"]["JobPortraitRule-Output"] | null;
             adjustment?: components["schemas"]["JobPortraitAdjustment"] | null;
             /**
@@ -2601,7 +2738,7 @@ export interface components {
              * Key
              * @enum {string}
              */
-            key: "basic" | "intent" | "industry" | "occupation" | "experience" | "credentials" | "capability";
+            key: "basic" | "intent" | "industry_role" | "skill_method" | "certificate" | "language" | "risk";
             /** Label */
             label: string;
             /** Types */
@@ -2609,11 +2746,21 @@ export interface components {
         };
         /** JobPortraitEdit */
         JobPortraitEdit: {
+            /** Facetcode */
+            facetCode?: string | null;
+            /** Facetname */
+            facetName?: string | null;
+            /** Catalog */
+            catalog?: string | null;
+            /** Conceptref */
+            conceptRef?: string | null;
+            /** Termid */
+            termId?: string | null;
             /**
              * Kind
              * @enum {string}
              */
-            kind: "education" | "education_mode" | "candidate_stage" | "work_years" | "major" | "skill" | "tool" | "method" | "language" | "certificate" | "industry" | "company" | "business_domain" | "client_sector" | "role" | "function" | "responsibility_scope" | "experience" | "project" | "achievement" | "work_city" | "work_mode" | "work_schedule" | "availability" | "employment_type" | "salary" | "other";
+            kind: "education" | "education_mode" | "school_tier" | "current_location" | "candidate_stage" | "work_years" | "major" | "skill" | "tool" | "method" | "language" | "certificate" | "industry" | "company" | "business_domain" | "client_sector" | "role" | "function" | "responsibility_scope" | "experience" | "project" | "achievement" | "work_city" | "work_mode" | "work_schedule" | "availability" | "employment_type" | "salary" | "risk" | "other";
             /** Label */
             label: string;
             /** Conceptcode */
@@ -2624,6 +2771,13 @@ export interface components {
             minValue?: number | string | null;
             /** Maxvalue */
             maxValue?: number | string | null;
+            /**
+             * Maxsoft
+             * @default false
+             */
+            maxSoft: boolean;
+            /** Recencymonths */
+            recencyMonths?: number | null;
             /** Unit */
             unit?: string | null;
             /** Minproficiencycode */
@@ -2634,7 +2788,7 @@ export interface components {
              * Tier
              * @enum {string}
              */
-            tier: "hard" | "requirement" | "required" | "preferred" | "bonus";
+            tier: "hard" | "preferred" | "tag";
             /**
              * Priority
              * @default 2
@@ -2695,17 +2849,27 @@ export interface components {
         };
         /**
          * JobPortraitState
-         * @description 画像构建状态 1 排队、2 推理中、3 可用、4 失败、5 已替代
+         * @description 画像生成状态 1 排队、2 推理中、3 可用、4 失败
          * @enum {integer}
          */
-        JobPortraitState: 1 | 2 | 3 | 4 | 5;
+        JobPortraitState: 1 | 2 | 3 | 4;
         /** JobPortraitTerm */
         "JobPortraitTerm-Input": {
+            /** Facetcode */
+            facetCode?: string | null;
+            /** Facetname */
+            facetName?: string | null;
+            /** Catalog */
+            catalog?: string | null;
+            /** Conceptref */
+            conceptRef?: string | null;
+            /** Termid */
+            termId?: string | null;
             /**
              * Kind
              * @enum {string}
              */
-            kind: "education" | "education_mode" | "candidate_stage" | "work_years" | "major" | "skill" | "tool" | "method" | "language" | "certificate" | "industry" | "company" | "business_domain" | "client_sector" | "role" | "function" | "responsibility_scope" | "experience" | "project" | "achievement" | "work_city" | "work_mode" | "work_schedule" | "availability" | "employment_type" | "salary" | "other";
+            kind: "education" | "education_mode" | "school_tier" | "current_location" | "candidate_stage" | "work_years" | "major" | "skill" | "tool" | "method" | "language" | "certificate" | "industry" | "company" | "business_domain" | "client_sector" | "role" | "function" | "responsibility_scope" | "experience" | "project" | "achievement" | "work_city" | "work_mode" | "work_schedule" | "availability" | "employment_type" | "salary" | "risk" | "other";
             /** Label */
             label: string;
             /** Conceptcode */
@@ -2716,6 +2880,13 @@ export interface components {
             minValue?: number | string | null;
             /** Maxvalue */
             maxValue?: number | string | null;
+            /**
+             * Maxsoft
+             * @default false
+             */
+            maxSoft: boolean;
+            /** Recencymonths */
+            recencyMonths?: number | null;
             /** Unit */
             unit?: string | null;
             /** Minproficiencycode */
@@ -2723,11 +2894,21 @@ export interface components {
         };
         /** JobPortraitTerm */
         "JobPortraitTerm-Output": {
+            /** Facetcode */
+            facetCode?: string | null;
+            /** Facetname */
+            facetName?: string | null;
+            /** Catalog */
+            catalog?: string | null;
+            /** Conceptref */
+            conceptRef?: string | null;
+            /** Termid */
+            termId?: string | null;
             /**
              * Kind
              * @enum {string}
              */
-            kind: "education" | "education_mode" | "candidate_stage" | "work_years" | "major" | "skill" | "tool" | "method" | "language" | "certificate" | "industry" | "company" | "business_domain" | "client_sector" | "role" | "function" | "responsibility_scope" | "experience" | "project" | "achievement" | "work_city" | "work_mode" | "work_schedule" | "availability" | "employment_type" | "salary" | "other";
+            kind: "education" | "education_mode" | "school_tier" | "current_location" | "candidate_stage" | "work_years" | "major" | "skill" | "tool" | "method" | "language" | "certificate" | "industry" | "company" | "business_domain" | "client_sector" | "role" | "function" | "responsibility_scope" | "experience" | "project" | "achievement" | "work_city" | "work_mode" | "work_schedule" | "availability" | "employment_type" | "salary" | "risk" | "other";
             /** Label */
             label: string;
             /** Conceptcode */
@@ -2738,6 +2919,13 @@ export interface components {
             minValue?: string | null;
             /** Maxvalue */
             maxValue?: string | null;
+            /**
+             * Maxsoft
+             * @default false
+             */
+            maxSoft: boolean;
+            /** Recencymonths */
+            recencyMonths?: number | null;
             /** Unit */
             unit?: string | null;
             /** Minproficiencycode */
@@ -2749,9 +2937,13 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "education" | "education_mode" | "candidate_stage" | "work_years" | "major" | "skill" | "tool" | "method" | "language" | "certificate" | "industry" | "company" | "business_domain" | "client_sector" | "role" | "function" | "responsibility_scope" | "experience" | "project" | "achievement" | "work_city" | "work_mode" | "work_schedule" | "availability" | "employment_type" | "salary" | "other";
+            kind: "education" | "education_mode" | "school_tier" | "current_location" | "candidate_stage" | "work_years" | "major" | "skill" | "tool" | "method" | "language" | "certificate" | "industry" | "company" | "business_domain" | "client_sector" | "role" | "function" | "responsibility_scope" | "experience" | "project" | "achievement" | "work_city" | "work_mode" | "work_schedule" | "availability" | "employment_type" | "salary" | "risk" | "other";
             /** Label */
             label: string;
+            /** Facetcode */
+            facetCode: string;
+            /** Facetname */
+            facetName: string;
         };
         /** JobPortraitView */
         JobPortraitView: {
@@ -2761,6 +2953,12 @@ export interface components {
             jobId: string;
             /** Jobprofileid */
             jobProfileId: string;
+            /** Changetoken */
+            changeToken: string | null;
+            /** Facetversion */
+            facetVersion?: number | null;
+            /** Lexiconversion */
+            lexiconVersion?: number | null;
             state: components["schemas"]["JobPortraitState"];
             /** Modelversion */
             modelVersion: string;
@@ -2782,8 +2980,6 @@ export interface components {
             refreshAvailable: boolean;
             /** Refreshing */
             refreshing: boolean;
-            /** Basebuildid */
-            baseBuildId?: string | null;
             /** Conditions */
             conditions?: components["schemas"]["JobPortraitCondition"][];
         };
@@ -2795,10 +2991,6 @@ export interface components {
             titleConceptCode?: string | null;
             /** Sourcejobno */
             sourceJobNo?: string | null;
-            /** Jobcategorypath */
-            jobCategoryPath?: string[] | null;
-            /** Companyid */
-            companyId?: string | null;
             /** Companyname */
             companyName?: string | null;
             /** Workcity */
@@ -2813,19 +3005,16 @@ export interface components {
             salaryCurrency?: string | null;
             /** Salaryperiod */
             salaryPeriod?: (1 | 2 | 3 | 4) | null;
-            /** Educationlevelmin */
-            educationLevelMin?: (1 | 2 | 3 | 4 | 5) | null;
-            /** Workyearsmin */
-            workYearsMin?: string | null;
-            /** Workyearsmax */
-            workYearsMax?: string | null;
             /** Industryconceptcode */
             industryConceptCode?: string | null;
             /** Summarytext */
             summaryText?: string | null;
             /** Responsibilities */
-            responsibilities?: string | null;
-            workContext?: components["schemas"]["JsonValue"];
+            responsibilities?: string[] | null;
+            /** Workcontext */
+            workContext?: string[] | null;
+            /** Qualificationtext */
+            qualificationText?: string | null;
             /** Plannedheadcount */
             plannedHeadcount?: number | null;
             urgency?: components["schemas"]["JobUrgency"] | null;
@@ -2842,16 +3031,18 @@ export interface components {
             performanceCoefficient?: string | null;
             /** Jobnotes */
             jobNotes?: string | null;
-            /** Keywords */
-            keywords?: string[] | null;
             /** Salarynotes */
             salaryNotes?: string | null;
             /** Benefitnotes */
             benefitNotes?: string | null;
+            /** Benefits */
+            benefits?: string[] | null;
             /** Validuntil */
             validUntil?: string | null;
             /** Parsesnapshotid */
             parseSnapshotId: string;
+            /** Confirmedby */
+            confirmedBy?: string | null;
             /** Confirmedat */
             confirmedAt: string | null;
             /** Reviewnote */
@@ -2865,10 +3056,6 @@ export interface components {
             titleConceptCode?: string | null;
             /** Sourcejobno */
             sourceJobNo?: string | null;
-            /** Jobcategorypath */
-            jobCategoryPath?: string[] | null;
-            /** Companyid */
-            companyId?: string | null;
             /** Companyname */
             companyName?: string | null;
             /** Workcity */
@@ -2883,19 +3070,16 @@ export interface components {
             salaryCurrency?: string | null;
             /** Salaryperiod */
             salaryPeriod?: (1 | 2 | 3 | 4) | null;
-            /** Educationlevelmin */
-            educationLevelMin?: (1 | 2 | 3 | 4 | 5) | null;
-            /** Workyearsmin */
-            workYearsMin?: number | string | null;
-            /** Workyearsmax */
-            workYearsMax?: number | string | null;
             /** Industryconceptcode */
             industryConceptCode?: string | null;
             /** Summarytext */
             summaryText?: string | null;
             /** Responsibilities */
-            responsibilities?: string | null;
-            workContext?: components["schemas"]["JsonValue"];
+            responsibilities?: string[] | null;
+            /** Workcontext */
+            workContext?: string[] | null;
+            /** Qualificationtext */
+            qualificationText?: string | null;
             /** Plannedheadcount */
             plannedHeadcount?: number | null;
             urgency?: components["schemas"]["JobUrgency"] | null;
@@ -2912,68 +3096,44 @@ export interface components {
             performanceCoefficient?: number | string | null;
             /** Jobnotes */
             jobNotes?: string | null;
-            /** Keywords */
-            keywords?: string[] | null;
             /** Salarynotes */
             salaryNotes?: string | null;
             /** Benefitnotes */
             benefitNotes?: string | null;
+            /** Benefits */
+            benefits?: string[] | null;
             /** Validuntil */
             validUntil?: string | null;
         };
         /** JobProfileInputSections */
         JobProfileInputSections: {
-            /** Client */
-            client?: components["schemas"]["JobClientFields"][];
             /** Workschedule */
             workSchedule?: components["schemas"]["JobWorkScheduleFields"][];
-            /** Requirements */
-            requirements?: components["schemas"]["JobRequirementFields-Input"][];
-            /** Qualification */
-            qualification?: components["schemas"]["JobQualificationFields"][];
-            /** Worklocations */
-            workLocations?: components["schemas"]["JobWorkLocationFields"][];
-            /** Compensationitems */
-            compensationItems?: components["schemas"]["JobCompensationFields"][];
+            /** Workaddresses */
+            workAddresses?: components["schemas"]["JobWorkAddressFields"][];
             /** Employmentplan */
-            employmentPlan?: components["schemas"]["JobEmploymentPlanFields"][];
-            /** Employmentstages */
-            employmentStages?: components["schemas"]["JobEmploymentStageFields-Input"][];
+            employmentPlan?: components["schemas"]["JobEmploymentPlanFields-Input"][];
             /** Onboarding */
             onboarding?: components["schemas"]["JobOnboardingFields"][];
             /** Interview */
             interview?: components["schemas"]["JobInterviewFields"][];
-            /** Interviewrounds */
-            interviewRounds?: components["schemas"]["JobInterviewRoundFields"][];
-            /** Recruitingcontacts */
-            recruitingContacts?: components["schemas"]["JobRecruitingContactInput"][];
+            /** Contacts */
+            contacts?: components["schemas"]["JobContactInput"][];
         };
         /** JobProfileSections */
         JobProfileSections: {
-            /** Client */
-            client?: components["schemas"]["JobClientFields"][];
             /** Workschedule */
             workSchedule?: components["schemas"]["JobWorkScheduleFields"][];
-            /** Requirements */
-            requirements?: components["schemas"]["JobRequirementFields-Output"][];
-            /** Qualification */
-            qualification?: components["schemas"]["JobQualificationFields"][];
-            /** Worklocations */
-            workLocations?: components["schemas"]["JobWorkLocationFields"][];
-            /** Compensationitems */
-            compensationItems?: components["schemas"]["JobCompensationFields"][];
+            /** Workaddresses */
+            workAddresses?: components["schemas"]["JobWorkAddressFields"][];
             /** Employmentplan */
-            employmentPlan?: components["schemas"]["JobEmploymentPlanFields"][];
-            /** Employmentstages */
-            employmentStages?: components["schemas"]["JobEmploymentStageFields-Output"][];
+            employmentPlan?: components["schemas"]["JobEmploymentPlanFields-Output"][];
             /** Onboarding */
             onboarding?: components["schemas"]["JobOnboardingFields"][];
             /** Interview */
             interview?: components["schemas"]["JobInterviewFields"][];
-            /** Interviewrounds */
-            interviewRounds?: components["schemas"]["JobInterviewRoundFields"][];
-            /** Recruitingcontacts */
-            recruitingContacts?: components["schemas"]["JobRecruitingContact"][];
+            /** Contacts */
+            contacts?: components["schemas"]["JobContact"][];
         };
         /** JobPublishResult */
         JobPublishResult: {
@@ -2991,156 +3151,12 @@ export interface components {
             /** Jobid */
             jobId: string;
         };
-        /** JobQualificationFields */
-        JobQualificationFields: {
-            acceptsSelfStudy?: components["schemas"]["Acceptance"] | null;
-            acceptsInterns?: components["schemas"]["Acceptance"] | null;
-            acceptsFreshGraduates?: components["schemas"]["Acceptance"] | null;
-            /** Relatedexperience */
-            relatedExperience?: string | null;
-            /** Otherrequirements */
-            otherRequirements?: string | null;
-            /** Bonusnotes */
-            bonusNotes?: string | null;
-        };
         /**
          * JobQualityStatus
          * @description 质量状态 1 通过、2 待复核、3 阻断
          * @enum {integer}
          */
         JobQualityStatus: 1 | 2 | 3;
-        /** JobRecruitingContact */
-        JobRecruitingContact: {
-            /** Sortorder */
-            sortOrder: number;
-            /** Interviewroundno */
-            interviewRoundNo?: number | null;
-            contactType?: components["schemas"]["JobContactType"] | null;
-            /** Name */
-            name: string;
-            /** Department */
-            department?: string | null;
-            /** Rolename */
-            roleName?: string | null;
-            /** Notes */
-            notes?: string | null;
-            /**
-             * Hasphone
-             * @default false
-             */
-            hasPhone: boolean;
-            /**
-             * Haswechat
-             * @default false
-             */
-            hasWechat: boolean;
-        };
-        /** JobRecruitingContactInput */
-        JobRecruitingContactInput: {
-            /** Sortorder */
-            sortOrder: number;
-            /** Interviewroundno */
-            interviewRoundNo?: number | null;
-            contactType?: components["schemas"]["JobContactType"] | null;
-            /** Name */
-            name: string;
-            /** Department */
-            department?: string | null;
-            /** Rolename */
-            roleName?: string | null;
-            /** Notes */
-            notes?: string | null;
-            /** Phone */
-            phone?: string | null;
-            /** Wechat */
-            wechat?: string | null;
-        };
-        /** JobRequirementFields */
-        "JobRequirementFields-Input": {
-            /**
-             * Requirementtype
-             * @enum {integer}
-             */
-            requirementType: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
-            /** Conceptcode */
-            conceptCode?: string | null;
-            /** Certificateid */
-            certificateId?: string | null;
-            /** Requirementname */
-            requirementName: string;
-            /**
-             * Evidenceorigin
-             * @default 2
-             * @enum {integer}
-             */
-            evidenceOrigin: 1 | 2 | 3;
-            /** Evidencetext */
-            evidenceText?: string | null;
-            evidenceLocator?: components["schemas"]["JsonValue"];
-            /** Experiencegroup */
-            experienceGroup?: string | null;
-            /**
-             * Ismusthave
-             * @default false
-             */
-            isMustHave: boolean;
-            /**
-             * Minproficiencycode
-             * @default 0
-             * @enum {integer}
-             */
-            minProficiencyCode: 0 | 1 | 2 | 3 | 4 | 5;
-            /** Minyears */
-            minYears?: number | string | null;
-            /**
-             * Weight
-             * @default 1
-             */
-            weight: number;
-        };
-        /** JobRequirementFields */
-        "JobRequirementFields-Output": {
-            /**
-             * Requirementtype
-             * @enum {integer}
-             */
-            requirementType: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
-            /** Conceptcode */
-            conceptCode?: string | null;
-            /** Certificateid */
-            certificateId?: string | null;
-            /** Requirementname */
-            requirementName: string;
-            /**
-             * Evidenceorigin
-             * @default 2
-             * @enum {integer}
-             */
-            evidenceOrigin: 1 | 2 | 3;
-            /** Evidencetext */
-            evidenceText?: string | null;
-            evidenceLocator?: components["schemas"]["JsonValue"];
-            /** Experiencegroup */
-            experienceGroup?: string | null;
-            /**
-             * Ismusthave
-             * @default false
-             */
-            isMustHave: boolean;
-            /**
-             * Minproficiencycode
-             * @default 0
-             * @enum {integer}
-             */
-            minProficiencyCode: 0 | 1 | 2 | 3 | 4 | 5;
-            /** Minyears */
-            minYears?: string | null;
-            /**
-             * Weight
-             * @default 1
-             */
-            weight: number;
-        };
         /** JobRetry */
         JobRetry: {
             /** Taskid */
@@ -3167,6 +3183,10 @@ export interface components {
         JobSource: {
             /** Id */
             id: string;
+            /** Sourcesystem */
+            sourceSystem: string;
+            /** Sourcejobkey */
+            sourceJobKey: string;
             /** Sourceversion */
             sourceVersion: string;
             /** Sourcesequence */
@@ -3174,6 +3194,8 @@ export interface components {
             /** Sourceurl */
             sourceUrl: string | null;
             sourceLocator: components["schemas"]["JsonValue"];
+            /** Sourceupdatedat */
+            sourceUpdatedAt: string | null;
             /**
              * Receivedat
              * Format: date-time
@@ -3192,6 +3214,8 @@ export interface components {
             fileName: string | null;
             /** Mimetype */
             mimeType: string | null;
+            /** Fileextension */
+            fileExtension: string | null;
             /** Sizebytes */
             sizeBytes: string | null;
             /** Selected */
@@ -3228,8 +3252,6 @@ export interface components {
             title: string | null;
             /** Companyname */
             companyName: string | null;
-            /** Customername */
-            customerName: string | null;
             /** Sourcejobno */
             sourceJobNo: string | null;
             /** Workcity */
@@ -3242,12 +3264,6 @@ export interface components {
             salaryCurrency: string | null;
             /** Salaryperiod */
             salaryPeriod: number | null;
-            /** Workyearsmin */
-            workYearsMin: string | null;
-            /** Workyearsmax */
-            workYearsMax: string | null;
-            /** Educationlevelmin */
-            educationLevelMin: number | null;
             /** Plannedheadcount */
             plannedHeadcount: number | null;
             employmentType: components["schemas"]["EmploymentType"] | null;
@@ -3259,6 +3275,12 @@ export interface components {
             summaryText: string | null;
             /** Scheduletext */
             scheduleText: string | null;
+            /** Starttime */
+            startTime: string | null;
+            /** Endtime */
+            endTime: string | null;
+            /** Benefits */
+            benefits?: string[];
             /** Sourcefilename */
             sourceFileName: string | null;
             latestParseStatus: components["schemas"]["JobParseStatus"] | null;
@@ -3279,10 +3301,12 @@ export interface components {
          * @enum {integer}
          */
         JobUrgency: 1 | 2 | 3;
-        /** JobWorkLocationFields */
-        JobWorkLocationFields: {
+        /** JobWorkAddressFields */
+        JobWorkAddressFields: {
             /** Sortorder */
             sortOrder: number;
+            /** Workcity */
+            workCity?: string | null;
             /** Provincecode */
             provinceCode?: string | null;
             /** Citycode */
@@ -3406,6 +3430,8 @@ export interface components {
             label: string;
             /** Resumeid */
             resumeId?: string | null;
+            /** Jobid */
+            jobId?: string | null;
             /** Catalog */
             catalog?: ("region" | "ethnicity" | "school" | "major" | "company" | "position" | "industry" | "function" | "skill" | "language" | "certificate") | null;
             /** Termkey */
@@ -3414,6 +3440,11 @@ export interface components {
             occurrenceCount: number;
             /** Resumecount */
             resumeCount: number;
+            /**
+             * Jobcount
+             * @default 0
+             */
+            jobCount: number;
         };
         /** MappingGroups */
         MappingGroups: {
@@ -3429,6 +3460,18 @@ export interface components {
             occurrenceCount: number;
             /** Resumecount */
             resumeCount: number;
+            /**
+             * Jobcount
+             * @default 0
+             */
+            jobCount: number;
+        };
+        /** MappingJob */
+        MappingJob: {
+            /** Jobid */
+            jobId: string;
+            /** Portraittoken */
+            portraitToken?: string | null;
         };
         /** MappingOccurrence */
         MappingOccurrence: {
@@ -3437,7 +3480,17 @@ export interface components {
             /** Id */
             id: string;
             /** Resumeid */
-            resumeId: string;
+            resumeId?: string | null;
+            /**
+             * Subjecttype
+             * @default resume
+             * @enum {string}
+             */
+            subjectType: "resume" | "talent" | "job";
+            /** Jobid */
+            jobId?: string | null;
+            /** Requirementid */
+            requirementId?: string | null;
             /** Revision */
             revision: number;
             /** Current */
@@ -3498,6 +3551,13 @@ export interface components {
             resumeCount: number;
             /** Resumes */
             resumes?: components["schemas"]["MappingResume"][];
+            /**
+             * Jobcount
+             * @default 0
+             */
+            jobCount: number;
+            /** Jobs */
+            jobs?: components["schemas"]["MappingJob"][];
         };
         /** MappingResume */
         MappingResume: {
@@ -3676,6 +3736,7 @@ export interface components {
             credentials: components["schemas"]["OccupationalCredential"][];
             /** Jobintentoptions */
             jobIntentOptions: components["schemas"]["OccupationalIntent"][];
+            currentLocation?: components["schemas"]["OccupationalLocation"] | null;
         };
         /** OccupationalIntent */
         OccupationalIntent: {
@@ -3698,6 +3759,26 @@ export interface components {
             availableOn?: string | null;
             /** Reportedon */
             reportedOn?: string | null;
+            /** Preference */
+            preference?: ("preferred" | "acceptable" | "excluded" | "unspecified") | null;
+            /** Nightshiftacceptance */
+            nightShiftAcceptance?: boolean | null;
+            /** Rotatingshiftacceptance */
+            rotatingShiftAcceptance?: boolean | null;
+            /** Travelacceptance */
+            travelAcceptance?: boolean | null;
+            /** Onsiteassignmentacceptance */
+            onSiteAssignmentAcceptance?: boolean | null;
+            /** Maxtraveldayspermonth */
+            maxTravelDaysPerMonth?: number | null;
+            source: components["schemas"]["OccupationalSource"];
+        };
+        /** OccupationalLocation */
+        OccupationalLocation: {
+            /** Code */
+            code: string;
+            /** Label */
+            label: string;
             source: components["schemas"]["OccupationalSource"];
         };
         /** OccupationalSource */
@@ -3710,7 +3791,7 @@ export interface components {
              * Sourcetype
              * @enum {string}
              */
-            sourceType: "resume_work_experience" | "resume_project_experience" | "resume_certificate" | "resume_self_evaluation" | "resume_skill" | "resume_award" | "resume_intent";
+            sourceType: "resume_basic" | "resume_work_experience" | "resume_project_experience" | "resume_certificate" | "resume_self_evaluation" | "resume_skill" | "resume_award" | "resume_intent";
             /** Recordid */
             recordId: string;
             /** Supplementid */
@@ -4108,6 +4189,8 @@ export interface components {
              * @enum {string}
              */
             key: "employment_gap" | "date_conflict" | "industry_change" | "frequent_moves" | "project_period_conflict" | "ongoing_date_conflict" | "employment_type_conflict" | "certificate_expired" | "education_period_overlap" | "career_period_overlap";
+            /** Facetcode */
+            facetCode?: string | null;
             /** Label */
             label: string;
             /**
@@ -4256,6 +4339,68 @@ export interface components {
             intentStatus: "aligned" | "different" | "unknown";
             /** Intentfields */
             intentFields?: string[];
+            /** Feedback */
+            feedback?: components["schemas"]["RecommendationFeedback"][];
+        };
+        /** RecommendationExclusion */
+        RecommendationExclusion: {
+            /** Requirementid */
+            requirementId: string;
+            /** Label */
+            label: string;
+            /** Count */
+            count: number;
+        };
+        /** RecommendationFeedback */
+        RecommendationFeedback: {
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "fit" | "follow_up" | "mapping" | "calibration";
+            /** Requirementid */
+            requirementId?: string | null;
+            /** Verdict */
+            verdict?: (1 | 2 | 3) | null;
+            /** Reason */
+            reason: string;
+            /**
+             * Createdat
+             * Format: date-time
+             */
+            createdAt: string;
+        };
+        /** RecommendationFeedbackInput */
+        RecommendationFeedbackInput: {
+            /**
+             * Requestkey
+             * Format: uuid
+             */
+            requestKey: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "fit" | "follow_up" | "mapping" | "calibration";
+            /** Requirementid */
+            requirementId?: string | null;
+            /** Verdict */
+            verdict?: (1 | 2 | 3) | null;
+            /** Reason */
+            reason: string;
+        };
+        /** RecommendationReview */
+        RecommendationReview: {
+            /** Talentid */
+            talentId: string;
+            /** Profileversion */
+            profileVersion: number;
+            /** Requirements */
+            requirements: components["schemas"]["RequirementResult"][];
+            /** Feedback */
+            feedback?: components["schemas"]["RecommendationFeedback"][];
         };
         /** RecommendationWindow */
         RecommendationWindow: {
@@ -4275,6 +4420,19 @@ export interface components {
             excludedCount: number;
             /** Hasmore */
             hasMore: boolean;
+            /** Pending */
+            pending?: components["schemas"]["RecommendationReview"][];
+            /** Exclusionreasons */
+            exclusionReasons?: components["schemas"]["RecommendationExclusion"][];
+            /** Facetversion */
+            facetVersion?: number | null;
+            /** Lexiconversion */
+            lexiconVersion?: number | null;
+            /**
+             * Archived
+             * @default false
+             */
+            archived: boolean;
         };
         /**
          * RecruitmentPurpose
@@ -4294,29 +4452,80 @@ export interface components {
         };
         /** RequirementResult */
         RequirementResult: {
+            /** Termid */
+            termId?: string | null;
+            /** Facetcode */
+            facetCode?: string | null;
+            /** Facetname */
+            facetName?: string | null;
             /** Requirement */
             requirement: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "supported" | "partial" | "gap" | "unknown";
+            /** Observation */
+            observation: string;
+            /** Evidence */
+            evidence?: components["schemas"]["ProfileEvidence"][];
+            /** Jobevidence */
+            jobEvidence?: components["schemas"]["JobPortraitEvidence"][];
+            /** Matchgrade */
+            matchGrade?: ("EXACT" | "NARROWER" | "IMPLIES" | "BROADER" | "RELATED") | null;
+            /** Requirementid */
+            requirementId?: string | null;
             /** Required */
             required: boolean;
             /** Tier */
-            tier?: ("hard" | "requirement" | "required" | "preferred" | "bonus") | null;
+            tier?: ("hard" | "preferred" | "tag") | null;
             /**
              * Priority
              * @default 2
              * @enum {integer}
              */
             priority: 1 | 2 | 3;
+            /** Use */
+            use?: ("qualification" | "recall" | "ranking" | "opportunity" | "review") | null;
+            /** Userank */
+            useRank?: boolean | null;
+            /** Experiencegroup */
+            experienceGroup?: string | null;
+            /** Operator */
+            operator?: ("all" | "any") | null;
+            /**
+             * Sameexperience
+             * @default false
+             */
+            sameExperience: boolean;
+            /** Reviewquestion */
+            reviewQuestion?: string | null;
+            /** Terms */
+            terms?: components["schemas"]["RequirementTermResult"][];
+        };
+        /** RequirementTermResult */
+        RequirementTermResult: {
+            /** Termid */
+            termId?: string | null;
+            /** Facetcode */
+            facetCode?: string | null;
+            /** Facetname */
+            facetName?: string | null;
+            /** Requirement */
+            requirement: string;
             /**
              * State
              * @enum {string}
              */
-            state: "supported" | "gap" | "unknown";
+            state: "supported" | "partial" | "gap" | "unknown";
             /** Observation */
             observation: string;
-            /** Experiencegroup */
-            experienceGroup?: string | null;
             /** Evidence */
             evidence?: components["schemas"]["ProfileEvidence"][];
+            /** Jobevidence */
+            jobEvidence?: components["schemas"]["JobPortraitEvidence"][];
+            /** Matchgrade */
+            matchGrade?: ("EXACT" | "NARROWER" | "IMPLIES" | "BROADER" | "RELATED") | null;
         };
         /**
          * ResponseStatus
@@ -4930,6 +5139,10 @@ export interface components {
             state: components["schemas"]["ProfileState"];
             /** Profileversion */
             profileVersion: number;
+            /** Facetversion */
+            facetVersion?: number | null;
+            /** Lexiconversion */
+            lexiconVersion?: number | null;
             /** Primaryresumeid */
             primaryResumeId: string | null;
             /** Generatedat */
@@ -5082,8 +5295,8 @@ export interface components {
         };
         /** UpdateJobPortrait */
         UpdateJobPortrait: {
-            /** Expectedportraitid */
-            expectedPortraitId: string;
+            /** Expectedchangetoken */
+            expectedChangeToken: string;
             condition: components["schemas"]["JobPortraitEdit"];
         };
         /** UpdateRecruiting */
@@ -7722,7 +7935,6 @@ export interface operations {
                 q?: string;
                 status?: components["schemas"]["JobStatus"] | null;
                 city?: string | null;
-                educationLevel?: number | null;
                 employmentType?: components["schemas"]["EmploymentType"] | null;
                 workMode?: components["schemas"]["WorkMode"] | null;
                 updatedFrom?: string | null;
@@ -10341,7 +10553,9 @@ export interface operations {
     };
     getRecommendationWindow: {
         parameters: {
-            query?: never;
+            query?: {
+                historical?: boolean;
+            };
             header?: never;
             path: {
                 window_id: string;
@@ -10509,6 +10723,182 @@ export interface operations {
             };
         };
     };
+    recordRecommendationFeedback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                window_id: string;
+                talent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecommendationFeedbackInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_RecommendationFeedback_"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+        };
+    };
+    listRecommendationExclusionDetails: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                window_id: string;
+                requirement_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_list_RecommendationReview__"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+        };
+    };
     mappingGroups: {
         parameters: {
             query?: {
@@ -10519,6 +10909,8 @@ export interface operations {
                 catalog?: ("region" | "ethnicity" | "school" | "major" | "company" | "position" | "industry" | "function" | "skill" | "language" | "certificate") | null;
                 q?: string | null;
                 resumeId?: string | null;
+                jobId?: string | null;
+                subjectType?: ("resume" | "talent" | "job") | null;
                 parseTaskId?: string | null;
                 termKey?: string | null;
                 path?: string | null;
@@ -10613,6 +11005,8 @@ export interface operations {
                 catalog?: ("region" | "ethnicity" | "school" | "major" | "company" | "position" | "industry" | "function" | "skill" | "language" | "certificate") | null;
                 q?: string | null;
                 resumeId?: string | null;
+                jobId?: string | null;
+                subjectType?: ("resume" | "talent" | "job") | null;
                 parseTaskId?: string | null;
                 termKey?: string | null;
                 path?: string | null;

@@ -23,6 +23,7 @@ const groups = [
 const intents = computed(() => props.rows.map((row, index) => ({
   number: index + 1,
   sourceNumber: (row.intentIndex ?? index) + 1,
+  primary: row.primaryIntent,
   fields: new Map(row.fields.map(field => [field.key, field])),
 })))
 </script>
@@ -32,6 +33,10 @@ const intents = computed(() => props.rows.map((row, index) => ({
     <li v-for="row in intents" :key="row.sourceNumber" class="talent-intent" :data-intent-index="row.sourceNumber">
       <span class="talent-intent-number" aria-hidden="true">{{ row.number }}</span>
       <div class="talent-intent-fields">
+        <div v-if="row.primary || row.fields.has('preference')" class="intent-markers">
+          <strong v-if="row.primary">主意向</strong>
+          <span v-if="row.fields.has('preference')">意向偏好 <ResumeFieldValue :field="row.fields.get('preference')" /></span>
+        </div>
         <dl v-for="group in groups" :key="group.className" :class="group.className">
           <div v-for="column in group.columns" :key="column.key" :data-field-key="column.key">
             <dt>{{ column.label }}</dt>
@@ -61,6 +66,8 @@ const intents = computed(() => props.rows.map((row, index) => ({
   font-weight: var(--font-weight-semibold); font-variant-numeric: tabular-nums; line-height: var(--line-height-compact);
 }
 .talent-intent-fields { display: grid; gap: 8px; }
+.intent-markers { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; color: var(--quiet); }
+.intent-markers strong { color: var(--accent); font-weight: var(--font-weight-semibold); }
 .talent-intent-fields dl {
   display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 16px; margin: 0;
 }

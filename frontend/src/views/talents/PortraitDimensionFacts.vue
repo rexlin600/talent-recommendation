@@ -2,7 +2,6 @@
 import { computed, ref } from 'vue'
 import type { ProfileDimension, TalentDetail } from '../../api/talents'
 import PortraitEvidence from './PortraitEvidence.vue'
-import TalentArchiveFacts from './TalentArchiveFacts.vue'
 
 const props = defineProps<{ dimension?: ProfileDimension; dimensionKey: ProfileDimension['key']; detail: TalentDetail }>()
 const expanded = ref(false)
@@ -18,10 +17,6 @@ const levelOf = (item: { disclosedLevelText?: string | null; disclosedLevel?: nu
 </script>
 
 <template>
-  <h4 v-if="dimensionKey === 'education'" class="section-label">人才档案资料</h4>
-  <TalentArchiveFacts v-if="dimensionKey === 'education' || dimensionKey === 'intent' || dimensionKey === 'position_function'"
-    :detail="detail" :section="dimensionKey" />
-  <h4 v-if="dimensionKey === 'education'" class="section-label">本版基本与教育事实</h4>
   <p class="basis">{{ dimension?.basis || '该版本没有提供这一维度的明细。' }}<template v-if="items.length"> · 共 {{ items.length }} 项</template></p>
   <template v-if="pillMode && items.length">
     <div class="pill-row">
@@ -59,7 +54,6 @@ const levelOf = (item: { disclosedLevelText?: string | null; disclosedLevel?: nu
 </template>
 
 <style scoped>
-.section-label { margin: 0 0 6px; font-size: var(--font-size-subheading); }
 .basis { margin: 0 0 8px; color: var(--quiet); font-size: var(--font-size-meta); }
 .dimension-item { padding: 6px 0; border-top: 1px solid var(--soft-rule); overflow-wrap: anywhere; }
 .dimension-item summary { cursor: pointer; padding: 4px 0; color: var(--candidate-teal); }

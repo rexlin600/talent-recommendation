@@ -4,7 +4,7 @@
     data-max-total-bends="8" data-max-bends-per-edge="2" data-max-route-stretch="1.35"
     data-max-bridged-crossings="0" data-min-label-clearance="4" data-min-segment-length="16">
   <title id="diagram-title">招聘工作台跨域架构</title>
-  <desc id="diagram-description">简历归一后保留待审词条，审核可绑定、新增、忽略或暂缓。确认入库时处理人才归属，并登记人才画像生成。招聘中岗位的当前生效画像提供推荐条件。召回合并 MySQL 候选和检索结果，逐项核验后排序，按版本管理推荐窗口。</desc>
+  <desc id="diagram-description">简历归一后保留待审词条，审核可绑定、新增、忽略或暂缓。确认入库时处理人才归属，并登记人才画像生成。招聘中岗位的当前生效画像提供推荐条件。召回合并 MySQL 候选和检索结果，逐项核验后排序。推荐窗口读取时复验岗位档案和画像。</desc>
   <defs>
     <marker id="arrow-data" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="14" markerHeight="14" markerUnits="userSpaceOnUse" orient="auto">
       <path d="M1 1 L11 6 L1 11 Z" fill="#23484d"/>
@@ -90,7 +90,7 @@
     <text x="813" y="273" class="card-title">人才管理</text>
     <text x="750" y="321" class="body">核验身份线索 → 绑定简历并选主</text>
     <text x="750" y="352" class="body">规则基线 · 按经历补充信号</text>
-    <text x="750" y="390" class="key">talent_profile / signal / evidence</text>
+    <text x="750" y="390" class="key">talent_portrait / signal / evidence</text>
   </g>
   <g id="recommend" data-graph-role="node" data-graph-bounds="1380,214,1846,422">
     <rect x="1380" y="214" width="466" height="208" rx="15" fill="#f5f1fa" stroke="#a28cb8" stroke-width="2"/>
@@ -139,7 +139,7 @@
     <text x="1467" y="630" class="card-title">岗位管理</text>
     <text x="1404" y="674" class="body">招聘方确认必要条件、范围和比较规则</text>
     <text x="1404" y="705" class="body">招聘中岗位使用已生效的画像条件</text>
-    <text x="1404" y="744" class="key">job / job_portrait_condition</text>
+    <text x="1404" y="744" class="key">job_portrait / 四张画像条件表</text>
   </g>
   <g data-graph-role="reserved" data-graph-bounds="72,827,1846,957">
     <rect x="73" y="828" width="1772" height="128" rx="12" fill="#f2f6f5" stroke="#9ab6b4" stroke-width="1.4" stroke-dasharray="2.4 2.7"/>
@@ -147,7 +147,7 @@
     <text x="96" y="900" class="foot-body">核验联系方式及经历线索，冲突转人工复核</text>
     <text x="96" y="929" class="foot-body">一份简历最多一个当前归属，七维统一发布</text>
     <text x="690" y="865" class="foot-title">发布与读取</text>
-    <text x="690" y="900" class="foot-body">推荐窗口固定岗位事实和画像版本</text>
+    <text x="690" y="900" class="foot-body">推荐窗口读取时复验岗位档案和画像</text>
     <text x="690" y="929" class="foot-body">召回结果回查 MySQL 的画像、来源和代次</text>
     <text x="1260" y="865" class="foot-title">撤权与对账</text>
     <text x="1260" y="900" class="foot-body">当前结果同步过滤，变更待办与业务状态同提交</text>

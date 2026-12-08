@@ -26,8 +26,8 @@ from app.models.talent import (
     talent,
     talent_identity,
     talent_match_candidate,
-    talent_profile,
-    talent_profile_supplement,
+    talent_portrait,
+    talent_portrait_supplement,
     talent_resume,
 )
 
@@ -119,9 +119,9 @@ def close_binding(connection, binding_id, actor):
     )
     if not binding:
         return False
-    s = talent_profile_supplement.c
+    s = talent_portrait_supplement.c
     connection.execute(
-        update(talent_profile_supplement)
+        update(talent_portrait_supplement)
         .where(
             s.talent_id == binding["talent_id"],
             s.source_resume_id == binding["resume_id"],
@@ -508,14 +508,14 @@ def mark_revised_source_pending(connection, resume_id, actor):
     owner = lock_talents(connection, [talent_id]).get(talent_id)
     if not owner or not owner["available"] or not owner["resume_primary_id"]:
         return
-    p = talent_profile.c
+    p = talent_portrait.c
     affected = [
         p.talent_id == talent_id,
         p.is_deleted == 0,
         p.state.not_in((ProfileState.PENDING, ProfileState.UPDATE_PENDING)),
     ]
     if owner["resume_primary_id"] != resume_id:
-        s = talent_profile_supplement.c
+        s = talent_portrait_supplement.c
         affected.append(
             select(s.id)
             .where(
@@ -527,7 +527,7 @@ def mark_revised_source_pending(connection, resume_id, actor):
             .exists()
         )
     result = connection.execute(
-        update(talent_profile)
+        update(talent_portrait)
         .where(*affected)
         .values(
             state=case(
@@ -545,16 +545,16 @@ def mark_profile_pending(connection, talent_id, actor):
     primary = connection.scalar(
         select(talent.c.resume_primary_id).where(talent.c.id == talent_id)
     )
-    p = talent_profile.c
+    p = talent_portrait.c
     if primary is None:
         connection.execute(
-            update(talent_profile)
+            update(talent_portrait)
             .where(p.talent_id == talent_id, p.is_deleted == 0)
             .values(state=ProfileState.WITHDRAWN, updated_by=actor)
         )
         mark_search_dirty(connection, talent_id)
         return
-    statement = mysql_insert(talent_profile).values(
+    statement = mysql_insert(talent_portrait).values(
         talent_id=talent_id,
         profile_version=0,
         state=ProfileState.PENDING,

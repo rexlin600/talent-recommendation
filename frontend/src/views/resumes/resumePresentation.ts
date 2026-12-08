@@ -97,10 +97,19 @@ export function formatResumePeriod(item: Period, mode: 'detail' | 'list' = 'deta
 }
 
 export type ResumeReadField = { key: string; path: string; label: string; value: string; long: boolean; original?: string; wrap?: boolean; unmatched?: boolean }
+export const intentPreferences = [
+  ['preferred', '优先考虑'], ['acceptable', '可以接受'], ['excluded', '明确排除'], ['unspecified', '尚未明确'],
+] as const
+
+export function intentPreferenceLabel(value?: string | null) {
+  return intentPreferences.find(([key]) => key === value)?.[1] ?? ''
+}
+
 export type ResumeReadRow = {
   fields: ResumeReadField[]
   period: string
   intentIndex?: number
+  primaryIntent?: boolean
   contact?: { contactType: number; value: string }
   skillType?: number
 }

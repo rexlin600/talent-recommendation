@@ -5,9 +5,20 @@ from app.common.util.request_util import RequestId
 from app.dao.portrait_jobs import list_job_options
 from app.schemas.common.response import ApiResponse
 from app.schemas.portrait_fit import JobOption
-from app.schemas.recommendation import OpenRecommendationWindow, RecommendationWindow
+from app.schemas.recommendation import (
+    OpenRecommendationWindow,
+    RecommendationFeedback,
+    RecommendationFeedbackInput,
+    RecommendationReview,
+    RecommendationWindow,
+)
 from app.schemas.resume.profile import RecordId
-from app.services.talent.recommendation import open_window, read_window
+from app.services.talent.recommendation import (
+    exclusion_details,
+    open_window,
+    read_window,
+)
+from app.services.talent.recommendation_feedback import record_feedback
 
 router = APIRouter(prefix="/recommendations", tags=["人才推荐"])
 
@@ -52,10 +63,18 @@ def create_window(
     summary="读取当前有效的推荐席位",
 )
 def get_window(
-    window_id: RecordId, service: Service, request_id: RequestId
+    window_id: RecordId,
+    service: Service,
+    request_id: RequestId,
+    historical: bool = False,
 ) -> ApiResponse[RecommendationWindow]:
     return ApiResponse[RecommendationWindow].ok(
-        read_window(service.engine, int(window_id), settings=service.settings),
+        read_window(
+            service.engine,
+            int(window_id),
+            settings=service.settings,
+            historical=historical,
+        ),
         request_id,
     )
 
@@ -75,3 +94,40 @@ def refill_window(
         settings=service.settings,
     )
     return ApiResponse[RecommendationWindow].ok(result, request_id)
+
+
+@router.post(
+    "/windows/{window_id}/candidates/{talent_id}/feedback",
+    operation_id="recordRecommendationFeedback",
+    summary="记录该次推荐或某条条件的反馈",
+)
+def candidate_feedback(
+    window_id: RecordId,
+    talent_id: RecordId,
+    body: RecommendationFeedbackInput,
+    service: Service,
+    request_id: RequestId,
+) -> ApiResponse[RecommendationFeedback]:
+    result = record_feedback(
+        service.engine,
+        int(window_id),
+        int(talent_id),
+        body,
+        service.settings.resume_actor,
+    )
+    return ApiResponse[RecommendationFeedback].ok(result, request_id)
+
+
+@router.get(
+    "/windows/{window_id}/exclusions/{requirement_id}",
+    operation_id="listRecommendationExclusionDetails",
+    summary="查看同一硬门槛的有效排除明细",
+)
+def exclusions(
+    window_id: RecordId,
+    requirement_id: RecordId,
+    service: Service,
+    request_id: RequestId,
+) -> ApiResponse[list[RecommendationReview]]:
+    result = exclusion_details(service.engine, int(window_id), int(requirement_id))
+    return ApiResponse[list[RecommendationReview]].ok(result, request_id)

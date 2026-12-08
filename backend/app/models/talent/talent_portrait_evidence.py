@@ -5,8 +5,8 @@ from app.models.table_columns import MYSQL_TABLE_OPTIONS, audit_columns, primary
 
 from ._metadata import metadata
 
-talent_profile_evidence = Table(
-    "talent_profile_evidence",
+talent_portrait_evidence = Table(
+    "talent_portrait_evidence",
     metadata,
     primary_id(),
     Column("profile_id", mysql.BIGINT(), nullable=False),
@@ -59,21 +59,21 @@ talent_profile_evidence = Table(
 )
 Index(
     "idx_talent_profile_evidence_owner",
-    talent_profile_evidence.c.profile_id,
-    talent_profile_evidence.c.profile_version,
-    talent_profile_evidence.c.target_kind,
-    talent_profile_evidence.c.target_id,
-    talent_profile_evidence.c.is_deleted,
+    talent_portrait_evidence.c.profile_id,
+    talent_portrait_evidence.c.profile_version,
+    talent_portrait_evidence.c.target_kind,
+    talent_portrait_evidence.c.target_id,
+    talent_portrait_evidence.c.is_deleted,
 )
 Index(
     "idx_talent_profile_evidence_supplement",
-    talent_profile_evidence.c.supplement_id,
-    talent_profile_evidence.c.is_deleted,
+    talent_portrait_evidence.c.supplement_id,
+    talent_portrait_evidence.c.is_deleted,
 )
 Index(
     "idx_talent_profile_evidence_source",
-    talent_profile_evidence.c.source_resume_id,
-    talent_profile_evidence.c.source_revision,
-    talent_profile_evidence.c.is_deleted,
-    talent_profile_evidence.c.profile_id,
+    talent_portrait_evidence.c.source_resume_id,
+    talent_portrait_evidence.c.source_revision,
+    talent_portrait_evidence.c.is_deleted,
+    talent_portrait_evidence.c.profile_id,
 )

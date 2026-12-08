@@ -5,14 +5,18 @@ from datetime import timedelta
 from decimal import Decimal
 from hashlib import sha256
 from time import monotonic
+from unittest.mock import patch
 from uuid import uuid4
+
+from sqlalchemy import delete, select, update
 
 from app.common.enums.job_enums import JobQualityStatus, JobStatus
 from app.common.util.database_util import database_now
 from app.core.config import Settings
 from app.core.database.engine import database_engine
 from app.dao.job import JobDAO
-from app.dao.job_portrait import JobPortraitDAO
+from app.dao.job_portrait import JobPortraitDAO, _recruiting_job
+from app.dao.system import write_operation_log
 from app.exception.errors import BusinessError
 from app.models.job import (
     JOB_ARCHIVE_FIELD_TABLES,
@@ -21,15 +25,20 @@ from app.models.job import (
     job_parse_snapshot,
     job_parse_task,
     job_qualification,
-    job_recruiting,
-    job_requirement,
 )
 from app.models.job_portrait import (
-    job_portrait_build,
-    job_portrait_condition,
-    job_profile,
+    job_portrait,
+    job_requirement,
+    job_requirement_evidence,
+    job_requirement_term,
 )
-from app.schemas.job_portrait import JobPortraitState, JobPortraitView
+from app.models.knowledge import kb_mapping_occurrence
+from app.models.system import sys_operation_log
+from app.schemas.job_portrait import (
+    JobPortraitState,
+    JobPortraitView,
+    UpdateJobPortrait,
+)
 from app.services.job.portrait import JobPortraitWorker
 from app.services.job.portrait_facts import (
     InvalidPortraitOutput,
@@ -37,7 +46,6 @@ from app.services.job.portrait_facts import (
     prepare_portrait_inputs,
     validated_conditions,
 )
-from sqlalchemy import delete, select, update
 
 _FIELD_SOURCE_IDS = {"job_duty": 19, "job_qualification": 21}
 
@@ -60,6 +68,318 @@ def _response(payload, *, phrase="SQL", tier="required", group="facts", kind="to
 
 
 class JobPortraitEvidenceTests(unittest.TestCase):
+    def test_migrated_qualification_preserves_its_admission_and_preference_scope(self):
+        qualification = (
+            "最低学历：大专\n工作年限至少 1.0 年\n自考学历不限\n"
+            "不接受实习生\n不接受应届生\n新能源业务、光伏、储能，综合能源管理\n"
+            "有新能源相关业务经验（如光伏储能、综合能源管理等）可适当放宽面试要求\n"
+            "优先：电工\n优先：电气自动化\n优先：新能源相关专业优先"
+        )
+        source = prepare_portrait_inputs(
+            {"qualification_text": qualification},
+            {},
+            field_source_ids=_FIELD_SOURCE_IDS,
+            original=PortraitOriginal(
+                9,
+                "raw_text",
+                "最低学历\t大专\n工作年限要求\t1年以上\n接受自考学历\t不限\n"
+                "是否接受实习生\t否\n是否接受应届生\t否\n"
+                "相关岗位/行业经验\t新能源业务、光伏、储能，综合能源管理\n"
+                "有新能源相关业务经验（如光伏储能、综合能源管理等）可适当放宽面试要求\n"
+                "专业要求\t电工、电气自动化、新能源相关专业优先\n"
+                "硬性要求\t必须有国家应急处办理的高压低压登高证件"
+                "（如果高压把低压囊括，就只要高压和登高），最好也有安全员的证"
+                "（如果是备考状态，3个月内必须能拿到证件）",
+            ),
+            qualification_edited=False,
+        )
+        payload = source.model_text()
+        proposals = [
+            json.loads(_response(payload, phrase=label, tier=tier, kind=kind))[
+                "conditions"
+            ][0]
+            for label, tier, kind in (
+                ("电工", "hard", "certificate"),
+                ("电气自动化", "requirement", "major"),
+                ("新能源相关专业优先", "required", "major"),
+                ("新能源相关业务经验", "required", "experience"),
+                ("应届生", "requirement", "candidate_stage"),
+                ("工作年限至少 1.0 年", "requirement", "work_years"),
+                ("自考学历", "hard", "education_mode"),
+            )
+        ]
+        major_source = next(
+            row for row in json.loads(payload)["original"] if "专业要求" in row["text"]
+        )
+        proposals.append(
+            {
+                "tier": "requirement",
+                "kind": "major",
+                "label": "电气自动化专业",
+                "evidence": [
+                    {"ref": major_source["ref"], "quote": major_source["text"]}
+                ],
+            }
+        )
+        rows = validated_conditions(source, json.dumps({"conditions": proposals}))
+        self.assertEqual(
+            {(row["kind"], row["label"]) for row in rows if row["tier"] == "hard"},
+            {
+                ("education", "大专及以上"),
+                ("work_years", "至少 1 年工作经验"),
+                ("candidate_stage", "不接受实习生"),
+                ("candidate_stage", "不接受应届生"),
+            },
+        )
+        self.assertCountEqual(
+            [
+                row["label"]
+                for row in rows
+                if row["tier"] == "preferred" and row["kind"] == "major"
+            ],
+            ["电工", "电气自动化", "新能源相关专业"],
+        )
+        [relaxed] = [
+            row
+            for row in rows
+            if row["tier"] == "preferred" and row["kind"] == "experience"
+        ]
+        self.assertEqual(relaxed["label"], "新能源相关业务经验（可放宽面试要求）")
+        self.assertIn("如光伏储能、综合能源管理等", relaxed["evidence"][0]["quote"])
+        self.assertCountEqual(
+            [
+                row["label"]
+                for row in rows
+                if row["tier"] == "tag" and row["kind"] == "business_domain"
+            ],
+            ["新能源业务", "光伏", "储能", "综合能源管理"],
+        )
+        self.assertFalse(
+            any(
+                row["kind"] in {"work_years", "major"} and row["tier"] == "tag"
+                for row in rows
+            )
+        )
+
+    def test_unedited_archive_and_whole_jd_cover_all_condition_strengths(self):
+        source = prepare_portrait_inputs(
+            {"qualification_text": "学历要求：大专及以上"},
+            {},
+            field_source_ids=_FIELD_SOURCE_IDS,
+            original=PortraitOriginal(
+                9,
+                "raw_text",
+                "任职资格：大专及以上，电工证或焊工证，必须有设备维护经验。\n"
+                "硬性规则：必须持有叉车证。\n"
+                "优先条件：协作沟通能力\n"
+                "加分：持有特种作业证。\n"
+                "工作职责：使用 PLC 调试设备。\n"
+                "招聘备注：应聘者必须具备夜间设备检修经验。",
+            ),
+            qualification_edited=False,
+        )
+        payload = source.model_text()
+        rows = json.loads(
+            _response(payload, phrase="PLC", kind="tool", group="original")
+        )["conditions"]
+        rows = validated_conditions(source, json.dumps({"conditions": rows}))
+        grouped = {
+            tier: {row["label"] for row in rows if row["tier"] == tier}
+            for tier in ("hard", "preferred", "tag")
+        }
+        self.assertEqual(
+            grouped["hard"],
+            {
+                "大专及以上",
+                "必须持有叉车证",
+                "电工证或焊工证",
+                "必须有设备维护经验",
+                "应聘者必须具备夜间设备检修经验",
+            },
+        )
+        self.assertEqual(grouped["preferred"], {"协作沟通能力", "持有特种作业证"})
+        self.assertIn("PLC", grouped["tag"])
+
+    def test_edited_qualification_keeps_raw_context_without_restoring_old_gates(self):
+        source = prepare_portrait_inputs(
+            {"qualification_text": "大专及以上。无需 PMP 证书。"},
+            {},
+            field_source_ids=_FIELD_SOURCE_IDS,
+            original=PortraitOriginal(
+                10,
+                "raw_text",
+                "任职资格：本科及以上，必须持有电工证。\n"
+                "优先条件：设备改造经验优先，PMP 证书优先。\n"
+                "工作职责：使用 Excel 核对设备台账。",
+            ),
+            qualification_edited=True,
+        )
+        payload = source.model_text()
+        self.assertTrue(
+            all(row["supplemental"] for row in json.loads(payload)["original"])
+        )
+        proposals = []
+        for phrase, tier, kind in (
+            ("电工证", "hard", "certificate"),
+            ("PMP 证书", "preferred", "certificate"),
+            ("Excel", "requirement", "tool"),
+        ):
+            proposals.extend(
+                json.loads(
+                    _response(
+                        payload, phrase=phrase, tier=tier, kind=kind, group="original"
+                    )
+                )["conditions"]
+            )
+        rows = validated_conditions(source, json.dumps({"conditions": proposals}))
+        self.assertEqual(
+            [row["label"] for row in rows if row["tier"] == "hard"], ["大专及以上"]
+        )
+        self.assertIn("设备改造经验优先", {row["label"] for row in rows})
+        self.assertIn("Excel", {row["label"] for row in rows})
+        self.assertFalse(
+            any(
+                any(stale in row["label"] for stale in ("本科", "电工证", "PMP"))
+                for row in rows
+            )
+        )
+
+    def test_inferred_education_echo_is_merged_without_losing_explicit_preference(self):
+        source = prepare_portrait_inputs(
+            {"qualification_text": "大专及以上学历\n本科优先"},
+            {},
+            field_source_ids=_FIELD_SOURCE_IDS,
+        )
+        payload = source.model_text()
+        proposals = json.loads(
+            _response(payload, phrase="大专及以上学历", kind="education")
+        )["conditions"]
+        rows = validated_conditions(source, json.dumps({"conditions": proposals}))
+        self.assertEqual(
+            [(row["tier"], row["label"]) for row in rows],
+            [("hard", "大专及以上"), ("preferred", "本科优先")],
+        )
+
+    def test_explicit_experience_requirement_is_a_gate_but_preference_is_soft(self):
+        prepared = prepare_portrait_inputs(
+            {
+                "qualification_text": "任职要求：要求有生产设备维护经验，有自动化改造经验优先。"
+            },
+            {},
+            field_source_ids=_FIELD_SOURCE_IDS,
+        )
+        conditions = validated_conditions(prepared, '{"conditions":[]}')
+        self.assertEqual(
+            [(item["tier"], item["label"]) for item in conditions],
+            [
+                ("hard", "生产设备维护经验"),
+                ("preferred", "有自动化改造经验优先"),
+            ],
+        )
+
+    def test_only_a_stated_candidate_qualification_creates_a_project_gate(self):
+        source = prepare_portrait_inputs(
+            {
+                "responsibilities": ["必须完成设备故障巡检项目。"],
+                "qualification_text": "必须具备车间改造项目经验。对仓储自动化项目经历加分。",
+            },
+            {},
+            field_source_ids=_FIELD_SOURCE_IDS,
+        )
+        conditions = [
+            *json.loads(
+                _response(
+                    source.model_text(),
+                    phrase="车间改造项目经验",
+                    tier="tag",
+                    kind="project",
+                )
+            )["conditions"],
+            *json.loads(
+                _response(
+                    source.model_text(),
+                    phrase="设备故障巡检项目",
+                    tier="hard",
+                    kind="project",
+                )
+            )["conditions"],
+            *json.loads(
+                _response(
+                    source.model_text(),
+                    phrase="仓储自动化项目经历",
+                    tier="bonus",
+                    kind="project",
+                )
+            )["conditions"],
+        ]
+        rows = validated_conditions(source, json.dumps({"conditions": conditions}))
+        projects = {
+            row["label"]: row["tier"] for row in rows if row["kind"] == "project"
+        }
+        self.assertEqual(
+            projects,
+            {
+                "车间改造项目经验": "hard",
+                "仓储自动化项目经历": "preferred",
+                "设备故障巡检项目": "tag",
+            },
+        )
+        self.assertTrue(all(row["dimension"] == "industry_role" for row in rows))
+
+    def test_risk_tags_require_an_explicit_candidate_review_with_source(self):
+        source = prepare_portrait_inputs(
+            {"responsibilities": ["负责核验项目时间冲突。"]},
+            {},
+            field_source_ids=_FIELD_SOURCE_IDS,
+            original=PortraitOriginal(
+                9,
+                "raw_text",
+                "招聘备注：录用前核验任职经历的时间冲突。\n"
+                "工作职责：负责核验项目时间冲突。",
+            ),
+        )
+        conditions = [
+            *json.loads(
+                _response(
+                    source.model_text(),
+                    phrase="核验任职经历的时间冲突",
+                    tier="hard",
+                    group="original",
+                    kind="risk",
+                )
+            )["conditions"],
+            *json.loads(
+                _response(
+                    source.model_text(),
+                    phrase="负责核验项目时间冲突",
+                    tier="hard",
+                    kind="risk",
+                )
+            )["conditions"],
+        ]
+        rows = validated_conditions(source, json.dumps({"conditions": conditions}))
+        risk = [row for row in rows if row["kind"] == "risk"]
+        self.assertEqual(len(risk), 1)
+        self.assertEqual((risk[0]["dimension"], risk[0]["tier"]), ("risk", "tag"))
+        self.assertIn("录用前核验任职经历的时间冲突", risk[0]["evidence"][0]["quote"])
+
+    def test_compensation_components_and_onboarding_are_archive_only(self):
+        prepared = prepare_portrait_inputs(
+            {"salary_notes": "底薪5000元、社保/全额"},
+            {},
+            field_source_ids={"job_compensation": 11},
+            original=PortraitOriginal(
+                9,
+                "input_text",
+                "薪资构成：底薪5000元、社保/全额\n入职材料：毕业证原件\n"
+                "岗位职责：负责设备巡检\n薪资：到手8000元/月",
+            ),
+        )
+        source = prepared.model_text()
+        self.assertNotIn("底薪5000元", source)
+        self.assertNotIn("毕业证原件", source)
+        self.assertIn("到手8000元/月", source)
+
     def test_grounded_alternative_replaces_the_quoted_sentence_with_one_rule(self):
         original = PortraitOriginal(
             9, "input_text", "任职要求\n必须持有叉车证或焊工证\n"
@@ -85,7 +405,7 @@ class JobPortraitEvidenceTests(unittest.TestCase):
             prepared, json.dumps({"conditions": [candidate]})
         )
         self.assertEqual(len(conditions), 1)
-        self.assertEqual(conditions[0]["tier"], "required")
+        self.assertEqual(conditions[0]["tier"], "hard")
         self.assertEqual(conditions[0]["rule"]["operator"], "any")
         self.assertEqual(conditions[0]["evidence"][0]["line_no"], 2)
         candidate["rule"]["operator"] = "all"
@@ -94,7 +414,7 @@ class JobPortraitEvidenceTests(unittest.TestCase):
 
     def test_high_school_bucket_generates_a_high_school_minimum(self):
         source = prepare_portrait_inputs(
-            {"education_level_min": 1}, {}, field_source_ids=_FIELD_SOURCE_IDS
+            {"qualification_text": "高中及以上"}, {}, field_source_ids=_FIELD_SOURCE_IDS
         )
         conditions = validated_conditions(source, '{"conditions": []}')
         self.assertEqual(
@@ -107,15 +427,10 @@ class JobPortraitEvidenceTests(unittest.TestCase):
             {
                 "id": 12,
                 "title": "仓储专员",
-                "education_level_min": 3,
-                "work_years_min": 2,
-                "responsibilities": "日常独立编写 SQL 查询。能独立完成仓储调度。",
+                "qualification_text": "本科及以上\n2 年以上工作经验\n必须熟练使用 Excel。",
+                "responsibilities": ["日常独立编写 SQL 查询。", "能独立完成仓储调度。"],
             },
-            {
-                "job_qualification": [
-                    {"id": 21, "other_requirements": "必须熟练使用 Excel。"}
-                ],
-            },
+            {},
             field_source_ids=_FIELD_SOURCE_IDS,
         )
         sql = json.loads(_response(source.model_text(), tier="hard"))["conditions"][0]
@@ -134,8 +449,8 @@ class JobPortraitEvidenceTests(unittest.TestCase):
             [
                 ("hard", "education", "explicit"),
                 ("hard", "work_years", "explicit"),
-                ("required", "tool", "explicit"),
-                ("requirement", "tool", "inferred"),
+                ("hard", "tool", "explicit"),
+                ("tag", "tool", "inferred"),
             ],
         )
         self.assertEqual(result[0]["min_value"], 3)
@@ -164,7 +479,7 @@ class JobPortraitEvidenceTests(unittest.TestCase):
         self.assertNotIn("35岁", payload)
         self.assertNotIn("110101199001011234", payload)
         narrow = _response(payload).replace("，或者拥有 Excel 证书", "")
-        self.assertEqual(validated_conditions(source, narrow)[0]["tier"], "requirement")
+        self.assertEqual(validated_conditions(source, narrow)[0]["tier"], "tag")
         invented = narrow.replace("掌握 SQL", "掌握 XYZ")
         with self.assertRaises(InvalidPortraitOutput):
             validated_conditions(source, invented)
@@ -188,35 +503,29 @@ class JobPortraitEvidenceTests(unittest.TestCase):
         result = validated_conditions(source, json.dumps({"conditions": rows}))
         self.assertEqual(
             [(row["tier"], row["basis"]) for row in result],
-            [("requirement", "inferred"), ("bonus", "explicit")],
+            [("preferred", "explicit"), ("tag", "inferred")],
         )
 
-    def test_model_alias_cannot_repeat_or_override_a_typed_condition(self):
+    def test_preferences_and_sensitive_qualifiers_keep_distinct_tiers(self):
         source = prepare_portrait_inputs(
-            {"id": 12, "responsibilities": "SQL 日常用于数据清洗。"},
             {
-                "job_requirement": [
-                    {
-                        "id": 25,
-                        "requirement_name": "SQL",
-                        "requirement_type": 2,
-                        "evidence_origin": 1,
-                        "evidence_text": "SQL 优先",
-                        "min_years": 2,
-                        "experience_group": "data",
-                    }
-                ]
+                "qualification_text": (
+                    "985/211优先\n必须全日制本科\n必须是党员\n仅限女性，年龄不超过35岁"
+                ),
             },
+            {},
             field_source_ids=_FIELD_SOURCE_IDS,
         )
-        proposed = _response(source.model_text(), tier="bonus").replace(
-            '"kind": "tool"', '"kind": "skill"'
-        )
-        result = validated_conditions(source, proposed)
-        self.assertEqual(len(result), 1)
+        payload = source.model_text()
+        self.assertNotIn("党员", payload)
+        self.assertNotIn("女性", payload)
+        self.assertNotIn("35岁", payload)
         self.assertEqual(
-            (result[0]["kind"], result[0]["tier"], result[0]["min_value"]),
-            ("tool", "preferred", 2),
+            [
+                (row["tier"], row["kind"])
+                for row in validated_conditions(source, '{"conditions":[]}')
+            ],
+            [("hard", "education_mode"), ("preferred", "school_tier")],
         )
 
     def test_original_is_scoped_and_cannot_promote_a_standalone_gate(self):
@@ -226,14 +535,15 @@ class JobPortraitEvidenceTests(unittest.TestCase):
             "任职要求：必须使用 Polars，或熟悉 Pandas。\r\n年龄 35 岁，硕士及以上。\r\n"
             "Requirements: male candidates only.\r\n学历要求：博士及以上优先。"
         )
+        raw += "\n学历要求：本科及以上。"
         original = PortraitOriginal(35, "input_text", raw)
-        fact = {"id": 12, "education_level_min": 3, "title": "仓储专员"}
+        fact = {"id": 12, "title": "仓储专员"}
         source = prepare_portrait_inputs(
             fact, {}, field_source_ids=_FIELD_SOURCE_IDS, original=original
         )
         payload = source.model_text()
         lines = json.loads(payload)["original"]
-        self.assertEqual([item["line"] for item in lines], [2, 3, 7, 8, 10])
+        self.assertEqual([item["line"] for item in lines], [2, 3, 7, 8, 10, 11])
         self.assertEqual(lines[3]["text"], "硕士及以上")
         self.assertNotIn("hr@example.test", payload)
         self.assertNotIn("131 2345 6789", payload)
@@ -264,14 +574,14 @@ class JobPortraitEvidenceTests(unittest.TestCase):
             [(row["label"], row["tier"], row["basis"]) for row in result],
             [
                 ("本科及以上", "hard", "explicit"),
-                ("DuckDB", "requirement", "inferred"),
-                ("Polars", "requirement", "inferred"),
                 ("博士及以上优先", "preferred", "explicit"),
                 ("Grafana", "preferred", "explicit"),
+                ("DuckDB", "tag", "inferred"),
+                ("Polars", "tag", "inferred"),
             ],
         )
         self.assertEqual(
-            result[1]["evidence"][0],
+            next(row["evidence"][0] for row in result if row["label"] == "DuckDB"),
             {
                 "source_table": "job_parse_snapshot",
                 "source_id": "35",
@@ -289,16 +599,16 @@ class JobPortraitEvidenceTests(unittest.TestCase):
         self.assertEqual(payload, updated.model_text())
         self.assertNotEqual(source.digest("test"), updated.digest("test"))
 
-    def test_confirmed_facts_cover_seven_dimensions_without_invented_constraints(self):
+    def test_confirmed_facts_use_dimensions_relevant_to_the_source(self):
         source = prepare_portrait_inputs(
             {
                 "title": "仓储主管",
                 "company_name": "远岭物流",
                 "industry_concept_code": "HY123456",
-                "education_level_min": 3,
-                "work_years_min": Decimal("2.0"),
-                "work_years_max": Decimal("4.0"),
-                "work_city": "苏州市",
+                "qualification_text": (
+                    "本科及以上\n工作年限：2–4年\n有仓储项目实施经验\n"
+                    "必须持有电工证\n熟练使用 WMS"
+                ),
                 "work_mode": 1,
                 "employment_type": 1,
                 "salary_min": Decimal("7000.00"),
@@ -308,52 +618,23 @@ class JobPortraitEvidenceTests(unittest.TestCase):
                 "responsibilities": "1、带领 8 人仓储团队，优化日清流程。\n2、梳理退货问题，反馈仓库管理。",
             },
             {
-                "job_qualification": [
-                    {
-                        "id": 21,
-                        "accepts_self_study": 2,
-                        "accepts_interns": None,
-                        "related_experience": "有仓储项目实施经验",
-                    }
+                "job_work_address": [
+                    {"id": 23, "work_city": "江苏/苏州市", "city_code": "320500"}
                 ],
                 "job_work_schedule": [
                     {"id": 22, "schedule_text": "早晚轮班（07:00–15:00，15:00–23:00）"}
-                ],
-                "job_requirement": [
-                    {
-                        "id": 25,
-                        "requirement_name": "电工证",
-                        "requirement_type": 5,
-                        "certificate_id": 123,
-                        "evidence_origin": 2,
-                        "is_must_have": 1,
-                    },
-                    {
-                        "id": 26,
-                        "requirement_name": "WMS",
-                        "requirement_type": 2,
-                        "evidence_origin": 1,
-                        "evidence_text": "熟练使用 WMS",
-                        "min_proficiency_code": 3,
-                    },
                 ],
             },
             field_source_ids=_FIELD_SOURCE_IDS
             | {"job_basic": 20, "job_work_address": 23, "job_compensation": 24},
             industry_name="物流与仓储",
         )
-        rows = validated_conditions(source, '{"conditions":[]}')
+        rows = validated_conditions(
+            source, _response(source.model_text(), phrase="WMS", kind="tool")
+        )
         self.assertEqual(
             {row["dimension"] for row in rows},
-            {
-                "basic",
-                "intent",
-                "industry",
-                "occupation",
-                "experience",
-                "credentials",
-                "capability",
-            },
+            {"basic", "intent", "industry_role", "skill_method", "certificate"},
         )
         self.assertNotIn("education_mode", {row["kind"] for row in rows})
         self.assertNotIn("candidate_stage", {row["kind"] for row in rows})
@@ -361,7 +642,8 @@ class JobPortraitEvidenceTests(unittest.TestCase):
         self.assertEqual(by_kind["salary"]["unit"], "CNY/month")
         self.assertEqual(by_kind["salary"]["label"], "7000–9000元/月")
         self.assertEqual(by_kind["work_years"]["max_value"], Decimal("4.0"))
-        self.assertEqual(by_kind["certificate"]["certificate_id"], 123)
+        self.assertEqual(by_kind["certificate"]["tier"], "hard")
+        self.assertEqual(by_kind["tool"]["tier"], "tag")
         self.assertEqual(by_kind["tool"]["min_proficiency_code"], 3)
         self.assertEqual(
             by_kind["responsibility_scope"]["label"], "带领 8 人仓储团队，优化日清流程"
@@ -390,7 +672,7 @@ class JobPortraitEvidenceTests(unittest.TestCase):
             _response(payload, phrase="焊工证", kind="certificate", group="original")
         )["conditions"]
         rows = validated_conditions(source, json.dumps({"conditions": split}))
-        necessary = [row["label"] for row in rows if row["tier"] == "required"]
+        necessary = [row["label"] for row in rows if row["tier"] == "hard"]
         self.assertEqual(necessary, ["必须持有焊工证或电工证"])
         self.assertIn("普通话二级甲等优先", {row["label"] for row in rows})
         self.assertNotIn("education", {row["kind"] for row in rows})
@@ -398,17 +680,9 @@ class JobPortraitEvidenceTests(unittest.TestCase):
     def test_scope_cannot_steal_a_preference_and_schedule_subsets_are_merged(self):
         schedule = "早晚轮班（07:00–15:00，15:00–23:00，含休息一小时"
         source = prepare_portrait_inputs(
-            {},
-            {
-                "job_work_schedule": [{"id": 31, "schedule_text": schedule}],
-                "job_qualification": [
-                    {
-                        "id": 32,
-                        "related_experience": "客服经验，有保险客诉经验优先",
-                    }
-                ],
-            },
-            field_source_ids={},
+            {"qualification_text": "客服经验，有保险客诉经验优先"},
+            {"job_work_schedule": [{"id": 31, "schedule_text": schedule}]},
+            field_source_ids=_FIELD_SOURCE_IDS,
         )
         facts = json.loads(source.model_text())["facts"]
         proposals = [
@@ -456,30 +730,42 @@ class JobPortraitMySQLTests(unittest.TestCase):
         self.addCleanup(self.engine.dispose)
         self.addCleanup(self.delete_test_rows)
         self.job_id = None
+        self.enterContext(
+            patch(
+                "app.dao.job_portrait._recruiting_job",
+                side_effect=lambda: _recruiting_job() & (job.c.id == self.job_id),
+            )
+        )
 
     def delete_test_rows(self):
         if self.job_id is None:
             return
         with self.engine.begin() as connection:
-            owned_profiles = select(job_profile.c.id).where(
-                job_profile.c.job_id == self.job_id
+            owned_profiles = select(job_portrait.c.id).where(
+                job_portrait.c.job_id == self.job_id
             )
+            condition_ids = select(job_requirement.c.id).where(
+                job_requirement.c.job_profile_id.in_(owned_profiles)
+            )
+            for table in (job_requirement_term, job_requirement_evidence):
+                connection.execute(
+                    delete(table).where(table.c.requirement_id.in_(condition_ids))
+                )
             connection.execute(
-                delete(job_portrait_condition).where(
-                    job_portrait_condition.c.job_profile_id.in_(owned_profiles)
+                delete(job_requirement).where(
+                    job_requirement.c.job_profile_id.in_(owned_profiles)
                 )
             )
             connection.execute(
-                delete(job_portrait_build).where(
-                    job_portrait_build.c.job_profile_id.in_(owned_profiles)
+                delete(kb_mapping_occurrence).where(
+                    kb_mapping_occurrence.c.subject_type == "job",
+                    kb_mapping_occurrence.c.subject_id == self.job_id,
                 )
             )
             connection.execute(
-                delete(job_profile).where(job_profile.c.job_id == self.job_id)
+                delete(job_portrait).where(job_portrait.c.job_id == self.job_id)
             )
-            for table in dict.fromkeys(
-                (*JOB_ARCHIVE_FIELD_TABLES.values(), job_recruiting, job_requirement)
-            ):
+            for table in dict.fromkeys(JOB_ARCHIVE_FIELD_TABLES.values()):
                 connection.execute(delete(table).where(table.c.job_id == self.job_id))
             batches = connection.scalars(
                 select(job_parse_snapshot.c.parse_task_id).where(
@@ -494,6 +780,12 @@ class JobPortraitMySQLTests(unittest.TestCase):
             connection.execute(
                 delete(job_parse_task).where(job_parse_task.c.id.in_(batches))
             )
+            connection.execute(
+                delete(sys_operation_log).where(
+                    sys_operation_log.c.domain == "job",
+                    sys_operation_log.c.subject_id == self.job_id,
+                )
+            )
             connection.execute(delete(job).where(job.c.id == self.job_id))
 
     def set_status(self, dao, status):
@@ -506,7 +798,9 @@ class JobPortraitMySQLTests(unittest.TestCase):
             open_headcount=head.open_headcount,
         )
 
-    def prepare_fact(self, details=None, *, education_level_min=3, published=True):
+    def prepare_fact(
+        self, *, degree="本科", additional_qualification="", published=True
+    ):
         with self.engine.begin() as connection:
             parsed_source = (
                 "岗位职责\n日常独立编写 SQL 查询。\n负责维护 DuckDB 数据查询流程。"
@@ -545,10 +839,9 @@ class JobPortraitMySQLTests(unittest.TestCase):
                 self.actor,
                 fields={
                     "title": "数据审核员",
-                    "responsibilities": "日常独立编写 SQL 查询。",
-                    "education_level_min": education_level_min,
+                    "responsibilities": ["日常独立编写 SQL 查询。"],
+                    "qualification_text": f"{degree}及以上\n{additional_qualification}".strip(),
                 },
-                details=details,
             )
             if published:
                 self.set_status(dao, JobStatus.RECRUITING)
@@ -563,6 +856,46 @@ class JobPortraitMySQLTests(unittest.TestCase):
                 self.actor,
             )
 
+    def test_calibration_changes_a_tool_layer_without_changing_its_dimension(self):
+        self.prepare_fact()
+        self.enqueue()
+
+        def generate(_model, _prompt, payload, _timeout):
+            return _response(payload, tier="tag")
+
+        worker = JobPortraitWorker(self.engine, self.settings, generate=generate)
+        self.assertEqual(worker.dispatch(1)["succeeded"], 1)
+        with self.engine.begin() as connection:
+            portraits = JobPortraitDAO(connection)
+            current = portraits.current(self.job_id, ready_only=True)
+            for tier, use in (("hard", "qualification"), ("preferred", "ranking")):
+                tool = next(
+                    row for row in current["conditions"] if row["kind"] == "tool"
+                )
+                current = portraits.calibrate(
+                    self.job_id,
+                    UpdateJobPortrait.model_validate(
+                        {
+                            "expected_change_token": current["change_token"],
+                            "condition": {
+                                "condition_id": str(tool["id"]),
+                                "tier": tier,
+                                "kind": "tool",
+                                "label": "SQL",
+                            },
+                        }
+                    ),
+                    self.actor,
+                )
+                updated = next(
+                    row for row in current["conditions"] if row["kind"] == "tool"
+                )
+                self.assertEqual(
+                    (updated["tier"], updated["dimension"], updated["use"]),
+                    (tier, "skill_method", use),
+                )
+                self.assertEqual(updated["adjustment"]["baseline_tier"], "tag")
+
     def test_backfill_queues_published_jobs_only(self):
         self.prepare_fact(published=False)
         with self.assertRaisesRegex(BusinessError, "先发布"):
@@ -574,8 +907,57 @@ class JobPortraitMySQLTests(unittest.TestCase):
             self.set_status(JobDAO(connection), JobStatus.RECRUITING)
             self.assertEqual(portraits.seed_current(model, self.actor, 1), 1)
 
+    def test_legacy_original_recovers_omitted_conditions_until_qualification_is_edited(
+        self,
+    ):
+        snapshot_id = self.prepare_fact(published=False)
+        with self.engine.begin() as connection:
+            connection.execute(
+                update(job_parse_snapshot)
+                .where(job_parse_snapshot.c.id == snapshot_id)
+                .values(
+                    input_text="任职资格：本科及以上，必须持有电工证。\n优先条件：有设备改造经验。"
+                )
+            )
+            portraits = JobPortraitDAO(connection)
+            prepared = portraits._prepare(self.job_id)
+            self.assertIn(
+                "必须持有电工证",
+                {row["label"] for row in prepared.anchors if row["tier"] == "hard"},
+            )
+
+            dao = JobDAO(connection)
+            self.assertTrue(
+                dao.save_current(
+                    self.job_id,
+                    dao.get(self.job_id).change_token,
+                    self.actor,
+                    fields={"qualification_text": None},
+                )
+            )
+            write_operation_log(
+                connection, "job", self.job_id, action="edit_profile", actor=self.actor
+            )
+            for parsed_json in (
+                {"fields": {}},
+                {"profile": {"qualification_text": "本科及以上"}},
+            ):
+                with self.subTest(parsed_json=parsed_json):
+                    connection.execute(
+                        update(job_parse_snapshot)
+                        .where(job_parse_snapshot.c.id == snapshot_id)
+                        .values(parsed_json=parsed_json)
+                    )
+                    prepared = portraits._prepare(self.job_id)
+                    self.assertFalse(
+                        any(row["tier"] == "hard" for row in prepared.anchors)
+                    )
+                    self.assertIn(
+                        "有设备改造经验", {row["label"] for row in prepared.anchors}
+                    )
+
     def test_independent_chain_failure_retry_and_publication(self):
-        self.prepare_fact(education_level_min=1)
+        self.prepare_fact(degree="高中")
         item = self.enqueue()
         self.assertEqual(item["id"], self.enqueue()["id"])
         self.assertEqual(
@@ -618,10 +1000,14 @@ class JobPortraitMySQLTests(unittest.TestCase):
         with self.engine.begin() as connection:
             dao = JobPortraitDAO(connection)
             connection.execute(
-                update(job_portrait_condition)
+                update(job_requirement_term)
                 .where(
-                    job_portrait_condition.c.job_portrait_build_id == item["id"],
-                    job_portrait_condition.c.kind == "education",
+                    job_requirement_term.c.requirement_id.in_(
+                        select(job_requirement.c.id).where(
+                            job_requirement.c.job_profile_id == item["id"]
+                        )
+                    ),
+                    job_requirement_term.c.kind == "education",
                 )
                 .values(label="高中及以下及以上")
             )
@@ -633,11 +1019,11 @@ class JobPortraitMySQLTests(unittest.TestCase):
             self.assertNotIn("portraitVersion", available.model_dump(by_alias=True))
             self.assertEqual(available.attempt_no, 2)
             self.assertEqual(
-                {row.tier for row in available.conditions}, {"hard", "requirement"}
+                {row.tier for row in available.conditions}, {"hard", "tag"}
             )
             self.assertEqual(
                 JobDAO(connection).get(self.job_id).responsibilities,
-                "日常独立编写 SQL 查询。",
+                ["日常独立编写 SQL 查询。"],
             )
             proof = next(
                 condition
@@ -723,7 +1109,7 @@ class JobPortraitMySQLTests(unittest.TestCase):
                 JobPortraitDAO(connection).current(self.job_id, ready_only=True)
             )
             condition = next(item for item in view.conditions if item.label == "DuckDB")
-            self.assertEqual(condition.tier, "requirement")
+            self.assertEqual(condition.tier, "tag")
             self.assertEqual(condition.evidence[0].source_id, str(confirmed_snapshot))
             self.assertEqual(condition.evidence[0].source_table, "job_parse_snapshot")
             self.assertEqual(condition.evidence[0].line_no, 3)
@@ -763,38 +1149,32 @@ class JobPortraitMySQLTests(unittest.TestCase):
         with self.engine.begin() as connection:
             dao = JobPortraitDAO(connection)
             token = JobDAO(connection).get(self.job_id).facts_token
-            second = dao.enqueue(self.job_id, token, later_model, self.actor)
-            self.assertEqual(second["job_profile_id"], first["job_profile_id"])
             now = database_now(connection)
             old = dao.claim(
                 self.actor, first["model_version"], now, 60, job_id=self.job_id
             )
+            second = dao.enqueue(self.job_id, token, later_model, self.actor)
+            self.assertEqual(second["id"], first["id"])
             new = dao.claim(
                 self.actor, second["model_version"], now, 60, job_id=self.job_id
             )
         with self.engine.begin() as connection:
             dao = JobPortraitDAO(connection)
-            for build in (new, old):
-                inputs = dao.inputs(build)
-                conditions = validated_conditions(
-                    inputs, _response(inputs.model_text())
-                )
-                self.assertEqual(dao.finish(build, conditions=conditions), "succeeded")
-            profile = connection.execute(
-                select(job_profile).where(job_profile.c.job_id == self.job_id)
-            ).one()
-            self.assertEqual(profile.current_build_id, second["id"])
+            inputs = dao.inputs(new)
+            conditions = validated_conditions(inputs, _response(inputs.model_text()))
+            self.assertEqual(dao.finish(new, conditions=conditions), "succeeded")
+            published = dao.current(self.job_id, ready_only=True)
+            self.assertEqual(published["id"], first["id"])
+            self.assertEqual(published["model_version"], later_model)
+            self.assertEqual(dao.finish(old, conditions=[]), "deferred")
+            self.assertEqual(dao.current(self.job_id, ready_only=True), published)
             self.assertEqual(
-                dao.current(self.job_id, ready_only=True)["id"], second["id"]
-            )
-            self.assertCountEqual(
                 connection.scalars(
-                    select(job_portrait_build.c.id).where(
-                        job_portrait_build.c.job_profile_id == profile.id,
-                        job_portrait_build.c.state == JobPortraitState.READY,
+                    select(job_portrait.c.id).where(
+                        job_portrait.c.job_id == self.job_id
                     )
-                ),
-                [first["id"], second["id"]],
+                ).all(),
+                [first["id"]],
             )
 
     def test_refresh_keeps_previous_display_and_publishes_empty_coverage(self):
@@ -813,10 +1193,11 @@ class JobPortraitMySQLTests(unittest.TestCase):
             conditions = validated_conditions(inputs, _response(inputs.model_text()))
             self.assertEqual(dao.finish(pending, conditions=conditions), "succeeded")
             connection.execute(
-                update(job_portrait_build)
-                .where(job_portrait_build.c.id == previous["id"])
+                update(job_portrait)
+                .where(job_portrait.c.id == previous["id"])
                 .values(
                     producer_version="job-portrait-legacy-test",
+                    published_producer_version="job-portrait-legacy-test",
                     input_digest=sha256(b"previous-prompt").digest(),
                 )
             )
@@ -828,7 +1209,8 @@ class JobPortraitMySQLTests(unittest.TestCase):
                 dao.seed_current(previous["model_version"], self.actor, 1), 1
             )
             refreshing = dao.current(self.job_id)
-            self.assertEqual(refreshing["id"], previous["id"])
+            self.assertEqual(refreshing["change_token"], old["change_token"])
+            self.assertEqual(refreshing["conditions"], old["conditions"])
             self.assertTrue(refreshing["refreshing"])
             self.assertFalse(refreshing["coverage_complete"])
 
@@ -841,6 +1223,8 @@ class JobPortraitMySQLTests(unittest.TestCase):
             )
             self.assertEqual(dao.finish(claimed, conditions=[]), "succeeded")
             current = JobPortraitView.model_validate(dao.current(self.job_id))
+            self.assertEqual(current.id, str(previous["id"]))
+            self.assertNotEqual(current.change_token, old["change_token"])
             self.assertEqual(current.state, JobPortraitState.READY)
             self.assertTrue(current.coverage_complete)
             self.assertFalse(current.refreshing)
@@ -848,18 +1232,7 @@ class JobPortraitMySQLTests(unittest.TestCase):
             self.assertEqual(len(current.dimensions), 7)
 
     def test_edit_updates_the_current_archive_and_invalidates_current_portrait(self):
-        snapshot_id = self.prepare_fact(
-            {
-                "job_requirement": [
-                    {
-                        "requirement_type": 2,
-                        "requirement_name": "SQL",
-                        "evidence_origin": 1,
-                        "evidence_text": "SQL 优先",
-                    }
-                ]
-            }
-        )
+        snapshot_id = self.prepare_fact(additional_qualification="SQL 优先")
         self.enqueue()
         worker = JobPortraitWorker(
             self.engine,
@@ -877,9 +1250,16 @@ class JobPortraitMySQLTests(unittest.TestCase):
                 fields={"title": "新档案"},
             )
             profile = connection.execute(
-                select(job_profile).where(job_profile.c.job_id == self.job_id)
+                select(job_portrait).where(job_portrait.c.job_id == self.job_id)
             ).one()
-            self.assertIsNone(profile.current_build_id)
+            self.assertIsNone(profile.change_token)
+            self.assertIsNone(profile.state)
+            published = connection.scalar(
+                select(job_requirement.c.id)
+                .where(job_requirement.c.job_profile_id == profile.id)
+                .limit(1)
+            )
+            self.assertIsNotNone(published)
             self.assertIsNone(JobPortraitDAO(connection).current(self.job_id))
             current = dao.read_current_fact(self.job_id)
             self.assertEqual(current["profile"]["title"], "新档案")

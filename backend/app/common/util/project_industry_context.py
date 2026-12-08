@@ -28,12 +28,18 @@ _EMPLOYER_NATURES = frozenset(
         "外商独资企业",
         "合资企业",
         "中外合资企业",
+        "发债企业",
+        "高新技术企业",
+        "国家高新技术企业",
+        "高新企业",
+        "上市企业",
+        "上市公司",
     }
 )
 
 
 def employer_nature_label(value: str | None) -> str | None:
-    """Preserve an exact ownership label sometimes found in a résumé's industry field."""
+    """Preserve exact employer attributes sometimes entered as résumé industries."""
     if value and resume_lookup_key(value) in _EMPLOYER_NATURES:
         return value.strip()
     return None

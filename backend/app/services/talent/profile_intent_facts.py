@@ -3,6 +3,10 @@
 import re
 
 from app.common.util.credential_privacy import mask_credential_identifiers
+from app.services.talent.profile_dimensions import (
+    INTENT_ACCEPTANCE_LABELS,
+    intent_detail,
+)
 
 _SOURCE = "resume_intent"
 _SALARY_CLAUSE = re.compile(r"[()（），,；;。]\s*")
@@ -67,6 +71,12 @@ def _option(row):
         preferenceNote=_optional_text(row.get("preference_note")),
         workArrangement=_optional_text(row.get("work_arrangement")),
         availableOn=row.get("available_on"),
+        nightShiftAcceptance=row.get("night_shift_acceptance"),
+        preference=row.get("preference"),
+        rotatingShiftAcceptance=row.get("rotating_shift_acceptance"),
+        travelAcceptance=row.get("travel_acceptance"),
+        onSiteAssignmentAcceptance=row.get("on_site_assignment_acceptance"),
+        maxTravelDaysPerMonth=row.get("max_travel_days_per_month"),
     )
 
 
@@ -92,6 +102,11 @@ def _source(row, revision):
         ),
         None,
     )
+    if snippet is None and any(
+        row.get(key) is not None
+        for key in (*INTENT_ACCEPTANCE_LABELS, "max_travel_days_per_month")
+    ):
+        snippet = (_optional_text(intent_detail(row)) or "")[:500] or None
     return _fields(
         resumeId=str(row["resume_id"]),
         revision=revision,

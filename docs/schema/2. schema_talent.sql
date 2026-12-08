@@ -115,7 +115,7 @@ CREATE TABLE talent_match_candidate (
 -- 画像主表只提供当前发布版；主简历切换时当前选源可能与上次发布版不同。
 -- 工龄以整月计，来源为 MERGED_PERIODS 或 RESUME_ARCHIVE，资料不足时为空。
 -- source_manifest 保存来源修订、采纳记录与知识依据，build_meta 保存构建任务与版本。
-CREATE TABLE talent_profile (
+CREATE TABLE talent_portrait (
   id BIGINT NOT NULL AUTO_INCREMENT COMMENT '画像主键',
   talent_id BIGINT NOT NULL COMMENT '人才 ID',
   published_resume_id BIGINT COMMENT '已发布画像采用的主简历 ID',
@@ -123,6 +123,8 @@ CREATE TABLE talent_profile (
   profile_version INTEGER UNSIGNED NOT NULL DEFAULT 0 COMMENT '画像版本',
   input_digest BINARY(32) COMMENT '画像输入摘要',
   generator_version VARCHAR(64) COMMENT '生成器版本',
+  facet_version INTEGER UNSIGNED COMMENT '发布采用的 facet 版本',
+  lexicon_version INTEGER UNSIGNED COMMENT '发布采用的词库版本',
   state TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '画像状态 1 待生成、2 可用、3 已撤下、4 生成失败、5 生成中、6 待更新',
   generated_at DATETIME(3) COMMENT '最近成功生成时间',
   failure_code VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin COMMENT '失败原因编码',
@@ -151,11 +153,14 @@ CREATE TABLE talent_profile (
 )ENGINE=InnoDB CHARSET=utf8mb4 COLLATE utf8mb4_0900_ai_ci COMMENT='人才当前画像发布版与规则指标';
 
 -- 规则或模型派生信号按当前画像版本、经历范围、概念、关系去重。
--- method 区分 RULE、LLM、RULE_LLM；publish_status 区分 published、context。
-CREATE TABLE talent_profile_signal (
+-- method 区分 DIRECT、RULE、LLM、RULE_LLM；publish_status 区分 published、context。
+CREATE TABLE talent_portrait_signal (
   id BIGINT NOT NULL AUTO_INCREMENT,
   profile_id BIGINT NOT NULL,
   profile_version INTEGER UNSIGNED NOT NULL,
+  facet_code VARCHAR(48) CHARACTER SET ascii COLLATE ascii_bin,
+  facet_version INTEGER UNSIGNED,
+  lexicon_version INTEGER UNSIGNED,
   signal_key BINARY(32) NOT NULL,
   signal_type VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   scope_type VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
@@ -181,14 +186,16 @@ CREATE TABLE talent_profile_signal (
   PRIMARY KEY (id),
   CONSTRAINT uk_profile_signal_key UNIQUE (profile_id, profile_version, signal_key),
   KEY idx_profile_signal_owner (profile_id, profile_version, signal_type, id),
-  KEY idx_profile_signal_recall (catalog_type, concept_code, relation_type, publish_status, profile_id, profile_version)
+  KEY idx_profile_signal_recall (catalog_type, concept_code, relation_type, publish_status, profile_id, profile_version),
+  KEY idx_profile_signal_facet (facet_code, catalog_type, concept_code, publish_status, profile_id, profile_version)
 )ENGINE=InnoDB CHARSET=utf8mb4 COMMENT='画像发布版本的职业信号与计算结果' COLLATE utf8mb4_0900_ai_ci;
 
 -- 亮点、待核实项和风险判定。复核依据为同一结论键及同一证据摘要。
-CREATE TABLE talent_profile_finding (
+CREATE TABLE talent_portrait_finding (
   id BIGINT NOT NULL AUTO_INCREMENT,
   profile_id BIGINT NOT NULL,
   profile_version INTEGER UNSIGNED NOT NULL,
+  facet_code VARCHAR(48) CHARACTER SET ascii COLLATE ascii_bin,
   finding_key BINARY(32) NOT NULL,
   evidence_digest BINARY(32),
   method VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
@@ -214,7 +221,7 @@ CREATE TABLE talent_profile_finding (
   KEY idx_talent_profile_finding_owner (profile_id, profile_version, finding_type, is_deleted, display_order, id)
 )ENGINE=InnoDB CHARSET=utf8mb4 COMMENT='人才画像亮点与待核实项' COLLATE utf8mb4_0900_ai_ci;
 
-CREATE TABLE talent_profile_supplement (
+CREATE TABLE talent_portrait_supplement (
   id BIGINT NOT NULL AUTO_INCREMENT COMMENT '补充事实采纳记录主键',
   talent_id BIGINT NOT NULL COMMENT '人才 ID',
   supplement_type TINYINT UNSIGNED NOT NULL COMMENT '补充类型 1 资质与荣誉、2 历史能力、3 历史教育、4 历史任职、5 历史项目',
@@ -245,7 +252,7 @@ CREATE TABLE talent_profile_supplement (
 
 -- 每条证据对应同版本的 metric、signal 或 finding。指标由 target_key 标明。
 -- 跨域来源通过简历 ID、修订和明细行或原文位置定位，补充来源带采纳 ID。
-CREATE TABLE talent_profile_evidence (
+CREATE TABLE talent_portrait_evidence (
   id BIGINT NOT NULL AUTO_INCREMENT,
   profile_id BIGINT NOT NULL,
   profile_version INTEGER UNSIGNED NOT NULL,

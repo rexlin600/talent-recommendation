@@ -3,6 +3,7 @@
 from sqlalchemy import and_, or_, select
 
 from app.common.constants.talent_constants import CONFIDENCE_ONLY_EXPERIENCE_CATALOGS
+from app.common.util.project_industry_context import employer_nature_label
 from app.common.util.resume_contact_mask import ResumeContactMask
 from app.common.util.resume_text_util import resume_lookup_key
 from app.models.knowledge import (
@@ -11,9 +12,9 @@ from app.models.knowledge import (
     kb_mapping_occurrence,
 )
 from app.models.talent import (
-    talent_profile_evidence,
-    talent_profile_finding,
-    talent_profile_signal,
+    talent_portrait_evidence,
+    talent_portrait_finding,
+    talent_portrait_signal,
 )
 from app.schemas.talent_profile import (
     ProfileEvidence,
@@ -32,15 +33,6 @@ from app.services.talent.profile_dimensions import (
     experience_period,
 )
 
-DIMENSION_LABELS = {
-    "education": "基本信息",
-    "intent": "求职意向",
-    "industry_company": "行业与企业",
-    "position_function": "岗位与职能",
-    "experience": "经历与项目",
-    "credential_language": "证书与语言",
-    "skill_method": "技能与方法",
-}
 TAG_CATEGORIES = {
     1: ("兴趣爱好", None),
     2: ("岗位", "position_function"),
@@ -125,7 +117,7 @@ _FIELDS = {
     "position_title": "岗位",
     "role_name": "承担角色",
     "industry_name": "行业",
-    "employer_nature": "企业性质",
+    "employer_nature": "企业属性",
     "function_name": "职能",
     "work_city": "工作城市",
     "team_size": "团队人数",
@@ -167,7 +159,14 @@ _FIELDS = {
     "available_on": "最早到岗日期",
     "work_arrangement": "工作安排",
     "preference_note": "限制与偏好",
+    "preference": "意向偏好",
+    "is_primary": "主要意向",
     "reported_on": "意向披露日期",
+    "night_shift_acceptance": "夜班",
+    "rotating_shift_acceptance": "轮班",
+    "travel_acceptance": "出差",
+    "on_site_assignment_acceptance": "驻场",
+    "max_travel_days_per_month": "每月最多出差天数",
     "expected_position_concept_code": "期望岗位编码",
     "expected_industry_concept_code": "期望行业编码",
     "expected_function_concept_code": "期望职能编码",
@@ -193,6 +192,22 @@ _CHOICES = {
     },
     "expected_job_type": {1: "全职", 2: "兼职", 3: "实习", 4: "不限"},
     "salary_period": {1: "按月", 2: "按年", 3: "按日", 4: "按小时"},
+    "preference": {
+        "preferred": "首选",
+        "acceptable": "可接受",
+        "excluded": "明确排除",
+        "unspecified": "尚未表态",
+    },
+    "is_primary": {0: "否", 1: "是"},
+    **{
+        key: {0: "不接受", 1: "接受"}
+        for key in (
+            "night_shift_acceptance",
+            "rotating_shift_acceptance",
+            "travel_acceptance",
+            "on_site_assignment_acceptance",
+        )
+    },
     "origin": {
         "experience": "经历原文",
         "company_directory": "企业目录",
@@ -239,6 +254,8 @@ def _tag_groups(dimensions, summary):
         for tag in summary.get("derived_tags", ())
     )
     for values, refs, snippet in projections:
+        if values["tag_type"] in (4, 5) and employer_nature_label(values["tag_name"]):
+            continue
         code = values.get("concept_code")
         key = values["tag_type"], code, None if code else values["tag_name"].casefold()
         _, evidence, attributes = groups.setdefault(key, (values, {}, []))
@@ -373,7 +390,7 @@ def _tag_reviews(connection, owner, manifest, revisions, tags):
 
 
 def _published_records(connection, model, kind, publication, *filters):
-    proof, c = talent_profile_evidence.c, model.c
+    proof, c = talent_portrait_evidence.c, model.c
     revisions = {
         row["resume_id"]: row["revision"]
         for row in publication["source_manifest"]["sources"]
@@ -395,7 +412,7 @@ def _published_records(connection, model, kind, publication, *filters):
         )
         .select_from(
             model.outerjoin(
-                talent_profile_evidence,
+                talent_portrait_evidence,
                 and_(
                     proof.profile_id == c.profile_id,
                     proof.profile_version == c.profile_version,
@@ -439,11 +456,11 @@ def _public_evidence(row):
 
 def restore_published_semantics(connection, publication, inputs):
     """Reattach accepted experience evidence and its contextual inferences."""
-    s = talent_profile_signal.c
+    s = talent_portrait_signal.c
     candidates, blockers = {}, {}
     for row, evidence in _published_records(
         connection,
-        talent_profile_signal,
+        talent_portrait_signal,
         "signal",
         publication,
         s.method == "LLM",
@@ -515,11 +532,11 @@ def restore_published_semantics(connection, publication, inputs):
 
 def published_findings(connection, publication):
     """Read versioned findings and reconstruct the existing public assistance envelope."""
-    f = talent_profile_finding.c
+    f = talent_portrait_finding.c
     records = sorted(
         _published_records(
             connection,
-            talent_profile_finding,
+            talent_portrait_finding,
             "finding",
             publication,
             f.finding_type.in_((1, 2, 4)),

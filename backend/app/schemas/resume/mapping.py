@@ -24,6 +24,7 @@ CatalogName = Literal[
     "certificate",
 ]
 ReviewStatus = Literal["pending", "deferred", "ignored", "mapped"]
+MappingSubject = Literal["resume", "talent", "job"]
 ShortText = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=256)
 ]
@@ -35,6 +36,8 @@ class MappingQuery(PageRequest, ResumeData):
     catalog: CatalogName | None = None
     q: ShortText | None = None
     resume_id: RecordId | None = None
+    job_id: RecordId | None = None
+    subject_type: MappingSubject | None = None
     parse_task_id: RecordId | None = None
     term_key: Annotated[str, StringConstraints(min_length=1, max_length=512)] | None = (
         None
@@ -69,21 +72,27 @@ class NewTerm(ResumeData):
 class MappingGroup(ResumeData):
     label: str
     resume_id: RecordId | None = None
+    job_id: RecordId | None = None
     catalog: CatalogName | None = None
     term_key: str | None = None
     occurrence_count: int
     resume_count: int
+    job_count: int = 0
 
 
 class MappingGroups(Page[MappingGroup]):
     occurrence_count: int = Field(alias="occurrenceCount")
     resume_count: int = Field(alias="resumeCount")
+    job_count: int = Field(default=0, alias="jobCount")
 
 
 class MappingOccurrence(ResumeData):
     talent_id: RecordId | None = None
     id: RecordId
-    resume_id: RecordId
+    resume_id: RecordId | None = None
+    subject_type: MappingSubject = "resume"
+    job_id: RecordId | None = None
+    requirement_id: RecordId | None = None
     revision: int
     current: bool
     editable: bool
@@ -144,6 +153,11 @@ class MappingResume(ResumeData):
     revision: int | None
 
 
+class MappingJob(ResumeData):
+    job_id: RecordId
+    portrait_token: str | None = None
+
+
 class MappingReceipt(ResumeData):
     request_key: UUID
     applied: int
@@ -151,3 +165,5 @@ class MappingReceipt(ResumeData):
     reference: str | None = None
     resume_count: int
     resumes: list[MappingResume] = Field(default_factory=list)
+    job_count: int = 0
+    jobs: list[MappingJob] = Field(default_factory=list)

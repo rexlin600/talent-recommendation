@@ -618,7 +618,7 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
         self.assertEqual(self.page("terms", catalog="skill", q=original)["total"], 1)
 
     def test_portrait_extracted_tool_enters_review_and_published_alias_is_reused(self):
-        from app.models.talent import talent_profile, talent_profile_signal
+        from app.models.talent import talent_portrait, talent_portrait_signal
         from app.services.talent.profile_worker import ProfileWorker
         from tests.test_profile_worker_workflow import ProfileLifecycleTests
 
@@ -634,8 +634,8 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
                 worker.build(20)
                 with self.engine.connect() as connection:
                     state = connection.scalar(
-                        select(talent_profile.c.state).where(
-                            talent_profile.c.talent_id == owner
+                        select(talent_portrait.c.state).where(
+                            talent_portrait.c.talent_id == owner
                         )
                     )
                 if state == 2:
@@ -643,14 +643,14 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
             self.fail("画像未发布")
 
         def practiced_tool(owner, label):
-            table = talent_profile_signal.c
-            profile = talent_profile.c
+            table = talent_portrait_signal.c
+            profile = talent_portrait.c
             with self.engine.connect() as connection:
                 return connection.scalar(
                     select(table.concept_code)
                     .select_from(
-                        talent_profile_signal.join(
-                            talent_profile,
+                        talent_portrait_signal.join(
+                            talent_portrait,
                             table.profile_id == profile.id,
                         )
                     )

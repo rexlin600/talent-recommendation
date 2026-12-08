@@ -1,8 +1,9 @@
 from decimal import ROUND_HALF_UP, Decimal
 
-from sqlalchemy import Engine, and_, case, func, or_, select
+from sqlalchemy import Engine, String, and_, case, cast, func, literal, or_, select
 
 from app.common.enums.talent_enums import ProfileState, TalentState
+from app.common.facets import FACET_VERSION
 from app.common.util.database_util import one
 from app.common.util.datetime_util import api_time, database_time
 from app.common.util.experience_catalog import canonical_catalog_entry
@@ -23,7 +24,12 @@ from app.models.resume import (
     resume_intent,
     resume_work_experience,
 )
-from app.models.talent import talent, talent_profile, talent_resume
+from app.models.talent import (
+    talent,
+    talent_portrait,
+    talent_portrait_signal,
+    talent_resume,
+)
 from app.schemas.talent import (
     TalentDetail,
     TalentDirectorySearch,
@@ -31,6 +37,7 @@ from app.schemas.talent import (
     TalentSource,
     TalentSummary,
 )
+from app.services.talent.profile_facet_projection import FACET_FACT
 from app.services.talent.profile_visibility import published_previews
 
 _MASK = ResumeContactMask([])
@@ -141,7 +148,7 @@ def _directory_cities():
 def _select_summary(source=None, cities=None, *, include_demographics=False):
     source = _directory_source() if source is None else source
     location, expected_city = _directory_cities() if cities is None else cities
-    t, p, r = talent.c, talent_profile.c, resume.c
+    t, p, r = talent.c, talent_portrait.c, resume.c
     basic, education, work, intent = (
         resume_basic.c,
         resume_education.c,
@@ -187,7 +194,7 @@ def _select_summary(source=None, cities=None, *, include_demographics=False):
         p.profile_version,
         p.total_work_months,
     ).select_from(
-        source.outerjoin(talent_profile, and_(p.talent_id == t.id, p.is_deleted == 0))
+        source.outerjoin(talent_portrait, and_(p.talent_id == t.id, p.is_deleted == 0))
     )
 
 
@@ -208,6 +215,11 @@ def _summary(row, preview=None):
     )
     months = row["total_work_months"]
     industry = row["resume_industry"]
+    visible_industries = [
+        name
+        for name in published.get("industries") or []
+        if not employer_nature_label(name)
+    ]
     return TalentSummary.model_validate(
         {key: row[key] for key in TalentSummary.model_fields if key in row}
         | {
@@ -220,7 +232,7 @@ def _summary(row, preview=None):
             if row["profile_state"] == ProfileState.AVAILABLE and not preview
             else row["profile_state"],
             "profile_highlights": published.get("highlights", []),
-            "industries": published.get("industries")
+            "industries": visible_industries
             or (
                 [_MASK.text(industry)]
                 if industry and not employer_nature_label(industry)
@@ -254,12 +266,25 @@ def _directory_filters(params: TalentDirectorySearch, location, expected_city):
         resume_education.c,
     )
     filters = list(_visible_talents())
+    location = _published_filter("BASIC.LOCATION", resume_basic, location)
+    expected_city = _published_filter(
+        "INTENT.CITY",
+        resume_intent,
+        expected_city,
+        paths=("displayName", ("value", "raw"), ("value", "name"), ("value", "code")),
+    )
+    company = _published_filter(
+        "COMPANY.EMPLOYER", resume_work_experience, work.company_name
+    )
+    position = _published_filter(
+        "ROLE.POSITION", resume_work_experience, work.position_title
+    )
     if term := params.q:
         fields = (
             basic.name,
             location,
-            work.company_name,
-            work.position_title,
+            company,
+            position,
         )
         matches = [field.contains(term, autoescape=True) for field in fields]
         if (
@@ -272,15 +297,26 @@ def _directory_filters(params: TalentDirectorySearch, location, expected_city):
         filters.append(or_(*matches))
     for value, field in (
         (params.city, location),
-        (params.school, education.school_name),
-        (params.company, work.company_name),
-        (params.position, work.position_title),
+        (
+            params.school,
+            _published_filter("BASIC.SCHOOL", resume_education, education.school_name),
+        ),
+        (params.company, company),
+        (params.position, position),
         (params.expected_city, expected_city),
     ):
         if value is not None:
             filters.append(field.contains(value, autoescape=True))
     if params.education_level is not None:
-        filters.append(education.education_level == params.education_level)
+        filters.append(
+            _published_filter(
+                "BASIC.EDU_LEVEL",
+                resume_education,
+                education.education_level,
+                numeric=True,
+            )
+            == params.education_level
+        )
     if params.job_search_status is not None:
         filters.append(t.job_search_status == params.job_search_status)
     if params.updated_from is not None:
@@ -288,6 +324,57 @@ def _directory_filters(params: TalentDirectorySearch, location, expected_city):
     if params.updated_to is not None:
         filters.append(t.updated_at < database_time(params.updated_to))
     return filters
+
+
+def _published_filter(
+    facet, source_model, legacy_value, *, paths=("value",), numeric=False
+):
+    """Use the published version of the same directory-selected source record."""
+    p, r, s = talent_portrait.c, resume.c, talent_portrait_signal.c
+    current = and_(
+        p.state == ProfileState.AVAILABLE,
+        p.facet_version == FACET_VERSION,
+        p.published_resume_id == r.id,
+        p.published_resume_revision == r.revision,
+    )
+    value = (
+        s.value_num
+        if numeric
+        else func.coalesce(
+            *(s.details_json[path].as_string() for path in paths), s.value_code
+        )
+    )
+    scope = (
+        s.scope_type == "talent"
+        if source_model is resume_basic
+        else s.scope_key
+        == cast(r.id, String)
+        + literal(f"/{source_model.name}/")
+        + cast(source_model.c.id, String)
+    )
+    if source_model is resume_intent:
+        scope = and_(
+            scope,
+            func.coalesce(s.details_json["preference"].as_string(), "") != "excluded",
+        )
+    published = (
+        select(value)
+        .where(
+            s.profile_id == p.id,
+            s.profile_version == p.profile_version,
+            s.facet_version == p.facet_version,
+            scope,
+            s.facet_code == facet,
+            s.signal_type == FACET_FACT,
+            s.publish_status == "published",
+            s.is_deleted == 0,
+        )
+        .order_by(s.id)
+        .limit(1)
+        .correlate(resume, talent_portrait, source_model)
+        .scalar_subquery()
+    )
+    return case((current, published), else_=legacy_value)
 
 
 def list_talents(engine: Engine, params: TalentDirectorySearch) -> TalentList:
@@ -302,7 +389,7 @@ def list_talents(engine: Engine, params: TalentDirectorySearch) -> TalentList:
         counts = dict(
             connection.execute(
                 select(t.state, func.count())
-                .select_from(source)
+                .select_from(*visible.get_final_froms())
                 .where(*filters)
                 .group_by(t.state)
             ).all()

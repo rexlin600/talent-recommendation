@@ -11,7 +11,7 @@ const evidence = ref<ParseEvidence['evidence']>()
 let request: AbortController | undefined
 const matches = computed(() => evidence.value?.filter(entry => entry.field === props.item.sourceField) ?? [])
 async function load() {
-  if (!props.item.parseTaskId || busy.value || evidence.value) return
+  if (!props.item.resumeId || !props.item.parseTaskId || busy.value || evidence.value) return
   request?.abort()
   const current = new AbortController()
   request = current
@@ -40,7 +40,7 @@ function toggle() {
 }
 </script>
 <template>
-  <div v-if="item.parseTaskId" class="field-evidence">
+  <div v-if="item.resumeId && item.parseTaskId" class="field-evidence">
     <button type="button" class="text-button" :aria-expanded="open" @click="toggle">原文证据</button>
     <div v-if="open" class="quotes">
       <span v-if="busy">正在读取…</span>

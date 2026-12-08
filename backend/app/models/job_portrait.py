@@ -1,31 +1,31 @@
-"""Current job portrait, build executions, and grounded recall conditions."""
+"""Current job portrait and its grounded recall conditions."""
 
-from sqlalchemy import CheckConstraint, Column, Index, text
+from sqlalchemy import Column, Index, literal, select, text, union_all
 from sqlalchemy.dialects import mysql
 
 from app.common.enums.job_enums import JobPortraitState
-from app.models.job import _ascii, _check_codes, _table
+from app.models.job import _ascii, _table
 
-job_profile = _table(
-    "job_profile",
+job_portrait = _table(
+    "job_portrait",
     Column("job_id", mysql.BIGINT(), nullable=False),
-    Column("current_build_id", mysql.BIGINT()),
-)
-Index("uk_job_profile_job", job_profile.c.job_id, unique=True)
-
-job_portrait_build = _table(
-    "job_portrait_build",
-    Column("job_profile_id", mysql.BIGINT(), nullable=False),
-    Column("facts_token", mysql.INTEGER(unsigned=True), nullable=False),
-    Column("base_build_id", mysql.BIGINT(), comment="人工生效版本所依据的 AI 构建 ID"),
-    Column("input_digest", mysql.BINARY(32), nullable=False),
-    Column("model_version", mysql.VARCHAR(96), nullable=False),
-    Column("producer_version", mysql.VARCHAR(64), nullable=False),
+    Column("facts_token", mysql.INTEGER(unsigned=True)),
+    Column("change_token", _ascii(32), comment="当前生效画像的并发校验令牌"),
+    Column("facet_version", mysql.INTEGER(unsigned=True)),
+    Column("lexicon_version", mysql.INTEGER(unsigned=True)),
+    Column("published_producer_version", mysql.VARCHAR(64)),
+    Column(
+        "is_calibrated",
+        mysql.TINYINT(unsigned=True),
+        nullable=False,
+        server_default=text("0"),
+    ),
+    Column("input_digest", mysql.BINARY(32)),
+    Column("model_version", mysql.VARCHAR(96)),
+    Column("producer_version", mysql.VARCHAR(64)),
     Column(
         "state",
         mysql.TINYINT(unsigned=True),
-        nullable=False,
-        server_default=text("1"),
         comment=JobPortraitState.__doc__,
     ),
     Column(
@@ -40,105 +40,182 @@ job_portrait_build = _table(
     Column("finished_at", mysql.DATETIME(fsp=3)),
     Column("failure_code", _ascii(64)),
     Column("failure_reason", mysql.VARCHAR(512)),
-    _check_codes("ck_current_job_portrait_build_state", "state", JobPortraitState),
 )
+Index("uk_job_profile_job", job_portrait.c.job_id, unique=True)
 Index(
-    "uk_job_portrait_build_input",
-    job_portrait_build.c.job_profile_id,
-    job_portrait_build.c.facts_token,
-    job_portrait_build.c.input_digest,
-    unique=True,
-)
-Index(
-    "idx_job_portrait_build_pick",
-    job_portrait_build.c.state,
-    job_portrait_build.c.is_deleted,
-    job_portrait_build.c.lease_expire_at,
-    job_portrait_build.c.id,
-)
-Index(
-    "idx_job_portrait_build_current",
-    job_portrait_build.c.job_profile_id,
-    job_portrait_build.c.facts_token,
-    job_portrait_build.c.state,
-    job_portrait_build.c.is_deleted,
-    job_portrait_build.c.id,
+    "idx_job_profile_pick",
+    job_portrait.c.state,
+    job_portrait.c.is_deleted,
+    job_portrait.c.lease_expire_at,
+    job_portrait.c.id,
 )
 
-job_portrait_condition = _table(
-    "job_portrait_condition",
+
+job_requirement = _table(
+    "job_requirement",
     Column("job_profile_id", mysql.BIGINT(), nullable=False),
-    Column("job_portrait_build_id", mysql.BIGINT(), nullable=False),
+    Column("portrait_token", _ascii(32), nullable=False),
     Column("sort_order", mysql.SMALLINT(unsigned=True), nullable=False),
-    Column("tier", _ascii(16), nullable=False),
-    Column("dimension", _ascii(24), nullable=False),
+    Column("facet_code", _ascii(48), nullable=False),
     Column("kind", _ascii(24), nullable=False),
     Column("label", mysql.VARCHAR(192), nullable=False),
+    Column("tier", _ascii(16), nullable=False),
+    Column("strength", _ascii(8)),
+    Column("basis", _ascii(16), nullable=False),
+    Column("priority", mysql.TINYINT(unsigned=True), nullable=False),
+    Column("enabled", mysql.TINYINT(unsigned=True), nullable=False),
+    Column("use_gate", mysql.TINYINT(unsigned=True), nullable=False),
+    Column("use_rank", mysql.TINYINT(unsigned=True), nullable=False),
+    Column("use_recall", mysql.TINYINT(unsigned=True), nullable=False),
+    Column("experience_group", _ascii(64)),
+    Column("group_operator", _ascii(3)),
+    Column("same_experience", mysql.TINYINT(unsigned=True), nullable=False),
+    Column("adjustment", mysql.JSON(none_as_null=True)),
+    Column("legacy_table", _ascii(32)),
+    Column("legacy_id", mysql.BIGINT()),
+)
+Index(
+    "uk_job_requirement_version_order",
+    job_requirement.c.job_profile_id,
+    job_requirement.c.portrait_token,
+    job_requirement.c.sort_order,
+    unique=True,
+)
+
+
+job_requirement_term = _table(
+    "job_requirement_term",
+    Column("requirement_id", mysql.BIGINT(), nullable=False),
+    Column("sort_order", mysql.SMALLINT(unsigned=True), nullable=False),
+    Column("facet_code", _ascii(48), nullable=False),
+    Column("kind", _ascii(24), nullable=False),
+    Column("label", mysql.VARCHAR(192), nullable=False),
+    Column("catalog", _ascii(32)),
+    Column("concept_ref", mysql.VARCHAR(64, collation="utf8mb4_bin")),
     Column("concept_code", mysql.VARCHAR(64, collation="utf8mb4_bin")),
     Column("certificate_id", mysql.BIGINT()),
     Column("min_value", mysql.DECIMAL(10, 2)),
     Column("max_value", mysql.DECIMAL(10, 2)),
+    Column(
+        "max_soft",
+        mysql.TINYINT(unsigned=True),
+        nullable=False,
+        server_default=text("0"),
+    ),
+    Column("recency_months", mysql.SMALLINT(unsigned=True)),
     Column("unit", _ascii(16)),
     Column("min_proficiency_code", mysql.TINYINT(unsigned=True)),
-    Column("experience_group", _ascii(64)),
-    Column("basis", _ascii(16), nullable=False),
-    Column("evidence", mysql.JSON(none_as_null=True), nullable=False),
-    Column(
-        "priority",
-        mysql.TINYINT(unsigned=True),
-        nullable=False,
-        server_default=text("2"),
-        comment="优先级 1 补充、2 常规、3 高",
-    ),
-    Column(
-        "enabled",
-        mysql.TINYINT(unsigned=True),
-        nullable=False,
-        server_default=text("1"),
-        comment="条件启用状态 0 已停用、1 启用",
-    ),
-    Column("rule", mysql.JSON(none_as_null=True), comment="结构化复合条件及经历范围"),
-    Column(
-        "adjustment",
-        mysql.JSON(none_as_null=True),
-        comment="人工修改、原始条件及审计信息",
-    ),
-    CheckConstraint(
-        "tier IN ('hard', 'required', 'requirement', 'preferred', 'bonus')",
-        name="ck_current_job_portrait_condition_tier",
-    ),
-    CheckConstraint(
-        "basis IN ('explicit', 'inferred')",
-        name="ck_current_job_portrait_condition_basis",
-    ),
-    CheckConstraint(
-        "tier <> 'hard' OR basis = 'explicit'",
-        name="ck_current_job_portrait_condition_hard",
-    ),
-    CheckConstraint(
-        "min_value <= max_value", name="ck_current_job_portrait_condition_range"
-    ),
-    CheckConstraint(
-        "JSON_TYPE(evidence) = 'ARRAY' AND (JSON_LENGTH(evidence) > 0 OR adjustment IS NOT NULL)",
-        name="ck_job_portrait_calibration_evidence",
-    ),
-    CheckConstraint("priority IN (1, 2, 3)", name="ck_job_portrait_condition_priority"),
 )
 Index(
-    "uk_job_portrait_condition_order",
-    job_portrait_condition.c.job_portrait_build_id,
-    job_portrait_condition.c.sort_order,
+    "uk_job_requirement_term_order",
+    job_requirement_term.c.requirement_id,
+    job_requirement_term.c.sort_order,
     unique=True,
 )
 Index(
-    "idx_job_portrait_condition_concept",
-    job_portrait_condition.c.dimension,
-    job_portrait_condition.c.concept_code,
-    job_portrait_condition.c.tier,
-    job_portrait_condition.c.job_profile_id,
+    "idx_job_requirement_term_concept",
+    job_requirement_term.c.facet_code,
+    job_requirement_term.c.catalog,
+    job_requirement_term.c.concept_ref,
+)
+
+
+job_requirement_evidence = _table(
+    "job_requirement_evidence",
+    Column("requirement_id", mysql.BIGINT(), nullable=False),
+    Column("sort_order", mysql.SMALLINT(unsigned=True), nullable=False),
+    Column("source_table", _ascii(64), nullable=False),
+    Column("source_id", mysql.BIGINT(), nullable=False),
+    Column("source_field", _ascii(64), nullable=False),
+    Column("line_no", mysql.INTEGER(unsigned=True)),
+    Column("quote", mysql.TEXT(), nullable=False),
+    Column("source_hash", mysql.BINARY(32), nullable=False),
 )
 Index(
-    "idx_job_portrait_condition_profile",
-    job_portrait_condition.c.job_profile_id,
-    job_portrait_condition.c.job_portrait_build_id,
+    "uk_job_requirement_evidence_order",
+    job_requirement_evidence.c.requirement_id,
+    job_requirement_evidence.c.sort_order,
+    unique=True,
 )
+
+
+def _condition_table(name):
+    table = _table(
+        f"job_portrait_{name}",
+        Column("job_profile_id", mysql.BIGINT(), nullable=False),
+        Column("sort_order", mysql.SMALLINT(unsigned=True), nullable=False),
+        Column("tier", _ascii(16), nullable=False),
+        Column("dimension", _ascii(24), nullable=False),
+        Column("kind", _ascii(24), nullable=False),
+        Column("label", mysql.VARCHAR(192), nullable=False),
+        Column("concept_code", mysql.VARCHAR(64, collation="utf8mb4_bin")),
+        Column("certificate_id", mysql.BIGINT()),
+        Column("min_value", mysql.DECIMAL(10, 2)),
+        Column("max_value", mysql.DECIMAL(10, 2)),
+        Column("unit", _ascii(16)),
+        Column("min_proficiency_code", mysql.TINYINT(unsigned=True)),
+        Column("experience_group", _ascii(64)),
+        Column("basis", _ascii(16), nullable=False),
+        Column("evidence", mysql.JSON(none_as_null=True), nullable=False),
+        Column(
+            "priority",
+            mysql.TINYINT(unsigned=True),
+            nullable=False,
+            server_default=text("2"),
+            comment="优先级 1 补充、2 常规、3 高",
+        ),
+        Column(
+            "enabled",
+            mysql.TINYINT(unsigned=True),
+            nullable=False,
+            server_default=text("1"),
+            comment="条件启用状态 0 已停用、1 启用",
+        ),
+        Column(
+            "rule", mysql.JSON(none_as_null=True), comment="结构化复合条件及经历范围"
+        ),
+        Column(
+            "adjustment",
+            mysql.JSON(none_as_null=True),
+            comment="人工修改、原始条件及审计信息",
+        ),
+    )
+    Index(
+        f"uk_job_portrait_{name}_order",
+        table.c.job_profile_id,
+        table.c.sort_order,
+        unique=True,
+    )
+    Index(
+        f"idx_job_portrait_{name}_concept",
+        table.c.dimension,
+        table.c.concept_code,
+        table.c.job_profile_id,
+    )
+    return table
+
+
+job_portrait_fact = _condition_table("fact")
+job_portrait_necessity = _condition_table("necessity")
+job_portrait_preference = _condition_table("preference")
+job_portrait_bonus = _condition_table("bonus")
+
+PORTRAIT_CONDITION_TABLES = {
+    "hard": job_portrait_fact,
+    "required": job_portrait_necessity,
+    "requirement": job_portrait_preference,
+    "preferred": job_portrait_preference,
+    "bonus": job_portrait_bonus,
+}
+
+
+def portrait_conditions(*filters):
+    """Read the four old tables during the cutover backfill."""
+    return union_all(
+        *(
+            select(table, literal(table.name).label("legacy_table")).where(
+                *(criterion(table.c) for criterion in filters)
+            )
+            for table in dict.fromkeys(PORTRAIT_CONDITION_TABLES.values())
+        )
+    ).subquery("portrait_conditions")

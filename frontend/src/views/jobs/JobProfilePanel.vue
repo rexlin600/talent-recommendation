@@ -1,48 +1,92 @@
 <script setup lang="ts">
 import { computed, useId } from 'vue'
-import type { JobProfileInput, JobRecordFields, JobSection } from '../../api/jobs'
+import type { JobDetail, JobProfileInput, JobRecordFields, JobSection } from '../../api/jobs'
 import JobInputField from './JobInputField.vue'
-import { fieldLabel, profileChapters, profileGroups, sectionSpecs, type JobField } from './jobProfileFields'
+import JobRecordEditor from './JobRecordEditor.vue'
+import JobRecordFacts from './JobRecordFacts.vue'
+import {
+  fieldLabel, fieldsForJobDetail, jobDetailCards, jobRecordFacts, profileChapters, profileGroups,
+  recruitingContactSpec, recruitingGroup, sectionSpecs, type ChapterKey, type JobField, type JobSectionSpec,
+} from './jobProfileFields'
 
-const props = defineProps<{ editing?: boolean; minimumEducationLabel?: string }>()
+const props = defineProps<{
+  editing?: boolean
+  recruitingDetails?: Pick<JobDetail['job'], 'status' | 'openHeadcount' | 'headcountChangeNote' | 'recruitingStartedOn'>
+}>()
 const data = defineModel<JobProfileInput>({ required: true })
 const headingPrefix = useId()
+const unfilled = '未填写'
 let nextKey = 0
 const keys = new WeakMap<JobRecordFields, number>()
-
+const interviewContactSpec = computed(() => ({
+  ...(props.editing ? recruitingContactSpec : fieldsForJobDetail(recruitingContactSpec)),
+  label: '本轮联系人',
+}))
+const rounds = computed(() => orderedRows(data.value.details.interview ?? [], 'roundNo')
+  .filter(row => Number(row.roundNo) > 0))
 const interviewOptions = computed<JobField>(() => ({
   key: 'interviewRoundNo',
   label: '关联面试轮次',
-  options: (data.value.details.interviewRounds ?? []).map(row => [Number(row.roundNo), `第 ${row.roundNo} 轮`]),
+  options: rounds.value.map(row => [Number(row.roundNo), `第 ${row.roundNo} 轮`]),
+  format: value => `第 ${value} 轮`,
 }))
-const groups = computed(() => profileGroups.map(group => ({
-  ...group,
-  fields: group.fields.filter(field => !field.readOnly),
-  facts: readFacts(group.fields, data.value.profile),
-})).filter(group => props.editing || group.facts.length))
-const sections = computed(() => sectionSpecs.flatMap(spec => {
-  const available = data.value.details[spec.name] ?? []
-  const rows = props.editing ? available : available.filter(row =>
-    readFacts(fieldsFor(spec.name, row, spec.fields), row).length
-    || (spec.name === 'interviewRounds' && row.roundNo != null)
-    || (spec.name === 'recruitingContacts' && (row.hasPhone || row.hasWechat)))
-  if (!props.editing && spec.name === 'recruitingContacts') {
-    return [
-      { ...spec, rows: rows.filter(row => row.contactType === 1), label: '客户负责人' },
-      { ...spec, rows: rows.filter(row => row.contactType !== 1), chapter: 'interviews' as const, label: '面试与招聘联系人' },
-    ]
+const contacts = computed(() => {
+  const roundNumbers = new Set(rounds.value.map(row => Number(row.roundNo)))
+  const unassigned: JobRecordFields[] = []
+  const byRound = new Map<number, JobRecordFields[]>()
+  for (const contact of orderedRows(data.value.details.contacts ?? [], 'sortOrder')) {
+    const round = Number(contact.interviewRoundNo)
+    if (roundNumbers.has(round)) {
+      const related = byRound.get(round) ?? []
+      related.push(contact)
+      byRound.set(round, related)
+    } else unassigned.push(contact)
   }
-  return [{ ...spec, rows }]
-}).filter(spec => props.editing || spec.rows.length))
-const chapters = computed(() => profileChapters.map(chapter => ({
-  ...chapter,
-  groups: groups.value.filter(group => group.chapter === chapter.key),
-  sections: sections.value.filter(section => section.chapter === chapter.key),
-})))
-const contactChannels = [
-  { key: 'phone', flag: 'hasPhone', label: '电话' },
-  { key: 'wechat', flag: 'hasWechat', label: '微信' },
-] as const
+  return { unassigned, byRound }
+})
+const groups = computed(() => {
+  const fieldGroups = props.editing ? profileGroups : profileGroups.map(fieldsForJobDetail)
+  const sources = fieldGroups.map(group => ({ ...group, record: data.value.profile }))
+  if (!props.editing) sources.push({ ...recruitingGroup, record: props.recruitingDetails ?? {} })
+  return sources.map(({ record, ...group }) => ({
+    ...group,
+    kind: 'fields' as const,
+    facts: props.editing ? [] : jobRecordFacts(group.fields, record, unfilled),
+  }))
+})
+const sections = computed(() => sectionSpecs.map(spec => {
+  const storedRows = data.value.details[spec.name] ?? []
+  const orderKey = spec.orderKey
+  const filteredRows = orderKey === 'roundNo' || orderKey === 'stageType'
+    ? storedRows.filter(row => spec.fixedNumber === undefined
+      ? Number(row[orderKey]) > 0 : Number(row[orderKey]) === spec.fixedNumber)
+    : storedRows
+  const rows = spec.name === 'contacts' ? contacts.value.unassigned
+    : orderKey ? orderedRows(filteredRows, orderKey) : filteredRows
+  return { ...(props.editing ? spec : fieldsForJobDetail(spec)), rows, kind: 'rows' as const }
+}))
+const cards = computed(() => {
+  if (props.editing) {
+    return profileChapters.map(chapter => ({
+      ...chapter,
+      subsections: [{ key: chapter.key, title: undefined, blocks: blocksFor([chapter.key]) }],
+    }))
+  }
+  return jobDetailCards.map(card => ({
+    ...card,
+    subsections: card.subsections.map(subsection => ({
+      key: subsection.chapters[0],
+      title: subsection.title,
+      blocks: blocksFor(subsection.chapters),
+    })),
+  }))
+})
+function blocksFor(chapters: ChapterKey[]) {
+  return chapters.flatMap(chapter => [
+    ...groups.value.filter(group => group.chapter === chapter),
+    ...sections.value.filter(section => section.chapter === chapter),
+  ])
+}
 
 function rowKey(row: JobRecordFields) {
   let key = keys.get(row)
@@ -53,141 +97,166 @@ function rowKey(row: JobRecordFields) {
   return key
 }
 
-function fieldsFor(name: JobSection, row: JobRecordFields, fields: JobField[]) {
-  if (name === 'recruitingContacts') return row.contactType === 2 || row.interviewRoundNo != null ? fields.concat(interviewOptions.value) : fields
-  if (name === 'employmentStages' && row.stageType !== 3) return fields.filter(field => field.key !== 'offJobTraining')
-  return fields
+function orderedRows(rows: JobRecordFields[], key: string) {
+  return [...rows].sort((left, right) => Number(left[key] ?? Number.MAX_SAFE_INTEGER) - Number(right[key] ?? Number.MAX_SAFE_INTEGER))
 }
 
-function readFacts(fields: JobField[], row: JobRecordFields) {
-  return fields.flatMap(field => {
-    const value = field.key === 'educationLevelMin' && props.minimumEducationLabel
-      ? props.minimumEducationLabel : fieldLabel(row[field.key], field)
-    if (!value.trim()) return []
-    const displayLength = [...value].reduce((length, character) => length + (character.charCodeAt(0) > 255 ? 2 : 1), 0)
-    const wide = /[\r\n]/.test(value) || displayLength > 36
-    return [{
-      key: field.key, label: field.label, value, wide,
-      urgent: field.key === 'urgency' && Number(row[field.key]) >= 2,
-    }]
-  })
+function isInterviewRound(section: JobSectionSpec) {
+  return section.name === 'interview' && section.fixedNumber === undefined
 }
 
-function add(section: JobSection) {
-  const spec = sectionSpecs.find(item => item.name === section)
-  if (!spec) return
-  const rows = data.value.details[section] || []
-  const row = { ...spec.defaults }
-  if (spec.orderKey) {
-    const orderKey = spec.orderKey
-    row[orderKey] = Math.max(0, ...rows.map(item => Number(item[orderKey] || 0))) + 1
+function availableStages(section: JobSectionSpec, row?: JobRecordFields) {
+  const used = new Set((data.value.details.employmentPlan ?? [])
+    .filter(item => item !== row).map(item => Number(item.stageType)))
+  return section.fields.find(field => field.key === 'stageType')?.options?.filter(([code]) => !used.has(code)) ?? []
+}
+
+function fieldsFor(section: JobSectionSpec, row: JobRecordFields) {
+  if (section.name === 'contacts') {
+    return props.editing || row.interviewRoundNo != null ? section.fields.concat(interviewOptions.value) : section.fields
   }
-  data.value.details[section] = [...rows, row]
+  if (section.name === 'employmentPlan' && section.fixedNumber === undefined) {
+    const fields = row.stageType === 3 ? section.fields : section.fields.filter(field => field.key !== 'offJobTraining')
+    return props.editing ? fields.map(field => field.key === 'stageType'
+      ? { ...field, options: availableStages(section, row) } : field) : fields
+  }
+  return section.fields
 }
 
-function remove(section: JobSection, index: number) {
-  const old = data.value.details[section] || []
-  const removed = old[index]
-  data.value.details[section] = old.filter((_, i) => i !== index)
-  if (section === 'interviewRounds' && removed?.roundNo != null) {
-    for (const contact of data.value.details.recruitingContacts ?? []) {
-      if (contact.interviewRoundNo === removed.roundNo) contact.interviewRoundNo = null
+function readFacts(section: JobSectionSpec, row: JobRecordFields) {
+  const fields = fieldsFor(section, row).filter(field => field.key !== section.titleKey)
+  return jobRecordFacts(fields, row, unfilled)
+}
+
+function canAdd(section: JobSectionSpec & { rows: JobRecordFields[] }) {
+  if (section.singleton) return !section.rows.length
+  if (section.orderKey === 'stageType') return availableStages(section).length > 0
+  return true
+}
+
+function add(section: JobSectionSpec, values: JobRecordFields = {}) {
+  const rows = data.value.details[section.name] ?? []
+  const row = { ...section.defaults, ...values }
+  const orderKey = section.orderKey
+  if (orderKey && section.fixedNumber !== undefined) row[orderKey] = section.fixedNumber
+  else if (orderKey === 'stageType') {
+    const stage = availableStages(section)[0]
+    if (!stage) return
+    row[orderKey] = stage[0]
+  } else if (orderKey) row[orderKey] = Math.max(0, ...rows.map(item => Number(item[orderKey] || 0))) + 1
+  data.value.details[section.name] = [...rows, row]
+}
+
+function remove(section: JobSection, row: JobRecordFields) {
+  const records = data.value.details[section] ?? []
+  if (!records.includes(row)) return
+  data.value.details[section] = records.filter(record => record !== row)
+  if (section === 'interview' && Number(row.roundNo) > 0) {
+    for (const contact of data.value.details.contacts ?? []) {
+      if (Number(contact.interviewRoundNo) === Number(row.roundNo)) contact.interviewRoundNo = null
     }
   }
 }
 
-function itemTitle(section: JobSection, row: JobRecordFields, index: number) {
-  if (section === 'interviewRounds') return `第 ${row.roundNo} 轮`
-  const identifier = row.requirementName || row.locationText || row.name
-  return identifier ? String(identifier) : `第 ${index + 1} 项`
+function itemTitle(section: JobSectionSpec, row: JobRecordFields, index: number) {
+  if (isInterviewRound(section) && row.roundNo != null) return `第 ${row.roundNo} 轮`
+  const field = section.fields.find(field => field.key === section.titleKey)
+  const title = field ? fieldLabel(row[field.key], field) : ''
+  return title || `第 ${index + 1} 项`
 }
 
-function updateChannel(row: JobRecordFields, key: string, value: string) {
-  if (value.trim()) row[key] = value
-  else delete row[key]
+function removeLabel(section: JobSectionSpec, row: JobRecordFields) {
+  const index = data.value.details[section.name]?.indexOf(row) ?? -1
+  return `移除${section.label} ${index + 1}`
 }
 </script>
 
 <template>
   <div class="job-profile-panel" :class="{ 'is-editing': editing }">
-    <section v-for="chapter in chapters" :key="chapter.key" class="job-profile-chapter"
-      :data-job-chapter="chapter.key" :aria-labelledby="headingPrefix + '-' + chapter.key">
-      <h3 :id="headingPrefix + '-' + chapter.key">{{ chapter.title }}</h3>
-      <div v-for="group in chapter.groups" :key="group.label" class="job-profile-subsection">
-        <h4 v-if="group.label !== chapter.title && (chapter.groups.length > 1 || chapter.sections.length)">{{ group.label }}</h4>
-        <div v-if="editing" class="form-grid">
-          <JobInputField v-for="field in group.fields" :key="field.key" v-model="data.profile[field.key]" :field="field" />
-        </div>
-        <dl v-else class="read-record job-read-fields">
-          <div v-for="fact in group.facts" :key="fact.key" class="read-field"
-            :class="{ 'read-long': fact.wide, 'job-fact-urgent': fact.urgent }" :data-field-key="fact.key">
-            <dt>{{ fact.label }}</dt><dd>{{ fact.value }}</dd>
+    <section v-for="card in cards" :key="card.key" class="job-profile-card"
+      :data-job-chapter="card.key" :aria-labelledby="headingPrefix + '-' + card.key">
+      <h3 :id="headingPrefix + '-' + card.key">{{ card.title }}</h3>
+      <div v-for="subsection in card.subsections" :key="subsection.key" class="job-profile-subsection">
+        <h4 v-if="subsection.title">{{ subsection.title }}</h4>
+        <div v-for="block in subsection.blocks" :key="block.label" class="job-profile-block"
+          :data-job-section="block.kind === 'rows' ? block.name : undefined">
+          <div v-if="block.kind === 'rows' && (editing || (block.label !== (subsection.title ?? card.title) && (!block.singleton || subsection.blocks.length > 1)))"
+            class="detail-section-heading job-chapter-subheading">
+            <component :is="subsection.title ? 'h5' : 'h4'">{{ block.label }}</component>
+            <button v-if="editing && canAdd(block)" type="button" class="text-button" @click="add(block)">{{ block.add }}</button>
           </div>
-        </dl>
-      </div>
-      <div v-for="section in chapter.sections" :key="section.name" class="job-profile-subsection">
-        <div class="detail-section-heading job-chapter-subheading">
-          <h4>{{ section.label }}</h4>
-          <button v-if="editing && (!section.singleton || !section.rows.length)" type="button" class="text-button"
-            @click="add(section.name)">{{ section.add }}</button>
-        </div>
-        <div v-if="section.rows.length" class="job-profile-items">
-          <div v-for="(row, index) in section.rows" :key="rowKey(row)" class="job-profile-item">
-            <div v-if="editing || section.name === 'interviewRounds'" class="detail-section-heading">
-              <h5 v-if="!section.singleton">{{ itemTitle(section.name, row, index) }}</h5>
-              <button v-if="editing" type="button" class="text-button job-remove-row" :aria-label="`移除${section.label} ${index + 1}`"
-                @click="remove(section.name, index)">移除</button>
-            </div>
+          <component v-else-if="block.kind === 'fields' && subsection.blocks.length > 1 && block.label !== (subsection.title ?? card.title)"
+            :is="subsection.title ? 'h5' : 'h4'">{{ block.label }}</component>
+          <template v-if="block.kind === 'fields'">
             <div v-if="editing" class="form-grid">
-              <JobInputField v-for="field in fieldsFor(section.name, row, section.fields)" :key="field.key"
-                v-model="row[field.key]" :field="field" />
+              <JobInputField v-for="field in block.fields" :key="field.key" v-model="data.profile[field.key]" :field="field" />
             </div>
-            <dl v-else class="read-record job-read-fields">
-              <div v-for="fact in readFacts(fieldsFor(section.name, row, section.fields), row)" :key="fact.key"
-                class="read-field" :class="{ 'read-long': fact.wide }" :data-field-key="fact.key">
-                <dt>{{ fact.label }}</dt><dd>{{ fact.value }}</dd>
-              </div>
-            </dl>
-            <div v-if="section.name === 'recruitingContacts' && editing" class="form-grid job-contact-fields">
-              <div v-for="channel in contactChannels" :key="channel.key">
-                <label class="form-field">
-                  <span>{{ channel.label }}</span>
-                  <input :value="typeof row[channel.key] === 'string' ? row[channel.key] as string : ''"
-                    autocomplete="off" maxlength="128" :placeholder="row[channel.flag] ? '已保存，留空保留' : '选填'"
-                    @input="updateChannel(row, channel.key, ($event.target as HTMLInputElement).value)">
-                </label>
-                <label v-if="row[channel.flag]" class="job-clear-channel">
-                  <input :checked="row[channel.key] === null" type="checkbox"
-                    @change="($event.target as HTMLInputElement).checked ? row[channel.key] = null : delete row[channel.key]">
-                  <span>清除已保存的{{ channel.label }}</span>
-                </label>
-              </div>
+            <JobRecordFacts v-else :facts="block.facts" />
+          </template>
+          <template v-else-if="!editing">
+            <JobRecordFacts v-if="block.singleton" :facts="jobRecordFacts(block.fields, block.rows[0] ?? {}, unfilled)" />
+            <div v-else-if="block.rows.length" class="job-profile-items">
+              <details v-for="(row, index) in block.rows" :key="rowKey(row)" class="job-profile-item" open>
+                <summary :data-field-key="block.titleKey">{{ itemTitle(block, row, index) }}</summary>
+                <JobRecordFacts :facts="readFacts(block, row)" />
+                <div v-if="isInterviewRound(block) && contacts.byRound.has(Number(row.roundNo))" class="job-round-contacts">
+                  <h6>本轮联系人</h6>
+                  <div class="job-profile-items">
+                    <details v-for="(contact, contactIndex) in contacts.byRound.get(Number(row.roundNo))" :key="rowKey(contact)"
+                      class="job-profile-item" open>
+                      <summary data-field-key="name">{{ itemTitle(interviewContactSpec, contact, contactIndex) }}</summary>
+                      <JobRecordFacts :facts="readFacts(interviewContactSpec, contact)" />
+                    </details>
+                  </div>
+                </div>
+              </details>
             </div>
-            <p v-else-if="section.name === 'recruitingContacts' && (row.hasPhone || row.hasWechat)" class="secondary job-contact-fields">
-              {{ [row.hasPhone ? '电话已保存' : '', row.hasWechat ? '微信已保存' : ''].filter(Boolean).join(' · ') }}
-            </p>
+            <p v-else class="job-section-empty">暂无记录</p>
+          </template>
+          <div v-else-if="block.rows.length" class="job-profile-items">
+            <JobRecordEditor v-for="(row, index) in block.rows" :key="rowKey(row)"
+              :row="row" :fields="fieldsFor(block, row)" :title="block.singleton ? undefined : itemTitle(block, row, index)"
+              :contact="block.name === 'contacts'" :data-round-number="isInterviewRound(block) ? row.roundNo : undefined"
+              :remove-label="removeLabel(block, row)" @remove="remove(block.name, row)">
+              <div v-if="isInterviewRound(block)" class="job-round-contacts">
+                <div class="detail-section-heading job-round-contacts-heading">
+                  <h6>本轮联系人</h6>
+                  <button type="button" class="text-button"
+                    @click="add(interviewContactSpec, { contactType: 2, interviewRoundNo: row.roundNo })">添加本轮联系人</button>
+                </div>
+                <div class="job-profile-items">
+                  <JobRecordEditor v-for="(contact, contactIndex) in contacts.byRound.get(Number(row.roundNo))" :key="rowKey(contact)"
+                    :row="contact" :fields="fieldsFor(interviewContactSpec, contact)" :title="itemTitle(interviewContactSpec, contact, contactIndex)"
+                    heading="span" contact :remove-label="removeLabel(interviewContactSpec, contact)"
+                    @remove="remove('contacts', contact)" />
+                </div>
+              </div>
+            </JobRecordEditor>
           </div>
         </div>
       </div>
-      <p v-if="!chapter.groups.length && !chapter.sections.length" class="job-chapter-empty">暂无内容</p>
     </section>
   </div>
 </template>
 
-<style scoped src="../../styles/archive-record-fields.css"></style>
-
 <style scoped>
 .job-profile-panel {
-  container: job-profile / inline-size;
+  display: grid;
+  gap: 10px;
+  container-type: inline-size;
   min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.job-profile-panel.is-editing { display: block; }
+.job-profile-panel.is-editing,
+.job-profile-panel:not(.is-editing) .job-profile-card {
   border: 1px solid var(--rule);
   border-radius: 12px;
   background: var(--paper);
-  overflow-wrap: anywhere;
 }
-.job-profile-chapter { padding: 16px clamp(14px, 3%, 24px); }
-.job-profile-chapter + .job-profile-chapter { border-block-start: 1px solid var(--soft-rule); }
-.job-profile-chapter h3 {
+.job-profile-card { min-inline-size: 0; padding: 16px clamp(14px, 3%, 24px); }
+.is-editing .job-profile-card + .job-profile-card { border-block-start: 1px solid var(--soft-rule); }
+.job-profile-card h3 {
   display: flex;
   align-items: center;
   gap: 9px;
@@ -195,7 +264,7 @@ function updateChannel(row: JobRecordFields, key: string, value: string) {
   color: var(--ink);
   font-size: var(--font-size-section);
 }
-.job-profile-chapter h3::before {
+.job-profile-card h3::before {
   content: '';
   flex: 0 0 3px;
   block-size: 1em;
@@ -203,18 +272,21 @@ function updateChannel(row: JobRecordFields, key: string, value: string) {
   background: var(--candidate-teal);
 }
 .job-profile-subsection + .job-profile-subsection {
+  margin-block-start: 12px;
+  padding-block-start: 12px;
+  border-block-start: 1px solid var(--rule);
+}
+.job-profile-subsection > h4 { margin: 0 0 6px; color: var(--ink); font-weight: var(--font-weight-bold); }
+.job-profile-block + .job-profile-block {
   margin-block-start: 10px;
   padding-block-start: 10px;
   border-block-start: 1px solid var(--soft-rule);
 }
-.job-profile-subsection h4 { margin: 0 0 6px; color: var(--candidate-teal); }
-.job-chapter-subheading { align-items: center; }
-.job-chapter-empty {
-  display: grid;
-  align-content: center;
-  min-block-size: 3lh;
+.job-profile-block :is(h4, h5) { margin: 0 0 6px; color: var(--candidate-teal); }
+.job-chapter-subheading, .job-round-contacts-heading { align-items: center; flex-wrap: wrap; }
+.job-section-empty {
   margin: 0;
-  padding-inline: 12px;
+  padding: 6px 8px;
   border-radius: 6px;
   background: var(--desk);
   color: var(--quiet);
@@ -224,37 +296,15 @@ function updateChannel(row: JobRecordFields, key: string, value: string) {
 .job-profile-items { display: grid; gap: 8px; }
 .job-profile-item { min-inline-size: 0; }
 .job-profile-item + .job-profile-item { padding-block-start: 8px; border-block-start: 1px solid var(--soft-rule); }
-.job-profile-item h5 { margin: 0 0 5px; color: var(--candidate-blue); font-size: var(--font-size-meta); }
-.is-editing .job-profile-item { padding: 8px 10px; border: 1px solid var(--soft-rule); border-radius: 6px; }
-.job-remove-row { margin-inline-start: auto; }
-.job-read-fields.read-record {
-  --field-label-width: min(116px, 40%);
-  grid-template-columns: minmax(0, 1fr);
-  column-gap: 18px;
+.job-profile-item summary {
+  padding-block: 4px;
+  color: var(--candidate-blue);
+  cursor: pointer;
+  font-size: var(--font-size-meta);
+  font-weight: var(--font-weight-semibold);
 }
-.job-read-fields .read-field { padding-block: 5px; }
-.job-read-fields .read-long {
-  grid-template-columns: min(120px, 29%) minmax(0, 1fr);
-  align-items: start;
-}
-.job-read-fields .read-field dt { margin: 0; }
-@container job-profile (min-width: 470px) {
-  .job-read-fields.read-record { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-.job-read-fields .read-long dd { max-inline-size: 56em; }
-.job-read-fields :is(
-  [data-field-key='title'], [data-field-key='requirementName'],
-  [data-field-key='educationLevelMin'], [data-field-key='workCity'],
-  [data-field-key='locationText'], [data-field-key='salaryMin'], [data-field-key='salaryMax']
-) dd { font-weight: var(--font-weight-semibold); }
-.job-read-fields :is([data-field-key='title'], [data-field-key='requirementName']) dd { color: var(--candidate-blue); }
-.job-read-fields :is([data-field-key='groupTag'], .job-fact-urgent) dd { color: var(--candidate-purple); font-weight: var(--font-weight-semibold); }
-.job-read-fields [data-field-key='openHeadcount'] dd { color: var(--candidate-blue); font-weight: var(--font-weight-bold); }
-.job-read-fields :is([data-field-key='educationLevelMin'], [data-field-key='workCity'], [data-field-key='locationText']) dd { color: var(--candidate-purple); }
-.job-read-fields :is([data-field-key='salaryMin'], [data-field-key='salaryMax']) dd {
-  color: var(--candidate-orange);
-  font-variant-numeric: tabular-nums;
-}
-.job-contact-fields { margin-top: 10px; }
-.job-clear-channel { display: flex; align-items: center; gap: 4px; margin-top: 4px; color: var(--quiet); }
+.job-profile-item summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.job-round-contacts { margin-block-start: 8px; padding-inline-start: 10px; border-inline-start: 1px solid var(--rule); }
+.job-round-contacts h6 { margin: 0 0 4px; color: var(--quiet); font-size: var(--font-size-meta); }
+.job-round-contacts-heading { margin-block-end: 5px; }
 </style>

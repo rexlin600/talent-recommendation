@@ -43,15 +43,18 @@ function draw() {
     const center = point(i, 0)
     const tip = point(i, radius * axis.score)
     const next = (i + 1) % props.scores.length
-    const other = point(next, radius * props.scores[next]!.score)
+    const nextAxis = props.scores[next]!
     const tint = colors[i % colors.length]!
     context.beginPath(); context.moveTo(center.x, center.y); context.lineTo(end.x, end.y)
-    context.setLineDash(axis.score === 0 ? [2, 3] : []); context.strokeStyle = '#a9bcb6'; context.stroke()
+    context.setLineDash(axis.count ? [] : [2, 3]); context.strokeStyle = '#a9bcb6'; context.stroke()
     context.setLineDash([])
-    polygon([center, tip, other]); context.fillStyle = tint + '38'; context.fill()
-    context.beginPath(); context.moveTo(tip.x, tip.y); context.lineTo(other.x, other.y)
-    context.strokeStyle = tint; context.lineWidth = 1.7; context.stroke()
-    if (axis.score === 0) return
+    if (!axis.count) return
+    if (nextAxis.count) {
+      const other = point(next, radius * nextAxis.score)
+      polygon([center, tip, other]); context.fillStyle = tint + '38'; context.fill()
+      context.beginPath(); context.moveTo(tip.x, tip.y); context.lineTo(other.x, other.y)
+      context.strokeStyle = tint; context.lineWidth = 1.7; context.stroke()
+    }
     context.beginPath(); context.moveTo(center.x, center.y); context.lineTo(tip.x, tip.y)
     context.strokeStyle = tint; context.lineWidth = 1.6; context.stroke()
     context.beginPath(); context.arc(tip.x, tip.y, 3.8, 0, Math.PI * 2)
@@ -73,9 +76,9 @@ onBeforeUnmount(() => observer?.disconnect())
     <div ref="diagram" class="diagram" role="group" aria-label="画像维度">
       <canvas ref="surface" aria-hidden="true"></canvas>
       <div v-for="(axis, i) in scores" :key="axis.key" :data-axis="axis.key" class="axis-label"
-        :title="axis.total ? `${axis.count}/${axis.total} 个字段有值` : `${axis.count} 条资料`"
+        :title="!axis.count ? '暂无证据' : axis.total ? `${axis.count}/${axis.total} 个字段有值` : `${axis.count} 条资料`"
         :style="{ left: (labelPoint(i).x / 380 * 100) + '%', top: (labelPoint(i).y / 266 * 100) + '%', color: colors[i % colors.length] }">
-        <span>{{ axis.label }}</span><small>{{ axis.score.toFixed(1) }}</small>
+        <span>{{ axis.label }}</span><small>{{ axis.count ? axis.score.toFixed(1) : '—' }}</small>
       </div>
     </div>
   </section>

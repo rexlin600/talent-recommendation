@@ -39,7 +39,7 @@ from app.common.util.resume_text_util import resume_lookup_key
 from app.dao.talent_construction import available_talent, current_binding
 from app.models import resume as r
 from app.models.knowledge import CATALOGS, kb_entity_listing
-from app.models.talent import talent, talent_profile_supplement, talent_resume
+from app.models.talent import talent, talent_portrait_supplement, talent_resume
 from app.services.resume.dictionary import _catalog_entries, region_dictionary_labels
 from app.services.talent.profile_coverage import (
     basic_field_count,
@@ -52,7 +52,8 @@ from app.services.talent.profile_terms import resolve_fact_fields
 # A new résumé column does not become a generator input until explicitly selected.
 _FACT_COLUMNS = {
     r.resume_basic: (
-        "ethnicity ethnicity_raw ethnicity_code current_city_code work_start_year work_start_month "
+        "ethnicity ethnicity_raw ethnicity_code current_city_code current_location_raw current_location "
+        "work_start_year work_start_month "
         "work_start_year_inferred total_work_months"
     ),
     r.resume_work_experience: (
@@ -87,7 +88,8 @@ _FACT_COLUMNS = {
         "expected_job_type salary_text salary_min salary_max salary_currency salary_period salary_months "
         "notice_period_days expected_position_concept_code expected_industry_concept_code "
         "expected_function_concept_code expected_city_code expected_city_raw "
-        "work_arrangement preference_note available_on reported_on"
+        "work_arrangement preference_note available_on reported_on preference night_shift_acceptance "
+        "rotating_shift_acceptance travel_acceptance on_site_assignment_acceptance max_travel_days_per_month"
     ),
 }
 
@@ -131,6 +133,12 @@ _COVERAGE_INTENT_FIELDS = (
     "salary_min",
     "salary_max",
     "notice_period_days",
+    "preference",
+    "night_shift_acceptance",
+    "rotating_shift_acceptance",
+    "travel_acceptance",
+    "on_site_assignment_acceptance",
+    "max_travel_days_per_month",
 )
 _KNOWLEDGE_SNAPSHOT_FORMAT = 1
 _DIRECTORY_BUSINESS_PREFIX = re.compile(
@@ -206,7 +214,7 @@ def source_content_hash(source_type: str, row: dict) -> bytes:
 
 def revoke_changed_supplements(connection, resume_id, actor):
     """After a source edit, retire decisions whose adopted row changed or disappeared."""
-    s = talent_profile_supplement.c
+    s = talent_portrait_supplement.c
     decisions = defaultdict(list)
     for row in connection.execute(
         select(s.id, s.source_type, s.source_record_id, s.source_content_hash).where(
@@ -237,7 +245,7 @@ def revoke_changed_supplements(connection, resume_id, actor):
         )
     if stale:
         connection.execute(
-            update(talent_profile_supplement)
+            update(talent_portrait_supplement)
             .where(s.id.in_(stale))
             .values(
                 is_deleted=s.id,
@@ -804,9 +812,9 @@ def _knowledge(
 def _adopted(connection: Connection, talent_id: int, other_sources: set) -> dict:
     if not other_sources:
         return {}
-    s = talent_profile_supplement.c
+    s = talent_portrait_supplement.c
     query = (
-        select(talent_profile_supplement)
+        select(talent_portrait_supplement)
         .where(
             s.talent_id == talent_id,
             s.source_resume_id.in_(other_sources),

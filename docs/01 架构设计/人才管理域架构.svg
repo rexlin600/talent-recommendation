@@ -455,7 +455,7 @@
     <text x="1607" y="737" class="life-title" style="fill:#50416C">检查与校验</text>
     <text x="1607" y="778" class="life-small">1. 人才资格　核对档案未删除、已启用且在保留期内（talent）。</text>
     <text x="1607" y="814" class="life-small">2. 主简历　核对主简历 ID 和有效归属（talent_resume），并确认简历已入库、未作废、未删除。</text>
-    <text x="1607" y="850" class="life-small">3. 补充来源　核对归属有效、采纳未撤销、采纳类型和方式合法，以及来源行内容摘要一致（talent_profile_supplement）。</text>
+    <text x="1607" y="850" class="life-small">3. 补充来源　核对归属有效、采纳未撤销、采纳类型和方式合法，以及来源行内容摘要一致（talent_portrait_supplement）。</text>
     <text x="1607" y="886" class="life-small">4. 人工重建　请求中的人才档案版本、画像版本须与当前一致。已有 1／6 待办时直接返回。</text>
     <text x="1607" y="922" class="life-small">5. 待办登记　未发布过记 1 待生成，已有发布版记 6 待更新。</text>
     <text x="1607" y="958" class="life-small">6. 定时领取　处理 1、6。2 可用时，缺来源清单、生成器或已启用模型配置变更、或到重评日才领取。</text>
@@ -493,15 +493,15 @@
     <rect x="1606" y="1578" width="1994" height="56" rx="7" fill="#FFFFFF" stroke="none" stroke-width="1.65" data-graph-role="decoration" data-owner="profile-rule-parallel" />
     <text x="1624" y="1614" class="detail-title" fill="#275B73">岗位与职能</text>
     <text x="1920" y="1614" class="life-small">原职称、已映射词条及核验通过项 → 岗位和职能标签</text>
-    <text x="2800" y="1614" class="life-code">talent_profile_signal</text>
+    <text x="2800" y="1614" class="life-code">talent_portrait_signal</text>
     <rect x="1606" y="1636" width="1994" height="56" rx="7" fill="#F5F9FC" stroke="none" stroke-width="1.65" data-graph-role="decoration" data-owner="profile-rule-parallel" />
     <text x="1624" y="1672" class="detail-title" fill="#275B73">行业与企业</text>
     <text x="1920" y="1672" class="life-small">公司、行业原词及有效候选 → 雇主行业、项目或客户标签</text>
-    <text x="2800" y="1672" class="life-code">talent_profile_signal</text>
+    <text x="2800" y="1672" class="life-code">talent_portrait_signal</text>
     <rect x="1606" y="1694" width="1994" height="56" rx="7" fill="#FFFFFF" stroke="none" stroke-width="1.65" data-graph-role="decoration" data-owner="profile-rule-parallel" />
     <text x="1624" y="1730" class="detail-title" fill="#275B73">技能与方法</text>
     <text x="1920" y="1730" class="life-small">技能明细、自评与已核验实践 → 能力和标签</text>
-    <text x="2800" y="1730" class="life-code">talent_profile_signal</text>
+    <text x="2800" y="1730" class="life-code">talent_portrait_signal</text>
     <rect x="1606" y="1752" width="1994" height="56" rx="7" fill="#F5F9FC" stroke="none" stroke-width="1.65" data-graph-role="decoration" data-owner="profile-rule-parallel" />
     <text x="1624" y="1788" class="detail-title" fill="#275B73">经历与项目</text>
     <text x="1920" y="1788" class="life-small">任职与项目明细 → 整理时间、经历关联、原职责及成果</text>
@@ -514,7 +514,7 @@
     <text x="1624" y="1904" class="detail-title" fill="#275B73">证书与语言</text>
     <text x="1920" y="1904" class="life-small">证书、荣誉与语言明细 → 整理资质、能力、标签及有效期</text>
     <text x="2800" y="1891" class="life-code">证书、荣誉及语言 → 直读简历</text>
-    <text x="2800" y="1913" class="life-code">证照有效性 → talent_profile_signal</text>
+    <text x="2800" y="1913" class="life-code">证照有效性 → talent_portrait_signal</text>
     <rect x="1606" y="1926" width="1994" height="56" rx="7" fill="#FFFFFF" stroke="none" stroke-width="1.65" data-graph-role="decoration" data-owner="profile-rule-parallel" />
     <text x="1624" y="1962" class="detail-title" fill="#275B73">求职意向</text>
     <text x="1920" y="1962" class="life-small">主简历意向明细 → 保留主次选项、期望职位、行业及条件</text>
@@ -531,11 +531,11 @@
     <rect x="1606" y="2209" width="1994" height="55" rx="7" fill="#F5F9FC" stroke="none" stroke-width="1.65" data-graph-role="decoration" data-owner="profile-rule-serial" />
     <text x="1624" y="2244" class="detail-title" fill="#275B73">2　汇总画像与风险</text>
     <text x="1920" y="2244" class="life-small">汇总资料覆盖、优势、派生标签和第八维风险（如空档、重叠）。</text>
-    <text x="2800" y="2244" class="life-code">talent_profile / signal / finding</text>
+    <text x="2800" y="2244" class="life-code">talent_portrait / signal / finding</text>
     <rect x="1606" y="2268" width="1994" height="55" rx="7" fill="#FFFFFF" stroke="none" stroke-width="1.65" data-graph-role="decoration" data-owner="profile-rule-serial" />
     <text x="1624" y="2303" class="detail-title" fill="#275B73">3　组装职业事实</text>
     <text x="1920" y="2303" class="life-small">按经历归并规则候选与证据，计算时长和证照状态，标识未覆盖的经历。</text>
-    <text x="2800" y="2303" class="life-code">talent_profile</text>
+    <text x="2800" y="2303" class="life-code">talent_portrait</text>
     <text x="1607" y="2349" class="life-small">语义候选按同段证据和适用关系使用；经历时长按实际任职证据计算。</text>
   </g>
   <g id="profile-model-parallel" data-graph-role="node" data-graph-bounds="1940,2424,3622,2904">
@@ -579,11 +579,11 @@
     <rect x="1585" y="2967" width="2036" height="292" rx="15" fill="#FFFFFF" stroke="#BFD7E3" stroke-width="1.65" data-graph-role="decoration" data-owner="profile-summary" />
     <text x="1607" y="3010" class="life-title" fill="#275B73">代码规则 · 发布复查与写库（串行）</text>
     <text x="1607" y="3055" class="life-small">1. 锁内复查人才资格、主简历、有效补充与待办资格，重算输入摘要。来源变更时丢弃本轮，相同输入可复用已发布结果。</text>
-    <text x="1607" y="3095" class="life-small">2. 归并规则、模型和共同产出的信号和发现。将依据写入 talent_profile_evidence，引用同一画像版本。</text>
-    <text x="1607" y="3135" class="life-small">3. talent_profile 保存规则汇总、来源修订、构建元信息、摘要与版本。简历明示字段从来源读取。</text>
+    <text x="1607" y="3095" class="life-small">2. 归并规则、模型和共同产出的信号和发现。将依据写入 talent_portrait_evidence，引用同一画像版本。</text>
+    <text x="1607" y="3135" class="life-small">3. talent_portrait 保存规则汇总、来源修订、构建元信息、摘要与版本。简历明示字段从来源读取。</text>
     <text x="1607" y="3175" class="life-small">4. 同一事务发布画像与证据、登记检索刷新。词条复核写入 kb_mapping_occurrence，发布操作记入日志。</text>
     <text x="1607" y="3225" class="detail-title" fill="#275B73">正式落表</text>
-    <text x="1730" y="3225" class="life-code">talent_profile　·　talent_profile_signal　·　talent_profile_finding　·　talent_profile_evidence</text>
+    <text x="1730" y="3225" class="life-code">talent_portrait　·　talent_portrait_signal　·　talent_portrait_finding　·　talent_portrait_evidence</text>
   </g>
   <g id="profile-published" data-graph-role="node" data-graph-bounds="1584,3328,2056,3513">
     <rect x="1585" y="3329" width="470" height="183" rx="15" fill="#EFF9F5" stroke="#C1DCD4" stroke-width="1.65" data-graph-role="decoration" data-owner="profile-published" />

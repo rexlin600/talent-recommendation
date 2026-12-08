@@ -19,14 +19,14 @@ const sections = {
   },
   work: {
     titleKeys: ['company_name', 'position_title', 'role_name'],
-    fields: [['company_name', '公司'], ['position_title', '岗位'], ['role_name', '角色'], ['industry_name', '行业'], ['employer_nature', '企业性质'],
+    fields: [['company_name', '公司'], ['position_title', '岗位'], ['role_name', '角色'], ['industry_name', '行业'], ['employer_nature', '企业属性'],
       ['function_name', '职能'], ['department_name', '部门'], ['work_city', '工作城市'], ['employment_type', '雇佣类型'], ['team_size', '团队人数']],
     longFields: [['responsibilities', '职责'], ['work_content', '工作内容'], ['work_achievements', '工作成果']],
   },
   project: {
     titleKeys: ['project_name'],
     fields: [['project_name', '项目名称'], ['parent_company_name', '所属任职公司'], ['company_name', '项目公司'],
-      ['position_title', '岗位'], ['role_name', '角色'], ['industry_name', '行业'], ['employer_nature', '企业性质'], ['function_name', '职能']],
+      ['position_title', '岗位'], ['role_name', '角色'], ['industry_name', '行业'], ['employer_nature', '企业属性'], ['function_name', '职能']],
     longFields: [['responsibilities', '项目职责'], ['project_content', '项目内容'], ['project_achievements', '项目成果'], ['tech_stack', '技术栈']],
   },
 } satisfies Record<PortraitExperienceKind, { titleKeys: string[]; fields: Field[]; longFields: Field[] }>

@@ -9,10 +9,11 @@ import RecordStatus from '../../components/management/RecordStatus.vue'
 import RecordTable from '../../components/management/RecordTable.vue'
 import RecordTime from '../../components/management/RecordTime.vue'
 import { initialRegisterPageSize, registerDateRange, type FilterField } from '../../components/management/useRegister'
+import JobBenefits from './JobBenefits.vue'
 import JobCreateDialog from './JobCreateDialog.vue'
 import JobDetail from './JobDetail.vue'
 import JobIntake from './JobIntake.vue'
-import { educationLevels, employmentTypes, minimumEducationLabel, optionLabel, salaryPeriods, workModes } from './jobProfileFields'
+import { employmentTypes, optionLabel, salaryPeriods, workModes } from './jobProfileFields'
 
 const route = useRoute()
 const router = useRouter()
@@ -37,23 +38,21 @@ const tabs = computed(() => [
   ...Object.entries(jobStatuses).map(([status, label]) => ({ value: status, label, count: count(Number(status) as JobStatus) })),
 ])
 const quick: FilterField[] = [
-  { key: 'q', label: '搜索岗位', type: 'search', placeholder: '岗位名称、编号、公司、客户' },
+  { key: 'q', label: '搜索岗位', type: 'search', placeholder: '岗位名称、编号、用人单位' },
   { key: 'employment', label: '用工类型', placeholder: '全部用工', options: employmentTypes.map(([, label]) => label) },
 ]
 const advanced: FilterField[] = [
-  { key: 'city', label: '工作城市' },
-  { key: 'education', label: '最低学历', options: educationLevels.map(([, label]) => label) },
+  { key: 'city', label: '工作区域' },
   { key: 'workMode', label: '办公方式', options: workModes.map(([, label]) => label) },
 ]
 const hasFilters = computed(() => Boolean(active.value || Object.values(filter.value).some(Boolean)))
 const columns = [
-  { key: 'title', label: '岗位信息', width: 255, minWidth: 145, grow: true, required: true },
-  { key: 'terms', label: '薪资与用工', width: 155, minWidth: 111, grow: true },
-  { key: 'qualifications', label: '招聘门槛', width: 122, minWidth: 83 },
-  { key: 'state', label: '招聘状态', width: 139, minWidth: 105, required: true },
-  { key: 'source', label: '来源文件', width: 150, minWidth: 96, defaultHidden: true },
-  { key: 'update', label: '最近更新', width: 95, minWidth: 84 },
-  { key: 'actions', label: '操作', width: 112, minWidth: 94, required: true },
+  { key: 'title', label: '基本信息', width: 250, minWidth: 170, grow: true, required: true },
+  { key: 'position', label: '岗位信息', width: 330, minWidth: 270, grow: true, required: true },
+  { key: 'terms', label: '薪酬与用工', width: 225, minWidth: 175, grow: true, required: true },
+  { key: 'state', label: '招聘状态', width: 122, minWidth: 100, required: true },
+  { key: 'update', label: '最近更新', width: 102, minWidth: 86, required: true },
+  { key: 'actions', label: '操作', width: 102, minWidth: 94, required: true },
 ]
 
 const displayNumber = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 })
@@ -72,26 +71,20 @@ function formatSalary(row: JobList['list'][number]) {
   return minimum === maximum ? minimum + unit : `${minimum}–${maximum}${unit}`
 }
 
-function formatExperience(minimum: string | null, maximum: string | null) {
-  if (minimum != null && maximum != null) {
-    const low = formatNumber(minimum)
-    const high = formatNumber(maximum)
-    return low === high ? `${low} 年经验` : `${low}–${high} 年经验`
-  }
-  if (minimum != null) return `${formatNumber(minimum)} 年以上经验`
-  if (maximum != null) return `至多 ${formatNumber(maximum)} 年经验`
-  return ''
+function formatClock(value: string | null) {
+  return value?.replace(/^(\d\d:\d\d):00$/, '$1') || ''
 }
 
 const rows = computed(() => (result.value?.list ?? []).map(row => ({
   ...row,
+  benefits: row.benefits ?? [],
   publishBlocker: jobPublishBlocker(row),
-  employer: row.companyName || (row.customerName ? `客户 ${row.customerName}` : ''),
   salary: formatSalary(row),
-  workArrangement: [optionLabel(row.employmentType, employmentTypes), optionLabel(row.workMode, workModes)].filter(Boolean).join(' · '),
-  education: minimumEducationLabel(row.educationLevelMin),
-  experience: formatExperience(row.workYearsMin, row.workYearsMax),
-  urgencyLabel: row.urgency === 3 ? '特急' : row.urgency === 2 ? '紧急' : '',
+  employmentLabel: optionLabel(row.employmentType, employmentTypes),
+  workModeLabel: optionLabel(row.workMode, workModes),
+  urgencyLabel: row.urgency === 3 ? '特急' : row.urgency === 2 ? '紧急' : row.urgency === 1 ? '普通' : '',
+  startTimeLabel: formatClock(row.startTime),
+  endTimeLabel: formatClock(row.endTime),
 })))
 const selectedRows = computed(() => rows.value.filter(row => selected.value.includes(row.id)))
 type JobRow = typeof rows.value[number]
@@ -109,7 +102,7 @@ watch([filter, active, page, pageSize, reload], ([values, selected, number, size
       const range = registerDateRange(values.from, values.to)
       const data = await jobApi.list({
         q: values.q, status: selected ? Number(selected) as JobStatus : undefined,
-        city: values.city, educationLevel: educationLevels.find(([, label]) => label === values.education)?.[0],
+        city: values.city,
         employmentType: employmentTypes.find(([, label]) => label === values.employment)?.[0],
         workMode: workModes.find(([, label]) => label === values.workMode)?.[0],
         updatedFrom: range.from, updatedTo: range.to, pageNo: number, pageSize: size,
@@ -138,12 +131,12 @@ watch([filter, active, page, pageSize, reload], ([values, selected, number, size
 
 function close() {
   dialog.value = undefined
-  if (jobId.value) void router.replace({ name: 'jobs', query: { ...route.query, id: undefined, tab: undefined } })
+  if (jobId.value) void router.replace({ name: 'jobs', query: { ...route.query, id: undefined, tab: undefined, requirement: undefined } })
 }
 
 function open(id: string, tab?: 'source') {
   dialog.value = undefined
-  void router.replace({ name: 'jobs', query: { ...route.query, id, tab } })
+  void router.replace({ name: 'jobs', query: { ...route.query, id, tab, requirement: undefined } })
 }
 
 function created(id: string) {
@@ -224,7 +217,7 @@ async function publishJobs(targets: JobRow[], batch = false) {
     </div>
     <FilterBar v-model="filter" :quick="quick" :advanced="advanced" quick-date-range
       :date-range="{ label: '最近更新', from: '最近更新（起）', to: '最近更新（止）' }" />
-    <RecordTable v-model:page="page" v-model:page-size="pageSize" v-model:selected="selected" table-id="jobs" enforce-min-widths
+    <RecordTable v-model:page="page" v-model:page-size="pageSize" v-model:selected="selected" table-id="jobs-details" enforce-min-widths
       label="岗位记录" :columns="columns" :rows="rows" :total="result?.total ?? 0" :busy="busy"
       :empty="error ? '暂时无法显示岗位' : hasFilters ? '没有符合条件的岗位' : '暂无岗位记录'">
       <template #summary>岗位记录</template>
@@ -238,48 +231,34 @@ async function publishJobs(targets: JobRow[], batch = false) {
       </template>
       <template #cell="{ row, column }">
         <div v-if="column === 'title'" class="cell-block job-row-identity">
-          <button type="button" class="text-button record-name" :title="row.title ?? undefined" @click="open(row.id)">{{ row.title || `岗位 #${row.id}` }}</button>
-          <span v-if="row.employer || row.workCity" class="job-row-truncate job-row-context">
-            <span v-if="row.employer" class="job-row-organization" :title="row.employer">{{ row.employer }}</span>
-            <span v-if="row.workCity" :title="row.workCity">{{ row.employer ? ' · ' : '' }}{{ row.workCity }}</span>
-          </span>
-          <small class="job-row-identifiers">
-            <span v-if="row.sourceJobNo" class="job-row-truncate" :title="row.sourceJobNo">岗位编号 {{ row.sourceJobNo }}</span>
-            <span :aria-label="`系统岗位 ID ${row.id}`">#{{ row.id }}</span>
-          </small>
-          <small v-if="row.summaryText" class="job-row-truncate job-row-summary" :title="row.summaryText">{{ row.summaryText }}</small>
+          <button type="button" class="text-button record-name" :title="row.title ?? undefined" @click="open(row.id)">{{ row.title || '未命名岗位' }}</button>
+          <dl class="job-row-facts">
+            <div><dt>用人单位</dt><dd class="job-row-truncate job-row-organization" :title="row.companyName ?? undefined">{{ row.companyName || '—' }}</dd></div>
+            <div><dt>工作区域</dt><dd class="job-row-truncate" :title="row.workCity ?? undefined">{{ row.workCity || '—' }}</dd></div>
+          </dl>
         </div>
-        <div v-else-if="column === 'terms'" class="cell-block">
-          <strong v-if="row.salary" class="job-salary">{{ row.salary }}</strong>
-          <small v-if="row.workArrangement">{{ row.workArrangement }}</small>
-          <small v-if="row.scheduleText" class="job-row-truncate" :title="row.scheduleText">{{ row.scheduleText }}</small>
-          <span v-if="!row.salary && !row.workArrangement && !row.scheduleText" class="secondary">—</span>
-        </div>
-        <div v-else-if="column === 'qualifications'" class="cell-block">
-          <strong v-if="row.education" class="job-education">{{ row.education }}</strong>
-          <small v-if="row.experience">{{ row.experience }}</small>
-          <span v-if="!row.education && !row.experience" class="secondary">—</span>
-        </div>
+        <dl v-else-if="column === 'position'" class="job-position-facts">
+          <div><dt>本轮招聘开始日期</dt><dd>{{ row.recruitingStartedOn || '—' }}</dd></div>
+          <div><dt>紧急程度</dt><dd :class="{ 'job-urgency': row.urgency && row.urgency > 1 }">{{ row.urgencyLabel || '—' }}</dd></div>
+          <div><dt>当前缺口</dt><dd>{{ row.openHeadcount == null ? '—' : `${formatNumber(row.openHeadcount)} 人` }}</dd></div>
+          <div><dt>上班时间</dt><dd>{{ row.startTimeLabel || '—' }}</dd></div>
+          <div><dt>下班时间</dt><dd>{{ row.endTimeLabel || '—' }}</dd></div>
+        </dl>
+        <dl v-else-if="column === 'terms'" class="job-row-facts job-terms-facts">
+          <div><dt>薪资范围</dt><dd :class="{ 'job-salary': row.salary }">{{ row.salary || '—' }}</dd></div>
+          <div v-if="row.employmentLabel || row.workModeLabel"><dt>用工方式</dt><dd>{{ [row.employmentLabel, row.workModeLabel].filter(Boolean).join(' · ') }}</dd></div>
+          <div v-if="row.benefits.length"><dt>薪酬福利项</dt><dd><JobBenefits :items="row.benefits" /></dd></div>
+        </dl>
         <div v-else-if="column === 'state'" class="cell-block job-row-progress">
-          <div class="job-statuses">
-            <RecordStatus :status="jobStatuses[row.status]" />
-            <span v-if="row.urgencyLabel" class="job-urgency">{{ row.urgencyLabel }}</span>
-          </div>
-          <small v-if="row.status !== 2 && row.publishBlocker" class="job-publish-blocker">
+          <RecordStatus :status="jobStatuses[row.status]" />
+          <small v-if="row.status !== 2 && row.publishBlocker" class="job-publish-blocker" :title="row.publishBlocker">
             {{ row.publishBlocker }}
           </small>
-          <small v-if="row.openHeadcount != null || row.plannedHeadcount != null" class="job-headcounts">
-            <span v-if="row.openHeadcount != null">待招 {{ formatNumber(row.openHeadcount) }} 人</span>
-            <span v-if="row.plannedHeadcount != null">计划 {{ formatNumber(row.plannedHeadcount) }} 人</span>
-          </small>
-          <small v-if="row.expectedStartDate">预计 {{ row.expectedStartDate }} 到岗</small>
         </div>
-        <span v-else-if="column === 'source'" class="job-row-truncate" :class="{ secondary: !row.sourceFileName }"
-          :title="row.sourceFileName ?? undefined">{{ row.sourceFileName || '—' }}</span>
         <RecordTime v-else-if="column === 'update'" :value="row.updatedAt" />
         <div v-else-if="column === 'actions'" class="cell-actions">
           <button type="button" class="text-button" :aria-label="`查看 ${row.title || '岗位 #' + row.id}`" @click="open(row.id)">详情</button>
-          <button v-if="row.status !== 2" type="button" class="text-button" :disabled="busy || publishing || Boolean(row.publishBlocker)"
+          <button type="button" class="text-button" :disabled="busy || publishing || Boolean(row.publishBlocker)"
             :title="row.publishBlocker || undefined" :aria-label="`发布 ${row.title || '岗位 #' + row.id}`"
             @click="publishJobs([row])">发布</button>
         </div>
@@ -300,20 +279,33 @@ async function publishJobs(targets: JobRow[], batch = false) {
 </template>
 
 <style scoped>
-.job-row-identity, .job-row-progress { gap: 3px; }
+.job-row-identity, .job-row-progress { gap: 4px; }
 .job-row-truncate { display: block; min-width: 0; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .job-row-identity .record-name { text-align: start; }
-.job-row-context { color: var(--quiet); font-size: var(--font-size-body); }
 .job-row-organization { color: var(--candidate-teal); }
-.job-row-identity .job-row-summary { color: var(--quiet); }
+.job-row-facts, .job-position-facts { margin: 0; min-width: 0; }
+.job-row-facts { display: grid; gap: 5px; }
+.job-row-facts > div, .job-position-facts > div { min-width: 0; }
+.job-row-facts dt, .job-position-facts dt {
+  color: var(--quiet);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-compact);
+}
+.job-row-facts dd, .job-position-facts dd { min-width: 0; margin: 1px 0 0; overflow-wrap: anywhere; }
+.job-position-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 8px; }
 .job-salary, .job-urgency, .job-publish-blocker { color: var(--candidate-orange); }
-.job-education { color: var(--candidate-purple); }
-.job-salary, .job-headcounts { font-variant-numeric: tabular-nums; }
-.job-statuses, .cell-block :is(.job-headcounts, .job-row-identifiers) { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; }
-.job-urgency, .job-headcounts > span, .job-row-identifiers > :last-child { white-space: nowrap; }
+.job-salary, .job-position-facts dd { font-variant-numeric: tabular-nums; }
+.job-publish-blocker { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .publish-outcome ul { margin: 4px 0 0; padding-inline-start: 1.25em; }
 .job-workspace :deep(.register-table td :is(.record-status, .cell-actions .text-button)) { font-weight: var(--font-weight-regular); }
 @media (width > 880px) {
-  .job-workspace :deep(.register-table td[data-column='title']) { vertical-align: top; }
+  .job-workspace :deep(.register-table td:is([data-column='title'], [data-column='position'], [data-column='terms'])) { vertical-align: top; }
+}
+@media (width <= 880px) {
+  .job-workspace :deep(.register-table td:is([data-column='position'], [data-column='terms'])) { grid-column: 1 / -1; }
+}
+@media (width <= 600px) {
+  .job-position-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .job-position-facts > :first-child { grid-column: 1 / -1; }
 }
 </style>

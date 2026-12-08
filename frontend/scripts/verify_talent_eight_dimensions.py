@@ -76,12 +76,13 @@ def exercise(page, directory, sample, portrait):
         f"/v1/talents/{tid}/profile",
     }
 
-    # A sparse portrait keeps readable empty chapters and coverage axes at zero.
+    # A sparse portrait keeps readable chapters and marks uncovered axes explicitly.
     sparse = deepcopy(portrait)
     for key in ("featureGroups", "featuredFeatures", "strengths", "risks", "tags"):
         sparse[key] = []
     for dimension in sparse["dimensions"]:
         dimension["items"] = []
+        dimension["score"] = None
     for coverage in sparse["coverageScores"]:
         coverage["score"] = coverage["count"] = 0
     sparse["avgTenureMonths"] = 12
@@ -92,7 +93,7 @@ def exercise(page, directory, sample, portrait):
     page.reload(wait_until="networkidle")
     expect_portrait_chapters(drawer, sparse)
     expect(drawer.locator(".career-metrics .metric-warning")).to_have_count(0)
-    expect(drawer.get_by_role("group", name="画像维度").get_by_text("0.0", exact=True)).to_have_count(7)
+    expect(drawer.get_by_role("group", name="画像维度").get_by_text("—", exact=True)).to_have_count(7)
     expect(drawer.locator("blockquote, .source-record")).to_have_count(0)
     credentials = drawer.get_by_role("region", name="技能与资质", exact=True)
     expect(credentials.get_by_text("当前档案无记录", exact=True)).to_have_count(5)
@@ -108,7 +109,7 @@ def exercise(page, directory, sample, portrait):
         "revision": 3,
         "sourceType": "resume_work_experience",
         "recordId": "22",
-        "snippet": "不应展示的证据片段",
+        "snippet": "需要核对的任职日期证据",
     }
     finding = {
         "code": "PERIOD_ORDER",
@@ -155,6 +156,19 @@ def exercise(page, directory, sample, portrait):
         expect(drawer.get_by_text(check["label"], exact=True)).to_have_count(0)
     expect(drawer.get_by_text(proof["snippet"], exact=True)).to_have_count(0)
     expect_portrait_chapters(drawer, sparse)
+    drawer.get_by_role("button", name="来源与证据", exact=True).click()
+    directory_nav = drawer.get_by_role("navigation", name="画像证据目录", exact=True)
+    expect(directory_nav.get_by_role("button")).to_have_count(8)
+    directory_nav.get_by_role("button", name="风险与冲突核实", exact=True).click()
+    review = drawer.get_by_role("region", name="风险与冲突核实", exact=True)
+    conflict = review.locator("summary").filter(has_text="时间冲突")
+    expect(conflict).to_contain_text("命中 · 待核实")
+    conflict.click()
+    review.get_by_text(finding["title"], exact=True).first.click()
+    expect(review.get_by_text(proof["snippet"], exact=True).first).to_be_visible()
+    expect(review.locator("summary").filter(has_text=unflagged[0]["label"])).to_contain_text("资料不足")
+    expect(review.locator("summary").filter(has_text=unflagged[1]["label"])).to_contain_text("未命中")
+    drawer.get_by_role("button", name="人才画像", exact=True).click()
     assert body_fits(page)
 
     only_insufficient = {

@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.common.enums.job_enums import JobQualityStatus
 from app.prompts.job import read_prompt
-from app.schemas.job import JobProfileFields, JobProfileInputSections
+from app.schemas.job import JOB_DETAIL_TABLES, JobProfileFields, JobProfileInputSections
 from app.services.job.parsing import (
     _ALIASES,
     _FORM_CONTACT_FIELDS,
@@ -20,6 +20,7 @@ from app.services.job.parsing import (
     _compact,
     _Observation,
     _observations,
+    _profile_text,
     _structure_text,
     parse_job_document,
 )
@@ -63,6 +64,8 @@ _RELATED_ANCHORS = (
     {"schedule_text", "start_time", "end_time", "break_text", "rest_text"},
     {"experience", "work_years_min", "work_years_max", "related_experience"},
     {"work_location", "work_city", "address_detail", "form_work_location"},
+    {"responsibilities", "summary_text", "introduction", "work_context"},
+    {"company_name", "customer_name", "industry_name"},
     {"onboarding_notes", "onboarding_timeline", "materials", "need_offer"},
     {
         "skill",
@@ -77,7 +80,13 @@ _RELATED_ANCHORS = (
 )
 _TYPED_TEXT_CUES = {
     "title": _TITLE_CUE,
-    "company_name": r"用人|招聘单位|雇主|公司|企业|employer|company",
+    "company_name": r"用(?:工|人)|招聘单位|雇主|公司|企业|employer|company",
+    "industry_name": r"行业|领域|industry|sector",
+    "contact_name": r"招聘(?:对接人|负责人|联系人)|联系人",
+    "contact_department": r"部门",
+    "contact_role": r"角色|职务",
+    "contact_notes": r"联系人|联系说明|招聘对接",
+    "work_context": r"工作环境|作业|交通不便|夜班|露天|井下|噪音|粉尘",
     **_COUNT_CUES,
     "headcount_change_note": r"缺口|名额调整|变更|补招|追加|新增",
     "position_coefficient": r"(?:岗位|职位)系数",
@@ -106,18 +115,7 @@ _TYPED_TEXT_CUES = {
     "onboarding_timeline": _ONBOARDING_CUE,
     **_STAGE_CUES,
 }
-_SECTION_NAMES = {
-    "job_client": "client",
-    "job_work_schedule": "work_schedule",
-    "job_requirement": "requirements",
-    "job_qualification": "qualification",
-    "job_work_location": "work_locations",
-    "job_compensation_item": "compensation_items",
-    "job_employment_stage": "employment_stages",
-    "job_onboarding": "onboarding",
-    "job_interview_round": "interview_rounds",
-    "job_recruiting_contact": "recruiting_contacts",
-}
+_SECTION_NAMES = {table: name for name, table in JOB_DETAIL_TABLES.items()}
 
 
 class JobMappingError(ValueError):
@@ -138,6 +136,7 @@ class _Candidates(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid", hide_input_in_errors=True)
 
     candidates: list[dict] = Field(max_length=_MAX_CANDIDATES)
+    duty_summary: str | None = None
 
 
 @dataclass(frozen=True)
@@ -350,6 +349,7 @@ def _ground(candidate: _Candidate, segments: Sequence[_Segment]) -> _Observation
 class _ValidatedCandidates:
     accepted: list[_Observation]
     rejected: int
+    duty_summary: str | None = None
 
 
 def _validate_candidates(
@@ -374,7 +374,7 @@ def _validate_candidates(
         if key not in seen:
             accepted.append(observation)
             seen.add(key)
-    return _ValidatedCandidates(accepted, rejected)
+    return _ValidatedCandidates(accepted, rejected, result.duty_summary)
 
 
 def _normalized(
@@ -396,6 +396,25 @@ def _normalized(
             *modeled,
         ],
     )
+    summary = candidates.duty_summary
+    summary_lines = summary.strip().splitlines() if summary else []
+    if (
+        summary_lines
+        and 0 < len(summary.strip()) <= 100
+        and _profile_text(summary) == summary.strip()
+        and (
+            len(summary_lines) == 1
+            or len(summary_lines) <= 5
+            and all(
+                re.match(rf"^{index}[.、)）]\s*\S", line)
+                for index, line in enumerate(summary_lines, 1)
+            )
+        )
+        and result.snapshot["parsed_json"]["evidence"].get("summary_text")
+    ):
+        result.profile["summary_text"] = summary.strip()
+        result.snapshot["parsed_json"]["profile"]["summary_text"] = summary.strip()
+        result.snapshot["parsed_json"]["dutySummaryOrigin"] = "llm"
     JobProfileFields.model_validate(result.profile)
     JobProfileInputSections.model_validate(
         {_SECTION_NAMES[key]: rows for key, rows in result.details.items()}

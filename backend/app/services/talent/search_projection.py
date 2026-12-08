@@ -9,11 +9,12 @@ from sqlalchemy import and_, or_, select, update
 
 from app.common.constants.talent_constants import RECALL_LABEL_SIGNAL
 from app.common.enums.talent_enums import ProfileState, TalentState
+from app.common.facets import FACETS, RECALL
 from app.common.util.database_util import database_now
 from app.core.search.connection import create_elasticsearch
 from app.exception.errors import MissingSetting
 from app.models.system import sys_talent_search_refresh
-from app.models.talent import talent, talent_profile, talent_profile_signal
+from app.models.talent import talent, talent_portrait, talent_portrait_signal
 from app.services.talent.profile_visibility import current_publications
 from app.services.talent.vector_recall import (
     VectorProjectionError,
@@ -33,11 +34,14 @@ _INDEX_MAPPING = {
     "dynamic": "strict",
     "properties": {
         **{name: {"type": "long"} for name in _IDENTIFIERS},
+        "facet_version": {"type": "integer"},
+        "lexicon_version": {"type": "integer"},
         "active": {"type": "boolean"},
         "signals": {
             "type": "nested",
             "properties": {
                 "concept": _KEYWORD,
+                "facet_concept": _KEYWORD,
                 "scope": _KEYWORD,
                 "relation": _KEYWORD,
                 "label": {"type": "text", "analyzer": "smartcn"},
@@ -59,7 +63,7 @@ _LEXICAL_ERRORS = (ApiError, TransportError, MissingSetting, ValueError)
 
 
 def can_recommend(today):
-    t, p = talent.c, talent_profile.c
+    t, p = talent.c, talent_portrait.c
     return and_(
         t.tenant_id == 0,
         t.state == TalentState.ACTIVE,
@@ -78,7 +82,7 @@ def can_recommend(today):
 def candidate_rows(
     connection, today, *, owners=None, after=None, upper=None, limit=None, lock=False
 ):
-    t, p = talent.c, talent_profile.c
+    t, p = talent.c, talent_portrait.c
     statement = (
         select(
             t.id,
@@ -91,7 +95,7 @@ def candidate_rows(
             p.total_work_months,
             p.next_recheck_on,
         )
-        .select_from(talent.join(talent_profile, p.talent_id == t.id))
+        .select_from(talent.join(talent_portrait, p.talent_id == t.id))
         .where(can_recommend(today))
     )
     if owners is not None:
@@ -106,13 +110,14 @@ def candidate_rows(
 
 
 def _labels(connection, profile):
-    signal = talent_profile_signal.c
+    signal = talent_portrait_signal.c
     recall_only = signal.signal_type == RECALL_LABEL_SIGNAL
     rows = connection.execute(
         select(
             signal.signal_type,
             signal.catalog_type,
             signal.concept_code,
+            signal.facet_code,
             signal.scope_key,
             signal.relation_type,
             signal.details_json,
@@ -130,7 +135,15 @@ def _labels(connection, profile):
     seen = set()
     for row in rows:
         details = row["details_json"] or {}
-        name = safe_recall_label(details.get("name") or details.get("label"))
+        if details.get("preference") == "excluded":
+            continue
+        facet = FACETS.get(row["facet_code"])
+        if facet and RECALL not in facet.uses:
+            continue
+        value = details.get("value")
+        if isinstance(value, dict):
+            value = value.get("name")
+        name = safe_recall_label(details.get("name") or details.get("label") or value)
         if row["signal_type"] == RECALL_LABEL_SIGNAL and not name:
             continue
         concept = (
@@ -147,6 +160,11 @@ def _labels(connection, profile):
             "scope": row["scope_key"],
             "relation": row["relation_type"],
             "label": name,
+            **(
+                {"facet_concept": f"{row['facet_code']}|{concept}"}
+                if row["facet_code"] and concept
+                else {}
+            ),
         }
 
 
@@ -171,6 +189,11 @@ def _projection(connection, owner, generation, today):
         resume_revision=publication["published_resume_revision"],
         signals=list(_labels(connection, publication)),
     )
+    if publication.get("facet_version"):
+        document.update(
+            facet_version=publication["facet_version"],
+            lexicon_version=publication["lexicon_version"],
+        )
     return document, min((day for day in dates if day is not None), default=None)
 
 
@@ -330,8 +353,12 @@ def lexical_candidates(settings, terms, concepts, limit=60, *, priorities=None):
         priority = (priorities or {}).get(term, 2)
         query = term if priority == 2 else {"query": term, "boost": priority / 2}
         clauses.append({"match": {"signals.label": query}})
-    if concepts:
-        clauses.append({"terms": {"signals.concept": sorted(concepts)}})
+    raw_concepts = sorted(concept for concept in concepts if "|" not in concept)
+    faceted_concepts = sorted(concept for concept in concepts if "|" in concept)
+    if raw_concepts:
+        clauses.append({"terms": {"signals.concept": raw_concepts}})
+    if faceted_concepts:
+        clauses.append({"terms": {"signals.facet_concept": faceted_concepts}})
     if not clauses:
         return []
     try:

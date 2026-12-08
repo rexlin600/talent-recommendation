@@ -22,9 +22,16 @@ class TalentDirectoryFieldsTests(unittest.TestCase):
                 job_search_status INTEGER DEFAULT 0, version INTEGER DEFAULT 1,
                 updated_at DATETIME, created_at DATETIME, last_active_at DATETIME
             )""",
-            """CREATE TABLE talent_profile (
-                talent_id INTEGER, state INTEGER, profile_version INTEGER,
+            """CREATE TABLE talent_portrait (
+                id INTEGER PRIMARY KEY, talent_id INTEGER, state INTEGER, profile_version INTEGER,
+                facet_version INTEGER, published_resume_id INTEGER, published_resume_revision INTEGER,
                 total_work_months INTEGER, is_deleted INTEGER DEFAULT 0
+            )""",
+            """CREATE TABLE talent_portrait_signal (
+                id INTEGER PRIMARY KEY, profile_id INTEGER, profile_version INTEGER,
+                facet_version INTEGER, scope_type TEXT, scope_key TEXT, facet_code TEXT,
+                signal_type TEXT, publish_status TEXT, value_num INTEGER, value_code TEXT,
+                details_json JSON, is_deleted INTEGER DEFAULT 0
             )""",
             """CREATE TABLE talent_resume (
                 id INTEGER PRIMARY KEY, talent_id INTEGER, resume_id INTEGER, is_deleted INTEGER DEFAULT 0
@@ -133,6 +140,20 @@ class TalentDirectoryFieldsTests(unittest.TestCase):
         self.assertIsNone(rows["60"].name)
         self.assertIsNone(rows["60"].primary_resume_id)
 
+    def test_directory_filters_employer_attributes_from_legacy_industry_previews(self):
+        self.seed_directory()
+        with patch(
+            "app.services.talent.directory.published_previews",
+            return_value={
+                10: {"industries": ["发债企业", "制造业", "高新技术企业"]},
+                20: {"industries": ["发债企业", "高新技术企业"]},
+            },
+        ):
+            page = list_talents(self.engine, TalentDirectorySearch())
+        rows = {item.id: item for item in page.items}
+        self.assertEqual(rows["10"].industries, ["制造业"])
+        self.assertEqual(rows["20"].industries, [])
+
     def test_filters_and_counts_use_displayed_primary_rows_before_pagination(self):
         self.seed_directory()
         page = list_talents(
@@ -154,6 +175,38 @@ class TalentDirectoryFieldsTests(unittest.TestCase):
         self.assertEqual([item.id for item in candidates.items], ["10"])
         secondary = list_talents(self.engine, TalentDirectorySearch(q="次简历"))
         self.assertEqual(secondary.total, 0)
+
+    def test_filters_read_only_the_current_facet_edition_and_scope(self):
+        self.seed_directory()
+        self.connection.exec_driver_sql("""INSERT INTO talent_portrait
+            (id, talent_id, state, profile_version, facet_version, published_resume_id, published_resume_revision)
+            VALUES (1, 10, 2, 4, 1, 10, 1)""")
+        self.connection.exec_driver_sql("""INSERT INTO talent_portrait_signal
+            (profile_id, profile_version, facet_version, scope_type, scope_key, facet_code,
+             signal_type, publish_status, details_json) VALUES
+            (1, 4, 1, 'talent', '10/resume_basic/10', 'BASIC.LOCATION',
+             'facet_fact', 'published', '{"value":"发布城市"}'),
+            (1, 3, 1, 'talent', '10/resume_basic/10', 'BASIC.LOCATION',
+             'facet_fact', 'published', '{"value":"历史城市"}'),
+            (1, 4, 1, 'intent', '10/resume_intent/2', 'INTENT.CITY',
+             'facet_fact', 'published', '{"value":{"name":"发布意向"}}'),
+            (1, 4, 1, 'intent', '10/resume_intent/3', 'INTENT.CITY',
+             'facet_fact', 'published', '{"value":{"name":"次要意向"}}')""")
+        self.connection.commit()
+        page = list_talents(
+            self.engine, TalentDirectorySearch(city="发布城市", expectedCity="发布意向")
+        )
+        self.assertEqual([item.id for item in page.items], ["10"])
+        self.assertEqual(page.total, 1)
+        self.assertEqual(
+            list_talents(self.engine, TalentDirectorySearch(city="历史城市")).total, 0
+        )
+        self.assertEqual(
+            list_talents(
+                self.engine, TalentDirectorySearch(expectedCity="次要意向")
+            ).total,
+            0,
+        )
 
     def test_latest_education_is_one_live_primary_record_even_without_degree(self):
         self.seed_directory()

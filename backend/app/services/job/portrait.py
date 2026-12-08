@@ -1,8 +1,6 @@
 """Infer conditions independently from the current confirmed job facts."""
 
 import logging
-from functools import cache
-from importlib.resources import files
 from time import monotonic
 from uuid import uuid4
 
@@ -15,14 +13,14 @@ from app.common.util.database_util import database_now
 from app.core.config import Settings
 from app.dao.job_portrait import JobPortraitDAO
 from app.exception.errors import MissingSetting
-from app.services.job.portrait_facts import InvalidPortraitOutput, validated_conditions
+from app.prompts.job import read_prompt
+from app.services.job.portrait_facts import (
+    InvalidPortraitOutput,
+    facet_prompt_catalog,
+    validated_conditions,
+)
 
 logger = logging.getLogger(__name__)
-
-
-@cache
-def _instruction() -> str:
-    return files("app.prompts").joinpath("job_portrait.md").read_text(encoding="utf-8")
 
 
 class JobPortraitWorker:
@@ -51,7 +49,9 @@ class JobPortraitWorker:
 
     def _infer(self, prepared, model, deadline):
         payload = prepared.model_text()
-        instruction = _instruction()
+        instruction = read_prompt("job_portrait").replace(
+            "{{facet_catalog}}", facet_prompt_catalog()
+        )
         for attempt in range(2):
             remaining = deadline - monotonic() - 3
             if remaining <= 0:
@@ -68,8 +68,9 @@ class JobPortraitWorker:
                 if attempt == 1:
                     raise
                 instruction = (
-                    _instruction() + "\n重新提交符合结构的 JSON，逐条检查引文是否逐字"
-                    "取自指定事实。只输出能举证的候选。"
+                    instruction
+                    + "\n重新输出完整 JSON。逐条复查所有档案字段和 JD 片段中的条件，"
+                    "按硬条件、软条件和职位标签归档。引文必须逐字取自指定片段，保留每条独立且能举证的条件。"
                 )
             else:
                 return conditions
@@ -144,12 +145,11 @@ class JobPortraitWorker:
                 result["seeded"] = JobPortraitDAO(connection).seed_current(
                     model, self.actor, limit
                 )
-        owner = f"job-portrait-{uuid4().hex}"
         for _ in range(limit):
             deadline = monotonic() + lease_seconds
             with self.write_engine.begin() as connection:
                 claimed = JobPortraitDAO(connection).claim(
-                    owner,
+                    f"job-portrait-{uuid4().hex}",
                     model,
                     database_now(connection),
                     lease_seconds,

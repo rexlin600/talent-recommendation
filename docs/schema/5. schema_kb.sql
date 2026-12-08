@@ -53,9 +53,7 @@ CREATE TABLE kb_language (
   PRIMARY KEY (id),
   UNIQUE KEY uk_kb_language_code (concept_code),
   KEY idx_kb_language_name (concept_name, is_deleted),
-  KEY idx_kb_language_parent (parent_code, is_deleted),
-  CONSTRAINT ck_kb_language_concept_code
-    CHECK (REGEXP_LIKE(CONCAT(concept_code, '-'), '^(lang-[a-z]{2,3}|([a-z0-9]+-){0,2}[0-9]+)-$', 'c'))
+  KEY idx_kb_language_parent (parent_code, is_deleted)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='语言知识库';
 
 CREATE TABLE kb_position (
@@ -89,13 +87,7 @@ CREATE TABLE kb_position (
   UNIQUE KEY uk_kb_position_code (concept_code),
   KEY idx_kb_position_name (concept_name, is_deleted),
   KEY idx_kb_position_parent (parent_code, is_deleted),
-  KEY idx_kb_position_standard (standard_code, is_deleted),
-  CONSTRAINT ck_kb_position_code_format CHECK (REGEXP_LIKE(concept_code, '^ZW[0-9]{6}$', 'c')),
-  CONSTRAINT ck_kb_position_level CHECK (
-    (level_no = 1 AND parent_code IS NULL) OR
-    (level_no = 2 AND parent_code IS NOT NULL AND parent_code <> concept_code)
-  ),
-  CONSTRAINT ck_kb_position_industries CHECK (JSON_TYPE(industry_json) = 'ARRAY' AND JSON_LENGTH(industry_json) > 0)
+  KEY idx_kb_position_standard (standard_code, is_deleted)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='职位知识库';
 
 CREATE TABLE kb_industry (
@@ -127,13 +119,7 @@ CREATE TABLE kb_industry (
   PRIMARY KEY (id),
   UNIQUE KEY uk_kb_industry_code (concept_code),
   KEY idx_kb_industry_name (concept_name, is_deleted),
-  KEY idx_kb_industry_parent (parent_code, is_deleted),
-  CONSTRAINT ck_kb_industry_code_format CHECK (REGEXP_LIKE(concept_code, '^HY[0-9]{6}$', 'c')),
-  CONSTRAINT ck_kb_industry_source CHECK (source BETWEEN 10 AND 99),
-  CONSTRAINT ck_kb_industry_level CHECK (
-    (level_no = 1 AND parent_code IS NULL) OR
-    (level_no = 2 AND parent_code IS NOT NULL AND parent_code <> concept_code)
-  )
+  KEY idx_kb_industry_parent (parent_code, is_deleted)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='行业知识库';
 
 CREATE TABLE kb_function (
@@ -156,12 +142,7 @@ CREATE TABLE kb_function (
   UNIQUE KEY uk_kb_function_code (concept_code),
   KEY idx_kb_function_name (concept_name, is_deleted),
   KEY idx_kb_function_parent (parent_code, is_deleted),
-  KEY idx_kb_function_standard (standard_code, is_deleted),
-  CONSTRAINT ck_kb_function_code_format CHECK (
-    (CHAR_LENGTH(concept_code) = 8 AND NOT REGEXP_LIKE(concept_code, '[^0-9A-Z]', 'c'))
-    AND (parent_code IS NULL OR (CHAR_LENGTH(parent_code) = 8 AND NOT REGEXP_LIKE(parent_code, '[^0-9A-Z]', 'c')))
-    AND (standard_code IS NULL OR (CHAR_LENGTH(standard_code) = 8 AND NOT REGEXP_LIKE(standard_code, '[^0-9A-Z]', 'c')))
-  )
+  KEY idx_kb_function_standard (standard_code, is_deleted)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='职能知识库';
 
 -- 应用校验实体及别名归属。同名实体和别名可以并存 归一时结合企业编码或颁发机构消歧。
@@ -227,8 +208,7 @@ CREATE TABLE kb_entity_listing (
   state TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '1 启用 2 停用',
   is_deleted BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '0 有效',
   PRIMARY KEY (id),
-  UNIQUE KEY uk_kb_entity_listing (catalog, entity_id, listing_key, edition_year, is_deleted),
-  CONSTRAINT ck_kb_entity_listing_rank CHECK (rank_no > 0 AND edition_year >= 1900 AND is_tied IN (0, 1))
+  UNIQUE KEY uk_kb_entity_listing (catalog, entity_id, listing_key, edition_year, is_deleted)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='院校和企业具名榜单归属及原始来源';
 
 CREATE TABLE kb_major (
@@ -251,8 +231,7 @@ CREATE TABLE kb_major (
   PRIMARY KEY (id),
   UNIQUE KEY uk_kb_major_code (major_code),
   KEY idx_kb_major_name (major_name, is_deleted),
-  KEY idx_kb_major_parent (parent_code, is_deleted),
-  CONSTRAINT ck_kb_major_code_format CHECK (REGEXP_LIKE(major_code, '^[0-9A-Z]{8}$', 'c'))
+  KEY idx_kb_major_parent (parent_code, is_deleted)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='院校专业知识库';
 
 CREATE TABLE kb_certificate (
@@ -296,18 +275,7 @@ CREATE TABLE kb_region (
   PRIMARY KEY (id),
   UNIQUE KEY uk_kb_region_code (region_code),
   KEY idx_kb_region_name (region_name, is_deleted),
-  KEY idx_kb_region_parent (parent_code, is_deleted),
-  CONSTRAINT ck_kb_region_code_format CHECK (REGEXP_LIKE(region_code, '^[0-9]{6}$', 'c')),
-  CONSTRAINT ck_kb_region_level CHECK (
-    (level_no = 1 AND parent_code IS NULL AND RIGHT(region_code, 4) = '0000') OR
-    (level_no = 2 AND parent_code IS NOT NULL AND parent_code <> region_code AND RIGHT(region_code, 2) = '00') OR
-    (level_no = 3 AND parent_code IS NOT NULL AND parent_code <> region_code AND RIGHT(region_code, 2) <> '00')
-  ),
-  CONSTRAINT ck_kb_region_parent CHECK (
-    parent_code IS NULL OR
-    parent_code = CONCAT(LEFT(region_code, 2), '0000') OR
-    parent_code = CONCAT(LEFT(region_code, 4), '00')
-  )
+  KEY idx_kb_region_parent (parent_code, is_deleted)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='地区知识库';
 
 -- 民族代码采用 GB/T 3304-1991《中国各民族名称的罗马字母拼写法和代码》的两位字母代码，标准外的民族由人工分配未占用的字母代码。
@@ -326,15 +294,14 @@ CREATE TABLE kb_ethnicity (
   is_deleted BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '删除标记 0 未删除、正整数 已删除',
   PRIMARY KEY (id),
   UNIQUE KEY uk_kb_ethnicity_code (ethnicity_code),
-  UNIQUE KEY uk_kb_ethnicity_name (ethnicity_name, is_deleted),
-  CONSTRAINT ck_kb_ethnicity_code_format CHECK (REGEXP_LIKE(ethnicity_code, '^[A-Z]{2}$', 'c'))
+  UNIQUE KEY uk_kb_ethnicity_name (ethnicity_name, is_deleted)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='民族知识库';
 
 -- 操作请求按业务对象类型及请求键去重 保存审核决定和应用结果。
 CREATE TABLE kb_mapping_review (
   id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
   subject_type VARCHAR(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL
-    COMMENT '业务对象类型，resume 简历、talent 人才画像',
+    COMMENT '业务对象类型，resume 简历、talent 人才画像、job 岗位画像',
   request_key VARCHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL
     COMMENT '按业务对象类型去重的请求 UUID',
   request_hash VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL
@@ -356,9 +323,12 @@ CREATE TABLE kb_mapping_review (
 CREATE TABLE kb_mapping_occurrence (
   id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
   subject_type VARCHAR(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL
-    COMMENT '业务对象类型，resume 简历、talent 人才画像',
+    COMMENT '业务对象类型，resume 简历、talent 人才画像、job 岗位画像',
   subject_id BIGINT NOT NULL COMMENT '所属业务对象 ID',
   source_resume_id BIGINT NULL COMMENT '人才画像词条的证据简历 ID',
+  job_portrait_token VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NULL,
+  job_requirement_id BIGINT NULL,
+  job_requirement_term_id BIGINT NULL,
   path VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '字段映射路径，semantic. 前缀用于兼容历史候选记录',
   source_field VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '原值字段路径或来源经历表、行及证据字段',
   parse_task_id BIGINT NULL COMMENT '来源解析任务 ID',
@@ -384,3 +354,49 @@ CREATE TABLE kb_mapping_occurrence (
   KEY idx_kb_mapping_queue (subject_type, is_active, status, catalog, term_key, id),
   KEY idx_kb_mapping_review (review_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='知识库词条映射出现项及其来源和处理状态';
+
+CREATE TABLE kb_facet (
+	version INTEGER UNSIGNED NOT NULL,
+	facet_code VARCHAR(48) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+	facet_name VARCHAR(64) NOT NULL,
+	dimension VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+	pair_kind VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+	value_kind VARCHAR(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+	comparator VARCHAR(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+	catalogs JSON NOT NULL,
+	allowed_uses JSON NOT NULL,
+	qualifier VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin,
+	unit VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin,
+	PRIMARY KEY (version, facet_code)
+)ENGINE=InnoDB CHARSET=utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+
+CREATE TABLE kb_release (
+	version INTEGER UNSIGNED NOT NULL AUTO_INCREMENT,
+	change_summary JSON NOT NULL,
+	created_by VARCHAR(64) NOT NULL,
+	created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+	PRIMARY KEY (version)
+)ENGINE=InnoDB CHARSET=utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+
+CREATE TABLE kb_concept_edge (
+	from_catalog VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+	from_ref VARCHAR(64) COLLATE utf8mb4_bin NOT NULL,
+	relation VARCHAR(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+	to_catalog VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+	to_ref VARCHAR(64) COLLATE utf8mb4_bin NOT NULL,
+	origin VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+	allow_gate BOOL NOT NULL DEFAULT 0,
+	enabled BOOL NOT NULL DEFAULT 1,
+	PRIMARY KEY (from_catalog, from_ref, relation, to_catalog, to_ref)
+)ENGINE=InnoDB CHARSET=utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+
+CREATE TABLE kb_concept_expansion (
+	lexicon_version INTEGER UNSIGNED NOT NULL,
+	req_catalog VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+	req_ref VARCHAR(64) COLLATE utf8mb4_bin NOT NULL,
+	cand_catalog VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+	cand_ref VARCHAR(64) COLLATE utf8mb4_bin NOT NULL,
+	grade VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+	allow_gate BOOL NOT NULL,
+	PRIMARY KEY (lexicon_version, req_catalog, req_ref, cand_catalog, cand_ref)
+)ENGINE=InnoDB CHARSET=utf8mb4 COLLATE utf8mb4_0900_ai_ci;

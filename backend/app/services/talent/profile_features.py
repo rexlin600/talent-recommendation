@@ -59,6 +59,9 @@ _MANAGES = re.compile(
     rf"(?P<target>(?:{PERSON_COUNT}\s*(?:的?{TEAM}|{STAFF})|{TEAM}(?:[共约近有\s]*(?:{PERSON_COUNT}))?))"
 )
 _SCOPE = re.compile(PERSON_COUNT)
+_MANAGEMENT_PERIOD = re.compile(
+    r"(?:累计|连续|持续|历时|管理时长(?:为)?)[\d.]+\s*(?:个?月|年)"
+)
 _PROJECT_LEAD = re.compile(
     r"^(?:本人|我)?(?:独立|主要|全程|牵头|全面)*(?:牵头|主导|统筹)(?:了|开展)?[^，,；;。]{0,14}(?:项目|上线|交付|实施|活动)"
 )
@@ -70,7 +73,7 @@ _NON_FACT = re.compile(
 )
 _BULLET = re.compile(r"^\s*(?:[•●◆-]|[（(]?\d{1,2}[、.．)）])\s*")
 _RESULT = re.compile(
-    r"(?:提升|降低|增长|减少|节省|缩短|下降|提高|增加|增至|降至|降到|达到|完成|获得|实现|累计)[^，。；\n]{0,18}\d+(?:\.\d+)?\s*(?:%|％|万[元人次]?|元|小时|天|次|单|件|项|人|个)"
+    r"(?:提升|降低|增长|减少|节省|缩短|下降|提高|增加|增至|降至|降到|达到|完成|获得|实现|累计|签约|成交|续约|交付)[^，。；\n]{0,18}\d+(?:\.\d+)?\s*(?:%|％|万[元人次]?|元|小时|天|次|单|件|项|人|个|家|台|套)"
 )
 _TENSE = re.compile(
     r"目标|预计|预期|力争|计划|拟定|争取|希望|预算|考核(?:指标|标准)|指标为|意向|要求|需要|"
@@ -181,6 +184,8 @@ def _education(item, row, frozen):
     fields = _fields(
         ("school", "就读院校", row.get("school_name")),
         ("degree", "学历或学位", degree),
+        ("degreeName", "原文披露学位", row.get("degree_name")),
+        ("educationStatus", "就读状态", "在读" if row.get("is_ongoing") == 1 else None),
         ("major", "专业", subject),
         ("period", "就读时间", experience_period(row)),
         ("studyMode", "学习方式", STUDY_MODES.get(row.get("is_full_time"))),
@@ -475,7 +480,8 @@ def management_actions(row):
         for sentence in re.split(r"[。！？；;\n]", description or ""):
             if _NON_FACT.search(sentence):
                 continue
-            for phrase in re.split(r"[,，]", sentence):
+            phrases = re.split(r"[,，]", sentence)
+            for index, phrase in enumerate(phrases):
                 phrase = _BULLET.sub("", phrase.strip())
                 # A descriptive prefix is appropriate for these résumé sections only.
                 phrase = re.sub(
@@ -509,6 +515,14 @@ def management_actions(row):
                     basis, label = "collaboration", "跨团队协作"
                 else:
                     continue
+                if (
+                    basis == "people_management"
+                    and index + 1 < len(phrases)
+                    and _MANAGEMENT_PERIOD.fullmatch(
+                        period := phrases[index + 1].strip()
+                    )
+                ):
+                    phrase = f"{phrase}，{period}"
                 if scope and re.match(r"0+\s*[人名位]", scope):
                     continue
                 yield basis, label, phrase, scope
@@ -601,7 +615,9 @@ def _context_attributes(frozen, rows, grouped):
             if study_mode := STUDY_MODES.get(row.get("is_full_time")):
                 attributes[location].append(_attribute("study_mode", study_mode))
             if admission_mode := ADMISSION_MODES.get(row.get("is_unified_admission")):
-                attributes[location].append(_attribute("admission_mode", admission_mode))
+                attributes[location].append(
+                    _attribute("admission_mode", admission_mode)
+                )
         elif location[0] == "resume_work_experience":
             attributes[location].extend(_employment_attributes(row, frozen))
     for item in grouped["management"]:

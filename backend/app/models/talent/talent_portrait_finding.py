@@ -5,12 +5,13 @@ from app.models.table_columns import MYSQL_TABLE_OPTIONS, audit_columns, primary
 
 from ._metadata import metadata
 
-talent_profile_finding = Table(
-    "talent_profile_finding",
+talent_portrait_finding = Table(
+    "talent_portrait_finding",
     metadata,
     primary_id(),
     Column("profile_id", mysql.BIGINT(), nullable=False),
     Column("profile_version", mysql.INTEGER(unsigned=True), nullable=False),
+    Column("facet_code", mysql.VARCHAR(48, charset="ascii", collation="ascii_bin")),
     Column("finding_key", mysql.BINARY(32), nullable=False),
     Column("evidence_digest", mysql.BINARY(32)),
     Column(
@@ -61,10 +62,10 @@ talent_profile_finding = Table(
 )
 Index(
     "idx_talent_profile_finding_owner",
-    talent_profile_finding.c.profile_id,
-    talent_profile_finding.c.profile_version,
-    talent_profile_finding.c.finding_type,
-    talent_profile_finding.c.is_deleted,
-    talent_profile_finding.c.display_order,
-    talent_profile_finding.c.id,
+    talent_portrait_finding.c.profile_id,
+    talent_portrait_finding.c.profile_version,
+    talent_portrait_finding.c.finding_type,
+    talent_portrait_finding.c.is_deleted,
+    talent_portrait_finding.c.display_order,
+    talent_portrait_finding.c.id,
 )

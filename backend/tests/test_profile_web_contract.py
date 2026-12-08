@@ -213,16 +213,16 @@ class ProfileWebContractTests(unittest.TestCase):
         }
         with engine.begin() as c:
             c.exec_driver_sql(
-                "create table talent_profile_finding (id int, profile_id int, profile_version int, finding_key blob, evidence_digest blob, method text, producer_key text, verdict text, display_order int, finding_type int, finding_code text, severity int, review_status int, reviewed_by text, reviewed_at datetime, title text, finding_text text, created_by text, created_at datetime, updated_by text, updated_at datetime, is_deleted int)"
+                "create table talent_portrait_finding (id int, profile_id int, profile_version int, facet_code text, finding_key blob, evidence_digest blob, method text, producer_key text, verdict text, display_order int, finding_type int, finding_code text, severity int, review_status int, reviewed_by text, reviewed_at datetime, title text, finding_text text, created_by text, created_at datetime, updated_by text, updated_at datetime, is_deleted int)"
             )
             c.exec_driver_sql(
-                "create table talent_profile_evidence (id int, profile_id int, profile_version int, target_kind text, target_id int, is_deleted int, source_type text, source_record_id int, source_resume_id int, source_revision int, redacted_snippet text, supplement_id int, source_field text, source_locator text, evidence_role text)"
+                "create table talent_portrait_evidence (id int, profile_id int, profile_version int, target_kind text, target_id int, is_deleted int, source_type text, source_record_id int, source_resume_id int, source_revision int, redacted_snippet text, supplement_id int, source_field text, source_locator text, evidence_role text)"
             )
             c.exec_driver_sql(
-                "insert into talent_profile_finding (id,profile_id,profile_version,finding_type,finding_code,title,finding_text,is_deleted,display_order) values (1,8,4,1,'PRACTICE','Python 实践','使用 Python 开发',0,0),(2,8,3,1,'OLD','旧结果','旧结果',0,0)"
+                "insert into talent_portrait_finding (id,profile_id,profile_version,finding_type,finding_code,title,finding_text,is_deleted,display_order) values (1,8,4,1,'PRACTICE','Python 实践','使用 Python 开发',0,0),(2,8,3,1,'OLD','旧结果','旧结果',0,0)"
             )
             c.exec_driver_sql(
-                "insert into talent_profile_evidence values (1,8,4,'finding',1,0,'resume_work_experience',12,10,3,'Python 开发',null,null,null,'support'),(2,8,3,'finding',1,0,'resume_work_experience',12,10,3,'旧版本',null,null,null,'support'),(3,8,4,'finding',1,0,'resume_work_experience',12,10,2,'过期修订',null,null,null,'support')"
+                "insert into talent_portrait_evidence values (1,8,4,'finding',1,0,'resume_work_experience',12,10,3,'Python 开发',null,null,null,'support'),(2,8,3,'finding',1,0,'resume_work_experience',12,10,3,'旧版本',null,null,null,'support'),(3,8,4,'finding',1,0,'resume_work_experience',12,10,2,'过期修订',null,null,null,'support')"
             )
             c.exec_driver_sql(
                 "create table kb_mapping_occurrence (id int, subject_type text, subject_id int, is_active bool, source_resume_id int, source_field text, catalog text, term_key text, path text, status text)"

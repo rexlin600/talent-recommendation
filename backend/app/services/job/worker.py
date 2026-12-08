@@ -27,7 +27,7 @@ from app.services.job.document import JobDocument, JobParseError
 from app.services.job.extraction import JobCloud, extract_job_document
 from app.services.job.knowledge import resolve_job_fields
 from app.services.job.mapping import JobMappingError, map_job_document
-from app.services.job.parsing import parse_job_document
+from app.services.job.parsing import _json_safe, parse_job_document
 
 logger = logging.getLogger(__name__)
 
@@ -232,8 +232,19 @@ class JobWorker:
                 and head.status != JobStatus.RECRUITING
                 and result.snapshot["quality_status"] != JobQualityStatus.BLOCKED
             )
-            if publish:
-                resolve_job_fields(conn, result.profile, result.details)
+            if result.snapshot["quality_status"] != JobQualityStatus.BLOCKED:
+                parsed = result.snapshot["parsed_json"]
+                resolve_job_fields(
+                    conn,
+                    result.profile,
+                    result.details,
+                    industry_names=tuple(
+                        item.get("value") or item["quote"]
+                        for item in parsed["evidence"].get("industry_name", ())
+                    ),
+                )
+                parsed["profile"] = _json_safe(result.profile)
+                parsed["details"] = _json_safe(result.details)
             if not dao.finish_task(
                 attempt.id, owner, database_now(conn), **result.snapshot
             ):

@@ -16,6 +16,7 @@ from app.common.constants.talent_constants import (
     PROFILE_GENERATOR_VERSION as GENERATOR_VERSION,
 )
 from app.common.enums.talent_enums import ProfileState
+from app.common.facets import FACET_VERSION
 from app.common.util.database_util import database_lock, database_now, one
 from app.dao.system import write_operation_log
 from app.dao.talent_construction import lock_talents
@@ -27,7 +28,8 @@ from app.dao.talent_profile import (
     validate_evidence,
 )
 from app.dao.talent_search import mark_search_dirty
-from app.models.talent import talent_profile as profile
+from app.models.talent import talent_portrait as profile
+from app.services.concepts import current_lexicon_version
 from app.services.resume.archive_semantics import resolve_grounded_semantics
 from app.services.resume.portrait_mapping import PortraitTerm, sync_portrait_mappings
 from app.services.talent.profile_career import career_metrics
@@ -48,6 +50,7 @@ def build_digest(inputs: dict, assessed_at: datetime, *, assistance=None) -> byt
     return input_digest(
         {
             "generator": GENERATOR_VERSION,
+            "facet_version": FACET_VERSION,
             "assessment_date": assessed_at.date().isoformat(),
             "inputs": inputs,
             "assistance": assistance,
@@ -63,6 +66,7 @@ class _Staged:
     inputs: dict
     digest: bytes
     assessed_at: datetime
+    lexicon_version: int = 0
 
 
 def _needs_upgrade(row, model_signature, assessed_on):
@@ -71,6 +75,7 @@ def _needs_upgrade(row, model_signature, assessed_on):
     return row["state"] == ProfileState.AVAILABLE and (
         row["source_manifest"] is None
         or row["generator_version"] != GENERATOR_VERSION
+        or row["facet_version"] != FACET_VERSION
         or (recheck_on is not None and recheck_on <= assessed_on)
         or (
             model_signature is not None
@@ -129,8 +134,13 @@ class ProfileWorker:
     def _digest(self, inputs, assessed_at):
         return build_digest(inputs, assessed_at, assistance=self.model_signature)
 
-    def _reusable(self, row, digest):
-        if row["input_digest"] != digest or row["source_manifest"] is None:
+    def _reusable(self, row, digest, lexicon_version):
+        if (
+            row["input_digest"] != digest
+            or row["source_manifest"] is None
+            or row["facet_version"] != FACET_VERSION
+            or row["lexicon_version"] != lexicon_version
+        ):
             return False
         meta = row["build_meta"] or {}
         runs = (meta.get("model_assistance") or {}).get("runs", [])
@@ -154,10 +164,11 @@ class ProfileWorker:
                 _change_profile(c, owner, self.actor, ProfileState.WITHDRAWN)
                 return "withdrawn", None
             digest = self._digest(inputs, assessed_at)
-            if self._reusable(row, digest):
+            lexicon_version = current_lexicon_version(c)
+            if self._reusable(row, digest, lexicon_version):
                 _change_profile(c, owner, self.actor, ProfileState.AVAILABLE)
                 return "reused", None
-            staged = _Staged(owner, inputs, digest, assessed_at)
+            staged = _Staged(owner, inputs, digest, assessed_at, lexicon_version)
             return "staged", staged
 
     def _generate(self, staged: _Staged) -> dict:
@@ -221,7 +232,10 @@ class ProfileWorker:
             if fresh is None:
                 _change_profile(c, staged.owner, self.actor, ProfileState.WITHDRAWN)
                 return "withdrawn"
-            if self._digest(fresh, staged.assessed_at) != staged.digest:
+            if (
+                self._digest(fresh, staged.assessed_at) != staged.digest
+                or current_lexicon_version(c) != staged.lexicon_version
+            ):
                 return "skipped"
             _change_profile(
                 c,
@@ -256,10 +270,13 @@ class ProfileWorker:
             if fresh is None:
                 _change_profile(c, staged.owner, self.actor, ProfileState.WITHDRAWN)
                 return "withdrawn"
-            if self._digest(fresh, staged.assessed_at) != staged.digest:
+            if (
+                self._digest(fresh, staged.assessed_at) != staged.digest
+                or current_lexicon_version(c) != staged.lexicon_version
+            ):
                 # The sources changed after staging. A later sweep starts from the new input.
                 return "skipped"
-            if self._reusable(row, staged.digest):
+            if self._reusable(row, staged.digest, staged.lexicon_version):
                 # Same frozen input and already published: nothing to replace.
                 _change_profile(c, staged.owner, self.actor, ProfileState.AVAILABLE)
                 return "reused"
@@ -294,6 +311,7 @@ class ProfileWorker:
                 model_assistance=result.get("model_assistance"),
                 talent_semantics=result.get("talent_semantics"),
                 career_metrics=metrics,
+                lexicon_version=staged.lexicon_version,
             )
             occupation = result["occupational_facts"]
             manifest = source_manifest(staged.inputs, dimensions)
@@ -334,6 +352,8 @@ class ProfileWorker:
                 profile_version=version,
                 input_digest=staged.digest,
                 generator_version=GENERATOR_VERSION,
+                facet_version=FACET_VERSION,
+                lexicon_version=staged.lexicon_version,
                 published_resume_id=primary,
                 published_resume_revision=revision,
                 generated_at=database_now(c),
@@ -371,6 +391,8 @@ class ProfileWorker:
                 profile.c.source_manifest.is_(None),
                 profile.c.generator_version.is_(None),
                 profile.c.generator_version != GENERATOR_VERSION,
+                profile.c.facet_version.is_(None),
+                profile.c.facet_version != FACET_VERSION,
             ]
             if self.model_signature:
                 previous = func.json_unquote(

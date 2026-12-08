@@ -133,8 +133,7 @@ CREATE TABLE resume_basic (
   UNIQUE KEY uk_resume_basic_owner (resume_id, is_deleted),
   KEY idx_resume_basic_name (is_deleted, name, resume_id),
   KEY idx_resume_basic_location (current_location, is_deleted, resume_id),
-  KEY idx_resume_basic_city (current_city_code, is_deleted, resume_id),
-  CONSTRAINT ck_resume_basic_gender_code CHECK (gender_code IN (1, 2, 3))
+  KEY idx_resume_basic_city (current_city_code, is_deleted, resume_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='简历基本信息 每份文档最多一条有效记录';
 
 CREATE TABLE resume_contact (
@@ -188,10 +187,7 @@ CREATE TABLE resume_education (
   KEY idx_resume_education_major (major_name, is_deleted, resume_id),
   KEY idx_resume_education_major_concept (major_concept_code, is_deleted, resume_id),
   KEY idx_resume_education_degree (degree_name, is_deleted, resume_id),
-  KEY idx_resume_education_level (education_level, is_deleted, resume_id),
-  CONSTRAINT ck_resume_education_is_ongoing CHECK (is_ongoing IN (0, 1, 2)),
-  CONSTRAINT ck_resume_education_is_full_time CHECK (is_full_time IN (0, 1, 2)),
-  CONSTRAINT ck_resume_education_is_unified_admission CHECK (is_unified_admission IN (0, 1, 2))
+  KEY idx_resume_education_level (education_level, is_deleted, resume_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='简历教育经历';
 
 -- 求职意向中的职能保留原文 职位、行业和职能归一后填写相应概念编码。
@@ -227,6 +223,12 @@ CREATE TABLE resume_intent (
   preference_note VARCHAR(500) NULL COMMENT '属于该意向的限制或偏好原文',
   available_on DATE NULL COMMENT '候选人明确说明的最早到岗日期',
   reported_on DATE NULL COMMENT '候选人明确注明的该意向日期',
+  preference VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NULL COMMENT '首选、可接受、明确排除或未表态',
+  night_shift_acceptance TINYINT UNSIGNED NULL COMMENT '是否接受夜班，NULL 表示未知',
+  rotating_shift_acceptance TINYINT UNSIGNED NULL COMMENT '是否接受轮班，NULL 表示未知',
+  travel_acceptance TINYINT UNSIGNED NULL COMMENT '是否接受出差，NULL 表示未知',
+  on_site_assignment_acceptance TINYINT UNSIGNED NULL COMMENT '是否接受驻场，NULL 表示未知',
+  max_travel_days_per_month TINYINT UNSIGNED NULL COMMENT '每月可接受出差天数上限',
   PRIMARY KEY (id),
   KEY idx_resume_intent_order (resume_id, is_deleted, sort_no, id),
   KEY idx_resume_intent_city_title (expected_city, expected_title, is_deleted, resume_id),

@@ -134,7 +134,7 @@ class TalentConstructionTests(unittest.TestCase):
     def profile_header(self, talent_id):
         (header,) = self.rows(
             "SELECT published_resume_id, state, profile_version, generated_at "
-            "FROM talent_profile WHERE talent_id=:id AND is_deleted=0",
+            "FROM talent_portrait WHERE talent_id=:id AND is_deleted=0",
             id=talent_id,
         )
         return header
@@ -368,7 +368,7 @@ class TalentConstructionTests(unittest.TestCase):
         with self.engine.begin() as connection:
             connection.execute(
                 text(
-                    "UPDATE talent_profile SET state=2, profile_version=7, "
+                    "UPDATE talent_portrait SET state=2, profile_version=7, "
                     "published_resume_id=:resume_id, published_resume_revision=:revision "
                     "WHERE talent_id=:id"
                 ),

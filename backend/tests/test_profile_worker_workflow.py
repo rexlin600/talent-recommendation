@@ -14,11 +14,11 @@ from sqlalchemy import delete, func, select, text, update
 from app.common.enums.talent_enums import ProfileState
 from app.common.util.resume_mapping_util import parse_structured_profile
 from app.models.talent import (
-    talent_profile,
-    talent_profile_evidence,
-    talent_profile_finding,
-    talent_profile_signal,
-    talent_profile_supplement,
+    talent_portrait,
+    talent_portrait_evidence,
+    talent_portrait_finding,
+    talent_portrait_signal,
+    talent_portrait_supplement,
 )
 from app.services.talent.profile_risk import (
     CAREER_OVERLAP_KEY,
@@ -309,12 +309,12 @@ class ProfileLifecycleTests(unittest.TestCase):
                 ),
                 snapshot,
             )
-            signal, profile = talent_profile_signal.c, talent_profile.c
+            signal, profile = talent_portrait_signal.c, talent_portrait.c
             stored = {
                 code: (relevance, float(confidence))
                 for code, relevance, confidence in conn.execute(
                     select(signal.concept_code, signal.relevance, signal.confidence)
-                    .join(talent_profile, signal.profile_id == profile.id)
+                    .join(talent_portrait, signal.profile_id == profile.id)
                     .where(
                         profile.talent_id == owner,
                         signal.catalog_type == "industry",
@@ -325,7 +325,7 @@ class ProfileLifecycleTests(unittest.TestCase):
             capabilities = set(
                 conn.scalars(
                     select(signal.concept_code)
-                    .join(talent_profile, signal.profile_id == profile.id)
+                    .join(talent_portrait, signal.profile_id == profile.id)
                     .where(profile.talent_id == owner, signal.catalog_type == "skill")
                 )
             )
@@ -335,8 +335,8 @@ class ProfileLifecycleTests(unittest.TestCase):
         with self.engine.connect() as conn:
             profile_columns = conn.execute(
                 select(
-                    talent_profile.c.source_manifest, talent_profile.c.build_meta
-                ).where(talent_profile.c.talent_id == owner)
+                    talent_portrait.c.source_manifest, talent_portrait.c.build_meta
+                ).where(talent_portrait.c.talent_id == owner)
             ).one()
         self.assertNotIn("talent_semantics", profile_columns.source_manifest)
         self.assertNotIn("特种农艺机器人", stored)
@@ -440,8 +440,8 @@ class ProfileLifecycleTests(unittest.TestCase):
         self.assertTrue(result["strengths"])
         with self.engine.connect() as conn:
             meta = conn.scalar(
-                select(talent_profile.c.build_meta).where(
-                    talent_profile.c.talent_id == owner
+                select(talent_portrait.c.build_meta).where(
+                    talent_portrait.c.talent_id == owner
                 )
             )
         self.assertEqual(meta["model_signature"], worker.model_signature)
@@ -610,7 +610,7 @@ class ProfileLifecycleTests(unittest.TestCase):
         self.assertIsNone(alternative["isPrimary"])
         self.assertIsNone(alternative["workArrangement"])
         with self.engine.connect() as connection:
-            p = talent_profile.c
+            p = talent_portrait.c
             manifest, revision, resume_id = connection.execute(
                 select(
                     p.source_manifest,
@@ -690,10 +690,10 @@ class ProfileLifecycleTests(unittest.TestCase):
         self.assertEqual(project["parentWork"]["recordId"], work["source"]["recordId"])
         self.assertEqual(facts["industryDurations"], [])
         with self.engine.connect() as connection:
-            s, p = talent_profile_signal.c, talent_profile.c
+            s, p = talent_portrait_signal.c, talent_portrait.c
             codes = connection.scalars(
                 select(s.concept_code)
-                .join(talent_profile, p.id == s.profile_id)
+                .join(talent_portrait, p.id == s.profile_id)
                 .where(
                     p.talent_id == owner,
                     s.scope_key
@@ -762,10 +762,10 @@ class ProfileLifecycleTests(unittest.TestCase):
         self.assertEqual(first_expiry["status"], "triggered")
         self.assertIn(first_expiry["label"], listing["profileRiskSummary"]["labels"])
         with self.engine.connect() as connection:
-            f, p = talent_profile_finding.c, talent_profile.c
+            f, p = talent_portrait_finding.c, talent_portrait.c
             verdict = connection.scalar(
                 select(f.verdict)
-                .join(talent_profile, p.id == f.profile_id)
+                .join(talent_portrait, p.id == f.profile_id)
                 .where(
                     p.talent_id == owner,
                     f.finding_type == 3,
@@ -852,14 +852,14 @@ class ProfileLifecycleTests(unittest.TestCase):
                 for item in checks["date_conflict"]["items"]
             )
         )
-        f, e = talent_profile_finding.c, talent_profile_evidence.c
-        p = talent_profile.c
+        f, e = talent_portrait_finding.c, talent_portrait_evidence.c
+        p = talent_portrait.c
         with self.engine.begin() as c:
             profile_id = c.scalar(select(p.id).where(p.talent_id == owner))
             stored = c.execute(
                 select(f.id, f.verdict, func.count(e.id))
                 .join(
-                    talent_profile_evidence,
+                    talent_portrait_evidence,
                     (e.target_id == f.id)
                     & (e.target_kind == "finding")
                     & (e.profile_version == f.profile_version),
@@ -884,14 +884,14 @@ class ProfileLifecycleTests(unittest.TestCase):
                 f.producer_key.in_(TIMELINE_RISK_PRODUCERS.values()),
             )
             c.execute(
-                delete(talent_profile_evidence).where(
+                delete(talent_portrait_evidence).where(
                     e.profile_id == profile_id,
                     e.target_kind == "finding",
                     e.target_id.in_(new_findings),
                 )
             )
             c.execute(
-                delete(talent_profile_finding).where(
+                delete(talent_portrait_finding).where(
                     f.profile_id == profile_id,
                     f.producer_key.in_(TIMELINE_RISK_PRODUCERS.values()),
                 )
@@ -921,13 +921,13 @@ class ProfileLifecycleTests(unittest.TestCase):
         _, owner = self.intake()
         worker = ProfileWorker(self.engine, "test")
         worker.build(100)
-        p = talent_profile.c
+        p = talent_portrait.c
         with self.engine.begin() as connection:
             profile_id, meta = connection.execute(
                 select(p.id, p.build_meta).where(p.talent_id == owner)
             ).one()
             connection.execute(
-                update(talent_profile)
+                update(talent_portrait)
                 .where(p.talent_id == owner)
                 .values(
                     generator_version="portrait-rules-8",
@@ -935,9 +935,9 @@ class ProfileLifecycleTests(unittest.TestCase):
                     build_meta=meta | {"rule_versions": {"risk": "career-risk-1"}},
                 )
             )
-            f = talent_profile_finding.c
+            f = talent_portrait_finding.c
             connection.execute(
-                update(talent_profile_finding)
+                update(talent_portrait_finding)
                 .where(f.profile_id == profile_id, f.finding_type == 3)
                 .values(producer_key="career-risk-1")
             )
@@ -972,8 +972,8 @@ class ProfileLifecycleTests(unittest.TestCase):
         def stored_state():
             with self.engine.connect() as connection:
                 return connection.scalar(
-                    select(talent_profile.c.state).where(
-                        talent_profile.c.talent_id == owner
+                    select(talent_portrait.c.state).where(
+                        talent_portrait.c.talent_id == owner
                     )
                 )
 
@@ -1055,13 +1055,13 @@ class ProfileLifecycleTests(unittest.TestCase):
         self.assertNotIn("@example.invalid", str(data))
         with self.engine.connect() as c:
             profile_id = c.scalar(
-                select(talent_profile.c.id).where(talent_profile.c.talent_id == owner)
+                select(talent_portrait.c.id).where(talent_portrait.c.talent_id == owner)
             )
             counts = {}
             for model in (
-                talent_profile_signal,
-                talent_profile_evidence,
-                talent_profile_finding,
+                talent_portrait_signal,
+                talent_portrait_evidence,
+                talent_portrait_finding,
             ):
                 counts[model] = c.scalar(
                     select(func.count())
@@ -1171,10 +1171,10 @@ class ProfileLifecycleTests(unittest.TestCase):
         self.assertEqual(self.client.post(path, json=request).status_code, 409)
         worker = ProfileWorker(self.engine, "test")
         worker.build(100)
-        e, p = talent_profile_evidence.c, talent_profile.c
+        e, p = talent_portrait_evidence.c, talent_portrait.c
         evidence = (
             select(e.source_revision)
-            .join(talent_profile, p.id == e.profile_id)
+            .join(talent_portrait, p.id == e.profile_id)
             .where(
                 p.talent_id == owner, e.supplement_id == int(adopted["supplementId"])
             )
@@ -1207,8 +1207,8 @@ class ProfileLifecycleTests(unittest.TestCase):
         )
         with self.engine.connect() as connection:
             revoked = connection.scalar(
-                select(talent_profile_supplement.c.revoked_at).where(
-                    talent_profile_supplement.c.id == int(second["supplementId"])
+                select(talent_portrait_supplement.c.revoked_at).where(
+                    talent_portrait_supplement.c.id == int(second["supplementId"])
                 )
             )
             self.assertIsNotNone(revoked)

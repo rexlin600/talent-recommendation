@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, ArrowRight, Collection, Document, Search } from '@element-plus/icons-vue'
-import { catalogLabels, mappingApi, mappingStatuses, type CatalogName, type MappingGroup, type MappingGroups, type MappingOccurrence, type MappingQuery, type MappingReceipt } from '../../api/mappings'
+import { catalogLabels, mappingApi, mappingStatuses, mappingSubjectLabels, type CatalogName, type MappingGroup, type MappingGroups, type MappingOccurrence, type MappingQuery, type MappingReceipt } from '../../api/mappings'
 import { resumeErrorMessage, type Page } from '../../api/resumes'
 import { evidenceFieldLabel } from '../resumes/ResumeProfileEditor.vue'
 import MappingDecisionPanel from './MappingDecisionPanel.vue'
@@ -17,6 +17,7 @@ const status = computed(() => {
   return selected === 'all' || Object.hasOwn(mappingStatuses, selected) ? selected as MappingQuery['status'] : 'pending'
 })
 const catalog = computed(() => Object.hasOwn(catalogLabels, queryText('catalog')) ? queryText('catalog') as CatalogName : undefined)
+const subjectType = computed(() => Object.hasOwn(mappingSubjectLabels, queryText('subjectType')) ? queryText('subjectType') as keyof typeof mappingSubjectLabels : undefined)
 const pageNo = computed(() => {
   const value = Number(queryText('page'))
   return Number.isSafeInteger(value) && value > 0 ? value : 1
@@ -40,19 +41,24 @@ const groupSize = 20
 const fieldSize = 10
 const statusTitle = computed(() => status.value === 'all' ? '全部审核项' : mappingStatuses[status.value || 'pending'])
 const scopedResume = computed(() => queryText('resumeId') || undefined)
+const scopedJob = computed(() => queryText('jobId') || undefined)
 const scopedPath = computed(() => queryText('path') || undefined)
 const fromTalent = computed(() => queryText('origin') === 'portrait' ? queryText('fromTalent') : '')
-const scope = computed(() => scopedPath.value || scopedResume.value)
+const scope = computed(() => scopedPath.value || scopedResume.value || scopedJob.value)
 const groupQuery = computed<MappingQuery>(() => ({
   view: view.value, catalog: catalog.value, status: status.value, q: keyword.value || undefined,
-  resumeId: scopedResume.value,
+  resumeId: scopedResume.value, jobId: scopedJob.value, subjectType: subjectType.value,
   path: scopedPath.value, pageNo: pageNo.value, pageSize: groupSize,
 }))
-const groupId = (g: MappingGroup) => g.resumeId ? 'r-' + g.resumeId : g.catalog + '/' + g.termKey
+const groupId = (g: MappingGroup) => g.jobId ? 'j-' + g.jobId : g.resumeId ? 'r-' + g.resumeId : g.catalog + '/' + g.termKey
+function groupSource(g: MappingGroup) {
+  if (g.jobId) return '岗位 #' + g.jobId
+  if (g.resumeId) return '简历 #' + g.resumeId
+  return [g.catalog && catalogLabels[g.catalog], g.resumeCount && `${g.resumeCount} 份简历`, g.jobCount && `${g.jobCount} 个岗位`].filter(Boolean).join(' · ')
+}
 const activeGroup = computed(() => groups.value?.list.find(g => groupId(g) === queryText('pick')) || groups.value?.list[0])
 const selectionCatalog = computed(() => selected.value[0]?.catalog)
 const selectedIds = computed(() => new Set(selected.value.map(o => o.id)))
-const selectedPeople = computed(() => new Set(selected.value.map(o => o.resumeId)).size)
 const pageSelection = computed(() => {
   const rows = (occurrences.value?.list || []).filter(item => item.editable)
   const catalogs = new Set(rows.map(item => item.catalog))
@@ -70,7 +76,8 @@ function changeQuery(changes: Record<string, string | undefined>) {
 function filterBy(key: string, value: string) {
   selected.value = []
   receipt.value = undefined
-  void changeQuery({ [key]: value || undefined, page: undefined, pick: undefined })
+  const clearScope = key === 'subjectType' ? { jobId: undefined, resumeId: undefined, path: undefined, origin: undefined, fromTalent: undefined } : {}
+  void changeQuery({ ...clearScope, [key]: value || undefined, page: undefined, pick: undefined })
 }
 function applySearch() {
   keyword.value = searchInput.value.trim()
@@ -121,7 +128,7 @@ watch([activeGroup, fieldPage, groupQuery], async ([group, page, params], _, cle
   fieldBusy.value = true
   try {
     const result = await mappingApi.occurrences({
-      ...params, resumeId: group.resumeId || params.resumeId,
+      ...params, resumeId: group.resumeId || params.resumeId, jobId: group.jobId || params.jobId,
       termKey: group.termKey || undefined, catalog: group.catalog || params.catalog, pageNo: page, pageSize: fieldSize,
     }, request.signal)
     if (!request.signal.aborted) occurrences.value = result
@@ -156,10 +163,18 @@ function applied(result: MappingReceipt) {
   selected.value = []
   receipt.value = result
   reload.value++
+  if (result.jobs?.length && typeof BroadcastChannel !== 'undefined') {
+    const notice = new BroadcastChannel('job-portrait-updated')
+    for (const job of result.jobs) notice.postMessage(job.jobId)
+    notice.close()
+  }
   nextTick(() => receiptElement.value?.focus())
 }
 const resumeLink = (row: MappingOccurrence) => ({
-  name: 'resumes', query: { id: row.resumeId, mappingField: row.talentId ? undefined : row.sourceField, mappingTask: row.parseTaskId || undefined },
+  name: 'resumes', query: { id: row.resumeId || undefined, mappingField: row.talentId ? undefined : row.sourceField, mappingTask: row.parseTaskId || undefined },
+})
+const jobLink = (row: MappingOccurrence) => ({
+  name: 'jobs', query: { id: row.jobId || undefined, requirement: row.requirementId || undefined },
 })
 function pageLabel(page: number, total: number, size: number) {
   return page + ' / ' + Math.max(1, Math.ceil(total / size))
@@ -170,16 +185,22 @@ function pageLabel(page: number, total: number, size: number) {
   <section class="management-page mapping-page">
     <header class="register-heading">
       <div class="workspace-title"><Collection class="workspace-heading-icon" aria-hidden="true" /><h1>词条映射审核</h1></div>
-      <span v-if="groups" class="summary-count">{{ statusTitle }} <b>{{ groups.occurrenceCount }}</b> 处 <i>·</i> 涉及 <b>{{ groups.resumeCount }}</b> 份简历</span>
+      <span v-if="groups" class="summary-count">{{ statusTitle }} <b>{{ groups.occurrenceCount }}</b> 处
+        <template v-if="groups.resumeCount"> · {{ groups.resumeCount }} 份简历</template>
+        <template v-if="groups.jobCount"> · {{ groups.jobCount }} 个岗位</template>
+      </span>
     </header>
 
     <div class="mapping-controls">
       <div class="view-switch" role="group" aria-label="审核视图">
-        <button type="button" :aria-pressed="view === 'resume'" @click="filterBy('view', 'resume')"><Document aria-hidden="true" />按简历</button>
+        <button type="button" :aria-pressed="view === 'resume'" @click="filterBy('view', 'resume')"><Document aria-hidden="true" />按来源</button>
         <button type="button" :aria-pressed="view === 'term'" @click="filterBy('view', 'term')"><Collection aria-hidden="true" />按词条</button>
       </div>
       <form class="mapping-filters" @submit.prevent="applySearch">
-        <label class="search-control"><Search aria-hidden="true" /><input v-model="searchInput" type="search" aria-label="搜索原词或简历" placeholder="搜索原词、姓名、简历编号" /></label>
+        <label class="search-control"><Search aria-hidden="true" /><input v-model="searchInput" type="search" aria-label="搜索原词或来源" placeholder="搜索原词、来源名称或编号" /></label>
+        <select aria-label="来源类型" :value="subjectType || ''" @change="filterBy('subjectType', ($event.target as HTMLSelectElement).value)">
+          <option value="">全部来源</option><option v-for="(label, code) in mappingSubjectLabels" :key="code" :value="code">{{ label }}</option>
+        </select>
         <select aria-label="知识库分类" :value="catalog || ''" @change="filterBy('catalog', ($event.target as HTMLSelectElement).value)">
           <option value="">全部词库</option><option v-for="(label, code) in catalogLabels" :key="code" :value="code">{{ label }}</option>
         </select>
@@ -189,28 +210,29 @@ function pageLabel(page: number, total: number, size: number) {
         <button type="submit" class="register-button">查询</button><button type="button" class="text-button" @click="resetFilters">重置</button>
       </form>
     </div>
-    <div v-if="scope" class="scope-bar">当前定位到简历 #{{ queryText('resumeId') }}
+    <div v-if="scope" class="scope-bar">{{ scopedJob ? '当前定位到岗位 #' + scopedJob : scopedResume ? '当前定位到简历 #' + scopedResume : '当前定位到指定词条' }}
       <span v-if="queryText('path')"> · {{ queryText('path').startsWith('portrait.') ? '画像词条' : evidenceFieldLabel(queryText('path')) }}</span>
       <button type="button" class="text-button" @click="resetFilters">查看全部审核项</button>
     </div>
     <section v-if="receipt" ref="receiptElement" tabindex="-1" class="result-bar" role="status" aria-label="审核结果">
-      <strong>审核结果</strong><span>已处理 {{ receipt.applied }} 处，涉及 {{ receipt.resumeCount }} 份简历</span>
+      <strong>审核结果</strong><span>已处理 {{ receipt.applied }} 处<template v-if="receipt.resumeCount"> · {{ receipt.resumeCount }} 份简历</template><template v-if="receipt.jobCount"> · {{ receipt.jobCount }} 个岗位</template></span>
       <span v-for="item in receipt.resumes" :key="item.resumeId">#{{ item.resumeId }}</span>
+      <RouterLink v-for="item in receipt.jobs" :key="item.jobId" class="text-button" :to="{ name: 'jobs', query: { id: item.jobId } }">岗位 #{{ item.jobId }}</RouterLink>
       <span v-if="receipt.conflicts.length" class="conflicts">冲突 {{ receipt.conflicts.length }} 处</span>
       <ul v-if="receipt.conflicts.length"><li v-for="conflict in receipt.conflicts" :key="conflict.id">字段 #{{ conflict.id }} · {{ conflict.reason }}</li></ul>
       <button type="button" class="text-button" @click="receipt = undefined">收起结果</button>
     </section>
 
     <div class="review-columns">
-      <section class="review-card group-card" :aria-label="view === 'resume' ? '简历分组' : '词条分组'">
-        <header class="card-header"><h2>{{ view === 'resume' ? '简历' : '原词' }}</h2><span v-if="groups">{{ groups.total }} {{ view === 'resume' ? '份' : '组' }}</span></header>
+      <section class="review-card group-card" :aria-label="view === 'resume' ? '来源分组' : '词条分组'">
+        <header class="card-header"><h2>{{ view === 'resume' ? '来源' : '原词' }}</h2><span v-if="groups">{{ groups.total }} 组</span></header>
         <p v-if="groupError" class="board-empty" role="alert">{{ groupError }} <button class="text-button" @click="reload++">重试</button></p>
         <p v-else-if="groupBusy" class="board-empty" role="status">正在读取审核项…</p>
         <p v-else-if="!groups?.list.length" class="board-empty">当前条件下没有审核项。 <button class="text-button" @click="resetFilters">重置筛选</button></p>
         <div v-else class="group-list">
           <button v-for="group in groups.list" :key="groupId(group)" type="button" class="group-row"
             :aria-pressed="activeGroup && groupId(group) === groupId(activeGroup)" @click="changeQuery({ pick: groupId(group) })">
-            <span class="group-label"><strong>{{ group.label }}</strong><small>{{ group.resumeId ? '#' + group.resumeId : catalogLabels[group.catalog!] + ' · ' + group.resumeCount + ' 份简历' }}</small></span>
+            <span class="group-label"><strong>{{ group.label }}</strong><small>{{ groupSource(group) }}</small></span>
             <span class="row-count">{{ group.occurrenceCount }} 处</span>
           </button>
         </div>
@@ -224,8 +246,8 @@ function pageLabel(page: number, total: number, size: number) {
       <section class="review-card field-card" aria-label="字段出现位置">
         <header class="card-header field-header">
           <div><h2>{{ activeGroup?.label || '字段出现位置' }}</h2>
-            <p v-if="activeGroup">{{ view === 'resume' ? '简历 #' + activeGroup.resumeId : catalogLabels[activeGroup.catalog!] + ' · ' + activeGroup.resumeCount + ' 份简历' }} <i>·</i> {{ activeGroup.occurrenceCount }} 处字段</p></div>
-          <div v-if="view === 'term'" class="review-action"><span v-if="selectionCatalog">目标知识库 <strong>{{ catalogLabels[selectionCatalog] }}</strong> · 已选 {{ selected.length }} 处 · {{ selectedPeople }} 份简历</span>
+            <p v-if="activeGroup">{{ groupSource(activeGroup) }} <i>·</i> {{ activeGroup.occurrenceCount }} 处字段</p></div>
+          <div v-if="view === 'term'" class="review-action"><span v-if="selectionCatalog">目标知识库 <strong>{{ catalogLabels[selectionCatalog] }}</strong> · 已选 {{ selected.length }} 处</span>
             <button v-if="selected.length" class="text-button" @click="selected = []">清空</button>
             <button type="button" class="register-button primary" :disabled="!selected.length" @click="openDecision(selected, $event)">审核所选</button>
           </div>
@@ -250,19 +272,21 @@ function pageLabel(page: number, total: number, size: number) {
               <td v-if="view === 'term'"><input type="checkbox" :aria-label="'选择 ' + item.original + ' · ' + item.id" :checked="selectedIds.has(item.id)"
                 :disabled="!item.editable || !!(selectionCatalog && selectionCatalog !== item.catalog) || (selected.length >= 200 && !selectedIds.has(item.id))"
                 :title="!item.editable ? '此记录仅供查看' : selectionCatalog && selectionCatalog !== item.catalog ? '本次审核仅处理同一词库的字段' : undefined" @change="toggle(item)" /></td>
-              <td><strong class="original">{{ item.original }}</strong><small>{{ item.talentId ? '人才画像' : evidenceFieldLabel(item.sourceField) }}</small>
+              <td><strong class="original">{{ item.original }}</strong><small>{{ item.jobId ? '岗位要求' : item.talentId ? '人才画像' : evidenceFieldLabel(item.sourceField) }}</small>
                 <small v-if="item.qualifiers.length">限定 {{ item.qualifiers.join(' / ') }}</small></td>
               <td><span class="catalog-name">{{ catalogLabels[item.catalog] }}</span></td>
-              <td><template v-if="view === 'term'"><strong class="candidate">{{ item.candidateName }}</strong> <span class="row-meta">#{{ item.resumeId }}</span></template>
+              <td><template v-if="view === 'term'"><strong class="candidate">{{ item.candidateName }}</strong>
+                <span class="row-meta"> {{ mappingSubjectLabels[item.subjectType] }} #{{ item.jobId || item.talentId || item.resumeId }}</span></template>
                 <span v-if="item.context" class="context-text">{{ item.context }}</span>
                 <span v-else-if="!item.parseTaskId && view === 'resume'" class="row-meta">当前档案</span>
-                <RouterLink v-if="item.talentId || fromTalent" class="text-button source-link" :to="{ name: 'talents', query: { id: item.talentId || fromTalent } }">查看画像</RouterLink>
+                <RouterLink v-if="!item.jobId && (item.talentId || fromTalent)" class="text-button source-link" :to="{ name: 'talents', query: { id: item.talentId || fromTalent } }">查看画像</RouterLink>
                 <MappingEvidence :item="item" /></td>
               <td><span class="mapping-state" :data-status="item.status">{{ mappingStatuses[item.status] }}</span>
                 <small v-if="item.reference">{{ item.reference }}</small><small v-if="item.decisionReason" :title="item.reviewedBy || undefined">{{ item.decisionReason }}</small></td>
               <td><div class="cell-actions">
                 <button type="button" class="text-button" :disabled="!item.editable" :title="item.editable ? undefined : '此记录仅供查看'" @click="openDecision([item], $event)">审核</button>
-                <RouterLink class="text-button" :to="resumeLink(item)">查看简历</RouterLink>
+                <RouterLink v-if="item.jobId" class="text-button" :to="jobLink(item)">查看岗位条件</RouterLink>
+                <RouterLink v-else-if="item.resumeId" class="text-button" :to="resumeLink(item)">查看简历</RouterLink>
               </div></td>
             </tr></tbody>
           </table>

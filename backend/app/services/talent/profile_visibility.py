@@ -4,22 +4,23 @@ from collections import defaultdict
 
 from sqlalchemy import JSON, and_, func, or_, select, tuple_
 
+from app.common.constants.talent_constants import DIMENSION_LABELS
 from app.common.enums.resume_enums import ResumeStatus
 from app.common.enums.talent_enums import ProfileState, RiskStatus, TalentState
+from app.common.util.project_industry_context import employer_nature_label
 from app.common.util.resume_contact_mask import ResumeContactMask
 from app.dao.talent_profile import freeze_inputs
 from app.models.resume import resume, resume_education, resume_work_experience
 from app.models.talent import (
-    talent_profile,
-    talent_profile_evidence,
-    talent_profile_finding,
-    talent_profile_supplement,
+    talent_portrait,
+    talent_portrait_evidence,
+    talent_portrait_finding,
+    talent_portrait_supplement,
     talent_resume,
 )
 from app.services.talent.profile_dimensions import WORK, generate_dimensions
 from app.services.talent.profile_display import (
     CAREER_FIELDS,
-    DIMENSION_LABELS,
     occupation_preview,
     restore_published_semantics,
 )
@@ -54,10 +55,10 @@ def current_publications(connection, rows, *, for_directory=False):
     if not candidates:
         return {}
     p, link, r, s = (
-        talent_profile.c,
+        talent_portrait.c,
         talent_resume.c,
         resume.c,
-        talent_profile_supplement.c,
+        talent_portrait_supplement.c,
     )
     ids = list(candidates)
     manifest = (
@@ -76,6 +77,8 @@ def current_publications(connection, rows, *, for_directory=False):
             p.talent_id,
             p.id.label("profile_id"),
             p.profile_version,
+            p.facet_version,
+            p.lexicon_version,
             p.published_resume_id,
             p.published_resume_revision,
             p.build_meta,
@@ -147,7 +150,7 @@ def current_publications(connection, rows, *, for_directory=False):
         owners = {
             (row["profile_id"], row["profile_version"]): row for row in current.values()
         }
-        f = talent_profile_finding.c
+        f = talent_portrait_finding.c
         career_verdict = (f.producer_key == RULE_VERSION) & f.finding_code.in_(
             [key for key, _ in BASE_RISK_CHECKS]
         )
@@ -225,9 +228,11 @@ def _risk(publication):
 
 def _preview(connection, owner, publication):
     preview = (publication["build_meta"] or {}).get("preview")
-    if preview and "profile_role_tags" in preview:
+    if preview and "profile_role_tags" in preview and not any(
+        employer_nature_label(name) for name in preview.get("industries") or []
+    ):
         return preview
-    p = talent_profile.c
+    p = talent_portrait.c
     manifest = connection.scalar(
         select(p.source_manifest).where(
             p.id == publication["profile_id"],
@@ -316,7 +321,7 @@ def _published_full_time_pairs(connection, publications):
     covered = defaultdict(set)
     if not sources:
         return covered
-    f, e = talent_profile_finding.c, talent_profile_evidence.c
+    f, e = talent_portrait_finding.c, talent_portrait_evidence.c
     rows = connection.execute(
         select(
             f.profile_id,
@@ -327,7 +332,7 @@ def _published_full_time_pairs(connection, publications):
             e.source_record_id,
         )
         .join(
-            talent_profile_evidence,
+            talent_portrait_evidence,
             and_(
                 e.profile_id == f.profile_id,
                 e.profile_version == f.profile_version,

@@ -1,103 +1,81 @@
-"""Independent, lease-protected publication of inferred job portraits."""
+"""Lease-protected generation and calibration of the current job portrait."""
 
 from datetime import datetime, timedelta
-from hashlib import sha256
 from uuid import uuid4
 
-from sqlalchemy import exists, func, insert, literal, or_, select, update
+from sqlalchemy import exists, func, or_, select, update
 from sqlalchemy.engine import Connection
 
 from app.common.enums.job_enums import JobParseStatus, JobStatus
+from app.common.facets import FACET_VERSION, facet_for_job_kind
 from app.common.util.database_util import actor_fields, database_now, inserted, one
 from app.common.util.datetime_util import api_time
 from app.dao.job import JobDAO
+from app.dao.job_requirements import (
+    insert_job_requirements,
+    read_job_requirements_version,
+)
 from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError
-from app.models.job import job, job_parse_snapshot, job_recruiting, job_work_address
-from app.models.job_portrait import (
-    job_portrait_build,
-    job_portrait_condition,
-    job_profile,
-)
+from app.models.job import job, job_basic, job_parse_snapshot, job_primary_address
+from app.models.job_portrait import job_portrait
+from app.models.system import sys_operation_log
 from app.schemas.job_portrait import (
     PORTRAIT_DIMENSIONS,
     PORTRAIT_KIND_DIMENSIONS,
     JobPortraitAdjustment,
     JobPortraitState,
     JobPortraitTerm,
+    canonical_portrait_tier,
 )
-from app.services.job.knowledge import resolve_job_fields, resolve_job_industry_name
+from app.services.concepts import current_lexicon_version
+from app.services.job.knowledge import resolve_job_industry_name
 from app.services.job.portrait_facts import (
     MINIMUM_EDUCATION,
     PRODUCER_VERSION,
     PortraitInputs,
     PortraitOriginal,
-    _private,
     prepare_portrait_inputs,
+)
+from app.services.job.portrait_knowledge import (
+    resolve_portrait_terms,
+    sync_job_portrait_occurrences,
 )
 from app.services.job.portrait_rules import (
     OPPORTUNITY_FIELDS,
-    QUALIFICATION_TIERS,
     SCOPED_KINDS,
     comparable_problem,
     condition_metadata,
+    is_private_condition_text,
     is_relaxation,
     opportunity_values,
     original_threshold,
     project_conditions,
+    risk_review_key,
+    rule_data,
     term_data,
     term_label,
     typed_problem,
 )
 
-_CONDITIONS = (
-    "tier",
-    "dimension",
-    "kind",
-    "label",
-    "basis",
-    "concept_code",
-    "certificate_id",
-    "min_value",
-    "max_value",
-    "unit",
-    "min_proficiency_code",
-    "experience_group",
-    "evidence",
-    "priority",
-    "enabled",
-    "rule",
-    "adjustment",
-)
 _EXPOSED = (
     "id",
     "job_id",
-    "job_profile_id",
+    "change_token",
+    "facet_version",
+    "lexicon_version",
     "state",
     "model_version",
     "producer_version",
     "attempt_no",
     "failure_code",
     "failure_reason",
-    "base_build_id",
 )
-_CATALOG_KINDS = {
-    "skill": 1,
-    "tool": 2,
-    "method": 3,
-    "language": 4,
-    "certificate": 5,
-    "industry": 6,
-    "role": 7,
-    "experience": 8,
-    "major": 9,
-    "function": 7,
-}
 _PORTRAIT_DIMENSIONS_WITHOUT_OTHER = tuple(
     dimension.model_copy(
         update={"types": [item for item in dimension.types if item.kind != "other"]}
     )
-    if dimension.key == "occupation"
+    if dimension.key == PORTRAIT_KIND_DIMENSIONS["other"]
     else dimension
     for dimension in PORTRAIT_DIMENSIONS
 )
@@ -112,7 +90,7 @@ def _invalid(message):
 
 
 def _semantic(row):
-    term = JobPortraitTerm.model_validate(term_data(row)).model_dump()
+    term = term_data(JobPortraitTerm.model_validate(term_data(row)).model_dump())
     if term["kind"] in {"education", "work_years", "salary"} and term["unit"]:
         term["label"] = None
     if term["kind"] == "work_years" and term["unit"] == "year":
@@ -121,7 +99,17 @@ def _semantic(row):
             if term[key] is not None:
                 term[key] *= 12
     term.update(concept_code=None, certificate_id=None)
-    return term | {key: row.get(key) for key in ("tier", "rule", "experience_group")}
+    rule = rule_data(row.get("rule"))
+    if rule:
+        rule["terms"] = [
+            term_data(JobPortraitTerm.model_validate(item).model_dump())
+            for item in rule["terms"]
+        ]
+    return term | {
+        "tier": canonical_portrait_tier(row["tier"]) if row.get("tier") else None,
+        "rule": rule,
+        "experience_group": row.get("experience_group"),
+    }
 
 
 def _differs_from_source(row, baseline):
@@ -150,7 +138,7 @@ def _differs_from_source(row, baseline):
 
 
 def _check_term(row, *, top):
-    if _private(row["label"]):
+    if is_private_condition_text(row["label"]):
         raise _invalid("画像条件请使用可核对的职业信息。")
     if issue := typed_problem(row) or comparable_problem(row):
         raise _invalid(issue)
@@ -160,8 +148,15 @@ def _check_term(row, *, top):
         raise _invalid("请填写可与求职意向对照的岗位条件。")
 
 
+def _check_facet(kind, label, requested):
+    if requested and requested != facet_for_job_kind(
+        kind, label, risk_key=risk_review_key(label) if kind == "risk" else None
+    ):
+        raise _invalid("条件类型与比较面不一致，请重新选择条件类型。")
+
+
 def _recruiting_job():
-    recruiting = job_recruiting.c
+    recruiting = job_basic.c
     return exists(
         select(recruiting.id).where(
             recruiting.job_id == job.c.id,
@@ -189,34 +184,23 @@ class JobPortraitDAO:
             stmt = stmt.where(_recruiting_job())
         return one(self.connection, stmt.with_for_update() if lock else stmt)
 
-    def _ensure_profile(self, job_id: int, actor: str) -> int:
-        q = job_profile.c
-        identity = self.connection.scalar(
-            select(q.id).where(q.job_id == job_id).with_for_update()
-        )
-        if identity is None:
-            return inserted(
-                self.connection, job_profile, job_id=job_id, **actor_fields(actor)
-            )
-        self.connection.execute(
-            update(job_profile)
-            .where(q.id == identity, q.is_deleted != 0)
-            .values(current_build_id=None, is_deleted=0, updated_by=actor)
-        )
-        return identity
+    def _profile(self, job_id, *, lock=False):
+        query = select(job_portrait).where(job_portrait.c.job_id == job_id)
+        return one(self.connection, query.with_for_update() if lock else query)
 
-    def _owned_profile(self, build):
-        j, q = job.c, job_profile.c
-        return (
-            select(q.job_id)
-            .select_from(job_profile.join(job, j.id == q.job_id))
-            .where(
-                q.id == build.job_profile_id,
-                q.is_deleted == 0,
-                j.tenant_id == self.tenant_id,
-                j.is_deleted == 0,
-            )
+    def _active_facts(self, *, recruiting_only=False):
+        j, p = job.c, job_portrait.c
+        query = select(j.id).where(
+            j.id == p.job_id,
+            j.tenant_id == self.tenant_id,
+            j.is_deleted == 0,
+            j.facts_token == p.facts_token,
+            j.parse_snapshot_id.is_not(None),
+            j.confirmed_at.is_not(None),
         )
+        if recruiting_only:
+            query = query.where(_recruiting_job())
+        return query.correlate(job_portrait).exists()
 
     def _prepare(self, job_id: int) -> PortraitInputs | None:
         data = JobDAO(self.connection, self.tenant_id).read_current_fact(job_id)
@@ -226,7 +210,14 @@ class JobPortraitDAO:
         snapshot = job_parse_snapshot.c
         saved = one(
             self.connection,
-            select(snapshot.id, snapshot.input_text, snapshot.raw_text).where(
+            select(
+                snapshot.id,
+                snapshot.input_text,
+                snapshot.raw_text,
+                snapshot.parsed_json,
+                snapshot.finished_at,
+                snapshot.parser_version,
+            ).where(
                 snapshot.id == fact["parse_snapshot_id"],
                 snapshot.job_id == job_id,
                 snapshot.is_deleted == 0,
@@ -244,9 +235,45 @@ class JobPortraitDAO:
             data["details"],
             field_source_ids=data["field_source_ids"],
             original=original,
+            qualification_edited=(
+                self._qualification_edited(
+                    job_id, fact.get("qualification_text"), saved
+                )
+                if saved is not None
+                else None
+            ),
             industry_name=resolve_job_industry_name(
                 self.connection, fact.get("industry_concept_code")
             ),
+        )
+
+    def _qualification_edited(self, job_id: int, current: str | None, snapshot) -> bool:
+        parsed = snapshot.parsed_json
+        profile = parsed.get("profile") if isinstance(parsed, dict) else None
+        if isinstance(profile, dict) and "qualification_text" in profile:
+            baseline = profile["qualification_text"]
+            if snapshot.parser_version.startswith("job-manual-"):
+                return True
+            return not (
+                (baseline is None or isinstance(baseline, str))
+                and (baseline or "").strip() == (current or "").strip()
+            )
+        if snapshot.finished_at is None:
+            return True
+        # Legacy parsers stored individual qualifications, before the current
+        # text column existed. Edits after parsing take precedence over that JD.
+        activity = sys_operation_log.c
+        return bool(
+            self.connection.scalar(
+                select(
+                    exists().where(
+                        activity.domain == "job",
+                        activity.subject_id == job_id,
+                        activity.action == "edit_profile",
+                        activity.created_at >= snapshot.finished_at,
+                    )
+                )
+            )
         )
 
     def enqueue(
@@ -255,61 +282,68 @@ class JobPortraitDAO:
         head = self._head(job_id, lock=True, recruiting_only=True)
         if head is None or head.facts_token != facts_token:
             raise _conflict("请先发布有效的岗位档案，再生成岗位画像。")
+        profile = self._profile(job_id, lock=True)
+        same_facts = (
+            profile is not None
+            and profile.is_deleted == 0
+            and profile.facts_token == facts_token
+        )
+        if same_facts and profile.is_calibrated:
+            return self._public(profile)
         prepared = self._prepare(job_id)
         if prepared is None:
             raise _conflict("当前岗位缺少可用于生成画像的档案。")
         digest = prepared.digest(model_version)
-        profile_id = self._ensure_profile(job_id, actor)
-        q, p = job_profile.c, job_portrait_build.c
-        self.connection.execute(
-            update(job_profile)
-            .where(
-                q.id == profile_id,
-                q.current_build_id.is_not(None),
-                ~exists(
-                    select(p.id).where(
-                        p.id == q.current_build_id,
-                        p.job_profile_id == q.id,
-                        p.facts_token == facts_token,
-                        p.state == JobPortraitState.READY,
-                        p.is_deleted == 0,
-                    )
-                ),
+        if same_facts and profile.input_digest == digest:
+            return self._public(profile)
+        pending = {
+            "facts_token": facts_token,
+            "input_digest": digest,
+            "model_version": model_version,
+            "producer_version": PRODUCER_VERSION,
+            "state": JobPortraitState.QUEUED,
+            "attempt_no": 0,
+            "locked_by": None,
+            "lease_expire_at": None,
+            "started_at": None,
+            "finished_at": None,
+            "failure_code": None,
+            "failure_reason": None,
+        }
+        if profile is None:
+            inserted(
+                self.connection,
+                job_portrait,
+                job_id=job_id,
+                **pending,
+                **actor_fields(actor),
             )
-            .values(current_build_id=None, updated_by=actor)
-        )
-        existing = one(
-            self.connection,
-            select(job_portrait_build, literal(job_id).label("job_id")).where(
-                p.job_profile_id == profile_id,
-                p.facts_token == facts_token,
-                p.input_digest == digest,
-                p.is_deleted == 0,
-            ),
-        )
-        if existing is not None:
-            return self._public(existing)
-        identity = inserted(
-            self.connection,
-            job_portrait_build,
-            job_profile_id=profile_id,
-            facts_token=facts_token,
-            input_digest=digest,
-            model_version=model_version,
-            producer_version=PRODUCER_VERSION,
-            state=JobPortraitState.QUEUED,
-            **actor_fields(actor),
-        )
-        row = self._by_id(identity, job_id)
-        return self._public(row)
+        else:
+            if not same_facts:
+                sync_job_portrait_occurrences(
+                    self.connection, job_id, None, [], actor=actor
+                )
+                pending.update(
+                    change_token=None,
+                    facet_version=None,
+                    lexicon_version=None,
+                    published_producer_version=None,
+                    is_calibrated=0,
+                )
+            self.connection.execute(
+                update(job_portrait)
+                .where(job_portrait.c.id == profile.id)
+                .values(**pending, is_deleted=0, updated_by=actor)
+            )
+        return self._public(self._profile(job_id))
 
     def seed_current(self, model_version: str, actor: str, limit: int) -> int:
-        """Backfill missing builds for published jobs only."""
-        j, q, p = job.c, job_profile.c, job_portrait_build.c
+        """Queue published jobs whose current facts need a portrait."""
+        j, p = job.c, job_portrait.c
         rows = self.connection.execute(
             select(j.id, j.facts_token)
             .select_from(
-                job.outerjoin(job_profile, (q.job_id == j.id) & (q.is_deleted == 0))
+                job.outerjoin(job_portrait, (p.job_id == j.id) & (p.is_deleted == 0))
             )
             .where(
                 j.tenant_id == self.tenant_id,
@@ -318,14 +352,14 @@ class JobPortraitDAO:
                 j.confirmed_at.is_not(None),
                 _recruiting_job(),
                 or_(j.valid_until.is_(None), j.valid_until > func.now(3)),
-                ~exists(
-                    select(p.id).where(
-                        p.job_profile_id == q.id,
-                        p.facts_token == j.facts_token,
-                        p.model_version == model_version,
-                        p.producer_version == PRODUCER_VERSION,
-                        p.is_deleted == 0,
-                    )
+                or_(
+                    p.facts_token.is_distinct_from(j.facts_token),
+                    (p.is_calibrated == 0)
+                    & or_(
+                        p.input_digest.is_(None),
+                        p.model_version.is_distinct_from(model_version),
+                        p.producer_version.is_distinct_from(PRODUCER_VERSION),
+                    ),
                 ),
             )
             .order_by(j.id)
@@ -343,89 +377,25 @@ class JobPortraitDAO:
         return queued
 
     def current(self, job_id: int, *, ready_only=False) -> dict | None:
-        j, q, p = job.c, job_profile.c, job_portrait_build.c
-        query = (
-            select(job_portrait_build, j.id.label("job_id"))
-            .select_from(
-                job_portrait_build.join(job_profile, q.id == p.job_profile_id).join(
-                    job, j.id == q.job_id
-                )
-            )
-            .where(
-                j.id == job_id,
-                j.tenant_id == self.tenant_id,
-                j.is_deleted == 0,
-                j.parse_snapshot_id.is_not(None),
-                j.confirmed_at.is_not(None),
-                q.is_deleted == 0,
-                p.facts_token == j.facts_token,
-                p.is_deleted == 0,
-                p.state != JobPortraitState.SUPERSEDED,
-            )
-            .order_by(p.id.desc())
-            .limit(1)
+        p = job_portrait.c
+        query = select(job_portrait).where(
+            p.job_id == job_id, p.is_deleted == 0, self._active_facts()
         )
-        published = query.where(
-            p.id == q.current_build_id, p.state == JobPortraitState.READY
-        )
-        previous = one(self.connection, published)
-        if ready_only or previous is not None and previous.base_build_id is not None:
-            return self._public(previous) if previous is not None else None
+        if ready_only:
+            query = query.where(
+                p.change_token.is_not(None),
+                p.facet_version.is_not(None),
+                p.lexicon_version.is_not(None),
+            )
+        else:
+            query = query.where(p.state.is_not(None))
         row = one(self.connection, query)
-        if (
-            not ready_only
-            and row is not None
-            and row.producer_version == PRODUCER_VERSION
-            and row.state in (JobPortraitState.QUEUED, JobPortraitState.RUNNING)
-            and previous is not None
-        ):
-            return self._public(previous) | {
-                "refresh_available": False,
-                "refreshing": True,
-            }
         return self._public(row) if row is not None else None
 
-    def _by_id(self, build_id, job_id):
-        p = job_portrait_build.c
-        return one(
-            self.connection,
-            select(job_portrait_build, literal(job_id).label("job_id")).where(
-                p.id == build_id,
-                self._owned_profile(p).where(job.c.id == job_id).exists(),
-            ),
-        )
-
     def _public(self, row):
-        c = job_portrait_condition.c
-        conditions = []
-        if row["state"] == JobPortraitState.READY:
-            conditions = (
-                self.connection.execute(
-                    select(c.id, c.sort_order, *(c[key] for key in _CONDITIONS))
-                    .where(
-                        c.job_profile_id == row["job_profile_id"],
-                        c.job_portrait_build_id == row["id"],
-                        c.is_deleted == 0,
-                    )
-                    .order_by(c.sort_order)
-                )
-                .mappings()
-                .all()
-            )
-        city = None
-        if any(
-            item["kind"] == "work_city" and not item["adjustment"]
-            for item in conditions
-        ):
-            address = job_work_address.c
-            city = one(
-                self.connection,
-                select(address.work_city, address.work_city_code).where(
-                    address.job_id == row["job_id"],
-                    address.is_deleted == 0,
-                ),
-            )
-        items = project_conditions(conditions, **(dict(city) if city else {}))
+        items = read_job_requirements_version(
+            self.connection, row["id"], row["change_token"]
+        )
         for item in items:
             if (
                 not item["adjustment"]
@@ -437,34 +407,40 @@ class JobPortraitDAO:
                 item["label"] = f"{MINIMUM_EDUCATION[1]}及以上"
             item.update(condition_metadata(item))
         return {key: row[key] for key in _EXPOSED} | {
+            "job_profile_id": row["id"],
             "finished_at": api_time(row["finished_at"]),
             "conditions": items,
             "dimensions": PORTRAIT_DIMENSIONS
             if any(item["kind"] == "other" for item in items)
             else _PORTRAIT_DIMENSIONS_WITHOUT_OTHER,
-            "coverage_complete": (
-                row["state"] == JobPortraitState.READY
-                and row["producer_version"] == PRODUCER_VERSION
-            ),
-            "refresh_available": row["base_build_id"] is None
-            and row["producer_version"] != PRODUCER_VERSION,
-            "refreshing": False,
+            "coverage_complete": row["published_producer_version"] == PRODUCER_VERSION,
+            "refresh_available": row["state"] == JobPortraitState.READY
+            and not row["is_calibrated"]
+            and row["published_producer_version"] != PRODUCER_VERSION,
+            "refreshing": row["change_token"] is not None
+            and row["state"] in (JobPortraitState.QUEUED, JobPortraitState.RUNNING),
         }
 
     def calibrate(self, job_id, body, actor):
-        head = self._head(job_id, lock=True, recruiting_only=True)
-        if head is None:
+        if self._head(job_id, lock=True, recruiting_only=True) is None:
             raise _conflict("岗位进入招聘中后才能校准画像。")
         current = self.current(job_id, ready_only=True)
-        if current is None or str(current["id"]) != body.expected_portrait_id:
+        if current is None or current["change_token"] != body.expected_change_token:
             raise _conflict("岗位画像已更新，请重新读取后再保存。")
         rows = current["conditions"]
         edit = body.condition
+        _check_facet(edit.kind, edit.label, edit.facet_code)
         previous = next(
             (row for row in rows if str(row["id"]) == edit.condition_id), None
         )
         if edit.condition_id is not None and previous is None:
             raise _conflict("该条件已变化，请重新读取岗位画像。")
+        if {edit.kind, (previous or {}).get("kind")} & {
+            "candidate_stage",
+            "risk",
+            "work_schedule",
+        }:
+            raise _invalid("请通过岗位档案维护招录范围、风险核验和工作时间说明。")
         if previous is None and not edit.enabled:
             raise _invalid("新增条件需要启用。")
         if (
@@ -473,14 +449,18 @@ class JobPortraitDAO:
             and {previous["kind"], edit.kind} & OPPORTUNITY_FIELDS.keys()
         ):
             raise _invalid("请在原维度内调整求职意向条件。")
-        row = (previous or {}) | edit.model_dump(exclude={"condition_id"})
+        row = (
+            (previous or {})
+            | term_data(edit.model_dump())
+            | {"tier": edit.tier, "priority": edit.priority, "enabled": edit.enabled}
+        )
         row.update(
             label=edit.label.strip(),
             dimension=PORTRAIT_KIND_DIMENSIONS[edit.kind],
             evidence=previous["evidence"] if previous else [],
-            rule=edit.rule.model_dump(mode="json") if edit.rule else None,
+            rule=rule_data(edit.rule.model_dump(mode="json")) if edit.rule else None,
             basis="explicit"
-            if edit.tier in QUALIFICATION_TIERS
+            if edit.tier == "hard"
             else (previous or {}).get("basis", "explicit"),
         )
         if previous and previous["kind"] != edit.kind:
@@ -495,9 +475,20 @@ class JobPortraitDAO:
             concept_code=previous["concept_code"] if keep_refs else None,
             certificate_id=previous["certificate_id"] if keep_refs else None,
         )
+        if previous and edit.kind == previous["kind"]:
+            if "recency_months" not in edit.model_fields_set and keep_refs:
+                row["recency_months"] = previous["recency_months"]
+            if (
+                "max_soft" not in edit.model_fields_set
+                and edit.unit == previous["unit"]
+                and edit.max_value == previous["max_value"]
+            ):
+                row["max_soft"] = previous["max_soft"]
 
         if edit.rule:
-            if edit.kind in OPPORTUNITY_FIELDS or _private(row["label"]):
+            if edit.kind in OPPORTUNITY_FIELDS or is_private_condition_text(
+                row["label"]
+            ):
                 raise _invalid("条件组请选择职业类维度和名称。")
             if edit.rule.same_experience and any(
                 term.kind not in SCOPED_KINDS for term in edit.rule.terms
@@ -506,13 +497,36 @@ class JobPortraitDAO:
             row.update(
                 min_value=None,
                 max_value=None,
+                max_soft=False,
+                recency_months=None,
                 unit=None,
                 min_proficiency_code=None,
                 concept_code=None,
                 certificate_id=None,
             )
-            for term in row["rule"]["terms"]:
-                term.update(concept_code=None, certificate_id=None)
+            previous_terms = {
+                (term["kind"], term["label"]): term
+                for term in (((previous or {}).get("rule") or {}).get("terms") or ())
+            }
+            for edit_term, term in zip(
+                edit.rule.terms, row["rule"]["terms"], strict=True
+            ):
+                _check_facet(edit_term.kind, edit_term.label, edit_term.facet_code)
+                prior = previous_terms.get(
+                    (edit_term.kind, edit_term.label.strip()), {}
+                )
+                term.update(
+                    concept_code=prior.get("concept_code"),
+                    certificate_id=prior.get("certificate_id"),
+                )
+                if "recency_months" not in edit_term.model_fields_set:
+                    term["recency_months"] = prior.get("recency_months")
+                if (
+                    "max_soft" not in edit_term.model_fields_set
+                    and edit_term.max_value == prior.get("max_value")
+                    and edit_term.unit == prior.get("unit")
+                ):
+                    term["max_soft"] = bool(prior.get("max_soft"))
         self._resolve_terms([row])
         content_changed = previous is None or _semantic(previous) != _semantic(row)
         if row["enabled"] and (
@@ -525,7 +539,7 @@ class JobPortraitDAO:
             else:
                 _check_term(row, top=True)
             if edit.kind in OPPORTUNITY_FIELDS:
-                if edit.tier != "requirement":
+                if edit.tier != "tag":
                     raise _invalid("机会适配条件用于核对求职意向。")
                 if any(
                     item is not previous
@@ -585,46 +599,98 @@ class JobPortraitDAO:
         )
         if len(project_conditions(adjusted)) != len(adjusted):
             raise _invalid("已有相同的画像条件。")
-        build_id = inserted(
-            self.connection,
-            job_portrait_build,
-            job_profile_id=current["job_profile_id"],
-            facts_token=head.facts_token,
-            base_build_id=current["base_build_id"] or current["id"],
-            input_digest=sha256(uuid4().bytes).digest(),
-            model_version=current["model_version"],
-            producer_version=current["producer_version"],
-            state=JobPortraitState.READY,
-            finished_at=now,
-            **actor_fields(actor),
-        )
-        self._publish_conditions(
-            {"job_profile_id": current["job_profile_id"], "id": build_id},
-            adjusted,
-            actor,
-            resolve=False,
+        token = uuid4().hex
+        versions = self._publish_conditions(
+            current["id"], job_id, token, adjusted, actor, resolve=False
         )
         self.connection.execute(
-            update(job_profile)
-            .where(job_profile.c.id == current["job_profile_id"])
-            .values(current_build_id=build_id, updated_by=actor)
+            update(job_portrait)
+            .where(job_portrait.c.id == current["id"])
+            .values(
+                change_token=token,
+                is_calibrated=1,
+                state=JobPortraitState.READY,
+                locked_by=None,
+                lease_expire_at=None,
+                finished_at=now,
+                failure_code=None,
+                failure_reason=None,
+                updated_by=actor,
+                **versions,
+            )
         )
-        return self._public(self._by_id(build_id, job_id))
+        return self._public(self._profile(job_id))
 
-    def retry(self, job_id: int, build_id: int, actor: str) -> dict:
+    def apply_mapping_review(self, job_id, expected_token, mapping_by_term_id, actor):
+        """Publish approved bindings while preserving condition text and calibration."""
+        head = self._head(job_id, lock=True)
+        profile = self._profile(job_id, lock=True) if head else None
+        if (
+            profile is None
+            or profile.is_deleted != 0
+            or profile.facts_token != head.facts_token
+            or not expected_token
+            or profile.change_token != expected_token
+        ):
+            raise _conflict("岗位画像已更新，请刷新词条审核记录。")
+
+        rows = read_job_requirements_version(
+            self.connection, profile.id, expected_token, provenance=True
+        )
+        active = {
+            term["term_id"]: term
+            for row in rows
+            if row["enabled"]
+            for term in (row["rule"]["terms"] if row["rule"] else (row,))
+            if term["catalog"]
+        }
+        changes = {
+            str(term_id): (catalog, str(reference))
+            for term_id, (catalog, reference) in mapping_by_term_id.items()
+        }
+        if any(
+            term_id not in active or active[term_id]["catalog"] != catalog
+            for term_id, (catalog, _) in changes.items()
+        ):
+            raise _conflict("岗位条件已更新，请刷新词条审核记录。")
+        if all(
+            active[term_id].get("concept_ref") == reference
+            for term_id, (_, reference) in changes.items()
+        ):
+            return expected_token
+
+        for term_id, (catalog, reference) in changes.items():
+            term = active[term_id]
+            if catalog == "certificate":
+                term["certificate_id"] = reference
+            else:
+                term["concept_code"] = reference
+            term["concept_ref"] = reference
+        token = uuid4().hex
+        versions = self._publish_conditions(
+            profile.id, job_id, token, rows, actor, resolve=False
+        )
+        self.connection.execute(
+            update(job_portrait)
+            .where(job_portrait.c.id == profile.id)
+            .values(change_token=token, updated_by=actor, **versions)
+        )
+        return token
+
+    def retry(self, job_id: int, profile_id: int, actor: str) -> dict:
         head = self._head(job_id, lock=True, recruiting_only=True)
         if head is None:
             raise _conflict("岗位原始档案已更新，请刷新后重试。")
         current = self.current(job_id)
         if (
             current is None
-            or current["id"] != build_id
+            or current["id"] != profile_id
             or current["state"] != JobPortraitState.FAILED
         ):
             raise _conflict("只能重试当前岗位档案对应的失败画像。")
-        p = job_portrait_build.c
+        p = job_portrait.c
         result = self.connection.execute(
-            update(job_portrait_build)
+            update(job_portrait)
             .where(
                 p.id == current["id"],
                 p.state == JobPortraitState.FAILED,
@@ -642,8 +708,7 @@ class JobPortraitDAO:
         )
         if not result.rowcount:
             raise _conflict("岗位画像状态已变化，请刷新后重试。")
-        row = self._by_id(current["id"], job_id)
-        return self._public(row)
+        return self._public(self._profile(job_id))
 
     def claim(
         self,
@@ -654,29 +719,25 @@ class JobPortraitDAO:
         *,
         job_id: int | None = None,
     ):
-        p = job_portrait_build.c
-        owned = self._owned_profile(p).where(_recruiting_job())
-        query = select(
-            job_portrait_build, owned.scalar_subquery().label("job_id")
-        ).where(
+        p = job_portrait.c
+        query = select(job_portrait).where(
             p.state == JobPortraitState.QUEUED,
             p.is_deleted == 0,
             p.model_version == model_version,
             p.producer_version == PRODUCER_VERSION,
-            owned.exists()
-            if job_id is None
-            else owned.where(job.c.id == job_id).exists(),
+            self._active_facts(recruiting_only=True),
         )
         if job_id is not None:
-            query = query.order_by(p.id.desc())
-        else:
-            query = query.order_by(p.id)
-        row = one(self.connection, query.with_for_update(skip_locked=True).limit(1))
+            query = query.where(p.job_id == job_id)
+        row = one(
+            self.connection,
+            query.order_by(p.id).with_for_update(skip_locked=True).limit(1),
+        )
         if row is None:
             return None
         expiry = now + timedelta(seconds=lease_seconds)
         self.connection.execute(
-            update(job_portrait_build)
+            update(job_portrait)
             .where(p.id == row.id)
             .values(
                 state=JobPortraitState.RUNNING,
@@ -706,11 +767,13 @@ class JobPortraitDAO:
         return prepared
 
     def _lease(self, claimed, now):
-        p = job_portrait_build.c
+        p = job_portrait.c
         return (
             p.id == claimed["id"],
             p.state == JobPortraitState.RUNNING,
             p.is_deleted == 0,
+            p.facts_token == claimed["facts_token"],
+            p.input_digest == claimed["input_digest"],
             p.locked_by == claimed["locked_by"],
             p.attempt_no == claimed["attempt_no"],
             p.lease_expire_at > now,
@@ -726,27 +789,37 @@ class JobPortraitDAO:
         superseded=False,
     ) -> str:
         head = self._head(claimed["job_id"], lock=True)
-        p = job_portrait_build.c
+        if head is None or head.facts_token != claimed["facts_token"]:
+            return "superseded"
         now = database_now(self.connection)
-        if superseded or head is None or head.facts_token != claimed["facts_token"]:
-            outcome, state = "superseded", JobPortraitState.SUPERSEDED
+        lease = self._lease(claimed, now)
+        profile = one(
+            self.connection, select(job_portrait).where(*lease).with_for_update()
+        )
+        if profile is None:
+            return "deferred"
+        owner = claimed["locked_by"]
+        publication = {}
+        if superseded:
+            outcome = "superseded"
+            state = JobPortraitState.READY if profile.change_token else None
+            publication = {"input_digest": None}
         elif conditions is not None:
             outcome, state = "succeeded", JobPortraitState.READY
+            token = uuid4().hex
+            versions = self._publish_conditions(
+                profile.id, profile.job_id, token, conditions, owner
+            )
+            publication = {
+                "change_token": token,
+                "published_producer_version": profile.producer_version,
+                **versions,
+            }
         else:
             outcome, state = "failed", JobPortraitState.FAILED
-        owner = claimed["locked_by"]
-        if (
-            self.connection.scalar(
-                select(p.id).where(*self._lease(claimed, now)).with_for_update()
-            )
-            is None
-        ):
-            return "deferred"
-        if state == JobPortraitState.READY and conditions:
-            self._publish_conditions(claimed, conditions, owner)
         self.connection.execute(
-            update(job_portrait_build)
-            .where(*self._lease(claimed, now))
+            update(job_portrait)
+            .where(*lease)
             .values(
                 state=state,
                 finished_at=now,
@@ -757,109 +830,61 @@ class JobPortraitDAO:
                 if state == JobPortraitState.FAILED
                 else None,
                 updated_by=owner,
+                **publication,
             )
         )
-        if state == JobPortraitState.READY:
-            self._advance_publication(claimed, owner)
         return outcome
 
-    def _advance_publication(self, build, actor):
-        q, p = job_profile.c, job_portrait_build.c
-        published = one(
-            self.connection,
-            select(p.id, p.base_build_id)
-            .select_from(
-                job_profile.join(job_portrait_build, q.current_build_id == p.id)
-            )
-            .where(
-                q.id == build["job_profile_id"],
-                q.is_deleted == 0,
-                p.job_profile_id == q.id,
-                p.facts_token == build["facts_token"],
-                p.state == JobPortraitState.READY,
-                p.is_deleted == 0,
-            ),
-        )
-        if (
-            published is None
-            or published.base_build_id is None
-            and build["id"] > published.id
-        ):
-            self.connection.execute(
-                update(job_profile)
-                .where(q.id == build["job_profile_id"], q.is_deleted == 0)
-                .values(current_build_id=build["id"], updated_by=actor)
-            )
-
     def _resolve_terms(self, conditions):
-        terms = [
-            term
-            for row in conditions
-            for term in (row["rule"]["terms"] if row.get("rule") else [row])
-        ]
-        pairs = [
-            (
-                row,
-                {
-                    "requirement_type": _CATALOG_KINDS[row["kind"]],
-                    "requirement_name": row["label"],
-                    "concept_code": row.get("concept_code"),
-                    "certificate_id": row.get("certificate_id"),
-                },
-            )
-            for row in terms
-            if row["kind"] in _CATALOG_KINDS
-        ]
-        if pairs:
-            resolve_job_fields(
-                self.connection,
-                {},
-                {"job_requirement": [source for _, source in pairs]},
-            )
-            for condition, result in pairs:
-                condition.update(
-                    concept_code=result.get("concept_code"),
-                    certificate_id=str(result["certificate_id"])
-                    if result.get("certificate_id")
-                    else None,
-                )
-        for term in terms:
-            if term["kind"] == "work_city" and not term.get("concept_code"):
-                profile = {"work_city": term["label"]}
-                resolve_job_fields(self.connection, profile, {})
-                term["concept_code"] = profile.get("work_city_code")
-
-    def _publish_conditions(self, build, conditions, actor, *, resolve=True):
-        conditions = project_conditions(conditions) if resolve else conditions
-        if not conditions:
-            return
-        if resolve:
-            self._resolve_terms(conditions)
-        defaults = {"priority": 2, "enabled": True}
-        self.connection.execute(
-            insert(job_portrait_condition),
+        resolve_portrait_terms(
+            self.connection,
             [
-                {key: row.get(key, defaults.get(key)) for key in _CONDITIONS}
-                | {
-                    "job_profile_id": build["job_profile_id"],
-                    "job_portrait_build_id": build["id"],
-                    "sort_order": position,
-                    **actor_fields(actor),
-                }
-                for position, row in enumerate(conditions, 1)
+                term
+                for row in conditions
+                for term in (row["rule"]["terms"] if row.get("rule") else [row])
             ],
         )
 
+    def prepare_conditions(self, job_id, conditions):
+        address = job_primary_address.c
+        city = one(
+            self.connection,
+            select(address.work_city, address.city_code.label("work_city_code"))
+            .where(address.job_id == job_id, address.is_deleted == 0)
+            .order_by(address.sort_order, address.id)
+            .limit(1),
+        )
+        conditions = project_conditions(conditions, **(dict(city) if city else {}))
+        self._resolve_terms(conditions)
+        return conditions
+
+    def _publish_conditions(
+        self, profile_id, job_id, portrait_token, conditions, actor, *, resolve=True
+    ):
+        if resolve:
+            conditions = self.prepare_conditions(job_id, conditions)
+        versions = {
+            "facet_version": FACET_VERSION,
+            "lexicon_version": current_lexicon_version(self.connection),
+        }
+        occurrences = insert_job_requirements(
+            self.connection, profile_id, portrait_token, conditions, actor
+        )
+        sync_job_portrait_occurrences(
+            self.connection, job_id, portrait_token, occurrences, actor=actor
+        )
+        return versions
+
     def recover(self, limit: int, max_attempts: int, actor: str) -> dict[str, int]:
         now = database_now(self.connection)
-        p = job_portrait_build.c
+        p = job_portrait.c
         rows = self.connection.execute(
             select(p.id, p.attempt_no)
             .where(
                 p.state == JobPortraitState.RUNNING,
                 p.lease_expire_at <= now,
                 p.is_deleted == 0,
-                self._owned_profile(p).exists(),
+                self._active_facts(),
             )
             .order_by(p.lease_expire_at, p.id)
             .with_for_update(skip_locked=True)
@@ -870,7 +895,7 @@ class JobPortraitDAO:
             eligible = row.attempt_no < max_attempts
             state = JobPortraitState.QUEUED if eligible else JobPortraitState.FAILED
             self.connection.execute(
-                update(job_portrait_build)
+                update(job_portrait)
                 .where(p.id == row.id)
                 .values(
                     state=state,

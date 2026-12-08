@@ -17,10 +17,12 @@ def candidate(field, segment, quote, value=None):
     }
 
 
-def provider_for(*candidates):
+def provider_for(*candidates, summary=None):
     def generate(_instruction, payload):
         assert json.loads(payload)["segments"]
-        return json.dumps({"candidates": candidates}, ensure_ascii=False), False
+        return json.dumps(
+            {"candidates": candidates, "duty_summary": summary}, ensure_ascii=False
+        ), False
 
     return generate
 
@@ -45,6 +47,7 @@ class JobMappingTests(unittest.TestCase):
                 candidate("form_interview_1_mode", 7, "第一轮视频面试", "视频"),
                 candidate("responsibilities", 8, "负责维护台账"),
                 candidate("responsibilities", 9, "负责培训库区同事"),
+                summary="1. 维护台账\n2. 培训库区同事",
             ),
         )
         self.assertEqual(result.profile["title"], "仓储主管")
@@ -54,14 +57,18 @@ class JobMappingTests(unittest.TestCase):
         self.assertEqual(result.profile["salary_period"], 1)
         self.assertEqual(result.profile["salary_currency"], "CNY")
         self.assertEqual(result.details["job_work_schedule"][0]["start_time"], time(9))
-        self.assertEqual(result.details["job_employment_stage"][0]["duration_value"], 2)
-        self.assertEqual(result.details["job_onboarding"][0]["materials"], "毕业证原件")
-        self.assertEqual(result.details["job_interview_round"][0]["feedback_days"], 0)
-        self.assertEqual(len(result.details["job_interview_round"]), 1)
+        self.assertEqual(result.details["job_employment_plan"][0]["duration_value"], 2)
         self.assertEqual(
-            result.profile["responsibilities"], "负责维护台账\n负责培训库区同事"
+            result.details["job_onboarding"][0]["items"], ["携带毕业证原件"]
+        )
+        self.assertEqual(result.details["job_interview"][0]["feedback_days"], 0)
+        self.assertEqual(len(result.details["job_interview"]), 1)
+        self.assertEqual(
+            result.profile["responsibilities"], ["负责维护台账", "负责培训库区同事"]
         )
         self.assertEqual(result.snapshot["raw_text"], raw)
+        self.assertEqual(result.profile["summary_text"], "1. 维护台账\n2. 培训库区同事")
+        self.assertEqual(result.snapshot["parsed_json"]["dutySummaryOrigin"], "llm")
         evidence = result.snapshot["parsed_json"]["evidence"]
         self.assertEqual(
             evidence["trial"][0]["locator"], {"format": "pdf", "page": 2, "line": 1}
@@ -92,9 +99,8 @@ class JobMappingTests(unittest.TestCase):
         )
         self.assertEqual(result.profile["title"], "主管")
         self.assertNotIn("salary_min", result.profile)
-        self.assertEqual(
-            result.details["job_client"][0]["project_name"], "2025年度用工"
-        )
+        self.assertNotIn("job_client", result.details)
+        self.assertEqual(result.details["job_work_address"][0]["location_text"], "武汉")
         item = result.snapshot["parsed_json"]["evidence"]["work_location"][0]
         self.assertEqual(item["locator"]["row"], 18)
         self.assertEqual(
@@ -118,7 +124,9 @@ class JobMappingTests(unittest.TestCase):
                 candidate("salary", 5, "试用期工资4000元", "4000元"),
             ),
         )
-        self.assertEqual(result.profile, {"title": "仓储主管"})
+        self.assertEqual(result.profile["title"], "仓储主管")
+        self.assertNotIn("salary_min", result.profile)
+        self.assertNotIn("planned_headcount", result.profile)
         self.assertEqual(result.recruiting, {})
         self.assertEqual(
             result.snapshot["parsed_json"]["mapping"]["rejectedCandidates"], 6
@@ -133,7 +141,7 @@ class JobMappingTests(unittest.TestCase):
                 candidate("salary", 3, "月薪10000元", "10000元"),
             ),
         )
-        self.assertNotIn("job_qualification", result.details)
+        self.assertNotIn("qualification_text", result.profile)
         self.assertEqual(
             result.snapshot["parsed_json"]["mapping"]["rejectedCandidates"], 2
         )

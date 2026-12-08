@@ -1,6 +1,6 @@
 import type { ResumeDetail } from '../../api/resumes'
 import { talentJobSearchLabel, type TalentDetail, type TalentPortrait } from '../../api/talents'
-import { resumeNoticeLabel, type ResumeReadRow } from '../resumes/resumePresentation'
+import { intentPreferenceLabel, resumeNoticeLabel, type ResumeReadRow } from '../resumes/resumePresentation'
 import { salaryLabel } from './talentPresentation'
 
 function intentSalary(values: Record<string, string>) {
@@ -13,9 +13,9 @@ function intentSalary(values: Record<string, string>) {
 
 type Field = [key: string, value: string | null | undefined, unmatched?: boolean]
 
-function readIntent(entries: Field[], index: number): ResumeReadRow {
+function readIntent(entries: Field[], index: number, primaryIntent?: boolean): ResumeReadRow {
   return {
-    period: '', fields: entries.flatMap(([key, value, unmatched]) => value ? [{
+    period: '', intentIndex: index, primaryIntent, fields: entries.flatMap(([key, value, unmatched]) => value ? [{
       key, value, unmatched, path: `portrait.intent.${index}.${key}`, label: '', long: false,
     }] : []),
   }
@@ -37,8 +37,9 @@ export function talentIntentRows(detail: TalentDetail, portrait?: TalentPortrait
       ['expectedFunction', (record.expectedFunctionConceptCode && labels?.function?.[record.expectedFunctionConceptCode]) || record.expectedFunction],
       ['expectedJobType', workTypes[record.expectedJobType ?? 0]],
       ['salaryText', salaryLabel(record)], ['noticePeriodDays', resumeNoticeLabel(record.noticePeriodDays)], ['availableOn', record.availableOn],
+      ['preference', intentPreferenceLabel(record.preference)],
       ['jobSearchStatus', index === 0 ? status : null],
-    ], index)).filter(row => row.fields.length)
+    ], index, record.isPrimary)).filter(row => row.fields.length)
   }
   const rows = intents.length ? intents.map((intent, index) => {
     const values = Object.fromEntries((intent.fields ?? []).map(field => [field.key, field.value]))
@@ -48,8 +49,9 @@ export function talentIntentRows(detail: TalentDetail, portrait?: TalentPortrait
       ['expectedCity', values.expected_city], ['expectedIndustry', values.expected_industry],
       ['expectedFunction', values.expected_function], ['expectedJobType', values.expected_job_type],
       ['salaryText', intentSalary(values)], ['noticePeriodDays', resumeNoticeLabel(values.notice_period_days)], ['availableOn', values.available_on],
+      ['preference', intentPreferenceLabel(values.preference)],
       ['jobSearchStatus', index === 0 ? status : null],
-    ], index)
+    ], index, ['1', 'true', '是'].includes(values.is_primary?.toLowerCase() ?? '') || intent.label === '主求职意向')
   }) : [readIntent([
     ['expectedTitle', detail.expectedTitle], ['expectedCity', detail.expectedCity], ['salaryText', salaryLabel(detail)],
     ['noticePeriodDays', resumeNoticeLabel(detail.noticePeriodDays)], ['jobSearchStatus', status],

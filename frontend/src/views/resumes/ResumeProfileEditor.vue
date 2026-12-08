@@ -2,10 +2,11 @@
 import type { CatalogName } from '../../api/mappings'
 import type { ResumeDetail, ResumeProfile } from '../../api/resumes'
 import { maskEmail, maskPhone } from '../../domain/recruitment'
+import { intentPreferences } from './resumePresentation'
 
 type Value = string | number | boolean | null | undefined
 type Entry = Record<string, Value>
-type Option = readonly [number | boolean, string]
+type Option = readonly [string | number | boolean, string]
 type Field = {
   key: string
   label: string
@@ -95,6 +96,7 @@ export const resumeProfileGroups: Group[] = [
     code('expectedFunctionConceptCode', '标准职能编码', 'expectedFunction', 'function', 8, '[0-9A-Z]{8}'),
     select('expectedJobType', '工作性质', choice('全职', '兼职', '实习', '不限')),
     select('isPrimary', '主要意向', [[true, '是'], [false, '否']], true),
+    select('preference', '意向偏好', intentPreferences),
     text('salaryText', '期望薪资原文', 128),
     { key: 'salaryMin', label: '薪资下限', kind: 'decimal', maxLength: 13 },
     { key: 'salaryMax', label: '薪资上限', kind: 'decimal', maxLength: 13 },
@@ -102,6 +104,11 @@ export const resumeProfileGroups: Group[] = [
     select('salaryPeriod', '周期', choice('按月', '按年', '按日', '按小时')),
     num('salaryMonths', '年薪月数', 1, 255), num('noticePeriodDays', '到岗所需天数', 0, 65535),
     day('availableOn', '最早到岗日期'), day('reportedOn', '意向披露日期'),
+    select('nightShiftAcceptance', '接受夜班', [[true, '接受'], [false, '不接受']]),
+    select('rotatingShiftAcceptance', '接受轮班', [[true, '接受'], [false, '不接受']]),
+    select('travelAcceptance', '接受出差', [[true, '接受'], [false, '不接受']]),
+    select('onSiteAssignmentAcceptance', '接受驻场', [[true, '接受'], [false, '不接受']]),
+    num('maxTravelDaysPerMonth', '每月最多出差天数', 0, 31),
     text('workArrangement', '工作安排原文', 128), notes('preferenceNote', '限制与偏好原文', 500),
   ] },
   { key: 'skills', title: '技能与工具', defaults: { skillType: 1, skillName: '', proficiencyCode: 0 }, limit: 150, fields: [
@@ -299,6 +306,7 @@ const populated = computed<ResumeReadSection[]>(() => resumeProfileGroups.flatMa
     return [{
       fields,
       intentIndex: section.key === 'intents' ? index : undefined,
+      primaryIntent: section.key === 'intents' && entry.isPrimary === true,
       period: formatResumePeriod({
         startDate: fields.find(field => field.key === 'startDate')?.value,
         endDate: fields.find(field => field.key === 'endDate')?.value,

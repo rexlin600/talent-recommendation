@@ -5,7 +5,7 @@ import re
 import unicodedata
 from collections import defaultdict
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from difflib import SequenceMatcher
 from hashlib import sha256
@@ -14,40 +14,45 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from app.common.enums.job_enums import Acceptance
-from app.common.util.resume_contact_mask import ResumeContactMask
+from app.common.facets import FACETS, facet_for_job_kind
+from app.common.util.work_pattern_util import stated_work_pattern
 from app.models.job import JOB_ARCHIVE_FIELD_TABLES
 from app.schemas.job_portrait import (
     PORTRAIT_KIND_DIMENSIONS,
     JobPortraitRule,
+    LegacyPortraitTier,
     PortraitKind,
     PortraitTier,
+    canonical_portrait_tier,
 )
 from app.services.job.portrait_rules import (
+    FACT_KINDS,
     FUNCTION_PATTERNS,
     OPPORTUNITY_FIELDS,
     SCOPED_KINDS,
+    candidate_stage_declaration,
     comparable_problem,
+    interview_relaxation,
+    is_private_condition_text,
     original_threshold,
+    risk_review_key,
+    school_tiers,
+    soft_work_threshold,
+    strip_leading_recency,
+    term_label,
 )
 
-PRODUCER_VERSION = "job-portrait-v9"
+PRODUCER_VERSION = "job-portrait-v16"
 
 _FIELDS = (
     "title",
     "title_concept_code",
-    "job_category_path",
     "company_name",
     "industry_concept_code",
-    "education_level_min",
-    "work_years_min",
-    "work_years_max",
     "responsibilities",
     "summary_text",
     "work_context",
     "job_notes",
-    "keywords",
-    "work_city",
     "work_mode",
     "employment_type",
     "expected_start_date",
@@ -55,18 +60,9 @@ _FIELDS = (
     "salary_max",
     "salary_currency",
     "salary_period",
-    "salary_notes",
 )
 _DETAIL_FIELDS = {
-    "job_qualification": (
-        "related_experience",
-        "other_requirements",
-        "bonus_notes",
-        "accepts_self_study",
-        "accepts_interns",
-        "accepts_fresh_graduates",
-    ),
-    "job_work_location": ("location_text",),
+    "job_work_address": ("work_city",),
     "job_work_schedule": (
         "schedule_text",
         "start_time",
@@ -74,25 +70,8 @@ _DETAIL_FIELDS = {
         "break_text",
         "rest_text",
     ),
-    "job_client": ("project_name", "introduction"),
 }
-_REQUIREMENT_KINDS = {
-    1: "skill",
-    2: "tool",
-    3: "method",
-    4: "language",
-    5: "certificate",
-    6: "industry",
-    7: "role",
-    8: "experience",
-    9: "major",
-}
-_TIER_ORDER = {
-    tier: index
-    for index, tier in enumerate(
-        ("hard", "required", "requirement", "preferred", "bonus")
-    )
-}
+_TIER_ORDER = {"hard": 0, "preferred": 1, "tag": 2}
 MINIMUM_EDUCATION = {1: "高中", 2: "大专", 3: "本科", 4: "硕士", 5: "博士"}
 _WORK_MODES = {1: "现场", 2: "混合", 3: "远程"}
 _EMPLOYMENT_TYPES = {1: "全职", 2: "兼职", 3: "实习", 4: "合同用工"}
@@ -102,31 +81,18 @@ _PAY_PERIODS = {
     3: ("日", "day"),
     4: ("小时", "hour"),
 }
-_ACCEPTANCE_FIELDS = {
-    "accepts_self_study": ("自考学历", "education_mode"),
-    "accepts_interns": ("实习生", "candidate_stage"),
-    "accepts_fresh_graduates": ("应届生", "candidate_stage"),
-}
-_PROTECTED = re.compile(
-    r"性别|男(?:士|性|生)|女(?:士|性|生)|男女|年龄|岁以[上下]|\d+\s*周?岁|"
-    r"未婚|已婚|婚育|婚姻|怀孕|生育|民族|户籍|籍贯|国籍|外籍|出生日期|宗教|残疾|身高|体重|"
-    r"政治面貌|身份证|手机号|联系电话|微信号|二维码|"
-    r"https?://|www\.|[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}|(?<!\d)1[3-9]\d{9}(?!\d)|"
-    r"(?<![0-9A-Za-z])[1-9]\d{16}[0-9Xx](?![0-9A-Za-z])|"
-    r"\b(?:age|gender|sex|male|female|marital status|date of birth|ethnicity|religion|"
-    r"nationality|citizenship|disability status|health condition|passport number)\b",
-    re.IGNORECASE,
-)
 _REQUIRED = re.compile(
-    r"必须|必需|必备|硬性|不可缺|只接受|需(?:要)?(?:具备|持有)|须(?:具备|持有)|\brequired\b|\bmust\b",
+    r"必须|必需|必备|硬性|不可缺|只接受|需(?:要)?(?:具备|持有)|须(?:具备|持有)|"
+    r"要求\s*(?:有|具有|拥有|具备|持有|至少|能够)|\brequired\b|\bmust\b",
     re.IGNORECASE,
 )
 _PREFERRED = re.compile(
-    r"优先|优选|优先考虑|\bpreferred\b|\bdesirable\b", re.IGNORECASE
+    r"优先|优选|最好(?:也)?(?:有|持有|取得|具备)|\bpreferred\b|\bdesirable\b",
+    re.IGNORECASE,
 )
 _BONUS = re.compile(r"加分|额外优势|\bbonus\b|\bplus\b", re.IGNORECASE)
 _NEGATED = re.compile(
-    r"无需|无须|不用|不要求|不作要求|不限制|不限(?!于)|可无|不强制|经验可免|无明确要求|"
+    r"无需|无须|不用|不要求|不作要求|不优先|不加分|不限制|不限(?!于)|可无|不强制|经验可免|无明确要求|"
     r"无(?:相关)?(?:工作)?经验(?:也|亦)?可|"
     r"\bnot required\b|\bno (?:requirement|restriction|experience required)\b",
     re.IGNORECASE,
@@ -141,11 +107,12 @@ _CONDITIONAL = re.compile(
 )
 _SPLIT = re.compile(r"[。；;\n\r]+")
 _CLAUSE = re.compile(r"[，；;。\n\r]+|(?<!\d),|,(?!\d)")
-_INTENT = {
-    kind
-    for kind, dimension in PORTRAIT_KIND_DIMENSIONS.items()
-    if dimension == "intent"
-}
+_CLAUSE_OR_BRACKET = re.compile(r"[（(）)]|" + _CLAUSE.pattern)
+_PARENTHETICAL = re.compile(r"（[^（）]*）|\([^()]*\)")
+_RELAXATION_EXAMPLES = re.compile(r"[（(](?:如(?!果|有|需)|例如|比如)[^（）()]*[）)]")
+_LABEL_LIST = re.compile(r"[、，,]")
+_SOFT_SUFFIX = re.compile(r"(?:者)?(?:优先(?:考虑)?|优选|加分)$")
+_INTENT = {*OPPORTUNITY_FIELDS, "work_schedule"}
 _CONTAINED_TYPES = _INTENT | {
     "certificate",
     "education",
@@ -155,16 +122,6 @@ _CONTAINED_TYPES = _INTENT | {
     "experience",
     "project",
 }
-_REQUIRED_FIELDS = {
-    "responsibilities",
-    "summary_text",
-    "job_notes",
-    "related_experience",
-    "other_requirements",
-    "requirement_name",
-    "evidence_text",
-}
-_CONTACT_MASK = ResumeContactMask([])
 _RAW_CONTACT = re.compile(
     r"联系人|联系方式|联系电话|联系邮箱|联络方式|负责招聘|招聘对接|客户负责人|客户接口人|"
     r"报名方式|请联系|面试通知|手机号?|微信|钉钉|通讯地址|姓名[\s：:]|"
@@ -174,28 +131,43 @@ _RAW_CONTACT = re.compile(
     re.IGNORECASE,
 )
 _RAW_SCOPES = {
-    "duties": r"(?:岗位|职位|工作|主要)(?:职责(?:与(?:工作)?内容)?|内容|任务)|responsibilities|what you(?: will|['’]ll) do",
-    "qualification": r"任职(?:要求|资格|条件|门槛)|(?:应聘|任用|招聘|岗位|职位)(?:要求|资格|条件)|(?:基本|专业|技能|经验|学历|技术|能力|证书|语言)要求|qualifications|requirements",
-    "required": r"(?:必要|必备|硬性)(?:条件|要求)|must-have(?: qualifications)?",
-    "preferred": r"优先(?:条件|要求|项)|preferred qualifications|nice to have",
-    "bonus": r"加分(?:条件|项)|bonus qualifications",
+    "duties": r"(?:岗位|职位|工作|主要)(?:职责(?:与(?:工作)?内容)?|内容|任务)|工作场景|项目职责|responsibilities|what you(?: will|['’]ll) do",
+    "qualification": r"任职(?:要求|资格|条件|门槛|资质)|(?:应聘|任用|招聘|岗位|职位)(?:要求|资格|条件)|(?:基本|专业|技能|经验|学历|技术|能力|证书|语言|工具|行业|项目|补充)要求|qualifications|requirements",
+    "required": r"(?:必要|必备|硬性?)(?:条件|要求|技能|资格|规则)|必须(?:满足(?:的)?(?:条件|要求))?|must-have(?: qualifications)?",
+    "preferred": r"软条件|优先(?:条件|要求|考虑(?:条件)?|项|录用(?:条件)?)?|preferred qualifications|nice to have",
+    "bonus": r"加分(?:条件|项|要求)?|附加优势|bonus qualifications",
     "industry": r"(?:公司|企业|雇主|客户|项目)(?:介绍|背景|场景|行业)|所属行业|业务领域|业务方向",
+    "notes": r"(?:(?:招聘|岗位|补充|其他)(?:备注|说明)|备注)",
+    "archive": r"薪(?:资|酬)(?:构成|组成)|(?:其他)?福利(?:待遇|说明|信息|项目)?|面试(?:流程|安排)|入职(?:材料|资料|说明|流程)",
     "intent": r"薪(?:酬|资)(?:待遇|范围)?|工资|待遇|工作(?:年限|经验|城市|地点|地址|区域|时间|安排|模式)|用工(?:方式|类型)|雇佣类型|班次|排班|到岗(?:时间|日期)",
 }
 _RAW_SCOPE = re.compile(
     "^(?:"
     + "|".join(f"(?P<{name}>{pattern})" for name, pattern in _RAW_SCOPES.items())
-    + r")(?=$|[\s：:])",
+    + r")(?=$|[\s：:（(])",
     re.IGNORECASE,
 )
 _RAW_ITEM = re.compile(
-    r"^(?:[一二三四五六七八九十]{1,3}[、.．]|[（(]?\d{1,3}[、.．)）]|[#•*\-]+)\s*"
+    r"^(?:[（(]?[一二三四五六七八九十]{1,3}[、.．)）]|[（(]?\d{1,3}[、.．)）]|[#•●▪*\-]+)\s*"
 )
 _RAW_HEADER = re.compile(r"^[^：:\t]{1,28}[：:\t]")
+_QUALIFICATION_SCOPES = {"qualification", "required"}
+_SOFT_SCOPES = {"preferred", "bonus"}
+_QUALIFICATION_FIELD = re.compile(
+    r"^(?:最低学历|学历|学历形式|专业|工作年限|工作经验|相关经验|工作经历|从业经历|"
+    r"行业经验|岗位经验|项目经验|技能|专业技能|实操技能|工具|工具使用|语言|"
+    r"证书|证件|资格证书|证照|资质|方法)(?:要求)?[：:\t]"
+)
+_FACT_FIELD = re.compile(
+    r"^\s*(?:(?P<major>专业)|(?P<language>语言)|(?P<certificate>证书|资格证书|证照|资质))"
+    r"(?:要求)?[：:\t]"
+)
+_BUSINESS_EXPERIENCE_FIELD = re.compile(r"^相关(?:岗位\s*[/／]\s*)?行业经验[：:\t]")
 _RAW_SIGNAL = re.compile(
     r"负责|独立(?:开展|完成|执行|搭建|使用)|具备|掌握|熟悉|擅长|精通|有.{1,45}经验|"
     r"学历|证书|驾驶证|普通话|英语|语言|统招|全日制|应届|实习|上岗|到岗|相关专业|"
-    r"优先|加分|\b(?:experienced|experience|proficient|required|preferred|must)\b",
+    r"优先|加分|复核|核查|核验|核对|查验|夜班|轮班|倒班|出差|驻场|"
+    r"\b(?:experienced|experience|proficient|required|preferred|must)\b",
     re.IGNORECASE,
 )
 _MAX_SEGMENTS = 144
@@ -215,6 +187,8 @@ class Segment:
     complete: bool
     line_no: int | None = None
     section: str | None = None
+    supplemental: bool = False
+    kind_hint: str | None = None
 
     def evidence(self, quote: str | None = None) -> dict:
         return {
@@ -244,6 +218,7 @@ class PortraitInputs:
                 "facts": [
                     {"ref": part.ref, "field": part.field, "text": part.text}
                     | ({"section": part.section} if part.section else {})
+                    | ({"kind_hint": part.kind_hint} if part.kind_hint else {})
                     for part in self.segments
                     if part.line_no is None
                 ],
@@ -255,6 +230,7 @@ class PortraitInputs:
                         "text": part.text,
                     }
                     | ({"section": part.section} if part.section else {})
+                    | ({"supplemental": True} if part.supplemental else {})
                     for part in self.segments
                     if part.line_no is not None
                 ],
@@ -269,7 +245,13 @@ class PortraitInputs:
             model_version,
             self.original_digest,
             [
-                part.evidence() | {"complete": part.complete, "section": part.section}
+                part.evidence()
+                | {
+                    "complete": part.complete,
+                    "section": part.section,
+                    "supplemental": part.supplemental,
+                    "kind_hint": part.kind_hint,
+                }
                 for part in self.segments
             ],
             self.anchors,
@@ -293,8 +275,9 @@ class _Evidence(BaseModel):
 
 class _Proposal(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, hide_input_in_errors=True)
-    tier: PortraitTier
+    tier: PortraitTier | LegacyPortraitTier
     kind: PortraitKind
+    facet_code: str | None = Field(default=None, max_length=48)
     label: str = Field(min_length=1, max_length=192)
     evidence: list[_Evidence] = Field(min_length=1, max_length=3)
     rule: JobPortraitRule | None = None
@@ -305,15 +288,31 @@ class _Response(BaseModel):
     conditions: list[dict] = Field(max_length=_MAX_CONDITIONS)
 
 
+def facet_prompt_catalog() -> str:
+    return "\n".join(
+        f"- {kind}: {code}（{FACETS[code].name}）"
+        for kind in PORTRAIT_KIND_DIMENSIONS
+        for code in (facet_for_job_kind(kind),)
+    )
+
+
+def _validate_proposal_facets(proposal):
+    terms = [proposal, *(proposal.rule.terms if proposal.rule else ())]
+    for term in terms:
+        if term.facet_code is None:
+            continue
+        expected = facet_for_job_kind(
+            term.kind,
+            term.label,
+            risk_key=risk_review_key(term.label) if term.kind == "risk" else None,
+        )
+        default = facet_for_job_kind(term.kind)
+        if term.facet_code not in {expected, default}:
+            raise InvalidPortraitOutput("岗位画像比较面与条件类型不一致")
+
+
 def _norm(value: str) -> str:
     return re.sub(r"\s+", "", unicodedata.normalize("NFKC", value).casefold())
-
-
-def _private(value: str) -> bool:
-    return bool(
-        _PROTECTED.search(unicodedata.normalize("NFKC", value))
-        or _CONTACT_MASK.text(value) != value
-    )
 
 
 def _safe(value) -> list[str]:
@@ -336,12 +335,12 @@ def _safe_pieces(value):
 def _without_private_clauses(source):
     if not source:
         return
-    if not _private(source):
+    if not is_private_condition_text(source):
         yield source, True
     elif not _ALTERNATIVE.search(source):
         for part in _CLAUSE.split(source):
             part = part.strip()
-            if part and not _private(part):
+            if part and not is_private_condition_text(part):
                 yield part, False
 
 
@@ -364,21 +363,38 @@ def _original_segments(original: PortraitOriginal, offset: int) -> list[Segment]
             in_contact_section = True
             continue
         match = _RAW_SCOPE.match(heading)
+        field_label = _QUALIFICATION_FIELD.match(
+            heading
+        ) or _BUSINESS_EXPERIENCE_FIELD.match(heading)
         if match:
-            section = match.lastgroup
+            if not (
+                field_label
+                and section in {"required", *_SOFT_SCOPES}
+                and match.lastgroup == "qualification"
+            ):
+                section = match.lastgroup
             in_contact_section = False
             if not heading[match.end() :].strip(" \t：:"):
                 continue
+        elif field_label:
+            if section not in {"required", *_SOFT_SCOPES}:
+                section = "qualification"
+            in_contact_section = False
         elif in_contact_section:
             continue
         elif _RAW_HEADER.match(heading):
             # Tabular JD rows carry a name and a value on the same line.
             section = None
-        if not (section or _RAW_SIGNAL.search(heading)):
+        if section == "archive" or not (
+            section
+            or _RAW_SIGNAL.search(heading)
+            or _CANDIDATE_GATE.search(heading)
+            or risk_review_key(heading)
+        ):
             continue
         weight = (
             0
-            if section in {"qualification", "required", "preferred", "bonus"}
+            if section in _QUALIFICATION_SCOPES | _SOFT_SCOPES
             or _REQUIRED.search(heading)
             or _PREFERRED.search(heading)
             or _BONUS.search(heading)
@@ -390,7 +406,8 @@ def _original_segments(original: PortraitOriginal, offset: int) -> list[Segment]
             (
                 (piece.strip(), False)
                 for piece in _CLAUSE.split(value)
-                if piece.strip() and not (_RAW_CONTACT.search(piece) or _private(piece))
+                if piece.strip()
+                and not (_RAW_CONTACT.search(piece) or is_private_condition_text(piece))
             )
             if contact and not _ALTERNATIVE.search(value)
             else ()
@@ -398,7 +415,9 @@ def _original_segments(original: PortraitOriginal, offset: int) -> list[Segment]
             else _without_private_clauses(value)
         )
         for piece, untouched in pieces:
-            for start, text, complete in _evidence_chunks(piece):
+            for start, text, complete in _evidence_chunks(
+                piece, qualification=section in _QUALIFICATION_SCOPES | _SOFT_SCOPES
+            ):
                 candidates.append(
                     (
                         weight,
@@ -438,11 +457,14 @@ def _original_segments(original: PortraitOriginal, offset: int) -> list[Segment]
     ]
 
 
-def _evidence_chunks(value: str):
+def _evidence_chunks(value: str, *, qualification=False):
     if len(value) <= 400:
         yield 0, value, True
         return
-    for sentence in re.finditer(r"[^。；;]+[。；;]*", value):
+    separators = (
+        r"。；;，" if qualification and not _ALTERNATIVE.search(value) else r"。；;"
+    )
+    for sentence in re.finditer(rf"[^{separators}]+[{separators}]*", value):
         text = sentence.group()
         for start in range(0, len(text), 400):
             yield sentence.start() + start, text[start : start + 400], len(text) <= 400
@@ -460,18 +482,14 @@ def _condition(tier, kind, label, evidence, *, basis="explicit", **typed):
     }
 
 
-def _priority(phrase: str) -> str:
+def _priority(phrase: str) -> PortraitTier:
     if _NEGATED.search(phrase):
-        return "requirement"
-    if _BONUS.search(phrase):
-        return "bonus"
-    if _PREFERRED.search(phrase):
+        return "tag"
+    if _BONUS.search(phrase) or _PREFERRED.search(phrase):
         return "preferred"
-    return (
-        "required"
-        if _REQUIRED.search(phrase) and not _ALTERNATIVE.search(phrase)
-        else "requirement"
-    )
+    if _REQUIRED.search(phrase):
+        return "hard"
+    return "tag"
 
 
 def _number(value) -> str:
@@ -503,7 +521,7 @@ def _salary_condition(facts, typed):
     currency_label = "元" if currency == "CNY" else f" {currency}" if currency else ""
     period_text = f"/{period_label}" if period_label else ""
     return _condition(
-        "requirement",
+        "tag",
         "salary",
         f"{_range_label(lower, upper)}{currency_label}{period_text}",
         _present_evidence(
@@ -515,8 +533,8 @@ def _salary_condition(facts, typed):
     )
 
 
-def _stated_condition(anchors, kind, label, sources, *, tier="requirement", **typed):
-    if not label or _private(label) or _NEGATED.search(label):
+def _stated_condition(anchors, kind, label, sources, *, tier="tag", **typed):
+    if not label or is_private_condition_text(label) or _NEGATED.search(label):
         return
     for text in _safe(label):
         evidence = _present_evidence(sources)
@@ -526,38 +544,9 @@ def _stated_condition(anchors, kind, label, sources, *, tier="requirement", **ty
 
 def _anchors_from_fields(fact, typed, industry_name):
     anchors = []
-    degree = fact.get("education_level_min")
-    if degree in MINIMUM_EDUCATION:
-        _stated_condition(
-            anchors,
-            "education",
-            f"{MINIMUM_EDUCATION[degree]}及以上",
-            typed["education_level_min"],
-            tier="hard",
-            min_value=degree,
-            unit="degree",
-        )
-
-    minimum, maximum = typed["work_years_min"], typed["work_years_max"]
-    if minimum or maximum:
-        lower, upper = fact.get("work_years_min"), fact.get("work_years_max")
-        anchors.append(
-            _condition(
-                "hard",
-                "work_years",
-                f"{_range_label(lower, upper)} 年工作经验",
-                _present_evidence(minimum, maximum),
-                unit="year",
-                min_value=lower,
-                max_value=upper,
-            )
-        )
-
     for field, kind, label in (
         ("title", "role", fact.get("title")),
-        ("company_name", "company", fact.get("company_name")),
         ("industry_concept_code", "industry", industry_name),
-        ("work_city", "work_city", fact.get("work_city")),
         ("work_mode", "work_mode", _WORK_MODES.get(fact.get("work_mode"))),
         (
             "employment_type",
@@ -576,7 +565,6 @@ def _anchors_from_fields(fact, typed, industry_name):
             {
                 "role": "title_concept_code",
                 "industry": "industry_concept_code",
-                "work_city": "work_city_code",
             }.get(kind)
         )
         _stated_condition(anchors, kind, label, typed[field], concept_code=code)
@@ -588,6 +576,8 @@ def _anchors_from_fields(fact, typed, industry_name):
 
 _STATED_TYPES = {
     "education_mode": re.compile(r"全日制|非全日制|统招|自考|函授"),
+    "school_tier": re.compile(r"985|211|双一流"),
+    "current_location": re.compile(r"现居|现住|居住地|常驻"),
     "education": re.compile(r"高中|大专|专科|本科|硕士|博士|研究生|学历(?:要求|门槛)"),
     "candidate_stage": re.compile(r"应届|实习生|在校生|毕业生"),
     "language": re.compile(
@@ -604,19 +594,18 @@ _STATED_TYPES = {
     "project": re.compile(r"项目(?:经验|经历|实施|交付)"),
     "achievement": re.compile(r"成功案例|标杆案例|过往业绩|销售业绩"),
     "experience": re.compile(r"经验|经历|做过|任职|工作背景"),
+    "other": re.compile(
+        r"(?:沟通|协作|表达|抗压|学习|协调|组织|应变|服务)(?:与|和|及)?(?:沟通|协作)?能力"
+    ),
 }
 
 
 def _stated_kind(text):
+    if stated_work_pattern(text):
+        return "work_schedule"
     return next(
         (kind for kind, pattern in _STATED_TYPES.items() if pattern.search(text)), None
     )
-
-
-def _accepted_candidate_anchor(anchors, segments, value, kind, topic):
-    if value in {Acceptance.NO, Acceptance.YES} and segments:
-        label = f"{'不接受' if value == Acceptance.NO else '接受'}{topic}"
-        _stated_condition(anchors, kind, label, segments)
 
 
 _SCOPE_OF_RESPONSIBILITY = re.compile(
@@ -634,29 +623,44 @@ _SOURCE_LABEL = re.compile(r"^[^：:\t]{1,24}(?:[：:]|\t+)")
 
 def _statement_text(text):
     text = _RAW_ITEM.sub("", text.strip()).strip("、。；;")
-    if "\t" in text or _RAW_SCOPE.match(text):
+    if "\t" in text or _RAW_SCOPE.match(text) or _QUALIFICATION_FIELD.match(text):
         text = _SOURCE_LABEL.sub("", text, count=1).strip()
     return text
 
 
+_CONTINUED_CLAUSE = re.compile(
+    r"\s*(?:或(?:者)?|否则|则|以便|其中|二选一|均可|\bor\b)", re.IGNORECASE
+)
+
+
+def _requirement_clauses(text):
+    """Separate independent clauses and keep alternatives or exceptions together."""
+    start = 0
+    depth = 0
+    for boundary in _CLAUSE_OR_BRACKET.finditer(text):
+        if boundary[0] in {"（", "("}:
+            depth += 1
+            continue
+        if boundary[0] in {"）", ")"}:
+            depth = max(depth - 1, 0)
+            continue
+        if depth:
+            continue
+        if _CONTINUED_CLAUSE.match(text, boundary.end()) or (
+            boundary[0] in {"，", ","}
+            and _CONDITIONAL.search(
+                _PARENTHETICAL.sub("", text[start : boundary.start()])
+            )
+        ):
+            continue
+        yield text[start : boundary.start()]
+        start = boundary.end()
+    yield text[start:]
+
+
 def _statements(source, *, whole=False):
     text = _statement_text(source.text)
-    alternatives = _ALTERNATIVE.search(text)
-    independent = _CLAUSE.split(text)
-    if whole or alternatives:
-        first, *remainder = independent
-        if (
-            not whole
-            and remainder
-            and _NEGATED.search(first)
-            and _REQUIRED.search(remainder[0])
-            and _ALTERNATIVE.search(remainder[0])
-        ):
-            statements = (remainder[0],)
-        else:
-            statements = (text,)
-    else:
-        statements = independent
+    statements = (text,) if whole else _requirement_clauses(text)
     for clause in statements:
         text = _statement_text(clause)
         if text and len(text) <= 192 and not _NEGATED.search(text):
@@ -674,31 +678,217 @@ def _complete_choice(source_text, label):
     return bool(first and second and first in _norm(label) and second in _norm(label))
 
 
-def _statement_conditions(
-    source, *, kind=None, priority=None, classify=False, whole=False
-):
-    for text in _statements(source, whole=whole):
-        text_kind = (_stated_kind(text) if classify else None) or kind
-        if text_kind is None:
-            continue
-        tier = priority or _priority(text)
-        whole_choice = _complete_choice(text, text)
-        if tier == "requirement" and whole_choice and _REQUIRED.search(text):
-            tier = "required"
-        if tier == "requirement" and source.section in {
-            "required",
-            "preferred",
-            "bonus",
-        }:
-            tier = source.section
-        if tier == "required" and (
-            not source.complete
-            or (_ALTERNATIVE.search(source.text) and not whole_choice)
-            or text_kind in _INTENT | {"education", "work_years"}
+def _fact_threshold(text):
+    for kind in ("education", "work_years"):
+        if (threshold := original_threshold(kind, text)) and (
+            threshold["min_value"] is not None or threshold["max_value"] is not None
         ):
-            tier = "requirement"
+            return kind, threshold
+    return None
+
+
+_DIRECT_QUALIFICATION = re.compile(
+    r"^(?:有|具有|拥有|具备|持有|取得|能独立|需|须|必须|必备|不少于|至少)"
+    r"|^\d{1,2}(?:\.\d+)?\s*年(?:及以上|以上|\+)?"
+    r"|(?:及以上|以上)(?:的)?(?:相关)?(?:经验|经历|学历|学位)"
+)
+_CANDIDATE_GATE = re.compile(
+    r"^(?:应聘者|候选人|求职者|申请人|应聘人员)\s*(?:须|需|应具备|必须|仅限)"
+)
+_PRACTICE_SKILLS = {"skill", "tool", "method"}
+_PROFICIENCY = {"了解": 1, "掌握": 2, "熟练": 3, "精通": 4}
+_SPECIALIZED_YEARS = re.compile(
+    r"(?:至少|不少于|不低于)?\s*(\d{1,2}(?:\.\d{1,2})?)\s*年(?:及以上|以上|\+)?"
+)
+_REQUIRED_LOCATION = re.compile(
+    r"(?:现居|现住|(?:目前|当前)?居住地(?:在)?|(?:目前|当前)居住在?|常驻)"
+    r"[：:\s]*(?P<name>.+)"
+)
+_SCHOOL_SUFFIX = re.compile(r"(?:毕业者|者|均可)?(?:优先(?:考虑)?|加分)$")
+
+
+def _qualification_clause(source, text):
+    return source.section in _QUALIFICATION_SCOPES or (
+        source.section not in _SOFT_SCOPES
+        and (
+            _CANDIDATE_GATE.search(text)
+            or source.section is None
+            and source.line_no is not None
+            and _REQUIRED.match(text)
+        )
+    )
+
+
+def _soft_label(text):
+    return _SOFT_SUFFIX.sub("", text.rstrip("。")).strip()
+
+
+def _preferred_major_labels(original):
+    if original is None:
+        return set()
+    return {
+        _norm(label)
+        for raw in original.text.splitlines()
+        if (match := _FACT_FIELD.match(raw.strip())) and match.lastgroup == "major"
+        for token in _LABEL_LIST.split(raw.strip()[match.end() :])
+        if (label := _soft_label(token))
+    }
+
+
+def _relaxed_experience_label(text):
+    subject = re.split(r"可(?:以|酌情)?(?:适当|适度)?放宽面试", text, maxsplit=1)[0]
+    subject = _RELAXATION_EXAMPLES.sub("", subject)
+    subject = re.sub(r"^(?:有|具有|具备|拥有)\s*", "", subject).strip("，,。 ")
+    return f"{subject}（可放宽面试要求）" if subject else text
+
+
+def _source_priority(source, text, kind, *, qualification):
+    if interview_relaxation(text) and _STATED_TYPES["experience"].search(text):
+        return "preferred"
+    tier = _priority(text)
+    if tier == "tag" and source.section in {"required", *_SOFT_SCOPES}:
+        tier = canonical_portrait_tier(source.section)
+    if (
+        tier == "tag"
+        and qualification
+        and (
+            kind in {"education_mode", "certificate", "current_location"}
+            or kind == "candidate_stage"
+            and candidate_stage_declaration(text)
+            or (field := _FACT_FIELD.match(source.text))
+            and field.lastgroup == kind
+            or _CANDIDATE_GATE.search(text)
+            or kind == "school_tier"
+            and school_tiers(text)
+            or kind not in _PRACTICE_SKILLS
+            and _DIRECT_QUALIFICATION.search(text)
+        )
+    ):
+        tier = "hard"
+    return tier
+
+
+def _superseded_gate(source, text, kind):
+    if not source.supplemental or not _qualification_clause(source, text):
+        return False
+    tier = _source_priority(source, text, kind, qualification=True)
+    return tier == "hard" or (
+        tier == "tag" and (_REQUIRED.search(text) or _fact_threshold(text))
+    )
+
+
+def _risk_review_source(source, text):
+    if not source.complete or source.section in {"duties", "industry", "intent"}:
+        return None
+    return risk_review_key(text)
+
+
+def _statement_conditions(source, *, kind=None, whole=False):
+    field = _FACT_FIELD.match(source.text)
+    field_kind = field.lastgroup if field else source.kind_hint
+    soft_years = (
+        soft_work_threshold(source.text)
+        if source.complete and not source.supplemental and kind in {None, "work_years"}
+        else None
+    )
+    if soft_years and _qualification_clause(source, _statement_text(source.text)):
+        tier = (
+            "preferred"
+            if _PREFERRED.search(source.text) or "为佳" in source.text
+            else "hard"
+        )
+        row = _condition(
+            tier, "work_years", source.text, [source.evidence()], **soft_years
+        )
+        yield row | {"label": term_label(row)}
+        return
+    if _BUSINESS_EXPERIENCE_FIELD.match(source.text):
+        text = _statement_text(source.text)
+        if _priority(text) == "tag" and not (
+            _ALTERNATIVE.search(text) or interview_relaxation(text)
+        ):
+            for token in _LABEL_LIST.split(text):
+                if label := token.strip():
+                    yield _condition(
+                        "tag",
+                        "business_domain",
+                        label,
+                        [source.evidence()],
+                    )
+            return
+    for text in _statements(source, whole=whole):
+        if _risk_review_source(source, text):
+            yield _condition("tag", "risk", text, [source.evidence(text)])
+            continue
+        qualification = _qualification_clause(source, text)
+        complete = source.complete and not _CONDITIONAL.search(text)
+        text_kind = kind or field_kind or _stated_kind(text)
+        if _superseded_gate(source, text, text_kind):
+            continue
+        tier = _source_priority(
+            source, text, text_kind, qualification=qualification and complete
+        )
+        if text_kind == "other" and tier != "preferred":
+            continue
+        if (
+            qualification
+            and complete
+            and not _ALTERNATIVE.search(text)
+            and tier in {"hard", "tag"}
+            and (
+                parsed := _fact_threshold(text)
+                or (
+                    _fact_threshold(source.text)
+                    if source.text.rstrip("。；;").endswith(text)
+                    else None
+                )
+            )
+        ):
+            fact_kind, values = parsed
+            row = _condition("hard", fact_kind, text, [source.evidence(text)], **values)
+            yield row | {"label": term_label(row)}
+            continue
+        if text_kind is None or not complete and text_kind in FACT_KINDS:
+            continue
+        if text_kind in _INTENT:
+            tier = "tag"
+        if tier == "hard":
+            whole_choice = _complete_choice(text, text)
+            if (
+                not qualification
+                or not complete
+                or source.supplemental
+                or (
+                    _ALTERNATIVE.search(text)
+                    and not whole_choice
+                    and not (text_kind == "school_tier" and school_tiers(text))
+                )
+                or text_kind in _INTENT | {"education", "work_years"}
+                or text_kind == "candidate_stage"
+                and not candidate_stage_declaration(text)
+            ):
+                tier = "tag"
         label = text
-        if text_kind == "work_schedule":
+        if text_kind == "candidate_stage" and tier == "hard":
+            label = candidate_stage_declaration(text)
+        elif tier == "preferred" and interview_relaxation(text):
+            text_kind = "experience"
+            label = _relaxed_experience_label(text)
+        elif tier == "preferred" and text_kind == "major":
+            majors = (
+                _LABEL_LIST.split(text) if not _ALTERNATIVE.search(text) else [text]
+            )
+            for item in majors:
+                if label := _soft_label(item):
+                    yield _condition(tier, text_kind, label, [source.evidence(text)])
+            continue
+        elif text_kind in {"experience", "project"} and tier == "hard":
+            label = re.sub(r"^要求\s*(?:具有|拥有|具备|有)\s*", "", text)
+        if text_kind == "current_location" and (
+            match := _REQUIRED_LOCATION.search(text)
+        ):
+            label = _SCHOOL_SUFFIX.sub("", match["name"]).rstrip("。")
+        elif text_kind == "work_schedule":
             for opening, closing in (("（", "）"), ("(", ")")):
                 if label.count(opening) - label.count(closing) == 1:
                     label += closing
@@ -715,14 +905,28 @@ def _duty_conditions(source):
             or (source.complete and _RAW_ITEM.match(source.text))
         ):
             yield _condition(
-                "requirement",
+                "tag",
                 "responsibility_scope" if scoped else "function",
                 text,
                 [source.evidence(text)],
             )
 
 
-def _raw_baseline(segments, anchors):
+def _explicitly_ruled_out(parts):
+    return {
+        _norm(_NEGATED.sub("", _statement_text(clause))).strip("：:。")
+        for part in parts
+        if part.line_no is None and part.field == "qualification_text"
+        for clause in _CLAUSE.split(part.text)
+        if _NEGATED.search(clause)
+    } - {""}
+
+
+def _soft_conflicts(label, ruled_out):
+    return any(len(term) > 1 and term in _norm(label) for term in ruled_out)
+
+
+def _raw_baseline(segments, anchors, ruled_out):
     anchored_kinds = {row["kind"] for row in anchors}
     authoritative = anchored_kinds & (
         _INTENT | {"education", "work_years", "candidate_stage", "education_mode"}
@@ -730,22 +934,18 @@ def _raw_baseline(segments, anchors):
     for part in segments:
         if part.section == "duties" and "function" not in anchored_kinds:
             yield from _duty_conditions(part)
-        elif part.section in {
-            "qualification",
-            "required",
-            "preferred",
-            "bonus",
-            "intent",
-        } or (
+        elif part.section in _QUALIFICATION_SCOPES | _SOFT_SCOPES | {"intent"} or (
             _REQUIRED.search(part.text)
+            or _CANDIDATE_GATE.search(_statement_text(part.text))
             or _PREFERRED.search(part.text)
             or _BONUS.search(part.text)
+            or interview_relaxation(part.text)
+            or _risk_review_source(part, part.text)
         ):
-            for row in _statement_conditions(part, classify=True):
-                if row["kind"] in authoritative and row["tier"] not in {
-                    "preferred",
-                    "bonus",
-                }:
+            for row in _statement_conditions(part):
+                if row["kind"] in authoritative and row["tier"] != "preferred":
+                    continue
+                if part.supplemental and _soft_conflicts(row["label"], ruled_out):
                     continue
                 yield row
 
@@ -757,15 +957,18 @@ def prepare_portrait_inputs(
     field_source_ids: Mapping[str, int],
     original: PortraitOriginal | None = None,
     industry_name: str | None = None,
+    qualification_edited: bool | None = None,
 ) -> PortraitInputs:
     parts = []
     characters = 0
 
-    def append(table, source_id, field, value, *, section=None):
+    def append(table, source_id, field, value, *, section=None, kind_hint=None):
         nonlocal characters
         added = []
         for source, untouched in _safe_pieces(value):
-            for _, text, complete in _evidence_chunks(source):
+            for _, text, complete in _evidence_chunks(
+                source, qualification=section in _QUALIFICATION_SCOPES | _SOFT_SCOPES
+            ):
                 if len(parts) >= _MAX_SEGMENTS or characters + len(text) > _MAX_TEXT:
                     return added
                 part = Segment(
@@ -776,6 +979,7 @@ def prepare_portrait_inputs(
                     text,
                     complete=untouched and complete,
                     section=section,
+                    kind_hint=kind_hint,
                 )
                 parts.append(part)
                 added.append(part)
@@ -785,102 +989,71 @@ def prepare_portrait_inputs(
     def append_fact(field):
         table = JOB_ARCHIVE_FIELD_TABLES[field].name
         identity = field_source_ids.get(table)
+        section = "duties" if field in {"responsibilities", "summary_text"} else None
         return (
-            [] if identity is None else append(table, identity, field, fact.get(field))
+            []
+            if identity is None
+            else append(table, identity, field, fact.get(field), section=section)
         )
+
+    qualification = fact.get("qualification_text")
+    qualification_source = field_source_ids.get("job_qualification")
+    qualification_anchors = []
+    if qualification and qualification_source is not None:
+        known_majors = _preferred_major_labels(original)
+        section = "qualification"
+        for line in qualification.splitlines():
+            heading = _RAW_ITEM.sub("", line.strip(), count=1)
+            scope = section
+            if (
+                match := _RAW_SCOPE.match(heading)
+            ) and match.lastgroup in _QUALIFICATION_SCOPES | _SOFT_SCOPES:
+                if not (
+                    _QUALIFICATION_FIELD.match(heading)
+                    and section in {"required", *_SOFT_SCOPES}
+                    and match.lastgroup == "qualification"
+                ):
+                    scope = match.lastgroup
+                if not heading[match.end() :].strip(" \t：:"):
+                    section = scope
+                    continue
+            for source in append(
+                "job_qualification",
+                qualification_source,
+                "qualification_text",
+                line,
+                section=scope,
+                kind_hint=(
+                    "major"
+                    if scope in _SOFT_SCOPES
+                    and _norm(_soft_label(_statement_text(line))) in known_majors
+                    else None
+                ),
+            ):
+                qualification_anchors.extend(_statement_conditions(source))
 
     typed = {field: append_fact(field) for field in _FIELDS}
-    anchors = _anchors_from_fields(fact, typed, industry_name)
-
-    for row in details.get("job_requirement", ()):
-        if row.get("evidence_origin") not in {1, 2}:
-            continue
-        reference = append(
-            "job_requirement",
-            row["id"],
-            "requirement_name",
-            row.get("requirement_name"),
-            section="qualification",
-        )
-        evidence = append(
-            "job_requirement",
-            row["id"],
-            "evidence_text",
-            row.get("evidence_text"),
-            section="qualification",
-        )
-        name = row.get("requirement_name")
-        kind = _REQUIREMENT_KINDS.get(row.get("requirement_type"))
-        if not name or not reference or not kind or _private(name):
-            continue
-        scope = f"{name} {row.get('evidence_text') or ''}"
-        if _NEGATED.search(name):
-            continue
-        if _NEGATED.search(scope) and not _ALTERNATIVE.search(scope):
-            scope = next(
-                (
-                    text
-                    for text in _CLAUSE.split(scope)
-                    if _norm(name) in _norm(text) and not _NEGATED.search(text)
-                ),
-                name,
-            )
-        priority = _priority(scope)
-        if (
-            priority == "requirement"
-            and row.get("is_must_have")
-            and not _ALTERNATIVE.search(scope)
-        ):
-            priority = "required"
-        threshold = row.get("min_years")
-        values = (
-            {"min_value": threshold, "unit": "year"} if threshold is not None else {}
-        )
-        anchors.append(
-            _condition(
-                priority,
-                kind,
-                name,
-                [part.evidence() for part in (*reference, *evidence)][:3],
-                concept_code=row.get("concept_code"),
-                certificate_id=row.get("certificate_id"),
-                min_proficiency_code=row.get("min_proficiency_code"),
-                experience_group=row.get("experience_group"),
-                **values,
-            )
-        )
+    anchors = [
+        *_anchors_from_fields(fact, typed, industry_name),
+        *qualification_anchors,
+    ]
 
     for table, fields in _DETAIL_FIELDS.items():
         for row in details.get(table, ()):
-            stored = {}
-            for field in fields:
-                section = (
-                    "bonus"
-                    if field == "bonus_notes"
-                    else "qualification"
-                    if table == "job_qualification"
-                    else None
-                )
-                stored[field] = append(
-                    table, row["id"], field, row.get(field), section=section
-                )
-            if table == "job_qualification":
-                for field, (label, kind) in _ACCEPTANCE_FIELDS.items():
-                    _accepted_candidate_anchor(
-                        anchors, stored[field], row.get(field), kind, label
+            stored = {
+                field: append(table, row["id"], field, row.get(field))
+                for field in fields
+            }
+            if table == "job_work_address":
+                for source in stored["work_city"]:
+                    _stated_condition(
+                        anchors,
+                        "work_city",
+                        source.text,
+                        [source],
+                        concept_code=row.get("city_code") or row.get("province_code"),
                     )
-                for field, kind, tier in (
-                    ("related_experience", "experience", None),
-                    ("other_requirements", None, None),
-                    ("bonus_notes", "other", "bonus"),
-                ):
-                    for source in stored[field]:
-                        anchors.extend(
-                            _statement_conditions(
-                                source, kind=kind, priority=tier, classify=True
-                            )
-                        )
-            elif table == "job_work_schedule":
+            else:
                 for field in ("schedule_text", "break_text", "rest_text"):
                     for source in stored[field]:
                         anchors.extend(
@@ -891,12 +1064,14 @@ def prepare_portrait_inputs(
                 times = _present_evidence(stored["start_time"], stored["end_time"])
                 if not stored["schedule_text"] and len(times) == 2:
                     label = f"{times[0]['quote']}–{times[1]['quote']}"
-                    anchors.append(
-                        _condition("requirement", "work_schedule", label, times)
-                    )
+                    anchors.append(_condition("tag", "work_schedule", label, times))
 
     for source in typed["responsibilities"]:
         anchors.extend(_duty_conditions(source))
+        if _CANDIDATE_GATE.search(_statement_text(source.text)):
+            anchors.extend(_statement_conditions(source))
+    for source in (*typed["summary_text"], *typed["job_notes"], *typed["work_context"]):
+        anchors.extend(_statement_conditions(source))
 
     original_digest = None
     if original is not None:
@@ -909,7 +1084,17 @@ def prepare_portrait_inputs(
                     if original_threshold(row["kind"], part.text)
                 ]
                 row["evidence"].extend(proofs[:2])
-        anchors.extend(_raw_baseline(original_parts, anchors))
+        if qualification_edited or (
+            qualification_edited is None
+            and qualification
+            and qualification_source is not None
+        ):
+            original_parts = [
+                replace(part, supplemental=True) for part in original_parts
+            ]
+        anchors.extend(
+            _raw_baseline(original_parts, anchors, _explicitly_ruled_out(parts))
+        )
         parts.extend(original_parts)
         content_digest = sha256(original.text.encode("utf-8")).hexdigest()
         original_digest = f"{original.snapshot_id}:{original.field}:{content_digest}"
@@ -933,7 +1118,7 @@ def _condition_label(row):
 
 def _complete_alternatives(quote, labels):
     quote = quote.rstrip("。.;； ")
-    if _CONDITIONAL.search(quote) or len(_CLAUSE.split(quote)) != 1:
+    if _CONDITIONAL.search(quote) or len(tuple(_requirement_clauses(quote))) != 1:
         return False
     branches = _CHOICE.split(quote)
     return (
@@ -949,9 +1134,9 @@ def _complete_alternatives(quote, labels):
 def _ground_rule(rule, evidence):
     terms = [term.model_dump() for term in rule.terms]
     if any(
-        _private(term["label"])
+        is_private_condition_text(term["label"])
         or _NEGATED.search(term["label"])
-        or term["kind"] in {*OPPORTUNITY_FIELDS, "work_years", "education"}
+        or term["kind"] in _INTENT | {"work_years", "education", "risk"}
         or comparable_problem(term)
         or any(
             term[field] is not None
@@ -1000,89 +1185,161 @@ def _requirement_key(label):
     ).strip("。；;")
 
 
-def _ground(proposal: _Proposal, by_ref: dict[str, Segment]) -> dict | None:
+def _ground(proposal: _Proposal, by_ref: dict[str, Segment], ruled_out) -> dict | None:
     label = proposal.label.strip()
-    if not label or _private(label):
+    if not label or is_private_condition_text(label):
         return None
     evidence = []
     clauses = []
+    qualified_text = []
+    kind_hints = set()
+    relaxed_labels = set()
+    stage_proofs = {}
+    risk_proofs = {}
+    supplemental_only = True
     for proof in proposal.evidence:
         part = by_ref.get(proof.ref)
         quote = proof.quote.strip()
-        if part is None or not quote or quote not in part.text or _private(quote):
+        if (
+            part is None
+            or not quote
+            or quote not in part.text
+            or is_private_condition_text(quote)
+        ):
             return None
         scopes = [
             clause
-            for clause in _CLAUSE.split(part.text)
+            for clause in _requirement_clauses(part.text)
             if (quote in clause or clause in quote) and _aligned(label, clause)
         ]
         if scopes and all(_NEGATED.search(clause) for clause in scopes):
             return None
-        evidence.append(part.evidence(quote))
-        qualification = part.field in _REQUIRED_FIELDS or part.section in {
-            "qualification",
-            "required",
-        }
-        if (
-            qualification
-            and part.complete
-            and _complete_choice(part.text, label)
-            and (_REQUIRED.search(part.text) or part.section == "required")
-            and _norm(label) in _norm(quote)
+        if any(
+            _superseded_gate(part, _statement_text(clause), proposal.kind)
+            for clause in scopes or [quote]
         ):
-            clauses.append("required")
+            continue
+        evidence.append(part.evidence(quote))
+        if proposal.kind == "risk" and (risk := _risk_review_source(part, quote)):
+            risk_proofs.setdefault(risk, evidence[-1])
+        supplemental_only = supplemental_only and part.supplemental
+        field = _FACT_FIELD.match(part.text)
         for clause in scopes:
-            if _norm(label) not in _norm(clause) or _NEGATED.search(clause):
+            if (
+                _norm(label) not in _norm(clause)
+                and _requirement_key(label) not in _norm(clause)
+                or _NEGATED.search(clause)
+            ):
                 continue
-            priority = _priority(clause)
-            if priority == "requirement" and part.section in {
-                "required",
-                "preferred",
-                "bonus",
-            }:
-                priority = part.section
-            if priority != "required" or (
-                part.complete and qualification and not _ALTERNATIVE.search(part.text)
+            statement = _statement_text(clause)
+            qualification = _qualification_clause(part, statement)
+            if kind_hint := field.lastgroup if field else part.kind_hint:
+                kind_hints.add(kind_hint)
+            if (
+                part.complete
+                and qualification
+                and not part.supplemental
+                and (declaration := candidate_stage_declaration(statement))
+            ):
+                stage_proofs.setdefault(declaration, part.evidence(statement))
+            if interview_relaxation(statement):
+                relaxed_labels.add(_relaxed_experience_label(statement))
+            if part.complete:
+                qualified_text.append(unicodedata.normalize("NFKC", clause))
+            priority = _source_priority(
+                part,
+                statement,
+                proposal.kind,
+                qualification=qualification and part.complete,
+            )
+            if priority != "hard" or (
+                part.complete
+                and qualification
+                and not part.supplemental
+                and (
+                    not _ALTERNATIVE.search(statement)
+                    or proposal.rule is not None
+                    and _complete_choice(statement, label)
+                    and _norm(label) in _norm(quote)
+                )
             ):
                 clauses.append(priority)
     if not any(_aligned(label, item["quote"]) for item in evidence):
         return None
+    if len(stage_proofs) == 1:
+        declaration, proof = stage_proofs.popitem()
+        return _condition("hard", "candidate_stage", declaration, [proof])
     if _ALTERNATIVE.search(label) and not any(
         _norm(label) in _norm(item["quote"]) for item in evidence
     ):
         return None
-    # A quoted fact can support an inferred requirement. Promotion requires the
-    # label and a recruiting qualifier in the same source clause.
-    tier = proposal.tier
-    if tier in {"hard", "required"}:
-        tier = "required" if "required" in clauses else "requirement"
-    if proposal.kind in _INTENT | {"education", "work_years"} and tier == "required":
-        tier = "requirement"
-    if tier in {"preferred", "bonus"} and tier not in clauses:
-        if _PREFERRED.search(label) or _BONUS.search(label):
-            return None
-        tier = "requirement"
-    if tier == "requirement":
-        # A model may overlook the source's explicit preference or bonus wording.
-        tier = next(
-            (value for value in ("bonus", "preferred") if value in clauses), tier
-        )
-    basis = (
-        "explicit"
-        if tier in {"required", "preferred", "bonus"} and tier in clauses
-        else "inferred"
+    kind = (
+        next(iter(kind_hints))
+        if len(kind_hints) == 1 and not proposal.rule
+        else proposal.kind
     )
+    if kind == "risk":
+        risk = risk_review_key(label)
+        if proposal.rule or not risk:
+            return None
+        proof = risk_proofs.get(risk)
+        return _condition("tag", kind, label, [proof]) if proof else None
+
+    # Source strength takes priority over the model's suggested tier. A duty
+    # remains a tag even when its wording makes the action mandatory after hire.
+    if "preferred" in clauses:
+        tier = "preferred"
+    elif "hard" in clauses:
+        tier = "hard"
+    else:
+        tier = "tag"
+    if kind in _INTENT | {"candidate_stage", "education", "work_years"} and (
+        tier == "hard" or kind in _INTENT
+    ):
+        tier = "tag"
+    if (
+        tier == "tag"
+        and not clauses
+        and (_PREFERRED.search(label) or _BONUS.search(label))
+    ):
+        return None
+    if supplemental_only and _soft_conflicts(label, ruled_out):
+        return None
+    if tier == "preferred" and len(relaxed_labels) == 1 and not proposal.rule:
+        kind = "experience"
+        label = relaxed_labels.pop()
+    elif tier == "preferred" and kind == "major":
+        label = _soft_label(label) or label
+    basis = "explicit" if tier in {"hard", "preferred"} else "inferred"
     rule = _ground_rule(proposal.rule, evidence) if proposal.rule else None
     if proposal.rule and rule is None:
         return None
-    return _condition(
-        tier,
-        proposal.kind,
-        label,
-        evidence,
-        basis=basis,
-        **({"rule": rule} if rule else {}),
-    )
+    typed = {}
+    if rule:
+        typed["rule"] = rule
+    elif kind in _PRACTICE_SKILLS | {"language", "industry", "role"}:
+        normalized_label = unicodedata.normalize("NFKC", label)
+        scopes = [text for text in qualified_text if normalized_label in text]
+        if kind in _PRACTICE_SKILLS | {"language"}:
+            levels = {
+                level
+                for text in scopes
+                for qualifier, level in _PROFICIENCY.items()
+                if qualifier in text
+                and not (qualifier == "掌握" and "熟练掌握" in text)
+            }
+            if len(levels) == 1:
+                typed["min_proficiency_code"] = levels.pop()
+        if kind in _PRACTICE_SKILLS | {"industry", "role"}:
+            durations = {
+                Decimal(match[1])
+                for text in scopes
+                if not re.search(r"不超过|至多|以下|以内|截止", text)
+                for match in _SPECIALIZED_YEARS.finditer(strip_leading_recency(text))
+            }
+            if len(durations) == 1:
+                typed.update(min_value=durations.pop(), unit="year")
+    return _condition(tier, kind, label, evidence, basis=basis, **typed)
 
 
 def validated_conditions(inputs: PortraitInputs, content: str | None) -> list[dict]:
@@ -1094,13 +1351,15 @@ def validated_conditions(inputs: PortraitInputs, content: str | None) -> list[di
         raise InvalidPortraitOutput("岗位画像模型响应格式不符") from None
 
     by_ref = {part.ref: part for part in inputs.segments}
+    ruled_out = _explicitly_ruled_out(inputs.segments)
     proposed = []
     for item in payload.conditions:
         try:
             parsed = _Proposal.model_validate(item)
         except ValidationError:
             continue
-        if row := _ground(parsed, by_ref):
+        _validate_proposal_facets(parsed)
+        if row := _ground(parsed, by_ref, ruled_out):
             proposed.append(row)
     if payload.conditions and not proposed:
         raise InvalidPortraitOutput("模型候选条件均缺少可核对的岗位依据")
@@ -1119,8 +1378,32 @@ def validated_conditions(inputs: PortraitInputs, content: str | None) -> list[di
     anchors = [
         row
         for row in inputs.anchors
-        if row["tier"] == "hard"
-        or (row["kind"], row["tier"], _requirement_key(row["label"])) not in structured
+        if row.get("unit") in {"degree", "month", "year"}
+        or (
+            (row["kind"], row["tier"], _requirement_key(row["label"])) not in structured
+            and not any(
+                (
+                    row["kind"] == item["kind"]
+                    or row["kind"] == "experience"
+                    and item["kind"] in SCOPED_KINDS
+                )
+                and row["tier"] == item["tier"]
+                and row["tier"] in {"hard", "preferred"}
+                and row["kind"] not in {"education", "work_years", "school_tier"}
+                and len(item["label"]) < len(row["label"])
+                and _norm(item["label"]) in _norm(row["label"])
+                and any(
+                    proof["source_table"] == source["source_table"]
+                    and proof["source_id"] == source["source_id"]
+                    and proof["field"] == source["field"]
+                    and proof.get("line_no") == source.get("line_no")
+                    and _norm(item["label"]) in _norm(source["quote"])
+                    for source in row["evidence"]
+                    for proof in item["evidence"]
+                )
+                for item in proposed
+            )
+        )
     ]
     anchored = {identity(row) for row in anchors}
     typed_thresholds = {row["kind"] for row in inputs.anchors if row["tier"] == "hard"}
@@ -1130,6 +1413,7 @@ def validated_conditions(inputs: PortraitInputs, content: str | None) -> list[di
         if row.get("rule")
         or (
             identity(row) not in anchored
+            and not _inferred_condition_echo(row, anchors)
             and not any(
                 row["kind"] in _CONTAINED_TYPES
                 and row["kind"] == anchor["kind"]
@@ -1184,9 +1468,33 @@ def validated_conditions(inputs: PortraitInputs, content: str | None) -> list[di
         conditions = sorted(
             conditions,
             key=lambda row: (
-                row["tier"] == "requirement",
+                row["tier"] == "tag",
                 row["basis"] != "explicit",
                 _TIER_ORDER[row["tier"]],
             ),
         )[:_MAX_CONDITIONS]
     return sorted(conditions, key=lambda row: _TIER_ORDER[row["tier"]])
+
+
+def _inferred_condition_echo(row, anchors):
+    if row["tier"] != "tag" or row["basis"] != "inferred":
+        return False
+    kind = row["kind"]
+    if kind == "major":
+        label = _norm(row["label"])
+        subject = label.removesuffix("专业")
+        return label != subject and any(
+            anchor["kind"] == kind
+            and anchor["tier"] == "preferred"
+            and _norm(anchor["label"]) == subject
+            for anchor in anchors
+        )
+    if kind not in {"education", "work_years"}:
+        return False
+    threshold = original_threshold(kind, row["label"])
+    return bool(threshold) and any(
+        anchor["tier"] == "hard"
+        and anchor["kind"] == kind
+        and all(anchor.get(key) == value for key, value in threshold.items())
+        for anchor in anchors
+    )

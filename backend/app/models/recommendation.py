@@ -7,7 +7,13 @@ from app.common.enums.recommendation_enums import (
     RecommendationDecision,
     RecommendationStatus,
 )
-from app.models.table_columns import MYSQL_TABLE_OPTIONS, audit_columns, primary_id
+from app.models.table_columns import (
+    MYSQL_TABLE_OPTIONS,
+    audit_columns,
+    created_at_column,
+    created_by_column,
+    primary_id,
+)
 
 metadata = MetaData()
 
@@ -18,9 +24,17 @@ talent_job_match = Table(
     Column("job_id", mysql.BIGINT(), nullable=False),
     Column("talent_id", mysql.BIGINT(), nullable=False),
     Column("job_facts_token", mysql.INTEGER(unsigned=True), nullable=False),
-    Column("job_portrait_id", mysql.BIGINT(), nullable=False, server_default=text("0")),
+    Column(
+        "job_portrait_token",
+        mysql.VARCHAR(32, charset="ascii", collation="ascii_bin"),
+        nullable=False,
+        server_default=text("''"),
+    ),
     Column("profile_version", mysql.INTEGER(unsigned=True), nullable=False),
     Column("model_version", mysql.VARCHAR(64, collation="utf8mb4_bin"), nullable=False),
+    Column("facet_version", mysql.INTEGER(unsigned=True)),
+    Column("lexicon_version", mysql.INTEGER(unsigned=True)),
+    Column("assessed_on", mysql.DATE()),
     Column("score", mysql.DECIMAL(6, 3), nullable=False),
     Column("score_detail", mysql.JSON(none_as_null=True)),
     Column("reason_summary", mysql.VARCHAR(1000)),
@@ -45,9 +59,12 @@ talent_job_match = Table(
         "job_id",
         "talent_id",
         "job_facts_token",
-        "job_portrait_id",
+        "job_portrait_token",
         "profile_version",
         "model_version",
+        "facet_version",
+        "lexicon_version",
+        "assessed_on",
         "is_deleted",
         name="uk_talent_job_match",
     ),
@@ -71,14 +88,23 @@ recommend_window = Table(
     metadata,
     primary_id(),
     Column("job_id", mysql.BIGINT(), nullable=False),
+    Column("job_title", mysql.VARCHAR(192)),
     Column("job_facts_token", mysql.INTEGER(unsigned=True), nullable=False),
-    Column("job_portrait_id", mysql.BIGINT(), nullable=False, server_default=text("0")),
+    Column(
+        "job_portrait_token",
+        mysql.VARCHAR(32, charset="ascii", collation="ascii_bin"),
+        nullable=False,
+        server_default=text("''"),
+    ),
     Column(
         "replacement_window_id",
         mysql.BIGINT(),
         comment="同一档案按新生效画像重算的推荐窗口 ID",
     ),
     Column("model_version", mysql.VARCHAR(64, collation="utf8mb4_bin"), nullable=False),
+    Column("facet_version", mysql.INTEGER(unsigned=True)),
+    Column("lexicon_version", mysql.INTEGER(unsigned=True)),
+    Column("assessed_on", mysql.DATE()),
     Column("upper_talent_id", mysql.BIGINT(), nullable=False),
     Column("after_talent_id", mysql.BIGINT(), nullable=False, server_default=text("0")),
     Column(
@@ -102,7 +128,7 @@ recommend_window = Table(
     ),
     *audit_columns(),
     Index("idx_recommend_window_job", "job_id", "job_facts_token", "is_deleted", "id"),
-    comment="固定岗位档案和岗位画像版本的推荐窗口、资格扫描游标",
+    comment="岗位推荐窗口、画像变更校验和资格扫描游标",
     **MYSQL_TABLE_OPTIONS,
 )
 
@@ -113,6 +139,7 @@ recommend_window_item = Table(
     Column("window_id", mysql.BIGINT(), nullable=False),
     Column("talent_id", mysql.BIGINT(), nullable=False),
     Column("match_id", mysql.BIGINT()),
+    Column("profile_version", mysql.INTEGER(unsigned=True)),
     Column(
         "decision",
         mysql.VARCHAR(16, charset="ascii", collation="ascii_bin"),
@@ -124,5 +151,53 @@ recommend_window_item = Table(
     UniqueConstraint("window_id", "position", name="uk_recommend_window_position"),
     Index("idx_recommend_window_item_match", "match_id"),
     comment="推荐窗口的人才去重、匹配结果和可见状态",
+    **MYSQL_TABLE_OPTIONS,
+)
+
+talent_job_match_item = Table(
+    "talent_job_match_item",
+    metadata,
+    primary_id(),
+    Column("window_item_id", mysql.BIGINT(), nullable=False),
+    Column("requirement_id", mysql.BIGINT(), nullable=False),
+    Column("facet_code", mysql.VARCHAR(48, charset="ascii", collation="ascii_bin")),
+    Column(
+        "verdict",
+        mysql.VARCHAR(12, charset="ascii", collation="ascii_bin"),
+        nullable=False,
+    ),
+    Column("qualification", mysql.TINYINT(unsigned=True), nullable=False),
+    Column("label", mysql.VARCHAR(192), nullable=False),
+    Column("result", mysql.JSON(none_as_null=True), nullable=False),
+    UniqueConstraint("window_item_id", "requirement_id", name="uk_window_requirement"),
+    Index("idx_match_item_requirement", "requirement_id", "verdict"),
+    comment="推荐窗口中各资格结论的逐条岗位条件与证据快照",
+    **MYSQL_TABLE_OPTIONS,
+)
+
+talent_job_match_feedback = Table(
+    "talent_job_match_feedback",
+    metadata,
+    primary_id(),
+    Column("window_item_id", mysql.BIGINT(), nullable=False),
+    Column(
+        "request_key",
+        mysql.VARCHAR(36, charset="ascii", collation="ascii_bin"),
+        nullable=False,
+    ),
+    Column("requirement_id", mysql.BIGINT()),
+    Column(
+        "kind",
+        mysql.VARCHAR(16, charset="ascii", collation="ascii_bin"),
+        nullable=False,
+    ),
+    Column("verdict", mysql.TINYINT(unsigned=True)),
+    Column("reason", mysql.VARCHAR(500), nullable=False),
+    UniqueConstraint(
+        "window_item_id", "request_key", name="uk_window_feedback_request"
+    ),
+    created_by_column(),
+    created_at_column(),
+    comment="逐条招聘反馈与整体验证历史",
     **MYSQL_TABLE_OPTIONS,
 )

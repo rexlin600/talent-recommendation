@@ -21,6 +21,12 @@ ADMISSION_MODES = {0: "非统招", 1: "统招"}
 _PROFICIENCY = ("等级未披露", "了解", "掌握", "熟练", "精通", "专家")
 _LEVEL = {1: "高中及以下", 2: "大专", 3: "本科", 4: "硕士", 5: "博士", 6: "其他学历"}
 _PERIOD = {1: "月", 2: "年", 3: "日", 4: "小时"}
+INTENT_ACCEPTANCE_LABELS = {
+    "night_shift_acceptance": "夜班",
+    "rotating_shift_acceptance": "轮班",
+    "travel_acceptance": "出差",
+    "on_site_assignment_acceptance": "驻场",
+}
 
 
 def _rows(frozen: dict, *tables: str) -> Iterator[tuple[str, dict]]:
@@ -674,6 +680,14 @@ def intent_detail(row):
         row.get("available_on"),
         row.get("work_arrangement"),
         row.get("preference_note"),
+        *(
+            f"{'接受' if row[key] else '不接受'}{label}"
+            for key, label in INTENT_ACCEPTANCE_LABELS.items()
+            if row.get(key) is not None
+        ),
+        f"每月最多出差 {days} 天"
+        if (days := row.get("max_travel_days_per_month")) is not None
+        else None,
     )
 
 

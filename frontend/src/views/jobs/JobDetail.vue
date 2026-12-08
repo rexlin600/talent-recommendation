@@ -15,7 +15,10 @@ import JobCreateDialog from './JobCreateDialog.vue'
 import JobFieldEvidence from './JobFieldEvidence.vue'
 import JobProfilePanel from './JobProfilePanel.vue'
 import JobPortraitPanel from './JobPortraitPanel.vue'
-import { copyJobFacts, copyJobSections, jobMinimumEducation, sectionSpecs } from './jobProfileFields'
+import JobRecordFacts from './JobRecordFacts.vue'
+import {
+  copyJobFacts, copyJobSections, jobRecordFacts, jobSourceFields, sectionSpecs, textItems,
+} from './jobProfileFields'
 
 const props = defineProps<{ id: string; initialTab?: 'source' }>()
 const emit = defineEmits<{ close: []; changed: [] }>()
@@ -47,25 +50,13 @@ const activityError = ref('')
 const activityLoading = ref(false)
 
 const profile = computed(() => data.value?.profile)
+const salaryEntered = computed(() => [profile.value?.salaryMin, profile.value?.salaryMax].some(value => value != null && value !== ''))
 const job = computed(() => data.value?.job)
-const companyName = computed(() => profile.value?.companyName ?? (profile.value ? null : job.value?.companyName))
-
-function profileContextValue(key: string, summaryValue: string | null | undefined) {
-  if (!profile.value) return summaryValue
-  const context = profile.value.workContext
-  const value = context && typeof context === 'object' && (context as Record<string, unknown>)[key]
-  return typeof value === 'string' && value.trim() ? value : null
-}
-
-const customerName = computed(() => data.value?.details.client?.[0]?.customerName ?? profileContextValue('customer_name', job.value?.customerName))
-const sourceJobNo = computed(() => profile.value?.sourceJobNo ?? profileContextValue('source_job_no', job.value?.sourceJobNo))
-const workCity = computed(() => profile.value?.workCity || job.value?.workCity)
+const companyName = computed(() => profile.value?.companyName ?? job.value?.companyName)
+const sourceJobNo = computed(() => profile.value?.sourceJobNo ?? job.value?.sourceJobNo)
+const workCity = computed(() => profile.value?.workCity ?? job.value?.workCity)
 const shownFields = computed<JobProfileInput>(() => ({
-  profile: {
-    ...copyJobFacts(profile.value ?? null),
-    openHeadcount: job.value?.openHeadcount,
-    headcountChangeNote: job.value?.headcountChangeNote,
-  },
+  profile: profile.value ?? {},
   details: data.value?.details ?? {},
 }))
 const title = computed(() => {
@@ -76,12 +67,9 @@ const title = computed(() => {
 const positionName = computed(() => profile.value?.title || job.value?.title)
 const sourceForProfile = computed(() => profile.value?.parseSnapshotId
   ? sources.value.find(source => source.attempts.some(attempt => attempt.snapshot?.id === profile.value?.parseSnapshotId)) : undefined)
-const minimumEducation = computed(() => {
-  const snapshot = sourceForProfile.value?.attempts.find(attempt => attempt.snapshot?.id === profile.value?.parseSnapshotId)?.snapshot
-  return jobMinimumEducation(profile.value?.educationLevelMin, snapshot?.parsedJson)
-})
 const shownSource = computed(() => sources.value.find(source => source.id === selectedSourceId.value)
   ?? sources.value.find(source => source.selected) ?? sources.value[0])
+const sourceFacts = computed(() => shownSource.value ? jobRecordFacts(jobSourceFields, shownSource.value) : [])
 const originalText = computed(() => shownSource.value?.jdText
   || shownSource.value?.attempts.find(attempt => attempt.snapshot?.rawText?.trim())?.snapshot?.rawText)
 const evidenceSource = computed(() => sources.value.find(source => source.id === evidenceSourceId.value)
@@ -259,16 +247,23 @@ function saveProfile() {
     if (JSON.stringify(value) !== JSON.stringify(editBaseline.profile[key])) profileFields[key] = value
   }
   const details: JobSections = {}
-  for (const section of sectionSpecs) {
-    const name = section.name
+  for (const name of new Set(sectionSpecs.map(section => section.name))) {
     const values = editor.value.details[name] ?? []
-    const rows = name === 'client' || name === 'workSchedule'
-      ? values.filter(row => Object.values(row).some(value => value != null && value !== '')) : values
-    if (name === 'employmentStages') {
-      for (const row of rows) if (row.stageType !== 3 && row.offJobTraining != null) row.offJobTraining = null
-    }
+    const rows = values.filter(row => {
+      if (name === 'employmentPlan' && row.stageType === 0) return Boolean(String(row.summaryText ?? '').trim())
+      if (name === 'interview' && row.roundNo === 0) return Boolean(String(row.processSummary ?? '').trim())
+      if (name === 'workSchedule' || name === 'onboarding') {
+        return Object.values(row).some(value => Array.isArray(value) ? value.length > 0 : value != null && value !== '')
+      }
+      return true
+    }).map(row => {
+      if (name === 'employmentPlan' && row.stageType !== 3 && row.offJobTraining != null) {
+        return { ...row, offJobTraining: null }
+      }
+      return row
+    })
     if (JSON.stringify(rows) !== JSON.stringify(editBaseline.details[name] ?? [])) {
-      details[name] = name === 'recruitingContacts' ? rows.map(row => {
+      details[name] = name === 'contacts' ? rows.map(row => {
         const { hasPhone, hasWechat, ...fields } = row
         for (const key of ['phone', 'wechat']) {
           if (typeof fields[key] === 'string') fields[key] = fields[key].trim()
@@ -276,6 +271,12 @@ function saveProfile() {
         return fields
       }) : rows
     }
+  }
+  const benefits = textItems(profileFields.benefits)
+  if (benefits.length > 100 || benefits.some(item => item.length > 500 || !/^[^/]+\/\s*\S/.test(item))) {
+    error.value = '最多填写 100 项薪酬福利，每项须写成「项目/说明」，最多 500 个字符。'
+    void nextTick(() => actionError.value?.focus({ preventScroll: true }))
+    return
   }
   if (!Object.keys(profileFields).length && !Object.keys(details).length) {
     closeAction()
@@ -375,29 +376,28 @@ function canRetry(source: JobSource) {
       <template v-else-if="job">
         <header class="job-detail-summary">
           <div class="job-summary-title">
-            <h3>{{ positionName || `岗位 #${id}` }}</h3>
+            <h3>{{ positionName || '未命名岗位' }}</h3>
             <RecordStatus :status="jobStatuses[job.status]" />
             <span v-if="sourceJobNo" class="job-summary-identifier">岗位编号 {{ sourceJobNo }}</span>
-            <span v-else-if="positionName" class="job-summary-identifier">#{{ id }}</span>
           </div>
-          <dl v-if="companyName || customerName || workCity || job.openHeadcount != null || job.recruitingStartedOn" class="job-summary-fields">
+          <dl v-if="companyName || workCity || job.openHeadcount != null || job.recruitingStartedOn" class="job-summary-fields">
             <div v-if="companyName"><dt>用人单位</dt><dd class="job-summary-organization">{{ companyName }}</dd></div>
-            <div v-if="customerName"><dt>客户</dt><dd class="job-summary-organization">{{ customerName }}</dd></div>
-            <div v-if="workCity"><dt>工作城市</dt><dd>{{ workCity }}</dd></div>
-            <div v-if="job.openHeadcount != null"><dt>待招人数</dt><dd class="job-summary-headcount">{{ job.openHeadcount }} 人</dd></div>
+            <div v-if="workCity"><dt>工作区域</dt><dd>{{ workCity }}</dd></div>
+            <div v-if="job.openHeadcount != null"><dt>当前缺口</dt><dd class="job-summary-headcount">{{ job.openHeadcount }} 人</dd></div>
             <div v-if="job.recruitingStartedOn"><dt>本轮开始</dt><dd>{{ job.recruitingStartedOn }}</dd></div>
           </dl>
         </header>
         <div v-if="tab === 'profile'" class="job-read-panels">
-          <section class="job-overview-information" aria-label="岗位信息">
+          <section class="job-overview-information" aria-label="岗位档案">
             <p v-if="!job.hasArchive" class="drawer-note job-profile-notice">
               {{ running ? '正在解析岗位信息。' : '暂无结构化岗位信息。' }}
               <button type="button" class="text-button" @click="changeTab('source')">查看岗位原文</button>
             </p>
-            <JobProfilePanel :model-value="shownFields" :minimum-education-label="minimumEducation?.label" />
+            <JobProfilePanel :model-value="shownFields" :recruiting-details="job" />
           </section>
           <JobPortraitPanel :job-id="id" :archive-confirmed="job.archiveConfirmed" :edit-token="job.editToken"
-            :recruiting="recruiting" :minimum-education="minimumEducation" />
+            :recruiting="recruiting" :can-edit-archive="canEdit" :salary-entered="salaryEntered"
+            @source="changeTab('source')" @edit-archive="startEditing" />
         </div>
         <template v-else-if="tab === 'source'">
           <section class="detail-section">
@@ -413,6 +413,9 @@ function canRetry(source: JobSource) {
                 <option v-for="source in sources" :key="source.id" :value="source.id">{{ sourceLabel(source) }}{{ source.selected ? ' · 当前来源' : '' }}</option>
               </select>
             </label>
+            <div v-if="sourceFacts.length" class="job-source-metadata">
+              <JobRecordFacts :facts="sourceFacts" />
+            </div>
             <p v-if="shownSource?.extractionComplete === false" class="register-warning" role="status">
               正文尚未提取完整。已保留可读取部分，你可以下载原件核对或重新解析。
             </p>
@@ -426,23 +429,25 @@ function canRetry(source: JobSource) {
             <p v-else class="secondary">{{ shownSource?.originalUrl ? '暂无提取正文，可下载原件查看。' : '暂无可查看的岗位正文。' }}</p>
           </section>
         </template>
-        <section v-else-if="tab === 'evidence'" class="detail-section">
-          <h3>字段与原文证据</h3>
-          <div v-if="evidenceSource" class="form-grid job-evidence-selectors">
-            <label class="form-field"><span>原文来源</span>
-              <select :value="evidenceSource.id" @change="selectEvidenceSource(($event.target as HTMLSelectElement).value)">
-                <option v-for="source in sources" :key="source.id" :value="source.id">{{ sourceLabel(source) }}{{ source.selected ? ' · 当前来源' : '' }}</option>
-              </select>
-            </label>
-            <label v-if="evidenceSource.attempts.length" class="form-field"><span>解析尝试</span>
-              <select :value="evidenceAttempt?.id" @change="evidenceAttemptId = ($event.target as HTMLSelectElement).value">
-                <option v-for="attempt in evidenceSource.attempts" :key="attempt.id" :value="attempt.id">第 {{ attempt.attemptNo }} 次解析 · {{ jobParseStatuses[attempt.status] }}</option>
-              </select>
-            </label>
-          </div>
-          <JobFieldEvidence v-if="evidenceAttempt?.snapshot" :snapshot="evidenceAttempt.snapshot" />
-          <p v-else class="secondary">{{ evidenceAttempt?.failureReason || '本次尝试暂无可用的解析快照。' }}</p>
-        </section>
+        <template v-else-if="tab === 'evidence'">
+          <section class="detail-section">
+            <h3>字段与原文证据</h3>
+            <div v-if="evidenceSource" class="form-grid job-evidence-selectors">
+              <label class="form-field"><span>原文来源</span>
+                <select :value="evidenceSource.id" @change="selectEvidenceSource(($event.target as HTMLSelectElement).value)">
+                  <option v-for="source in sources" :key="source.id" :value="source.id">{{ sourceLabel(source) }}{{ source.selected ? ' · 当前来源' : '' }}</option>
+                </select>
+              </label>
+              <label v-if="evidenceSource.attempts.length" class="form-field"><span>解析尝试</span>
+                <select :value="evidenceAttempt?.id" @change="evidenceAttemptId = ($event.target as HTMLSelectElement).value">
+                  <option v-for="attempt in evidenceSource.attempts" :key="attempt.id" :value="attempt.id">第 {{ attempt.attemptNo }} 次解析 · {{ jobParseStatuses[attempt.status] }}</option>
+                </select>
+              </label>
+            </div>
+            <JobFieldEvidence v-if="evidenceAttempt?.snapshot" :snapshot="evidenceAttempt.snapshot" />
+            <p v-else class="secondary">{{ evidenceAttempt?.failureReason || '本次尝试暂无可用的解析快照。' }}</p>
+          </section>
+        </template>
         <template v-else>
           <section class="detail-section">
             <h3>操作记录</h3>
@@ -546,6 +551,7 @@ function canRetry(source: JobSource) {
   min-inline-size: 0;
 }
 .job-detail .job-source-selector { max-inline-size: 32rem; margin-block-end: 10px; }
+.job-source-metadata { margin-block-end: 10px; }
 .job-evidence-selectors { margin-block: 6px 10px; }
 .job-source-heading { justify-content: flex-start; flex-wrap: wrap; }
 .job-source-heading h3 { overflow-wrap: anywhere; }

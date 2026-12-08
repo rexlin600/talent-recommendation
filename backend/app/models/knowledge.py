@@ -3,7 +3,6 @@
 from dataclasses import dataclass
 
 from sqlalchemy import (
-    CheckConstraint,
     Column,
     Computed,
     Index,
@@ -48,7 +47,8 @@ CATALOGS = {
 metadata = MetaData()
 RESUME_MAPPING_SUBJECT = "resume"
 TALENT_MAPPING_SUBJECT = "talent"
-_SUBJECT_TYPE_COMMENT = "业务对象类型，resume 简历、talent 人才画像"
+JOB_MAPPING_SUBJECT = "job"
+_SUBJECT_TYPE_COMMENT = "业务对象类型，resume 简历、talent 人才画像、job 岗位画像"
 _CATALOG_COMMENT = (
     "词库类型，school 院校、major 专业、company 企业、position 职位、"
     "industry 行业、function 职能、skill 技能、language 语言、certificate 证书资质、"
@@ -94,10 +94,6 @@ kb_entity_listing = Table(
         "is_deleted",
         name="uk_kb_entity_listing",
     ),
-    CheckConstraint(
-        "rank_no > 0 AND edition_year >= 1900 AND is_tied IN (0, 1)",
-        name="ck_kb_entity_listing_rank",
-    ),
     **MYSQL_TABLE_OPTIONS,
 )
 
@@ -109,6 +105,9 @@ kb_mapping_occurrence = Table(
     Column("subject_type", _ascii(24), nullable=False, comment=_SUBJECT_TYPE_COMMENT),
     Column("subject_id", mysql.BIGINT(), nullable=False, comment="所属业务对象 ID"),
     Column("source_resume_id", mysql.BIGINT(), comment="人才画像词条的证据简历 ID"),
+    Column("job_portrait_token", _ascii(32)),
+    Column("job_requirement_id", mysql.BIGINT()),
+    Column("job_requirement_term_id", mysql.BIGINT()),
     Column(
         "path",
         _ascii(128),
@@ -186,6 +185,62 @@ Index(
     kb_mapping_occurrence.c.id,
 )
 Index("idx_kb_mapping_review", kb_mapping_occurrence.c.review_id)
+
+kb_facet = Table(
+    "kb_facet",
+    metadata,
+    Column("version", mysql.INTEGER(unsigned=True), primary_key=True),
+    Column("facet_code", _ascii(48), primary_key=True),
+    Column("facet_name", mysql.VARCHAR(64), nullable=False),
+    Column("dimension", _ascii(32), nullable=False),
+    Column("pair_kind", _ascii(16), nullable=False),
+    Column("value_kind", _ascii(20), nullable=False),
+    Column("comparator", _ascii(24), nullable=False),
+    Column("catalogs", mysql.JSON(), nullable=False),
+    Column("allowed_uses", mysql.JSON(), nullable=False),
+    Column("qualifier", _ascii(32)),
+    Column("unit", _ascii(16)),
+    **MYSQL_TABLE_OPTIONS,
+)
+
+kb_release = Table(
+    "kb_release",
+    metadata,
+    Column(
+        "version", mysql.INTEGER(unsigned=True), primary_key=True, autoincrement=True
+    ),
+    Column("change_summary", mysql.JSON(), nullable=False),
+    created_by_column(),
+    created_at_column(),
+    **MYSQL_TABLE_OPTIONS,
+)
+
+kb_concept_edge = Table(
+    "kb_concept_edge",
+    metadata,
+    Column("from_catalog", _ascii(32), primary_key=True),
+    Column("from_ref", mysql.VARCHAR(64, collation="utf8mb4_bin"), primary_key=True),
+    Column("relation", _ascii(24), primary_key=True),
+    Column("to_catalog", _ascii(32), primary_key=True),
+    Column("to_ref", mysql.VARCHAR(64, collation="utf8mb4_bin"), primary_key=True),
+    Column("origin", _ascii(16), nullable=False),
+    Column("allow_gate", mysql.BOOLEAN(), nullable=False, server_default=text("0")),
+    Column("enabled", mysql.BOOLEAN(), nullable=False, server_default=text("1")),
+    **MYSQL_TABLE_OPTIONS,
+)
+
+kb_concept_expansion = Table(
+    "kb_concept_expansion",
+    metadata,
+    Column("lexicon_version", mysql.INTEGER(unsigned=True), primary_key=True),
+    Column("req_catalog", _ascii(32), primary_key=True),
+    Column("req_ref", mysql.VARCHAR(64, collation="utf8mb4_bin"), primary_key=True),
+    Column("cand_catalog", _ascii(32), primary_key=True),
+    Column("cand_ref", mysql.VARCHAR(64, collation="utf8mb4_bin"), primary_key=True),
+    Column("grade", _ascii(16), nullable=False),
+    Column("allow_gate", mysql.BOOLEAN(), nullable=False),
+    **MYSQL_TABLE_OPTIONS,
+)
 
 kb_mapping_review = Table(
     "kb_mapping_review",

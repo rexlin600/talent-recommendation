@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="2580" height="1648" viewBox="0 0 2580 1648" role="img" aria-labelledby="diagram-title diagram-description" data-diagram-type="er" data-style-id="1" data-quality-profile="standard" data-max-total-bends="30" data-max-bends-per-edge="2" data-min-node-gap="35" data-min-container-gutter="20" data-max-route-stretch="1.35" data-max-bridged-crossings="0" data-min-label-clearance="4" data-min-segment-length="16">
+<svg xmlns="http://www.w3.org/2000/svg" width="2580" height="1852" viewBox="0 0 2580 1852" role="img" aria-labelledby="diagram-title diagram-description" data-diagram-type="er" data-style-id="1" data-quality-profile="standard" data-max-total-bends="30" data-max-bends-per-edge="2" data-min-node-gap="35" data-min-container-gutter="20" data-max-route-stretch="1.35" data-max-bridged-crossings="0" data-min-label-clearance="4" data-min-segment-length="16">
 <title id="diagram-title">岗位详情 ER 图</title>
-<desc id="diagram-description">十个岗位页面章节分别对应一张章节主表。蓝色为岗位、章节、明细与独立表，紫色为解析任务与批次，橙色为岗位画像。只展示主键、关联键及代表性字段。</desc>
+<desc id="diagram-description">档案事实、解析来源和岗位画像的关系。橙色展示与人才画像共享证据语言的四类岗位条件。</desc>
 <style>
 text {font-family:-apple-system,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif}
 .title {font-size:45px;font-weight:740;fill:#172b46}
@@ -20,10 +20,10 @@ text {font-family:-apple-system,"PingFang SC","Microsoft YaHei","Noto Sans CJK S
 .pointer {stroke:#6c849e;stroke-dasharray:5 5}
 .rule {stroke:#d6e1ec;stroke-width:1.45}
 </style>
-<rect x="0" y="0" width="2580" height="1648" rx="0" fill="#f8fafc" stroke="none" data-graph-role="background"/>
+<rect x="0" y="0" width="2580" height="1852" rx="0" fill="#f8fafc" stroke="none" data-graph-role="background"/>
 <g id="heading" data-graph-role="reserved" data-graph-bounds="40 6 1644 106" >
 <text x="44" y="58" class="title" >岗位详情 ER 图</text>
-<text x="44" y="95" class="subtitle" >每岗一份当前档案。只展示主键、关联键及代表性字段。</text>
+<text x="44" y="95" class="subtitle" >每岗一份当前档案和画像。只展示主键、关联键及代表性字段。</text>
 </g>
 <line x1="44" y1="108" x2="2536" y2="108" class="rule"/>
 <g id="legend" data-graph-role="reserved" data-graph-bounds="1748 35 2528 84" >
@@ -36,7 +36,7 @@ text {font-family:-apple-system,"PingFang SC","Microsoft YaHei","Noto Sans CJK S
 </g>
 <g id="job-domain-heading" data-graph-role="reserved" data-graph-bounds="68 379 948 417" >
 <text x="68" y="405" class="band-title" fill="#214e7c">岗位主表和章节表</text>
-<text x="294" y="405" class="muted" >10 张章节主表按 job_id 归属岗位，最多一条</text>
+<text x="294" y="405" class="muted" >按 job_id 归属岗位，地址、面试、阶段和联系人有多条</text>
 </g>
 <g id="parse-domain" data-graph-role="container" data-graph-bounds="980 129 2536 330" data-table-category="parse">
 <rect x="980" y="129" width="1556" height="201" rx="16" fill="#f8f3fd" stroke="#c7b7df" data-graph-role="decoration"/>
@@ -45,38 +45,32 @@ text {font-family:-apple-system,"PingFang SC","Microsoft YaHei","Noto Sans CJK S
 <text x="1004" y="163" class="band-title" fill="#553780">解析任务与批次</text>
 <text x="1230" y="163" class="muted" >批次下逐份解析，重试追加快照</text>
 </g>
-<g id="portrait-domain" data-graph-role="container" data-graph-bounds="44 1341 2536 1586" data-table-category="portrait">
-<rect x="44" y="1341" width="2492" height="245" rx="16" fill="#fff7ea" stroke="#e1bd8c" data-graph-role="decoration"/>
+<g id="portrait-domain" data-graph-role="container" data-graph-bounds="44 1341 2536 1800" data-table-category="portrait">
+<rect x="44" y="1341" width="2492" height="459" rx="16" fill="#fff7ea" stroke="#e1bd8c" data-graph-role="decoration"/>
 </g>
 <g id="portrait-domain-heading" data-graph-role="reserved" data-graph-bounds="68 1349 948 1387" >
 <text x="68" y="1375" class="band-title" fill="#754820">岗位画像相关表</text>
-<text x="294" y="1375" class="muted" >一岗一条画像主档，构建和条件可追溯</text>
+<text x="294" y="1375" class="muted" >一岗一条画像主档，四类条件共享人才画像维度</text>
 </g>
-<path id="job-job_client" data-graph-role="edge" data-source="job" data-target="job_client" data-source-cardinality="1" data-target-cardinality="0..1" data-relation-key="job.id = job_id" d="M 1040 681 L 1008 681 L 1008 486 L 874 486" class="edge"/>
 <path id="job-job_basic" data-graph-role="edge" data-source="job" data-target="job_basic" data-source-cardinality="1" data-target-cardinality="0..1" data-relation-key="job.id = job_id" d="M 1040 724 L 981 724 L 981 635 L 874 635" class="edge"/>
 <path id="job-job_duty" data-graph-role="edge" data-source="job" data-target="job_duty" data-source-cardinality="1" data-target-cardinality="0..1" data-relation-key="job.id = job_id" d="M 1040 784 L 874 784" class="edge"/>
 <path id="job-job_work_schedule" data-graph-role="edge" data-source="job" data-target="job_work_schedule" data-source-cardinality="1" data-target-cardinality="0..1" data-relation-key="job.id = job_id" d="M 1040 810 L 962 810 L 962 933 L 874 933" class="edge"/>
-<path id="job-job_work_address" data-graph-role="edge" data-source="job" data-target="job_work_address" data-source-cardinality="1" data-target-cardinality="0..1" data-relation-key="job.id = job_id" d="M 1040 853 L 983 853 L 983 1082 L 874 1082" class="edge"/>
-<path id="job-job_recruiting" data-graph-role="edge" data-source="job" data-target="job_recruiting" data-source-cardinality="1" data-target-cardinality="1" data-relation-key="job.id = job_id" d="M 1040 896 L 1004 896 L 1004 1231 L 874 1231" class="edge"/>
+<path id="job-job_work_address" data-graph-role="edge" data-source="job" data-target="job_work_address" data-source-cardinality="1" data-target-cardinality="0..*" data-relation-key="job.id = job_id" d="M 1040 853 L 983 853 L 983 1082 L 874 1082" class="edge"/>
 <path id="job-job_qualification" data-graph-role="edge" data-source="job" data-target="job_qualification" data-source-cardinality="1" data-target-cardinality="0..1" data-relation-key="job.id = job_id" d="M 1450 681 L 1480 681 L 1480 486 L 1614 486" class="edge"/>
 <path id="job-job_compensation" data-graph-role="edge" data-source="job" data-target="job_compensation" data-source-cardinality="1" data-target-cardinality="0..1" data-relation-key="job.id = job_id" d="M 1450 724 L 1507 724 L 1507 635 L 1614 635" class="edge"/>
-<path id="job-job_interview" data-graph-role="edge" data-source="job" data-target="job_interview" data-source-cardinality="1" data-target-cardinality="0..1" data-relation-key="job.id = job_id" d="M 1450 784 L 1614 784" class="edge"/>
+<path id="job-job_interview" data-graph-role="edge" data-source="job" data-target="job_interview" data-source-cardinality="1" data-target-cardinality="0..*" data-relation-key="job.id = job_id" d="M 1450 784 L 1614 784" class="edge"/>
 <path id="job-job_onboarding" data-graph-role="edge" data-source="job" data-target="job_onboarding" data-source-cardinality="1" data-target-cardinality="0..1" data-relation-key="job.id = job_id" d="M 1450 810 L 1526 810 L 1526 933 L 1614 933" class="edge"/>
-<path id="job-job_employment_plan" data-graph-role="edge" data-source="job" data-target="job_employment_plan" data-source-cardinality="1" data-target-cardinality="0..1" data-relation-key="job.id = job_id" d="M 1450 853 L 1505 853 L 1505 1082 L 1614 1082" class="edge"/>
-<path id="job-job_recruiting_contact" data-graph-role="edge" data-source="job" data-target="job_recruiting_contact" data-source-cardinality="1" data-target-cardinality="0..*" data-relation-key="job.id = job_id" d="M 1450 896 L 1484 896 L 1484 1231 L 1614 1231" class="edge"/>
-<path id="job_work_address-job_work_location" data-graph-role="edge" data-source="job_work_address" data-target="job_work_location" data-source-cardinality="1" data-target-cardinality="0..*" data-relation-key="same job_id" d="M 480 1082 L 401 1082" class="edge"/>
-<path id="job_qualification-job_requirement" data-graph-role="edge" data-source="job_qualification" data-target="job_requirement" data-source-cardinality="1" data-target-cardinality="0..*" data-relation-key="same job_id" d="M 2008 486 L 2127 486" class="edge"/>
-<path id="job_compensation-job_compensation_item" data-graph-role="edge" data-source="job_compensation" data-target="job_compensation_item" data-source-cardinality="1" data-target-cardinality="0..*" data-relation-key="same job_id" d="M 2008 635 L 2127 635" class="edge"/>
-<path id="job_interview-job_interview_round" data-graph-role="edge" data-source="job_interview" data-target="job_interview_round" data-source-cardinality="1" data-target-cardinality="0..*" data-relation-key="same job_id" d="M 2008 784 L 2127 784" class="edge"/>
-<path id="job_employment_plan-job_employment_stage" data-graph-role="edge" data-source="job_employment_plan" data-target="job_employment_stage" data-source-cardinality="1" data-target-cardinality="0..*" data-relation-key="same job_id" d="M 2008 1082 L 2127 1082" class="edge"/>
-<path id="round-contact" data-graph-role="edge" data-source="job_interview_round" data-target="job_recruiting_contact" data-source-cardinality="0..1" data-target-cardinality="0..*" data-relation-key="same job_id; round_no = interview_round_no" d="M 2462 784 L 2501 784 L 2501 1231 L 2008 1231" class="edge pointer"/>
+<path id="job-job_employment_plan" data-graph-role="edge" data-source="job" data-target="job_employment_plan" data-source-cardinality="1" data-target-cardinality="0..*" data-relation-key="job.id = job_id" d="M 1450 853 L 1505 853 L 1505 1082 L 1614 1082" class="edge"/>
 <path id="task-snapshots" data-graph-role="edge" data-source="job_parse_task" data-target="job_parse_snapshot" data-source-cardinality="1" data-target-cardinality="0..*" data-relation-key="id = parse_task_id" d="M 1890 238 L 1577 238" class="edge"/>
 <path id="job-snapshots" data-graph-role="edge" data-source="job" data-target="job_parse_snapshot" data-source-cardinality="1" data-target-cardinality="0..*" data-relation-key="job.id = job_parse_snapshot.job_id" d="M 1128 655 L 1128 296" class="edge"/>
 <path id="current-snapshot" data-graph-role="edge" data-source="job" data-target="job_parse_snapshot" data-source-cardinality="0..1" data-target-cardinality="0..1" data-relation-key="job.parse_snapshot_id = job_parse_snapshot.id" d="M 1332 655 L 1332 296" class="edge pointer"/>
-<path id="job-profile" data-graph-role="edge" data-source="job" data-target="job_profile" data-source-cardinality="1" data-target-cardinality="1" data-relation-key="job.id = job_profile.job_id" d="M 1245 916 L 1245 1400" class="edge"/>
-<path id="profile-builds" data-graph-role="edge" data-source="job_profile" data-target="job_portrait_build" data-source-cardinality="1" data-target-cardinality="0..*" data-relation-key="job_profile_id" d="M 1040 1455 L 938 1455" class="edge"/>
-<path id="profile-conditions" data-graph-role="edge" data-source="job_profile" data-target="job_portrait_condition" data-source-cardinality="1" data-target-cardinality="0..*" data-relation-key="job_profile_id" d="M 1450 1455 L 1560 1455" class="edge"/>
-<path id="build-conditions" data-graph-role="edge" data-source="job_portrait_build" data-target="job_portrait_condition" data-source-cardinality="1" data-target-cardinality="0..*" data-relation-key="job_portrait_build_id" d="M 938 1535 L 1560 1535" class="edge"/>
+<path id="job-profile" data-graph-role="edge" data-source="job" data-target="job_portrait" data-source-cardinality="1" data-target-cardinality="1" data-relation-key="job.id = job_portrait.job_id" d="M 1170 916 L 1170 1400" class="edge"/>
+<path id="profile-fact" data-graph-role="edge" data-source="job_portrait" data-target="job_portrait_fact" data-source-cardinality="1" data-target-cardinality="0..*" data-relation-key="job_profile_id" d="M 1090 1533 V 1552 H 347 V 1645" class="edge"/>
+<path id="profile-necessity" data-graph-role="edge" data-source="job_portrait" data-target="job_portrait_necessity" data-source-cardinality="1" data-target-cardinality="0..*" data-relation-key="job_profile_id" d="M 1190 1533 V 1580 H 972 V 1645" class="edge"/>
+<path id="profile-preference" data-graph-role="edge" data-source="job_portrait" data-target="job_portrait_preference" data-source-cardinality="1" data-target-cardinality="0..*" data-relation-key="job_profile_id" d="M 1350 1533 V 1580 H 1597 V 1645" class="edge"/>
+<path id="profile-bonus" data-graph-role="edge" data-source="job_portrait" data-target="job_portrait_bonus" data-source-cardinality="1" data-target-cardinality="0..*" data-relation-key="job_profile_id" d="M 1450 1533 V 1552 H 2222 V 1645" class="edge"/>
+<path id="job-contact" data-graph-role="edge" data-source="job" data-target="job_contact" data-source-cardinality="1" data-target-cardinality="0..*" data-relation-key="job.id = job_id" d="M 1450 896 L 1484 896 L 1484 1231 L 1614 1231" class="edge"/>
+<path id="round-contact" data-graph-role="edge" data-source="job_interview" data-target="job_contact" data-source-cardinality="0..1" data-target-cardinality="0..*" data-relation-key="same job_id; round_no = interview_round_no" d="M 2008 784 H 2078 V 1231 H 2008" class="edge pointer"/>
 <g id="job" data-graph-role="node" data-graph-bounds="1040 655 1450 916" data-node-id="job" data-table-category="job" data-table-role="root">
 <title>岗位主表 · 来源与档案 · job</title>
 <rect x="1040" y="655" width="410" height="261" rx="11" fill="#fff" stroke="#749fcd" />
@@ -90,40 +84,29 @@ text {font-family:-apple-system,"PingFang SC","Microsoft YaHei","Noto Sans CJK S
 <text x="1056" y="776" class="field" data-column="confirmed_at">confirmed_at</text>
 <text x="1260" y="776" class="field" data-column="parse_snapshot_id">parse_snapshot_id</text>
 </g>
-<g id="job_client" data-graph-role="node" data-graph-bounds="480 430 874 542" data-node-id="job_client" data-table-category="job" data-table-role="chapter">
-<title>客户基本信息 · job_client</title>
-<rect x="480" y="430" width="394" height="112" rx="11" fill="#fff" stroke="#a4bfdd" />
-<path d="M 481 484 V 441 Q 481 431 491 431 H 863 Q 873 431 873 441 V 484 Z" fill="#dcecff"/>
-<text x="495" y="453" class="card-title" fill="#214e7c">客户基本信息</text>
-<text x="495" y="475" class="table-name" fill="#214e7c">job_client</text>
-<text x="860" y="454" class="tag" text-anchor="end">章节主表</text>
-<text x="496" y="507" class="field key" data-column="id">PK id</text>
-<text x="617" y="507" class="field key" data-column="job_id">UK job_id</text>
-<text x="496" y="529" class="field" data-column="project_name">project_name</text>
-<text x="703" y="529" class="field" data-column="customer_name">customer_name</text>
+<g id="job_basic" data-graph-role="node" data-graph-bounds="480 558 874 691" data-node-id="job_basic" data-table-category="job">
+<title>岗位基本信息与招聘 · job_basic</title>
+<rect x="480" y="558" width="394" height="133" rx="11" fill="#fff" stroke="#a4bfdd"/>
+<path d="M 481 612 V 569 Q 481 559 491 559 H 863 Q 873 559 873 569 V 612 Z" fill="#dcecff"/>
+<text x="495" y="581" class="card-title" fill="#214e7c">岗位基本信息与招聘</text>
+<text x="495" y="603" class="table-name" fill="#214e7c">job_basic</text>
+<text x="496" y="635" class="field key" data-column="id">PK id</text>
+<text x="654" y="635" class="field key" data-column="job_id">FK job_id</text>
+<text x="496" y="657" class="field" data-column="company_name">company_name</text>
+<text x="654" y="657" class="field" data-column="industry_concept_code">industry_concept_code</text>
+<text x="496" y="679" class="field" data-column="status">status</text>
+<text x="654" y="679" class="field" data-column="open_headcount">open_headcount</text>
 </g>
-<g id="job_basic" data-graph-role="node" data-graph-bounds="480 579 874 691" data-node-id="job_basic" data-table-category="job" data-table-role="chapter">
-<title>岗位基本信息 · job_basic</title>
-<rect x="480" y="579" width="394" height="112" rx="11" fill="#fff" stroke="#a4bfdd" />
-<path d="M 481 633 V 590 Q 481 580 491 580 H 863 Q 873 580 873 590 V 633 Z" fill="#dcecff"/>
-<text x="495" y="602" class="card-title" fill="#214e7c">岗位基本信息</text>
-<text x="495" y="624" class="table-name" fill="#214e7c">job_basic</text>
-<text x="860" y="603" class="tag" text-anchor="end">章节主表</text>
-<text x="496" y="656" class="field key" data-column="id">PK id</text>
-<text x="617" y="656" class="field key" data-column="job_id">UK job_id</text>
-<text x="496" y="678" class="field" data-column="title">title</text>
-<text x="703" y="678" class="field" data-column="urgency">urgency</text>
-</g>
-<g id="job_duty" data-graph-role="node" data-graph-bounds="480 728 874 840" data-node-id="job_duty" data-table-category="job" data-table-role="chapter">
-<title>岗位职责 · job_duty</title>
-<rect x="480" y="728" width="394" height="112" rx="11" fill="#fff" stroke="#a4bfdd" />
+<g id="job_duty" data-graph-role="node" data-graph-bounds="480 728 874 840" data-node-id="job_duty" data-table-category="job">
+<title>有序职责与摘要 · job_duty</title>
+<rect x="480" y="728" width="394" height="112" rx="11" fill="#fff" stroke="#a4bfdd"/>
 <path d="M 481 782 V 739 Q 481 729 491 729 H 863 Q 873 729 873 739 V 782 Z" fill="#dcecff"/>
-<text x="495" y="751" class="card-title" fill="#214e7c">岗位职责</text>
+<text x="495" y="751" class="card-title" fill="#214e7c">有序职责与摘要</text>
 <text x="495" y="773" class="table-name" fill="#214e7c">job_duty</text>
-<text x="860" y="752" class="tag" text-anchor="end">章节主表</text>
 <text x="496" y="805" class="field key" data-column="id">PK id</text>
-<text x="617" y="805" class="field key" data-column="job_id">UK job_id</text>
-<text x="496" y="827" class="field" data-column="responsibilities">responsibilities</text>
+<text x="693" y="805" class="field key" data-column="job_id">FK job_id</text>
+<text x="496" y="827" class="field" data-column="summary_text">summary_text</text>
+<text x="693" y="827" class="field" data-column="responsibilities">responsibilities</text>
 </g>
 <g id="job_work_schedule" data-graph-role="node" data-graph-bounds="480 877 874 989" data-node-id="job_work_schedule" data-table-category="job" data-table-role="chapter">
 <title>工作时间 · job_work_schedule</title>
@@ -137,154 +120,74 @@ text {font-family:-apple-system,"PingFang SC","Microsoft YaHei","Noto Sans CJK S
 <text x="496" y="976" class="field" data-column="start_time">start_time</text>
 <text x="703" y="976" class="field" data-column="end_time">end_time</text>
 </g>
-<g id="job_work_address" data-graph-role="node" data-graph-bounds="480 1026 874 1138" data-node-id="job_work_address" data-table-category="job" data-table-role="chapter">
-<title>工作地址 · job_work_address</title>
-<rect x="480" y="1026" width="394" height="112" rx="11" fill="#fff" stroke="#a4bfdd" />
-<path d="M 481 1080 V 1037 Q 481 1027 491 1027 H 863 Q 873 1027 873 1037 V 1080 Z" fill="#dcecff"/>
-<text x="495" y="1049" class="card-title" fill="#214e7c">工作地址</text>
-<text x="495" y="1071" class="table-name" fill="#214e7c">job_work_address</text>
-<text x="860" y="1050" class="tag" text-anchor="end">章节主表</text>
-<text x="496" y="1103" class="field key" data-column="id">PK id</text>
-<text x="617" y="1103" class="field key" data-column="job_id">UK job_id</text>
-<text x="496" y="1125" class="field" data-column="work_city">work_city</text>
-<text x="703" y="1125" class="field" data-column="work_city_code">work_city_code</text>
+<g id="job_work_address" data-graph-role="node" data-graph-bounds="480 1025 874 1181" data-node-id="job_work_address" data-table-category="job">
+<title>工作地点与行政区划 · job_work_address</title>
+<rect x="480" y="1025" width="394" height="156" rx="11" fill="#fff" stroke="#a4bfdd"/>
+<path d="M 481 1079 V 1036 Q 481 1026 491 1026 H 863 Q 873 1026 873 1036 V 1079 Z" fill="#dcecff"/>
+<text x="495" y="1048" class="card-title" fill="#214e7c">工作地点与行政区划</text>
+<text x="495" y="1070" class="table-name" fill="#214e7c">job_work_address</text>
+<text x="496" y="1102" class="field key" data-column="id">PK id</text>
+<text x="693" y="1102" class="field key" data-column="job_id">FK job_id</text>
+<text x="496" y="1124" class="field" data-column="work_city">work_city</text>
+<text x="693" y="1124" class="field" data-column="address_detail">address_detail</text>
+<text x="496" y="1146" class="field" data-column="province_code">province_code</text>
+<text x="693" y="1146" class="field" data-column="city_code">city_code</text>
+<text x="496" y="1168" class="field" data-column="district_code">district_code</text>
+<text x="693" y="1168" class="field" data-column="sort_order">sort_order</text>
 </g>
-<g id="job_recruiting" data-graph-role="node" data-graph-bounds="480 1175 874 1287" data-node-id="job_recruiting" data-table-category="job" data-table-role="independent">
-<title>招聘状态与缺口 · job_recruiting</title>
-<rect x="480" y="1175" width="394" height="112" rx="11" fill="#fff" stroke="#a4bfdd" />
-<path d="M 481 1229 V 1186 Q 481 1176 491 1176 H 863 Q 873 1176 873 1186 V 1229 Z" fill="#eef5fd"/>
-<text x="495" y="1198" class="card-title" fill="#214e7c">招聘状态与缺口</text>
-<text x="495" y="1220" class="table-name" fill="#214e7c">job_recruiting</text>
-<text x="860" y="1199" class="tag" text-anchor="end">独立维护</text>
-<text x="496" y="1252" class="field key" data-column="id">PK id</text>
-<text x="617" y="1252" class="field key" data-column="job_id">UK job_id</text>
-<text x="496" y="1274" class="field" data-column="status">status</text>
-<text x="703" y="1274" class="field" data-column="open_headcount">open_headcount</text>
-</g>
-<g id="job_qualification" data-graph-role="node" data-graph-bounds="1614 430 2008 542" data-node-id="job_qualification" data-table-category="job" data-table-role="chapter">
-<title>任职资格 · job_qualification</title>
-<rect x="1614" y="430" width="394" height="112" rx="11" fill="#fff" stroke="#a4bfdd" />
+<g id="job_qualification" data-graph-role="node" data-graph-bounds="1614 430 2008 542" data-node-id="job_qualification" data-table-category="job">
+<title>任职资格原文 · job_qualification</title>
+<rect x="1614" y="430" width="394" height="112" rx="11" fill="#fff" stroke="#a4bfdd"/>
 <path d="M 1615 484 V 441 Q 1615 431 1625 431 H 1997 Q 2007 431 2007 441 V 484 Z" fill="#dcecff"/>
-<text x="1629" y="453" class="card-title" fill="#214e7c">任职资格</text>
+<text x="1629" y="453" class="card-title" fill="#214e7c">任职资格原文</text>
 <text x="1629" y="475" class="table-name" fill="#214e7c">job_qualification</text>
-<text x="1994" y="454" class="tag" text-anchor="end">章节主表</text>
 <text x="1630" y="507" class="field key" data-column="id">PK id</text>
-<text x="1751" y="507" class="field key" data-column="job_id">UK job_id</text>
-<text x="1630" y="529" class="field" data-column="education_level_min">education_level_min</text>
-<text x="1837" y="529" class="field" data-column="work_years_min">work_years_min</text>
+<text x="1827" y="507" class="field key" data-column="job_id">FK job_id</text>
+<text x="1630" y="529" class="field" data-column="qualification_text">qualification_text</text>
 </g>
-<g id="job_compensation" data-graph-role="node" data-graph-bounds="1614 579 2008 691" data-node-id="job_compensation" data-table-category="job" data-table-role="chapter">
-<title>薪资与福利 · job_compensation</title>
-<rect x="1614" y="579" width="394" height="112" rx="11" fill="#fff" stroke="#a4bfdd" />
+<g id="job_compensation" data-graph-role="node" data-graph-bounds="1614 579 2008 691" data-node-id="job_compensation" data-table-category="job">
+<title>薪资与福利标签 · job_compensation</title>
+<rect x="1614" y="579" width="394" height="112" rx="11" fill="#fff" stroke="#a4bfdd"/>
 <path d="M 1615 633 V 590 Q 1615 580 1625 580 H 1997 Q 2007 580 2007 590 V 633 Z" fill="#dcecff"/>
-<text x="1629" y="602" class="card-title" fill="#214e7c">薪资与福利</text>
+<text x="1629" y="602" class="card-title" fill="#214e7c">薪资与福利标签</text>
 <text x="1629" y="624" class="table-name" fill="#214e7c">job_compensation</text>
-<text x="1994" y="603" class="tag" text-anchor="end">章节主表</text>
 <text x="1630" y="656" class="field key" data-column="id">PK id</text>
-<text x="1751" y="656" class="field key" data-column="job_id">UK job_id</text>
+<text x="1827" y="656" class="field key" data-column="job_id">FK job_id</text>
 <text x="1630" y="678" class="field" data-column="salary_min">salary_min</text>
-<text x="1837" y="678" class="field" data-column="salary_max">salary_max</text>
+<text x="1827" y="678" class="field" data-column="benefits">benefits</text>
 </g>
-<g id="job_interview" data-graph-role="node" data-graph-bounds="1614 728 2008 840" data-node-id="job_interview" data-table-category="job" data-table-role="chapter">
-<title>面试流程 · job_interview</title>
-<rect x="1614" y="728" width="394" height="112" rx="11" fill="#fff" stroke="#a4bfdd" />
+<g id="job_interview" data-graph-role="node" data-graph-bounds="1614 728 2008 840" data-node-id="job_interview" data-table-category="job">
+<title>面试流程与轮次 · job_interview</title>
+<rect x="1614" y="728" width="394" height="112" rx="11" fill="#fff" stroke="#a4bfdd"/>
 <path d="M 1615 782 V 739 Q 1615 729 1625 729 H 1997 Q 2007 729 2007 739 V 782 Z" fill="#dcecff"/>
-<text x="1629" y="751" class="card-title" fill="#214e7c">面试流程</text>
+<text x="1629" y="751" class="card-title" fill="#214e7c">面试流程与轮次</text>
 <text x="1629" y="773" class="table-name" fill="#214e7c">job_interview</text>
-<text x="1994" y="752" class="tag" text-anchor="end">章节主表</text>
 <text x="1630" y="805" class="field key" data-column="id">PK id</text>
-<text x="1751" y="805" class="field key" data-column="job_id">UK job_id</text>
-<text x="1630" y="827" class="field" data-column="process_summary">process_summary</text>
+<text x="1827" y="805" class="field key" data-column="job_id">FK job_id</text>
+<text x="1630" y="827" class="field" data-column="round_no">round_no</text>
+<text x="1827" y="827" class="field" data-column="process_summary">process_summary</text>
 </g>
-<g id="job_onboarding" data-graph-role="node" data-graph-bounds="1614 877 2008 989" data-node-id="job_onboarding" data-table-category="job" data-table-role="chapter">
-<title>入职流程 · job_onboarding</title>
-<rect x="1614" y="877" width="394" height="112" rx="11" fill="#fff" stroke="#a4bfdd" />
+<g id="job_onboarding" data-graph-role="node" data-graph-bounds="1614 877 2008 989" data-node-id="job_onboarding" data-table-category="job">
+<title>有序入职清单 · job_onboarding</title>
+<rect x="1614" y="877" width="394" height="112" rx="11" fill="#fff" stroke="#a4bfdd"/>
 <path d="M 1615 931 V 888 Q 1615 878 1625 878 H 1997 Q 2007 878 2007 888 V 931 Z" fill="#dcecff"/>
-<text x="1629" y="900" class="card-title" fill="#214e7c">入职流程</text>
+<text x="1629" y="900" class="card-title" fill="#214e7c">有序入职清单</text>
 <text x="1629" y="922" class="table-name" fill="#214e7c">job_onboarding</text>
-<text x="1994" y="901" class="tag" text-anchor="end">章节主表</text>
 <text x="1630" y="954" class="field key" data-column="id">PK id</text>
-<text x="1751" y="954" class="field key" data-column="job_id">UK job_id</text>
+<text x="1827" y="954" class="field key" data-column="job_id">FK job_id</text>
 <text x="1630" y="976" class="field" data-column="need_offer">need_offer</text>
-<text x="1837" y="976" class="field" data-column="materials">materials</text>
+<text x="1827" y="976" class="field" data-column="items">items</text>
 </g>
-<g id="job_employment_plan" data-graph-role="node" data-graph-bounds="1614 1026 2008 1138" data-node-id="job_employment_plan" data-table-category="job" data-table-role="chapter">
+<g id="job_employment_plan" data-graph-role="node" data-graph-bounds="1614 1026 2008 1138" data-node-id="job_employment_plan" data-table-category="job">
 <title>试用、试岗与培训 · job_employment_plan</title>
-<rect x="1614" y="1026" width="394" height="112" rx="11" fill="#fff" stroke="#a4bfdd" />
+<rect x="1614" y="1026" width="394" height="112" rx="11" fill="#fff" stroke="#a4bfdd"/>
 <path d="M 1615 1080 V 1037 Q 1615 1027 1625 1027 H 1997 Q 2007 1027 2007 1037 V 1080 Z" fill="#dcecff"/>
 <text x="1629" y="1049" class="card-title" fill="#214e7c">试用、试岗与培训</text>
 <text x="1629" y="1071" class="table-name" fill="#214e7c">job_employment_plan</text>
-<text x="1994" y="1050" class="tag" text-anchor="end">章节主表</text>
 <text x="1630" y="1103" class="field key" data-column="id">PK id</text>
-<text x="1751" y="1103" class="field key" data-column="job_id">UK job_id</text>
-<text x="1630" y="1125" class="field" data-column="summary_text">summary_text</text>
-</g>
-<g id="job_recruiting_contact" data-graph-role="node" data-graph-bounds="1614 1175 2008 1287" data-node-id="job_recruiting_contact" data-table-category="job" data-table-role="independent">
-<title>共用招聘联系人 · job_recruiting_contact</title>
-<rect x="1614" y="1175" width="394" height="112" rx="11" fill="#fff" stroke="#a4bfdd" />
-<path d="M 1615 1229 V 1186 Q 1615 1176 1625 1176 H 1997 Q 2007 1176 2007 1186 V 1229 Z" fill="#eef5fd"/>
-<text x="1629" y="1198" class="card-title" fill="#214e7c">共用招聘联系人</text>
-<text x="1629" y="1220" class="table-name" fill="#214e7c">job_recruiting_contact</text>
-<text x="1994" y="1199" class="tag" text-anchor="end">跨章节明细</text>
-<text x="1630" y="1252" class="field key" data-column="id">PK id</text>
-<text x="1751" y="1252" class="field" data-column="job_id">job_id</text>
-<text x="1630" y="1274" class="field" data-column="contact_type">contact_type</text>
-<text x="1816" y="1274" class="field" data-column="interview_round_no">interview_round_no</text>
-</g>
-<g id="job_work_location" data-graph-role="node" data-graph-bounds="66 1026 401 1138" data-node-id="job_work_location" data-table-category="job" data-table-role="detail">
-<title>具体工作地点 · job_work_location</title>
-<rect x="66" y="1026" width="335" height="112" rx="11" fill="#fff" stroke="#a4bfdd" />
-<path d="M 67 1080 V 1037 Q 67 1027 77 1027 H 390 Q 400 1027 400 1037 V 1080 Z" fill="#eef5fd"/>
-<text x="81" y="1049" class="card-title" fill="#214e7c">具体工作地点</text>
-<text x="81" y="1071" class="table-name" fill="#214e7c">job_work_location</text>
-<text x="387" y="1050" class="tag" text-anchor="end">明细</text>
-<text x="82" y="1103" class="field key" data-column="id">PK id</text>
-<text x="203" y="1103" class="field" data-column="job_id">job_id</text>
-<text x="82" y="1125" class="field" data-column="sort_order">sort_order</text>
-</g>
-<g id="job_requirement" data-graph-role="node" data-graph-bounds="2127 430 2462 542" data-node-id="job_requirement" data-table-category="job" data-table-role="detail">
-<title>逐条任职要求 · job_requirement</title>
-<rect x="2127" y="430" width="335" height="112" rx="11" fill="#fff" stroke="#a4bfdd" />
-<path d="M 2128 484 V 441 Q 2128 431 2138 431 H 2451 Q 2461 431 2461 441 V 484 Z" fill="#eef5fd"/>
-<text x="2142" y="453" class="card-title" fill="#214e7c">逐条任职要求</text>
-<text x="2142" y="475" class="table-name" fill="#214e7c">job_requirement</text>
-<text x="2448" y="454" class="tag" text-anchor="end">明细</text>
-<text x="2143" y="507" class="field key" data-column="id">PK id</text>
-<text x="2264" y="507" class="field" data-column="job_id">job_id</text>
-<text x="2143" y="529" class="field" data-column="requirement_type">requirement_type</text>
-</g>
-<g id="job_compensation_item" data-graph-role="node" data-graph-bounds="2127 579 2462 691" data-node-id="job_compensation_item" data-table-category="job" data-table-role="detail">
-<title>薪资福利项目 · job_compensation_item</title>
-<rect x="2127" y="579" width="335" height="112" rx="11" fill="#fff" stroke="#a4bfdd" />
-<path d="M 2128 633 V 590 Q 2128 580 2138 580 H 2451 Q 2461 580 2461 590 V 633 Z" fill="#eef5fd"/>
-<text x="2142" y="602" class="card-title" fill="#214e7c">薪资福利项目</text>
-<text x="2142" y="624" class="table-name" fill="#214e7c">job_compensation_item</text>
-<text x="2448" y="603" class="tag" text-anchor="end">明细</text>
-<text x="2143" y="656" class="field key" data-column="id">PK id</text>
-<text x="2264" y="656" class="field" data-column="job_id">job_id</text>
-<text x="2143" y="678" class="field" data-column="item_code">item_code</text>
-</g>
-<g id="job_interview_round" data-graph-role="node" data-graph-bounds="2127 728 2462 840" data-node-id="job_interview_round" data-table-category="job" data-table-role="detail">
-<title>面试轮次 · job_interview_round</title>
-<rect x="2127" y="728" width="335" height="112" rx="11" fill="#fff" stroke="#a4bfdd" />
-<path d="M 2128 782 V 739 Q 2128 729 2138 729 H 2451 Q 2461 729 2461 739 V 782 Z" fill="#eef5fd"/>
-<text x="2142" y="751" class="card-title" fill="#214e7c">面试轮次</text>
-<text x="2142" y="773" class="table-name" fill="#214e7c">job_interview_round</text>
-<text x="2448" y="752" class="tag" text-anchor="end">明细</text>
-<text x="2143" y="805" class="field key" data-column="id">PK id</text>
-<text x="2264" y="805" class="field" data-column="job_id">job_id</text>
-<text x="2143" y="827" class="field" data-column="round_no">round_no</text>
-</g>
-<g id="job_employment_stage" data-graph-role="node" data-graph-bounds="2127 1026 2462 1138" data-node-id="job_employment_stage" data-table-category="job" data-table-role="detail">
-<title>用工阶段 · job_employment_stage</title>
-<rect x="2127" y="1026" width="335" height="112" rx="11" fill="#fff" stroke="#a4bfdd" />
-<path d="M 2128 1080 V 1037 Q 2128 1027 2138 1027 H 2451 Q 2461 1027 2461 1037 V 1080 Z" fill="#eef5fd"/>
-<text x="2142" y="1049" class="card-title" fill="#214e7c">用工阶段</text>
-<text x="2142" y="1071" class="table-name" fill="#214e7c">job_employment_stage</text>
-<text x="2448" y="1050" class="tag" text-anchor="end">明细</text>
-<text x="2143" y="1103" class="field key" data-column="id">PK id</text>
-<text x="2264" y="1103" class="field" data-column="job_id">job_id</text>
-<text x="2143" y="1125" class="field" data-column="stage_type">stage_type</text>
+<text x="1827" y="1103" class="field key" data-column="job_id">FK job_id</text>
+<text x="1630" y="1125" class="field" data-column="stage_type">stage_type</text>
+<text x="1827" y="1125" class="field" data-column="summary_text">summary_text</text>
 </g>
 <g id="job_parse_snapshot" data-graph-role="node" data-graph-bounds="1002 180 1577 296" data-node-id="job_parse_snapshot" data-table-category="parse" data-table-role="detail">
 <title>单份解析快照 · job_parse_snapshot</title>
@@ -310,54 +213,89 @@ text {font-family:-apple-system,"PingFang SC","Microsoft YaHei","Noto Sans CJK S
 <text x="1906" y="257" class="field key" data-column="id">PK id</text>
 <text x="2031" y="257" class="field" data-column="batch_key">batch_key</text>
 </g>
-<g id="job_portrait_build" data-graph-role="node" data-graph-bounds="490 1400 938 1551" data-node-id="job_portrait_build" data-table-category="portrait" data-table-role="detail">
-<title>画像构建任务 · job_portrait_build</title>
-<rect x="490" y="1400" width="448" height="151" rx="11" fill="#fff" stroke="#e1bd8c" />
-<path d="M 491 1454 V 1411 Q 491 1401 501 1401 H 927 Q 937 1401 937 1411 V 1454 Z" fill="#f9e8cc"/>
-<text x="505" y="1423" class="card-title" fill="#754820">画像构建任务</text>
-<text x="505" y="1445" class="table-name" fill="#754820">job_portrait_build</text>
-<text x="506" y="1477" class="field key" data-column="id">PK id</text>
-<text x="631" y="1477" class="field" data-column="job_profile_id">job_profile_id</text>
-<text x="506" y="1499" class="field" data-column="state">state</text>
-<text x="706" y="1499" class="field" data-column="finished_at">finished_at</text>
-<text x="506" y="1521" class="field" data-column="facts_token">facts_token</text>
-<text x="706" y="1521" class="field" data-column="base_build_id">base_build_id</text>
-</g>
-<g id="job_profile" data-graph-role="node" data-graph-bounds="1040 1400 1450 1510" data-node-id="job_profile" data-table-category="portrait" data-table-role="detail">
-<title>画像主档 · job_profile</title>
-<rect x="1040" y="1400" width="410" height="110" rx="11" fill="#fff" stroke="#e1bd8c" />
-<path d="M 1041 1454 V 1411 Q 1041 1401 1051 1401 H 1439 Q 1449 1401 1449 1411 V 1454 Z" fill="#f9e8cc"/>
-<text x="1055" y="1423" class="card-title" fill="#754820">画像主档</text>
-<text x="1055" y="1445" class="table-name" fill="#754820">job_profile</text>
+<g id="job_portrait" data-graph-role="node" data-graph-bounds="1040 1400 1480 1533" data-node-id="job_portrait" data-table-category="portrait">
+<title>当前岗位画像 · job_portrait</title>
+<rect x="1040" y="1400" width="440" height="133" rx="11" fill="#fff" stroke="#e1bd8c"/>
+<path d="M 1041 1454 V 1411 Q 1041 1401 1051 1401 H 1469 Q 1479 1401 1479 1411 V 1454 Z" fill="#f9e8cc"/>
+<text x="1055" y="1423" class="card-title" fill="#754820">当前岗位画像</text>
+<text x="1055" y="1445" class="table-name" fill="#754820">job_portrait</text>
 <text x="1056" y="1477" class="field key" data-column="id">PK id</text>
-<text x="1177" y="1477" class="field key" data-column="job_id">UK job_id</text>
-<text x="1056" y="1499" class="field" data-column="current_build_id">current_build_id</text>
+<text x="1276" y="1477" class="field key" data-column="job_id">FK job_id</text>
+<text x="1056" y="1499" class="field" data-column="change_token">change_token</text>
+<text x="1276" y="1499" class="field" data-column="state">state</text>
+<text x="1056" y="1521" class="field" data-column="facts_token">facts_token</text>
+<text x="1276" y="1521" class="field" data-column="input_digest">input_digest</text>
 </g>
-<g id="job_portrait_condition" data-graph-role="node" data-graph-bounds="1560 1400 2097 1551" data-node-id="job_portrait_condition" data-table-category="portrait" data-table-role="detail">
-<title>画像条件与证据 · job_portrait_condition</title>
-<rect x="1560" y="1400" width="537" height="151" rx="11" fill="#fff" stroke="#e1bd8c" />
-<path d="M 1561 1454 V 1411 Q 1561 1401 1571 1401 H 2086 Q 2096 1401 2096 1411 V 1454 Z" fill="#f9e8cc"/>
-<text x="1575" y="1423" class="card-title" fill="#754820">画像条件与证据</text>
-<text x="1575" y="1445" class="table-name" fill="#754820">job_portrait_condition</text>
-<text x="1576" y="1477" class="field key" data-column="id">PK id</text>
-<text x="1701" y="1477" class="field" data-column="job_profile_id">job_profile_id</text>
-<text x="1922" y="1477" class="field" data-column="tier">tier</text>
-<text x="1576" y="1499" class="field" data-column="job_portrait_build_id">job_portrait_build_id</text>
-<text x="1820" y="1499" class="field" data-column="evidence">evidence</text>
-<text x="1576" y="1521" class="field" data-column="enabled">enabled</text>
-<text x="1701" y="1521" class="field" data-column="priority">priority</text>
-<text x="1820" y="1521" class="field" data-column="rule">rule</text>
-<text x="1922" y="1521" class="field" data-column="adjustment">adjustment</text>
+<g id="job_contact" data-graph-role="node" data-graph-bounds="1614 1175 2008 1287" data-node-id="job_contact" data-table-category="job">
+<title>招聘联系人 · job_contact</title>
+<rect x="1614" y="1175" width="394" height="112" rx="11" fill="#fff" stroke="#a4bfdd"/>
+<path d="M 1615 1229 V 1186 Q 1615 1176 1625 1176 H 1997 Q 2007 1176 2007 1186 V 1229 Z" fill="#dcecff"/>
+<text x="1629" y="1198" class="card-title" fill="#214e7c">招聘联系人</text>
+<text x="1629" y="1220" class="table-name" fill="#214e7c">job_contact</text>
+<text x="1630" y="1252" class="field key" data-column="id">PK id</text>
+<text x="1827" y="1252" class="field key" data-column="job_id">FK job_id</text>
+<text x="1630" y="1274" class="field" data-column="name">name</text>
+<text x="1827" y="1274" class="field" data-column="interview_round_no">interview_round_no</text>
+</g>
+<g id="job_portrait_fact" data-graph-role="node" data-graph-bounds="120 1645 574 1777" data-node-id="job_portrait_fact" data-table-category="portrait">
+<title>硬性事实门槛 · job_portrait_fact</title>
+<rect x="120" y="1645" width="454" height="132" rx="11" fill="#fff" stroke="#e1bd8c"/>
+<path d="M 121 1699 V 1656 Q 121 1646 131 1646 H 563 Q 573 1646 573 1656 V 1699 Z" fill="#f9e8cc"/>
+<text x="135" y="1668" class="card-title" fill="#754820">硬性事实门槛</text>
+<text x="135" y="1690" class="table-name" fill="#754820">job_portrait_fact</text>
+<text x="136" y="1722" class="field key" data-column="id">PK id</text>
+<text x="363" y="1722" class="field key" data-column="job_profile_id">FK job_profile_id</text>
+<text x="136" y="1744" class="field" data-column="kind">kind</text>
+<text x="363" y="1744" class="field" data-column="dimension">dimension</text>
+<text x="136" y="1766" class="field" data-column="evidence">evidence</text>
+<text x="363" y="1766" class="field" data-column="sort_order">sort_order</text>
+</g>
+<g id="job_portrait_necessity" data-graph-role="node" data-graph-bounds="745 1645 1199 1777" data-node-id="job_portrait_necessity" data-table-category="portrait">
+<title>必要经历门槛 · job_portrait_necessity</title>
+<rect x="745" y="1645" width="454" height="132" rx="11" fill="#fff" stroke="#e1bd8c"/>
+<path d="M 746 1699 V 1656 Q 746 1646 756 1646 H 1188 Q 1198 1646 1198 1656 V 1699 Z" fill="#f9e8cc"/>
+<text x="760" y="1668" class="card-title" fill="#754820">必要经历门槛</text>
+<text x="760" y="1690" class="table-name" fill="#754820">job_portrait_necessity</text>
+<text x="761" y="1722" class="field key" data-column="id">PK id</text>
+<text x="988" y="1722" class="field key" data-column="job_profile_id">FK job_profile_id</text>
+<text x="761" y="1744" class="field" data-column="kind">kind</text>
+<text x="988" y="1744" class="field" data-column="dimension">dimension</text>
+<text x="761" y="1766" class="field" data-column="evidence">evidence</text>
+<text x="988" y="1766" class="field" data-column="sort_order">sort_order</text>
+</g>
+<g id="job_portrait_preference" data-graph-role="node" data-graph-bounds="1370 1645 1824 1777" data-node-id="job_portrait_preference" data-table-category="portrait">
+<title>优先能力证据 · job_portrait_preference</title>
+<rect x="1370" y="1645" width="454" height="132" rx="11" fill="#fff" stroke="#e1bd8c"/>
+<path d="M 1371 1699 V 1656 Q 1371 1646 1381 1646 H 1813 Q 1823 1646 1823 1656 V 1699 Z" fill="#f9e8cc"/>
+<text x="1385" y="1668" class="card-title" fill="#754820">优先能力证据</text>
+<text x="1385" y="1690" class="table-name" fill="#754820">job_portrait_preference</text>
+<text x="1386" y="1722" class="field key" data-column="id">PK id</text>
+<text x="1613" y="1722" class="field key" data-column="job_profile_id">FK job_profile_id</text>
+<text x="1386" y="1744" class="field" data-column="kind">kind</text>
+<text x="1613" y="1744" class="field" data-column="dimension">dimension</text>
+<text x="1386" y="1766" class="field" data-column="evidence">evidence</text>
+<text x="1613" y="1766" class="field" data-column="sort_order">sort_order</text>
+</g>
+<g id="job_portrait_bonus" data-graph-role="node" data-graph-bounds="1995 1645 2449 1777" data-node-id="job_portrait_bonus" data-table-category="portrait">
+<title>附加优势 · job_portrait_bonus</title>
+<rect x="1995" y="1645" width="454" height="132" rx="11" fill="#fff" stroke="#e1bd8c"/>
+<path d="M 1996 1699 V 1656 Q 1996 1646 2006 1646 H 2438 Q 2448 1646 2448 1656 V 1699 Z" fill="#f9e8cc"/>
+<text x="2010" y="1668" class="card-title" fill="#754820">附加优势</text>
+<text x="2010" y="1690" class="table-name" fill="#754820">job_portrait_bonus</text>
+<text x="2011" y="1722" class="field key" data-column="id">PK id</text>
+<text x="2238" y="1722" class="field key" data-column="job_profile_id">FK job_profile_id</text>
+<text x="2011" y="1744" class="field" data-column="kind">kind</text>
+<text x="2238" y="1744" class="field" data-column="dimension">dimension</text>
+<text x="2011" y="1766" class="field" data-column="evidence">evidence</text>
+<text x="2238" y="1766" class="field" data-column="sort_order">sort_order</text>
 </g>
 <g id="reading-guide" data-graph-role="reserved" data-graph-bounds="44 129 928 330" >
 <rect x="44" y="129" width="884" height="201" rx="11" fill="#fff" stroke="#d4dfeb" />
-<text x="69" y="166" class="guide-title" >章节与明细的归属</text>
-<text x="69" y="205" class="muted" >章节主表以唯一 job_id 关联岗位，可随档案一次确认。</text>
-<text x="69" y="245" class="muted" >一对多明细用同一 job_id 关联其章节主表。</text>
+<text x="69" y="166" class="guide-title" >岗位档案与画像</text>
+<text x="69" y="205" class="muted" >招聘状态、缺口和用工单位统一归入 job_basic。</text>
+<text x="69" y="245" class="muted" >地址、联系人、各轮面试和用工阶段直接归属岗位。</text>
 <text x="69" y="283" class="muted" >招聘状态 · 1 草稿、2 招聘中、3 暂停、4 已关闭、5 已满员</text>
 </g>
-<text x="1032" y="674" class="count" text-anchor="end">1</text>
-<text x="882" y="479" class="count" text-anchor="start">0..1</text>
 <text x="1032" y="717" class="count" text-anchor="end">1</text>
 <text x="882" y="628" class="count" text-anchor="start">0..1</text>
 <text x="1032" y="777" class="count" text-anchor="end">1</text>
@@ -365,33 +303,19 @@ text {font-family:-apple-system,"PingFang SC","Microsoft YaHei","Noto Sans CJK S
 <text x="1032" y="803" class="count" text-anchor="end">1</text>
 <text x="882" y="926" class="count" text-anchor="start">0..1</text>
 <text x="1032" y="846" class="count" text-anchor="end">1</text>
-<text x="882" y="1075" class="count" text-anchor="start">0..1</text>
-<text x="1032" y="889" class="count" text-anchor="end">1</text>
-<text x="882" y="1224" class="count" text-anchor="start">1</text>
+<text x="882" y="1075" class="count" text-anchor="start">0..*</text>
 <text x="1458" y="674" class="count" text-anchor="start">1</text>
 <text x="1606" y="479" class="count" text-anchor="end">0..1</text>
 <text x="1458" y="717" class="count" text-anchor="start">1</text>
 <text x="1606" y="628" class="count" text-anchor="end">0..1</text>
 <text x="1458" y="777" class="count" text-anchor="start">1</text>
-<text x="1606" y="777" class="count" text-anchor="end">0..1</text>
+<text x="1606" y="777" class="count" text-anchor="end">0..*</text>
 <text x="1458" y="803" class="count" text-anchor="start">1</text>
 <text x="1606" y="926" class="count" text-anchor="end">0..1</text>
 <text x="1458" y="846" class="count" text-anchor="start">1</text>
-<text x="1606" y="1075" class="count" text-anchor="end">0..1</text>
+<text x="1606" y="1075" class="count" text-anchor="end">0..*</text>
 <text x="1458" y="889" class="count" text-anchor="start">1</text>
 <text x="1606" y="1224" class="count" text-anchor="end">0..*</text>
-<text x="472" y="1075" class="count" text-anchor="end">1</text>
-<text x="409" y="1075" class="count" text-anchor="start">0..*</text>
-<text x="2016" y="479" class="count" text-anchor="start">1</text>
-<text x="2119" y="479" class="count" text-anchor="end">0..*</text>
-<text x="2016" y="628" class="count" text-anchor="start">1</text>
-<text x="2119" y="628" class="count" text-anchor="end">0..*</text>
-<text x="2016" y="777" class="count" text-anchor="start">1</text>
-<text x="2119" y="777" class="count" text-anchor="end">0..*</text>
-<text x="2016" y="1075" class="count" text-anchor="start">1</text>
-<text x="2119" y="1075" class="count" text-anchor="end">0..*</text>
-<text x="2470" y="777" class="count" text-anchor="start">0..1</text>
-<text x="2016" y="1224" class="count" text-anchor="start">0..*</text>
 <text x="2220" y="1220" class="small" text-anchor="middle">同岗面试轮次 · interview_round_no</text>
 <text x="1882" y="231" class="count" text-anchor="end">1</text>
 <text x="1585" y="231" class="count" text-anchor="start">0..*</text>
@@ -400,17 +324,14 @@ text {font-family:-apple-system,"PingFang SC","Microsoft YaHei","Noto Sans CJK S
 <text x="1339" y="648" class="count" >0..1</text>
 <text x="1339" y="313" class="count" >0..1</text>
 <text x="1350" y="352" class="small" >parse_snapshot_id · 当前档案依据</text>
-<text x="1252" y="933" class="count" >1</text>
-<text x="1252" y="1393" class="count" >1</text>
-<text x="1032" y="1448" class="count" text-anchor="end">1</text>
-<text x="946" y="1448" class="count" text-anchor="start">0..*</text>
-<text x="1458" y="1448" class="count" text-anchor="start">1</text>
-<text x="1552" y="1448" class="count" text-anchor="end">0..*</text>
-<text x="946" y="1528" class="count" text-anchor="start">1</text>
-<text x="1552" y="1528" class="count" text-anchor="end">0..*</text>
-<text x="1245" y="1528" class="small" text-anchor="middle">job_portrait_build_id · 对应画像构建</text>
-<g id="footer" data-graph-role="reserved" data-graph-bounds="44 1602 2536 1633" >
-<text x="44" y="1625" class="muted" >PK 主键 · UK 唯一键 · 连线表示逻辑关联</text>
-<text x="2536" y="1625" class="muted" text-anchor="end">23 张表 · 10 张章节主表</text>
+<text x="1177" y="933" class="count" >1</text>
+<text x="1177" y="1393" class="count" >1</text>
+<text x="354" y="1638" class="count">0..*</text>
+<text x="979" y="1638" class="count">0..*</text>
+<text x="1604" y="1638" class="count">0..*</text>
+<text x="2229" y="1638" class="count">0..*</text>
+<g id="footer" data-graph-role="reserved" data-graph-bounds="44 1811 2536 1842" >
+<text x="44" y="1834" class="muted" >PK 主键 · UK 唯一键 · FK 逻辑关联键</text>
+<text x="2536" y="1834" class="muted" text-anchor="end">18 张表 · 10 张档案业务表</text>
 </g>
 </svg>
