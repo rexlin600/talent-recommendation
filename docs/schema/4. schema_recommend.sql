@@ -61,8 +61,6 @@ CREATE TABLE recommend_window (
   after_talent_id BIGINT NOT NULL DEFAULT 0 COMMENT '候选池已扫过的最后一个人才 ID',
   scan_complete TINYINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '基础候选池扫描状态：0 未完成、1 已完成',
   window_size SMALLINT UNSIGNED NOT NULL COMMENT '该窗口正式席位上限，满席时不补位',
-  unknown_count INTEGER UNSIGNED NOT NULL DEFAULT 0 COMMENT '窗口中资格证据不足、尚不能确认的候选人数',
-  excluded_count INTEGER UNSIGNED NOT NULL DEFAULT 0 COMMENT '窗口中确认不满足硬条件的候选人数',
   created_by VARCHAR(64) NOT NULL DEFAULT '9527' COMMENT '创建人标识',
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
   updated_by VARCHAR(64) NOT NULL DEFAULT '9527' COMMENT '最后更新人标识',
@@ -77,15 +75,15 @@ CREATE TABLE recommend_window_item (
   id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键 ID',
   window_id BIGINT NOT NULL COMMENT '所属推荐窗口 ID',
   talent_id BIGINT NOT NULL COMMENT '所属人才档案 ID',
-  match_id BIGINT COMMENT '关联的人岗匹配结果 ID，未生成时为空',
+  match_id BIGINT COMMENT '关联的人岗匹配结果 ID，旧版未通过的核验记录可为空',
   profile_version INTEGER UNSIGNED NULL COMMENT '该记录绑定的人才画像版本',
   decision VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL
-    COMMENT '资格核验 eligible 已通过、unknown 待核验、excluded 不符合',
+    COMMENT '资格核验 eligible 已通过并允许列入推荐、unknown 旧版缺证记录、excluded 旧版未通过记录；新版本只保存 eligible',
   position INTEGER UNSIGNED COMMENT '窗口内正式展示席位序号，无席位时为空',
   PRIMARY KEY (id),
   UNIQUE KEY uk_recommend_window_talent (window_id, talent_id),
   UNIQUE KEY uk_recommend_window_position (window_id, position),
-  -- 复核列表在该窗口内按 id 游标翻页，并按 decision 与资格证据过滤。
+  -- 未上榜的合格候选可留作补位；旧核验记录不参与当前推荐和反馈。
   KEY idx_recommend_window_item_match (match_id)
 )ENGINE=InnoDB CHARSET=utf8mb4 COMMENT='推荐窗口的人才去重、匹配结果和可见状态' COLLATE utf8mb4_0900_ai_ci;
 
@@ -101,7 +99,7 @@ CREATE TABLE recommend_match_item (
   PRIMARY KEY (id),
   UNIQUE KEY uk_window_requirement (window_item_id, requirement_id),
   KEY idx_match_item_requirement (requirement_id, verdict)
-)ENGINE=InnoDB CHARSET=utf8mb4 COMMENT='推荐窗口中各资格结论的逐条岗位条件与证据快照' COLLATE utf8mb4_0900_ai_ci;
+)ENGINE=InnoDB CHARSET=utf8mb4 COMMENT='通过硬性资格的人才逐条条件证据快照；兼容历史核验快照' COLLATE utf8mb4_0900_ai_ci;
 
 CREATE TABLE recommend_match_feedback (
 	id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键 ID',

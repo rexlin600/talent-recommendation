@@ -2,26 +2,10 @@ import type { components } from '../../api/schema'
 
 type Requirement = components['schemas']['RequirementResult']
 
-export function reviewShortfall(item: Requirement) {
-  return item.required && (item.state === 'unknown' || item.state === 'partial')
-}
-
-export function questionFor(item: Requirement) {
-  return item.reviewQuestion || `请核实「${item.requirement}」并补充对应的经历或证明。`
-}
-
 /** Priority counts are calculated by the matcher, including same-experience deduplication. */
 export function matchedCount(buckets?: number[] | null) {
   if (!buckets?.length) return null
   return buckets.reduce((sum, number) => sum + number, 0)
-}
-
-/** Unknown legacy configuration is not evidence that a project has no gates. */
-export function recommendationListMode(archived: boolean, hasEffectiveCriteria?: boolean | null, hasQualificationRules?: boolean | null) {
-  if (archived) return 'historical'
-  if (hasEffectiveCriteria === false) return 'browse'
-  if (hasQualificationRules === false) return 'rank-only'
-  return 'recommendation'
 }
 
 type RankSignals = Pick<components['schemas']['RecommendationCandidate'], 'preferredHits' | 'tagHits' | 'intentStatus'>
@@ -80,6 +64,17 @@ export function hardChecks(requirements: Requirement[]) {
   const hard = requirements.filter(item => item.required)
   const passed = hard.filter(verifiedCondition)
   return { hard, passed, qualified: hard.length > 0 && passed.length === hard.length }
+}
+
+export function showRecommendedCandidate(
+  requirements: Requirement[],
+  { hasEffectiveCriteria, hasQualificationRules }: Pick<components['schemas']['RecommendationWindow'], 'hasEffectiveCriteria' | 'hasQualificationRules'>,
+) {
+  if (hasEffectiveCriteria === false) return false
+  const checks = hardChecks(requirements)
+  if (checks.hard.length) return checks.qualified
+  if (hasQualificationRules === true) return false
+  return hasEffectiveCriteria === true && hasQualificationRules === false
 }
 
 export function verifiedRankingUnits(requirements: Requirement[], tier: 'preferred' | 'tag') {

@@ -20,18 +20,10 @@ from app.schemas.recommendation import (
     RecommendationHistorySearch,
     RecommendationProject,
     RecommendationProjectSearch,
-    RecommendationReview,
-    RecommendationReviewPage,
-    RecommendationReviewQuery,
     RecommendationWindow,
 )
 from app.schemas.resume.profile import RecordId
-from app.services.talent.recommendation import (
-    exclusion_details,
-    open_window,
-    read_window,
-    window_reviews,
-)
+from app.services.talent.recommendation import open_window, read_window
 from app.services.talent.recommendation_feedback import record_feedback
 
 router = APIRouter(prefix="/recommendations", tags=["人才推荐"])
@@ -187,34 +179,3 @@ def candidate_feedback(
         service.settings.resume_actor,
     )
     return ApiResponse[RecommendationFeedback].ok(result, request_id)
-
-
-@router.get(
-    "/windows/{window_id}/reviews",
-    operation_id="listRecommendationReviews",
-    summary="按条件分页查看当前可复核的待核验或排除证据",
-)
-def review_page(
-    window_id: RecordId,
-    query: Annotated[RecommendationReviewQuery, Query()],
-    service: Service,
-    request_id: RequestId,
-) -> ApiResponse[RecommendationReviewPage]:
-    return ApiResponse[RecommendationReviewPage].ok(
-        window_reviews(service.engine, int(window_id), query), request_id
-    )
-
-
-@router.get(
-    "/windows/{window_id}/exclusions/{requirement_id}",
-    operation_id="listRecommendationExclusionDetails",
-    summary="查看同一硬门槛的有效排除明细",
-)
-def exclusions(
-    window_id: RecordId,
-    requirement_id: RecordId,
-    service: Service,
-    request_id: RequestId,
-) -> ApiResponse[list[RecommendationReview]]:
-    result = exclusion_details(service.engine, int(window_id), int(requirement_id))
-    return ApiResponse[list[RecommendationReview]].ok(result, request_id)

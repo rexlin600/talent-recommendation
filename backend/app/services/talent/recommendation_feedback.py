@@ -2,7 +2,7 @@
 
 from collections import defaultdict
 
-from sqlalchemy import select, update
+from sqlalchemy import and_, select, update
 
 from app.common.enums.recommendation_enums import (
     MATCH_MODEL_VERSION,
@@ -76,8 +76,6 @@ def record_feedback(engine, window_id, talent_id, body, actor):
                     item.talent_id,
                     item.profile_version,
                     item.match_id,
-                    item.position,
-                    item.decision,
                     window.job_id,
                     window.job_facts_token,
                     window.job_portrait_token,
@@ -88,6 +86,14 @@ def record_feedback(engine, window_id, talent_id, body, actor):
                 .select_from(
                     recommend_window_item.join(
                         recommend_window, item.window_id == window.id
+                    ).join(
+                        recommend_match,
+                        and_(
+                            recommend_match.c.id == item.match_id,
+                            recommend_match.c.job_id == window.job_id,
+                            recommend_match.c.talent_id == item.talent_id,
+                            recommend_match.c.profile_version == item.profile_version,
+                        ),
                     )
                 )
                 .where(
@@ -95,6 +101,9 @@ def record_feedback(engine, window_id, talent_id, body, actor):
                     window.is_deleted == 0,
                     visible_window_owner(window.job_id),
                     item.talent_id == talent_id,
+                    item.decision == RecommendationDecision.ELIGIBLE,
+                    item.position > 0,
+                    recommend_match.c.is_deleted == 0,
                 )
                 .with_for_update()
             )
@@ -153,14 +162,6 @@ def record_feedback(engine, window_id, talent_id, body, actor):
         ):
             raise BusinessError(
                 ErrorCode.VERSION_CONFLICT, "推荐依据已更新，请查看新窗口后反馈"
-            )
-        if body.kind == "fit" and not (
-            result["match_id"]
-            and result["position"]
-            and result["decision"] == RecommendationDecision.ELIGIBLE
-        ):
-            raise BusinessError(
-                ErrorCode.INVALID_REQUEST, "已推荐的候选人才可登记整体验证"
             )
         if requirement_id is not None:
             details = recommend_match_item.c

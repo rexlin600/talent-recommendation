@@ -12,7 +12,7 @@ from app.common.enums.recommendation_enums import (
     RecommendationDecision,
     RecommendationStatus,
 )
-from app.common.enums.talent_enums import ContactConsent, ProfileState
+from app.common.enums.talent_enums import ProfileState
 from app.common.facets import FACET_VERSION
 from app.common.util.database_util import actor_fields, database_now, inserted
 from app.common.util.project_industry_context import employer_nature_label
@@ -24,7 +24,6 @@ from app.dao.portrait_jobs import (
     read_job_requirements,
     visible_window_owner,
 )
-from app.dao.talent_contact_preferences import consent_status
 from app.dao.talent_sources import primary_resume_city
 from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError
@@ -47,10 +46,7 @@ from app.models.talent import talent, talent_portrait
 from app.schemas.job_portrait import PORTRAIT_KIND_DIMENSIONS, canonical_portrait_tier
 from app.schemas.recommendation import (
     RecommendationCandidate,
-    RecommendationExclusion,
     RecommendationProfileSummary,
-    RecommendationReview,
-    RecommendationReviewPage,
     RecommendationWindow,
 )
 from app.services.concepts import (
@@ -259,7 +255,18 @@ def _recommendation_criteria(header, requirements, *, expansions=None):
     )
 
 
+def _has_effective_criteria(criteria):
+    return any(
+        rule.required
+        or rule.use_rank is not False
+        and rule.tier in {"preferred", "tag"}
+        and rule.use not in {"opportunity", "review"}
+        for rule in criteria
+    )
+
+
 def _qualification_decision(results, expected_ids=()):
+    """Retain gap/insufficient evidence as an internal diagnostic distinction."""
     hard = [result for result in results if result.required]
     if any(result.state == "gap" and result.evidence for result in hard):
         return RecommendationDecision.EXCLUDED
@@ -359,7 +366,55 @@ def _save_match(connection, window, row, results, opportunity, today, actor):
     )
 
 
-def _evaluate(connection, window, rows, header, criteria, today, actor, requirements):
+def _candidate_qualification(connection, row, publication, criteria, today, expected_ids):
+    """Read published evidence and return diagnostics without writing a window."""
+    if publication is None:
+        return None
+    needs_duration = any(rule.needs_duration for rule in criteria)
+    snapshot = read_published_match_facts(
+        connection,
+        row["profile_id"],
+        row["profile_version"],
+        include_work_evidence=needs_duration,
+    )
+    if snapshot is not None:
+        portrait, months, proof = (
+            snapshot, snapshot.total_work_months, snapshot.work_evidence,
+        )
+    else:
+        if publication["facet_version"]:
+            return None
+        portrait = read_current_profile(connection, row["id"])
+        if (
+            portrait.state != ProfileState.AVAILABLE
+            or portrait.profile_version != row["profile_version"]
+        ):
+            return None
+        months = row["total_work_months"]
+        proof = (
+            published_work_evidence(
+                connection, row["profile_id"], row["profile_version"]
+            )
+            if months is not None and needs_duration
+            else []
+        )
+    results = compare_criteria(
+        portrait, criteria, months, today, strict=True, work_evidence=proof
+    )
+    return _qualification_decision(results, expected_ids), results, portrait
+
+
+def _evaluate(
+    connection, window, rows, header, criteria, today, actor, requirements,
+    *, assessed_ids=None,
+):
+    if not _has_effective_criteria(criteria):
+        return
+    rows = [row for row in rows if assessed_ids is None or row["id"] not in assessed_ids]
+    if not rows:
+        return
+    if assessed_ids is not None:
+        assessed_ids.update(row["id"] for row in rows)
     item = recommend_window_item.c
     seen = set(
         connection.scalars(
@@ -374,55 +429,23 @@ def _evaluate(connection, window, rows, header, criteria, today, actor, requirem
     opportunities = [row for row in requirements if not published_hard_requirement(row)]
     for row in rows:
         owner = row["id"]
-        if owner in seen or owner not in publications:
+        if owner in seen:
             continue
-        needs_duration = any(rule.needs_duration for rule in criteria)
-        snapshot = read_published_match_facts(
-            connection,
-            row["profile_id"],
-            row["profile_version"],
-            include_work_evidence=needs_duration,
+        qualification = _candidate_qualification(
+            connection, row, publications.get(owner), criteria, today, expected_ids
         )
-        if snapshot is not None:
-            portrait, months, proof = (
-                snapshot,
-                snapshot.total_work_months,
-                snapshot.work_evidence,
-            )
-        else:
-            if publications[owner]["facet_version"]:
-                continue
-            portrait = read_current_profile(connection, owner)
-            if (
-                portrait.state != ProfileState.AVAILABLE
-                or portrait.profile_version != row["profile_version"]
-            ):
-                continue
-            months = row["total_work_months"]
-            proof = (
-                published_work_evidence(
-                    connection, row["profile_id"], row["profile_version"]
-                )
-                if months is not None and needs_duration
-                else []
-            )
-        results = compare_criteria(
-            portrait, criteria, months, today, strict=True, work_evidence=proof
-        )
+        if qualification is None:
+            continue
+        decision, results, portrait = qualification
+        if decision != RecommendationDecision.ELIGIBLE:
+            # Pending/excluded facts belong to qualification diagnostics, not
+            # persisted recruiting seats or visible candidate lists.
+            continue
         opportunity = assess_opportunities(portrait, header, opportunities, today)
-        decision = _qualification_decision(results, expected_ids)
         results.extend(opportunity.results)
-        match_id = None
-        if decision == RecommendationDecision.ELIGIBLE:
-            match_id = _save_match(
-                connection,
-                window,
-                row,
-                results,
-                opportunity,
-                today,
-                actor,
-            )
+        match_id = _save_match(
+            connection, window, row, results, opportunity, today, actor
+        )
         window_item_id = inserted(
             connection,
             recommend_window_item,
@@ -430,7 +453,7 @@ def _evaluate(connection, window, rows, header, criteria, today, actor, requirem
             talent_id=owner,
             match_id=match_id,
             profile_version=row["profile_version"],
-            decision=decision,
+            decision=RecommendationDecision.ELIGIBLE,
         )
         details = [
             {
@@ -464,11 +487,19 @@ def _live_matches(connection, window, now, *, expected_hard_ids=None):
                 m.score_detail,
             )
             .select_from(
-                recommend_window_item.join(recommend_match, i.match_id == m.id)
+                recommend_window_item.join(
+                    recommend_match,
+                    and_(
+                        i.match_id == m.id,
+                        i.talent_id == m.talent_id,
+                        i.profile_version == m.profile_version,
+                    ),
+                )
             )
             .where(
                 i.window_id == window["id"],
                 i.decision == RecommendationDecision.ELIGIBLE,
+                m.job_id == window["job_id"],
                 m.is_deleted == 0,
                 m.status != RecommendationStatus.EXPIRED,
             )
@@ -571,7 +602,19 @@ def _read_window(connection, window_id, *, lock=False):
     return row
 
 
-def _advance(connection, window, header, criteria, now, actor, requirements, lanes=()):
+def _advance(
+    connection, window, header, criteria, now, actor, requirements, lanes=(),
+    *, assessed_ids=None,
+):
+    if not _has_effective_criteria(criteria):
+        if not window["scan_complete"]:
+            connection.execute(
+                update(recommend_window)
+                .where(recommend_window.c.id == window["id"])
+                .values(scan_complete=1)
+            )
+        return
+    assessed_ids = set() if assessed_ids is None else assessed_ids
     today = now.date()
     if lanes:
         _evaluate(
@@ -583,6 +626,7 @@ def _advance(connection, window, header, criteria, now, actor, requirements, lan
             today,
             actor,
             requirements,
+            assessed_ids=assessed_ids,
         )
     cursor = window["after_talent_id"]
     scanned = window["scan_complete"]
@@ -597,34 +641,20 @@ def _advance(connection, window, header, criteria, now, actor, requirements, lan
             limit=_BATCH_SIZE,
         )
         _evaluate(
-            connection, window, rows, header, criteria, today, actor, requirements
+            connection, window, rows, header, criteria, today, actor, requirements,
+            assessed_ids=assessed_ids,
         )
         scanned = len(rows) < _BATCH_SIZE
         if rows:
             cursor = rows[-1]["id"]
         matches = _live_matches(connection, window, now, expected_hard_ids=expected_ids)
     _publish(connection, window, matches, now)
-    i = recommend_window_item.c
-    counts = dict(
-        connection.execute(
-            select(i.decision, func.count())
-            .where(
-                i.window_id == window["id"],
-                i.decision.in_(
-                    (RecommendationDecision.UNKNOWN, RecommendationDecision.EXCLUDED)
-                ),
-            )
-            .group_by(i.decision)
-        ).all()
-    )
     connection.execute(
         update(recommend_window)
         .where(recommend_window.c.id == window["id"])
         .values(
             after_talent_id=cursor,
             scan_complete=int(scanned),
-            unknown_count=counts.get(RecommendationDecision.UNKNOWN, 0),
-            excluded_count=counts.get(RecommendationDecision.EXCLUDED, 0),
         )
     )
 
@@ -641,151 +671,6 @@ def _window_item_details(connection, identifiers):
     ):
         grouped[row_id].append(detail)
     return grouped
-
-
-def _live_review_rows(
-    connection,
-    window_id,
-    now,
-    decision,
-    limit,
-    *,
-    requirement_id=None,
-    after_id=0,
-    contact_permission=None,
-):
-    """Apply source validity before the visible page limit without offset drift."""
-    item, detail, t, p = (
-        recommend_window_item.c,
-        recommend_match_item.c,
-        talent.c,
-        talent_portrait.c,
-    )
-    source = recommend_window_item.join(talent, t.id == item.talent_id).join(
-        talent_portrait, p.talent_id == t.id
-    )
-    statement = (
-        select(
-            item.id,
-            item.talent_id,
-            item.profile_version,
-            consent_status().label("contact_consent_status"),
-        )
-        .select_from(source)
-        .where(
-            item.window_id == window_id,
-            item.decision == decision,
-            item.profile_version == p.profile_version,
-            can_recommend(now.date()),
-        )
-    )
-    if contact_permission == "confirmed":
-        statement = statement.where(consent_status() == int(ContactConsent.GRANTED))
-    elif contact_permission == "unknown":
-        statement = statement.where(consent_status() != int(ContactConsent.GRANTED))
-    if requirement_id is not None:
-        states = (
-            ("partial", "unknown")
-            if decision == RecommendationDecision.UNKNOWN
-            else ("gap",)
-        )
-        statement = statement.where(
-            select(detail.id)
-            .where(
-                detail.window_item_id == item.id,
-                detail.requirement_id == requirement_id,
-                detail.qualification == 1,
-                detail.verdict.in_(states),
-            )
-            .exists()
-        )
-    visible = []
-    # SQL handles normal eligibility. Publication/source verification may reject
-    # further rows, so keep seeking beyond the first SQL page to fill the result.
-    while len(visible) < limit:
-        rows = connection.execute(
-            statement.where(item.id > after_id).order_by(item.id).limit(_BATCH_SIZE)
-        ).all()
-        if not rows:
-            break
-        live = current_publications(
-            connection,
-            candidate_rows(
-                connection, now.date(), owners=tuple(row.talent_id for row in rows)
-            ),
-            for_directory=True,
-        )
-        visible.extend(
-            row
-            for row in rows
-            if live.get(row.talent_id, {}).get("profile_version") == row.profile_version
-        )
-        after_id = rows[-1].id
-        if len(rows) < _BATCH_SIZE:
-            break
-    return visible[:limit]
-
-
-def _reviews_for_rows(connection, rows):
-    item_ids = [row.id for row in rows]
-    by_item = _window_item_details(connection, item_ids)
-    feedback = feedback_by_item(connection, item_ids)
-    return [
-        RecommendationReview(
-            talent_id=str(row.talent_id),
-            profile_version=row.profile_version,
-            contact_permission="confirmed"
-            if row.contact_consent_status == ContactConsent.GRANTED
-            else "unknown",
-            requirements=by_item.get(row.id, []),
-            feedback=feedback.get(row.id, []),
-        )
-        for row in rows
-    ]
-
-
-def _window_review(connection, window, now):
-    pending = _live_review_rows(
-        connection,
-        window["id"],
-        now,
-        RecommendationDecision.UNKNOWN,
-        window["window_size"],
-    )
-    return (
-        _reviews_for_rows(connection, pending),
-        _review_groups(
-            connection, window["id"], RecommendationDecision.EXCLUDED, ("gap",)
-        ),
-        _review_groups(
-            connection,
-            window["id"],
-            RecommendationDecision.UNKNOWN,
-            ("partial", "unknown"),
-        ),
-    )
-
-
-def _review_groups(connection, window_id, decision, verdicts):
-    item, match = recommend_window_item.c, recommend_match_item.c
-    rows = connection.execute(
-        select(match.requirement_id, func.min(match.label), func.count())
-        .join(recommend_window_item, item.id == match.window_item_id)
-        .where(
-            item.window_id == window_id,
-            item.decision == decision,
-            match.qualification == 1,
-            match.verdict.in_(verdicts),
-        )
-        .group_by(match.requirement_id)
-        .order_by(func.count().desc(), match.requirement_id)
-    )
-    return [
-        RecommendationExclusion(
-            requirement_id=str(requirement_id), label=label, count=count
-        )
-        for requirement_id, label, count in rows
-    ]
 
 
 def _name_label(value):
@@ -916,50 +801,42 @@ def _response(connection, window, header, now, *, archived=False, requirements=N
     expected_ids = (
         _expected_hard_ids(requirements) if requirements is not None else None
     )
-    matches = _live_matches(
-        connection, window, now, expected_hard_ids=None if archived else expected_ids
-    )
-    visible = [row for row in matches if row["position"] is not None]
-    if archived:
-        visible.sort(key=lambda row: row["position"])
-    pending, exclusions, pending_conditions = _window_review(connection, window, now)
-    profiles = {} if archived else _visible_profiles(connection, visible, now.date())
-    item_ids = [row["item_id"] for row in visible]
-    details = _window_item_details(connection, item_ids)
-    feedback = feedback_by_item(connection, item_ids)
-    has_more = not archived and (
-        not window["scan_complete"] or len(matches) > len(visible)
-    )
     criteria = (
         _recommendation_criteria(header, requirements)
         if requirements is not None
         else None
+    )
+    effective = _has_effective_criteria(criteria) if criteria is not None else None
+    matches = (
+        _live_matches(
+            connection, window, now,
+            expected_hard_ids=None if archived else expected_ids,
+        )
+        if archived or effective is not False
+        else []
+    )
+    visible = [row for row in matches if row["position"] is not None]
+    if archived:
+        visible.sort(key=lambda row: row["position"])
+    profiles = {} if archived else _visible_profiles(connection, visible, now.date())
+    item_ids = [row["item_id"] for row in visible]
+    details = _window_item_details(connection, item_ids)
+    feedback = feedback_by_item(connection, item_ids)
+    has_more = not archived and effective is not False and (
+        not window["scan_complete"] or len(matches) > len(visible)
     )
     return RecommendationWindow(
         id=str(window["id"]),
         job_id=str(window["job_id"]),
         title=header["title"],
         size=window["window_size"],
-        unknown_count=window["unknown_count"],
-        excluded_count=window["excluded_count"],
         has_more=has_more,
         scan_complete=bool(window["scan_complete"]),
         can_refill=has_more and len(visible) < window["window_size"],
         has_qualification_rules=None
         if criteria is None
         else any(rule.required for rule in criteria),
-        has_effective_criteria=None
-        if criteria is None
-        else any(
-            rule.required
-            or rule.use_rank is not False
-            and rule.tier in {"preferred", "tag"}
-            and rule.use not in {"opportunity", "review"}
-            for rule in criteria
-        ),
-        pending=pending,
-        exclusion_reasons=exclusions,
-        pending_conditions=pending_conditions,
+        has_effective_criteria=effective,
         facet_version=window["facet_version"],
         lexicon_version=window["lexicon_version"],
         archived=archived,
@@ -1056,11 +933,15 @@ def _build_window(
     )
     window = _read_window(connection, window_id)
     criteria = _recommendation_criteria(header, requirements, expansions=expansions)
-    if previous_id is not None:
+    assessed_ids = set()
+    if previous_id is not None and _has_effective_criteria(criteria):
         items = recommend_window_item.c
         previous_owners = connection.scalars(
             select(items.talent_id)
-            .where(items.window_id == previous_id)
+            .where(
+                items.window_id == previous_id,
+                items.decision == RecommendationDecision.ELIGIBLE,
+            )
             .order_by(items.talent_id)
         )
         for owners in previous_owners.partitions(_BATCH_SIZE):
@@ -1073,6 +954,7 @@ def _build_window(
                 now.date(),
                 actor,
                 requirements,
+                assessed_ids=assessed_ids,
             )
     _advance(
         connection,
@@ -1083,6 +965,7 @@ def _build_window(
         actor,
         requirements,
         lanes,
+        assessed_ids=assessed_ids,
     )
     return window_id
 
@@ -1094,8 +977,12 @@ def open_window(engine, settings, job_id, size, actor):
         expansions = requirement_expansions(connection, lexicon_version, requirements)
         expanded_names = _recall_names(connection, settings, expansions)
     facts_token = selected["facts_token"]
-    lanes = _recall_lanes(
-        settings, requirements, expansions, expanded_names, job_context=selected
+    lanes = (
+        _recall_lanes(settings, requirements, expansions, expanded_names, job_context=selected)
+        if _has_effective_criteria(
+            _recommendation_criteria(selected, requirements, expansions=expansions)
+        )
+        else []
     )
     with engine.begin() as connection:
         lock_current_job(connection, job_id, facts_token)
@@ -1151,8 +1038,12 @@ def _resolve_window(engine, settings, window_id):
                 connection, lexicon_version, requirements
             )
             expanded_names = _recall_names(connection, settings, expansions)
-        lanes = _recall_lanes(
-            settings, requirements, expansions, expanded_names, job_context=header
+        lanes = (
+            _recall_lanes(settings, requirements, expansions, expanded_names, job_context=header)
+            if _has_effective_criteria(
+                _recommendation_criteria(header, requirements, expansions=expansions)
+            )
+            else []
         )
         with engine.begin() as connection:
             window = _read_window(connection, window_id, lock=True)
@@ -1249,42 +1140,3 @@ def _recall_names(connection, settings, expansions):
             for catalog, reference, _, _ in options
         },
     )
-
-
-def window_reviews(engine, window_id, query):
-    decision = (
-        RecommendationDecision.UNKNOWN
-        if query.decision == "pending"
-        else RecommendationDecision.EXCLUDED
-    )
-    with engine.connect() as connection:
-        _read_window(connection, window_id)
-        rows = _live_review_rows(
-            connection,
-            window_id,
-            database_now(connection),
-            decision,
-            query.page_size + 1,
-            requirement_id=int(query.requirement_id) if query.requirement_id else None,
-            after_id=int(query.after_id) if query.after_id else 0,
-            contact_permission=query.contact_permission,
-        )
-        items = rows[: query.page_size]
-        return RecommendationReviewPage(
-            items=_reviews_for_rows(connection, items),
-            next_cursor=str(items[-1].id) if len(rows) > query.page_size else None,
-        )
-
-
-def exclusion_details(engine, window_id, requirement_id):
-    with engine.connect() as connection:
-        window = _read_window(connection, window_id)
-        rows = _live_review_rows(
-            connection,
-            window_id,
-            database_now(connection),
-            RecommendationDecision.EXCLUDED,
-            window["window_size"],
-            requirement_id=requirement_id,
-        )
-        return _reviews_for_rows(connection, rows)

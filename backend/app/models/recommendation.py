@@ -114,18 +114,6 @@ recommend_window = Table(
         server_default=text("0"),
     ),
     Column("window_size", mysql.SMALLINT(unsigned=True), nullable=False),
-    Column(
-        "unknown_count",
-        mysql.INTEGER(unsigned=True),
-        nullable=False,
-        server_default=text("0"),
-    ),
-    Column(
-        "excluded_count",
-        mysql.INTEGER(unsigned=True),
-        nullable=False,
-        server_default=text("0"),
-    ),
     *audit_columns(),
     Index("idx_recommend_window_job", "job_id", "job_facts_token", "is_deleted", "id"),
     comment="岗位推荐窗口、画像变更校验和资格扫描游标",

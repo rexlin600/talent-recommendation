@@ -1,254 +1,130 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2448 2004" width="2448" height="2004" role="img" aria-labelledby="title desc" data-diagram-type="architecture" data-style-id="1" data-quality-profile="showcase" data-min-node-gap="40" data-max-bends-per-edge="2" data-max-bridged-crossings="0">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2448 1400" width="2448" height="1400" role="img" aria-labelledby="title desc" data-diagram-type="architecture" data-style-id="1" data-quality-profile="showcase" data-min-node-gap="40" data-max-bends-per-edge="2" data-max-bridged-crossings="0">
   <title id="title">人才推荐管理域架构</title>
-  <desc id="desc">按招聘中岗位的生效画像生成召回请求，复查索引结果并从 MySQL 读取资格候选。窗口逐项核对硬性条件，先比较有证据的优先条件命中总数，再依次比较高、常规、补充优先级的命中数、有证据的岗位标签加分、求职意向与人才 ID，保存首次推荐时间和补位游标。</desc>
+  <desc id="desc">以岗找人的主链从招聘项目、检索候选到硬性资格核验、合格者排序和正式入席。工作台只展示当前合格席位；缺证与明确不符只用于评测和调试，不形成候选名单。</desc>
   <style>
-text{font-family:'Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif;fill:#183138}
-.heading{font-size:49px;font-weight:700}.subtitle{font-size:23px;fill:#3d565b}
-.section,.component{font-size:28px;font-weight:700}.copy,.muted,.primary,.stop,.key,.table-head{font-size:21px}
-.copy{fill:#244047}.muted{fill:#405a60}.primary{fill:#225b60;font-weight:700}.stop{fill:#8b3e2c;font-weight:600}
-.key{fill:#254f51;font-weight:700}.table-head{font-weight:700}
-</style>
+    text { font-family: 'Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif; fill: #183138; }
+    .heading { font-size: 49px; font-weight: 700; }
+    .subtitle { font-size: 23px; fill: #3d565b; }
+    .section { font-size: 28px; font-weight: 700; }
+    .component { font-size: 26px; font-weight: 700; }
+    .detail,.muted,.primary,.stop { font-size: 21px; }
+    .muted { fill: #405a60; } .primary { fill: #225b60; font-weight: 700; }
+    .stop { fill: #8b3e2c; font-weight: 600; }
+    .flow { fill: none; stroke: #28565f; stroke-width: 2.4; marker-end: url(#arrow); }
+  </style>
   <defs>
-    <marker id="arrow" viewBox="0 0 10 10" markerWidth="8" markerHeight="8" refX="9" refY="5" orient="auto">
-      <path d="M 0 1 L 9 5 L 0 9 Z" fill="#28565f" />
-    </marker>
+    <marker id="arrow" viewBox="0 0 10 10" markerWidth="8" markerHeight="8" refX="9" refY="5" orient="auto"><path d="M 0 1 L 9 5 L 0 9 Z" fill="#28565f"/></marker>
   </defs>
-  <rect x="0" y="0" width="2448" height="2004" fill="#fff" data-graph-role="background" />
+  <rect x="0" y="0" width="2448" height="1400" fill="#ffffff" data-graph-role="background"/>
   <g id="heading" data-graph-role="reserved" data-graph-bounds="48 29 2400 131">
     <text x="48" y="79" class="heading">人才推荐管理域架构</text>
-    <text x="48" y="119" class="subtitle">以岗找人 / 招聘中项目 → 生效画像 → 多路召回 → 资格核验 → 候选席位</text>
+    <text x="48" y="119" class="subtitle">以岗找人 · 先核验资格，再排序，只把有证据的合格人才放进推荐窗口</text>
   </g>
-  <rect x="28" y="151" width="2392" height="212" rx="14" fill="#f5f9f7" stroke="#b9ceca" stroke-width="1.5" stroke-dasharray="5 5" />
+  <g id="main-chain" data-graph-role="container" data-graph-bounds="28 150 2420 446">
+    <rect x="28" y="150" width="2392" height="296" rx="14" fill="#f5f9f7" stroke="#b9ceca" stroke-width="1.4"/>
+    <text x="52" y="191" class="section">正式推荐主链</text>
+    <text x="52" y="222" class="muted">岗位需在有效期内并具有生效画像。项目读取不触发候选扫描。</text>
+  </g>
   <g id="relationships">
-    <path id="target-profile--compile" data-graph-role="edge" data-source="target-profile" data-target="compile" d="M 546 262 L 666 262" fill="none" stroke="#28565f" stroke-width="2.6" marker-end="url(#arrow)" />
-    <path id="compile--prefilter" data-graph-role="edge" data-source="compile" data-target="prefilter" d="M 1164 262 L 1284 262" fill="none" stroke="#28565f" stroke-width="2.6" marker-end="url(#arrow)" />
-    <path id="index--prefilter" data-graph-role="edge" data-source="index" data-target="prefilter" d="M 1902 262 L 1782 262" fill="none" stroke="#28565f" stroke-width="2.6" marker-end="url(#arrow)" />
-    <path id="prefilter--lexical" data-graph-role="edge" data-source="prefilter" data-target="lexical" d="M 1398 339 L 1398 397 L 1080 397 L 1080 466" fill="none" stroke="#28565f" stroke-width="2.6" marker-end="url(#arrow)" />
-    <path id="prefilter--vector" data-graph-role="edge" data-source="prefilter" data-target="vector" d="M 1652 339 L 1652 466" fill="none" stroke="#28565f" stroke-width="2.6" marker-end="url(#arrow)" />
-    <path id="lexical--merge" data-graph-role="edge" data-source="lexical" data-target="merge" d="M 618 823 L 618 883" fill="none" stroke="#28565f" stroke-width="2.6" marker-end="url(#arrow)" />
-    <path id="vector--merge" data-graph-role="edge" data-source="vector" data-target="merge" d="M 1830 823 L 1830 883" fill="none" stroke="#28565f" stroke-width="2.6" marker-end="url(#arrow)" />
-    <path id="merge--verify" data-graph-role="edge" data-source="merge" data-target="verify" d="M 297 986 L 297 1066" fill="none" stroke="#28565f" stroke-width="2.6" marker-end="url(#arrow)" />
-    <path id="verify--dimensions" data-graph-role="edge" data-source="verify" data-target="dimensions" d="M 546 1160 L 666 1160" fill="none" stroke="#28565f" stroke-width="2.6" marker-end="url(#arrow)" />
-    <path id="dimensions--score" data-graph-role="edge" data-source="dimensions" data-target="score" d="M 1164 1160 L 1284 1160" fill="none" stroke="#28565f" stroke-width="2.6" marker-end="url(#arrow)" />
-    <path id="score--publish" data-graph-role="edge" data-source="score" data-target="publish" d="M 1782 1160 L 1902 1160" fill="none" stroke="#28565f" stroke-width="2.6" marker-end="url(#arrow)" />
+    <path id="load--recall" data-graph-role="edge" data-source="load" data-target="recall" d="M 472 337 H 530" class="flow"/>
+    <path id="recall--gate" data-graph-role="edge" data-source="recall" data-target="gate" d="M 954 337 H 1012" class="flow"/>
+    <path id="gate--rank" data-graph-role="edge" data-source="gate" data-target="rank" d="M 1436 337 H 1494" class="flow"/>
+    <path id="rank--publish" data-graph-role="edge" data-source="rank" data-target="publish" d="M 1918 337 H 1976" class="flow"/>
   </g>
-  <g id="input-heading" data-graph-role="reserved" data-graph-bounds="48 157 482 185">
-    <text x="48" y="179" class="table-head">岗位条件与检索输入</text>
+  <g id="load" data-graph-role="node" data-node-id="load" data-graph-bounds="48 242 472 422">
+    <rect x="48" y="242" width="424" height="180" rx="12" fill="#fcf3dd" stroke="#dec58b" stroke-width="1.5"/>
+    <text x="72" y="284" class="component">1. 确认岗位与规则</text>
+    <text x="72" y="324" class="detail">读取已确认档案及生效岗位画像</text>
+    <text x="72" y="356" class="detail">编译硬性、优先与加分条件</text>
+    <text x="72" y="388" class="detail">冻结岗位与词库版本</text>
   </g>
-  <g id="target-profile" data-graph-role="node" data-node-id="target-profile" data-graph-bounds="48 193 546 339">
-    <rect x="48" y="193" width="498" height="146" rx="12" fill="#fcf3dd" stroke="#dec58b" stroke-width="1.5" />
-    <text x="72" y="235" class="component">读取招聘中岗位</text>
-    <text x="72" y="267" class="copy">校验档案已确认且在有效期内</text>
-    <text x="72" y="295" class="copy">读取当前生效的岗位画像条件</text>
-    <text x="72" y="323" class="copy">记录档案和画像的变更令牌</text>
+  <g id="recall" data-graph-role="node" data-node-id="recall" data-graph-bounds="530 242 954 422">
+    <rect x="530" y="242" width="424" height="180" rx="12" fill="#eaf4f9" stroke="#accfdf" stroke-width="1.5"/>
+    <text x="554" y="284" class="component">2. 召回候选线索</text>
+    <text x="554" y="324" class="detail">读取有效索引和 MySQL 底池</text>
+    <text x="554" y="356" class="detail">回查人才画像与索引代次</text>
+    <text x="554" y="388" class="detail">按人才 ID 去重</text>
   </g>
-  <g id="compile" data-graph-role="node" data-node-id="compile" data-graph-bounds="666 193 1164 339">
-    <rect x="666" y="193" width="498" height="146" rx="12" fill="#f9eee7" stroke="#e5bfa9" stroke-width="1.5" />
-    <text x="690" y="235" class="component">编译已启用条件</text>
-    <text x="690" y="267" class="copy">硬性条件、优先条件、岗位标签</text>
-    <text x="690" y="295" class="copy">展开复合条件，提取词条及标准概念</text>
-    <text x="690" y="323" class="copy">按条件层级和优先级组织检索词</text>
+  <g id="gate" data-graph-role="node" data-node-id="gate" data-graph-bounds="1012 242 1436 422">
+    <rect x="1012" y="242" width="424" height="180" rx="12" fill="#e8f4f1" stroke="#a9cfc5" stroke-width="1.5"/>
+    <text x="1036" y="284" class="component">3. 核验硬性条件</text>
+    <text x="1036" y="324" class="primary">所有硬条件均须有证据支持</text>
+    <text x="1036" y="356" class="detail">保障条件组范围与同段关系</text>
+    <text x="1036" y="388" class="detail">缺证、部分满足、不符合均不入席</text>
   </g>
-  <g id="prefilter" data-graph-role="node" data-node-id="prefilter" data-graph-bounds="1284 193 1782 339">
-    <rect x="1284" y="193" width="498" height="146" rx="12" fill="#e8f4f1" stroke="#a9cfc5" stroke-width="1.5" />
-    <text x="1308" y="235" class="component">准备可用检索通道</text>
-    <text x="1308" y="267" class="copy">ES 按已发布信号做词法检索</text>
-    <text x="1308" y="295" class="copy">启用后由 DashVector 补充语义召回</text>
-    <text x="1308" y="323" class="copy">候选进入 MySQL 资格核验</text>
+  <g id="rank" data-graph-role="node" data-node-id="rank" data-graph-bounds="1494 242 1918 422">
+    <rect x="1494" y="242" width="424" height="180" rx="12" fill="#fcf3dd" stroke="#dec58b" stroke-width="1.5"/>
+    <text x="1518" y="284" class="component">4. 只给合格者排序</text>
+    <text x="1518" y="324" class="detail">优先命中总数及分级优先级</text>
+    <text x="1518" y="356" class="detail">随后比较加分项与求职意向</text>
+    <text x="1518" y="388" class="detail">最后以人才 ID 稳定破同分</text>
   </g>
-  <g id="index" data-graph-role="node" data-node-id="index" data-graph-bounds="1902 193 2400 339">
-    <rect x="1902" y="193" width="498" height="146" rx="12" fill="#edf4e9" stroke="#b9d2b2" stroke-width="1.5" />
-    <text x="1926" y="235" class="component">人才检索投影</text>
-    <text x="1926" y="267" class="copy">本人实操从已确认经历提取，保留原文</text>
-    <text x="1926" y="295" class="copy">画像发布后投影到 ES 与已启用向量库</text>
-    <text x="1926" y="323" class="copy">两路各自确认人才 ID、画像版本和代次</text>
+  <g id="publish" data-graph-role="node" data-node-id="publish" data-graph-bounds="1976 242 2400 422">
+    <rect x="1976" y="242" width="424" height="180" rx="12" fill="#edf4e9" stroke="#b9d2b2" stroke-width="1.5"/>
+    <text x="2000" y="284" class="component">5. 正式入席</text>
+    <text x="2000" y="324" class="detail">入席时记录首次推荐时间</text>
+    <text x="2000" y="356" class="detail">只保存合格匹配与逐条证据</text>
+    <text x="2000" y="388" class="detail">补位沿原上界续扫，不挤掉有效席位</text>
   </g>
-  <g id="recall-heading" data-graph-role="reserved" data-graph-bounds="48 383 1048 454">
-    <text x="48" y="416" class="section">词法与向量召回</text>
-    <text x="48" y="448" class="subtitle">按可检索的职业条件提交查询，求职意向在候选核验后参与排序。</text>
+  <g id="inputs-and-evidence" data-graph-role="container" data-graph-bounds="28 474 2420 771">
+    <rect x="28" y="474" width="2392" height="297" rx="14" fill="#eaf4f9" stroke="#accfdf" stroke-width="1.4"/>
+    <text x="52" y="515" class="section">核验所依赖的数据</text>
+    <text x="52" y="546" class="muted">各通道只提供线索或事实，没有任何来源可以绕过硬性条件。</text>
   </g>
-  <g id="lexical" data-graph-role="node" data-node-id="lexical" data-graph-bounds="48 466 1188 823">
-    <rect x="48" y="466" width="1140" height="357" rx="12" fill="#eaf4f9" stroke="#accfdf" stroke-width="1.5" />
-    <text x="72" y="508" class="component">Elasticsearch · 词法召回</text>
-    <text x="72" y="542" class="muted">按已发布词法标签和标准概念召回，高优先级词项提升权重。</text>
-    <rect x="64" y="558" width="1108" height="38" rx="5" fill="#dceef6" stroke="none" stroke-width="1.5" />
-    <text x="72" y="583" class="table-head">检索主题</text>
-    <text x="286" y="583" class="table-head">定位</text>
-    <text x="404" y="583" class="table-head">检索线索与适用问题</text>
-    <text x="72" y="621" class="table-head">求职意向</text>
-    <text x="286" y="621" class="primary">排序</text>
-    <text x="404" y="621" class="copy">匹配阶段读取候选人的明确意向</text>
-    <path d="M 64 632 H 1172" fill="none" stroke="#c2dce8" />
-    <text x="72" y="656" class="table-head">行业相关性</text>
-    <text x="286" y="656" class="primary">检索</text>
-    <text x="404" y="656" class="copy">标准行业编码及已发布的职业标签</text>
-    <path d="M 64 667 H 1172" fill="none" stroke="#c2dce8" />
-    <text x="72" y="691" class="table-head">岗位相关性</text>
-    <text x="286" y="691" class="primary">检索</text>
-    <text x="404" y="691" class="copy">实际岗位、职能和项目角色</text>
-    <path d="M 64 702 H 1172" fill="none" stroke="#c2dce8" />
-    <text x="72" y="726" class="table-head">经验与经历</text>
-    <text x="286" y="726" class="muted">检索</text>
-    <text x="404" y="726" class="copy">有来源的项目角色、实践工具和岗位职责标签</text>
-    <path d="M 64 737 H 1172" fill="none" stroke="#c2dce8" />
-    <text x="72" y="761" class="table-head">个人优势</text>
-    <text x="286" y="761" class="muted">检索</text>
-    <text x="404" y="761" class="copy">可检索的经验标签和岗位能力线索</text>
-    <path d="M 64 772 H 1172" fill="none" stroke="#c2dce8" />
-    <text x="72" y="796" class="table-head">岗位标签</text>
-    <text x="286" y="796" class="primary">检索</text>
-    <text x="404" y="796" class="copy">按岗位条件和可用的已发布信号检索</text>
+  <g id="retrieval" data-graph-role="node" data-node-id="retrieval" data-graph-bounds="48 565 796 749">
+    <rect x="48" y="565" width="748" height="184" rx="12" fill="#eaf4f9" stroke="#accfdf" stroke-width="1.5"/>
+    <text x="72" y="607" class="component">索引线索 · 提高召回广度</text>
+    <text x="72" y="647" class="detail">Elasticsearch：已发布标签、标准行业、职位和职能。</text>
+    <text x="72" y="679" class="detail">DashVector（启用时）：查相邻职业概念，回查发布来源。</text>
+    <text x="72" y="711" class="detail">无有效硬性条件或排序条件时不扫描，不返回宽泛名单。</text>
   </g>
-  <g id="vector" data-graph-role="node" data-node-id="vector" data-graph-bounds="1260 466 2400 823">
-    <rect x="1260" y="466" width="1140" height="357" rx="12" fill="#f1ebf8" stroke="#ccb9e2" stroke-width="1.5" />
-    <text x="1284" y="508" class="component">DashVector · 向量召回</text>
-    <text x="1284" y="542" class="muted">检索查询词向量与已投影的标准职业概念。</text>
-    <rect x="1276" y="558" width="1108" height="38" rx="5" fill="#e8def3" stroke="none" stroke-width="1.5" />
-    <text x="1284" y="583" class="table-head">检索主题</text>
-    <text x="1498" y="583" class="table-head">定位</text>
-    <text x="1616" y="583" class="table-head">检索线索与适用问题</text>
-    <text x="1284" y="621" class="table-head">求职意向</text>
-    <text x="1498" y="621" class="muted">排序</text>
-    <text x="1616" y="621" class="copy">意向核对使用 MySQL 画像中的明确意向</text>
-    <path d="M 1276 632 H 2384" fill="none" stroke="#dacde9" />
-    <text x="1284" y="656" class="table-head">行业相关性</text>
-    <text x="1498" y="656" class="muted">检索</text>
-    <text x="1616" y="656" class="copy">已绑定的行业概念</text>
-    <path d="M 1276 667 H 2384" fill="none" stroke="#dacde9" />
-    <text x="1284" y="691" class="table-head">岗位相关性</text>
-    <text x="1498" y="691" class="muted">检索</text>
-    <text x="1616" y="691" class="copy">已绑定的职位与职能概念</text>
-    <path d="M 1276 702 H 2384" fill="none" stroke="#dacde9" />
-    <text x="1284" y="726" class="table-head">经验与经历</text>
-    <text x="1498" y="726" class="primary">补召</text>
-    <text x="1616" y="726" class="copy">用明确条件补召相近的职业概念</text>
-    <path d="M 1276 737 H 2384" fill="none" stroke="#dacde9" />
-    <text x="1284" y="761" class="table-head">个人优势</text>
-    <text x="1498" y="761" class="primary">回查</text>
-    <text x="1616" y="761" class="copy">向量命中后回查任职、项目与证据</text>
-    <path d="M 1276 772 H 2384" fill="none" stroke="#dacde9" />
-    <text x="1284" y="796" class="table-head">岗位标签</text>
-    <text x="1498" y="796" class="muted">核验</text>
-    <text x="1616" y="796" class="copy">用于补充召回，排序前在 MySQL 核对证据</text>
+  <g id="verified-facts" data-graph-role="node" data-node-id="verified-facts" data-graph-bounds="850 565 1598 749">
+    <rect x="850" y="565" width="748" height="184" rx="12" fill="#e8f4f1" stroke="#a9cfc5" stroke-width="1.5"/>
+    <text x="874" y="607" class="component">已确认履历 · 提供本人实践证据</text>
+    <text x="874" y="647" class="detail">MySQL 回查画像版本、来源和个人实际任职／项目范围。</text>
+    <text x="874" y="679" class="detail">领域、工具及任务的组合证据须符合该条招聘要求。</text>
+    <text x="874" y="711" class="detail">标题、培训、团队使用或求职意向不能证明个人实操。</text>
   </g>
-  <g id="merge" data-graph-role="node" data-node-id="merge" data-graph-bounds="48 883 2400 986">
-    <rect x="48" y="883" width="2352" height="103" rx="12" fill="#e8f4f1" stroke="#a9cfc5" stroke-width="1.5" />
-    <text x="72" y="924" class="component">合并召回与 MySQL 候选底池</text>
-    <text x="72" y="959" class="copy">索引命中回查人才、画像版本和代次。候选与 MySQL 扫描结果按人才 ID 去重，逐项核对当前画像证据。</text>
+  <g id="calibration" data-graph-role="node" data-node-id="calibration" data-graph-bounds="1652 565 2400 749">
+    <rect x="1652" y="565" width="748" height="184" rx="12" fill="#f1ebf8" stroke="#ccb9e2" stroke-width="1.5"/>
+    <text x="1676" y="607" class="component">条件与口径 · 保留限定和例外</text>
+    <text x="1676" y="647" class="detail">行业、岗位／职能可直接进入硬性或优先条件。</text>
+    <text x="1676" y="679" class="detail">对照发布的字段字典、概念关系与词库版本。</text>
+    <text x="1676" y="711" class="detail">“接受自考学历”是单向许可，不作为额外筛选或加分。</text>
   </g>
-  <g id="ranking-heading" data-graph-role="reserved" data-graph-bounds="48 1008 282 1048">
-    <text x="48" y="1039" class="section">核验、排序与发布</text>
+  <g id="workbench" data-graph-role="container" data-graph-bounds="28 799 2420 1087">
+    <rect x="28" y="799" width="2392" height="288" rx="14" fill="#f5f9f7" stroke="#b9ceca" stroke-width="1.4"/>
+    <text x="52" y="840" class="section">工作台只展示当前合格人才</text>
+    <text x="52" y="871" class="muted">桌面左侧选择岗位，右侧展示当前项目的推荐名单。拒绝错位的岗位和窗口组合。</text>
   </g>
-  <g id="verify" data-graph-role="node" data-node-id="verify" data-graph-bounds="48 1066 546 1255">
-    <rect x="48" y="1066" width="498" height="189" rx="12" fill="#e8f4f1" stroke="#a9cfc5" stroke-width="1.5" />
-    <text x="72" y="1108" class="component">核验硬性条件</text>
-    <text x="72" y="1141" class="copy">硬性行业、岗位与其他门槛均须有证据</text>
-    <text x="72" y="1170" class="copy">按全部、任一和同段关系核验硬性条件</text>
-    <text x="72" y="1199" class="copy">不符合、缺证或人工核验未通过：不推荐</text>
-    <text x="72" y="1228" class="copy">全部硬条件有证据支持，才可进入推荐</text>
+  <g id="projects" data-graph-role="node" data-node-id="projects" data-graph-bounds="48 890 732 1064">
+    <rect x="48" y="890" width="684" height="174" rx="12" fill="#e8f4f1" stroke="#a9cfc5" stroke-width="1.5"/>
+    <text x="72" y="932" class="component">左栏 25% · 招聘中项目</text>
+    <text x="72" y="972" class="detail">按岗位或用人单位搜索，选择相应岗位档案。</text>
+    <text x="72" y="1004" class="detail">无生效画像、未生成窗口与已核验无人入席分别提示。</text>
+    <text x="72" y="1036" class="detail">仅显示职位名称、计划人数、待招人数和招聘状态。</text>
   </g>
-  <g id="dimensions" data-graph-role="node" data-node-id="dimensions" data-graph-bounds="666 1066 1164 1255">
-    <rect x="666" y="1066" width="498" height="189" rx="12" fill="#eaf4f9" stroke="#accfdf" stroke-width="1.5" />
-    <text x="690" y="1108" class="component">核对求职意向</text>
-    <text x="690" y="1141" class="copy">逐组比较候选人明确表达的意向</text>
-    <text x="690" y="1170" class="copy">地点、用工与办公方式、到岗和薪资</text>
-    <text x="690" y="1199" class="copy">意向结果为相符、资料不足或有差异</text>
-    <text x="690" y="1228" class="copy">采用同一组意向内的证据</text>
+  <g id="eligible-results" data-graph-role="node" data-node-id="eligible-results" data-graph-bounds="774 890 2400 1064">
+    <rect x="774" y="890" width="1626" height="174" rx="12" fill="#eaf4f9" stroke="#accfdf" stroke-width="1.5"/>
+    <text x="798" y="932" class="component">右栏 75% · 推荐人才与命中理由</text>
+    <text x="798" y="972" class="detail">仅展示仍可见、可追溯且完整通过硬性条件的正式席位；有空席才续扫补位。</text>
+    <text x="798" y="1004" class="detail">保留内部筛选进度、去重与反馈记录；工作台不提供历史或快照入口。</text>
+    <text x="798" y="1036" class="detail">反馈只对仍合格可见的当前席位；不设待核验／排除入口，不用缺证人员补满。</text>
   </g>
-  <g id="score" data-graph-role="node" data-node-id="score" data-graph-bounds="1284 1066 1782 1255">
-    <rect x="1284" y="1066" width="498" height="189" rx="12" fill="#fcf3dd" stroke="#dec58b" stroke-width="1.5" />
-    <text x="1308" y="1108" class="component">按优先条件命中排序</text>
-    <text x="1308" y="1141" class="key">先比有证据的优先条件命中总数</text>
-    <text x="1308" y="1170" class="copy">同数依次比高、常规、补充级命中数</text>
-    <text x="1308" y="1199" class="copy">优先并列再比加分，并列后比较求职意向</text>
-    <text x="1308" y="1228" class="copy">仍并列时按人才 ID 升序</text>
+  <g id="audit-example" data-graph-role="container" data-graph-bounds="28 1115 2420 1351">
+    <rect x="28" y="1115" width="2392" height="236" rx="14" fill="#f5f9f7" stroke="#b9ceca" stroke-width="1.4"/>
+    <text x="52" y="1156" class="section">不能入席的情况如何处理</text>
+    <text x="52" y="1187" class="muted">概念示例：岗位硬性要求“大专及以上”且“持有有效低压电工作业证”。</text>
   </g>
-  <g id="publish" data-graph-role="node" data-node-id="publish" data-graph-bounds="1902 1066 2400 1255">
-    <rect x="1902" y="1066" width="498" height="189" rx="12" fill="#edf4e9" stroke="#b9d2b2" stroke-width="1.5" />
-    <text x="1926" y="1108" class="component">发布并维护窗口</text>
-    <text x="1926" y="1141" class="key">占用席位时记录首次推荐时间</text>
-    <text x="1926" y="1170" class="copy">有空席才继续核验补位，并非下一批</text>
-    <text x="1926" y="1199" class="copy">读取或补位时校验当前岗位资格</text>
-    <text x="1926" y="1228" class="copy">画像或规则变更创建替代窗口</text>
+  <g id="candidate-example" data-graph-role="node" data-node-id="candidate-example" data-graph-bounds="48 1206 1198 1328">
+    <rect x="48" y="1206" width="1150" height="122" rx="12" fill="#edf4e9" stroke="#b9d2b2" stroke-width="1.5"/>
+    <text x="72" y="1248" class="component">工作台 · 只展示通过硬门槛的席位</text>
+    <text x="72" y="1288" class="primary">两项均获证据支持 → 可进入合格排序；有反证或缺少证照资料 → 不入席。</text>
   </g>
-  <path d="M 48 1288 H 2400" fill="none" stroke="#cbd7d9" />
-  <g id="example-heading" data-graph-role="reserved" data-graph-bounds="48 1299 2400 1375">
-    <text x="48" y="1331" class="section">画像算例 · 制造改善人才</text>
-    <text x="48" y="1364" class="subtitle">学历大专及以上和有效低压电工作业证用于资格核验。岗位在苏州，意向由候选人表达的期望地点等字段核对。</text>
+  <g id="offline-diagnostics" data-graph-role="node" data-node-id="offline-diagnostics" data-graph-bounds="1250 1206 2400 1328">
+    <rect x="1250" y="1206" width="1150" height="122" rx="12" fill="#f1ebf8" stroke="#ccb9e2" stroke-width="1.5"/>
+    <text x="1274" y="1248" class="component">内部评测／调试 · 区分资料不足与明确不符</text>
+    <text x="1274" y="1288" class="detail">诊断保留区别，不用于工作台列表、正式候选席位或页面反馈。</text>
   </g>
-  <g id="example-cases" data-graph-role="reserved" data-graph-bounds="48 1390 1188 1655">
-    <rect x="48" y="1390" width="1140" height="265" rx="12" fill="#f1ebf8" stroke="#ccb9e2" stroke-width="1.5" />
-    <text x="72" y="1427" class="component">逐阶段判定</text>
-    <text x="72" y="1460" class="table-head">候选资料</text>
-    <text x="614" y="1460" class="table-head">处理结果</text>
-    <path d="M 64 1473 H 1172" fill="none" stroke="#dacde9" />
-    <text x="72" y="1497" class="copy">甲 · 优化换型，耗时从 40 分钟降至 20 分钟</text>
-    <text x="614" y="1497" class="copy">学历及证照均有效，资格已通过</text>
-    <path d="M 64 1507 H 1172" fill="none" stroke="#dacde9" />
-    <text x="72" y="1531" class="copy">乙 · 履历写有生产工程、精益改善</text>
-    <text x="614" y="1531" class="copy">学历及证照均有效，资格已通过</text>
-    <path d="M 64 1541 H 1172" fill="none" stroke="#dacde9" />
-    <text x="72" y="1565" class="copy">丙 · 最高学历为高中</text>
-    <text x="614" y="1565" class="stop">学历门槛不符合</text>
-    <path d="M 64 1575 H 1172" fill="none" stroke="#dacde9" />
-    <text x="72" y="1599" class="copy">丁 · 换型经历命中，电工作业证已注销</text>
-    <text x="614" y="1599" class="stop">有效证照门槛不符合</text>
-    <path d="M 64 1609 H 1172" fill="none" stroke="#dacde9" />
-    <text x="72" y="1633" class="copy">戊 · 简历缺少可核对的证照记录</text>
-    <text x="614" y="1633" class="muted">证照资料不足，待核验</text>
-  </g>
-  <g id="example-scores" data-graph-role="reserved" data-graph-bounds="1260 1390 2400 1655">
-    <rect x="1260" y="1390" width="1140" height="265" rx="12" fill="#edf4e9" stroke="#b9d2b2" stroke-width="1.5" />
-    <text x="1284" y="1427" class="component">通过者排序 · 优先条件命中总数先比</text>
-    <text x="1284" y="1460" class="table-head">候选</text>
-    <text x="1468" y="1460" class="table-head" text-anchor="middle">优先总数</text>
-    <text x="1582" y="1460" class="table-head" text-anchor="middle">高</text>
-    <text x="1696" y="1460" class="table-head" text-anchor="middle">常规</text>
-    <text x="1810" y="1460" class="table-head" text-anchor="middle">补充</text>
-    <text x="1924" y="1460" class="table-head" text-anchor="middle">求职意向</text>
-    <text x="2056" y="1460" class="table-head" text-anchor="middle">标签命中</text>
-    <text x="2250" y="1460" class="table-head" text-anchor="middle">展示分</text>
-    <path d="M 1276 1473 H 2384" fill="none" stroke="#cddfc7" />
-    <text x="1284" y="1497" class="copy">排序规则</text>
-    <text x="1468" y="1497" class="copy" text-anchor="middle">先比</text>
-    <text x="1582" y="1497" class="copy" text-anchor="middle">第 2</text>
-    <text x="1696" y="1497" class="copy" text-anchor="middle">第 3</text>
-    <text x="1810" y="1497" class="copy" text-anchor="middle">第 4</text>
-    <text x="1924" y="1497" class="copy" text-anchor="middle">第 5</text>
-    <text x="2056" y="1497" class="copy" text-anchor="middle">第 6</text>
-    <text x="2250" y="1497" class="copy" text-anchor="middle">优先项每项 2 分</text>
-    <path d="M 1276 1507 H 2384" fill="none" stroke="#cddfc7" />
-    <text x="1284" y="1531" class="key">第 1 名 · 乙</text>
-    <text x="1468" y="1531" class="key" text-anchor="middle">2</text>
-    <text x="1582" y="1531" class="key" text-anchor="middle">0</text>
-    <text x="1696" y="1531" class="key" text-anchor="middle">2</text>
-    <text x="1810" y="1531" class="key" text-anchor="middle">0</text>
-    <text x="1924" y="1531" class="key" text-anchor="middle">资料不足</text>
-    <text x="2056" y="1531" class="key" text-anchor="middle">0</text>
-    <text x="2250" y="1531" class="key" text-anchor="middle">4</text>
-    <path d="M 1276 1541 H 2384" fill="none" stroke="#cddfc7" />
-    <text x="1284" y="1565" class="copy">第 2 名 · 甲</text>
-    <text x="1468" y="1565" class="copy" text-anchor="middle">1</text>
-    <text x="1582" y="1565" class="copy" text-anchor="middle">1</text>
-    <text x="1696" y="1565" class="copy" text-anchor="middle">0</text>
-    <text x="1810" y="1565" class="copy" text-anchor="middle">0</text>
-    <text x="1924" y="1565" class="copy" text-anchor="middle">相符</text>
-    <text x="2056" y="1565" class="copy" text-anchor="middle">1</text>
-    <text x="2250" y="1565" class="copy" text-anchor="middle">2</text>
-    <text x="1284" y="1601" class="muted">只计有证据的命中，同段条件组按一组计。仍并列时按人才 ID 升序。</text>
-    <text x="1284" y="1633" class="key">乙命中两项优先条件，排在命中一项的甲前。</text>
-  </g>
-  <g id="workspace-journey">
-    <line x1="48" y1="1689" x2="2400" y2="1689" stroke="#b9ceca"/>
-    <text x="48" y="1740" class="section">以岗找人工作台</text>
-    <text x="48" y="1780" class="muted">两个区域共享选中岗位；切换时只展示该岗位的推荐数据。</text>
-    <rect x="48" y="1810" width="684" height="148" rx="10" fill="#edf5f1" stroke="#b9ceca"/>
-    <text x="75" y="1854" class="component">左栏 30% · 招聘中项目</text>
-    <text x="75" y="1895" class="copy">岗位档案及招聘状态来自 job 与 job_basic。</text>
-    <text x="75" y="1931" class="muted">搜索、选择岗位；招聘状态不等于画像可推荐。</text>
-    <rect x="762" y="1810" width="1638" height="148" rx="10" fill="#eff5fa" stroke="#b9cbdc"/>
-    <text x="792" y="1854" class="component">右栏 70% · 当前岗位的人才推荐</text>
-    <text x="792" y="1895" class="copy">在窗口内查看已入席人才、分级命中及证据；待核验与明确排除按条件翻页。</text>
-    <text x="792" y="1931" class="muted">实时已入席人才按可见性补读姓名；历史窗口查询与当期推荐独立。</text>
-  </g>
+    <text x="48" y="1384" class="muted">岗位域与人才域保留档案和画像；推荐域仅负责窗口、匹配结果、证据与席位反馈。</text>
 </svg>

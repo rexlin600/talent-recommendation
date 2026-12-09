@@ -4,6 +4,7 @@ from uuid import UUID
 
 from pydantic import Field, model_validator
 
+from app.common.enums.job_enums import JobStatus
 from app.schemas.common.request import PageRequest
 from app.schemas.portrait_fit import RequirementResult
 from app.schemas.resume.profile import Reason, RecordId, ResumeData
@@ -48,7 +49,9 @@ class RecommendationProject(ResumeData):
     id: RecordId
     title: str
     company: str | None
+    planned_headcount: int | None = Field(ge=0)
     open_headcount: int | None = Field(ge=0)
+    status: JobStatus
     ready: bool
     latest_window_id: RecordId | None
 
@@ -107,49 +110,17 @@ class RecommendationCandidate(ResumeData):
     feedback: list[RecommendationFeedback] = Field(default_factory=list)
 
 
-class RecommendationReview(ResumeData):
-    talent_id: RecordId
-    profile_version: int
-    contact_permission: Literal["confirmed", "unknown"] = "unknown"
-    requirements: list[RequirementResult]
-    feedback: list[RecommendationFeedback] = Field(default_factory=list)
-
-
-class RecommendationReviewQuery(ResumeData):
-    decision: Literal["pending", "excluded"]
-    requirement_id: RecordId | None = None
-    after_id: RecordId | None = None
-    contact_permission: Literal["confirmed", "unknown"] | None = None
-    page_size: int = Field(default=20, ge=1, le=100)
-
-
-class RecommendationReviewPage(ResumeData):
-    items: list[RecommendationReview]
-    next_cursor: RecordId | None
-
-
-class RecommendationExclusion(ResumeData):
-    requirement_id: RecordId
-    label: str
-    count: int
-
-
 class RecommendationWindow(ResumeData):
     id: RecordId
     job_id: RecordId
     title: str
     items: list[RecommendationCandidate]
     size: int
-    unknown_count: int
-    excluded_count: int
     has_more: bool
     scan_complete: bool = False
     can_refill: bool = False
     has_qualification_rules: bool | None = None
     has_effective_criteria: bool | None = None
-    pending: list[RecommendationReview] = Field(default_factory=list)
-    exclusion_reasons: list[RecommendationExclusion] = Field(default_factory=list)
-    pending_conditions: list[RecommendationExclusion] = Field(default_factory=list)
     facet_version: int | None = None
     lexicon_version: int | None = None
     archived: bool = False

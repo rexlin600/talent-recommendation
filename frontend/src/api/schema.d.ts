@@ -1023,40 +1023,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/recommendations/windows/{window_id}/reviews": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 按条件分页查看当前可复核的待核验或排除证据 */
-        get: operations["listRecommendationReviews"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/recommendations/windows/{window_id}/exclusions/{requirement_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 查看同一硬门槛的有效排除明细 */
-        get: operations["listRecommendationExclusionDetails"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/knowledge/mappings/groups": {
         parameters: {
             query?: never;
@@ -1429,18 +1395,6 @@ export interface components {
             /** Requestid */
             requestId: string;
         };
-        /** ApiResponse[RecommendationReviewPage] */
-        ApiResponse_RecommendationReviewPage_: {
-            status: components["schemas"]["ResponseStatus"];
-            /** Msg */
-            msg: string;
-            data: components["schemas"]["RecommendationReviewPage"] | null;
-            errorCode: components["schemas"]["ErrorCode"] | null;
-            /** Errormsg */
-            errorMsg: string | null;
-            /** Requestid */
-            requestId: string;
-        };
         /** ApiResponse[RecommendationWindow] */
         ApiResponse_RecommendationWindow_: {
             status: components["schemas"]["ResponseStatus"];
@@ -1596,19 +1550,6 @@ export interface components {
             msg: string;
             /** Data */
             data: components["schemas"]["ParseAttempt"][] | null;
-            errorCode: components["schemas"]["ErrorCode"] | null;
-            /** Errormsg */
-            errorMsg: string | null;
-            /** Requestid */
-            requestId: string;
-        };
-        /** ApiResponse[list[RecommendationReview]] */
-        ApiResponse_list_RecommendationReview__: {
-            status: components["schemas"]["ResponseStatus"];
-            /** Msg */
-            msg: string;
-            /** Data */
-            data: components["schemas"]["RecommendationReview"][] | null;
             errorCode: components["schemas"]["ErrorCode"] | null;
             /** Errormsg */
             errorMsg: string | null;
@@ -4690,15 +4631,6 @@ export interface components {
             /** Feedback */
             feedback?: components["schemas"]["RecommendationFeedback"][];
         };
-        /** RecommendationExclusion */
-        RecommendationExclusion: {
-            /** Requirementid */
-            requirementId: string;
-            /** Label */
-            label: string;
-            /** Count */
-            count: number;
-        };
         /** RecommendationFeedback */
         RecommendationFeedback: {
             /** Id */
@@ -4805,36 +4737,15 @@ export interface components {
             title: string;
             /** Company */
             company: string | null;
+            /** Plannedheadcount */
+            plannedHeadcount: number | null;
             /** Openheadcount */
             openHeadcount: number | null;
+            status: components["schemas"]["JobStatus"];
             /** Ready */
             ready: boolean;
             /** Latestwindowid */
             latestWindowId: string | null;
-        };
-        /** RecommendationReview */
-        RecommendationReview: {
-            /** Talentid */
-            talentId: string;
-            /** Profileversion */
-            profileVersion: number;
-            /**
-             * Contactpermission
-             * @default unknown
-             * @enum {string}
-             */
-            contactPermission: "confirmed" | "unknown";
-            /** Requirements */
-            requirements: components["schemas"]["RequirementResult"][];
-            /** Feedback */
-            feedback?: components["schemas"]["RecommendationFeedback"][];
-        };
-        /** RecommendationReviewPage */
-        RecommendationReviewPage: {
-            /** Items */
-            items: components["schemas"]["RecommendationReview"][];
-            /** Nextcursor */
-            nextCursor: string | null;
         };
         /** RecommendationWindow */
         RecommendationWindow: {
@@ -4848,10 +4759,6 @@ export interface components {
             items: components["schemas"]["RecommendationCandidate"][];
             /** Size */
             size: number;
-            /** Unknowncount */
-            unknownCount: number;
-            /** Excludedcount */
-            excludedCount: number;
             /** Hasmore */
             hasMore: boolean;
             /**
@@ -4868,12 +4775,6 @@ export interface components {
             hasQualificationRules?: boolean | null;
             /** Haseffectivecriteria */
             hasEffectiveCriteria?: boolean | null;
-            /** Pending */
-            pending?: components["schemas"]["RecommendationReview"][];
-            /** Exclusionreasons */
-            exclusionReasons?: components["schemas"]["RecommendationExclusion"][];
-            /** Pendingconditions */
-            pendingConditions?: components["schemas"]["RecommendationExclusion"][];
             /** Facetversion */
             facetVersion?: number | null;
             /** Lexiconversion */
@@ -11878,183 +11779,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponse_RecommendationFeedback_"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-        };
-    };
-    listRecommendationReviews: {
-        parameters: {
-            query: {
-                decision: "pending" | "excluded";
-                requirementId?: string | null;
-                afterId?: string | null;
-                contactPermission?: ("confirmed" | "unknown") | null;
-                pageSize?: number;
-            };
-            header?: never;
-            path: {
-                window_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_RecommendationReviewPage_"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-        };
-    };
-    listRecommendationExclusionDetails: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                window_id: string;
-                requirement_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_list_RecommendationReview__"];
                 };
             };
             /** @description Bad Request */

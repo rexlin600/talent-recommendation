@@ -209,7 +209,9 @@ def _project_query():
             j.id,
             b.title,
             b.company_name,
+            b.planned_headcount,
             b.open_headcount,
+            b.status,
             ready.label("ready"),
             case((ready, latest_window)).label("latest_window_id"),
         )
@@ -227,7 +229,9 @@ def _project_row(row):
         "id": str(row.id),
         "title": row.title or f"岗位 #{row.id}",
         "company": row.company_name,
+        "planned_headcount": row.planned_headcount,
         "open_headcount": row.open_headcount,
+        "status": row.status,
         "ready": bool(row.ready),
         "latest_window_id": str(row.latest_window_id)
         if row.latest_window_id is not None

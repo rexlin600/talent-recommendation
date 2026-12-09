@@ -1,27 +1,22 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { recommendationTarget, matchesProject, projectOutsideList, recordWindowFeedback, windowFailure } from '../src/views/recommendations/projectSelection.ts'
-import { hardChecks, matchedCount, rankingAdvantage, questionFor, recommendationListMode, reviewShortfall, verifiedRankingUnits } from '../src/views/recommendations/reviewPresentation.ts'
+import { recommendationTarget, projectOutsideList, recordWindowFeedback, windowFailure } from '../src/views/recommendations/projectSelection.ts'
+import { hardChecks, matchedCount, rankingAdvantage, showRecommendedCandidate, verifiedRankingUnits } from '../src/views/recommendations/reviewPresentation.ts'
 
-test('safe project and historical links keep full BIGINT precision', () => {
+test('project links keep full BIGINT precision', () => {
   const id = '9007199254740993123'
   assert.deepEqual(recommendationTarget(undefined, undefined, undefined), { type: 'none' })
   assert.deepEqual(recommendationTarget(id, undefined, undefined), { type: 'project', id })
-  assert.deepEqual(recommendationTarget(id, '50', 'true'), { type: 'window', id: '50', expectedJob: id, historical: true })
 })
 test('bad links never silently fall back to the first project', () => {
   for (const args of [['0'], [['1', '2']], [''], [null], [undefined, '1.1'], ['2', undefined, 'true'], ['2', '4', 'yes']]) {
     assert.equal(recommendationTarget(...args).type, 'invalid')
   }
 })
-test('a window for another project cannot populate either current or archived links', () => {
-  for (const flag of ['true', 'false', undefined]) {
-    const target = recommendationTarget('1', '9', flag)
-    assert.equal(target.type, 'window')
-    assert.equal(matchesProject('2', target.expectedJob), false)
-    assert.equal(matchesProject('1', target.expectedJob), true)
+test('retired snapshot and mixed links never load recommendation results', () => {
+  for (const params of [[undefined, '9', 'true'], ['1', '9'], ['1', undefined, 'true'], ['1', '9', 'false']]) {
+    assert.equal(recommendationTarget(...params).type, 'invalid')
   }
-  assert.equal(matchesProject('1', undefined), true)
 })
 test('selection outside the searched or paginated project list is explicit', () => {
   assert.equal(projectOutsideList('9', [{id: '8'}], false, ''), true)
@@ -35,11 +30,11 @@ test('selection outside the searched or paginated project list is explicit', () 
 test('late feedback for the same person in another project/window is not painted into this one', () => {
   const current = { id: 'B', items: [{ talentId: '5', feedback: [] }] }
   const feedback = { id: '101' }
-  recordWindowFeedback(current, false, 'A', '5', feedback)
-  recordWindowFeedback(current, true, 'B', '5', feedback)
+  recordWindowFeedback(current, 'A', '5', feedback)
+  recordWindowFeedback(current, 'B', '6', feedback)
   assert.deepEqual(current.items[0].feedback, [])
-  recordWindowFeedback(current, false, 'B', '5', feedback)
-  recordWindowFeedback(current, false, 'B', '5', feedback)
+  recordWindowFeedback(current, 'B', '5', feedback)
+  recordWindowFeedback(current, 'B', '5', feedback)
   assert.deepEqual(current.items[0].feedback, [feedback])
 })
 
@@ -54,30 +49,11 @@ test('confirmed missing/stale windows invalidate, but transient poll errors keep
   }
 })
 
-test('only unknown or partially supported hard conditions need a qualification follow-up', () => {
-  for (const state of ['unknown', 'partial', 'gap', 'supported']) {
-    assert.equal(reviewShortfall({ required: false, state }), false)
-  }
-  assert.equal(reviewShortfall({ required: true, state: 'unknown' }), true)
-  assert.equal(reviewShortfall({ required: true, state: 'partial' }), true)
-  assert.equal(reviewShortfall({ required: true, state: 'gap' }), false)
-  assert.equal(questionFor({ requirement: '值班', reviewQuestion: '是否能值周末班？' }), '是否能值周末班？')
-  assert.match(questionFor({ requirement: '工作年限' }), /工作年限/)
-})
-
 test('missing legacy ranking detail is distinct from zero verified ranking hits', () => {
   assert.equal(matchedCount(undefined), null)
   assert.equal(matchedCount([]), null)
   assert.equal(matchedCount([0, 0, 0]), 0)
   assert.equal(matchedCount([1, 2, 0]), 3)
-})
-
-test('only reliable scope metadata distinguishes browse-only and rank-only results', () => {
-  assert.equal(recommendationListMode(false, false, false), 'browse')
-  assert.equal(recommendationListMode(false, true, false), 'rank-only')
-  assert.equal(recommendationListMode(false, true, true), 'recommendation')
-  assert.equal(recommendationListMode(false, undefined, null), 'recommendation')
-  assert.equal(recommendationListMode(true, false, false), 'historical')
 })
 
 test('relative ranking explains the deciding rule and never credits a tie or missing data', () => {
@@ -132,4 +108,19 @@ test('occupation filters require proof from the configured hard or preferred con
   ] }
   assert.equal(hasOccupationalCondition([group], 'role', true), true)
   assert.equal(hasOccupationalCondition([group], 'industry', true), false)
+})
+
+test('published ranking-only recommendations never require soft hits, but unknown hard evidence remains hidden', () => {
+  const rankOnly = { hasEffectiveCriteria: true, hasQualificationRules: false }
+  const withGate = { ...rankOnly, hasQualificationRules: true }
+  const noRules = { ...rankOnly, hasEffectiveCriteria: false }
+  const miss = { required: false, tier: 'preferred', state: 'gap', evidence: [] }
+  const hard = { required: true, state: 'supported', evidence: [{}] }
+  assert.equal(showRecommendedCandidate([miss], rankOnly), true)
+  assert.equal(showRecommendedCandidate([], noRules), false)
+  assert.equal(showRecommendedCandidate([hard], noRules), false)
+  assert.equal(showRecommendedCandidate([miss], withGate), false)
+  assert.equal(showRecommendedCandidate([hard, miss], withGate), true)
+  assert.equal(showRecommendedCandidate([{ ...hard, state: 'unknown' }], rankOnly), false)
+  assert.equal(showRecommendedCandidate([miss], {}), false)
 })

@@ -28,7 +28,7 @@ class RecommendationProjectAPITests(unittest.TestCase):
                     confirmed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, valid_until TIMESTAMP,
                     is_deleted INTEGER DEFAULT 0)""",
                 """CREATE TABLE job_basic (id INTEGER PRIMARY KEY, job_id INTEGER UNIQUE, title TEXT,
-                    company_name TEXT, status INTEGER DEFAULT 2, open_headcount INTEGER,
+                    company_name TEXT, status INTEGER DEFAULT 2, planned_headcount INTEGER, open_headcount INTEGER,
                     is_deleted INTEGER DEFAULT 0)""",
                 """CREATE TABLE job_portrait (id INTEGER PRIMARY KEY, job_id INTEGER UNIQUE,
                     facts_token INTEGER DEFAULT 2, change_token TEXT, facet_version INTEGER,
@@ -45,7 +45,7 @@ class RecommendationProjectAPITests(unittest.TestCase):
         db.execute(text("INSERT INTO job (id) VALUES (:id)"), {"id": identity})
         db.execute(
             text(
-                "INSERT INTO job_basic (job_id,title,company_name,open_headcount) VALUES (:id,:title,:company,0)"
+                "INSERT INTO job_basic (job_id,title,company_name,planned_headcount,open_headcount) VALUES (:id,:title,:company,3,0)"
             ),
             {"id": identity, "title": title, "company": company},
         )
@@ -106,7 +106,7 @@ class RecommendationProjectAPITests(unittest.TestCase):
         with self.engine.begin() as db:
             self.add_job(db, large, title="门店运营", company="演示客户")
             self.add_job(db, 2)
-            db.execute(text("UPDATE job_basic SET open_headcount=NULL WHERE job_id=2"))
+            db.execute(text("UPDATE job_basic SET planned_headcount=NULL, open_headcount=NULL WHERE job_id=2"))
             # Older facts, replacements, deleted windows and other jobs must not win.
             db.execute(
                 text(
@@ -138,12 +138,15 @@ class RecommendationProjectAPITests(unittest.TestCase):
                 "id": str(large),
                 "title": "门店运营",
                 "company": "演示客户",
+                "plannedHeadcount": 3,
                 "openHeadcount": 0,
+                "status": 2,
                 "ready": True,
                 "latestWindowId": "4",
             },
         )
         self.assertEqual(result[1]["latestWindowId"], "7")
+        self.assertIsNone(result[1]["plannedHeadcount"])
         self.assertIsNone(result[1]["openHeadcount"])
         self.assertEqual(
             len(statements), 2

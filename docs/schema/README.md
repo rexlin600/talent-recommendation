@@ -25,7 +25,7 @@
 | `talent_match_candidate.status`、`bind_type` | 状态：0 待审核、1 已绑定、3 已拒绝；方式：0 手动、1 自动。 | 自动成功也写绑定记录；复核页只读有效待审核记录。 |
 | `audit_kb_mapping_occurrence.status` | `pending` 待审、`deferred` 暂缓、`ignored` 忽略、`mapped` 已映射 | 知识库运营的状态筛选和字段行状态。 |
 | `sys_export.status` | `pending` 待执行、`running` 执行中、`ready` 已生成、`failed` 失败 | 导出记录状态。已生成的有效产物提供下载入口。 |
-| `recommend_window_item.decision` | `eligible` 已通过、`unknown` 待核验、`excluded` 不符合 | 窗口资格核验结果。通过后可占用展示席位。 |
+| `recommend_window_item.decision` | `eligible` 已通过、`unknown` 历史缺证、`excluded` 历史未通过 | 新窗口只保存 `eligible` 条目，历史非通过结果不占席位、不进入页面和反馈。 |
 | `recommend_match_item.verdict` | `supported` 满足、`partial` 部分满足、`gap` 明确不满足、`unknown` 资料不足 | 逐条保存岗位条件、人才事实及双方证据快照。 |
 | `recommend_match.status` | 1 待查看、2 已查看、3 已采纳、4 已忽略、5 已过期 | 记录匹配被提供后的运营处理状态。人工评价结果另存于 `fit_verdict`。 |
 
@@ -80,3 +80,21 @@ uv run python -m app.cli.rename_kb_mapping_audit_tables --apply  # 原子改名�
 ```
 
 改名不复制或重建记录，保留主键、索引、字段及审核引用。冲突或新旧表混存时停止执行；若需回退，先停止新版本服务，再加 `--apply --rollback` 恢复旧名，最后启动旧版本服务。
+
+
+### 推荐工作台仅呈现正式席位
+
+保留 `recommend_window`（扫描与补位进度）、`recommend_window_item`（合格候选及席位）、`recommend_match`（人岗结果）、`recommend_match_item`（条件命中证据）和 `recommend_match_feedback`（反馈）。这些表仍服务于正式推荐；不另建待核验、排除或人工核验工作台的表。新窗口只保存通过全部硬性条件的候选人。旧版核验明细保留给历史追溯，不在推荐页暴露；评测可用独立输入做缺证或不符合分析。
+
+完成备份并临时停止推荐服务后，通过以下命令移除仅供已经取消的页签使用的冗余窗口计数列：
+
+```bash
+uv run python -m app.cli.prune_recommendation_review_columns # 默认只预检
+uv run python -m app.cli.prune_recommendation_review_columns --apply
+```
+
+已有窗口、席位、匹配、证据及反馈行不变。可在本机使用以下只读命令重新核验明确指定的人才；此命令不生成窗口、席位或反馈，不输出简历原文：
+
+```bash
+uv run python -m app.cli.diagnose_recommendation_gate --job-id 264 --talent-id 1
+```

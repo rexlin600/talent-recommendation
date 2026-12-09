@@ -606,6 +606,20 @@ class RecommendationWindowMySQLTests(unittest.TestCase):
                 ).mappings()
             }
 
+    def seat_rows(self, window_id):
+        with self.engine.connect() as connection:
+            item = recommend_window_item.c
+            return connection.execute(
+                select(item.talent_id, item.decision, item.position, item.match_id)
+                .where(item.window_id == int(window_id))
+            ).mappings().all()
+
+    def assert_no_review_payload(self, window):
+        self.assertFalse(
+            {"unknownCount", "excludedCount", "pending", "exclusionReasons", "pendingConditions"}
+            & window.keys()
+        )
+
     def test_hard_unknown_gap_and_stable_refill_from_the_frozen_pool(self):
         job = self.job()
         unknown = self.applicant(months=None)
@@ -616,7 +630,10 @@ class RecommendationWindowMySQLTests(unittest.TestCase):
         last = self.applicant(practice="separate")
         opening = self.envelope(self.open(job))
         window = f"/v1/recommendations/windows/{opening['id']}"
-        self.assertEqual((opening["unknownCount"], opening["excludedCount"]), (1, 1))
+        self.assert_no_review_payload(opening)
+        seats = self.seat_rows(opening["id"])
+        self.assertEqual({row["talent_id"] for row in seats}, {first, keep, next_one, last})
+        self.assertTrue(all(row["decision"] == "eligible" and row["match_id"] for row in seats))
         self.assertEqual(
             [int(item["talentId"]) for item in opening["items"]], [first, keep]
         )
@@ -702,11 +719,11 @@ class RecommendationWindowMySQLTests(unittest.TestCase):
             [str(retained), str(strong)],
         )
 
-    def test_no_explicit_requirements_preserves_candidates_and_skips_enhanced_recall(
+    def test_no_effective_requirements_stays_empty_and_skips_all_recall(
         self,
     ):
         job = self.job(min_years=None)
-        candidate = self.applicant(months=None)
+        self.applicant(months=None)
         profile = self.jobs[job][0]
         with self.engine.begin() as c:
             token = uuid4().hex
@@ -732,15 +749,54 @@ class RecommendationWindowMySQLTests(unittest.TestCase):
                 .where(job_portrait.c.id == profile)
                 .values(change_token=token, **versions)
             )
-        response = self.envelope(self.open(job))
-        self.assertEqual((response["unknownCount"], response["excludedCount"]), (0, 0))
-        self.assertEqual(
-            [int(row["talentId"]) for row in response["items"]], [candidate]
-        )
-        self.assertEqual(response["items"][0]["requirements"], [])
-        self.assertEqual(response["items"][0]["reason"], "岗位未设置必备筛选条件")
+        with patch.object(recommendation, "candidate_rows", side_effect=AssertionError("unexpected candidate scan")):
+            response = self.envelope(self.open(job))
+        self.assert_no_review_payload(response)
+        self.assertFalse(response["hasEffectiveCriteria"])
+        self.assertFalse(response["hasQualificationRules"])
+        self.assertTrue(response["scanComplete"])
+        self.assertFalse(response["hasMore"])
+        self.assertFalse(response["canRefill"])
+        self.assertEqual(response["items"], [])
+        self.assertFalse(self.seat_rows(response["id"]))
+        self.assertFalse(self.match_rows(job))
         self.lexical.assert_not_called()
         self.vector.assert_not_called()
+
+    def test_soft_only_recommendation_ranks_without_turning_preferences_into_a_gate(self):
+        job = self.job(min_years=None)
+        unmatched = self.applicant(months=None, practice="none")
+        preferred = self.applicant(months=None)
+        profile = self.jobs[job][0]
+        with self.engine.begin() as connection:
+            token = uuid4().hex
+            versions = JobPortraitDAO(connection)._publish_conditions(
+                profile, job, token,
+                [{
+                    "tier": "preferred",
+                    "dimension": "skill_method",
+                    "kind": "tool",
+                    "label": self.names[0],
+                    "concept_code": self.codes[0],
+                    "basis": "explicit",
+                    "evidence": [],
+                }],
+                self.marker, resolve=False,
+            )
+            connection.execute(
+                update(job_portrait)
+                .where(job_portrait.c.id == profile)
+                .values(change_token=token, **versions)
+            )
+        opened = self.envelope(self.open(job))
+        self.assertTrue(opened["hasEffectiveCriteria"])
+        self.assertFalse(opened["hasQualificationRules"])
+        self.assertEqual(
+            [int(item["talentId"]) for item in opened["items"]],
+            [preferred, unmatched],
+        )
+        self.assertTrue(sum(opened["items"][0]["preferredHits"]))
+        self.assertFalse(sum(opened["items"][1]["preferredHits"]))
 
     def test_inline_talent_metadata_and_primary_resume_guard(self):
         owner = self.applicant()
@@ -856,9 +912,8 @@ class RecommendationWindowMySQLTests(unittest.TestCase):
             [str(preferred), str(other_industry)],
             [row["talentId"] for row in window["items"]],
         )
-        self.assertIn(
-            str(unproven), [candidate["talentId"] for candidate in window["pending"]]
-        )
+        self.assert_no_review_payload(window)
+        self.assertNotIn(unproven, {row["talent_id"] for row in self.seat_rows(window["id"])})
         preferred_rules = window["items"][0]["requirements"]
         role = next(
             rule for rule in preferred_rules if rule["facetCode"] == "ROLE.POSITION"
@@ -921,11 +976,8 @@ class RecommendationWindowMySQLTests(unittest.TestCase):
         self.assertNotEqual(current["id"], original["id"])
         self.assertTrue(current["hasQualificationRules"])
         self.assertEqual(current["items"], [])
-        self.assertEqual((current["unknownCount"], current["excludedCount"]), (1, 0))
-        self.assertIn(
-            "不接受应届生",
-            [row["label"] for row in current["pendingConditions"]],
-        )
+        self.assert_no_review_payload(current)
+        self.assertFalse(self.seat_rows(current["id"]))
         refilled = self.envelope(self.client.post(f"{prefix}/refill"))
         self.assertEqual(refilled["items"], [])
 
@@ -946,7 +998,7 @@ class RecommendationWindowMySQLTests(unittest.TestCase):
         )
         original_window = self.envelope(self.open(job))
         self.assertEqual(original_window["items"], [])
-        self.assertEqual(original_window["unknownCount"], 1)
+        self.assertFalse(self.seat_rows(original_window["id"]))
 
         delete_path = f"{path}/conditions/{source['id']}"
         self.assertEqual(self.client.delete(delete_path).status_code, 422)
@@ -996,7 +1048,7 @@ class RecommendationWindowMySQLTests(unittest.TestCase):
         self.assertEqual(active["use"], "review")
         strict_again = self.envelope(self.client.get(candidate_url))
         self.assertEqual(strict_again["items"], [])
-        self.assertEqual(strict_again["unknownCount"], 1)
+        self.assertFalse(self.seat_rows(strict_again["id"]))
 
     def test_normal_portrait_edit_calibrates_comparable_notes_and_keeps_allowance_out(
         self,
@@ -1365,77 +1417,61 @@ class RecommendationWindowMySQLTests(unittest.TestCase):
         self.assertEqual(
             [int(item["talentId"]) for item in window["items"]], [best, eligible]
         )
-        self.assertEqual(
-            [int(item["talentId"]) for item in window["pending"]], [uncertain]
-        )
+        self.assert_no_review_payload(window)
+        self.assertNotIn(uncertain, {row["talent_id"] for row in self.seat_rows(window["id"])})
         self.assertTrue(window["items"][0]["requirements"][0]["evidence"][0]["snippet"])
         self.assertGreater(
             sum(window["items"][0]["preferredHits"]),
             sum(window["items"][1]["preferredHits"]),
         )
 
-    def test_review_pagination_survives_withdrawal_and_filters_evidence_and_permission(
-        self,
-    ):
+    def test_legacy_review_items_stay_preserved_but_never_reappear_or_accept_feedback(self):
         job = self.job()
-        withdrawn = self.applicant(months=None)
-        first_pending = self.applicant(months=None)
-        next_pending = self.applicant(months=None)
+        missing_evidence = self.applicant(months=None)
         rejected = self.applicant(months=1)
         eligible = self.applicant()
         opening = self.envelope(self.open(job, size=1))
-        self.assertEqual((opening["unknownCount"], opening["excludedCount"]), (3, 1))
-        self.assertEqual(len(opening["pendingConditions"]), 1)
-        missing = opening["pendingConditions"][0]["requirementId"]
+        self.assert_no_review_payload(opening)
         self.assertTrue(opening["scanComplete"])
         self.assertFalse(opening["canRefill"])
         self.assertEqual(int(opening["items"][0]["talentId"]), eligible)
-        self.assertEqual(len(opening["items"][0]["preferredHits"]), 3)
-        with self.engine.begin() as conn:
-            conn.execute(
-                talent_contact_preference.insert()
-                .values(talent_id=withdrawn, consent_status=2)
-            )
-            conn.execute(
-                talent_contact_preference.insert()
-                .values(talent_id=next_pending, consent_status=1)
-            )
-        path = f"/v1/recommendations/windows/{opening['id']}/reviews"
-        selector = {"decision": "pending", "requirementId": missing, "pageSize": 1}
-        first = self.envelope(self.client.get(path, params=selector))
+        self.assertEqual([row["talent_id"] for row in self.seat_rows(opening["id"])], [eligible])
+
+        window_id = int(opening["id"])
+        match_id = int(opening["items"][0]["matchId"])
+        with self.engine.begin() as connection:
+            for index, (owner, decision) in enumerate(
+                ((missing_evidence, "unknown"), (rejected, "excluded")), 2
+            ):
+                # Model an old persisted evaluation, including a legacy record
+                # that may have had a non-null seat or a match pointer.
+                inserted(
+                    connection, recommend_window_item,
+                    window_id=window_id, talent_id=owner, match_id=match_id,
+                    profile_version=1, decision=decision, position=index,
+                )
+        path = f"/v1/recommendations/windows/{window_id}"
+        for historical in (False, True):
+            response = self.envelope(self.client.get(path, params={"historical": historical}))
+            self.assert_no_review_payload(response)
+            self.assertEqual([int(row["talentId"]) for row in response["items"]], [eligible])
+        self.assertEqual(self.client.get(path + "/reviews").status_code, 404)
+        self.assertEqual(self.client.get(path + "/exclusions/1").status_code, 404)
+        feedback = {
+            "requestKey": str(uuid4()), "kind": "fit", "verdict": 1,
+            "reason": "已核实符合岗位职责。",
+        }
         self.assertEqual(
-            [str(first_pending)], [row["talentId"] for row in first["items"]]
-        )
-        self.assertEqual(first["items"][0]["contactPermission"], "unknown")
-        self.assertTrue(first["nextCursor"])
-        second = self.envelope(
-            self.client.get(path, params={**selector, "afterId": first["nextCursor"]})
-        )
-        self.assertEqual(
-            [str(next_pending)], [row["talentId"] for row in second["items"]]
-        )
-        self.assertEqual(second["items"][0]["contactPermission"], "confirmed")
-        self.assertIsNone(second["nextCursor"])
-        eligible_contact = self.envelope(
-            self.client.get(path, params={**selector, "contactPermission": "confirmed"})
-        )
-        self.assertEqual(eligible_contact, second)
-        none = self.envelope(
-            self.client.get(
-                path, params={**selector, "requirementId": "9007199254740993"}
-            )
-        )
-        self.assertEqual(none, {"items": [], "nextCursor": None})
-        excluded = self.envelope(
-            self.client.get(
-                path, params={"decision": "excluded", "requirementId": missing}
-            )
+            self.client.post(f"{path}/candidates/{missing_evidence}/feedback", json=feedback).status_code,
+            404,
         )
         self.assertEqual(
-            [str(rejected)], [row["talentId"] for row in excluded["items"]]
+            self.envelope(self.client.post(f"{path}/candidates/{eligible}/feedback", json=feedback))["kind"],
+            "fit",
         )
         self.assertEqual(
-            self.client.get(path, params={"decision": "eligible"}).status_code, 422
+            {row["decision"] for row in self.seat_rows(window_id)},
+            {"eligible", "unknown", "excluded"},
         )
 
     def test_history_discovery_survives_close_and_keeps_candidate_data_private(self):
@@ -1825,7 +1861,7 @@ class RecommendationWindowMySQLTests(unittest.TestCase):
         )
         opened = self.envelope(self.open(job))
         self.assertEqual([int(item["talentId"]) for item in opened["items"]], [same])
-        self.assertEqual(opened["unknownCount"], 1)
+        self.assertEqual([row["talent_id"] for row in self.seat_rows(opened["id"])], [same])
         match = next(
             row
             for row in opened["items"][0]["requirements"]
