@@ -2,12 +2,13 @@
 import { Document, EditPen } from '@element-plus/icons-vue'
 import { computed, nextTick, ref, useId, useTemplateRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { jobApi, jobError, jobPortraitStatuses, jobPortraitTiers, type JobPortrait, type JobPortraitCondition as Condition, type JobPortraitEdit } from '../../api/jobs'
+import { jobApi, jobError, jobPortraitStatuses, type JobPortrait, type JobPortraitCondition as Condition, type JobPortraitEdit } from '../../api/jobs'
 import RecordStatus from '../../components/management/RecordStatus.vue'
+import { jobPortraitDimension, portraitFieldLabel, sharedPortraitDimensions, sharedRiskDimension } from '../../domain/sharedPortrait'
 import JobPortraitConditionEditor from './JobPortraitConditionEditor.vue'
 
 const props = defineProps<{ jobId: string; archiveConfirmed: boolean; editToken: number; recruiting: boolean; canEditArchive: boolean; salaryEntered: boolean }>()
-const emit = defineEmits<{ source: []; editArchive: [] }>()
+const emit = defineEmits<{ editArchive: [] }>()
 const id = useId()
 const route = useRoute()
 const panel = useTemplateRef<HTMLElement>('panel')
@@ -24,18 +25,32 @@ const saveStatus = ref('')
 const saving = ref(false)
 const linkedRequirement = computed(() => typeof route.query.requirement === 'string' ? route.query.requirement : '')
 
-const sectionLabels = { ...jobPortraitTiers, opportunity: '岗位供给与意向', review: '人工核实' } as const
-const sectionOrder = Object.keys(sectionLabels) as (keyof typeof sectionLabels)[]
+const policyLabels = {
+  hard: '硬性条件', preferred: '优先条件', bonus: '加分项',
+  tag: '岗位标签', opportunity: '岗位供给', review: '人工核实',
+} as const
+type Policy = keyof typeof policyLabels
+const policyOrder = Object.keys(policyLabels) as Policy[]
 const proficiencyLevels = ['', '了解', '掌握', '熟练', '精通', '专家']
+type DisplayValue = Pick<Condition, 'kind' | 'label' | 'minValue' | 'maxValue' | 'unit'>
 
-function yearThreshold(condition: Condition) {
-  if (condition.kind === 'work_years' || condition.unit !== 'year') return ''
-  const lower = condition.minValue == null ? null : Number(condition.minValue)
-  const upper = condition.maxValue == null ? null : Number(condition.maxValue)
-  if (lower != null && upper != null) return lower === upper ? `${lower} 年` : `${lower}–${upper} 年`
-  if (lower != null) return `至少 ${lower} 年`
-  if (upper != null) return `至多 ${upper} 年`
+function formatBounds(condition: DisplayValue, unit: string) {
+  const lower = condition.minValue == null ? null : String(Number(condition.minValue))
+  const upper = condition.maxValue == null ? null : String(Number(condition.maxValue))
+  if (lower && upper) return lower === upper ? `${lower} ${unit}` : `${lower}–${upper} ${unit}`
+  if (lower) return `至少 ${lower} ${unit}`
+  if (upper) return `至多 ${upper} ${unit}`
   return ''
+}
+
+function valueLabel(condition: DisplayValue) {
+  if (condition.kind !== 'work_years') return condition.label
+  const unit = condition.unit === 'month' ? '个月' : condition.unit === 'year' ? '年' : ''
+  return (unit && formatBounds(condition, unit)) || condition.label
+}
+
+function yearThreshold(condition: DisplayValue) {
+  return condition.kind === 'work_years' || condition.unit !== 'year' ? '' : formatBounds(condition, '年')
 }
 
 const conditions = computed(() => portrait.value?.conditions ?? [])
@@ -43,8 +58,14 @@ const visibleConditions = computed(() => conditions.value.filter(condition => (
   condition.enabled !== false && isVisibleCondition(condition)
 )))
 const conditionTypes = computed(() => (portrait.value?.dimensions ?? []).flatMap(dimension => dimension.types))
-const typeNames = computed(() => new Map(conditionTypes.value.map(type => [type.kind, type.label])))
-const typeIndex = (kind: Condition['kind']) => conditionTypes.value.findIndex(type => type.kind === kind)
+const typeLabels = computed(() => new Map(conditionTypes.value.map(type => [type.kind, type.label])))
+
+function fieldLabel(condition: Pick<Condition, 'kind' | 'facetName' | 'facetCode'>) {
+  return portraitFieldLabel(condition) || typeLabels.value.get(condition.kind) || '条件'
+}
+const legacyUnmigrated = computed(() =>
+  portrait.value?.state === 3 && portrait.value.facetVersion === null && !conditions.value.length,
+)
 
 function isDeclaredReview(condition: Condition) {
   if (condition.basis !== 'explicit') return false
@@ -59,67 +80,54 @@ function isVisibleCondition(condition: Condition) {
   return condition.tier === 'hard' && condition.basis === 'explicit' && condition.kind !== 'candidate_stage'
 }
 
-function sectionFor(condition: Condition) {
+function policyFor(condition: Condition): Policy {
+  if (condition.kind === 'risk' || condition.use === 'review') return 'review'
   if (condition.use === 'opportunity') return 'opportunity'
-  if (condition.use === 'review') return 'review'
-  return condition.tier
+  if (condition.useGate) return 'hard'
+  if (condition.useRank) return condition.tier === 'preferred' ? 'preferred' : 'bonus'
+  if (condition.useRecall) return 'tag'
+  return 'review'
 }
 
 function canEditCondition(condition: Condition) {
   return choosingCondition.value && !isDeclaredReview(condition) && condition.kind !== 'work_schedule'
 }
 
-function conditionRows(items: Condition[]) {
-  const rows = new Map<string, { key: string; kind: Condition['kind']; name?: string | null; rule: Condition['rule']; items: Condition[] }>()
-  for (const condition of items) {
-    const { kind, rule } = condition
-    const key = rule ? `rule-${condition.id}` : condition.facetCode || kind
-    const row = rows.get(key)
-    if (row) row.items.push(condition)
-    else rows.set(key, { key, kind, name: condition.facetName, rule, items: [condition] })
-  }
-  return Array.from(rows.values())
-}
-
-function usages(condition: Condition) {
-  return [condition.useGate && '核验', condition.useRank && '排序', condition.useRecall && '召回'].filter(Boolean).join('、')
-}
-
-const groups = computed(() => sectionOrder.map(key => ({
-  key,
-  label: sectionLabels[key],
-  dimensions: (portrait.value?.dimensions ?? []).map(dimension => ({
-    key: dimension.key,
-    title: dimension.label,
-    rows: conditionRows(visibleConditions.value.filter(condition => sectionFor(condition) === key && condition.dimension === dimension.key)
-      .sort((a, b) => (b.priority ?? 2) - (a.priority ?? 2) || typeIndex(a.kind) - typeIndex(b.kind) || a.sortOrder - b.sortOrder)),
-  })).filter(dimension => dimension.rows.length),
-})).filter(group => group.dimensions.length))
+const blocks = computed(() => [
+  ...sharedPortraitDimensions, sharedRiskDimension, { key: 'other', title: '其他要求' } as const,
+].map(dimension => ({
+  ...dimension,
+  conditions: visibleConditions.value
+    .filter(condition => jobPortraitDimension(condition) === dimension.key)
+    .sort((a, b) => policyOrder.indexOf(policyFor(a)) - policyOrder.indexOf(policyFor(b))
+      || (b.priority ?? 2) - (a.priority ?? 2) || a.sortOrder - b.sortOrder),
+})).filter(dimension => dimension.key !== 'other' || dimension.conditions.length))
+const policyCounts = computed(() => policyOrder.map(key => ({
+  key, label: policyLabels[key], total: visibleConditions.value.filter(condition => policyFor(condition) === key).length,
+})).filter(item => item.total))
 const editedCondition = computed(() => conditions.value.find(condition => condition.id === editing.value))
 const experienceGroups = computed(() => Array.from(new Set(
   visibleConditions.value.flatMap(condition => condition.experienceGroup ? [condition.experienceGroup] : []),
 )))
-const ready = computed(() => Boolean(portrait.value?.changeToken))
+const ready = computed(() => Boolean(portrait.value?.changeToken) && !legacyUnmigrated.value)
 const salaryMissing = computed(() => ready.value && !visibleConditions.value.some(condition => condition.kind === 'salary'))
 const hasUnboundTerms = computed(() => conditions.value.some(condition => condition.enabled && (
   condition.rule ? condition.rule.terms.some(term => term.catalog && !term.conceptRef) : condition.catalog && !condition.conceptRef
 )))
 const linkedConditionPresent = computed(() => visibleConditions.value.some(condition => condition.id === linkedRequirement.value
   || condition.rule?.terms.some(term => term.termId === linkedRequirement.value)))
-watch([linkedRequirement, ready], async ([requirement, isReady]) => {
-  if (!requirement || !isReady) return
+watch([linkedRequirement, ready, linkedConditionPresent], async ([requirement, isReady, present]) => {
+  if (!requirement || !isReady || !present) return
   await nextTick()
   const target = Array.from(panel.value?.querySelectorAll<HTMLElement>('[data-requirement-id]') ?? [])
     .find(node => node.dataset.requirementId === requirement)
   if (!target) return
-  const evidence = target.closest('li.portrait-condition')?.querySelector<HTMLDetailsElement>('.condition-evidence')
-  if (evidence) evidence.open = true
   target.scrollIntoView({ block: 'nearest' })
   target.focus({ preventScroll: true })
 })
 const canCalibrate = computed(() => ready.value && props.recruiting)
 const choosingCondition = computed(() => canCalibrate.value && calibrating.value && editing.value === null)
-const canRequest = computed(() => props.recruiting && props.archiveConfirmed && !loading.value && !readError.value
+const canRequest = computed(() => props.recruiting && props.archiveConfirmed && !loading.value && !readError.value && !legacyUnmigrated.value
   && !portrait.value?.refreshing
   && (!portrait.value || portrait.value.state === 4 || portrait.value.refreshAvailable))
 const requestLabel = computed(() => {
@@ -238,6 +246,7 @@ async function saveCondition(condition: JobPortraitEdit) {
         <Document class="portrait-icon" aria-hidden="true" />
         <div class="portrait-heading">
           <h3 :id="id + '-title'">岗位画像</h3>
+          <span v-if="ready" class="portrait-kicker">七维要求与风险核实</span>
           <RecordStatus v-if="portrait && portrait.state !== 3 && !portrait.refreshing" :status="jobPortraitStatuses[portrait.state]" />
         </div>
       </div>
@@ -259,78 +268,72 @@ async function saveCondition(condition: JobPortraitEdit) {
       </p>
       <p v-if="saveStatus" class="portrait-save-status" role="status">{{ saveStatus }}</p>
       <p v-if="linkedRequirement && !linkedConditionPresent" class="portrait-message" role="status">该条件未在当前版本生效。</p>
-      <p v-if="hasUnboundTerms" class="portrait-message">
+      <p v-if="hasUnboundTerms && calibrating" class="portrait-message">
         <RouterLink class="text-button" :to="{ name: 'knowledge', query: { jobId, view: 'term', subjectType: 'job' } }">查看本岗位待审词条</RouterLink>
       </p>
-      <p v-if="salaryMissing" class="portrait-message">{{ salaryEntered ? '岗位已填写薪资，缺少可比较的薪资口径。' : '岗位尚未披露可核对的薪资。' }}
-        <button v-if="canEditArchive" class="text-button" type="button" @click="emit('editArchive')">补录薪资</button>
-      </p>
+      <ul v-if="policyCounts.length" class="portrait-policy-summary" aria-label="画像条件概览">
+        <li v-for="policy in policyCounts" :key="policy.key" class="policy-badge" :data-policy="policy.key">{{ policy.label }} <strong>{{ policy.total }}</strong></li>
+      </ul>
       <div v-if="editing === 'new' && canCalibrate" class="portrait-new-editor">
         <JobPortraitConditionEditor :types="conditionTypes" :saving="saving" :error="saveError" @cancel="cancelEditing" @save="saveCondition" />
       </div>
-      <div v-if="groups.length" class="portrait-groups">
-        <section v-for="group in groups" :key="group.key" class="portrait-tier" :data-tier="group.key"
-          :aria-labelledby="id + '-' + group.key">
-          <h4 :id="id + '-' + group.key">{{ group.label }}</h4>
-          <div v-for="dimension in group.dimensions" :key="dimension.key" class="portrait-dimension">
-            <h5>{{ dimension.title }}</h5>
-            <ul class="portrait-condition-list">
-              <li v-for="row in dimension.rows" :key="row.key" class="portrait-condition" :data-kind="row.kind">
+      <div class="portrait-groups">
+        <section v-for="block in blocks" :key="block.key" class="portrait-dimension" :data-dimension="block.key" :aria-labelledby="id + '-' + block.key">
+          <h4 :id="id + '-' + block.key">{{ block.title }}</h4>
+          <ul v-if="block.conditions.length" class="portrait-condition-list">
+            <li v-for="condition in block.conditions" :key="condition.id" class="portrait-condition" :data-kind="condition.kind"
+              :class="{ 'linked-condition': linkedRequirement && (condition.id === linkedRequirement || condition.rule?.terms.some(term => term.termId === linkedRequirement)) }">
+              <span class="condition-kind">{{ condition.rule ? '组合条件' : fieldLabel(condition) }}</span>
+              <div class="condition-main">
                 <div class="condition-value">
-                  <span v-if="row.name || typeNames.has(row.kind)" class="condition-kind">{{ row.name || typeNames.get(row.kind) }}</span>
-                  <template v-for="(condition, index) in row.items" :key="condition.id">
-                    <span v-if="index">、</span>
-                    <component :is="canEditCondition(condition) ? 'button' : 'span'" class="condition-anchor" :class="{ 'condition-select': canEditCondition(condition) }"
-                      :type="canEditCondition(condition) ? 'button' : undefined" :data-condition-order="condition.sortOrder"
-                      :data-requirement-id="condition.id" :tabindex="canEditCondition(condition) ? undefined : -1"
-                      :aria-label="canEditCondition(condition) ? `修改 ${row.name || typeNames.get(row.kind) || ''} ${condition.label}` : undefined"
-                      @click="canEditCondition(condition) && startEditing(condition.id)">
-                      <span>{{ condition.label }}</span>
-                      <span v-if="yearThreshold(condition)" class="condition-qualifier">{{ yearThreshold(condition) }}</span>
-                      <span v-if="condition.maxSoft" class="condition-qualifier">工龄上限仅提示</span>
-                      <span v-if="condition.recencyMonths" class="condition-qualifier">近 {{ condition.recencyMonths }} 个月</span>
-                      <span v-if="condition.minProficiencyCode" class="condition-qualifier">最低熟练度 {{ proficiencyLevels[condition.minProficiencyCode] }}</span>
-                      <span v-if="condition.experienceGroup" class="condition-qualifier">同段经历 {{ experienceGroups.indexOf(condition.experienceGroup) + 1 }}</span>
-                      <span v-if="usages(condition)" class="condition-qualifier">{{ usages(condition) }}</span>
-                      <EditPen v-if="canEditCondition(condition)" class="condition-edit" aria-hidden="true" />
-                    </component>
-                  </template>
+                  <component :is="canEditCondition(condition) ? 'button' : 'span'" class="condition-anchor" :class="{ 'condition-select': canEditCondition(condition) }"
+                    :type="canEditCondition(condition) ? 'button' : undefined" :data-condition-order="condition.sortOrder"
+                    :data-requirement-id="condition.id" :tabindex="canEditCondition(condition) ? undefined : -1"
+                    :aria-label="canEditCondition(condition) ? `修改 ${fieldLabel(condition)} ${condition.label}` : undefined"
+                    @click="canEditCondition(condition) && startEditing(condition.id)">
+                    {{ condition.rule ? condition.label : valueLabel(condition) }}
+                    <EditPen v-if="canEditCondition(condition)" class="condition-edit" aria-hidden="true" />
+                  </component>
+                  <span class="policy-badge" :data-policy="policyFor(condition)">{{ policyLabels[policyFor(condition)] }}</span>
                 </div>
-                <template v-if="row.rule">
-                  <span class="condition-operator">{{ row.rule.operator === 'all' ? '全部满足' : '任一满足' }}{{ row.rule.sameExperience ? ' · 同段经历' : '' }}</span>
+                <template v-if="condition.rule">
+                  <span class="condition-operator">{{ condition.rule.operator === 'all' ? '全部满足' : '任一满足' }}{{ condition.rule.sameExperience ? ' · 同段经历' : '' }}</span>
                   <ul class="condition-terms">
-                    <li v-for="(term, index) in row.rule.terms" :key="term.termId || index" :data-requirement-id="term.termId" tabindex="-1" class="condition-anchor">
-                      <span v-if="term.facetName" class="condition-qualifier">{{ term.facetName }}</span>{{ term.label }}
-                      <span v-if="term.maxSoft" class="condition-qualifier">工龄上限仅提示</span>
-                      <span v-if="term.recencyMonths" class="condition-qualifier">近 {{ term.recencyMonths }} 个月</span>
+                    <li v-for="(term, index) in condition.rule.terms" :key="term.termId || index" :data-requirement-id="term.termId" tabindex="-1" class="condition-anchor">
+                      <span class="term-field">{{ fieldLabel(term) }}</span> {{ valueLabel(term) }}
+                      <small v-if="yearThreshold(term)" class="condition-qualifier">{{ yearThreshold(term) }}</small>
+                      <small v-if="term.maxSoft" class="condition-qualifier">工龄上限仅提示</small>
+                      <small v-if="term.recencyMonths" class="condition-qualifier">近 {{ term.recencyMonths }} 个月</small>
+                      <small v-if="term.minProficiencyCode" class="condition-qualifier">最低熟练度 {{ proficiencyLevels[term.minProficiencyCode] }}</small>
                     </li>
                   </ul>
                 </template>
-                <details v-if="row.items.some(item => item.evidence.length || item.reviewReason)" class="condition-evidence">
-                  <summary>{{ group.key === 'review' ? '核实说明与证据' : '查看条件证据' }}</summary>
-                  <div v-for="condition in row.items" :key="condition.id">
-                    <p v-if="condition.reviewReason" class="secondary">{{ condition.reviewReason }}</p>
-                    <ul v-if="condition.evidence.length">
-                      <li v-for="(proof, index) in condition.evidence" :key="index">
-                        <q>{{ proof.quote }}</q><small v-if="proof.lineNo" class="secondary">第 {{ proof.lineNo }} 行</small>
-                      </li>
-                    </ul>
-                  </div>
-                  <button type="button" class="text-button" @click="emit('source')">查看岗位原文</button>
-                </details>
-                <JobPortraitConditionEditor v-if="editedCondition && row.items.includes(editedCondition) && canCalibrate" :condition="editedCondition" :types="conditionTypes"
-                  :saving="saving" :error="saveError" @cancel="cancelEditing" @save="saveCondition" />
-              </li>
-            </ul>
-          </div>
+                <div v-else-if="yearThreshold(condition) || condition.maxSoft || condition.recencyMonths || condition.minProficiencyCode || condition.experienceGroup"
+                  class="condition-meta">
+                  <span v-if="yearThreshold(condition)" class="condition-qualifier">{{ yearThreshold(condition) }}</span>
+                  <span v-if="condition.maxSoft" class="condition-qualifier">工龄上限仅提示</span>
+                  <span v-if="condition.recencyMonths" class="condition-qualifier">近 {{ condition.recencyMonths }} 个月</span>
+                  <span v-if="condition.minProficiencyCode" class="condition-qualifier">最低熟练度 {{ proficiencyLevels[condition.minProficiencyCode] }}</span>
+                  <span v-if="condition.experienceGroup" class="condition-qualifier">同段经历 {{ experienceGroups.indexOf(condition.experienceGroup) + 1 }}</span>
+                </div>
+              </div>
+              <JobPortraitConditionEditor v-if="editedCondition?.id === condition.id && canCalibrate" class="condition-editor" :condition="editedCondition" :types="conditionTypes"
+                :saving="saving" :error="saveError" @cancel="cancelEditing" @save="saveCondition" />
+            </li>
+          </ul>
+          <p v-else class="dimension-empty">{{ block.key === 'risk' ? '未设置风险核实规则' : '未设置条件' }}</p>
+          <p v-if="block.key === 'intent' && salaryMissing && (salaryEntered || canEditArchive)" class="dimension-empty">
+            {{ salaryEntered ? '暂无可比较的薪资口径' : '未填写薪资' }}
+            <button v-if="canEditArchive" class="text-button" type="button" @click="emit('editArchive')">补录薪资</button>
+          </p>
         </section>
       </div>
-      <p v-else class="portrait-message" role="status">暂无岗位条件。</p>
     </template>
     <p v-else-if="loading" class="portrait-message" role="status">正在读取岗位画像…</p>
     <p v-else-if="readError || requestError || portrait?.failureReason" class="portrait-message portrait-error" role="alert">
       {{ readError || requestError || portrait?.failureReason }}
     </p>
+    <p v-else-if="legacyUnmigrated" class="portrait-message" role="status">该岗位仍保留旧版画像，暂不可用于新版推荐。</p>
     <p v-else-if="!recruiting" class="portrait-message">发布岗位后，系统会自动生成岗位画像。</p>
     <p v-else-if="!portrait" class="portrait-message">当前岗位暂无画像。</p>
   </section>
@@ -380,67 +383,86 @@ async function saveCondition(condition: JobPortraitEdit) {
 .portrait-progress { color: var(--accent); font-size: var(--font-size-meta); }
 .portrait-save-status { margin: 4px var(--portrait-gutter) 12px; color: var(--accent); font-size: var(--font-size-meta); }
 .portrait-new-editor { margin: 0 var(--portrait-gutter) 16px; }
-.portrait-groups { padding: 0 var(--portrait-gutter) 10px; }
-.portrait-tier {
-  min-inline-size: 0;
-  padding-block: 12px;
-  border-block-start: 1px solid var(--rule);
-}
-.portrait-tier h4 {
+.portrait-kicker { color: var(--quiet); font-size: var(--font-size-meta); }
+.portrait-policy-summary {
   display: flex;
-  align-items: center;
-  gap: 7px;
-  margin: 0 0 7px;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 var(--portrait-gutter) 14px;
+  padding: 0;
+  list-style: none;
+}
+.portrait-groups {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 0 var(--portrait-gutter) 16px;
+  align-items: start;
+}
+@container job-portrait (max-width: 680px) {
+  .portrait-groups { grid-template-columns: minmax(0, 1fr); }
+}
+.portrait-dimension {
+  min-inline-size: 0;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--soft-rule);
+  border-radius: 8px;
+}
+.portrait-dimension[data-dimension='risk'] {
+  background: color-mix(in srgb, var(--candidate-orange) 4%, var(--paper));
+}
+.portrait-dimension h4 {
+  margin: 0;
+  padding-block-end: 7px;
   color: var(--ink);
   font-size: var(--font-size-section);
   font-weight: var(--font-weight-bold);
   line-height: var(--line-height-title);
-  text-wrap: balance;
 }
-.portrait-tier h4::before {
-  content: '';
-  flex: 0 0 6px;
-  block-size: 6px;
-  border-radius: 50%;
-  background: var(--tier-color, var(--candidate-blue));
-}
-.portrait-dimension + .portrait-dimension { margin-block-start: 10px; }
-.portrait-dimension h5 {
-  margin: 0 0 4px;
-  color: var(--quiet);
-  font-size: var(--font-size-meta);
-  font-weight: var(--font-weight-semibold);
-}
-.portrait-condition-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
+.portrait-condition-list { margin: 0; padding: 0; list-style: none; }
 .portrait-condition {
   display: grid;
-  gap: 4px;
+  grid-template-columns: minmax(4em, 8em) minmax(0, 1fr);
+  gap: 5px 9px;
   min-inline-size: 0;
+  padding-block: 7px;
+  border-block-start: 1px solid var(--soft-rule);
   color: var(--ink);
   overflow-wrap: anywhere;
 }
-.portrait-condition + .portrait-condition { margin-block-start: 6px; }
-.condition-value { min-inline-size: 0; font-size: var(--font-size-body); font-weight: var(--font-weight-semibold); }
-.condition-kind { margin-inline-end: 5px; color: var(--quiet); font-size: var(--font-size-meta); font-weight: var(--font-weight-regular); }
+.portrait-condition:last-child { padding-block-end: 0; }
+.condition-main { min-inline-size: 0; }
+.condition-value { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; font-size: var(--font-size-body); font-weight: var(--font-weight-semibold); }
+.condition-kind { color: var(--quiet); font-size: var(--font-size-meta); align-self: baseline; }
 .condition-select { max-inline-size: 100%; padding: 2px 5px; border: 0; border-radius: 4px; background: var(--desk); color: inherit; font: inherit; text-align: start; white-space: normal; overflow-wrap: anywhere; }
 .condition-select:hover { background: var(--accent-soft); }
 .condition-edit { inline-size: 13px; block-size: 13px; margin-inline-start: 3px; color: var(--accent); vertical-align: middle; }
-.condition-qualifier { display: inline-block; margin-inline-start: 6px; font-weight: var(--font-weight-regular); }
-.condition-qualifier, .condition-operator { font-size: var(--font-size-caption); color: var(--quiet); }
-.condition-terms { margin: 0; padding-inline-start: 1.1em; }
-[data-tier='hard'] { --tier-color: var(--candidate-teal); }
-[data-tier='preferred'] { --tier-color: var(--candidate-green); }
-[data-tier='tag'] { --tier-color: var(--candidate-blue); }
-[data-tier='opportunity'] { --tier-color: var(--candidate-teal); }
-[data-tier='review'] { --tier-color: var(--candidate-orange); }
-.condition-evidence { margin-block-start: 4px; }
-.condition-evidence summary { cursor: pointer; color: var(--accent); }
-.condition-evidence ul { padding-inline-start: 1.3em; margin-block: 4px; }
-.condition-evidence small { margin-inline-start: 6px; }
+.condition-editor { grid-column: 1 / -1; }
+.condition-meta { display: flex; flex-wrap: wrap; gap: 3px 8px; margin-block-start: 2px; }
+.condition-qualifier, .condition-operator, .term-field, .dimension-empty {
+  font-size: var(--font-size-caption); color: var(--quiet); font-weight: var(--font-weight-regular);
+}
+.condition-operator { display: block; margin-block: 3px; }
+.condition-terms { margin: 0; padding-inline-start: 1.15em; font-size: var(--font-size-body); }
+.condition-terms .condition-qualifier { margin-inline-start: 5px; }
+.dimension-empty { margin: 0; }
+.dimension-empty > button { margin-inline-start: 5px; }
+.policy-badge {
+  align-self: baseline;
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--policy-color, var(--quiet)) 10%, var(--paper));
+  color: var(--policy-color, var(--quiet));
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-regular);
+}
+[data-policy='hard'] { --policy-color: var(--candidate-teal); }
+[data-policy='preferred'] { --policy-color: var(--candidate-green); }
+[data-policy='bonus'], [data-policy='tag'] { --policy-color: var(--candidate-blue); }
+[data-policy='opportunity'] { --policy-color: var(--candidate-purple); }
+[data-policy='review'] { --policy-color: var(--candidate-orange); }
+.linked-condition { background: var(--accent-soft); }
 .condition-anchor:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .portrait-message {
   margin: 0 var(--portrait-gutter);

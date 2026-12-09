@@ -8,7 +8,7 @@ import { portraitExperienceEntries, portraitExperienceSections, type PortraitExp
 
 type Field = [key: string, label: string]
 type Tag = NonNullable<TalentPortrait['tags']>[number]
-const props = defineProps<{ kind: PortraitExperienceKind; portrait?: TalentPortrait | null; detail?: TalentDetail | null }>()
+const props = defineProps<{ kind: PortraitExperienceKind; portrait?: TalentPortrait | null; detail?: TalentDetail | null; presentation?: boolean }>()
 
 const sections = {
   education: {
@@ -144,22 +144,22 @@ const entries = computed(() => {
         <div class="resume-experience-period">
           <span class="sr-only">时间</span><span>{{ entry.period || '时间未提取' }}</span>
           <small v-if="entry.historical" class="history-note">历史补充</small>
-          <small v-if="entry.overlap" class="experience-overlap" :title="entry.overlap">时间重叠 · 待核对</small>
+          <small v-if="!presentation && entry.overlap" class="experience-overlap" :title="entry.overlap">时间重叠 · 待核对</small>
         </div>
         <dl v-if="entry.fields.length || entry.industries.length || entry.occupation" class="resume-experience-content read-record">
           <div v-for="field in entry.fields" :key="field.key" class="read-field"
             :data-field-key="field.dataKey" :class="{ 'read-long': field.long }">
             <dt>{{ field.label }}</dt>
             <dd>
-              <ResumeMatchValue :unmatched="field.unmatched" :title="field.original && `简历原词 ${field.original}`">{{ field.value }}</ResumeMatchValue>
+              <ResumeMatchValue :unmatched="field.unmatched" :title="!presentation && field.original ? `简历原词 ${field.original}` : undefined">{{ field.value }}</ResumeMatchValue>
               <PortraitAttributePills v-if="field.key === entry.attributeField && entry.attributes?.length" class="experience-pills" :attributes="entry.attributes" />
             </dd>
           </div>
-          <ExperienceClassification v-if="entry.occupation"
+          <ExperienceClassification v-if="!presentation && entry.occupation"
             :industries="entry.occupation.industryCandidates ?? []" :positions="entry.occupation.positionCandidates ?? []"
             :functions="entry.occupation.functionCandidates ?? []" :skills="entry.occupation.skillCandidates ?? []"
             :show-pending-skill="kind === 'work' && !entry.occupation.skills.some(skill => skill.conceptCode)" />
-          <div v-if="entry.industries.length" class="read-field read-long">
+          <div v-if="!presentation && entry.industries.length" class="read-field read-long">
             <dt>行业依据</dt>
             <dd>
               <div v-for="claim in entry.industries" :key="`${claim.relationship}/${claim.origin}/${claim.name}/${claim.evidence}`">
@@ -179,7 +179,7 @@ const entries = computed(() => {
       <div class="resume-experience-period"><span class="sr-only">时间</span>—</div>
       <p class="resume-experience-content secondary">当前档案无记录</p>
     </div>
-    <details v-if="kind === 'work' && portrait?.occupationalFacts && entries.length" class="industry-durations">
+    <details v-if="!presentation && kind === 'work' && portrait?.occupationalFacts && entries.length" class="industry-durations">
       <summary>按行业统计任职时长</summary>
       <ul v-if="durations.length">
         <li v-for="(item, index) in durations" :key="index">

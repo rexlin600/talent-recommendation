@@ -9,6 +9,9 @@ import RecordStatus from '../../components/management/RecordStatus.vue'
 import { resumeDictionaryRows, summarizeResumeDictionary } from '../resumes/ResumeProfileEditor.vue'
 import { resumeSummaryWorkDuration } from '../resumes/resumePresentation'
 import PortraitSupplements from './PortraitSupplements.vue'
+import PortraitAssistance from './PortraitAssistance.vue'
+import PortraitTags from './PortraitTags.vue'
+import { sharedPortraitDimensions, sharedRiskDimension } from '../../domain/sharedPortrait'
 import PortraitReader from './PortraitReader.vue'
 import PortraitDimensionFacts from './PortraitDimensionFacts.vue'
 import PortraitFindings from './PortraitFindings.vue'
@@ -16,7 +19,6 @@ import PortraitJobFit from './PortraitJobFit.vue'
 import PortraitSections from './PortraitSections.vue'
 import PortraitSourceRegister from './PortraitSourceRegister.vue'
 import TalentBasicCard from './TalentBasicCard.vue'
-import { portraitDimensions } from './talentPresentation'
 
 const props = defineProps<{ id: string }>()
 const emit = defineEmits<{ close: []; changed: [] }>()
@@ -37,15 +39,15 @@ const refresh = ref(0)
 const route = useRoute()
 const router = useRouter()
 const panelId = useId()
-type Tab = 'portrait' | 'sources'
-const tab = computed<Tab>(() => route.query.tab === 'sources' ? 'sources' : 'portrait')
+type Tab = 'portrait' | 'comparison' | 'sources'
+const tab = computed<Tab>(() => route.query.tab === 'sources' || route.query.tab === 'comparison' ? route.query.tab : 'portrait')
 const dossier = ref<HTMLElement>()
 const supplementOpen = ref(false)
-const scrollPositions = { portrait: 0, sources: 0 }
+const scrollPositions = { portrait: 0, comparison: 0, sources: 0 }
 function chooseTab(value: Tab) {
   if (value === tab.value) return
   const query = { ...route.query }
-  if (value === 'sources') query.tab = value
+  if (value !== 'portrait') query.tab = value
   else delete query.tab
   void router.replace({ name: 'talents', query })
 }
@@ -65,17 +67,14 @@ const busy = ref(false)
 let mutation: AbortController | undefined
 const canRebuild = computed(() => detail.value?.state === 1 && portrait.value?.primaryResumeId && [2, 4, 6].includes(portrait.value.state))
 const published = computed(() => portrait.value?.state === 2 ? portrait.value : undefined)
-const dimensions = computed(() => portraitDimensions.map(dimension => ({
+const dimensions = computed(() => sharedPortraitDimensions.map(dimension => ({
   ...dimension, facts: published.value?.dimensions?.find(facts => facts.key === dimension.key),
 })))
-const evidenceChapters = [
-  ...portraitDimensions.map(dimension => dimension.key === 'education' ? { ...dimension, title: '教育与专业' } : dimension),
-  { key: 'risk', title: '风险与冲突核实' },
-]
+const evidenceChapters = [...sharedPortraitDimensions, sharedRiskDimension]
 const riskLabels = { triggered: '命中 · 待核实', not_triggered: '未命中', insufficient: '资料不足' } as const
 watch(() => props.id, () => {
   mutation?.abort(); busy.value = false; editing.value = false; reason.value = ''; conflict.value = false
-  actionError.value = ''; notice.value = ''; scrollPositions.portrait = 0; scrollPositions.sources = 0
+  actionError.value = ''; notice.value = ''; scrollPositions.portrait = 0; scrollPositions.comparison = 0; scrollPositions.sources = 0
   supplementOpen.value = false
 })
 watch([() => props.id, refresh], async ([id], _, cleanup) => {
@@ -136,7 +135,8 @@ async function rebuild() {
     <template #heading-actions><button class="register-button icon-button" type="button" aria-label="刷新人才画像" title="刷新人才画像" :disabled="busy" @click="reload"><Refresh /></button></template>
     <template v-if="detail" #tabs>
       <button type="button" :aria-pressed="tab === 'portrait'" :aria-controls="panelId + '-portrait'" @click="chooseTab('portrait')">人才画像</button>
-      <button type="button" :aria-pressed="tab === 'sources'" :aria-controls="panelId + '-sources'" @click="chooseTab('sources')">来源与证据</button>
+      <button type="button" :aria-pressed="tab === 'comparison'" :aria-controls="panelId + '-comparison'" @click="chooseTab('comparison')">岗位对照</button>
+      <button type="button" :aria-pressed="tab === 'sources'" :aria-controls="panelId + '-sources'" @click="chooseTab('sources')">来源与字段证据</button>
     </template>
     <div v-if="detail" ref="dossier" class="dossier-body">
       <div :id="panelId + '-' + tab" class="dossier-panel">
@@ -147,18 +147,25 @@ async function rebuild() {
             <RecordStatus :status="talentProfileStatus(portrait.state).status" />
             <span v-if="portrait.message"> {{ portrait.message }}</span>
           </p>
-          <PortraitReader :key="id + '-' + (published?.profileVersion ?? 0)" :portrait="published" :detail="detail" :resume="primaryResume?.record">
-            <template #basic><TalentBasicCard :detail="detail" v-bind="basicCardProps" /></template>
-            <template #comparison>
-              <PortraitJobFit v-if="published" :talent-id="id" :profile-version="published.profileVersion" @refresh="reload" />
-            </template>
-          </PortraitReader>
+          <TalentBasicCard :detail="detail" :portrait="portrait" :work-duration="primaryResume?.workDuration" compact />
+          <details v-if="published?.strengths?.length" class="detail-section portrait-strengths">
+            <summary>个人优势 <small>{{ published.strengths.length }} 项</small></summary>
+            <ul><li v-for="(item, index) in published.strengths" :key="index">{{ item.title }}</li></ul>
+          </details>
+          <div class="portrait-reading-label">
+            <strong>人才事实</strong><span>按七个维度浏览；风险单独列示。</span>
+          </div>
+          <PortraitReader :key="id + '-' + (published?.profileVersion ?? 0)" :portrait="published" :detail="detail" :resume="primaryResume?.record" />
+        </template>
+        <template v-else-if="tab === 'comparison'">
+          <section class="detail-section related-basics" aria-label="岗位要求对照">
+            <h3>岗位要求对照</h3>
+            <PortraitJobFit v-if="published" :talent-id="id" :profile-version="published.profileVersion" @refresh="reload" />
+            <p v-else class="secondary">人才画像发布后可进行岗位对照。</p>
+          </section>
         </template>
         <template v-else>
-          <section class="detail-section related-basics" aria-label="基本信息">
-            <h3>基本信息</h3>
-            <TalentBasicCard :detail="detail" v-bind="basicCardProps" />
-          </section>
+          <TalentBasicCard class="source-summary" :detail="detail" v-bind="basicCardProps" />
           <PortraitSourceRegister :detail="detail" />
           <div v-if="detail.state === 1 && detail.sources.some(source => !source.isPrimary)" class="supplement-action">
             <button type="button" class="register-button" :aria-expanded="supplementOpen" @click="supplementOpen = !supplementOpen">
@@ -188,6 +195,14 @@ async function rebuild() {
                 <p v-else class="coverage-level">本版暂无风险核对记录。</p>
               </template>
             </PortraitSections>
+            <section v-if="published.modelAssistance?.items?.length" class="detail-section supplemental-review">
+              <h3>模型辅助复核</h3>
+              <PortraitAssistance :assistance="published.modelAssistance" :detail="detail" />
+            </section>
+            <section v-if="published.tags?.length" class="detail-section supplemental-review">
+              <h3>画像标签记录</h3>
+              <PortraitTags :portrait="published" />
+            </section>
           </section>
           <p v-else-if="profileError" class="inline-error profile-note" role="alert">{{ profileError }} <button type="button" class="text-button" @click="reload">重新加载</button></p>
           <p v-else-if="portrait" class="profile-note">{{ portrait.message || '当前暂无已发布的画像证据。' }}</p>
@@ -213,6 +228,16 @@ async function rebuild() {
 
 <style scoped>
 .dossier-body { min-width: 0; }
+.portrait-reading-label { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; margin: 12px 0 7px; }
+.portrait-reading-label strong { color: var(--accent); font-size: var(--font-size-section); }
+.portrait-reading-label span { color: var(--quiet); font-size: var(--font-size-meta); }
+.portrait-strengths { margin-block-start: 8px; padding: 7px 10px; overflow-wrap: anywhere; }
+.portrait-strengths summary { cursor: pointer; font-weight: var(--font-weight-semibold); }
+.portrait-strengths small { color: var(--quiet); font-size: var(--font-size-caption); }
+.portrait-strengths ul { margin: 6px 0 0; padding-inline-start: 16px; }
+.source-summary { margin-block-end: var(--section-gap); }
+.supplemental-review { margin-block-start: var(--section-gap); padding: 8px 10px; }
+.supplemental-review h3 { margin: 0 0 5px; }
 .related-basics { margin-block-end: var(--section-gap); padding: 7px 10px; }
 .related-basics h3 { margin: 0 0 5px; color: var(--accent); }
 @container (max-width: 580px) {

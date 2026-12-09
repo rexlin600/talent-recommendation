@@ -11,7 +11,7 @@ import TalentRiskTags from './TalentRiskTags.vue'
 
 const props = defineProps<{
   detail: TalentDetail; portrait?: TalentPortrait; primaryResumeId?: string; workDuration?: string
-  mappingReview?: { matched: number; total: number }
+  mappingReview?: { matched: number; total: number }; compact?: boolean
 }>()
 const workYears = computed(() => props.workDuration ?? (props.detail.totalWorkYears == null ? '' : `${props.detail.totalWorkYears} 年`))
 const published = computed(() => props.portrait?.state === 2 ? props.portrait : undefined)
@@ -43,14 +43,14 @@ const employment = computed(() => [props.detail.company, props.detail.position].
 
 <template>
   <div class="talent-basics">
-    <div class="dossier talent-basics-grid" :class="{ 'with-portrait': scores.length > 0 }">
+    <div class="dossier talent-basics-grid" :class="{ 'with-portrait': !compact && scores.length > 0 }">
       <div class="talent-identity">
         <div class="initial" aria-hidden="true">{{ detail.name?.slice(0, 1) || '人' }}</div>
         <div class="identity-content">
           <header class="name-line">
             <h4>{{ detail.name || '姓名未披露' }}</h4>
             <span class="work-duration">工作年限 {{ workYears || '—' }}</span>
-            <RouterLink v-if="primaryResumeId" class="register-button primary-resume-link"
+            <RouterLink v-if="!compact && primaryResumeId" class="register-button primary-resume-link"
               :to="{ name: 'resumes', query: { id: primaryResumeId, fromTalent: detail.id } }">查看主简历</RouterLink>
             <RecordStatus :status="talentStateLabel(detail.state)" />
           </header>
@@ -63,16 +63,16 @@ const employment = computed(() => [props.detail.company, props.detail.position].
             <div><dt>学历</dt><dd class="education">{{ education || '—' }}</dd></div>
             <div class="school-fact"><dt>学校/专业</dt><dd class="fact-with-attributes">
               <span class="education">{{ school || '—' }}</span>
-              <PortraitAttributePills :attributes="published?.educationSummary?.attributes" />
+              <PortraitAttributePills v-if="!compact" :attributes="published?.educationSummary?.attributes" />
             </dd></div>
           </dl>
           <dl class="identity-facts recent-employment">
             <div><dt>最近任职</dt><dd class="fact-with-attributes">
               <span class="employment">{{ employment || '—' }}</span>
-              <PortraitAttributePills :attributes="published?.latestEmploymentAttributes" />
+              <PortraitAttributePills v-if="!compact" :attributes="published?.latestEmploymentAttributes" />
             </dd></div>
           </dl>
-          <dl class="identity-facts career-metrics" aria-label="职业指标">
+          <dl v-if="!compact" class="identity-facts career-metrics" aria-label="职业指标">
             <div v-for="metric in metrics" :key="metric.label">
               <dt>{{ metric.label }}</dt><dd :class="{ 'metric-warning': metric.warning }" :title="metric.warning || undefined">
                 {{ metric.value ?? '—' }}<small v-if="metric.value != null"> {{ metric.unit }}</small>
@@ -82,13 +82,13 @@ const employment = computed(() => [props.detail.company, props.detail.position].
           </dl>
         </div>
       </div>
-      <PortraitChart v-if="scores.length" :scores="scores" class="identity-chart" />
-      <section v-if="risks.length" class="risk-line" aria-label="风险与冲突">
+      <PortraitChart v-if="!compact && scores.length" :scores="scores" class="identity-chart" />
+      <section v-if="!compact && risks.length" class="risk-line" aria-label="风险与冲突">
         <h5>风险与冲突</h5>
         <TalentRiskTags :labels="risks" />
       </section>
     </div>
-    <ResumeMappingSummary v-if="primaryResumeId" class="identity-mapping" :resume-id="primaryResumeId" :review="mappingReview" />
+    <ResumeMappingSummary v-if="!compact && primaryResumeId" class="identity-mapping" :resume-id="primaryResumeId" :review="mappingReview" />
   </div>
 </template>
 

@@ -93,11 +93,11 @@ def exercise(page, directory, sample, portrait):
     page.reload(wait_until="networkidle")
     expect_portrait_chapters(drawer, sparse)
     expect(drawer.locator(".career-metrics .metric-warning")).to_have_count(0)
-    expect(drawer.get_by_role("group", name="画像维度").get_by_text("—", exact=True)).to_have_count(7)
+    expect(drawer.get_by_role("group", name="画像维度")).to_have_count(0)
     expect(drawer.locator("blockquote, .source-record")).to_have_count(0)
-    credentials = drawer.get_by_role("region", name="技能与资质", exact=True)
-    expect(credentials.get_by_text("当前档案无记录", exact=True)).to_have_count(5)
-    for label in ("个人优势", "岗位画像标签"):
+    credentials = drawer.get_by_role("region", name="证书与语言", exact=True)
+    expect(credentials.locator(".portrait-empty")).to_be_visible()
+    for label in ("行业与企业", "岗位与职能", "技能与方法", "风险与人工核实"):
         empty = drawer.get_by_role("region", name=label, exact=True).locator(".portrait-empty")
         expect(empty).to_be_visible()
     assert drawer.locator(".portrait-empty").evaluate_all("""nodes => nodes.every(node =>
@@ -149,18 +149,19 @@ def exercise(page, directory, sample, portrait):
 
     page.route(detail_path, detail_with_risks)
     page.reload(wait_until="networkidle")
-    basics = drawer.get_by_role("region", name="基本信息", exact=True)
-    risk = basics.locator(".talent-basics-grid").get_by_role("region", name="风险与冲突", exact=True)
-    assert_risk_capsules(risk, labels)
-    for check in unflagged:
-        expect(drawer.get_by_text(check["label"], exact=True)).to_have_count(0)
+    risk = drawer.get_by_role("region", name="风险与人工核实", exact=True)
+    triggered = risk.locator("[data-state=triggered] dd")
+    for label in labels:
+        expect(triggered).to_contain_text(label)
+    expect(risk.locator("[data-state=insufficient] dd")).to_contain_text(unflagged[0]["label"])
+    expect(risk.locator("[data-state=not_triggered] dd")).to_contain_text(unflagged[1]["label"])
     expect(drawer.get_by_text(proof["snippet"], exact=True)).to_have_count(0)
     expect_portrait_chapters(drawer, sparse)
-    drawer.get_by_role("button", name="来源与证据", exact=True).click()
+    drawer.get_by_role("button", name="来源与字段证据", exact=True).click()
     directory_nav = drawer.get_by_role("navigation", name="画像证据目录", exact=True)
     expect(directory_nav.get_by_role("button")).to_have_count(8)
-    directory_nav.get_by_role("button", name="风险与冲突核实", exact=True).click()
-    review = drawer.get_by_role("region", name="风险与冲突核实", exact=True)
+    directory_nav.get_by_role("button", name="风险与人工核实", exact=True).click()
+    review = drawer.get_by_role("region", name="风险与人工核实", exact=True)
     conflict = review.locator("summary").filter(has_text="时间冲突")
     expect(conflict).to_contain_text("命中 · 待核实")
     conflict.click()
@@ -180,8 +181,8 @@ def exercise(page, directory, sample, portrait):
     sparse["riskAssessment"]["checks"] = unflagged
     detail_summary = only_insufficient
     page.reload(wait_until="networkidle")
-    expect(risk).to_have_count(0)
-    expect(drawer.get_by_text(unflagged[0]["label"], exact=True)).to_have_count(0)
+    expect(risk.locator("[data-state=triggered]")).to_have_count(0)
+    expect(risk.locator("[data-state=insufficient] dd")).to_contain_text(unflagged[0]["label"])
 
     # List risk labels also come from the summary response without row fetches.
     assessed = {**sample, "profileRiskSummary": risk_summary}

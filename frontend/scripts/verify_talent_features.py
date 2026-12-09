@@ -310,47 +310,32 @@ def verify_career_records(page, portrait):
         history = drawer.locator(f'[data-experience-kind="{kind}"]')
         for text in cases:
             expect(history.get_by_text(text, exact=True)).to_be_visible()
-    strengths = drawer.get_by_role("region", name="个人优势", exact=True)
+    strengths = drawer.locator(".portrait-strengths")
+    assert strengths.get_attribute("open") is None
+    strengths.locator("summary").click()
     bullets = strengths.get_by_role("list")
-    items = bullets.get_by_role("listitem")
-    expect(items).to_have_text(titles[:5])
-    assert bullets.evaluate("node => getComputedStyle(node).listStyleType") == "disc"
-    expand = strengths.get_by_role("button", name="展开其余 2 条优势", exact=True)
-    expect(expand).to_have_attribute("aria-expanded", "false")
-    expand.click()
-    expect(items).to_have_text(titles)
-    collapse = strengths.get_by_role("button", name="收起其他优势", exact=True)
-    expect(collapse).to_have_attribute("aria-expanded", "true")
-    collapse.click()
-    expect(items).to_have_text(titles[:5])
+    expect(bullets.get_by_role("listitem")).to_have_text(titles)
+    strengths.locator("summary").click()
     expect(drawer.get_by_text("独立改进交付流程。", exact=True)).to_have_count(0)
-    qualifications = drawer.get_by_role("region", name="技能与资质", exact=True)
-    expect(qualifications.get_by_role("heading", level=4)).to_have_text(["专业技能", "证书 / 成果", "工具", "语言", "奖项"])
-    pills = qualifications.locator(".credential-pill")
-    expect(pills).to_have_count(3)
-    expect(pills.locator(".credential-title")).to_have_text(["Python", "CET-4", "机动车驾驶证·准驾 C1"])
-    expect(pills.locator(".credential-separator")).to_have_text(["/", "/", "/"])
-    expect(pills.locator(".credential-value")).to_have_text(["熟练度 熟练", "有效期 2030-12-31", "有效期 未知"])
-    basics = drawer.get_by_role("region", name="基本信息", exact=True)
-    education_line = basics.locator(".education-facts")
+
+    skills = drawer.get_by_role("region", name="技能与方法", exact=True)
+    expect(skills.get_by_text("Python", exact=True)).to_be_visible()
+    expect(skills.get_by_text("熟练", exact=True)).to_be_visible()
+    credentials = drawer.get_by_role("region", name="证书与语言", exact=True)
+    expect(credentials.locator(".credential-pill")).to_have_count(2)
+    expect(credentials.locator(".credential-title")).to_have_text(["CET-4", "机动车驾驶证 · 准驾 C1"])
+    expect(credentials.locator(".credential-value")).to_have_text(["有效期 2030-12-31", "有效期 未知"])
+    education_line = drawer.locator(".talent-basics .education-facts")
     expect(education_line.get_by_text("合成院校/计算机科学与技术", exact=True)).to_be_visible()
     for attribute in school_attributes:
         pill = f'.portrait-attribute[data-kind="{attribute["kind"]}"]'
-        expect(education_line.locator(pill)).to_contain_text(attribute["label"])
         expect(drawer.locator('[data-experience-kind="education"]').locator(pill)).to_contain_text(attribute["label"])
-    expect(education_line.locator('[data-kind="qs_rank"]')).to_have_attribute("title", "2027 年 · 第 13 名")
-    expect(basics.locator(".recent-employment").get_by_text("全职", exact=True)).to_be_visible()
-    metrics = basics.locator(".career-metrics .metric-warning")
-    expect(metrics).to_have_count(2)
-    assert metrics.evaluate_all("""nodes => nodes.every(node => {
-        const probe = document.createElement('span');
-        probe.style.color = 'var(--candidate-red)';
-        node.append(probe);
-        const red = getComputedStyle(probe).color;
-        probe.remove();
-        return getComputedStyle(node).color === red;
-    })"""), "Both short tenure and frequent job changes should use red text."
-    tags = drawer.get_by_role("region", name="岗位画像标签", exact=True)
+    expect(education_line.locator(".portrait-attribute")).to_have_count(0)
+    expect(drawer.locator(".career-metrics .metric-warning")).to_have_count(0)
+    expect(drawer.get_by_text("内部证据占位符")).to_have_count(0)
+    expect(drawer.get_by_role("heading", name="岗位要求对照")).to_have_count(0)
+    drawer.get_by_role("button", name="来源与字段证据", exact=True).click()
+    tags = drawer.get_by_role("heading", name="画像标签记录", exact=True).locator("..")
     expect(tags.get_by_text("交付负责人", exact=True)).to_be_visible()
     expect(tags.get_by_text("岗位实践", exact=True)).to_be_visible()
     expect(tags.get_by_text("配置联调", exact=True)).to_be_visible()
@@ -358,15 +343,14 @@ def verify_career_records(page, portrait):
     expect(tags.get_by_text("合成院校", exact=True)).to_have_count(0)
     expect(tags.get_by_text("合成交付企业", exact=True)).to_have_count(0)
     expect(tags.get_by_role("link")).to_have_count(0)
-    expect(drawer.get_by_text("内部证据占位符")).to_have_count(0)
-    expect(drawer.get_by_role("heading", name="岗位要求对照")).to_have_count(0)
+    drawer.get_by_role("button", name="人才画像", exact=True).click()
     assert body_fits(page)
 
 
 def verify_mapping_review(page, portrait):
     drawer = open_profile(page, portrait)
-    basic = drawer.get_by_role("region", name="基本信息", exact=True)
-    review = basic.locator(".resume-mapping-summary").get_by_role(
+    drawer.get_by_role("button", name="来源与字段证据", exact=True).click()
+    review = drawer.locator(".source-summary .resume-mapping-summary").get_by_role(
         "link", name="查看词条审核", exact=True
     )
     review.click()
@@ -413,7 +397,7 @@ def main():
                     portrait = max(profiles, key=lambda p: len(p["featuredFeatures"]))
                     drawer = open_profile(page, portrait)
                     expect(
-                        drawer.get_by_role("heading", name="工作经历", exact=True)
+                        drawer.get_by_role("heading", name="经历与项目", exact=True)
                     ).to_be_visible()
                     verify_career_records(page, portrait)
                     verify_mapping_review(page, portrait)

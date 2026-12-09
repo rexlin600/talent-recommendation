@@ -1,5 +1,6 @@
 import { jobStatuses, type JobRecordFields, type JobSection, type JobSections } from '../../api/jobs'
 import { dateLabel } from '../../domain/recruitment'
+import { sharedPortraitDimensions } from '../../domain/sharedPortrait'
 
 export type JobField = {
   key: string
@@ -28,35 +29,42 @@ export const profileChapters = [
   { key: 'employment', title: '入职流程' },
   { key: 'stages', title: '试用、试岗与培训' },
 ] as const
-export type ChapterKey = typeof profileChapters[number]['key'] | 'recruiting' | 'confirmation'
+export type ChapterKey = typeof profileChapters[number]['key'] | 'recruiting' | 'confirmation' | 'job-offer'
+const sharedTitle = (key: typeof sharedPortraitDimensions[number]['key']) =>
+  sharedPortraitDimensions.find(dimension => dimension.key === key)!.title
+
 export const jobDetailCards: {
   key: string
   title: string
   subsections: { title?: string; chapters: ChapterKey[] }[]
 }[] = [
   {
-    key: 'overview', title: '基本信息', subsections: [
-      { title: '岗位基本信息', chapters: ['overview'] },
-      { title: '招聘状态与缺口', chapters: ['recruiting'] },
-      { title: '档案确认与有效期', chapters: ['confirmation'] },
+    key: 'position', title: sharedTitle('position_function'), subsections: [
+      { chapters: ['duties'] },
+      { title: '资格说明', chapters: ['qualifications'] },
     ],
   },
   {
-    key: 'position', title: '岗位信息', subsections: [
-      { title: '岗位职责', chapters: ['duties'] },
+    key: 'opportunity', title: sharedTitle('intent'), subsections: [
+      { title: '用工与办公', chapters: ['job-offer'] },
+      { title: '薪酬与福利', chapters: ['compensation'] },
       { title: '工作时间', chapters: ['work-schedule'] },
       { title: '工作地址', chapters: ['locations'] },
-      { title: '任职资格', chapters: ['qualifications'] },
-      { title: '薪酬与福利', chapters: ['compensation'] },
     ],
   },
   {
-    key: 'hiring', title: '面试与入职', subsections: [
-      { title: '面试流程', chapters: ['interviews'] },
-      { title: '入职流程', chapters: ['employment'] },
+    key: 'hiring', title: '招聘流程', subsections: [
+      { title: '面试安排', chapters: ['interviews'] },
+      { title: '入职安排', chapters: ['employment'] },
+      { title: '试用与培训', chapters: ['stages'] },
     ],
   },
-  { key: 'stages', title: '试用与培训', subsections: [{ chapters: ['stages'] }] },
+  {
+    key: 'archive', title: '招聘与档案信息', subsections: [
+      { title: '招聘计划', chapters: ['overview', 'recruiting'] },
+      { title: '档案确认', chapters: ['confirmation'] },
+    ],
+  },
 ]
 
 type FieldGroup = {

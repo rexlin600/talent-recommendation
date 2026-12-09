@@ -2,7 +2,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import {
   jobApi, jobError, jobParseStatuses, jobPublishBlocker, jobQualityStatuses, jobStatuses,
-  type JobActivity, type JobDetail, type JobProfileInput, type JobRecordFields,
+  type JobActivity, type JobDetail, type JobPortrait, type JobProfileInput, type JobRecordFields,
   type JobSections, type JobSource, type JobStatus,
 } from '../../api/jobs'
 import DrawerActions from '../../components/management/DrawerActions.vue'
@@ -20,10 +20,14 @@ import {
   copyJobFacts, copyJobSections, jobRecordFacts, jobSourceFields, sectionSpecs, textItems,
 } from './jobProfileFields'
 
-const props = defineProps<{ id: string; initialTab?: 'source' }>()
+const props = defineProps<{ id: string; initialTab?: 'source' | 'portrait' }>()
 const emit = defineEmits<{ close: []; changed: [] }>()
-const tabs = [['profile', '岗位详情'], ['source', '岗位原文'], ['evidence', '字段证据'], ['logs', '处理日志']] as const
+const tabs = [['profile', '岗位详情'], ['portrait', '岗位画像'], ['source', '岗位原文'], ['evidence', '字段证据'], ['logs', '处理日志']] as const
 const tab = ref<typeof tabs[number][0]>(props.initialTab ?? 'profile')
+watch(() => props.initialTab, value => { if (value) changeTab(value) })
+const conditionEvidence = ref<NonNullable<JobPortrait['conditions']>>([])
+const conditionEvidenceLoading = ref(false)
+const conditionEvidenceError = ref('')
 const action = ref<'edit' | 'recruiting' | 'replace'>()
 const data = ref<JobDetail>()
 const sources = ref<JobSource[]>([])
@@ -156,6 +160,23 @@ watch(reload, (_, __, onCleanup) => {
   }
   void load()
 }, { immediate: true })
+
+watch([tab, reload, () => job.value?.archiveConfirmed, () => job.value?.editToken], ([current, , confirmed], _, onCleanup) => {
+  if (current !== 'evidence' || !confirmed) return
+  const controller = new AbortController()
+  onCleanup(() => controller.abort())
+  conditionEvidence.value = []
+  conditionEvidenceError.value = ''
+  conditionEvidenceLoading.value = true
+  void jobApi.portrait(props.id, controller.signal)
+    .then(result => {
+      if (!controller.signal.aborted) conditionEvidence.value = result?.conditions?.filter(
+        row => row.enabled !== false && (row.evidence.length || row.reviewReason),
+      ) ?? []
+    })
+    .catch(cause => { if (!controller.signal.aborted) conditionEvidenceError.value = jobError(cause, '无法读取岗位画像依据。') })
+    .finally(() => { if (!controller.signal.aborted) conditionEvidenceLoading.value = false })
+})
 
 watch([tab, reload], ([current], _, onCleanup) => {
   if (current !== 'logs') return
@@ -387,18 +408,15 @@ function canRetry(source: JobSource) {
             <div v-if="job.recruitingStartedOn"><dt>本轮开始</dt><dd>{{ job.recruitingStartedOn }}</dd></div>
           </dl>
         </header>
-        <div v-if="tab === 'profile'" class="job-read-panels">
-          <section class="job-overview-information" aria-label="岗位档案">
-            <p v-if="!job.hasArchive" class="drawer-note job-profile-notice">
-              {{ running ? '正在解析岗位信息。' : '暂无结构化岗位信息。' }}
-              <button type="button" class="text-button" @click="changeTab('source')">查看岗位原文</button>
-            </p>
-            <JobProfilePanel :model-value="shownFields" :recruiting-details="job" />
-          </section>
-          <JobPortraitPanel :job-id="id" :archive-confirmed="job.archiveConfirmed" :edit-token="job.editToken"
-            :recruiting="recruiting" :can-edit-archive="canEdit" :salary-entered="salaryEntered"
-            @source="changeTab('source')" @edit-archive="startEditing" />
-        </div>
+        <section v-if="tab === 'profile'" class="job-overview-information" aria-label="岗位档案">
+          <p v-if="!job.hasArchive" class="drawer-note job-profile-notice">
+            {{ running ? '正在解析岗位信息。' : '暂无结构化岗位信息。' }}
+          </p>
+          <JobProfilePanel v-else :model-value="shownFields" :recruiting-details="job" />
+        </section>
+        <JobPortraitPanel v-else-if="tab === 'portrait'" :job-id="id" :archive-confirmed="job.archiveConfirmed"
+          :edit-token="job.editToken" :recruiting="recruiting" :can-edit-archive="canEdit" :salary-entered="salaryEntered"
+          @edit-archive="startEditing" />
         <template v-else-if="tab === 'source'">
           <section class="detail-section">
             <div class="detail-section-heading record-original-heading">
@@ -446,6 +464,24 @@ function canRetry(source: JobSource) {
             </div>
             <JobFieldEvidence v-if="evidenceAttempt?.snapshot" :snapshot="evidenceAttempt.snapshot" />
             <p v-else class="secondary">{{ evidenceAttempt?.failureReason || '本次尝试暂无可用的解析快照。' }}</p>
+          </section>
+          <section v-if="conditionEvidence.length || conditionEvidenceLoading || conditionEvidenceError" class="detail-section job-condition-sources">
+            <h3>岗位画像依据</h3>
+            <p v-if="conditionEvidenceLoading" class="secondary" role="status">正在读取画像依据…</p>
+            <p v-else-if="conditionEvidenceError" class="register-warning" role="alert">{{ conditionEvidenceError }}</p>
+            <dl v-else class="job-proof-list">
+              <div v-for="condition in conditionEvidence" :key="condition.id">
+                <dt>{{ condition.label }}</dt>
+                <dd>
+                  <p v-if="condition.reviewReason">{{ condition.reviewReason }}</p>
+                  <ul v-if="condition.evidence.length">
+                    <li v-for="(proof, index) in condition.evidence" :key="index">
+                      <q>{{ proof.quote }}</q><span v-if="proof.lineNo" class="secondary"> · 第 {{ proof.lineNo }} 行</span>
+                    </li>
+                  </ul>
+                </dd>
+              </div>
+            </dl>
           </section>
         </template>
         <template v-else>
@@ -529,15 +565,6 @@ function canRetry(source: JobSource) {
 .job-summary-headcount { color: var(--candidate-blue); font-weight: var(--font-weight-semibold); }
 .job-detail-states { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .job-detail-content { container: job-detail-content / inline-size; }
-.job-read-panels {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-items: start;
-  gap: 12px;
-}
-@container job-detail-content (min-width: 56rem) {
-  .job-read-panels { grid-template-columns: minmax(0, 62fr) minmax(0, 38fr); }
-}
 .job-overview-information {
   display: grid;
   min-inline-size: 0;
@@ -553,6 +580,12 @@ function canRetry(source: JobSource) {
 .job-detail .job-source-selector { max-inline-size: 32rem; margin-block-end: 10px; }
 .job-source-metadata { margin-block-end: 10px; }
 .job-evidence-selectors { margin-block: 6px 10px; }
+.job-proof-list { margin: 0; }
+.job-proof-list > div { display: grid; grid-template-columns: minmax(8rem, 1fr) minmax(0, 4fr); gap: 4px 12px; padding-block: 8px; border-block-start: 1px solid var(--soft-rule); overflow-wrap: anywhere; }
+.job-proof-list dt { font-weight: var(--font-weight-semibold); }
+.job-proof-list dd, .job-proof-list p { margin: 0; }
+.job-proof-list ul { padding-inline-start: 1.2em; margin-block: 0; }
+@media (width < 600px) { .job-proof-list > div { grid-template-columns: minmax(0, 1fr); } }
 .job-source-heading { justify-content: flex-start; flex-wrap: wrap; }
 .job-source-heading h3 { overflow-wrap: anywhere; }
 @media (width < 600px) { .drawer-list li { flex-wrap: wrap; } }

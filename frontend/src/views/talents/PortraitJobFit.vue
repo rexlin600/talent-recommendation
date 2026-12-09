@@ -17,6 +17,11 @@ const options = ref<JobOption[]>([])
 const selected = ref('')
 const selectedJob = computed(() => options.value.find(job => job.id === selected.value))
 const result = ref<JobComparison>()
+// The comparison tab displays the conclusion and condition statuses, not source excerpts.
+const summaryResults = computed(() => (result.value?.results ?? []).map(item => ({
+  ...item, evidence: [], jobEvidence: [],
+  terms: item.terms?.map(term => ({ ...term, evidence: [], jobEvidence: [] })),
+})))
 const loading = ref(false)
 const searching = ref(false)
 const optionsError = ref('')
@@ -153,7 +158,7 @@ async function compare() {
       <section v-if="result" class="fit-result" data-fit-result aria-live="polite">
         <div class="result-title"><component :is="result.results.some(row => row.state === 'gap' && row.required) ? Warning : Suitcase" aria-hidden="true" /><h4 ref="resultHeading" tabindex="-1">{{ result.title }}</h4></div>
         <strong class="conclusion">{{ conclusion }}</strong>
-        <JobMatchResults :items="result.results" :job-id="mode === 'catalog' ? selectedJob?.id : undefined" />
+        <JobMatchResults :items="summaryResults" />
       </section>
     </template>
   </div>

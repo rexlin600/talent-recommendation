@@ -8,7 +8,8 @@ from playwright.sync_api import expect, sync_playwright
 from verify_resume_detail import check_intent_presentation
 
 PORTRAIT_CHAPTERS = [
-    "基本信息", "个人优势", "岗位要求对照", "求职意向", "教育经历", "工作经历", "项目经历", "技能与资质", "岗位画像标签",
+    "基本信息", "供需与意向", "行业与企业", "岗位与职能", "经历与项目",
+    "证书与语言", "技能与方法", "风险与人工核实",
 ]
 SUMMARY_COLUMNS = (
     ("industry", "行业", "industries"),
@@ -19,9 +20,7 @@ DIRECTORY_LAYOUT_KEY = "recruitment-table-talent-directory"
 
 
 def expect_portrait_chapters(drawer, portrait):
-    reviews = (portrait.get("modelAssistance") or {}).get("items")
-    enabled = ["模型辅助复核"] if reviews else []
-    chapters = [*PORTRAIT_CHAPTERS[:-1], *enabled, PORTRAIT_CHAPTERS[-1]]
+    chapters = PORTRAIT_CHAPTERS
     navigation = drawer.get_by_role("navigation", name="人才画像目录", exact=True)
     expect(navigation).to_be_visible()
     expect(navigation.get_by_role("button")).to_have_count(len(chapters))
@@ -35,23 +34,32 @@ def check_chapter_navigation(page, drawer):
     basic = drawer.get_by_role("region", name="基本信息", exact=True)
     first = navigation.get_by_role("button", name="基本信息", exact=True)
     expect(first).to_have_attribute("aria-current", "location")
-    nav_box, basic_box = navigation.bounding_box(), basic.bounding_box()
-    if page.viewport_size["width"] >= 1000:
+    expect(navigation).to_be_visible()
+    expect(basic).to_be_visible()
+    # Read both positions from the same DOM frame: the reader remounts when
+    # the published version arrives while the directory is already visible.
+    is_wide = page.viewport_size["width"] >= 1000
+    page.wait_for_function("""wide => {
+        const nav = document.querySelector('nav[aria-label="人才画像目录"]');
+        const basic = nav?.parentElement?.querySelector('[data-portrait-section="education"]');
+        if (!nav || !basic) return false;
+        const n = nav.getBoundingClientRect(), b = basic.getBoundingClientRect();
+        return n.width > 0 && b.width > 0 && (wide
+          ? b.right <= n.left + 1
+          : n.bottom <= b.top + 1 && nav.scrollWidth > nav.clientWidth);
+    }""", arg=is_wide)
+    if is_wide:
         expect(navigation.get_by_text("档案目录", exact=True)).to_be_visible()
-        assert basic_box["x"] + basic_box["width"] <= nav_box["x"] + 1
-    else:
-        assert nav_box["y"] + nav_box["height"] <= basic_box["y"] + 1
-        assert navigation.evaluate("node => node.scrollWidth > node.clientWidth")
 
-    work = navigation.get_by_role("button", name=re.compile(r"^工作经历"))
+    work = navigation.get_by_role("button", name=re.compile(r"^经历与项目"))
     work.click()
     expect(work).to_have_attribute("aria-current", "location")
-    heading = drawer.get_by_role("heading", name="工作经历", exact=True)
+    heading = drawer.get_by_role("heading", name="经历与项目", exact=True)
     expect(heading).to_be_focused()
     scroller = drawer.locator(".drawer-body")
     assert scroller.evaluate("node => node.scrollTop > 0")
     if page.viewport_size["width"] < 1000:
-        last = navigation.get_by_role("button", name=re.compile(r"^岗位画像标签"))
+        last = navigation.get_by_role("button", name=re.compile(r"^风险与人工核实"))
         last.click()
         expect(last).to_have_attribute("aria-current", "location")
         assert navigation.evaluate("node => node.scrollLeft > 0")
@@ -418,8 +426,8 @@ def check_unavailable_states(page, drawer, portrait, profile_url):
         else:
             expect(rebuild).to_have_count(0)
         if state in (3, 6):
-            tab(drawer, "来源与证据").click()
-            basics = drawer.get_by_role("region", name="基本信息", exact=True)
+            tab(drawer, "来源与字段证据").click()
+            basics = drawer.locator(".source-summary")
             expect(basics.locator(".record-status").first).to_be_visible()
             expect(basics.get_by_role("region", name="七维画像", exact=True)).to_have_count(0)
             expect(
@@ -437,72 +445,28 @@ def tab(drawer, label):
     return drawer.get_by_role("button", name=label, exact=True)
 
 
-def chapter_styles(drawer):
-    styles = {}
-    for title in ("基本信息", "教育经历", "工作经历", "项目经历"):
-        chapter = drawer.get_by_role("region", name=title, exact=True)
-        expect(chapter).to_be_visible()
-        styles[title] = chapter.evaluate("""chapter => {
-            const s = getComputedStyle(chapter);
-            const title = getComputedStyle(chapter.querySelector('h3'));
-            return [s.padding, title.fontSize, title.fontWeight, title.color];
-        }""")
-    return styles
-
-
-def experience_field_styles(drawer):
-    styles = {}
-    for chapter in ("教育经历", "工作经历", "项目经历"):
-        scope = drawer.get_by_role("region", name=chapter, exact=True)
-        fields = scope.locator(
-            '.read-field:is([data-field-key="schoolName"], [data-field-key="majorName"], '
-            '[data-field-key="companyName"], [data-field-key="positionTitle"], '
-            '[data-field-key="projectName"], [data-field-key="responsibilities"])'
-        )
-        styles[chapter] = fields.evaluate_all("""fields => Object.fromEntries(fields.map(field => {
-            const label = field.querySelector('dt');
-            const value = field.querySelector('dd');
-            const text = value.querySelector('[data-resume-unmatched], .resume-field-value, span') || value;
-            const fieldStyle = getComputedStyle(field);
-            const dateStyle = getComputedStyle(field.closest('.resume-experience-row').querySelector('.resume-experience-period'));
-            return [field.dataset.fieldKey + '/' + text.textContent.trim(), [label.textContent.trim(),
-                fieldStyle.display, fieldStyle.paddingBlock, fieldStyle.borderBottomWidth,
-                getComputedStyle(text).color, getComputedStyle(text).fontSize, dateStyle.borderInlineEndWidth]];
-        }))""")
-    return styles
-
-
 def check_primary_resume(page, drawer, portrait):
-    basics = drawer.get_by_role("region", name="基本信息", exact=True)
-    primary = basics.get_by_role("link", name="查看主简历", exact=True)
+    expect(drawer.get_by_role("link", name="查看主简历", exact=True)).to_have_count(0)
+    tab(drawer, "来源与字段证据").click()
+    primary = drawer.locator(".source-summary").get_by_role("link", name="查看主简历", exact=True)
     resume_id, talent_id = portrait["primaryResumeId"], portrait["talentId"]
     expect(primary).to_have_attribute("href", f"/resumes?id={resume_id}&fromTalent={talent_id}")
     primary.click()
     page.wait_for_url(f"**/resumes?id={resume_id}&fromTalent={talent_id}")
-    summary = drawer.get_by_role("region", name="档案摘要", exact=True)
-    years = summary.locator(".dossier-work-years").inner_text()
-    mapped = drawer.locator(".resume-mapping-summary span").all_text_contents()
-    summary.get_by_role("link", name="查看人才画像", exact=True).click()
+    drawer.get_by_role("region", name="档案摘要", exact=True).get_by_role(
+        "link", name="查看人才画像", exact=True
+    ).click()
     expect(tab(drawer, "人才画像")).to_have_attribute("aria-pressed", "true")
-    if years != "工作年限 -":
-        expect(primary.locator("xpath=preceding-sibling::*[1]")).to_have_text(years)
-    if mapped:
-        expect(basics.locator(".resume-mapping-summary span")).to_have_text(mapped)
 
 
 def check_linked_resumes(page, drawer, portrait):
-    portrait_styles = chapter_styles(drawer)
-    portrait_fields = experience_field_styles(drawer)
-    basics = drawer.get_by_role("region", name="基本信息", exact=True)
-    portrait_details = basics.inner_text()
     page.goto(
         f"/talents?id={portrait['talentId']}&tab=sources", wait_until="networkidle"
     )
-    tab_linked = tab(drawer, "来源与证据")
+    tab_linked = tab(drawer, "来源与字段证据")
     expect(tab_linked).to_have_attribute("aria-pressed", "true")
     expect(drawer.get_by_role("navigation", name="人才画像目录", exact=True)).to_have_count(0)
-    expect(basics.get_by_role("region", name="七维画像", exact=True)).to_be_visible()
-    assert basics.inner_text() == portrait_details, "Both tabs should show the same talent card."
+    expect(drawer.locator(".source-summary").get_by_role("region", name="七维画像", exact=True)).to_be_visible()
     sources = drawer.get_by_role("table", name="关联简历列表", exact=True)
     expect(sources.locator("thead th")).to_have_text([
         "ID/编号", "简历名称", "来源渠道", "接入方式", "简历状态", "更新人", "更新时间", "操作",
@@ -537,121 +501,40 @@ def check_linked_resumes(page, drawer, portrait):
     link.click()
     page.wait_for_url(re.compile(r"/resumes\?"))
     expect(drawer.get_by_role("navigation", name="档案明细目录")).to_be_visible()
-    assert chapter_styles(drawer) == portrait_styles
-    resume_fields = experience_field_styles(drawer)
-    for chapter, fields in portrait_fields.items():
-        matching = fields.keys() & resume_fields[chapter].keys()
-        if resume_fields[chapter]:
-            assert matching, f"{chapter} should share field rows with its primary résumé"
-        for key in matching:
-            assert fields[key] == resume_fields[chapter][key], f"{chapter}: {key} has inconsistent presentation"
     summary = drawer.get_by_role("region", name="档案摘要", exact=True)
     summary.get_by_role("link", name="查看人才画像", exact=True).click()
     expect(tab(drawer, "人才画像")).to_have_attribute("aria-pressed", "true")
 
 
 def check_basic_layout(page, drawer, row, portrait):
-    basic = drawer.get_by_role("region", name="基本信息", exact=True)
-    radar = basic.get_by_role("region", name="七维画像", exact=True)
-    name = basic.get_by_role("heading", name=row["name"], exact=True)
-    expect(name).to_be_visible()
-    expect(radar).to_be_visible()
-    expect(radar.get_by_text("七维画像", exact=True)).to_have_count(0)
-    axes = radar.get_by_role("group", name="画像维度", exact=True)
-    scores = portrait["coverageScores"]
-    assert len(scores) == 7
-    assert scores[0]["key"] == "basic" and scores[0]["total"] == 10
-    assert scores[0]["score"] == scores[0]["count"] / 10
-    for score in scores:
-        axis = axes.locator(f'[data-axis="{score["key"]}"]')
-        expect(axis.get_by_text(score["label"], exact=True)).to_be_visible()
-        expect(axis.get_by_text(f'{score["score"]:.1f}', exact=True)).to_be_visible()
-        assert 0 <= score["score"] <= 1
-    expect(radar.get_by_text(re.compile(r"证据|来源片段"))).to_have_count(0)
-    header = basic.locator(".name-line")
-    expect(header.get_by_text(re.compile(r"^#\d+$"))).to_have_count(0)
-    expect(header.locator(".work-duration")).to_contain_text("工作年限")
-    expect(header.get_by_role("link", name="查看主简历", exact=True)).to_be_visible()
-    expect(header.locator(".record-status").first).to_be_visible()
-    facts = basic.locator(".identity-facts")
-    for index, labels in enumerate(
-        (
-            ["性别", "出生年月", "所在地"],
-            ["学历", "学校/专业"],
-            ["最近任职"],
-            ["总工龄", "平均任期", "换工作次数"],
-        )
-    ):
-        expect(facts.nth(index).locator("dt")).to_have_text(labels)
+    basic = drawer.locator(".talent-basics")
+    expect(basic.get_by_role("heading", name=row["name"], exact=True)).to_be_visible()
+    expect(basic.get_by_role("region", name="七维画像", exact=True)).to_have_count(0)
+    expect(basic.locator(".work-duration")).to_contain_text("工作年限")
+    expect(basic.get_by_role("link", name="查看主简历", exact=True)).to_have_count(0)
+    expect(basic.locator(".record-status").first).to_be_visible()
     if row.get("currentLocation"):
-        expect(facts.nth(0).locator("dd").nth(2)).to_have_text(row["currentLocation"])
+        expect(basic.locator(".demographics dd").nth(2)).to_have_text(row["currentLocation"])
     employment = "/".join(filter(None, (row.get("company"), row.get("position"))))
     if employment:
-        expect(facts.nth(2).get_by_text(employment, exact=True)).to_be_visible()
-    values = facts.nth(3).locator("dd")
-    for index, warned in (
-        (
-            1,
-            portrait.get("avgTenureMonths") is not None and portrait["avgTenureMonths"] < 12,
-        ),
-        (2, portrait.get("jobChangeCount") is not None and portrait["jobChangeCount"] > 3),
-    ):
-        classes = values.nth(index).get_attribute("class") or ""
-        assert ("metric-warning" in classes.split()) == warned
-    expect(basic.get_by_role("region", name="岗位画像标签", exact=True)).to_have_count(0)
-    tags = drawer.get_by_role("region", name="岗位画像标签", exact=True)
-    expect(tags.get_by_role("link")).to_have_count(0)
-    name_box, chart_box = [item.bounding_box() for item in (name, radar)]
-    if page.viewport_size["width"] >= 1000:
-        assert name_box["x"] + name_box["width"] <= chart_box["x"] + 1
-        assert chart_box["y"] <= name_box["y"] + name_box["height"]
-    else:
-        assert name_box["y"] + name_box["height"] <= chart_box["y"] + 1
+        expect(basic.get_by_text(employment, exact=True)).to_be_visible()
     assert basic.evaluate("node => node.scrollWidth <= node.clientWidth + 1")
 
 
 def check_timeline_overlaps(drawer, portrait):
     assessment = portrait.get("riskAssessment") or {}
-    codes = {"EDUCATION_PERIOD_OVERLAP", "CAREER_PERIOD_OVERLAP", "OVERLAPPING_FULL_TIME"}
-    evidence = set()
+    risk = drawer.get_by_role("region", name="风险与人工核实", exact=True)
     for check in assessment.get("checks", []):
-        overlaps = [item for item in check["items"] if item["code"] in codes]
-        if check["status"] != "triggered" or not overlaps:
-            continue
-        risks = drawer.get_by_role("region", name="风险与冲突", exact=True)
-        badge = risks.locator('li[data-tone="conflict"]').filter(
-            has_text=re.compile(rf'^{re.escape(check["label"])}$')
-        )
-        expect(badge).to_have_count(1)
-        evidence.update(
-            (ref["sourceType"], ref["resumeId"], ref["revision"], ref["recordId"])
-            for item in overlaps for ref in item["evidence"]
-        )
-    dimensions = {group["key"]: group["items"] for group in portrait["dimensions"]}
-    for key, title, source in (
-        ("education", "教育经历", "resume_education"),
-        ("experience", "工作经历", "resume_work_experience"),
-        ("experience", "项目经历", "resume_project_experience"),
-    ):
-        count = sum(
-            any(
-                ref["sourceType"] == source
-                and (source, ref["resumeId"], ref["revision"], ref["recordId"]) in evidence
-                for ref in item["evidence"]
-            )
-            for item in dimensions[key]
-        )
-        chapter = drawer.get_by_role("region", name=title, exact=True)
-        expect(chapter.get_by_text("时间重叠 · 待核对", exact=True)).to_have_count(count)
+        if check["status"] == "triggered":
+            expect(risk.locator("[data-state=triggered] dd")).to_contain_text(check["label"])
+    expect(drawer.get_by_text("时间重叠 · 待核对", exact=True)).to_have_count(0)
 
 
 def check_latest_education(page, drawer, detail, profile_url, portrait):
     detail_url = re.compile(rf'/v1/talents/{detail["id"]}(?:\?.*)?$')
     school, major = "合成最近院校标准名", "合成最近专业"
     refresh = drawer.get_by_role("button", name="刷新人才画像")
-    education = drawer.get_by_role("region", name="基本信息", exact=True).locator(
-        ".education-facts"
-    )
+    education = drawer.locator(".talent-basics .education-facts")
     education_profile = mock_profile({
         **portrait,
         "educationSummary": {"school": school, "major": major, "attributes": []},
@@ -685,11 +568,11 @@ def check_intent_list(page, drawer, portrait):
     intent_list = drawer.get_by_role("list", name="求职意向列表", exact=True)
     rows = intent_list.locator("li[data-intent-index]")
     expect(rows).to_have_count(len(intents))
-    panel = drawer.get_by_role("region", name="求职意向", exact=True)
+    panel = drawer.get_by_role("region", name="供需与意向", exact=True)
     expect(panel.get_by_text("安排与偏好", exact=True)).to_have_count(0)
     expect(panel.locator("header small, h3 small")).to_contain_text(str(len(intents)))
     navigation = drawer.get_by_role("navigation", name="人才画像目录", exact=True)
-    badge = navigation.get_by_role("button", name=re.compile(r"^求职意向")).locator("small")
+    badge = navigation.get_by_role("button", name=re.compile(r"^供需与意向")).locator("small")
     expect(badge).to_have_text(str(len(intents)))
     resume = response_data(page.request, f'/v1/resumes/{portrait["primaryResumeId"]}')
     regions = (resume.get("dictionaryLabels") or {}).get("regionPath") or {}

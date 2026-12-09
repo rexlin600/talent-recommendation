@@ -272,7 +272,7 @@ async function publishJobs(targets: JobRow[], batch = false) {
       <JobCreateDialog v-if="dialog === 'create'" @close="close" @created="created" />
       <JobIntake v-else-if="dialog === 'history' || dialog === 'upload'" :initial-mode="dialog"
         @close="close" @open-job="open" @changed="reload++" @pasted="pasted" />
-      <JobDetail v-else-if="jobId" :key="jobId" :id="jobId" :initial-tab="route.query.tab === 'source' ? 'source' : undefined"
+      <JobDetail v-else-if="jobId" :key="jobId" :id="jobId" :initial-tab="route.query.tab === 'source' ? 'source' : route.query.tab === 'portrait' || typeof route.query.requirement === 'string' ? 'portrait' : undefined"
         @close="close" @changed="reload++" />
     </template>
   </ManagementPage>

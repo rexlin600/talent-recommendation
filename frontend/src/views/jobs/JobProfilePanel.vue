@@ -15,7 +15,6 @@ const props = defineProps<{
 }>()
 const data = defineModel<JobProfileInput>({ required: true })
 const headingPrefix = useId()
-const unfilled = '未填写'
 let nextKey = 0
 const keys = new WeakMap<JobRecordFields, number>()
 const interviewContactSpec = computed(() => ({
@@ -48,11 +47,23 @@ const groups = computed(() => {
   const fieldGroups = props.editing ? profileGroups : profileGroups.map(fieldsForJobDetail)
   const sources = fieldGroups.map(group => ({ ...group, record: data.value.profile }))
   if (!props.editing) sources.push({ ...recruitingGroup, record: props.recruitingDetails ?? {} })
-  return sources.map(({ record, ...group }) => ({
-    ...group,
-    kind: 'fields' as const,
-    facts: props.editing ? [] : jobRecordFacts(group.fields, record, unfilled),
-  }))
+  const offerKeys = new Set(['employmentType', 'workMode', 'expectedStartDate'])
+  const inSummary = new Set(['title', 'companyName', 'sourceJobNo', 'status', 'openHeadcount', 'recruitingStartedOn'])
+  return sources.flatMap(({ record, ...group }) => {
+    const offer = !props.editing && group.chapter === 'overview'
+      ? group.fields.filter(field => offerKeys.has(field.key)) : []
+    const fields = props.editing ? group.fields
+      : group.fields.filter(field => !inSummary.has(field.key) && !(group.chapter === 'overview' && offerKeys.has(field.key)))
+    const rendered = [{
+      ...group, fields, kind: 'fields' as const,
+      facts: props.editing ? [] : jobRecordFacts(fields, record),
+    }]
+    if (offer.length) rendered.push({
+      ...group, chapter: 'job-offer', label: '用工与办公', fields: offer,
+      kind: 'fields', facts: jobRecordFacts(offer, record),
+    })
+    return rendered
+  })
 })
 const sections = computed(() => sectionSpecs.map(spec => {
   const storedRows = data.value.details[spec.name] ?? []
@@ -77,9 +88,10 @@ const cards = computed(() => {
     subsections: card.subsections.map(subsection => ({
       key: subsection.chapters[0],
       title: subsection.title,
-      blocks: blocksFor(subsection.chapters),
-    })),
-  }))
+      blocks: blocksFor(subsection.chapters).filter(block => block.kind === 'fields' ? block.facts.length
+        : block.singleton ? jobRecordFacts(block.fields, block.rows[0] ?? {}).length : block.rows.length),
+    })).filter(subsection => subsection.blocks.length),
+  })).filter(card => card.subsections.length)
 })
 function blocksFor(chapters: ChapterKey[]) {
   return chapters.flatMap(chapter => [
@@ -125,7 +137,7 @@ function fieldsFor(section: JobSectionSpec, row: JobRecordFields) {
 
 function readFacts(section: JobSectionSpec, row: JobRecordFields) {
   const fields = fieldsFor(section, row).filter(field => field.key !== section.titleKey)
-  return jobRecordFacts(fields, row, unfilled)
+  return jobRecordFacts(fields, row)
 }
 
 function canAdd(section: JobSectionSpec & { rows: JobRecordFields[] }) {
@@ -173,6 +185,7 @@ function removeLabel(section: JobSectionSpec, row: JobRecordFields) {
 
 <template>
   <div class="job-profile-panel" :class="{ 'is-editing': editing }">
+    <p v-if="!cards.length" class="job-section-empty" role="status">暂无已填写的结构化岗位内容。</p>
     <section v-for="card in cards" :key="card.key" class="job-profile-card"
       :data-job-chapter="card.key" :aria-labelledby="headingPrefix + '-' + card.key">
       <h3 :id="headingPrefix + '-' + card.key">{{ card.title }}</h3>
@@ -194,7 +207,7 @@ function removeLabel(section: JobSectionSpec, row: JobRecordFields) {
             <JobRecordFacts v-else :facts="block.facts" />
           </template>
           <template v-else-if="!editing">
-            <JobRecordFacts v-if="block.singleton" :facts="jobRecordFacts(block.fields, block.rows[0] ?? {}, unfilled)" />
+            <JobRecordFacts v-if="block.singleton" :facts="jobRecordFacts(block.fields, block.rows[0] ?? {})" />
             <div v-else-if="block.rows.length" class="job-profile-items">
               <details v-for="(row, index) in block.rows" :key="rowKey(row)" class="job-profile-item" open>
                 <summary :data-field-key="block.titleKey">{{ itemTitle(block, row, index) }}</summary>
