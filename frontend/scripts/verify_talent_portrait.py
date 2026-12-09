@@ -8,8 +8,8 @@ from playwright.sync_api import expect, sync_playwright
 from verify_resume_detail import check_intent_presentation
 
 PORTRAIT_CHAPTERS = [
-    "基本信息", "供需与意向", "行业与企业", "岗位与职能", "经历与项目",
-    "证书与语言", "技能与方法", "风险与人工核实",
+    "教育经历", "求职意向", "行业与企业", "岗位与职能", "经历与项目",
+    "证书与语言", "技能与方法", "风险提示",
 ]
 SUMMARY_COLUMNS = (
     ("industry", "行业", "industries"),
@@ -31,8 +31,8 @@ def expect_portrait_chapters(drawer, portrait):
 
 def check_chapter_navigation(page, drawer):
     navigation = drawer.get_by_role("navigation", name="人才画像目录", exact=True)
-    basic = drawer.get_by_role("region", name="基本信息", exact=True)
-    first = navigation.get_by_role("button", name="基本信息", exact=True)
+    basic = drawer.get_by_role("region", name="教育经历", exact=True)
+    first = navigation.get_by_role("button", name="教育经历", exact=True)
     expect(first).to_have_attribute("aria-current", "location")
     expect(navigation).to_be_visible()
     expect(basic).to_be_visible()
@@ -59,7 +59,7 @@ def check_chapter_navigation(page, drawer):
     scroller = drawer.locator(".drawer-body")
     assert scroller.evaluate("node => node.scrollTop > 0")
     if page.viewport_size["width"] < 1000:
-        last = navigation.get_by_role("button", name=re.compile(r"^风险与人工核实"))
+        last = navigation.get_by_role("button", name=re.compile(r"^风险提示"))
         last.click()
         expect(last).to_have_attribute("aria-current", "location")
         assert navigation.evaluate("node => node.scrollLeft > 0")
@@ -304,20 +304,18 @@ def check_list_actions(page, row, portrait):
         reason = dialog.get_by_label("重建原因", exact=True)
         cancel = dialog.get_by_role("button", name="取消", exact=True)
         submit = dialog.get_by_role("button", name="确认重新生成", exact=True)
-        reason_text = "浏览器隔离测试"
+        reason_text = "重新生成"
 
         trigger.click()
         expect(dialog).to_be_visible()
-        expect(reason).to_be_focused()
+        expect(reason).to_have_count(0)
+        expect(cancel).to_be_focused()
         box = dialog.bounding_box()
         assert abs(2 * box["x"] + box["width"] - page.viewport_size["width"]) <= 2
         assert abs(2 * box["y"] + box["height"] - page.viewport_size["height"]) <= 2
         expect(page).to_have_url(re.compile(r"/talents$"))
         expect(page.get_by_role("dialog", name="人才档案", exact=True)).to_have_count(0)
-        expect(submit).to_be_disabled()
-        reason.fill("   ")
-        expect(submit).to_be_disabled()
-        reason.fill(reason_text)
+        expect(submit).to_be_enabled()
         cancel.click()
         expect(dialog).not_to_be_visible()
         expect(trigger).to_be_focused()
@@ -325,15 +323,14 @@ def check_list_actions(page, row, portrait):
 
         trigger.press("Enter")
         expect(dialog).to_be_visible()
-        expect(reason).to_have_value("")
-        reason.press("Escape")
+        expect(reason).to_have_count(0)
+        cancel.press("Escape")
         expect(dialog).not_to_be_visible()
         expect(trigger).to_be_focused()
         assert not requests, "Dismissing the dialog cannot request a rebuild"
 
         trigger.click()
         expect(dialog).to_be_visible()
-        reason.fill(reason_text)
         submit.click()
         expect(dialog.get_by_role("alert")).to_contain_text("画像版本已变更")
         expect(submit).to_be_disabled()
@@ -342,7 +339,6 @@ def check_list_actions(page, row, portrait):
 
         trigger.click()
         expect(dialog).to_be_visible()
-        reason.fill(reason_text)
         submit.click()
         expect(dialog).not_to_be_visible()
         expect(page.get_by_role("status").filter(has_text="重建请求已登记。")).to_be_visible()
@@ -368,10 +364,10 @@ def check_rebuild_conflict(page, drawer, portrait):
     page.route("**/v1/talents/*/profile/rebuild", conflict)
     drawer.get_by_role("button", name="重新生成画像").click()
     reason = drawer.get_by_label("重建原因", exact=True)
-    expect(reason).to_be_focused()
+    expect(reason).to_have_count(0)
     submit = drawer.get_by_role("button", name="确认重新生成")
-    expect(submit).to_be_disabled()
-    reason.fill("浏览器隔离测试")
+    expect(submit).to_be_focused()
+    expect(submit).to_be_enabled()
     submit.click()
     error = drawer.get_by_role("alert")
     expect(error).to_contain_text("画像版本已变更")
@@ -380,7 +376,7 @@ def check_rebuild_conflict(page, drawer, portrait):
         {
             "expectedTalentVersion": portrait["talentVersion"],
             "expectedProfileVersion": portrait["profileVersion"],
-            "reason": "浏览器隔离测试",
+            "reason": "重新生成",
         }
     ], "Rebuild request did not match the displayed version pair"
     error.get_by_role("button", name="刷新档案").click()
@@ -413,7 +409,7 @@ def check_unavailable_states(page, drawer, portrait, profile_url):
         drawer.get_by_role("button", name="刷新人才画像").click()
         expect(drawer.get_by_text(message, exact=True)).to_be_visible()
         expect(
-            drawer.get_by_role("region", name="基本信息", exact=True)
+            drawer.get_by_role("region", name="教育经历", exact=True)
         ).to_be_visible()
         expect(drawer.get_by_role("region", name="七维画像", exact=True)).to_have_count(
             0
@@ -523,7 +519,7 @@ def check_basic_layout(page, drawer, row, portrait):
 
 def check_timeline_overlaps(drawer, portrait):
     assessment = portrait.get("riskAssessment") or {}
-    risk = drawer.get_by_role("region", name="风险与人工核实", exact=True)
+    risk = drawer.get_by_role("region", name="风险提示", exact=True)
     for check in assessment.get("checks", []):
         if check["status"] == "triggered":
             expect(risk.locator("[data-state=triggered] dd")).to_contain_text(check["label"])
@@ -568,11 +564,11 @@ def check_intent_list(page, drawer, portrait):
     intent_list = drawer.get_by_role("list", name="求职意向列表", exact=True)
     rows = intent_list.locator("li[data-intent-index]")
     expect(rows).to_have_count(len(intents))
-    panel = drawer.get_by_role("region", name="供需与意向", exact=True)
+    panel = drawer.get_by_role("region", name="求职意向", exact=True)
     expect(panel.get_by_text("安排与偏好", exact=True)).to_have_count(0)
     expect(panel.locator("header small, h3 small")).to_contain_text(str(len(intents)))
     navigation = drawer.get_by_role("navigation", name="人才画像目录", exact=True)
-    badge = navigation.get_by_role("button", name=re.compile(r"^供需与意向")).locator("small")
+    badge = navigation.get_by_role("button", name=re.compile(r"^求职意向")).locator("small")
     expect(badge).to_have_text(str(len(intents)))
     resume = response_data(page.request, f'/v1/resumes/{portrait["primaryResumeId"]}')
     regions = (resume.get("dictionaryLabels") or {}).get("regionPath") or {}

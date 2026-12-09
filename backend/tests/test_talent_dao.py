@@ -8,11 +8,12 @@ from time import monotonic, sleep
 from unittest.mock import patch
 
 from sqlalchemy import insert, inspect, select, text, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.exc import TimeoutError as DatabaseTimeout
 from sqlalchemy.pool import NullPool
 
 from app.common.enums.resume_enums import ResumeChannel, ResumeStatus
-from app.common.enums.talent_enums import BindingMethod, MatchStatus
+from app.common.enums.talent_enums import BindingMethod, CandidateBindType, MatchStatus
 from app.core.config import Settings
 from app.core.database.engine import database_engine
 from app.dao import talent_construction
@@ -28,6 +29,7 @@ from tests.test_resume_dao import assert_mysql_table_matches
 
 TALENT_TABLES = {
     "talent",
+    "talent_contact_preference",
     "talent_identity",
     "talent_match_candidate",
     "talent_portrait",
@@ -49,6 +51,11 @@ class TalentDAOMySQLTests(unittest.TestCase):
         self.addCleanup(engine.dispose)
         self.connection = self.enterContext(engine.connect())
 
+    @staticmethod
+    def temporary_candidate_ddl(ddl):
+        lines = ddl.replace("CREATE TABLE", "CREATE TEMPORARY TABLE", 1).splitlines()
+        return "\n".join(line for line in lines if "ck_talent_match_" not in line).replace(",\n)", "\n)")
+
     def test_all_talent_models_match_the_live_schema(self):
         inspector = inspect(self.connection)
         metadata = talent.metadata
@@ -65,9 +72,7 @@ class TalentDAOMySQLTests(unittest.TestCase):
         ddl = connection.exec_driver_sql(
             "SHOW CREATE TABLE talent_match_candidate"
         ).one()[1]
-        connection.exec_driver_sql(
-            ddl.replace("CREATE TABLE", "CREATE TEMPORARY TABLE", 1)
-        )
+        connection.exec_driver_sql(self.temporary_candidate_ddl(ddl))
         resume_id, reviewed_owner, expired_owner = 100, 101, 102
         reviewed_evidence = {"basis": "original review"}
         talent_construction.refresh_candidates(
@@ -91,7 +96,7 @@ class TalentDAOMySQLTests(unittest.TestCase):
                 connection,
                 resume_id,
                 reviewed_owner,
-                MatchStatus.ACCEPTED,
+                MatchStatus.REJECTED,
                 "another-reviewer",
             )
         )
@@ -99,7 +104,7 @@ class TalentDAOMySQLTests(unittest.TestCase):
         talent_construction.refresh_candidates(
             connection, resume_id, [(reviewed_owner, 99, {})], "rule-2", "worker"
         )
-        kept, omitted = talent_construction.candidate_rows(connection, resume_id)
+        (kept,) = talent_construction.candidate_rows(connection, resume_id)
         self.assertEqual(
             (
                 kept["id"],
@@ -117,10 +122,6 @@ class TalentDAOMySQLTests(unittest.TestCase):
             ),
         )
         self.assertIsNotNone(kept["reviewed_at"])
-        self.assertEqual(
-            (omitted["id"], omitted["status"]), (expired["id"], MatchStatus.EXPIRED)
-        )
-
         new_evidence = {"basis": "new evidence"}
         talent_construction.refresh_candidates(
             connection,
@@ -147,8 +148,99 @@ class TalentDAOMySQLTests(unittest.TestCase):
         )
         self.assertEqual(
             (previous["status"], previous["is_deleted"]),
-            (MatchStatus.EXPIRED, expired["id"]),
+            (MatchStatus.PENDING, expired["id"]),
         )
+
+
+    def test_review_without_a_real_person_has_one_pending_record(self):
+        connection = self.connection
+        ddl = connection.exec_driver_sql("SHOW CREATE TABLE talent_match_candidate").one()[1]
+        connection.exec_driver_sql(self.temporary_candidate_ddl(ddl))
+        # Duplicate index values are rejected by MySQL even though talent_id is NULL.
+        resume_id = 989
+        for _ in range(2):
+            talent_construction.sync_review_placeholder(connection, resume_id, "worker")
+        c = talent_match_candidate.c
+        (unassigned,) = connection.execute(select(talent_match_candidate)).mappings().all()
+        self.assertEqual((unassigned["talent_id"], unassigned["status"]), (None, MatchStatus.PENDING))
+        self.assertEqual(talent_construction.candidate_rows(connection, resume_id), [])
+        with self.assertRaises(IntegrityError):
+            connection.execute(
+                insert(talent_match_candidate).values(
+                    resume_id=resume_id, score=0, matched_evidence={}, rule_version="review",
+                )
+            )
+        talent_construction.refresh_candidates(connection, resume_id, [(997, 60, {})], "match", "worker")
+        talent_construction.sync_review_placeholder(connection, resume_id, "worker")
+        (real,) = talent_construction.candidate_rows(connection, resume_id)
+        self.assertEqual(real["talent_id"], 997)
+        self.assertEqual(
+            connection.scalar(select(c.is_deleted).where(c.id == unassigned["id"])),
+            unassigned["id"],
+        )
+
+    def test_auto_manual_and_historical_bindings_stay_in_one_ledger(self):
+        connection = self.connection
+        for table in ("talent_resume", "talent_match_candidate", "talent_portrait_supplement"):
+            ddl = connection.exec_driver_sql(f"SHOW CREATE TABLE {table}").one()[1]
+            connection.exec_driver_sql(
+                self.temporary_candidate_ddl(ddl)
+                if table == "talent_match_candidate"
+                else ddl.replace("CREATE TABLE", "CREATE TEMPORARY TABLE", 1)
+            )
+        resume_id, first, second = 990, 991, 992
+        talent_construction.refresh_candidates(
+            connection, resume_id, [(first, 75, {"can_confirm": True}), (second, 50, {})],
+            "candidate-v1", "parser",
+        )
+        history = talent_construction.candidate_rows(connection, resume_id)
+        original_candidate_id = history[0]["id"]
+        binding = talent_construction.add_binding(
+            connection, resume_id, first, BindingMethod.AUTOMATIC,
+            {"outcome": "existing", "ruleVersion": "binding-v2"}, "parser",
+            score=97, evidence={"contact_types": ["EMAIL"]},
+        )
+        (auto,) = talent_construction.candidate_rows(connection, resume_id)
+        self.assertEqual((auto["id"], auto["status"], auto["bind_type"], auto["score"]),
+                         (original_candidate_id, MatchStatus.BOUND, CandidateBindType.AUTOMATIC, 97))
+        self.assertEqual(auto["matched_evidence"]["contact_types"], ["EMAIL"])
+        self.assertEqual(auto["matched_evidence"]["bindingId"], binding)
+        self.assertIsNone(auto["reviewed_at"])
+        self.assertEqual(binding, talent_construction.add_binding(
+            connection, resume_id, first, BindingMethod.MANUAL, {"outcome": "existing"}, "retry"
+        ))
+        self.assertEqual([auto], talent_construction.candidate_rows(connection, resume_id))
+        self.assertTrue(talent_construction.close_binding(connection, binding, "operator"))
+        self.assertEqual([], talent_construction.candidate_rows(connection, resume_id))
+
+        talent_construction.refresh_candidates(
+            connection, resume_id, [(first, 70, {})], "candidate-v3", "parser"
+        )
+        self.assertTrue(talent_construction.decide_candidate(
+            connection, resume_id, first, MatchStatus.REJECTED, "reviewer"
+        ))
+        rebound = talent_construction.add_binding(
+            connection, resume_id, first, BindingMethod.MANUAL,
+            {"outcome": "existing"}, "operator",
+        )
+        current, *others = talent_construction.candidate_rows(connection, resume_id)
+        self.assertFalse(others)
+        self.assertEqual((current["status"], current["bind_type"], current["reviewed_by"]),
+                         (MatchStatus.BOUND, CandidateBindType.MANUAL, "operator"))
+        self.assertEqual(current["matched_evidence"]["bindingId"], rebound)
+        retained = talent_construction.candidate_rows(connection, resume_id, include_rejected_history=True)
+        self.assertCountEqual([row["status"] for row in retained], [MatchStatus.BOUND, MatchStatus.REJECTED])
+
+        # Automatic creation has no identified match/score, but the result
+        # still records the same transaction's authoritative ownership row.
+        other_binding = talent_construction.add_binding(
+            connection, resume_id + 1, second, BindingMethod.AUTOMATIC,
+            {"outcome": "new", "ruleVersion": "binding-v2"}, "parser",
+        )
+        (created,) = talent_construction.candidate_rows(connection, resume_id + 1)
+        self.assertEqual((created["status"], created["bind_type"], created["score"]),
+                         (MatchStatus.BOUND, CandidateBindType.AUTOMATIC, 0))
+        self.assertEqual(created["matched_evidence"]["bindingId"], other_binding)
 
 
 @unittest.skipUnless(

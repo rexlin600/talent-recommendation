@@ -154,7 +154,35 @@ class ResumeDetailMappingTests(unittest.TestCase):
         self.assertEqual(parse_notice_days("2 星期"), {"noticePeriodDays": 14})
         self.assertEqual(parse_notice_days("2 个工作日"), {})
         self.assertEqual(parse_notice_days("立即到岗"), {"noticePeriodDays": 0})
-        self.assertEqual(parse_notice_days("一个月内"), {})
+        self.assertEqual(parse_notice_days("一个月内"), {"noticePeriodDays": 30})
+
+    def test_arrival_preset_buckets_and_ambiguity(self):
+        for words, days in (
+            ("随时", 0), ("一周内", 7), ("两周内", 14), ("一月内", 30),
+            ("两月内", 60), ("三月内", 90), ("半年内", 180),
+        ):
+            with self.subTest(words=words):
+                self.assertEqual(parse_notice_days(words), {"noticePeriodDays": days})
+        for ambiguous in ("到岗时间面议", "1月内", "一到两周", "2个工作日", "下个月", "最近"):
+            self.assertEqual(parse_notice_days(ambiguous), {})
+
+    def test_validity_type_is_explicit_and_date_conflict_does_not_drop_record(self):
+        parsed, evidence = profile_from(
+            ("certificate", "证书：示例资质", "certificate"),
+            ("certificate_validity", "有效期：长期有效", "certificate"),
+            ("certificate", "证书：示例无期限说明", "certificate"),
+            ("certificate", "证书：示例冲突资质", "certificate"),
+            ("certificate_validity", "有效期：长期有效", "certificate"),
+            ("detail_expiry", "到期日期：2028-03-01", "certificate"),
+            ("award", "奖项：示例奖项", "award"),
+            ("award_expiry", "奖项有效期：非长期", "award"),
+        )
+        self.assertEqual([r.perpetual for r in parsed.certificates], [1, None, None])
+        self.assertEqual(parsed.certificates[2].valid_until, date(2028, 3, 1))
+        self.assertEqual(parsed.awards[0].perpetual, 0)
+        self.assertEqual(evidence["certificates.0.perpetual"], "有效期：长期有效")
+        self.assertNotIn("certificates.2.perpetual", evidence)
+        self.assertEqual(evidence["awards.0.perpetual"], "奖项有效期：非长期")
 
     def test_local_parser_preserves_collection_names_with_adjacent_metadata(self):
         source = SourceText(

@@ -5,6 +5,7 @@ import GenderSymbol from '../../components/management/GenderSymbol.vue'
 import RecordStatus from '../../components/management/RecordStatus.vue'
 import ResumeMappingSummary from '../resumes/ResumeMappingSummary.vue'
 import { resumeEducationLabel, resumeGenderLabel, resumeLocationLabel } from '../resumes/resumePresentation'
+import { sharedPortraitDimensions, sharedRiskDimension } from '../../domain/sharedPortrait'
 import PortraitChart from './PortraitChart.vue'
 import PortraitAttributePills from './PortraitAttributePills.vue'
 import TalentRiskTags from './TalentRiskTags.vue'
@@ -15,7 +16,14 @@ const props = defineProps<{
 }>()
 const workYears = computed(() => props.workDuration ?? (props.detail.totalWorkYears == null ? '' : `${props.detail.totalWorkYears} 年`))
 const published = computed(() => props.portrait?.state === 2 ? props.portrait : undefined)
-const scores = computed(() => published.value?.coverageScores ?? [])
+const scores = computed(() => {
+  const dimensions = published.value?.dimensions
+  if (!dimensions?.length) return []
+  return sharedPortraitDimensions.map(({ key, title }) => {
+    const dimension = dimensions.find(item => item.key === key)
+    return { key, label: title, score: (dimension?.score ?? 0) / 5, count: dimension?.items.length ?? 0 }
+  })
+})
 const metrics = computed(() => {
   const portrait = published.value
   const tenure = portrait?.avgTenureMonths
@@ -53,6 +61,7 @@ const employment = computed(() => [props.detail.company, props.detail.position].
             <RouterLink v-if="!compact && primaryResumeId" class="register-button primary-resume-link"
               :to="{ name: 'resumes', query: { id: primaryResumeId, fromTalent: detail.id } }">查看主简历</RouterLink>
             <RecordStatus :status="talentStateLabel(detail.state)" />
+            <slot name="actions" />
           </header>
           <dl class="identity-facts demographics">
             <div><dt>性别</dt><dd><GenderSymbol :value="detail.genderCode === 1 || detail.genderCode === 2 ? resumeGenderLabel(detail.genderCode) : undefined" empty-label="—" /></dd></div>
@@ -83,8 +92,8 @@ const employment = computed(() => [props.detail.company, props.detail.position].
         </div>
       </div>
       <PortraitChart v-if="!compact && scores.length" :scores="scores" class="identity-chart" />
-      <section v-if="!compact && risks.length" class="risk-line" aria-label="风险与冲突">
-        <h5>风险与冲突</h5>
+      <section v-if="!compact && risks.length" class="risk-line" :aria-label="sharedRiskDimension.title">
+        <h5>{{ sharedRiskDimension.title }}</h5>
         <TalentRiskTags :labels="risks" />
       </section>
     </div>

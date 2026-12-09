@@ -98,8 +98,8 @@ kb_entity_listing = Table(
 )
 
 
-kb_mapping_occurrence = Table(
-    "kb_mapping_occurrence",
+audit_kb_mapping_occurrence = Table(
+    "audit_kb_mapping_occurrence",
     metadata,
     primary_id(comment="主键"),
     Column("subject_type", _ascii(24), nullable=False, comment=_SUBJECT_TYPE_COMMENT),
@@ -169,22 +169,22 @@ kb_mapping_occurrence = Table(
 )
 Index(
     "uk_kb_mapping_active_path",
-    kb_mapping_occurrence.c.subject_type,
-    kb_mapping_occurrence.c.subject_id,
-    kb_mapping_occurrence.c.path,
-    kb_mapping_occurrence.c.active_key,
+    audit_kb_mapping_occurrence.c.subject_type,
+    audit_kb_mapping_occurrence.c.subject_id,
+    audit_kb_mapping_occurrence.c.path,
+    audit_kb_mapping_occurrence.c.active_key,
     unique=True,
 )
 Index(
     "idx_kb_mapping_queue",
-    kb_mapping_occurrence.c.subject_type,
-    kb_mapping_occurrence.c.is_active,
-    kb_mapping_occurrence.c.status,
-    kb_mapping_occurrence.c.catalog,
-    kb_mapping_occurrence.c.term_key,
-    kb_mapping_occurrence.c.id,
+    audit_kb_mapping_occurrence.c.subject_type,
+    audit_kb_mapping_occurrence.c.is_active,
+    audit_kb_mapping_occurrence.c.status,
+    audit_kb_mapping_occurrence.c.catalog,
+    audit_kb_mapping_occurrence.c.term_key,
+    audit_kb_mapping_occurrence.c.id,
 )
-Index("idx_kb_mapping_review", kb_mapping_occurrence.c.review_id)
+Index("idx_kb_mapping_review", audit_kb_mapping_occurrence.c.review_id)
 
 kb_facet = Table(
     "kb_facet",
@@ -242,8 +242,8 @@ kb_concept_expansion = Table(
     **MYSQL_TABLE_OPTIONS,
 )
 
-kb_mapping_review = Table(
-    "kb_mapping_review",
+audit_kb_mapping_review = Table(
+    "audit_kb_mapping_review",
     metadata,
     primary_id(comment="主键"),
     Column("subject_type", _ascii(24), nullable=False, comment=_SUBJECT_TYPE_COMMENT),
@@ -277,7 +277,7 @@ kb_mapping_review = Table(
 )
 Index(
     "uk_kb_mapping_request_key",
-    kb_mapping_review.c.subject_type,
-    kb_mapping_review.c.request_key,
+    audit_kb_mapping_review.c.subject_type,
+    audit_kb_mapping_review.c.request_key,
     unique=True,
 )

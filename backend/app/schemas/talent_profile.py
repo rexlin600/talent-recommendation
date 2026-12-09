@@ -249,4 +249,4 @@ class TalentPortrait(ResumeData):
 class RebuildPortrait(ResumeData):
     expected_talent_version: int = Field(strict=True, ge=0, le=4294967295)
     expected_profile_version: int = Field(strict=True, ge=0, le=4294967295)
-    reason: Reason
+    reason: Reason = "重新生成"

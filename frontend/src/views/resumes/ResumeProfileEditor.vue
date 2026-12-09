@@ -2,7 +2,7 @@
 import type { CatalogName } from '../../api/mappings'
 import type { ResumeDetail, ResumeProfile } from '../../api/resumes'
 import { maskEmail, maskPhone } from '../../domain/recruitment'
-import { intentPreferences } from './resumePresentation'
+import { intentPreferences, resumeAvailabilityOptions, resumeBirthMonth, resumeWorkYears } from './resumePresentation'
 
 type Value = string | number | boolean | null | undefined
 type Entry = Record<string, Value>
@@ -18,6 +18,7 @@ type Field = {
   required?: boolean
   displayOnly?: boolean
   pattern?: string
+  placeholder?: string
   dictionary?: { sourceKey: string; catalog: CatalogName }
 }
 type Group = { key: keyof ResumeProfile; title: string; fields: Field[]; defaults?: Entry; limit?: number }
@@ -54,11 +55,12 @@ const experienceDictionary = [
 export const resumeProfileGroups: Group[] = [
   { key: 'basic', title: '基本信息', fields: [
     text('name', '姓名', 128), select('genderCode', '性别', choice('男', '女', '未知')),
-    num('reportedAge', '简历原文年龄（岁）', 0, 120),
+    { ...text('birthDate', '出生日期', 6), pattern: '(19[0-9]{2}|20[0-9]{2}|2100)(0[1-9]|1[0-2])', placeholder: 'yyyyMM' },
+    { key: 'workDurationYears', label: '工作年限（年）', kind: 'decimal', maxLength: 5, pattern: '(?:[0-9]{1,2}(?:\\.[0-9])?|100(?:\\.0)?)', placeholder: '例如 10.5' },
     num('birthYear', '出生年份', 1900, 2100), num('birthMonth', '出生月份', 1, 12), num('birthDay', '出生日期（日）', 1, 31),
     text('ethnicity', '民族', 64), { ...code('ethnicityCode', '民族标准编码', 'ethnicity', 'ethnicity', 2), displayOnly: true },
     text('nativePlace', '籍贯', 128), text('politicalStatus', '政治面貌', 64),
-    text('currentLocation', '当前所在地', 128),
+    { ...text('currentLocation', '所在地', 128), placeholder: '例如 四川省/成都市/双流区' },
     code('currentCityCode', '所在地行政区划代码', 'currentLocation', 'region', 12, '[0-9]{1,12}'),
     text('sourceLocationNote', '地点原文（用途待核对）', 128), num('workStartYear', '首次工作年份', 1900, 2100),
     num('workStartMonth', '首次工作月份', 1, 12),
@@ -68,18 +70,18 @@ export const resumeProfileGroups: Group[] = [
   ] },
   { key: 'education', title: '教育经历', defaults: {}, limit: 100, fields: [
     text('schoolName', '院校'), text('majorName', '专业'), text('degreeName', '学位', 80),
-    select('educationLevel', '学历层次', choice('高中及以下', '大专', '本科', '硕士', '博士', '其他')),
+    select('educationLevel', '学历', choice('高中及以下', '大专', '本科', '硕士', '博士', '其他')),
     select('isFullTime', '学习方式', [[true, '全日制'], [false, '非全日制']]),
     select('isUnifiedAdmission', '招生方式', [[true, '统招'], [false, '非统招']]),
     ...dates, id('schoolId', '标准院校编号', 'schoolName', 'school'), code('majorConceptCode', '标准专业编码', 'majorName', 'major', 8),
     notes('coursework', '主修课程'), notes('activityDescription', '学习与校园经历'),
   ] },
   { key: 'work', title: '工作经历', defaults: {}, limit: 100, fields: [
-    text('companyName', '公司'), text('positionTitle', '岗位'), text('roleName', '角色'),
+    text('companyName', '公司'), text('positionTitle', '任职岗位'), text('roleName', '角色'),
     text('industryName', '行业', 128), text('functionName', '职能', 128), text('departmentName', '部门', 128), text('workCity', '工作城市', 128),
     select('employmentType', '雇佣类型', choice('全职', '兼职', '实习', '外包或派遣', '自由职业')),
-    num('teamSize', '团队人数', 0, 4294967295), ...dates, ...experienceDictionary,
-    notes('responsibilities', '职责'), notes('workContent', '工作内容'), notes('workAchievements', '工作成果'),
+    num('teamSize', '团队规模', 0, 4294967295), ...dates, ...experienceDictionary,
+    notes('responsibilities', '工作职责'), notes('workContent', '工作内容'), notes('workAchievements', '工作成果'),
   ] },
   { key: 'projects', title: '项目经历', defaults: {}, limit: 100, fields: [
     text('projectName', '项目名称'), { key: 'workIndex', label: '关联工作经历', kind: 'association' },
@@ -89,7 +91,7 @@ export const resumeProfileGroups: Group[] = [
   ] },
   { key: 'intents', title: '求职意向', defaults: { isPrimary: false }, limit: 30, fields: [
     text('expectedTitle', '期望岗位'), text('expectedCity', '期望城市', 128),
-    code('expectedCityCode', '期望城市行政区划代码', 'expectedCity', 'region', 12, '[0-9]{1,12}'),
+    code('expectedCityCode', '期望城市行政区划代码', 'expectedCity', 'region', 6, '[0-9]{6}'),
     text('expectedIndustry', '期望行业', 128), text('expectedFunction', '期望职能', 128),
     code('expectedPositionConceptCode', '标准岗位编码', 'expectedTitle', 'position', 8, 'ZW[0-9]{6}'),
     code('expectedIndustryConceptCode', '标准行业编码', 'expectedIndustry', 'industry', 8, 'HY[0-9]{6}'),
@@ -102,7 +104,7 @@ export const resumeProfileGroups: Group[] = [
     { key: 'salaryMax', label: '薪资上限', kind: 'decimal', maxLength: 13 },
     { ...text('salaryCurrency', '币种代码', 3), pattern: '[A-Z]{3}' },
     select('salaryPeriod', '周期', choice('按月', '按年', '按日', '按小时')),
-    num('salaryMonths', '年薪月数', 1, 255), num('noticePeriodDays', '到岗所需天数', 0, 65535),
+    num('salaryMonths', '年薪月数', 1, 255), select('noticePeriodDays', '到岗时间', resumeAvailabilityOptions),
     day('availableOn', '最早到岗日期'), day('reportedOn', '意向披露日期'),
     select('nightShiftAcceptance', '接受夜班', [[true, '接受'], [false, '不接受']]),
     select('rotatingShiftAcceptance', '接受轮班', [[true, '接受'], [false, '不接受']]),
@@ -111,30 +113,58 @@ export const resumeProfileGroups: Group[] = [
     num('maxTravelDaysPerMonth', '每月最多出差天数', 0, 31),
     text('workArrangement', '工作安排原文', 128), notes('preferenceNote', '限制与偏好原文', 500),
   ] },
-  { key: 'skills', title: '技能与工具', defaults: { skillType: 1, skillName: '', proficiencyCode: 0 }, limit: 150, fields: [
+  { key: 'skills', title: '技能与经验', defaults: { skillType: 1, skillName: '', proficiencyCode: 0, archiveProficiencyCode: 0 }, limit: 150, fields: [
     text('skillName', '技能或工具名称', 192, true), select('skillType', '类型', choice('专业技能', '工具'), true),
-    select('proficiencyCode', '熟练度', proficiency, true),
+    select('archiveProficiencyCode', '熟练度', [[0, '未知'], ...choice('了解', '熟悉', '精通')], true),
     { key: 'yearsOfExperience', label: '使用年限', kind: 'decimal', maxLength: 5 }, day('lastUsedDate', '最近使用日期'), code('conceptCode', '标准技能编码', 'skillName', 'skill', 64),
   ] },
   { key: 'languages', title: '语言能力', defaults: { languageName: '', proficiencyCode: 0 }, limit: 100, fields: [
     text('languageName', '语言名称', 96, true), text('abilityName', '语言能力', 64), select('proficiencyCode', '熟练度', proficiency, true),
     text('proficiencyText', '等级或成绩原文', 64), day('validUntil', '到期日期'), code('conceptCode', '标准语言编码', 'languageName', 'language', 64),
   ] },
-  { key: 'certificates', title: '证书与资质', defaults: { certificateName: '' }, limit: 100, fields: [
-    text('certificateName', '证书名称', 192, true), text('issuerName', '颁发机构'), day('issuedOn', '取得日期'),
+  { key: 'certificates', title: '证书', defaults: { certificateName: '', perpetual: 0 }, limit: 100, fields: [
+    text('certificateName', '证书名称', 192, true), text('issuerName', '颁发机构'), select('perpetual', '有效期', [[0, '非长期'], [1, '长期']], true), day('issuedOn', '获得日期'),
     day('validFrom', '有效期起始'), day('validUntil', '有效期截止'), id('certificateId', '标准证书编号', 'certificateName', 'certificate'),
     text('credentialScope', '证照范围原文', 128), text('validityNote', '有效期说明原文', 128),
   ] },
-  { key: 'awards', title: '奖项与荣誉', defaults: { awardName: '' }, limit: 100, fields: [
-    text('awardName', '奖项名称', 192, true), text('issuerName', '授予单位'), day('awardedOn', '获奖日期'),
-    day('validUntil', '有效期截止'), notes('description', '说明', 1000),
+  { key: 'awards', title: '奖项', defaults: { awardName: '', perpetual: 0 }, limit: 100, fields: [
+    text('awardName', '奖项名称', 192, true), text('issuerName', '颁发机构'), select('perpetual', '有效期', [[0, '非长期'], [1, '长期']], true), day('awardedOn', '获得日期'),
+    day('validFrom', '有效期起始'), day('validUntil', '有效期截止'), notes('description', '说明', 1000),
   ] },
-  { key: 'evaluation', title: '自我评价', fields: [notes('summary', '自我评价与总结'), notes('strengths', '优点'), notes('weaknesses', '缺点'), notes('specialties', '特长'), notes('hobbies', '兴趣爱好')] },
-  { key: 'links', title: '外部链接', defaults: { linkType: 1, url: '' }, limit: 100, fields: [
-    select('linkType', '链接类型', choice('个人主页', 'GitHub', '作品集', '论文或专利', '其他'), true),
-    text('title', '链接标题'), { ...text('url', '链接地址', 1024, true), pattern: 'https?://[^\\s]+' },
+  { key: 'evaluation', title: '自我评价', fields: [notes('summary', '自我评价'), notes('strengths', '优点'), notes('weaknesses', '缺点'), notes('specialties', '特长'), notes('hobbies', '兴趣爱好')] },
+  { key: 'links', title: '个人作品', defaults: { linkType: 1 }, limit: 100, fields: [
+    select('linkType', '作品类型', choice('个人主页', 'GitHub', '作品集', '论文或专利', '其他'), true),
+    text('title', '标题'), text('fileId', '文件 ID', 128), text('fileName', '文件名称', 256), { ...text('url', '链接地址', 1024), pattern: 'https?://[^\\s]+' },
   ] },
 ]
+
+// Keep source-field definitions for evidence and dictionary review. Only the
+// business archive fields are offered in the résumé detail and inline editor.
+const coreFields: Partial<Record<keyof ResumeProfile, readonly string[]>> = {
+  basic: ['name', 'genderCode', 'ethnicity', 'birthDate', 'currentLocation', 'workDurationYears', 'nativePlace', 'politicalStatus'],
+  evaluation: ['summary'],
+  intents: ['expectedIndustry', 'expectedTitle', 'expectedCity', 'salaryText', 'salaryMin', 'salaryMax', 'salaryCurrency', 'salaryPeriod', 'salaryMonths', 'noticePeriodDays'],
+  education: ['startDate', 'startPrecision', 'endDate', 'endPrecision', 'isOngoing', 'schoolName', 'majorName', 'degreeName', 'educationLevel', 'isFullTime', 'isUnifiedAdmission', 'activityDescription'],
+  work: ['startDate', 'startPrecision', 'endDate', 'endPrecision', 'isOngoing', 'companyName', 'departmentName', 'positionTitle', 'roleName', 'teamSize', 'employmentType', 'workCity', 'responsibilities', 'workContent', 'workAchievements'],
+  projects: ['startDate', 'startPrecision', 'endDate', 'endPrecision', 'isOngoing', 'projectName', 'positionTitle', 'roleName', 'techStack', 'projectContent', 'projectAchievements'],
+  awards: ['awardName', 'issuerName', 'perpetual', 'awardedOn', 'validFrom', 'validUntil'],
+  certificates: ['certificateName', 'issuerName', 'perpetual', 'issuedOn', 'validFrom', 'validUntil'],
+  languages: [],
+  skills: ['skillName', 'archiveProficiencyCode'],
+}
+function archiveFields(group: Group) {
+  const keys = coreFields[group.key]
+  return keys ? keys.flatMap(key => group.fields.find(field => field.key === key) ?? []) : group.fields
+}
+
+const pendingBirthInput = new WeakMap<Entry, string>()
+function fieldInput(row: Entry, field: Field): Value {
+  if (field.key === 'birthDate') return pendingBirthInput.get(row) ?? resumeBirthMonth(Number(row.birthYear), Number(row.birthMonth))
+  if (field.key === 'archiveProficiencyCode') {
+    return row.archiveProficiencyCode ?? [0, 1, 2, 2, 3, 3][Number(row.proficiencyCode)] ?? 0
+  }
+  return row[field.key]
+}
 
 function entries(profile: ResumeProfile, group: Group): Entry[] {
   const value = profile[group.key]
@@ -152,7 +182,8 @@ function workLabel(profile: ResumeProfile, index: number) {
 }
 
 function fieldValue(profile: ResumeProfile, group: Group, row: Entry, field: Field) {
-  const value = row[field.key]
+  const value = fieldInput(row, field)
+  if (field.key === 'workDurationYears') return resumeWorkYears(value as string | number, Number.isFinite(Number(row.totalWorkMonths)) && row.totalWorkMonths != null ? Number(row.totalWorkMonths) : null)
   if (!visibleValue(value)) return ''
   if (group.key === 'contacts' && field.key === 'value') {
     if (row.contactType === 1) return maskPhone(String(value))
@@ -228,13 +259,14 @@ export function evidenceFieldLabel(path: string) {
 export function resumeProfileIssue(profile: ResumeProfile) {
   for (const group of resumeProfileGroups) {
     for (const [index, row] of entries(profile, group).entries()) {
-      for (const field of group.fields) {
-        const value = row[field.key]
+      for (const field of archiveFields(group)) {
+        const value = fieldInput(row, field)
         if (field.required && !visibleValue(value)) return `请填写${group.title}中的${field.label}（第 ${index + 1} 项）。`
         if (visibleValue(value) && field.pattern && !new RegExp(`^(?:${field.pattern})$`, 'i').test(String(value))) {
           return `请核对${group.title}中的${field.label}格式。`
         }
       }
+      if (group.key === 'links' && !row.fileId && !row.url) return '个人作品应填写文件 ID 或链接地址。'
       if (group.key === 'intents' && visibleValue(row.salaryMin) && visibleValue(row.salaryMax) && Number(row.salaryMin) > Number(row.salaryMax)) {
         return '求职意向中的薪资下限不能大于上限。'
       }
@@ -264,7 +296,7 @@ import { formatResumePeriod, resumeChapterForSection, resumeProfileChapters, typ
 
 const model = defineModel<ResumeProfile>({ required: true })
 const props = defineProps<{
-  readonly?: boolean; initialGroup?: keyof ResumeProfile; showAllSections?: boolean
+  readonly?: boolean; initialGroup?: keyof ResumeProfile; showAllSections?: boolean; inline?: boolean; editingChapter?: string; includeArchiveFields?: boolean
   regionPaths?: Record<string, string>
   dictionaryLabels?: ResumeDetail['dictionaryLabels']
   unmatchedFields?: ReadonlySet<string>
@@ -278,7 +310,9 @@ const chapter = computed(() => resumeChapterForSection(selected.value)!)
 const editingSections = computed(() => chapter.value.sections.map(key => resumeProfileGroups.find(item => item.key === key)!))
 const populated = computed<ResumeReadSection[]>(() => resumeProfileGroups.flatMap(section => {
   const dictionaryFields = section.fields.filter(field => field.dictionary)
-  const rows = entries(model.value, section).flatMap((entry, index) => {
+  const recorded = entries(model.value, section)
+  const records = props.includeArchiveFields && !section.defaults && !recorded.length ? [{}] : recorded
+  const rows = records.flatMap((entry, index) => {
     if (section.key === 'intents' && props.applicationHeaderIntentIndexes?.includes(index)) return []
     const standardNames = new Map(dictionaryFields.flatMap(field => {
       const { sourceKey, catalog } = field.dictionary!
@@ -287,19 +321,20 @@ const populated = computed<ResumeReadSection[]>(() => resumeProfileGroups.flatMa
         ? props.regionPaths?.[String(reference)] : props.dictionaryLabels?.[catalog]?.[String(reference)])
       return name ? [[sourceKey, name] as const] : []
     }))
-    const fields = section.fields.flatMap(field => {
-      if (field.dictionary) return []
+    const fields = archiveFields(section).flatMap(field => {
+      if (field.dictionary && !props.includeArchiveFields) return []
       const raw = sourceFields[field.key]
       const original = String((raw ? entry[raw] : null) ?? fieldValue(model.value, section, entry, field)).trim()
       const canonical = standardNames.get(field.key)
       const value = canonical || fieldValue(model.value, section, entry, field) || original
       const path = section.key === 'basic' && ['currentLocation', 'ethnicity'].includes(field.key)
         ? `basic.${field.key}` : `${section.key}.${index}.${field.key}`
-      return value ? [{
+      return value || props.includeArchiveFields ? [{
         key: field.key, path, label: field.label,
         value, long: field.kind === 'textarea', wrap: field.key === 'expectedCity' && Boolean(canonical),
         unmatched: props.unmatchedFields?.has(path),
         original: value !== original ? original : undefined,
+        mapping: Boolean(field.dictionary), locked: Boolean(field.displayOnly),
       }] : []
     })
     if (!fields.length && section.key !== 'intents') return []
@@ -322,13 +357,25 @@ const populated = computed<ResumeReadSection[]>(() => resumeProfileGroups.flatMa
 const working = computed(() => entries(model.value, group.value))
 function editableText(row: Entry, field: Field) {
   const rawField = sourceFields[field.key]
-  return String((rawField ? row[rawField] : null) ?? row[field.key] ?? '')
+  return String((rawField ? row[rawField] : null) ?? fieldInput(row, field) ?? '')
 }
 const options = (field: Field): readonly Option[] => field.kind === 'association'
   ? (model.value.work || []).map((_, index) => [index, workLabel(model.value, index)] as const)
   : field.options || []
 
 function update(row: Entry, field: Field, value: string) {
+  if (field.key === 'birthDate') {
+    const normalized = value.trim()
+    pendingBirthInput.set(row, normalized)
+    if (!normalized || /^(?:19[0-9]{2}|20[0-9]{2}|2100)(?:0[1-9]|1[0-2])$/.test(normalized)) {
+      const year = normalized ? Number(normalized.slice(0, 4)) : null
+      const month = normalized ? Number(normalized.slice(4)) : null
+      if (row.birthYear !== year || row.birthMonth !== month) row.birthDay = null
+      row.birthYear = year
+      row.birthMonth = month
+    }
+    return
+  }
   if (field.kind === 'select' || field.kind === 'association') {
     row[field.key] = options(field).find(option => String(option[0]) === value)?.[0] ?? null
   } else if (field.kind === 'number') {
@@ -338,6 +385,8 @@ function update(row: Entry, field: Field, value: string) {
   }
   const rawField = sourceFields[field.key]
   if (rawField) row[rawField] = null
+  if (field.key === 'perpetual' && row.perpetual === 1) row.validUntil = null
+  if (field.key === 'currentLocation') row.currentLocation = value.trim().replace(/\s*[／/]\s*/g, '/') || null
   if (field.key === 'workStartYear' && !row.workStartYear) row.workStartMonth = null
   if (field.key === 'isOngoing' && row.isOngoing) {
     row.endDate = null
@@ -379,17 +428,19 @@ watch(group, item => {
 </script>
 
 <template>
-  <ResumeReadProfile v-if="readonly" :sections="populated" :directory="showAllSections">
+  <ResumeReadProfile v-if="readonly" :sections="populated" :directory="showAllSections" :editing-chapter="editingChapter" :all-fields="includeArchiveFields">
     <template v-if="$slots.identity" #identity><slot name="identity" /></template>
+    <template v-if="$slots['chapter-action']" #chapter-action="{ chapter }"><slot name="chapter-action" :chapter="chapter" /></template>
+    <template v-if="$slots['chapter-editor']" #chapter-editor="{ chapter }"><slot name="chapter-editor" :chapter="chapter" /></template>
   </ResumeReadProfile>
-  <div v-else class="profile-overview resume-editor">
-    <nav class="section-directory" aria-label="档案编辑分类">
+  <div v-else class="resume-editor" :class="inline ? 'resume-editor-inline' : 'profile-overview'">
+    <nav v-if="!inline" class="section-directory" aria-label="档案编辑分类">
       <button v-for="item in resumeProfileChapters" :key="item.key" type="button"
         :aria-current="chapter.key === item.key ? 'location' : undefined" @click="selected = item.sections[0]">
         {{ item.title }}
       </button>
     </nav>
-    <section class="profile-sections detail-section">
+    <section class="profile-sections" :class="{ 'detail-section': !inline }">
       <div class="detail-section-heading"><h3>{{ group.title }}</h3>
         <button v-if="group.defaults" type="button" class="register-button" :disabled="working.length >= (group.limit || 0)" @click="add">添加{{ group.title }}</button>
       </div>
@@ -404,19 +455,22 @@ watch(group, item => {
           <button type="button" class="text-button" :aria-label="`移除${group.title} ${index + 1}`" @click="remove(index)">移除</button>
         </div>
         <div class="form-grid">
-          <label v-for="field in group.fields.filter(item => !item.displayOnly)" v-show="!(row.isOngoing && (field.key === 'endDate' || field.key === 'endPrecision')) && (field.key !== 'workStartMonth' || row.workStartYear)"
+          <label v-for="field in archiveFields(group).filter(item => !item.displayOnly)" v-show="!(row.isOngoing && (field.key === 'endDate' || field.key === 'endPrecision')) && (field.key !== 'workStartMonth' || row.workStartYear)"
             :key="field.key" class="form-field" :class="{ 'full-field': field.kind === 'textarea' }">
             <span>{{ field.label }}{{ field.required ? ' *' : '' }}</span>
-            <select v-if="field.kind === 'select' || field.kind === 'association'" :value="String(row[field.key] ?? '')" :required="field.required"
+            <select v-if="field.kind === 'select' || field.kind === 'association'" :value="String(fieldInput(row, field) ?? '')" :required="field.required"
               @change="update(row, field, ($event.target as HTMLSelectElement).value)">
               <option v-if="!field.required" value="">{{ field.kind === 'association' ? '未关联' : '未披露' }}</option>
+              <option v-if="field.key === 'noticePeriodDays' && visibleValue(row.noticePeriodDays) && !options(field).some(option => option[0] === row.noticePeriodDays)" :value="String(row.noticePeriodDays)">
+                {{ row.noticePeriodDays }} 天（原有记录）
+              </option>
               <option v-for="option in options(field)" :key="String(option[0])" :value="String(option[0])">{{ option[1] }}</option>
             </select>
             <textarea v-else-if="field.kind === 'textarea'" rows="3" :value="String(row[field.key] ?? '')" :maxlength="field.maxLength"
               @input="update(row, field, ($event.target as HTMLTextAreaElement).value)" />
             <input v-else :type="field.kind === 'date' ? 'date' : field.kind === 'number' ? 'number' : 'text'"
               :inputmode="field.kind === 'decimal' ? 'decimal' : undefined" :value="editableText(row, field)"
-              :min="field.min" :max="field.max" :maxlength="field.maxLength" :required="field.required" :pattern="field.pattern"
+              :min="field.min" :max="field.max" :placeholder="field.placeholder" :maxlength="field.maxLength" :required="field.required" :pattern="field.pattern"
               @input="update(row, field, ($event.target as HTMLInputElement).value)">
           </label>
         </div>
@@ -426,6 +480,8 @@ watch(group, item => {
 </template>
 
 <style scoped>
+.resume-editor-inline { min-width: 0; }
+.resume-editor-inline .profile-sections { display: grid; min-width: 0; gap: 6px; padding: 0; }
 .profile-edit-row { border-block-start: 1px solid var(--soft-rule); padding-block-start: 6px; }
 .profile-edit-row legend { font-size: var(--font-size-meta); color: var(--quiet); padding-inline: 0 6px; }
 .profile-row-actions { display: flex; justify-content: end; }

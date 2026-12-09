@@ -3,13 +3,14 @@ import type { ResumeDetail, ResumeItem, ResumeProfile } from '../../api/resumes'
 type ResumeSection = keyof ResumeProfile
 
 export const resumeProfileChapters = [
-  { key: 'basic', title: '基本信息', sections: ['basic', 'contacts', 'links'] },
+  { key: 'basic', title: '基本信息', sections: ['basic', 'contacts', 'evaluation'] },
   { key: 'intents', title: '求职意向', sections: ['intents'] },
   { key: 'education', title: '教育经历', sections: ['education'] },
   { key: 'work', title: '工作经历', sections: ['work'] },
   { key: 'projects', title: '项目经历', sections: ['projects'] },
-  { key: 'credentials', title: '证书与技能', sections: ['skills', 'certificates', 'languages', 'awards'] },
-  { key: 'evaluation', title: '自我评价', sections: ['evaluation'] },
+  { key: 'credentials', title: '奖项与证书', sections: ['awards', 'certificates'] },
+  { key: 'skills', title: '技能与经验', sections: ['skills'] },
+  { key: 'links', title: '个人作品', sections: ['links'] },
 ] as const satisfies ReadonlyArray<{ key: string; title: string; sections: readonly ResumeSection[] }>
 
 export type ResumeChapterKey = typeof resumeProfileChapters[number]['key']
@@ -30,9 +31,13 @@ export function resumeEducationLabel(code?: number | null) {
   return ['', '高中及以下', '大专', '本科', '硕士', '博士', '其他'][code ?? 0] ?? ''
 }
 
+export const resumeAvailabilityOptions = [
+  [0, '随时'], [7, '一周内'], [14, '两周内'], [30, '一月内'],
+  [60, '两月内'], [90, '三月内'], [180, '半年内'],
+] as const
 export function resumeNoticeLabel(days: number | string | null | undefined) {
   if (days == null || days === '') return ''
-  return String(days) === '0' ? '随时' : `${days} 天`
+  return resumeAvailabilityOptions.find(([value]) => value === Number(days))?.[1] || `${days} 天`
 }
 
 export function resumeGenderLabel(code?: number | null) {
@@ -53,7 +58,7 @@ export function resumeLocationLabel(location?: string | null) {
 }
 
 export function resumeSummaryAge(row: ResumeDetail) {
-  return row.age ?? row.reportedAge
+  return row.age
 }
 
 export function formatWorkDuration(totalMonths: number) {
@@ -63,25 +68,20 @@ export function formatWorkDuration(totalMonths: number) {
   return years ? `${years} 年 ${months} 个月` : `${months} 个月`
 }
 
-export function resumeSummaryWorkDuration(row: ResumeDetail) {
-  const basic = row.profile?.basic
-  const totalMonths = basic?.totalWorkMonths
-  if (totalMonths != null) return formatWorkDuration(totalMonths)
+export function resumeWorkYears(value?: string | number | null, months?: number | null) {
+  const years = value == null ? (months == null ? undefined : months / 12) : Number(value)
+  if (years === undefined || !Number.isFinite(years) || years < 0) return ''
+  return (Math.round(years * 10) / 10).toFixed(1) + '年'
+}
 
-  const today = new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString().slice(0, 10)
-  const currentYear = Number(today.slice(0, 4))
-  const currentMonth = currentYear * 12 + Number(today.slice(5, 7))
-  const startYear = basic?.workStartYear
-  if (startYear != null && startYear >= 1900) {
-    const startMonth = startYear * 12 + (basic?.workStartMonth ?? 1)
-    if (startMonth <= currentMonth) return `${Math.floor((currentMonth - startMonth) / 12)} 年`
-  }
-  const starts = row.profile?.work?.flatMap(({ startDate }) =>
-    startDate && startDate >= '1900-01-01' && startDate <= today
-      ? [Number(startDate.slice(0, 4)) * 12 + Number(startDate.slice(5, 7))]
-      : [],
-  )
-  return starts?.length ? `${Math.floor((currentMonth - Math.min(...starts)) / 12)} 年` : '-'
+export function resumeBirthMonth(year?: number | null, month?: number | null) {
+  if (!year) return ''
+  // Do not fill in a month for historical resumes that only disclosed a year.
+  return month ? `${year}${String(month).padStart(2, '0')}` : ''
+}
+
+export function resumeSummaryWorkDuration(row: ResumeDetail) {
+  return resumeWorkYears(row.workDurationYears, row.workDurationMonths) || '-'
 }
 
 export function formatResumePeriod(item: Period, mode: 'detail' | 'list' = 'detail') {
@@ -96,7 +96,7 @@ export function formatResumePeriod(item: Period, mode: 'detail' | 'list' = 'deta
   return end && !item.isOngoing ? '截至 ' + end : end
 }
 
-export type ResumeReadField = { key: string; path: string; label: string; value: string; long: boolean; original?: string; wrap?: boolean; unmatched?: boolean }
+export type ResumeReadField = { key: string; path: string; label: string; value: string; long: boolean; original?: string; wrap?: boolean; unmatched?: boolean; mapping?: boolean; locked?: boolean }
 export const intentPreferences = [
   ['preferred', '优先考虑'], ['acceptable', '可以接受'], ['excluded', '明确排除'], ['unspecified', '尚未明确'],
 ] as const

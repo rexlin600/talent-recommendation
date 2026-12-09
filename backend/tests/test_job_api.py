@@ -18,16 +18,17 @@ from app.exception.errors import BusinessError
 from app.models.job import (
     baseline_metadata,
     job,
+    job_contact,
     job_parse_snapshot,
     job_parse_task,
 )
 from app.models.job_portrait import (
     job_portrait,
-    job_requirement,
-    job_requirement_evidence,
-    job_requirement_term,
+    job_portrait_requirement,
+    job_portrait_requirement_evidence,
+    job_portrait_requirement_term,
 )
-from app.models.knowledge import kb_mapping_occurrence
+from app.models.knowledge import audit_kb_mapping_occurrence
 from app.models.system import sys_operation_log
 from app.services.job.service import JobService
 
@@ -87,22 +88,22 @@ class JobAPIMySQLTests(unittest.TestCase):
                 ):
                     conn.execute(delete(table).where(table.c.job_id.in_(ids)))
             profiles = select(job_portrait.c.id).where(job_portrait.c.job_id.in_(ids))
-            conditions = select(job_requirement.c.id).where(
-                job_requirement.c.job_profile_id.in_(profiles)
+            conditions = select(job_portrait_requirement.c.id).where(
+                job_portrait_requirement.c.job_profile_id.in_(profiles)
             )
-            for table in (job_requirement_term, job_requirement_evidence):
+            for table in (job_portrait_requirement_term, job_portrait_requirement_evidence):
                 conn.execute(
                     delete(table).where(table.c.requirement_id.in_(conditions))
                 )
             conn.execute(
-                delete(job_requirement).where(
-                    job_requirement.c.job_profile_id.in_(profiles)
+                delete(job_portrait_requirement).where(
+                    job_portrait_requirement.c.job_profile_id.in_(profiles)
                 )
             )
             conn.execute(
-                delete(kb_mapping_occurrence).where(
-                    kb_mapping_occurrence.c.subject_type == "job",
-                    kb_mapping_occurrence.c.subject_id.in_(ids),
+                delete(audit_kb_mapping_occurrence).where(
+                    audit_kb_mapping_occurrence.c.subject_type == "job",
+                    audit_kb_mapping_occurrence.c.subject_id.in_(ids),
                 )
             )
             conn.execute(delete(job_portrait).where(job_portrait.c.job_id.in_(ids)))
@@ -117,6 +118,100 @@ class JobAPIMySQLTests(unittest.TestCase):
         self.assertEqual(response.status_code, code, response.text)
         self.assertEqual(response.headers["Cache-Control"], "no-store")
         return response.json()["data"]
+
+    def test_archive_core_shape_addresses_and_stable_encrypted_contact(self):
+        email = "fixture@example.invalid"
+        detail = self.request(
+            "POST",
+            "/v1/jobs",
+            code=201,
+            json={
+                "requestKey": self.key,
+                "profile": {
+                    "title": "质检员",
+                    "industryName": "制造业",
+                    "qualifications": ["大专及以上", "持证"],
+                    "qualificationSummary": "任职摘要",
+                    "contentSummary": "执行日常质检",
+                    "contentItems": ["来料检验", "成品抽样"],
+                    "salaryMin": "3000",
+                    "salaryMax": "5000",
+                    "benefits": ["五险", "一金", "员工体检"],
+                },
+                "details": {
+                    "workTime": [{"startTime": "08:00", "endTime": "17:00", "breakText": "12:00 至 13:00"}],
+                    "workAddresses": [
+                        {"sortOrder": 1, "provinceName": "四川省", "cityName": "成都市", "districtName": "双流区"},
+                        {"sortOrder": 2, "provinceName": "重庆市", "addressDetail": "某街"},
+                    ],
+                    "contacts": [
+                        {"sortOrder": 1, "name": "负责人", "email": email, "interviewRoundNo": 1},
+                        {"sortOrder": 2, "name": "另一个联系人"},
+                    ],
+                    "interview": [{"roundNo": 1, "mode": 1, "feedbackTime": "两天内"}],
+                    "onboarding": [{"needOffer": True, "items": ["证件"], "notes": "到了联系前台"}],
+                    "workPlan": [{"stageType": 1, "durationValue": "1", "durationUnit": 4, "assessmentItems": ["通过质检考核"]}],
+                },
+            },
+        )
+        job_id = detail["job"]["id"]
+        target = f"/v1/jobs/{job_id}"
+        self.assertEqual(detail["profile"]["salaryCurrency"], "CNY")
+        self.assertEqual(detail["profile"]["industryName"], "制造业")
+        self.assertEqual(detail["profile"]["contentItems"], ["来料检验", "成品抽样"])
+        self.assertEqual(detail["profile"]["qualifications"], ["大专及以上", "持证"])
+        self.assertEqual(len(detail["details"]["workAddresses"]), 2)
+        self.assertEqual(detail["details"]["workAddresses"][0]["workCity"], "四川省/成都市/双流区")
+        self.assertEqual(detail["details"]["workTime"][0]["breakText"], "12:00 至 13:00")
+        self.assertEqual(detail["details"]["workPlan"][0]["assessmentItems"], ["通过质检考核"])
+        contact, other = detail["details"]["contacts"]
+        self.assertTrue(contact["hasEmail"])
+        self.assertNotIn(email, str(detail))
+        source = self.request("GET", f"{target}/sources")
+        self.assertNotIn(email, str(source))
+        with self.engine.connect() as connection:
+            raw = connection.scalar(
+                select(job_contact.c.email_ciphertext).where(job_contact.c.id == int(contact["contactId"]))
+            )
+        self.assertNotEqual(raw, email)
+        self.assertEqual(
+            self.crypto.decrypt(raw, f"job-contact:v1:{job_id}:email:".encode()).decode(),
+            email,
+        )
+
+        attached = self.request(
+            "PUT", f"{target}/facts",
+            json={"editToken": detail["job"]["editToken"], "details": {
+                "interview": [{"roundNo": 1, "contactId": contact["contactId"], "feedbackTime": "三天内"}],
+            }},
+        )
+        reordered = self.request(
+            "PUT", f"{target}/facts",
+            json={"editToken": attached["job"]["editToken"], "details": {
+                "contacts": [
+                    {"sortOrder": 2, "contactId": contact["contactId"], "name": "修改姓名", "interviewRoundNo": 1},
+                    {"sortOrder": 1, "contactId": other["contactId"], "name": "换序"},
+                ],
+            }},
+        )
+        self.assertEqual(reordered["details"]["interview"][0]["contactId"], contact["contactId"])
+        self.assertEqual(reordered["details"]["contacts"][1]["contactId"], contact["contactId"])
+        self.assertTrue(reordered["details"]["contacts"][1]["hasEmail"])
+        self.request(
+            "PUT", f"{target}/facts", code=422,
+            json={"editToken": reordered["job"]["editToken"], "details": {
+                "interview": [{"roundNo": 1, "contactId": "9223372036854775807"}],
+            }},
+        )
+        updated = self.request(
+            "PATCH", f"{target}/recruiting",
+            json={
+                "editToken": reordered["job"]["editToken"], "status": 1,
+                "recruitingStartedOn": "2026-12-01", "recruitingEndsOn": "2026-12-31", "openHeadcount": 5,
+            },
+        )
+        self.assertEqual(updated["job"]["recruitingEndsOn"], "2026-12-31")
+        self.assertEqual(updated["job"]["openHeadcount"], 5)
 
     def test_manual_lifecycle_edits_the_current_archive_in_place(self):
         url = "/v1/jobs"
@@ -172,10 +267,13 @@ class JobAPIMySQLTests(unittest.TestCase):
                 {key: value for key, value in row.items() if value is not None}
                 for row in created["details"]["interview"]
             ],
-            payload["details"]["interview"],
+            [
+                {"roundNo": 0, "processSummary": "候选人先核对会议信息。"},
+                {"roundNo": 1, "mode": 2, "feedbackTime": "当天"},
+            ],
         )
         self.assertEqual(
-            created["details"]["employmentPlan"][0]["summaryText"], "用工阶段统一安排。"
+            created["details"]["workPlan"][0]["summaryText"], "用工阶段统一安排。"
         )
         draft_item = self.request("GET", url, params={"q": self.key})["list"][0]
         for field, value in (
@@ -311,12 +409,12 @@ class JobAPIMySQLTests(unittest.TestCase):
                 },
             },
         )
-        self.assertEqual(changed["details"]["interview"][1]["feedbackDays"], 0)
+        self.assertEqual(changed["details"]["interview"][1]["feedbackTime"], "当天")
         self.assertEqual(
             changed["details"]["interview"], created["details"]["interview"]
         )
         self.assertEqual(
-            changed["details"]["employmentPlan"][0]["summaryText"], "新版用工说明。"
+            changed["details"]["workPlan"][0]["summaryText"], "新版用工说明。"
         )
         self.assertIn("1.5–5 年", changed["profile"]["qualificationText"])
         self.assertFalse(changed["job"]["archiveConfirmed"])
@@ -522,10 +620,10 @@ class JobAPIMySQLTests(unittest.TestCase):
         self.assertEqual(detail["profile"]["performanceCoefficient"], "0.0000")
         self.assertEqual(detail["profile"]["workContext"], ["车间"])
         self.assertEqual(
-            detail["details"]["workSchedule"][0]["scheduleText"], "早九晚六"
+            detail["details"]["workTime"][0]["scheduleText"], "早九晚六"
         )
-        self.assertEqual(detail["details"]["workSchedule"][0]["startTime"], "09:00:00")
-        self.assertEqual(detail["details"]["workSchedule"][0]["endTime"], "18:00:00")
+        self.assertEqual(detail["details"]["workTime"][0]["startTime"], "09:00:00")
+        self.assertEqual(detail["details"]["workTime"][0]["endTime"], "18:00:00")
         [listing] = self.request("GET", "/v1/jobs", params={"q": self.key})["list"]
         details_summary = self.request("GET", target)["job"]
         for summary in (listing, details_summary):
@@ -561,7 +659,7 @@ class JobAPIMySQLTests(unittest.TestCase):
             },
         )
         self.assertEqual(detail["profile"]["scheduleText"], "夜班轮换")
-        self.assertEqual(detail["details"]["workSchedule"][0]["endTime"], "06:00:00")
+        self.assertEqual(detail["details"]["workTime"][0]["endTime"], "06:00:00")
         [listing] = self.request("GET", "/v1/jobs", params={"q": self.key})["list"]
         for summary in (listing, detail["job"]):
             self.assertIsNone(summary["startTime"])
@@ -591,8 +689,8 @@ class JobAPIMySQLTests(unittest.TestCase):
                 },
             },
         )
-        self.assertEqual(detail["details"]["workSchedule"][0]["startTime"], "22:30:00")
-        self.assertEqual(detail["details"]["workSchedule"][0]["restText"], "双休")
+        self.assertEqual(detail["details"]["workTime"][0]["startTime"], "22:30:00")
+        self.assertEqual(detail["details"]["workTime"][0]["restText"], "双休")
         self.assertEqual(detail["profile"]["workContext"], ["车间"])
 
         for fields, expected in (
@@ -624,7 +722,53 @@ class JobAPIMySQLTests(unittest.TestCase):
         )
         self.assertIsNone(updated["profile"]["scheduleText"])
         self.assertEqual(updated["details"]["workAddresses"], [])
-        self.assertEqual(updated["details"]["workSchedule"], [])
+        self.assertEqual(updated["details"]["workTime"], [])
+
+    def test_inline_contact_rename_and_reorder_keep_channels_without_reading_secrets(
+        self,
+    ):
+        created = self.request(
+            "POST",
+            "/v1/jobs",
+            code=201,
+            json={
+                "requestKey": self.key,
+                "profile": {"title": "岗位编辑测试"},
+                "details": {
+                    "contacts": [
+                        {
+                            "sortOrder": 1,
+                            "name": "原联系人",
+                            "phone": "13000000001",
+                            "wechat": "fixture-id",
+                        }
+                    ]
+                },
+            },
+        )
+        original = created["details"]["contacts"][0]
+        self.assertTrue(original["hasPhone"] and original["hasWechat"])
+        self.assertNotIn("phone", original)
+        archive_path = f"/v1/jobs/{created['job']['id']}/facts"
+        patch = {
+            "editToken": created["job"]["editToken"],
+            "details": {
+                "contacts": [
+                    {
+                        "contactId": original["contactId"],
+                        "sortOrder": 7,
+                        "name": "更名联系人",
+                    }
+                ]
+            },
+        }
+        saved = self.request("PUT", archive_path, json=patch)
+        contact = saved["details"]["contacts"][0]
+        self.assertEqual((contact["sortOrder"], contact["name"]), (7, "更名联系人"))
+        self.assertTrue(contact["hasPhone"] and contact["hasWechat"])
+        self.assertNotIn("phone", contact)
+        self.assertNotIn("wechat", contact)
+        self.request("PUT", archive_path, json=patch, code=409)
 
     def test_private_channels_are_write_only_and_manual_replacement_replays(self):
         phone, wechat = "+86 130 0000 0012", "job-contact-demo-only"

@@ -26,10 +26,10 @@ from app.models.knowledge import (
     JOB_MAPPING_SUBJECT,
     RESUME_MAPPING_SUBJECT,
     TALENT_MAPPING_SUBJECT,
-    kb_mapping_occurrence,
-    kb_mapping_review,
+    audit_kb_mapping_occurrence,
+    audit_kb_mapping_review,
 )
-from app.models.resume import resume
+from app.models.resume import resume, resume_archive_source, resume_archive_state
 from app.models.talent import talent_portrait
 from app.schemas.resume.mapping import MappingSelection
 from app.schemas.resume.profile import ResumeProfile
@@ -113,7 +113,7 @@ class MappingReviewService:
                 )
 
     def _decide(self, connection, body, request_key, request_hash, initial, namespace):
-        review = kb_mapping_review
+        review = audit_kb_mapping_review
         locked_insert(
             connection,
             review,
@@ -219,7 +219,7 @@ class MappingReviewService:
 
     @staticmethod
     def _subjects(connection, items):
-        occurrence = kb_mapping_occurrence.c
+        occurrence = audit_kb_mapping_occurrence.c
         return {
             str(row.id): (
                 row.source_resume_id or row.subject_id,
@@ -247,7 +247,7 @@ class MappingReviewService:
 
     @staticmethod
     def _linked_selections(connection, catalog, explicit_ids):
-        o, r = kb_mapping_occurrence.c, resume.c
+        o, r = audit_kb_mapping_occurrence.c, resume.c
         submitted = connection.execute(
             select(o.term_key, o.qualifiers, o.subject_type).where(
                 o.id.in_([int(identifier) for identifier in explicit_ids]),
@@ -263,8 +263,8 @@ class MappingReviewService:
             scopes[term_key, keys].add(scope)
         if not terms:
             return []
-        source = kb_mapping_occurrence.outerjoin(
-            resume,
+        source = audit_kb_mapping_occurrence.outerjoin(
+            resume_archive_source,
             and_(
                 o.subject_type == RESUME_MAPPING_SUBJECT,
                 r.id == o.subject_id,
@@ -278,7 +278,7 @@ class MappingReviewService:
                 ),
                 func.coalesce(o.review_id, 0),
             ),
-            else_=r.revision,
+            else_=resume_archive_state.c.revision,
         )
         linked = connection.execute(
             select(o.id, o.term_key, o.qualifiers, revision, o.subject_type)
@@ -303,7 +303,7 @@ class MappingReviewService:
         ]
 
     def _prepare(self, connection, body, selections, initial, conflicts):
-        occurrence = kb_mapping_occurrence
+        occurrence = audit_kb_mapping_occurrence
         per_resume = defaultdict(list)
         per_job = defaultdict(list)
         for item in selections:
@@ -472,7 +472,7 @@ class MappingReviewService:
             if owner
             else None
         )
-        occurrence = kb_mapping_occurrence
+        occurrence = audit_kb_mapping_occurrence
         rows = {}
         if token:
             rows = {
@@ -505,7 +505,7 @@ class MappingReviewService:
         return accepted
 
     def _apply_job(self, connection, body, review_id, document, items, target):
-        occurrence = kb_mapping_occurrence
+        occurrence = audit_kb_mapping_occurrence
         status = (
             "mapped"
             if target is not None
@@ -603,7 +603,7 @@ class MappingReviewService:
     ):
         archive = self.archive
         resume_id = document["id"]
-        occurrence = kb_mapping_occurrence
+        occurrence = audit_kb_mapping_occurrence
         status = "ignored" if body.action == "ignore" else "deferred"
         resume_items = [
             row

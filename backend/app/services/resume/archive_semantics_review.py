@@ -17,8 +17,8 @@ from app.dao.talent_construction import (
     mark_revised_source_pending,
     matching_transaction,
 )
-from app.models.knowledge import RESUME_MAPPING_SUBJECT, kb_mapping_occurrence
-from app.models.resume import resume
+from app.models.knowledge import RESUME_MAPPING_SUBJECT, audit_kb_mapping_occurrence
+from app.models.resume import resume, resume_archive_source, resume_archive_state
 from app.services.resume.archive_semantics import bind_reviewed_candidate
 
 _TABLES = {"resume_work_experience", "resume_project_experience"}
@@ -99,7 +99,7 @@ def sync_archive_semantic_occurrences(
     connection, resume_id, semantic, *, parse_task_id=None, candidate_name=None
 ):
     """Index grounded unmapped terms while the archive owns the résumé row lock."""
-    table = kb_mapping_occurrence
+    table = audit_kb_mapping_occurrence
     active = {
         row["path"]: row
         for row in connection.execute(
@@ -189,9 +189,10 @@ def carry_archive_semantic_reviews(previous, current):
 
 def _review_jobs(connection, limit):
     """A reviewed mapping is the durable queue entry, with outcomes in snapshot JSON."""
-    o, r = kb_mapping_occurrence.c, resume.c
+    o, r = audit_kb_mapping_occurrence.c, resume.c
+    workflow = resume_archive_state.c
     reviewed = func.json_extract(
-        r.portrait_knowledge_snapshot,
+        workflow.portrait_knowledge_snapshot,
         func.concat('$.semantic.reviewResults."', o.path, '"'),
     )
     review_id = cast(
@@ -209,9 +210,9 @@ def _review_jobs(connection, limit):
                 o.source_hash,
                 o.reference,
                 o.review_id,
-                r.revision,
+                workflow.revision,
             )
-            .select_from(kb_mapping_occurrence.join(resume, r.id == o.subject_id))
+            .select_from(audit_kb_mapping_occurrence.join(resume_archive_source, r.id == o.subject_id))
             .where(
                 o.subject_type == RESUME_MAPPING_SUBJECT,
                 o.path.startswith(SEMANTIC_OCCURRENCE_PREFIX),
@@ -220,9 +221,9 @@ def _review_jobs(connection, limit):
                 o.reference.is_not(None),
                 o.review_id.is_not(None),
                 r.is_deleted == 0,
-                r.confirmed_at.is_not(None),
+                workflow.confirmed_at.is_not(None),
                 r.status.not_in(_BLOCKED),
-                func.json_extract(r.portrait_knowledge_snapshot, "$.semantic").is_not(
+                func.json_extract(workflow.portrait_knowledge_snapshot, "$.semantic").is_not(
                     None
                 ),
                 or_(
@@ -275,7 +276,7 @@ def apply_archive_semantic_review(connection, job, actor):
         return "skipped"
     if binding := current_binding(connection, document["id"]):
         lock_talents(connection, [binding["talent_id"]])
-    table = kb_mapping_occurrence
+    table = audit_kb_mapping_occurrence
     current = one(
         connection, select(table).where(table.c.id == job["id"]).with_for_update()
     )
@@ -309,9 +310,9 @@ def apply_archive_semantic_review(connection, job, actor):
         mark_revised_source_pending(connection, document["id"], actor)
     review_results[job["path"]] = review
     connection.execute(
-        update(resume)
-        .where(resume.c.id == document["id"])
-        .values(portrait_knowledge_snapshot=snapshot, updated_at=resume.c.updated_at)
+        update(resume_archive_state)
+        .where(resume_archive_state.c.resume_id == document["id"])
+        .values(portrait_knowledge_snapshot=snapshot)
     )
     return "scored" if candidate is not None else "closed"
 

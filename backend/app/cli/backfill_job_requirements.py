@@ -14,7 +14,7 @@ from app.dao.job_requirements import requirement_uses
 from app.models.job_portrait import (
     PORTRAIT_CONDITION_TABLES,
     job_portrait,
-    job_requirement,
+    job_portrait_requirement,
     portrait_conditions,
 )
 from app.schemas.job_portrait import PORTRAIT_KIND_DIMENSIONS, canonical_portrait_tier
@@ -143,7 +143,7 @@ def backfill_job_requirements(
     approved = set(approved_review_only)
     reviewed = audit_job_requirements(engine, batch_size=batch_size)
     _verify_approvals(reviewed, approved)
-    p, r = _PORTRAIT, job_requirement.c
+    p, r = _PORTRAIT, job_portrait_requirement.c
     counts = {
         "portraits": 0,
         "legacy_conditions": 0,
@@ -177,7 +177,7 @@ def backfill_job_requirements(
                 )
                 migrated = connection.scalar(
                     select(func.count())
-                    .select_from(job_requirement)
+                    .select_from(job_portrait_requirement)
                     .where(r.job_profile_id == profile_id, r.portrait_token == token)
                 )
                 counts["legacy_conditions"] += len(rows)

@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import type { TalentPortrait } from '../../api/talents'
+import { portraitDimensionPalette as colors } from './talentPresentation'
 
-const props = defineProps<{ scores: NonNullable<TalentPortrait['coverageScores']> }>()
-const colors = ['#26698d', '#35766b', '#755598', '#a24e53', '#886321', '#436fa3', '#407943']
+const props = defineProps<{ scores: { key: string; label: string; score: number; count: number }[] }>()
 const surface = ref<HTMLCanvasElement>()
 const diagram = ref<HTMLElement>()
 let observer: ResizeObserver | undefined
@@ -76,9 +75,9 @@ onBeforeUnmount(() => observer?.disconnect())
     <div ref="diagram" class="diagram" role="group" aria-label="画像维度">
       <canvas ref="surface" aria-hidden="true"></canvas>
       <div v-for="(axis, i) in scores" :key="axis.key" :data-axis="axis.key" class="axis-label"
-        :title="!axis.count ? '暂无证据' : axis.total ? `${axis.count}/${axis.total} 个字段有值` : `${axis.count} 条资料`"
+        :title="!axis.count ? '暂无证据' : `${axis.count} 条画像事实`"
         :style="{ left: (labelPoint(i).x / 380 * 100) + '%', top: (labelPoint(i).y / 266 * 100) + '%', color: colors[i % colors.length] }">
-        <span>{{ axis.label }}</span><small>{{ axis.count ? axis.score.toFixed(1) : '—' }}</small>
+        <span>{{ axis.label }}</span><small>{{ axis.count ? `${Math.round(axis.score * 5)} 级` : '—' }}</small>
       </div>
     </div>
   </section>

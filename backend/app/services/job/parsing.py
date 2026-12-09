@@ -101,11 +101,15 @@ _ALIASES = {
     "responsibilities": (
         "岗位职责",
         "工作职责",
-        "工作内容",
         "职位职责",
         "职责",
         "responsibilities",
     ),
+    "content_items": ("工作内容", "工作事项", "工作任务", "work content"),
+    "content_summary": ("工作内容摘要", "工作内容概述"),
+    "content_notes": ("工作内容说明", "工作内容备注"),
+    "qualification_summary": ("任职资格摘要", "任职要求摘要"),
+    "qualification_notes": ("任职资格补充说明", "任职资格说明", "资格其他说明"),
     "planned_headcount": (
         "招聘人数",
         "需求人数",
@@ -1137,13 +1141,20 @@ def parse_job_document(
     if summary_basis and (parts := _ordered_items(summary_basis.value)):
         record_profile("summary_text", "；".join(parts[:5])[:100], summary_basis)
         evidence["summary_text"] = [quote(summary_basis)]
+    content = collect("content_items")
+    if content and (items := _ordered_items(content.value)):
+        record_profile("content_items", items, content)
+        if not by_field["content_summary"]:
+            record_profile("content_summary", "；".join(items[:5])[:100], content)
+    for field, limit in (("content_summary", 100), ("content_notes", 16000), ("qualification_summary", 100), ("qualification_notes", 16000)):
+        set_text(field, collect(field), limit)
     context = collect("work_context")
     if context and (
         items := _terms(context.value, _SPLIT_ITEMS, 100, 16000, unique=True)
     ):
         record_profile("work_context", items, context)
     else:
-        context_sources = [item for item in (duties, source_summary) if item]
+        context_sources = [item for item in (duties, source_summary, content) if item]
         context_sources.extend(by_field["schedule_text"])
         contexts = []
         for item in context_sources:
@@ -1181,7 +1192,7 @@ def parse_job_document(
             if field_name not in evidence and "schedule_text" in evidence:
                 evidence[field_name] = evidence["schedule_text"]
     if schedule:
-        details["job_work_schedule"] = [schedule]
+        details["job_work_time"] = [schedule]
 
     set_text(
         "headcount_change_note", collect("headcount_change_note"), 2000, recruiting
@@ -1307,10 +1318,10 @@ def parse_job_document(
         if len(evidence.setdefault("qualification_text", [])) < 20:
             evidence["qualification_text"].append(quote(item))
     if qualification_lines:
-        profile["qualification_text"] = _profile_text(
-            "\n".join(dict.fromkeys(qualification_lines))
-        )
-        confidence["qualification_text"] = 1.0
+        text = _profile_text("\n".join(dict.fromkeys(qualification_lines)))
+        if text:
+            profile["qualifications"] = [line for line in text.splitlines() if line.strip()][:100]
+            confidence["qualifications"] = 1.0
     collect("industry_name")
 
     city = collect("work_city")
@@ -1380,21 +1391,23 @@ def parse_job_document(
         elif row := _form_stage(field_name, code, collect, review):
             stage_rows.append(row)
     if stage_rows:
-        details["job_employment_plan"] = stage_rows
+        details["job_plan"] = stage_rows
 
     onboarding = {}
     onboarding_items = []
+    onboarding_notes = []
     for item in observations:
         if item.field in {"materials", "onboarding_timeline", "onboarding_notes"}:
             evidence.setdefault("onboarding", []).append(quote(item))
-            label = {"materials": "携带", "onboarding_timeline": "时间节点："}.get(
-                item.field, ""
-            )
-            onboarding_items.extend(
-                f"{label}{entry}" for entry in _ordered_items(item.value)
-            )
+            if item.field == "materials":
+                onboarding_items.extend(_ordered_items(item.value))
+            else:
+                label = "时间节点：" if item.field == "onboarding_timeline" else ""
+                onboarding_notes.extend(f"{label}{entry}" for entry in _ordered_items(item.value))
     if onboarding_items:
         onboarding["items"] = list(dict.fromkeys(onboarding_items))[:100]
+    if onboarding_notes:
+        onboarding["notes"] = _profile_text("\n".join(dict.fromkeys(onboarding_notes)))
     if item := collect("need_offer"):
         value = _enum_value(item.value, _ACCEPTANCE)
         if value in (0, 1):

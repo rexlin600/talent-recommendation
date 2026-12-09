@@ -5,7 +5,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from hashlib import sha256
 
-from sqlalchemy import insert, select, update
+from sqlalchemy import func, insert, select, update
 
 from app.common.util.project_industry_context import industry_alias_names
 from app.common.util.resume_profile_util import redact_resume_text
@@ -14,9 +14,9 @@ from app.models.knowledge import (
     CATALOGS,
     RESUME_MAPPING_SUBJECT,
     TALENT_MAPPING_SUBJECT,
-    kb_mapping_occurrence,
+    audit_kb_mapping_occurrence,
 )
-from app.models.resume import baseline_metadata
+from app.models.resume import baseline_metadata, resume_award
 from app.services.resume.dictionary import _catalog_entries
 
 
@@ -54,7 +54,7 @@ class PortraitTerm:
 
 
 def _previous(connection, talent_id, *, lock=False):
-    occurrence = kb_mapping_occurrence
+    occurrence = audit_kb_mapping_occurrence
     query = select(occurrence).where(
         occurrence.c.subject_type == TALENT_MAPPING_SUBJECT,
         occurrence.c.subject_id == talent_id,
@@ -70,7 +70,7 @@ def _shared_resume_fields(connection, candidates):
     direct = [term for term in candidates if term.resume_field]
     if not direct:
         return {}
-    o = kb_mapping_occurrence.c
+    o = audit_kb_mapping_occurrence.c
     rows = connection.execute(
         select(
             o.id, o.subject_id, o.catalog, o.term_key, o.path, o.qualifiers, o.status
@@ -97,7 +97,10 @@ def _shared_resume_fields(connection, candidates):
             by_table[term.source_type].append((term, occurrences[key]))
     shared = {}
     for table_name, matches in by_table.items():
-        c = baseline_metadata.tables[table_name].c
+        certificate = table_name == "resume_certificate"
+        c = resume_award.c if certificate else baseline_metadata.tables[table_name].c
+        record_id = func.coalesce(c.source_certificate_id, c.id) if certificate else c.id
+        type_filter = (c.kind == (2 if certificate else 1),) if c is resume_award.c else ()
         if "sort_no" not in c:
             for term, by_path in matches:
                 row = by_path.get(term.resume_field)
@@ -105,10 +108,11 @@ def _shared_resume_fields(connection, candidates):
                     shared[term.path] = row
             continue
         order = connection.execute(
-            select(c.id, c.resume_id)
+            select(record_id, c.resume_id)
             .where(
                 c.resume_id.in_({term.source_resume_id for term, _ in matches}),
                 c.is_deleted == 0,
+                *type_filter,
             )
             .order_by(c.resume_id, c.sort_no, c.id)
         )
@@ -119,7 +123,10 @@ def _shared_resume_fields(connection, candidates):
             count[rid] += 1
         for term, by_path in matches:
             section, field = term.resume_field.split(".", 1)
-            row = by_path.get(f"{section}.{ordinals[term.source_record_id]}.{field}")
+            ordinal = ordinals.get(term.source_record_id)
+            if ordinal is None:
+                continue
+            row = by_path.get(f"{section}.{ordinal}.{field}")
             if row and set(row["qualifiers"]) == set(term.qualifiers):
                 shared[term.path] = row
     return shared
@@ -197,7 +204,7 @@ def resolve_portrait_terms(connection, talent_id, candidates, *, shared_origins=
 
 def sync_portrait_mappings(connection, talent_id, candidates, references, actor):
     """Publish unresolved evidence and retire replaced occurrences in the caller's transaction."""
-    table = kb_mapping_occurrence
+    table = audit_kb_mapping_occurrence
     previous = _previous(connection, talent_id, lock=True)
     additions = []
     retired = []

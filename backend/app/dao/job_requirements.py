@@ -9,9 +9,9 @@ from sqlalchemy import select
 from app.common.facets import FACETS, facet_for_job_kind
 from app.common.util.database_util import actor_fields, inserted
 from app.models.job_portrait import (
-    job_requirement,
-    job_requirement_evidence,
-    job_requirement_term,
+    job_portrait_requirement,
+    job_portrait_requirement_evidence,
+    job_portrait_requirement_term,
 )
 from app.schemas.job_portrait import PORTRAIT_KIND_DIMENSIONS, JobPortraitEvidence
 from app.services.job.portrait_rules import (
@@ -123,7 +123,7 @@ def insert_job_requirements(connection, profile_id, portrait_token, rows, actor)
         tier = row["tier"]
         requirement_id = inserted(
             connection,
-            job_requirement,
+            job_portrait_requirement,
             job_profile_id=profile_id,
             portrait_token=portrait_token,
             sort_order=position,
@@ -156,7 +156,7 @@ def insert_job_requirements(connection, profile_id, portrait_token, rows, actor)
             values = _term_values(term, facet)
             term_id = inserted(
                 connection,
-                job_requirement_term,
+                job_portrait_requirement_term,
                 requirement_id=requirement_id,
                 sort_order=ordinal,
                 **values,
@@ -173,7 +173,7 @@ def insert_job_requirements(connection, profile_id, portrait_token, rows, actor)
                 )
         if evidence:
             connection.execute(
-                job_requirement_evidence.insert(),
+                job_portrait_requirement_evidence.insert(),
                 [
                     _proof_values(proof)
                     | {"requirement_id": requirement_id, "sort_order": ordinal}
@@ -189,10 +189,10 @@ def read_job_requirements_version(
 ):
     if not portrait_token:
         return []
-    r = job_requirement.c
+    r = job_portrait_requirement.c
     rows = (
         connection.execute(
-            select(job_requirement)
+            select(job_portrait_requirement)
             .where(
                 r.job_profile_id == profile_id,
                 r.portrait_token == portrait_token,
@@ -207,9 +207,9 @@ def read_job_requirements_version(
         return []
     ids = [row["id"] for row in rows]
     terms, proofs = defaultdict(list), defaultdict(list)
-    t, e = job_requirement_term.c, job_requirement_evidence.c
+    t, e = job_portrait_requirement_term.c, job_portrait_requirement_evidence.c
     for term in connection.execute(
-        select(job_requirement_term)
+        select(job_portrait_requirement_term)
         .where(t.requirement_id.in_(ids), t.is_deleted == 0)
         .order_by(t.requirement_id, t.sort_order)
     ).mappings():
@@ -224,7 +224,7 @@ def read_job_requirements_version(
             }
         )
     for proof in connection.execute(
-        select(job_requirement_evidence)
+        select(job_portrait_requirement_evidence)
         .where(e.requirement_id.in_(ids), e.is_deleted == 0)
         .order_by(e.requirement_id, e.sort_order)
     ).mappings():

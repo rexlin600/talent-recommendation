@@ -1,9 +1,11 @@
 import type { components, operations } from './schema'
-import { request, ResumeApiError, withQuery } from './resumes'
+import { request, ResumeApiError, withQuery, type ResumeDetail } from './resumes'
 import { statusTone } from '../domain/recruitment'
 
 export type TalentSummary = components['schemas']['TalentSummary']
 export type TalentDetail = components['schemas']['TalentDetail']
+export type UpdateTalentDirectory = components['schemas']['UpdateTalentDirectory']
+export type UpdateTalentPrimaryResume = components['schemas']['UpdateTalentPrimaryResume']
 export type TalentList = components['schemas']['TalentList']
 export type TalentPortrait = components['schemas']['TalentPortrait']
 export type ProfileDimension = components['schemas']['ProfileDimension']
@@ -30,6 +32,14 @@ export const talentApi = {
     request<TalentList>(withQuery('', params), { signal }, base),
   detail: (id: string, signal?: AbortSignal) =>
     request<TalentDetail>('/' + encodeURIComponent(id), { signal }, base),
+  updateDirectory: (id: string, body: UpdateTalentDirectory, signal?: AbortSignal) =>
+    request<TalentDetail>('/' + encodeURIComponent(id), {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal,
+    }, base),
+  updatePrimaryResume: (id: string, resumeId: string, body: UpdateTalentPrimaryResume, signal?: AbortSignal) =>
+    request<ResumeDetail>('/' + encodeURIComponent(id) + '/primary-resume/' + encodeURIComponent(resumeId) + '/profile', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal,
+    }, base),
   profile: (id: string, signal?: AbortSignal) =>
     request<TalentPortrait>('/' + encodeURIComponent(id) + '/profile', { signal }, base),
   supplements: (id: string, signal?: AbortSignal) =>

@@ -40,23 +40,22 @@ class SkillDisclosureTests(unittest.TestCase):
         engine = create_engine("sqlite://")
         with engine.begin() as conn:
             for ddl in (
-                "CREATE TABLE resume (id INT, confirmed_at DATETIME, profile_parse_task_id INT, is_deleted INT)",
-                "CREATE TABLE resume_parse_task (id INT, finished_at DATETIME, resume_id INT, status INT, is_deleted INT)",
-                "CREATE TABLE resume_parse_snapshot (parse_task_id INT, parsed_json JSON, raw_text TEXT, is_deleted INT)",
+                "CREATE TABLE resume (id INT, is_deleted INT)",
+                "CREATE TABLE resume_archive_state (resume_id INT, confirmed_at DATETIME, profile_parse_task_id INT)",
+                "CREATE TABLE parse_snapshot (id INT, finished_at DATETIME, instance_id INT, "
+                "batch_type INT, status INT, is_deleted INT, has_result INT, parsed_json JSON, raw_text TEXT)",
                 "CREATE TABLE resume_skill (id INT, resume_id INT, updated_at DATETIME, is_deleted INT)",
             ):
                 conn.exec_driver_sql(ddl)
-            conn.exec_driver_sql("INSERT INTO resume VALUES (1,'2026-02-10',49,0)")
+            conn.exec_driver_sql("INSERT INTO resume VALUES (1,0)")
+            conn.exec_driver_sql("INSERT INTO resume_archive_state VALUES (1,'2026-02-10',49)")
             conn.exec_driver_sql(
                 "INSERT INTO resume_skill VALUES (100,1,'2026-02-09',0),(101,1,'2026-02-09',0)"
             )
-            conn.exec_driver_sql(
-                "INSERT INTO resume_parse_task VALUES (49,'2026-02-10',1,3,0),(51,'2026-02-11',1,3,0)"
-            )
-            for task in (49, 51):
+            for task, end in ((49, "2026-02-10"), (51, "2026-02-11")):
                 conn.exec_driver_sql(
-                    "INSERT INTO resume_parse_snapshot VALUES (?,?,?,0)",
-                    (task, json.dumps(snapshot), line),
+                    "INSERT INTO parse_snapshot VALUES (?,?,1,1,3,0,1,?,?)",
+                    (task, end, json.dumps(snapshot), line),
                 )
 
             def frozen():
@@ -70,7 +69,7 @@ class SkillDisclosureTests(unittest.TestCase):
                 [(x["parse_task_id"], x["level"], x["quote"]) for x in before[:2]],
             )
             self.assertIsNone(before[2])
-            conn.exec_driver_sql("UPDATE resume SET profile_parse_task_id=51")
+            conn.exec_driver_sql("UPDATE resume_archive_state SET profile_parse_task_id=51")
             self.assertEqual(frozen(), [None] * 3)
 
             # The applied skill from attempt 52 landed after both existing rows.
@@ -96,10 +95,6 @@ class SkillDisclosureTests(unittest.TestCase):
                     "52",
                 ),
             ):
-                conn.exec_driver_sql(
-                    "INSERT INTO resume_parse_task VALUES (?,'2026-02-13',1,3,0)",
-                    (task,),
-                )
                 data = {
                     "profile": {"skills": skills},
                     "evidence": [proof(0, quote).model_dump()] if skills else [],
@@ -111,10 +106,10 @@ class SkillDisclosureTests(unittest.TestCase):
                     },
                 }
                 conn.exec_driver_sql(
-                    "INSERT INTO resume_parse_snapshot VALUES (?,?,?,0)",
+                    "INSERT INTO parse_snapshot VALUES (?,'2026-02-13',1,1,3,0,1,?,?)",
                     (task, json.dumps(data), quote),
                 )
-            conn.exec_driver_sql("UPDATE resume SET profile_parse_task_id=53")
+            conn.exec_driver_sql("UPDATE resume_archive_state SET profile_parse_task_id=53")
             restored = frozen()
             self.assertEqual(
                 [(x["parse_task_id"], x["level"]) for x in restored[:3]],
@@ -126,7 +121,7 @@ class SkillDisclosureTests(unittest.TestCase):
             )
             self.assertIsNone(frozen()[2])
             rows.pop()
-            conn.exec_driver_sql("UPDATE resume SET profile_parse_task_id=49")
+            conn.exec_driver_sql("UPDATE resume_archive_state SET profile_parse_task_id=49")
             conn.exec_driver_sql(
                 "UPDATE resume_skill SET updated_at='2026-02-12' WHERE id=101"
             )

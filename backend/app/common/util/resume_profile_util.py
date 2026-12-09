@@ -247,7 +247,7 @@ def detail_profile_fields(row) -> dict:
 
 def detail_database_fields(values: dict) -> dict:
     return {
-        key: (int(value) if value is not None and key.endswith("_id") else value)
+        key: (int(value) if value is not None and key.endswith("_id") and key != "file_id" else value)
         for key, value in values.items()
     }
 

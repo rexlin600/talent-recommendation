@@ -1,4 +1,5 @@
 import os
+import re
 import unittest
 from datetime import date, datetime, timedelta
 from unittest.mock import Mock
@@ -11,13 +12,16 @@ from app.common.enums.resume_enums import (
 )
 from app.core.config import Settings
 from app.core.database.engine import database_engine
+from app.dao.parsing import add_progress
 from app.dao.resume import ResumeDAO
+from app.dao.resume_contacts import resume_contact_rows
 from app.dao.resume_projection import resume_search_filters
+from app.models.parsing import parse_snapshot, parse_task
 from app.models.resume import (
     baseline_metadata,
     resume,
+    resume_archive_state,
     resume_basic,
-    resume_contact,
     resume_parse_task,
     resume_work_experience,
 )
@@ -129,6 +133,11 @@ class ResumeDAOMySQLTests(unittest.TestCase):
             live_ddl = self.connection.exec_driver_sql(
                 f"SHOW CREATE TABLE `{table.name}`"
             ).one()[1]
+            # MySQL cannot attach an InnoDB FK to a temporary table.
+            if table.name == parse_snapshot.name:
+                live_ddl = re.sub(
+                    r",\n  CONSTRAINT `fk_parse_snapshot_batch` FOREIGN KEY[^\n]+", "", live_ddl,
+                )
             self.connection.exec_driver_sql(
                 live_ddl.replace(
                     "CREATE TABLE",
@@ -230,7 +239,7 @@ class ResumeDAOMySQLTests(unittest.TestCase):
         self.assertEqual(replay["is_deleted"], record_id)
 
     def test_sync_keeps_current_ids_and_lists_active_details_in_order(self):
-        self.shadow(resume, resume_basic, resume_contact, resume_work_experience)
+        self.shadow(resume, resume_basic, resume_work_experience)
         record_id = self.document()["id"]
         self.dao.get(record_id, lock=True)
         self.dao.sync_details(resume_basic, record_id, "test", [{"name": "甲"}])
@@ -240,29 +249,14 @@ class ResumeDAOMySQLTests(unittest.TestCase):
         self.assertEqual(old["id"], current["id"])
         self.assertEqual(current["name"], "乙")
         self.assertEqual(current["updated_by"], "reviewer")
-        self.dao.sync_details(
-            resume_contact,
-            record_id,
-            "reviewer",
-            [
-                {
-                    "contact_type": 1,
-                    "value_cipher": b"one",
-                    "value_hash": b"x" * 32,
-                },
-                {"contact_type": 2, "value_cipher": b"two", "value_hash": b"y" * 32},
-                {
-                    "contact_type": 3,
-                    "value_cipher": b"three",
-                    "value_hash": b"z" * 32,
-                },
-            ],
-        )
+        entries = [
+            {"id": str(i), "sort_no": i, "contact_type": i, "key_version": 1,
+             "value_cipher": b"test".hex().upper(), "value_hash": (b"x" * 32).hex().upper()}
+            for i in (3, 1, 2)
+        ]
+        self.dao.sync_details(resume_basic, record_id, "reviewer", [{"name": "乙", "contact_entries": entries}])
         self.assertEqual(
-            [
-                row["contact_type"]
-                for row in self.dao.details(resume_contact, record_id)
-            ],
+            [row["contact_type"] for row in resume_contact_rows(self.connection, record_id)],
             [1, 2, 3],
         )
         self.dao.sync_details(
@@ -351,7 +345,7 @@ class ResumeDAOMySQLTests(unittest.TestCase):
         self.assertEqual(set(ids), {meets_threshold, stated_year, earliest_year})
 
     def test_lease_ownership_deadline_recovery_and_deleted_attempt_number(self):
-        self.shadow(resume, resume_parse_task)
+        self.shadow(resume, resume_archive_state, parse_task, parse_snapshot)
         record_id = self.document()["id"]
         self.dao.get(record_id, lock=True)
         task_id = self.dao.next_attempt(record_id, "test")
@@ -377,6 +371,7 @@ class ResumeDAOMySQLTests(unittest.TestCase):
         self.assertTrue(self.dao.expire_task(task_id, deadline, "scheduler"))
         self.assertFalse(self.dao.expire_task(task_id, deadline, "scheduler"))
         self.assertEqual(self.dao.task(task_id)["failure_code"], "LEASE_EXPIRED")
+        add_progress(self.connection, task_id, old=ParseStatus.FAILED)
         self.connection.execute(
             update(resume_parse_task)
             .where(resume_parse_task.c.id == task_id)
@@ -411,7 +406,7 @@ class ResumeDAOConcurrencyTests(unittest.TestCase):
         self.addCleanup(engine.dispose)
         with engine.connect() as ddl:
             self.assertEqual(inspect(ddl).get_table_names(), [])
-            for table in (resume, resume_parse_task):
+            for table in (resume, resume_archive_state, parse_task, parse_snapshot):
                 table.create(ddl)
                 self.addCleanup(table.drop, engine)
             ddl.commit()

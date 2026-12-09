@@ -16,7 +16,7 @@ COPYFILE_DISABLE=1 tar --no-xattrs -cf - -C "$root/docs/种子数据" . |
     mysql_seed() {
       mysql --default-character-set=utf8mb4 --max-allowed-packet=64M -u "$MYSQL_USER" "$target" "$@"
     }
-    for prefix in 02 03 05 04 06 07 07a 08 09 10 11 12; do
+    for prefix in 02 03 05 04 06 07 07a 08 09 10 11 12 14; do
       set -- "$prefix"-*.sql
       if [ ! -s "$1" ]; then
         printf "空种子 %s\n" "$prefix"
@@ -34,6 +34,7 @@ COPYFILE_DISABLE=1 tar --no-xattrs -cf - -C "$root/docs/种子数据" . |
         10) table=kb_certificate;;
         11) table=kb_region;;
         12) table=kb_ethnicity;;
+        14) table=kb_facet;;
       esac
       count="$(mysql_seed -N -e "SELECT COUNT(*) FROM $table")"
       if [ "$prefix" != 02 ] && [ "$prefix" != 07a ] && [ "$count" -ne 0 ]; then

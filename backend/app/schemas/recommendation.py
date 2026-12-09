@@ -71,11 +71,23 @@ class OpenRecommendationWindow(ResumeData):
 
 
 class RecommendationProfileSummary(ResumeData):
+    gender_code: Literal[1, 2] | None = None
+    age: int | None = None
+    age_reported: bool = False
     recent_position: str | None = None
     recent_company: str | None = None
     education_level: Literal[1, 2, 3, 4, 5, 6] | None = None
+    school_name: str | None = None
+    education_status: Literal["ended", "ongoing"] | None = None
     total_work_months: int | None = None
     current_location: str | None = None
+    expected_title: str | None = None
+    expected_city: str | None = None
+    expected_industry: str | None = None
+    expected_function: str | None = None
+    job_search_status: Literal[1, 2, 3] | None = None
+    industries: list[str] = Field(default_factory=list)
+    positions: list[str] = Field(default_factory=list)
 
 
 class RecommendationCandidate(ResumeData):

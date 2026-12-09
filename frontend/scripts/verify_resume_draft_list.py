@@ -794,7 +794,7 @@ def check_quick_filter_layout(page):
     advanced.click()
     expect(page.get_by_label("求职状态", exact=True)).to_have_count(0)
     expect(page.locator(".filter-advanced > .form-field > span")).to_have_text(
-        ["当前城市", "学历层次", "最低工作年限", "院校", "任职公司", "任职岗位"]
+        ["当前城市", "学历", "最低工作年限", "院校", "任职公司", "任职岗位"]
     )
     expect(dates.get_by_label("解析结束时间（起）", exact=True)).to_be_visible()
     expect(dates.get_by_label("解析结束时间（止）", exact=True)).to_be_visible()

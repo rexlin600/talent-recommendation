@@ -43,6 +43,7 @@ from app.services.job.portrait_facts import MINIMUM_EDUCATION
 from app.services.job.portrait_rules import (
     FUNCTION_PATTERNS,
     OPPORTUNITY_FIELDS,
+    education_allowance,
     interview_relaxation_subject,
     school_tiers,
     strip_leading_recency,
@@ -327,9 +328,23 @@ def manual_criterion(text, required):
     return Criterion(text, required, value, facet_code="MISC.NOTE")
 
 
-def catalog_criteria(header, rows, *, expansions=None):
+def published_hard_requirement(row):
+    """Keep explicit published must-haves even when automation cannot verify them."""
+    return (
+        row.get("enabled", True)
+        and canonical_portrait_tier(row["tier"]) == "hard"
+        and row.get("basis") == "explicit"
+        and row["kind"] != "risk"
+        and not education_allowance(row)
+        and not unrestricted_requirement(row["label"])
+    )
+
+
+def catalog_criteria(header, rows, *, expansions=None, enforce_published_hard=False):
     if "portrait_token" in header:
-        yield from _portrait_criteria(rows, expansions or {})
+        yield from _portrait_criteria(
+            rows, expansions or {}, enforce_published_hard=enforce_published_hard
+        )
         return
     degree = header.get("education_level_min")
     if degree in MINIMUM_EDUCATION:
@@ -388,12 +403,29 @@ def catalog_criteria(header, rows, *, expansions=None):
         )
 
 
-def _portrait_criteria(rows, expansions):
+def _portrait_criteria(rows, expansions, *, enforce_published_hard=False):
     for row in rows:
         kind = row["kind"]
         tier = canonical_portrait_tier(row["tier"])
         rule = row.get("rule")
         published_facet = row.get("facet_code")
+        if education_allowance(row) or (enforce_published_hard and kind == "risk"):
+            continue
+        mandatory = enforce_published_hard and published_hard_requirement(row)
+        review_only = mandatory and (
+            row.get("use_gate") in (False, 0)
+            or row.get("use") in {"review", "opportunity"}
+            or kind in {*_OPPORTUNITY_KINDS, "candidate_stage"}
+            or bool(rule)
+            and not rule["terms"]
+            or bool(rule)
+            and any(
+                term["kind"] in {"candidate_stage", "risk"} for term in rule["terms"]
+            )
+        )
+        if review_only:
+            yield _unverified_hard_criterion(row, expansions)
+            continue
         if (
             not row.get("enabled", True)
             or unrestricted_requirement(row["label"])
@@ -414,25 +446,45 @@ def _portrait_criteria(rows, expansions):
         if (
             published_facet
             and facet
-            and facet.pair_kind in {"REVIEW_ONLY", "DISPLAY_ONLY"}
-        ):
-            yield Criterion(
-                row["label"], False, row["label"], "review", tier=tier, **attrs
+            and (
+                facet.pair_kind in {"REVIEW_ONLY", "DISPLAY_ONLY"}
+                or mandatory
+                and QUALIFICATION not in facet.uses
+                and not rule
             )
+        ):
+            if mandatory:
+                yield _unverified_hard_criterion(row, expansions, facet_code)
+            else:
+                yield Criterion(
+                    row["label"], False, row["label"], "review", tier=tier, **attrs
+                )
             continue
-        required = row.get("use_gate", tier == "hard") and (
-            not facet or QUALIFICATION in facet.uses or bool(rule)
+        required = (
+            mandatory
+            if enforce_published_hard
+            else row.get("use_gate", tier == "hard")
+            and (not facet or QUALIFICATION in facet.uses or bool(rule))
         )
         if rule:
             terms = (
                 term | {"tier": tier, "priority": row.get("priority", 2)}
                 for term in rule["terms"]
             )
-            options = tuple(
-                replace(criterion, **_criterion_metadata(term, expansions))
+            branches = [
+                [
+                    replace(
+                        criterion,
+                        **_criterion_metadata(term, expansions),
+                    )
+                    for criterion in _typed_criteria(term, required)
+                ]
                 for term in terms
-                for criterion in _typed_criteria(term, required)
-            )
+            ]
+            if mandatory and any(not branch for branch in branches):
+                yield _unverified_hard_criterion(row, expansions, facet_code)
+                continue
+            options = tuple(option for branch in branches for option in branch)
             yield Criterion(
                 row["label"],
                 required,
@@ -446,8 +498,17 @@ def _portrait_criteria(rows, expansions):
                 **attrs,
             )
         else:
-            for criterion in _typed_criteria(row | {"tier": tier}, required):
+            compiled = tuple(_typed_criteria(row | {"tier": tier}, required))
+            if mandatory and not compiled:
+                yield _unverified_hard_criterion(row, expansions, facet_code)
+            for criterion in compiled:
                 yield replace(criterion, **attrs)
+
+
+def _unverified_hard_criterion(row, expansions, facet_code=None):
+    attrs = _criterion_metadata(row, expansions, facet_code)
+    attrs["use"] = "review"
+    return Criterion(row["label"], True, row["label"], "review", tier="hard", **attrs)
 
 
 def _criterion_metadata(row, expansions, facet_code=None):
@@ -461,6 +522,7 @@ def _criterion_metadata(row, expansions, facet_code=None):
                 data[key] = str(data[key])
         evidence.append(JobPortraitEvidence.model_validate(data))
     reference = condition_reference(row)
+    rank = row.get("use_rank")
     return {
         "requirement_id": str(identifier) if identifier else None,
         "term_id": str(term_id) if term_id else None,
@@ -469,7 +531,7 @@ def _criterion_metadata(row, expansions, facet_code=None):
         or facet_for_job_kind(row["kind"], row["label"]),
         "job_evidence": tuple(evidence),
         "use": row.get("use"),
-        "use_rank": row.get("use_rank"),
+        "use_rank": bool(rank) if rank is not None else None,
         "recency_months": row.get("recency_months"),
         "expansions": tuple(
             (candidate, grade, allowed)
@@ -1026,7 +1088,12 @@ def _achievement(rule, facts):
 def assess(rule, facts, months, as_of):
     term = norm(rule.subject)
     if rule.kind == "review":
-        return "unknown", "此项由招聘人员查看来源后核实"
+        return (
+            "unknown",
+            "须人工核实该硬性条件，确认前不能进入推荐列表"
+            if rule.required
+            else "此项由招聘人员查看来源后核实",
+        )
     if rule.facet_code == "BASIC.EDU_DEGREE":
         return _academic_degree(rule, facts)
     if rule.facet_code == "ROLE.MANAGEMENT":
@@ -1910,6 +1977,9 @@ def _compare_requirement(
     term_checks=None,
     grade_checks=None,
 ):
+    if rule.kind == "review":
+        state, note = assess(rule, (), None, as_of)
+        return state, note, []
     if rule.recency_months and not rule.options:
         return _recent_evidence(
             rule, facts, as_of, experiences, scoped=scoped, strict=strict
@@ -2434,7 +2504,11 @@ def compare_job(engine, talent_id, target):
             expansions = requirement_expansions(
                 connection, header["comparison_lexicon_version"], rows
             )
-            criteria = list(catalog_criteria(header, rows, expansions=expansions))
+            criteria = list(
+                catalog_criteria(
+                    header, rows, expansions=expansions, enforce_published_hard=True
+                )
+            )
         else:
             title = target.title
             criteria = [
@@ -2490,7 +2564,12 @@ def compare_job(engine, talent_id, target):
     )
     if isinstance(target, CatalogTarget) and header.get("portrait_token"):
         results.extend(
-            assess_opportunities(portrait, header, rows, assessed_on).results
+            assess_opportunities(
+                portrait,
+                header,
+                [row for row in rows if not published_hard_requirement(row)],
+                assessed_on,
+            ).results
         )
     return JobComparison(
         title=title,

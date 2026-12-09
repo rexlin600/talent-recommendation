@@ -2,6 +2,9 @@
 
 from ._metadata import metadata as metadata
 from .talent import talent as talent
+from .talent_contact_preference import (
+    talent_contact_preference as talent_contact_preference,
+)
 from .talent_identity import talent_identity as talent_identity
 from .talent_match_candidate import talent_match_candidate as talent_match_candidate
 from .talent_portrait import talent_portrait as talent_portrait

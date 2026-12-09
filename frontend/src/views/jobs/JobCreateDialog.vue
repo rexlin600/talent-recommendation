@@ -57,7 +57,7 @@ async function submit() {
         ...body,
         profile: {
           ...body.profile,
-          qualificationText: fields.qualificationText.trim() || null,
+          qualifications: fields.qualificationText.split(/\r?\n/).map(line => line.trim()).filter(Boolean),
           responsibilities: responsibilities.length ? responsibilities : null,
         },
       })
@@ -85,7 +85,7 @@ async function submit() {
               <span>岗位职责</span><textarea v-model="fields.responsibilities" rows="3" maxlength="16000" placeholder="每行填写一项" />
             </label>
             <label v-if="!replacing" class="form-field full-field">
-              <span>任职资格说明</span><textarea v-model="fields.qualificationText" rows="3" maxlength="16000" />
+              <span>任职资格</span><textarea v-model="fields.qualificationText" rows="3" maxlength="16000" />
             </label>
           </div>
         </section>

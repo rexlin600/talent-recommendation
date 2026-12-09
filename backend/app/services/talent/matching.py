@@ -220,7 +220,9 @@ def evaluate_matches(
     marks = profile_prints(crypto, profile, row["fetched_at"])
     if not any(mark.key_type in CONTACT_TYPES for mark in marks):
         return Decision(review_reason="missing_contact")
-    rejected = _rejected_candidates(dao.candidate_rows(connection, row["id"]))
+    rejected = _rejected_candidates(
+        dao.candidate_rows(connection, row["id"], include_rejected_history=True)
+    )
     hits = _matched_candidates(connection, row, profile, marks)
     candidates = tuple(hit for hit in hits if hit.talent_id not in rejected)
     if auto_eligible and not rejected:
@@ -298,7 +300,7 @@ def public_review(
     if not any(normalize_contact_value(contact) for contact in profile.contacts):
         return [], "missing_contact"
 
-    history = dao.candidate_rows(connection, row["id"])
+    history = dao.candidate_rows(connection, row["id"], include_rejected_history=True)
     rejected = bool(_rejected_candidates(history))
     pending = [item for item in history if item["status"] == MatchStatus.PENDING]
     if not pending:

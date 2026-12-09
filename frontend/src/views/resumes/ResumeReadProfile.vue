@@ -9,11 +9,10 @@ import ResumeFieldValue from './ResumeFieldValue.vue'
 import { resumeNoticeLabel, resumeProfileChapters, type ResumeReadField, type ResumeReadRow, type ResumeReadSection } from './resumePresentation'
 
 const props = defineProps<{
-  sections: ResumeReadSection[]; directory?: boolean
+  sections: ResumeReadSection[]; directory?: boolean; editingChapter?: string; allFields?: boolean
 }>()
 const slots = useSlots()
 const experienceSections = new Set(['education', 'work', 'projects'])
-const languageLevels = new Set(['入门', '初级', '了解', '一般', '掌握', '良好', '熟练', '精通', '专家', '母语'])
 type ReadPart = {
   key: ResumeReadSection['key']
   title: string
@@ -30,11 +29,9 @@ const chapters = computed(() => resumeProfileChapters.map(chapter => {
       const fields = readFields(row, key)
       const interval = experience ? fields.find(field => field.key === 'period') : undefined
       const name = nameKey ? fields.find(field => field.key === nameKey) : undefined
-      const ability = key === 'languages' ? fields.find(field => field.key === 'abilityName') : undefined
       const expiry = key === 'certificates' || key === 'awards'
-      const credentialValue = nameKey ? fields.find(field => field.key === (expiry ? 'validUntil' : 'proficiencyCode')) : undefined
-      const reportedLevel = ability ? fields.find(field => field.key === 'proficiencyText' && languageLevels.has(field.value.trim())) : undefined
-      return { ...row, interval, name, ability, credentialValue: reportedLevel ?? credentialValue,
+      const credentialValue = nameKey ? fields.find(field => field.key === (expiry ? 'validUntil' : key === 'skills' ? 'archiveProficiencyCode' : 'proficiencyCode')) : undefined
+      return { ...row, interval, name, credentialValue,
         fields: fields.filter(field => field !== interval && field !== name) }
     }).filter(row => key === 'intents' || row.fields.length || row.interval || row.name)
     if (key === 'skills') return [
@@ -44,7 +41,10 @@ const chapters = computed(() => resumeProfileChapters.map(chapter => {
     return [{ key, title: section?.title || chapter.title, rows, viewKey: key }]
   })
   const parts = chapter.key === 'credentials'
-    ? credentialGroups.map(({ key, title }) => ({ ...sections.find(item => item.viewKey === key)!, title }))
+    ? credentialGroups.flatMap(({ key, title }) => {
+        const part = sections.find(item => item.viewKey === key)
+        return part ? [{ ...part, title }] : []
+      })
     : sections.filter(part => part.rows.length || experience)
   return { ...chapter, experience, parts, count: parts.reduce((total, part) => total + part.rows.length, 0) }
 }))
@@ -159,6 +159,29 @@ function readFields(row: ResumeReadRow, section: ResumeReadSection['key']) {
   })
 }
 
+const summaryIdentityFields = new Set(['name', 'genderCode', 'ethnicity', 'nativePlace', 'politicalStatus', 'currentLocation', 'birthDate', 'workDurationYears'])
+
+function directSections(groups: readonly ResumeReadSection['key'][]) {
+  return groups.flatMap(key => {
+    if (key === 'contacts' && slots.identity) return []
+    const section = props.sections.find(item => item.key === key)
+    return section ? [section] : []
+  })
+}
+
+function directFields(section: ResumeReadSection['key'], row: ResumeReadRow) {
+  const available = section === 'basic' && slots.identity
+    ? row.fields.filter(field => !summaryIdentityFields.has(field.key))
+    : row.fields
+  const blocks = [
+    { key: 'content', label: '', fields: available.filter(field => !field.mapping && !dateFields.has(field.key) && !salaryFields.has(field.key)) },
+    { key: 'period', label: '时间与精度', fields: available.filter(field => dateFields.has(field.key)) },
+    { key: 'salary', label: '期望薪资', fields: available.filter(field => salaryFields.has(field.key)) },
+    { key: 'mapping', label: '标准映射', fields: available.filter(field => field.mapping) },
+  ]
+  return blocks.filter(block => block.fields.length)
+}
+
 function readContacts(rows: ResumeReadRow[]) {
   return rows.flatMap(row => row.contact ? [{
     ...row.contact,
@@ -169,7 +192,7 @@ function readContacts(rows: ResumeReadRow[]) {
 </script>
 
 <template>
-  <ArchiveReaderLayout :directory="Boolean(directory)" :chapters="directoryChapters">
+  <ArchiveReaderLayout :directory="Boolean(directory)" :chapters="directoryChapters" chapter-group-label="档案章节">
     <div class="profile-sections resume-sections">
       <p v-if="!visibleChapters.length" class="detail-section secondary">暂无结构化字段。</p>
       <section v-for="chapter in visibleChapters" :key="chapter.key" class="detail-section read-section"
@@ -178,8 +201,40 @@ function readContacts(rows: ResumeReadRow[]) {
         <header class="read-heading">
           <h3>{{ chapter.title }}</h3>
           <small v-if="chapter.count && !['basic', 'evaluation'].includes(chapter.key)">{{ chapter.count }} {{ chapter.experience ? '段' : '条' }}</small>
+          <slot name="chapter-action" :chapter="chapter" />
         </header>
+        <slot v-if="editingChapter === chapter.key" name="chapter-editor" :chapter="chapter" />
+        <template v-else>
         <slot v-if="chapter.key === 'basic'" name="identity" />
+        <template v-if="allFields">
+          <section v-for="section in directSections(chapter.sections)" :key="section.key" class="read-subsection"
+            :data-profile-subsection="section.key">
+            <h4 v-if="chapter.sections.length > 1 && section.key !== 'basic'">{{ section.title }}</h4>
+            <p v-if="!section.rows.length" class="secondary subsection-empty">当前档案无记录</p>
+            <ResumeContactList v-else-if="section.key === 'contacts'" :contacts="readContacts(section.rows)" />
+            <div v-else class="direct-record-list">
+              <article v-for="(row, index) in section.rows" :key="index" class="direct-record"
+                :data-intent-index="row.intentIndex">
+                <h5 v-if="section.rows.length > 1 || row.primaryIntent">{{ section.title }} {{ index + 1 }}<small v-if="row.primaryIntent">主要意向</small></h5>
+                <div v-for="block in directFields(section.key, row)" :key="block.key"
+                  :class="['direct-field-block', 'direct-' + block.key]">
+                  <h6 v-if="block.label">{{ block.label }}</h6>
+                  <dl class="direct-field-grid">
+                    <div v-for="field in block.fields" :key="field.path" :data-field-key="field.key"
+                      :class="['direct-field', { 'direct-long': field.long && field.value, 'direct-empty': !field.value }]">
+                      <dt>{{ field.label }}<small v-if="field.locked">只读</small></dt>
+                      <dd :data-resume-field="field.value ? undefined : field.path">
+                        <ResumeFieldValue :field="field.value ? field : undefined"
+                          :fallback="['endDate', 'endPrecision'].includes(field.key) && row.fields.some(item => item.key === 'isOngoing' && item.value === '至今') ? '不适用' : '未填写'" />
+                      </dd>
+                    </div>
+                  </dl>
+                </div>
+              </article>
+            </div>
+          </section>
+        </template>
+        <template v-else>
         <p v-if="!chapter.count && !chapter.experience && chapter.key !== 'credentials' && !(chapter.key === 'basic' && $slots.identity)"
           class="secondary read-section-empty">当前档案无记录</p>
         <template v-if="chapter.key === 'credentials'">
@@ -221,6 +276,8 @@ function readContacts(rows: ResumeReadRow[]) {
             </div>
           </div>
         </div>
+        </template>
+        </template>
       </section>
     </div>
   </ArchiveReaderLayout>
@@ -242,6 +299,19 @@ function readContacts(rows: ResumeReadRow[]) {
 .read-section .read-section-empty { margin: 5px 0 0; font-size: var(--font-size-body); }
 .read-subsection .subsection-empty { margin: 0; }
 .read-section-empty { min-height: 3lh; }
+.direct-record-list { display: grid; gap: 8px; }
+.direct-record { min-width: 0; padding: 6px 0; }
+.direct-record + .direct-record { border-block-start: 1px solid var(--rule); }
+.direct-record h5, .direct-field-block h6 { margin: 0 0 4px; font-size: var(--font-size-meta); color: var(--quiet); }
+.direct-record h5 small, .direct-field small { margin-inline-start: 6px; color: var(--quiet); font-size: var(--font-size-caption); }
+.direct-field-block + .direct-field-block { margin-block-start: 6px; }
+.direct-field-block:not(.direct-content) { padding-block-start: 5px; border-block-start: 1px solid var(--soft-rule); }
+.direct-field-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr)); gap: 4px 12px; margin: 0; }
+.direct-field { min-width: 0; display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); align-items: baseline; gap: 2px 6px; overflow-wrap: anywhere; }
+.direct-field dt { color: var(--quiet); font-size: var(--font-size-meta); }
+.direct-field dd { margin: 0; min-width: 0; color: var(--ink); white-space: pre-line; }
+.direct-field.direct-long { grid-column: 1 / -1; }
+.direct-field.direct-empty dd { color: var(--quiet); }
 @container (max-width: 580px) {
   .read-section { padding: 10px; }
 }

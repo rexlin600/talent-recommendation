@@ -61,7 +61,8 @@ from app.common.util.text_util import normalize_phone
 from app.core.config import Settings
 from app.core.task.job_logging import log_job_step
 from app.dao import talent_construction as construction
-from app.dao.resume import ResumeDAO
+from app.dao.resume import RESUME_ATTEMPT_COLUMNS, ResumeDAO
+from app.dao.resume_contacts import pack_resume_contacts, unpack_resume_contacts
 from app.dao.resume_projection import (
     PROFILE_COLLECTION_TABLES,
     PROFILE_SINGLETON_TABLES,
@@ -69,6 +70,7 @@ from app.dao.resume_projection import (
     resume_search_filters,
     resume_search_projection,
 )
+from app.dao.resume_skill_levels import skill_archive_code, skill_evidence_code
 from app.dao.system import list_operation_logs, write_operation_log
 from app.dao.talent_profile import (
     refresh_resume_portrait_knowledge,
@@ -79,11 +81,12 @@ from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError
 from app.exception.resume_errors import resume_conflict, resume_not_found
 from app.models import resume as model
+from app.models.parsing import ParseBatchType
 from app.models.system import sys_operation_log
 from app.models.talent import talent
 from app.schemas.common.response import Page
 from app.schemas.resume.parsing import ParseOutcome
-from app.schemas.resume.profile import Contact, ResumeProfile
+from app.schemas.resume.profile import Award, Certificate, Contact, ResumeProfile
 from app.schemas.resume.request import (
     ConfirmResume,
     ExistingTalent,
@@ -108,6 +111,7 @@ from app.schemas.resume.response import (
 from app.services.resume.dictionary import (
     normalize_backfill_dictionaries,
     normalize_resume_dictionaries,
+    region_dictionary_labels,
     resume_dictionary_labels,
 )
 from app.services.resume.mapping_index import reviewed_references, sync_resume_mappings
@@ -164,10 +168,13 @@ class ArchiveService:
                 .all()
             )
             education, work = resume_page_previews(connection, rows)
+            region_paths = region_dictionary_labels(
+                connection, {row["current_city_code"] for row in rows if row["current_city_code"]}
+            ).get("regionPath", {})
             today = datetime.now(DATABASE_TIME_ZONE).date()
             items = [
                 resume_item_response(
-                    row,
+                    dict(row) | {"current_location": region_paths.get(row["current_city_code"], row["current_location"])},
                     education=education.get(row["id"], ()),
                     work=work.get(row["id"], ()),
                     today=today,
@@ -208,26 +215,55 @@ class ArchiveService:
         for name, table in PROFILE_SINGLETON_TABLES.items():
             values = dao.details(table, resume_id)
             if values:
-                payload[name] = detail_profile_fields(values[0])
+                basic = values[0]
+                payload[name] = detail_profile_fields({
+                    key: value for key, value in basic.items()
+                    if key not in {"self_evaluation", "contact_entries"}
+                })
+                evaluation = {
+                    key: value for key, value in (row.get("evaluation_metadata") or {}).items()
+                    if key != "source_id"
+                }
+                evaluation["summary"] = basic["self_evaluation"]
+                payload["evaluation"] = evaluation
+                payload["contacts"] = [
+                    Contact(
+                        contact_type=entry["contact_type"],
+                        value=self.crypto.decrypt(entry["value_cipher"], b"contact:").decode(),
+                    )
+                    for entry in unpack_resume_contacts(basic["contact_entries"], resume_id)
+                ]
         work = dao.details(model.resume_work_experience, resume_id)
         positions = {entry["id"]: index for index, entry in enumerate(work)}
         for name, table in PROFILE_COLLECTION_TABLES.items():
-            entries = work if name == "work" else dao.details(table, resume_id)
-            payload[name] = [detail_profile_fields(entry) for entry in entries]
-            if name == "education":
+            if name in {"awards", "certificates"}:
+                kind = 1 if name == "awards" else 2
+                entries = dao.details(table, resume_id, award_kind=kind)
+                fields = (
+                    Award.model_fields if kind == 1 else Certificate.model_fields
+                )
+                payload[name] = []
+                for entry in entries:
+                    values = detail_profile_fields(entry)
+                    if kind == 2:
+                        values["certificate_name"] = values["award_name"]
+                        values["issued_on"] = values["awarded_on"]
+                    payload[name].append({key: values[key] for key in fields})
+            else:
+                entries = work if name == "work" else dao.details(table, resume_id)
+                payload[name] = [detail_profile_fields(entry) for entry in entries]
+            if name == "skills":
+                for item in payload[name]:
+                    item["archive_proficiency_code"] = item["proficiency_code"]
+                    legacy = item.pop("source_proficiency_code")
+                    item["proficiency_code"] = legacy if legacy is not None else skill_evidence_code(item["proficiency_code"])
+            elif name == "education":
                 for item in payload[name]:
                     for field in _EDUCATION_FLAGS:
                         item[field] = decode_education_flag(item[field])
             elif name == "projects":
                 for item, entry in zip(payload[name], entries):
                     item["work_index"] = positions.get(entry["work_experience_id"])
-        payload["contacts"] = [
-            Contact(
-                contact_type=entry["contact_type"],
-                value=self.crypto.decrypt(entry["value_cipher"], b"contact:").decode(),
-            )
-            for entry in dao.details(model.resume_contact, resume_id)
-        ]
         return ResumeProfile.model_validate(payload) if any(payload.values()) else None
 
     def _detail(self, dao: ResumeDAO, row) -> ResumeDetail:
@@ -384,7 +420,9 @@ class ArchiveService:
             if ciphertext := parsed.get("evidence_cipher"):
                 evidence = [
                     SourceEvidence.model_validate(item.model_dump())
-                    for item in self.crypto.decrypt_parse_evidence(task_key, ciphertext)
+                    for item in self.crypto.decrypt_parse_evidence(
+                        snapshot.get("evidence_context_id") or task_key, ciphertext
+                    )
                 ]
             else:
                 masked = [
@@ -459,10 +497,18 @@ class ArchiveService:
         if row["confirmed_at"] is not None:
             construction.mark_revised_source_pending(connection, row["id"], self.actor)
             revoke_changed_supplements(connection, row["id"], self.actor)
+        state = model.resume_archive_state
+        changed = connection.execute(
+            update(state)
+            .where(state.c.resume_id == row["id"], state.c.revision == row["revision"])
+            .values(revision=row["revision"] + 1, **changes)
+        )
+        if changed.rowcount != 1:
+            raise BusinessError(ErrorCode.VERSION_CONFLICT)
         connection.execute(
             update(model.resume)
             .where(model.resume.c.id == row["id"])
-            .values(revision=row["revision"] + 1, updated_by=self.actor, **changes)
+            .values(updated_by=self.actor, updated_at=database_now(connection))
         )
 
     def _result(self, dao, resume_id: int):
@@ -523,12 +569,18 @@ class ArchiveService:
 
     def _store_manual_protection(self, dao, resume_id, guard):
         dao.connection.execute(
-            update(model.resume)
-            .where(model.resume.c.id == resume_id)
+            update(model.resume_archive_state)
+            .where(model.resume_archive_state.c.resume_id == resume_id)
             .values(manual_profile_protection=guard.payload())
         )
 
-    def save_profile(self, resume_id: str, body: SaveResume) -> ResumeDetail:
+    def save_profile(
+        self,
+        resume_id: str,
+        body: SaveResume,
+        *,
+        expected_talent: tuple[int, int] | None = None,
+    ) -> ResumeDetail:
         with construction.matching_transaction(self.engine) as connection:
             dao = ResumeDAO(connection)
             row = self._edit(dao, resume_id, body.expected_revision)
@@ -572,6 +624,11 @@ class ArchiveService:
                 dao,
                 dict(row) | {"manual_profile_protection": guard.payload()},
                 profile,
+                **(
+                    {"expected_talent": expected_talent}
+                    if expected_talent is not None
+                    else {}
+                ),
             )
             if row["confirmed_at"] is None and row["status"] not in (
                 ResumeStatus.PENDING,
@@ -581,8 +638,8 @@ class ArchiveService:
             if reviewed is not None:
                 previous = reviewed.get("previous_review_task_id")
                 connection.execute(
-                    update(model.resume)
-                    .where(model.resume.c.id == row["id"])
+                    update(model.resume_archive_state)
+                    .where(model.resume_archive_state.c.resume_id == row["id"])
                     .values(backfill_review_task_id=previous)
                 )
                 dao.change_status(
@@ -683,52 +740,58 @@ class ArchiveService:
         )
 
     def _project(self, dao: ResumeDAO, resume_id: int, profile: ResumeProfile):
-        old_contacts = dao.details(model.resume_contact, resume_id)
-        existing_ciphers = {
-            (
-                entry["contact_type"],
-                self.crypto.decrypt(entry["value_cipher"], b"contact:").decode(),
-            ): entry["value_cipher"]
-            for entry in old_contacts
-        }
-        contact_ciphers = [
-            existing_ciphers.get((item.contact_type, item.value))
-            or self.crypto.encrypt_contact(item.value)
-            for item in profile.contacts
-        ]
+        existing = dao.details(model.resume_basic, resume_id)
+        old_contacts = unpack_resume_contacts(existing[0]["contact_entries"], resume_id) if existing else []
+        state = model.resume_archive_state
+        sequence = dao.connection.scalar(
+            select(state.c.contact_sequence).where(state.c.resume_id == resume_id)
+        ) or 0
+        contacts, new_sequence = pack_resume_contacts(
+            old_contacts, sequence, profile.contacts, self.crypto, normalize_contact_value, resume_id
+        )
+        evaluation = profile.evaluation.model_dump(exclude={"summary"}, exclude_none=True)
+        has_evaluation = bool(evaluation)
+        source_id = dao.connection.scalar(
+            select(state.c.evaluation_metadata["source_id"].as_string())
+            .where(state.c.resume_id == resume_id)
+        )
+        if source_id:
+            evaluation["source_id"] = source_id
+        dao.connection.execute(
+            update(state).where(state.c.resume_id == resume_id)
+            .values(contact_sequence=new_sequence, evaluation_metadata=evaluation or None)
+        )
+        basic = detail_database_fields(profile.basic.model_dump(exclude={"reported_age"}))
+        basic.update(contact_entries=contacts or None, self_evaluation=profile.evaluation.summary)
+        present = any(value is not None for value in basic.values()) or has_evaluation
+        basic["gender_code"] = basic.get("gender_code") or 3
         dao.sync_details(
-            model.resume_contact,
+            model.resume_basic,
             resume_id,
             self.actor,
-            [
-                {
-                    "contact_type": item.contact_type,
-                    "value_cipher": cipher,
-                    "value_hash": self.crypto.contact_hash(
-                        item.contact_type, normalize_contact_value(item) or item.value
-                    ),
-                    "key_version": 1,
-                }
-                for item, cipher in zip(profile.contacts, contact_ciphers)
-            ],
+            [basic] if present else [],
         )
-        for name, table in PROFILE_SINGLETON_TABLES.items():
-            source = detail_database_fields(getattr(profile, name).model_dump())
-            present = any(value is not None for value in source.values())
-            if name == "basic" and source["gender_code"] is None:
-                source["gender_code"] = 3
-            dao.sync_details(
-                table,
-                resume_id,
-                self.actor,
-                [source] if present else [],
-            )
         work_ids = []
         for name, table in PROFILE_COLLECTION_TABLES.items():
             entries = []
             for item in getattr(profile, name):
                 fields = detail_database_fields(item.model_dump())
-                if name == "education":
+                if name in {"awards", "certificates"}:
+                    fields["perpetual"] = fields["perpetual"] or 0
+                if name == "skills":
+                    archive_level = fields.pop("archive_proficiency_code")
+                    evidence_level = fields["proficiency_code"]
+                    previous_archive = skill_archive_code(evidence_level)
+                    if archive_level is None:
+                        archive_level = previous_archive
+                    elif archive_level != previous_archive:
+                        evidence_level = skill_evidence_code(archive_level)
+                    fields["proficiency_code"] = archive_level
+                    fields["source_proficiency_code"] = evidence_level
+                elif name == "certificates":
+                    fields["award_name"] = fields.pop("certificate_name")
+                    fields["awarded_on"] = fields.pop("issued_on")
+                elif name == "education":
                     for key in _EDUCATION_FLAGS:
                         fields[key] = 2 if fields[key] is None else int(fields[key])
                 elif name == "projects":
@@ -737,6 +800,9 @@ class ArchiveService:
                         work_ids[index] if index is not None else None
                     )
                 entries.append(fields)
+            if name in {"awards", "certificates"}:
+                dao.sync_details(table, resume_id, self.actor, entries, award_kind=1 if name == "awards" else 2)
+                continue
             new_ids = dao.sync_details(table, resume_id, self.actor, entries)
             if name == "work":
                 work_ids = new_ids
@@ -749,6 +815,7 @@ class ArchiveService:
         *,
         identity_changed: bool = True,
         backfill_task_id: int | None = None,
+        expected_talent: tuple[int, int] | None = None,
     ) -> None:
         """Refresh the current draft or confirmed facts in the caller's transaction."""
         connection = dao.connection
@@ -757,6 +824,10 @@ class ArchiveService:
             if row["confirmed_at"] is not None
             else None
         )
+        if expected_talent is not None and (
+            not binding or binding["talent_id"] != expected_talent[0]
+        ):
+            raise resume_conflict("人才主简历已变更，请刷新档案后重试")
         if binding:
             old = (
                 lock_identity_changes(connection, row, self.crypto, profile)
@@ -766,6 +837,13 @@ class ArchiveService:
             owner = construction.lock_talents(connection, [binding["talent_id"]]).get(
                 binding["talent_id"]
             )
+            if expected_talent is not None and (
+                not owner
+                or not owner["available"]
+                or owner["version"] != expected_talent[1]
+                or owner["resume_primary_id"] != row["id"]
+            ):
+                raise resume_conflict("人才档案或主简历已变更，请刷新后重试")
             self._store_profile(
                 dao,
                 row,
@@ -785,6 +863,8 @@ class ArchiveService:
         else:
             if identity_changed:
                 construction.expire_candidates(connection, row["id"], None, self.actor)
+                if row["status"] == ResumeStatus.REVIEW and row["confirmed_at"] is None:
+                    construction.sync_review_placeholder(connection, row["id"], self.actor)
             self._store_profile(
                 dao,
                 row,
@@ -799,8 +879,8 @@ class ArchiveService:
             # The first reparse of a legacy résumé may have just reconstructed
             # its protection in this transaction, after this row was selected.
             stored = dao.connection.scalar(
-                select(model.resume.c.manual_profile_protection).where(
-                    model.resume.c.id == row["id"]
+                select(model.resume_archive_state.c.manual_profile_protection).where(
+                    model.resume_archive_state.c.resume_id == row["id"]
                 )
             )
         stored = stored or {}
@@ -888,6 +968,7 @@ class ArchiveService:
             owner = construction.lock_talents(connection, [talent_id])[talent_id]
         talent_id = owner["id"]
         if binding is None:
+            selected = None
             basis = {"outcome": outcome, "reason": redact_resume_text(reason)}
             if method == BindingMethod.AUTOMATIC:
                 basis["ruleVersion"] = RULE_VERSION
@@ -913,7 +994,9 @@ class ArchiveService:
                         }
                     )
             construction.add_binding(
-                connection, resume_id, talent_id, method, basis, self.actor
+                connection, resume_id, talent_id, method, basis, self.actor,
+                score=selected.score if selected is not None else None,
+                evidence=selected.evidence if selected is not None else None,
             )
         self._store_profile(
             dao,
@@ -927,9 +1010,6 @@ class ArchiveService:
             dao, row, talent_id, old, allowed=row["identity_match_allowed"]
         )
         self._refresh_owner(dao, owner)
-        construction.decide_candidate(
-            connection, resume_id, talent_id, MatchStatus.ACCEPTED, self.actor
-        )
         construction.expire_candidates(connection, resume_id, None, self.actor)
 
     def _locked_decision(self, connection, row, profile, *, auto_eligible):
@@ -956,7 +1036,9 @@ class ArchiveService:
         parsed = snapshot["parsed_json"] or {}
         ciphertext = parsed.get("evidence_cipher")
         evidence = (
-            self.crypto.decrypt_parse_evidence(task_id, ciphertext)
+            self.crypto.decrypt_parse_evidence(
+                snapshot.get("evidence_context_id") or task_id, ciphertext
+            )
             if ciphertext
             else [
                 EvidenceItem.model_validate(item) for item in parsed.get("evidence", ())
@@ -1092,6 +1174,7 @@ class ArchiveService:
                 construction.refresh_candidates(
                     connection, row["id"], decision.candidates, RULE_VERSION, self.actor
                 )
+                construction.sync_review_placeholder(connection, row["id"], self.actor)
                 self._advance(connection, row)
             self._log(connection, row["id"], "复查人才归属", body.reason)
             return self._result(dao, row["id"])
@@ -1108,6 +1191,7 @@ class ArchiveService:
                 connection, row["id"], int(talent_id), MatchStatus.REJECTED, self.actor
             ):
                 raise resume_conflict("人才候选已变化，请重新查重或刷新")
+            construction.sync_review_placeholder(connection, row["id"], self.actor)
             self._advance(connection, row)
             self._log(connection, row["id"], "拒绝人才候选", body.reason)
             return self._result(dao, row["id"])
@@ -1139,6 +1223,8 @@ class ArchiveService:
             self._sync_source_identity(dao, row, owner_id, old, allowed=body.allowed)
             if not body.allowed:
                 construction.expire_candidates(connection, row["id"], None, self.actor)
+                if row["status"] == ResumeStatus.REVIEW and row["confirmed_at"] is None:
+                    construction.sync_review_placeholder(connection, row["id"], self.actor)
             self._advance(connection, row, identity_match_allowed=body.allowed)
             self._log(
                 connection,
@@ -1235,9 +1321,10 @@ class ArchiveService:
     def _latest(self, connection, resume_id: int, *, lock: bool = True):
         table = model.resume_parse_task.c
         query = (
-            select(model.resume_parse_task)
+            select(*RESUME_ATTEMPT_COLUMNS)
             .where(
                 table.resume_id == resume_id,
+                table.batch_type == ParseBatchType.RESUME,
                 table.is_deleted == 0,
             )
             .order_by(table.attempt_no.desc())
@@ -1324,6 +1411,7 @@ class ArchiveService:
                 select(task_table.id, task_table.status)
                 .where(
                     task_table.resume_id == resume_id,
+                    task_table.batch_type == ParseBatchType.RESUME,
                     task_table.attempt_no < task["attempt_no"],
                     task_table.is_deleted == 0,
                     # Expired cloud retries do not produce a snapshot. Keep
@@ -1822,8 +1910,8 @@ class ArchiveService:
                 self._advance(connection, row)
             if pending_review != row["backfill_review_task_id"]:
                 connection.execute(
-                    update(model.resume)
-                    .where(model.resume.c.id == resume_id)
+                    update(model.resume_archive_state)
+                    .where(model.resume_archive_state.c.resume_id == resume_id)
                     .values(backfill_review_task_id=pending_review)
                 )
             if not automatic:
@@ -1862,6 +1950,7 @@ class ArchiveService:
                         model.resume.c.status == ResumeStatus.FAILED,
                         model.resume.c.is_deleted == 0,
                         task.status == ParseStatus.FAILED,
+                        task.batch_type == ParseBatchType.RESUME,
                         task.is_deleted == 0,
                         or_(
                             task.attempt_no < max_attempts,
@@ -1872,6 +1961,7 @@ class ArchiveService:
                         ~exists(
                             select(1).where(
                                 later.resume_id == task.resume_id,
+                                later.batch_type == ParseBatchType.RESUME,
                                 later.attempt_no > task.attempt_no,
                                 later.is_deleted == 0,
                             )

@@ -2,6 +2,9 @@ import unittest
 from datetime import datetime
 from unittest.mock import MagicMock, Mock, patch
 
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+
 from app.apps.web.main import create_app
 from app.common.enums.talent_enums import ProfileState
 from app.exception.error_codes import ErrorCode
@@ -9,8 +12,6 @@ from app.exception.errors import BusinessError
 from app.schemas.talent_profile import RebuildPortrait
 from app.services.talent import profile
 from app.services.talent.profile_display import portrait_tags, published_findings
-from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
 
 _BASE = {
     "id": 8,
@@ -59,7 +60,7 @@ class ProfileWebContractTests(unittest.TestCase):
             )
             self.assertNotIn("inputDigest", data)
 
-    def test_rebuild_requires_strict_versions_and_reason(self):
+    def test_rebuild_validates_versions_and_defaults_reason(self):
         with patch(
             "app.apps.web.api.talent_api.rebuild_profile",
             return_value=profile._base(_BASE),
@@ -86,6 +87,13 @@ class ProfileWebContractTests(unittest.TestCase):
                 RebuildPortrait.model_validate(_ACTION),
                 self.service.settings.resume_actor,
             )
+            without_note = {
+                key: value for key, value in _ACTION.items() if key != "reason"
+            }
+            self.assertEqual(
+                self.client.post(_URL + "/rebuild", json=without_note).status_code, 200
+            )
+            self.assertEqual(rebuild.call_args.args[2].reason, "重新生成")
             rebuild.side_effect = BusinessError(ErrorCode.VERSION_CONFLICT)
             self.assertEqual(
                 self.client.post(_URL + "/rebuild", json=_ACTION).status_code, 409
@@ -225,10 +233,10 @@ class ProfileWebContractTests(unittest.TestCase):
                 "insert into talent_portrait_evidence values (1,8,4,'finding',1,0,'resume_work_experience',12,10,3,'Python 开发',null,null,null,'support'),(2,8,3,'finding',1,0,'resume_work_experience',12,10,3,'旧版本',null,null,null,'support'),(3,8,4,'finding',1,0,'resume_work_experience',12,10,2,'过期修订',null,null,null,'support')"
             )
             c.exec_driver_sql(
-                "create table kb_mapping_occurrence (id int, subject_type text, subject_id int, is_active bool, source_resume_id int, source_field text, catalog text, term_key text, path text, status text)"
+                "create table audit_kb_mapping_occurrence (id int, subject_type text, subject_id int, is_active bool, source_resume_id int, source_field text, catalog text, term_key text, path text, status text)"
             )
             c.exec_driver_sql(
-                "insert into kb_mapping_occurrence values (1,'talent',8,1,9,'resume_skill.6','skill','新工具','portrait.skill.abc','pending'),(2,'talent',9,1,9,'resume_skill.6','skill','新工具','other','ignored')"
+                "insert into audit_kb_mapping_occurrence values (1,'talent',8,1,9,'resume_skill.6','skill','新工具','portrait.skill.abc','pending'),(2,'talent',9,1,9,'resume_skill.6','skill','新工具','other','ignored')"
             )
             (tag,) = portrait_tags(
                 c, 8, manifest, dimensions, {}, {("resume_skill", 9, 6): "7"}

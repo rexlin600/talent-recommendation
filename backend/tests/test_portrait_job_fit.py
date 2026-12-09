@@ -75,6 +75,40 @@ def portrait_row(name, kind, *, tier="hard", **fields):
 
 
 class JobFitRules(unittest.TestCase):
+    def test_education_permission_is_neither_a_gate_nor_a_preference(self):
+        from app.dao.job_requirements import requirement_uses
+        from app.services.talent.job_fit import published_hard_requirement
+
+        for label in ("接受自考学历", "自考学历亦可接受", "学习方式不限"):
+            for tier in ("hard", "preferred", "tag"):
+                with self.subTest(label=label, tier=tier):
+                    row = portrait_row(
+                        label,
+                        "education_mode",
+                        tier=tier,
+                        facet_code="EDU.MODE",
+                        use_gate=True,
+                        use_rank=True,
+                    )
+                    self.assertFalse(published_hard_requirement(row))
+                    self.assertEqual(requirement_uses(row), (False, False, False))
+                    self.assertEqual(
+                        list(
+                            catalog_criteria(
+                                {"portrait_token": "v"},
+                                [row],
+                                enforce_published_hard=True,
+                            )
+                        ),
+                        [],
+                    )
+
+        for label in ("只接受全日制", "不接受自考学历", "接受自考学历，但必须全日制"):
+            with self.subTest(restriction=label):
+                self.assertTrue(
+                    published_hard_requirement(portrait_row(label, "education_mode"))
+                )
+
     def setUp(self):
         self.facts = [
             fact("Excel", "skill_declared", level="熟练"),

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { recommendationTarget, matchesProject, projectOutsideList, recordWindowFeedback, windowFailure } from '../src/views/recommendations/projectSelection.ts'
-import { matchedCount, rankingAdvantage, questionFor, recommendationListMode, reviewShortfall } from '../src/views/recommendations/reviewPresentation.ts'
+import { hardChecks, matchedCount, rankingAdvantage, questionFor, recommendationListMode, reviewShortfall, verifiedRankingUnits } from '../src/views/recommendations/reviewPresentation.ts'
 
 test('safe project and historical links keep full BIGINT precision', () => {
   const id = '9007199254740993123'
@@ -89,4 +89,47 @@ test('relative ranking explains the deciding rule and never credits a tie or mis
   assert.equal(rankingAdvantage(leader, { ...leader, intentStatus: 'different' })?.tier, 'intent')
   assert.equal(rankingAdvantage(leader, leader), null)
   assert.equal(rankingAdvantage(leader, candidate([], [0, 0, 0])), null)
+})
+
+test('recommendation cards require explicit proof for every hard qualification', () => {
+  const passed = { required: true, state: 'supported', evidence: [{}] }
+  assert.equal(hardChecks([]).qualified, false)
+  assert.equal(hardChecks([passed]).qualified, true)
+  for (const state of ['gap', 'unknown', 'partial']) {
+    assert.equal(hardChecks([passed, { ...passed, state }]).qualified, false)
+  }
+  assert.equal(hardChecks([passed, { ...passed, evidence: [] }]).qualified, false)
+  assert.equal(hardChecks([passed, { required: false, state: 'unknown', evidence: [] }]).qualified, true)
+})
+
+test('a verified same-experience group is one ranking unit; unrelated same-text conditions stay distinct', () => {
+  const rule = { tier: 'preferred', required: false, state: 'supported', evidence: [{}], priority: 2 }
+  const group = { ...rule, experienceGroup: 'inventory', requirementId: '1', requirement: '库存盘点' }
+  const companion = { ...group, priority: 3, requirementId: '2', requirement: '货架数据维护' }
+  const independent = { ...rule, requirementId: '3', requirement: '库存盘点' }
+  const manual = { ...rule, requirementId: '4', use: 'review' }
+  const units = verifiedRankingUnits([group, companion, independent, manual], 'preferred')
+  assert.deepEqual(units, [
+    { key: 'group:inventory', label: '库存盘点 + 货架数据维护（同段经历，计 1 项）', priority: 3 },
+    { key: 'rule:3', label: '库存盘点', priority: 2 },
+  ])
+  assert.deepEqual(verifiedRankingUnits([group, { ...companion, state: 'partial' }], 'preferred'), [])
+})
+
+test('occupation filters require proof from the configured hard or preferred condition, not incidental tags', async () => {
+  const { hasOccupationalCondition } = await import('../src/views/recommendations/reviewPresentation.ts')
+  const proof = [{ snippet: '本人负责门店排班' }]
+  const preferred = { tier: 'preferred', useRank: true, state: 'supported', facetCode: 'ROLE.FUNCTION', evidence: proof }
+  const review = { tier: 'preferred', use: 'review', state: 'supported', facetCode: 'INDUSTRY.EMPLOYER', evidence: proof }
+  const tag = { tier: 'tag', state: 'supported', facetCode: 'INDUSTRY.EMPLOYER', evidence: proof }
+  assert.equal(hasOccupationalCondition([preferred], 'role', true), true)
+  assert.equal(hasOccupationalCondition([review, tag], 'industry', true), false)
+  assert.equal(hasOccupationalCondition([{ ...preferred, state: 'unknown' }], 'role'), true)
+  assert.equal(hasOccupationalCondition([{ ...preferred, state: 'unknown' }], 'role', true), false)
+  const group = { required: true, state: 'supported', evidence: proof, terms: [
+    { state: 'unknown', facetCode: 'INDUSTRY.EMPLOYER', evidence: [] },
+    { state: 'supported', facetCode: 'ROLE.POSITION', evidence: proof },
+  ] }
+  assert.equal(hasOccupationalCondition([group], 'role', true), true)
+  assert.equal(hasOccupationalCondition([group], 'industry', true), false)
 })

@@ -61,6 +61,10 @@ class Basic(ResumeData):
     current_location: str | None = Field(default=None, max_length=128)
     current_location_raw: str | None = Field(default=None, max_length=128)
     current_city_code: str | None = Field(default=None, pattern=r"^[0-9]{1,12}$")
+    work_duration_years: Decimal | None = Field(
+        default=None, ge=0, le=100, max_digits=4, decimal_places=1,
+        description="人工维护的档案工作年限；不替代画像从任职证据计算的整月数",
+    )
     work_start_year: int | None = Field(default=None, ge=1900, le=2100)
     work_start_month: int | None = Field(default=None, ge=1, le=12)
     work_start_year_inferred: bool | None = Field(
@@ -247,11 +251,14 @@ class Certificate(ResumeData):
     issued_on: date | None = None
     valid_from: date | None = None
     valid_until: date | None = None
+    perpetual: Literal[0, 1] | None = None
     credential_scope: str | None = Field(default=None, max_length=128)
     validity_note: str | None = Field(default=None, max_length=128)
 
     @model_validator(mode="after")
     def valid_period(self):
+        if self.perpetual and self.valid_until:
+            raise ValueError("长期有效的证书不应填写到期日期")
         if self.valid_from and self.valid_until and self.valid_from > self.valid_until:
             raise ValueError("证书有效期起始日期不能晚于到期日期")
         return self
@@ -261,8 +268,18 @@ class Award(ResumeData):
     award_name: RequiredName
     issuer_name: Name | None = None
     awarded_on: date | None = None
+    valid_from: date | None = None
     valid_until: date | None = None
+    perpetual: Literal[0, 1] | None = None
     description: str | None = Field(default=None, max_length=1000)
+
+    @model_validator(mode="after")
+    def valid_period(self):
+        if self.perpetual and self.valid_until:
+            raise ValueError("长期有效的奖项不应填写到期日期")
+        if self.valid_from and self.valid_until and self.valid_from > self.valid_until:
+            raise ValueError("有效期起始日期不能晚于到期日期")
+        return self
 
 
 class Language(ResumeData):
@@ -279,6 +296,7 @@ class Skill(ResumeData):
     skill_name: RequiredName
     concept_code: str | None = Field(default=None, max_length=64)
     proficiency_code: int = Field(default=0, ge=0, le=5)
+    archive_proficiency_code: Literal[0, 1, 2, 3] | None = None
     years_of_experience: Decimal | None = Field(
         default=None, ge=0, max_digits=4, decimal_places=1
     )
@@ -296,7 +314,15 @@ class Evaluation(ResumeData):
 class Link(ResumeData):
     link_type: Literal[1, 2, 3, 4, 5]
     title: Name | None = None
-    url: str = Field(min_length=8, max_length=1024, pattern=r"(?i)^https?://[^\s]+$")
+    file_id: str | None = Field(default=None, min_length=1, max_length=128)
+    file_name: str | None = Field(default=None, max_length=256)
+    url: str | None = Field(default=None, min_length=8, max_length=1024, pattern=r"(?i)^https?://[^\s]+$")
+
+    @model_validator(mode="after")
+    def require_file_or_url(self):
+        if not self.file_id and not self.url:
+            raise ValueError("个人作品应填写文件 ID 或链接地址")
+        return self
 
 
 class ResumeProfile(ResumeData):

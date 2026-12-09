@@ -33,6 +33,7 @@ from app.common.util.database_util import database_now
 from app.core.config import Settings
 from app.core.task.job_logging import log_job_step
 from app.exception.resume_errors import CloudError
+from app.models.parsing import ParseBatchType
 from app.models.resume import resume_parse_task
 from app.prompts.resume import mapping_system_instruction, read_prompt
 from app.services.resume.cloud_diagnostics import (
@@ -48,6 +49,7 @@ logger = getLogger(__name__)
 class CloudResume:
     _file_scope = "resume"
     _parse_task = resume_parse_task
+    _batch_type = ParseBatchType.RESUME
     _running_status = ParseStatus.RUNNING
     _terminal_statuses = TERMINAL_PARSE_STATUSES
 
@@ -92,6 +94,7 @@ class CloudResume:
         task = self._parse_task.c
         query = select(task.lease_expire_at).where(
             task.id == task_id,
+            task.batch_type == self._batch_type,
             task.status == self._running_status,
             task.is_deleted == 0,
         )
@@ -568,6 +571,7 @@ class CloudResume:
                 connection.scalars(
                     select(task.id).where(
                         task.id.in_(ids),
+                        task.batch_type == self._batch_type,
                         task.is_deleted == 0,
                         task.status.not_in(self._terminal_statuses),
                         task.lease_expire_at > now,

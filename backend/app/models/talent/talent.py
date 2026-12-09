@@ -45,14 +45,6 @@ talent = Table(
     ),
     Column("merged_into_talent_id", mysql.BIGINT()),
     Column(
-        "contact_consent_status",
-        mysql.TINYINT(unsigned=True),
-        nullable=False,
-        server_default=text("0"),
-        comment="联系授权状态 0 未知、1 已同意、2 已撤回",
-    ),
-    Column("contact_consent_at", mysql.DATETIME(fsp=3)),
-    Column(
         "do_not_contact",
         mysql.TINYINT(unsigned=True),
         nullable=False,

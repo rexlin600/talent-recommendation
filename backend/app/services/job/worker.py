@@ -23,6 +23,7 @@ from app.models.job import (
     job_parse_snapshot,
     job_parse_task,
 )
+from app.models.parsing import ParseBatchType
 from app.services.job.document import JobDocument, JobParseError
 from app.services.job.extraction import JobCloud, extract_job_document
 from app.services.job.knowledge import resolve_job_fields
@@ -58,13 +59,14 @@ class JobWorker:
 
     def _claim(self, owner, lease_seconds, batch_id, task_id):
         t, j, batch = job_parse_snapshot.c, job.c, job_parse_task.c
-        batches = select(batch.id).where(batch.tenant_id == 0, batch.is_deleted == 0)
+        batches = select(batch.id).where(batch.tenant_id == 0, batch.batch_type == ParseBatchType.JOB, batch.is_deleted == 0)
         query = (
             select(t.id, t.input_id, t.job_id, j.facts_token)
             .select_from(job_parse_snapshot)
             .join(job, j.id == t.job_id)
             .where(
                 t.is_deleted == 0,
+                t.batch_type == ParseBatchType.JOB,
                 t.status == JobParseStatus.PENDING,
                 t.parse_task_id.in_(batches),
                 j.is_deleted == 0,
@@ -302,6 +304,7 @@ class JobWorker:
                     select(t.id)
                     .where(
                         t.job_id == attempt.job_id,
+                        t.batch_type == ParseBatchType.JOB,
                         t.input_id == attempt.input_id,
                         t.is_deleted == 0,
                     )

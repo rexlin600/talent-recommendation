@@ -28,6 +28,8 @@ resume_skill = Table(
     Column("years_of_experience", mysql.DECIMAL(4, 1)),
     Column("last_used_date", mysql.DATE()),
     *audit_columns(),
+    Column("source_proficiency_code", mysql.TINYINT(unsigned=True),
+           comment="来源证据等级：0 未知、1 了解、2 掌握、3 熟练、4 精通、5 专家，NULL 未另存"),
     **MYSQL_TABLE_OPTIONS,
 )
 Index(

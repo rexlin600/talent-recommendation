@@ -1,10 +1,11 @@
 import unittest
 from unittest.mock import patch
 
+from sqlalchemy import create_engine
+
 from app.schemas.talent import TalentDirectorySearch
 from app.services.talent.directory import get_talent, list_talents
 from app.services.talent.profile_display import item_fields
-from sqlalchemy import create_engine
 
 
 class TalentDirectoryFieldsTests(unittest.TestCase):
@@ -20,7 +21,12 @@ class TalentDirectoryFieldsTests(unittest.TestCase):
                 id INTEGER PRIMARY KEY, resume_primary_id INTEGER, tenant_id INTEGER DEFAULT 0,
                 state INTEGER DEFAULT 1, retention_until DATE, is_deleted INTEGER DEFAULT 0,
                 job_search_status INTEGER DEFAULT 0, version INTEGER DEFAULT 1,
+                job_search_status_source INTEGER, job_search_status_at DATETIME,
+                do_not_contact INTEGER NOT NULL DEFAULT 0,
                 updated_at DATETIME, created_at DATETIME, last_active_at DATETIME
+            )""",
+            """CREATE TABLE talent_contact_preference (
+                talent_id INTEGER PRIMARY KEY, consent_status INTEGER, consent_at DATETIME
             )""",
             """CREATE TABLE talent_portrait (
                 id INTEGER PRIMARY KEY, talent_id INTEGER, state INTEGER, profile_version INTEGER,
@@ -37,12 +43,15 @@ class TalentDirectoryFieldsTests(unittest.TestCase):
                 id INTEGER PRIMARY KEY, talent_id INTEGER, resume_id INTEGER, is_deleted INTEGER DEFAULT 0
             )""",
             """CREATE TABLE resume (
-                id INTEGER PRIMARY KEY, portrait_knowledge_snapshot JSON,
-                status INTEGER DEFAULT 3, confirmed_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                id INTEGER PRIMARY KEY, status INTEGER DEFAULT 3,
                 is_deleted INTEGER DEFAULT 0, file_name TEXT, file_id TEXT,
-                revision INTEGER DEFAULT 1, channel_code INTEGER DEFAULT 100,
+                channel_code INTEGER DEFAULT 100,
                 ingest_method INTEGER DEFAULT 1, updated_by TEXT DEFAULT 'operator',
                 updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            )""",
+            """CREATE TABLE resume_archive_state (
+                resume_id INTEGER PRIMARY KEY, portrait_knowledge_snapshot JSON,
+                confirmed_at DATETIME DEFAULT CURRENT_TIMESTAMP, revision INTEGER DEFAULT 1
             )""",
             """CREATE TABLE resume_basic (
                 resume_id INTEGER, name TEXT, gender_code INTEGER, birth_year INTEGER,
@@ -84,6 +93,7 @@ class TalentDirectoryFieldsTests(unittest.TestCase):
             (10, 10, 1), (20, 20, 1), (30, 30, 1), (40, 40, 2), (50, 50, 1), (60, 10, 1)""")
         self.connection.exec_driver_sql("""INSERT INTO resume (id) VALUES
             (10), (20), (30), (40), (50), (70)""")
+        self.connection.exec_driver_sql("INSERT INTO resume_archive_state (resume_id) SELECT id FROM resume")
         self.connection.exec_driver_sql("""INSERT INTO talent_resume (talent_id, resume_id) VALUES
             (10, 10), (20, 20), (30, 30), (40, 40), (50, 50), (10, 70)""")
         self.connection.exec_driver_sql("""INSERT INTO resume_basic
@@ -237,12 +247,12 @@ class TalentDirectoryFieldsTests(unittest.TestCase):
 
     def test_published_location_uses_snapshot_without_live_substitution(self):
         self.seed_directory()
-        self.connection.exec_driver_sql("""UPDATE resume SET portrait_knowledge_snapshot =
+        self.connection.exec_driver_sql("""UPDATE resume_archive_state SET portrait_knowledge_snapshot =
             '{"knowledge":{"region_paths":{"440305":"已冻结的深圳/南山"},
               "position":{"ZW000001":{"label":"旧版职位","standard_code":"ZW000002"},
-              "ZW000002":{"label":"标准职位"}}}}' WHERE id = 10""")
-        self.connection.exec_driver_sql("""UPDATE resume SET portrait_knowledge_snapshot =
-            '{"knowledge":{"region_paths":{}}}' WHERE id = 20""")
+              "ZW000002":{"label":"标准职位"}}}}' WHERE resume_id = 10""")
+        self.connection.exec_driver_sql("""UPDATE resume_archive_state SET portrait_knowledge_snapshot =
+            '{"knowledge":{"region_paths":{}}}' WHERE resume_id = 20""")
         self.connection.exec_driver_sql("""UPDATE resume_basic SET current_location_raw = '北京朝阳'
             WHERE resume_id = 20""")
         self.connection.exec_driver_sql("""UPDATE resume_intent SET expected_position_concept_code =

@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import type { ResumeDetail } from '../../api/resumes'
 import type { ProfileItem, TalentDetail, TalentPortrait } from '../../api/talents'
 import CredentialGroup, { credentialGroups, type CredentialKind } from '../../components/management/CredentialGroup.vue'
+import TalentRiskTags from './TalentRiskTags.vue'
 import PortraitSections from './PortraitSections.vue'
 import { sharedPortraitDimensions, sharedRiskDimension } from '../../domain/sharedPortrait'
 import TalentArchiveFacts from './TalentArchiveFacts.vue'
@@ -10,7 +11,7 @@ import TalentExperienceSection from './TalentExperienceSection.vue'
 import { talentIntentRows } from './talentIntents'
 import { portraitExperienceCount } from './talentPresentation'
 
-const props = defineProps<{ portrait?: TalentPortrait; detail: TalentDetail; resume?: ResumeDetail }>()
+const props = defineProps<{ portrait?: TalentPortrait; detail: TalentDetail; resume?: ResumeDetail; editingChapter?: string }>()
 const intentRows = computed(() => talentIntentRows(props.detail, props.portrait, props.resume))
 const proficiency = ['未知', '了解', '掌握', '熟练', '精通', '专家']
 const credentialFacts = computed(() => props.portrait?.occupationalFacts?.credentials ?? [])
@@ -72,14 +73,16 @@ function toggleFacts(key: FactKey) {
   openFacts.value = openFacts.value.includes(key) ? openFacts.value.filter(item => item !== key) : [...openFacts.value, key]
 }
 const riskChecks = computed(() => props.portrait?.riskAssessment?.checks ?? [])
-const legacyRiskLabels = computed(() => [...new Set((props.portrait?.risks ?? []).map(item => item.title))])
-const riskSummary = computed(() => {
-  const checks = riskChecks.value
-  return [
-    { label: '待人工核对', state: 'triggered', labels: checks.length ? checks.filter(x => x.status === 'triggered').map(x => x.label) : legacyRiskLabels.value },
-    { label: '资料不足', state: 'insufficient', labels: checks.filter(x => x.status === 'insufficient').map(x => x.label) },
-    { label: '未发现异常', state: 'not_triggered', labels: checks.filter(x => x.status === 'not_triggered').map(x => x.label) },
-  ].filter(row => row.labels.length)
+const triggeredRisks = computed(() => [...new Set(
+  riskChecks.value.length
+    ? riskChecks.value.filter(check => check.status === 'triggered').map(check => check.label)
+    : (props.portrait?.risks ?? []).map(item => item.title),
+)])
+const riskEmpty = computed(() => {
+  if (!riskChecks.value.length) return '暂无风险评估结果'
+  return riskChecks.value.some(check => check.status === 'insufficient')
+    ? '暂未识别到风险；部分资料不足。'
+    : '未识别到风险。'
 })
 const chapters = computed(() => [
   ...sharedPortraitDimensions.map(dimension => dimension.key === 'intent'
@@ -113,7 +116,9 @@ function qualification(item: ProfileItem) {
 </script>
 
 <template>
-  <PortraitSections :chapters="chapters" chapter-group-label="七维事实与风险">
+  <PortraitSections :chapters="chapters" :editing-chapter="editingChapter" chapter-group-label="七维事实与风险提示">
+    <template #actions="{ chapter }"><slot name="actions" :chapter="chapter" /></template>
+    <template #editor><slot name="editor" /></template>
     <template #education>
       <TalentExperienceSection kind="education" :portrait="portrait" :detail="detail" presentation />
     </template>
@@ -155,13 +160,8 @@ function qualification(item: ProfileItem) {
       <p v-if="!qualificationGroups.length" class="portrait-empty">{{ portrait ? '本版暂无已发布证书或语言事实' : '暂无已发布画像' }}</p>
     </template>
     <template #risk>
-      <p v-if="!riskSummary.length" class="portrait-empty">暂无风险核对结果</p>
-      <dl v-else class="risk-overview">
-        <div v-for="row in riskSummary" :key="row.state" :data-state="row.state">
-          <dt>{{ row.label }} <b>{{ row.labels.length }} 项</b></dt>
-          <dd>{{ row.labels.join('、') }}</dd>
-        </div>
-      </dl>
+      <TalentRiskTags v-if="triggeredRisks.length" :labels="triggeredRisks" />
+      <p v-else class="portrait-empty">{{ riskEmpty }}</p>
     </template>
   </PortraitSections>
 </template>
@@ -175,10 +175,4 @@ function qualification(item: ProfileItem) {
 .experience-block h4 { margin: 0 0 4px; }
 .experience-block + .experience-block { margin-block-start: 8px; padding-block-start: 8px; border-block-start: 1px solid var(--soft-rule); }
 .historical-credential { margin-inline-start: 6px; }
-.risk-overview { display: grid; gap: 4px; margin: 0; }
-.risk-overview div { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 8px; padding-block: 4px; }
-.risk-overview dt { font-weight: var(--font-weight-semibold); }
-.risk-overview dt b { margin-inline-start: 4px; font-size: var(--font-size-caption); }
-.risk-overview dd { margin: 0; color: var(--quiet); overflow-wrap: anywhere; }
-.risk-overview [data-state='triggered'] dt { color: var(--candidate-orange); }
 </style>

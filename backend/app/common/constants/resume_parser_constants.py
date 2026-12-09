@@ -8,7 +8,8 @@ MAX_MIME = 24 * 1024 * 1024
 PDF_WATERMARK = re.compile(r"(?=.*[A-Za-z])(?=.*\d)[A-Za-z0-9_-]{32,}~{0,2}")
 MAX_PIXELS = 28_000_000
 MAX_VISION_IMAGE = 6 * 1024 * 1024
-LOCAL_VERSION = "resume-local-v14"
+LOCAL_VERSION = "resume-local-v15"
+CLOUD_PROMPT_REVISION = "+archive-v2"
 STRUCTURED_PROFILE_PARSER_VERSION = "resume-structured-v1"
 IMAGE_SUFFIXES = {"jpg", "jpeg", "png", "gif", "bmp"}
 IMAGE_ENCODING_NOTICE = "图片扩展名与实际编码不同，已按照识别到的图片格式解析。"
@@ -127,6 +128,10 @@ DO_NOT_PREDICT = {
     "functionConceptCode",
     "workStartYearInferred",
     "totalWorkMonths",
+    "workDurationYears",
+    "archiveProficiencyCode",
+    "fileId",
+    "reportedAge",
 }
 REVIEW_INVALID_CONTACT = "部分联系方式格式无效，已跳过，请核对原件。"
 REVIEW_UNSUPPORTED_FIELDS = "模型返回了不适用的字段，已跳过。"
@@ -341,9 +346,9 @@ ENUM_PROOF = {
     "skillType": {1: ("技能", "技术"), 2: ("工具", "软件")},
     "proficiencyCode": {
         1: ("入门", "初级", "了解", "基础"),
-        2: ("掌握",),
+        2: ("掌握", "熟悉"),
         3: ("熟练",),
-        4: ("精通", "专业"),
+        4: ("精通", "专业级"),
         5: ("专家",),
     },
     "linkType": {

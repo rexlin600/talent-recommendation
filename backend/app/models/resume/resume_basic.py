@@ -30,7 +30,6 @@ resume_basic = Table(
     Column("native_place", mysql.VARCHAR(128)),
     Column("political_status", mysql.VARCHAR(64)),
     Column("source_location_note", mysql.VARCHAR(128)),
-    Column("reported_age", mysql.TINYINT(unsigned=True)),
     Column("work_start_year_inferred", mysql.TINYINT(unsigned=True)),
     Column("total_work_months", mysql.SMALLINT(unsigned=True)),
     Column("work_start_month", mysql.TINYINT(unsigned=True)),
@@ -41,6 +40,9 @@ resume_basic = Table(
         comment="民族知识库标准编码",
     ),
     Column("current_location_raw", mysql.VARCHAR(128)),
+    Column("work_duration_years", mysql.DECIMAL(4, 1), comment="人工维护的档案工作年限，单位年，保留一位小数"),
+    Column("self_evaluation", mysql.TEXT(), comment="自我评价"),
+    Column("contact_entries", mysql.JSON(none_as_null=True), comment="手机号、邮箱、微信记录，仅存密文与摘要"),
     **MYSQL_TABLE_OPTIONS,
 )
 Index(

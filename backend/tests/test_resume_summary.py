@@ -6,12 +6,14 @@ from app.common.util.resume_response_util import _age_on, _resume_issue
 
 
 class ResumeSummaryTests(unittest.TestCase):
-    def test_age_requires_an_exact_valid_birthday(self):
+    def test_age_uses_only_valid_birth_date_or_birth_month(self):
         today = date(2026, 12, 1)
         self.assertEqual(_age_on(2000, 12, 1, today), 26)
         self.assertEqual(_age_on(2000, 12, 2, today), 25)
         self.assertEqual(_age_on(2026, 12, 1, today), 0)
-        self.assertIsNone(_age_on(2000, 11, None, today))
+        self.assertEqual(_age_on(2000, 11, None, today), 26)
+        self.assertEqual(_age_on(2000, 12, None, date(2026, 11, 30)), 25)
+        self.assertIsNone(_age_on(2030, 11, None, today))
         self.assertIsNone(_age_on(2000, None, None, today))
         self.assertIsNone(_age_on(2001, 2, 29, today))
         self.assertIsNone(_age_on(2030, 1, 1, today))

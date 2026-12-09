@@ -226,8 +226,8 @@ class JobDAOMySQLTests(unittest.TestCase):
             (job_duty, "responsibilities", ["维护职位档案", "核对职位来源"]),
             (
                 job_qualification,
-                "qualification_text",
-                "本科及以上，至少有 2.5 年档案维护经验",
+                "qualifications",
+                ["本科及以上，至少有 2.5 年档案维护经验"],
             ),
             (job_basic, "expected_start_date", date(2027, 2, 1)),
         ):
@@ -347,7 +347,7 @@ class JobDAOMySQLTests(unittest.TestCase):
         current = self.dao.read_current_fact(job_id, include_recruiting_contacts=True)
         self.assertIsNone(current["profile"]["review_note"])
         self.assertEqual(
-            current["details"]["job_work_schedule"][0]["start_time"], time(9, 15)
+            current["details"]["job_work_time"][0]["start_time"], time(9, 15)
         )
         self.assertEqual(
             [
@@ -528,7 +528,7 @@ class JobDAOMySQLTests(unittest.TestCase):
             [row["round_no"] for row in current["details"]["job_interview"]], [0, 1]
         )
         self.assertEqual(
-            [row["stage_type"] for row in current["details"]["job_employment_plan"]],
+            [row["stage_type"] for row in current["details"]["job_plan"]],
             [0, 3],
         )
         self.dao.save_current(

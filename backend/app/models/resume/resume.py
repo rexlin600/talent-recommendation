@@ -45,31 +45,6 @@ resume = Table(
     ),
     Column("invalid_reason", mysql.VARCHAR(1000)),
     *audit_columns(),
-    Column(
-        "revision",
-        mysql.INTEGER(unsigned=True),
-        nullable=False,
-        server_default=text("0"),
-    ),
-    Column("confirmed_at", mysql.DATETIME(fsp=3)),
-    Column("profile_parse_task_id", mysql.BIGINT()),
-    Column(
-        "portrait_knowledge_snapshot",
-        mysql.JSON(none_as_null=True),
-        comment="当前档案的词库依据、确定性引用及可用原文证据",
-    ),
-    Column(
-        "manual_profile_protection",
-        mysql.JSON(none_as_null=True),
-        comment="人工清空字段与删除明细的回补保护",
-    ),
-    Column("backfill_review_task_id", mysql.BIGINT(), comment="待复核的回补解析任务"),
-    Column(
-        "identity_match_allowed",
-        mysql.TINYINT(unsigned=True),
-        nullable=False,
-        server_default=text("0"),
-    ),
     **MYSQL_TABLE_OPTIONS,
 )
 Index(

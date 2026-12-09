@@ -1,3 +1,4 @@
+from decimal import Decimal
 from datetime import date, datetime
 from typing import Literal
 from uuid import UUID
@@ -47,16 +48,16 @@ class ResumeItem(ResumeData):
     current_location: str | None = None
     gender_code: Literal[1, 2, 3] | None = None
     age: int | None = Field(
-        default=None, ge=0, description="由完整出生日期计算的当前周岁"
+        default=None, ge=0, description="根据出生日期计算的当前周岁，未注明日时按月份计算"
     )
-    reported_age: int | None = Field(
-        default=None, ge=0, le=120, description="简历原文明确披露的年龄"
+    birth_year: int | None = None
+    work_duration_years: Decimal | None = Field(
+        default=None, description="档案人工维护的工作年限，单位年，保留一位小数"
     )
-    birth_year: int | None = Field(default=None, ge=1900, le=2100)
     work_duration_months: int | None = Field(
         default=None,
         ge=0,
-        description="累计工作月数，缺少完整区间时按首次工作时间估算整年并折算为月",
+        description="用于简历列表显示的工作月数；优先档案录入，其次按任职区间或首次工作月份估算",
     )
     education_level: Literal[1, 2, 3, 4, 5, 6] | None = None
     education_count: int = Field(default=0, ge=0)

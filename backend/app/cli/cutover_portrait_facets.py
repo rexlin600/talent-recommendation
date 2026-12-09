@@ -12,28 +12,37 @@ from app.cli.backfill_job_requirements import (
     backfill_job_requirements,
 )
 from app.cli.backfill_talent_facets import backfill as backfill_talent_facets
+from app.cli.rename_kb_mapping_audit_tables import (
+    check_rename_shape as check_audit_rename_shape,
+    rename_plan as audit_rename_plan,
+)
+from app.cli.rename_job_portrait_tables import (
+    check_rename_shape,
+    rename_plan as job_portrait_rename_plan,
+)
+from app.cli.rename_recommendation_tables import execute_renames, legacy_cutover_plan
 from app.common.util.database_util import database_lock
 from app.core.config import Settings
 from app.core.database.engine import database_engine
 from app.models.job_portrait import (
     job_portrait,
-    job_requirement,
-    job_requirement_evidence,
-    job_requirement_term,
+    job_portrait_requirement,
+    job_portrait_requirement_evidence,
+    job_portrait_requirement_term,
 )
 from app.models.knowledge import (
     kb_concept_edge,
     kb_concept_expansion,
     kb_facet,
-    kb_mapping_occurrence,
+    audit_kb_mapping_occurrence,
     kb_release,
 )
 from app.models.recommendation import (
+    recommend_match,
+    recommend_match_feedback,
+    recommend_match_item,
     recommend_window,
     recommend_window_item,
-    talent_job_match,
-    talent_job_match_feedback,
-    talent_job_match_item,
 )
 from app.models.resume import resume_intent
 from app.models.system import sys_talent_search_refresh
@@ -50,14 +59,14 @@ _NEW_TABLES = (
     kb_release,
     kb_concept_edge,
     kb_concept_expansion,
-    job_requirement,
-    job_requirement_term,
-    job_requirement_evidence,
-    talent_job_match_item,
-    talent_job_match_feedback,
+    job_portrait_requirement,
+    job_portrait_requirement_term,
+    job_portrait_requirement_evidence,
+    recommend_match_item,
+    recommend_match_feedback,
 )
 _UPGRADED_COLUMNS = {
-    job_requirement_term: ("max_soft", "recency_months"),
+    job_portrait_requirement_term: ("max_soft", "recency_months"),
     resume_intent: (
         "preference",
         "night_shift_acceptance",
@@ -70,14 +79,14 @@ _UPGRADED_COLUMNS = {
     talent_portrait: ("facet_version", "lexicon_version"),
     talent_portrait_finding: ("facet_code",),
     talent_portrait_signal: ("facet_code", "facet_version", "lexicon_version"),
-    kb_mapping_occurrence: (
+    audit_kb_mapping_occurrence: (
         "job_portrait_token",
         "job_requirement_id",
         "job_requirement_term_id",
     ),
     recommend_window: ("job_title", "facet_version", "lexicon_version", "assessed_on"),
     recommend_window_item: ("profile_version",),
-    talent_job_match: ("facet_version", "lexicon_version", "assessed_on"),
+    recommend_match: ("facet_version", "lexicon_version", "assessed_on"),
 }
 
 
@@ -87,17 +96,31 @@ def install_schema(connection):
     required_tables = {
         model.name for model in _UPGRADED_COLUMNS if model not in _NEW_TABLES
     }
-    missing = sorted(required_tables - existing_tables)
+    # Pre-unified databases may not yet contain the two detail tables.
+    views = set(schema.get_view_names())
+    recommendation_renames = legacy_cutover_plan(existing_tables, views)
+    portrait_renames = job_portrait_rename_plan(existing_tables, views, allow_absent=True)
+    check_rename_shape(connection, schema, portrait_renames)
+    audit_renames = audit_rename_plan(existing_tables, views)
+    check_audit_rename_shape(connection, schema, audit_renames)
+    renames = (*recommendation_renames, *portrait_renames, *audit_renames)
+    renamed_tables = (existing_tables - {source for source, _ in renames}) | {
+        target for _, target in renames
+    }
+    missing = sorted(required_tables - renamed_tables)
     if missing:
         raise RuntimeError(f"待切换库缺少预切换表结构：{'、'.join(missing)}")
-    if job_requirement.name in existing_tables and not {
+    if job_portrait_requirement.name in existing_tables and not {
         "job_profile_id",
         "portrait_token",
         "facet_code",
-    }.issubset(column["name"] for column in schema.get_columns(job_requirement.name)):
+    }.issubset(column["name"] for column in schema.get_columns(job_portrait_requirement.name)):
         raise RuntimeError(
-            "现有 job_requirement 表仍为旧档案结构，请先完成岗位档案结构对齐"
+            "现有 job_portrait_requirement 表仍为旧档案结构，请先完成岗位档案结构对齐"
         )
+    if renames:
+        execute_renames(connection, renames)
+        schema = inspect(connection)
     for model in _NEW_TABLES:
         model.create(connection, checkfirst=True)
     quote = connection.dialect.identifier_preparer.quote
@@ -121,7 +144,7 @@ def install_schema(connection):
             and index.name not in signal_indexes
         ):
             index.create(connection)
-    for index in schema.get_indexes(talent_job_match.name):
+    for index in schema.get_indexes(recommend_match.name):
         if (
             index["name"] == "uk_talent_job_match"
             and "assessed_on" not in index["column_names"]
@@ -139,7 +162,7 @@ def install_schema(connection):
                 "is_deleted",
             )
             connection.exec_driver_sql(
-                "ALTER TABLE talent_job_match DROP INDEX uk_talent_job_match, "
+                "ALTER TABLE recommend_match DROP INDEX uk_talent_job_match, "
                 f"ADD UNIQUE INDEX uk_talent_job_match ({', '.join(map(quote, columns))})"
             )
 

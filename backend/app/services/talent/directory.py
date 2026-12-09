@@ -1,15 +1,30 @@
 from decimal import ROUND_HALF_UP, Decimal
 
-from sqlalchemy import Engine, String, and_, case, cast, func, literal, or_, select
+from sqlalchemy import (
+    Engine,
+    String,
+    and_,
+    case,
+    cast,
+    func,
+    literal,
+    or_,
+    select,
+    update,
+)
 
 from app.common.enums.talent_enums import ProfileState, TalentState
 from app.common.facets import FACET_VERSION
-from app.common.util.database_util import one
+from app.common.util.database_util import database_now, one
 from app.common.util.datetime_util import api_time, database_time
 from app.common.util.experience_catalog import canonical_catalog_entry
 from app.common.util.project_industry_context import employer_nature_label
 from app.common.util.resume_contact_mask import ResumeContactMask
 from app.common.util.resume_education_order import education_recency_order
+from app.common.util.resume_profile_util import redact_resume_text
+from app.dao.system import write_operation_log
+from app.dao.talent_contact_preferences import consent_at, consent_status
+from app.dao.talent_search import mark_search_dirty
 from app.dao.talent_sources import (
     confirmed_resume,
     primary_resume_city,
@@ -19,6 +34,8 @@ from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError
 from app.models.resume import (
     resume,
+    resume_archive_source,
+    resume_archive_state,
     resume_basic,
     resume_education,
     resume_intent,
@@ -36,6 +53,7 @@ from app.schemas.talent import (
     TalentList,
     TalentSource,
     TalentSummary,
+    UpdateTalentDirectory,
 )
 from app.services.talent.profile_facet_projection import FACET_FACT
 from app.services.talent.profile_visibility import published_previews
@@ -55,7 +73,7 @@ def _select_sources(*columns):
     r, b = resume.c, talent_resume.c
     return (
         select(*columns)
-        .select_from(talent_resume.join(resume, r.id == b.resume_id))
+        .select_from(talent_resume.join(resume_archive_source, r.id == b.resume_id))
         .where(b.is_deleted == 0, confirmed_resume())
     )
 
@@ -74,7 +92,7 @@ def _selected_row(model, order, *, where=None):
     )
 
 
-def _meaningful_intent(intent):
+def _meaningful_intent(intent, extra_fields=()):
     return or_(
         *(
             func.nullif(func.trim(intent[key]), "").is_not(None)
@@ -83,6 +101,7 @@ def _meaningful_intent(intent):
                 "expected_city",
                 "expected_city_raw",
                 "salary_text",
+                *extra_fields,
             )
         ),
         intent.expected_city_code.is_not(None),
@@ -92,7 +111,7 @@ def _meaningful_intent(intent):
     )
 
 
-def directory_resume_source(*, with_intent=True):
+def directory_resume_source(*, with_intent=True, intent_extra_fields=()):
     # Match the résumé ordering used to choose the education and work summaries.
     education = resume_education
     work = resume_work_experience
@@ -129,7 +148,9 @@ def directory_resume_source(*, with_intent=True):
             intent.c.resume_id == resume.c.id,
             intent.c.id
             == _selected_row(
-                intent, lambda c: (c.is_primary.desc(),), where=_meaningful_intent
+                intent,
+                lambda c: (c.is_primary.desc(),),
+                where=lambda c: _meaningful_intent(c, intent_extra_fields),
             ),
         ),
     )
@@ -161,7 +182,17 @@ def _select_summary(source=None, cities=None, *, include_demographics=False):
         t.id,
         basic.name,
         *(
-            (basic.gender_code, basic.birth_year, basic.birth_month)
+            (
+                basic.gender_code,
+                basic.birth_year,
+                basic.birth_month,
+                t.job_search_status_source,
+                t.job_search_status_at,
+                consent_status().label("contact_consent_status"),
+                consent_at().label("contact_consent_at"),
+                t.do_not_contact,
+                t.retention_until,
+            )
             if include_demographics
             else ()
         ),
@@ -182,7 +213,7 @@ def _select_summary(source=None, cities=None, *, include_demographics=False):
         intent.expected_title,
         expected_city.label("expected_city"),
         intent.expected_position_concept_code,
-        r.portrait_knowledge_snapshot["knowledge"]["position"].label(
+        resume_archive_state.c.portrait_knowledge_snapshot["knowledge"]["position"].label(
             "frozen_positions"
         ),
         t.job_search_status,
@@ -337,7 +368,7 @@ def _published_filter(
         p.state == ProfileState.AVAILABLE,
         p.facet_version == FACET_VERSION,
         p.published_resume_id == r.id,
-        p.published_resume_revision == r.revision,
+        p.published_resume_revision == resume_archive_state.c.revision,
     )
     value = (
         s.value_num
@@ -437,7 +468,7 @@ def get_talent(engine: Engine, talent_id: int) -> TalentDetail:
                 r.id,
                 r.file_name,
                 r.status,
-                r.revision,
+                resume_archive_state.c.revision,
                 r.channel_code,
                 r.ingest_method,
                 r.updated_by,
@@ -454,6 +485,12 @@ def get_talent(engine: Engine, talent_id: int) -> TalentDetail:
             ).model_dump(),
             birth_year=row["birth_year"],
             birth_month=row["birth_month"],
+            job_search_status_source=row["job_search_status_source"],
+            job_search_status_at=api_time(row["job_search_status_at"]),
+            contact_consent_status=row["contact_consent_status"],
+            contact_consent_at=api_time(row["contact_consent_at"]),
+            do_not_contact=bool(row["do_not_contact"]),
+            retention_until=row["retention_until"],
             sources=[
                 TalentSource(
                     resume_id=str(source.id),
@@ -470,3 +507,61 @@ def get_talent(engine: Engine, talent_id: int) -> TalentDetail:
                 for source in sources
             ],
         )
+
+
+def update_talent_directory(
+    engine: Engine, talent_id: int, body: UpdateTalentDirectory, actor: str
+) -> TalentDetail:
+    t = talent.c
+    with engine.begin() as connection:
+        current = one(
+            connection,
+            select(talent)
+            .where(*_visible_talents(), t.id == talent_id)
+            .with_for_update(),
+        )
+        if current is None:
+            raise BusinessError(ErrorCode.NOT_FOUND, "人才档案不存在")
+        if current["version"] != body.expected_version or current["state"] not in (
+            TalentState.ACTIVE,
+            TalentState.DISABLED,
+        ):
+            raise BusinessError(
+                ErrorCode.VERSION_CONFLICT, "档案已变更或已归档，请刷新后再编辑。"
+            )
+        fields = {
+            key: value
+            for key, value in body.model_dump(exclude_unset=True).items()
+            if key not in {"expected_version", "reason"} and value != current[key]
+        }
+        if fields:
+            touched_labels = {
+                "state": "档案状态",
+                "job_search_status": "求职状态",
+                "do_not_contact": "禁止联系",
+            }
+            action = "更新" + "、".join(touched_labels[key] for key in fields)
+            if "job_search_status" in fields:
+                fields.update(
+                    job_search_status_source=2,
+                    job_search_status_at=database_now(connection),
+                )
+            connection.execute(
+                update(talent)
+                .where(t.id == talent_id)
+                .values(
+                    **fields,
+                    updated_by=actor,
+                    version=t.version + 1,
+                )
+            )
+            mark_search_dirty(connection, talent_id)
+            write_operation_log(
+                connection,
+                "talent",
+                talent_id,
+                action=action,
+                reason=redact_resume_text(body.reason),
+                actor=actor,
+            )
+    return get_talent(engine, talent_id)

@@ -10,7 +10,7 @@ import ResumeContactList from './ResumeContactList.vue'
 import ResumeOriginalPreview from './ResumeOriginalPreview.vue'
 import ResumeMappingSummary from './ResumeMappingSummary.vue'
 import ResumeMatchValue from './ResumeMatchValue.vue'
-import { resumeEducationLabel, resumeGenderLabel, resumeLocationLabel, resumeSummaryAge, resumeSummaryWorkDuration } from './resumePresentation'
+import { resumeBirthMonth, resumeGenderLabel, resumeLocationLabel, resumeSummaryAge, resumeSummaryWorkDuration } from './resumePresentation'
 
 const props = defineProps<{
   row: ResumeDetail
@@ -25,14 +25,6 @@ const profile = computed(() => {
   const locationPath = basic?.currentCityCode ? labels?.regionPath?.[basic.currentCityCode] : undefined
   const location = resumeLocationLabel(basic?.currentLocationRaw) || resumeLocationLabel(dossier ? basic?.currentLocation : props.row.currentLocation)
   const age = resumeSummaryAge(props.row)
-  const education = dossier?.education?.map((entry, index) => ({ entry, index }))
-    .sort((a, b) => Number(b.entry.isOngoing === true) - Number(a.entry.isOngoing === true)
-      || (b.entry.startDate || b.entry.endDate || '').localeCompare(a.entry.startDate || a.entry.endDate || '')
-      || (b.entry.endDate || '').localeCompare(a.entry.endDate || ''))[0]
-  const school = education?.entry
-  const job = dossier?.work?.slice().sort((a, b) => Number(b.isOngoing === true) - Number(a.isOngoing === true)
-    || (b.startDate || '').localeCompare(a.startDate || ''))[0]
-  const standardSchool = school?.schoolId ? labels?.school?.[school.schoolId] : undefined
   return {
     ...blankProfile(),
     name: (dossier ? basic?.name : props.row.name) || '',
@@ -44,20 +36,11 @@ const profile = computed(() => {
     politicalStatus: basic?.politicalStatus?.trim(),
     city: locationPath || location,
     locationOriginal: locationPath && location !== locationPath ? location : undefined,
-    school: standardSchool || (dossier ? school?.schoolName : props.row.school) || '',
-    schoolOriginal: standardSchool && school?.schoolName !== standardSchool ? school?.schoolName : undefined,
-    unmatchedSchool: education && props.unmatchedFields.has(`education.${education.index}.schoolName`),
-    degree: resumeEducationLabel(dossier ? school?.educationLevel : props.row.educationLevel),
-    role: (dossier ? job?.positionTitle : props.row.position) || '',
-    company: (dossier ? job?.companyName : props.row.company) || '',
   }
 })
 const birthYear = computed(() => props.row.birthYear)
 const birthMonth = computed(() => props.row.profile?.basic?.birthMonth)
-const birth = computed(() => {
-  if (!birthYear.value) return '-'
-  return birthMonth.value ? `${birthYear.value}.${String(birthMonth.value).padStart(2, '0')}` : String(birthYear.value)
-})
+const birth = computed(() => resumeBirthMonth(birthYear.value, birthMonth.value) || '-')
 const workDuration = computed(() => resumeSummaryWorkDuration(props.row))
 const contacts = computed(() => props.row.profile?.contacts || [])
 const fileName = computed(() => props.row.fileName?.trim())
@@ -82,7 +65,7 @@ const fileName = computed(() => props.row.fileName?.trim())
         <dl class="dossier-facts" data-summary-row="demographics">
           <div><dt>性别</dt><dd><GenderSymbol :value="profile.gender" empty-label="-" /></dd></div>
           <div><dt>年龄</dt><dd>{{ profile.age ? profile.age + ' 岁' : '-' }}</dd></div>
-          <div><dt>出生年月</dt><dd>{{ birth }}</dd></div>
+          <div><dt>出生日期</dt><dd>{{ birth }}</dd></div>
         </dl>
         <dl class="dossier-facts" data-summary-row="origin">
           <div>
@@ -104,13 +87,6 @@ const fileName = computed(() => props.row.fileName?.trim())
             <dd :data-resume-field="profile.city ? 'basic.currentLocation' : undefined" :title="profile.locationOriginal">
               <ResumeMatchValue :unmatched="unmatchedFields.has('basic.currentLocation')">{{ profile.city || '-' }}</ResumeMatchValue>
             </dd>
-          </div>
-        </dl>
-        <dl class="dossier-facts" data-summary-row="education">
-          <div><dt>学历</dt><dd class="dossier-degree">{{ profile.degree || '-' }}</dd></div>
-          <div class="dossier-school">
-            <dt>院校</dt>
-            <dd><ResumeMatchValue :unmatched="profile.unmatchedSchool" :title="profile.schoolOriginal || undefined">{{ profile.school || '-' }}</ResumeMatchValue></dd>
           </div>
         </dl>
         <ResumeContactList :key="row.revision" :contacts="contacts" data-summary-row="contacts" fixed />
@@ -166,8 +142,6 @@ const fileName = computed(() => props.row.fileName?.trim())
 .dossier-facts > div { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
 .dossier-facts dt { flex: none; color: var(--quiet); font-size: var(--font-size-meta); }
 .dossier-facts dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
-.dossier-school { grid-column: 2 / -1; }
-.dossier-degree { color: var(--candidate-purple); font-weight: var(--font-weight-semibold); }
 .dossier-name { color: var(--candidate-blue); overflow-wrap: anywhere; }
 .resume-dossier-block { min-width: 0; container: resume-dossier / inline-size; }
 .dossier-meta { display: flex; align-items: center; gap: 14px; padding: 5px 0 0 8px; }

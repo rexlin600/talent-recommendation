@@ -78,7 +78,7 @@
     <text x="159" y="273" class="card-title">简历管理</text>
     <text x="96" y="321" class="body">字段和技能证据提取、归一、确认</text>
     <text x="96" y="352" class="body">未能唯一匹配的词条进入待审队列</text>
-    <text x="96" y="390" class="key">resume / resume_parse_snapshot</text>
+    <text x="96" y="390" class="key">resume / parse_snapshot（简历）</text>
   </g>
   <g id="talent" data-graph-role="node" data-graph-bounds="726,214,1192,422">
     <rect x="726" y="214" width="466" height="208" rx="15" fill="#eff7f2" stroke="#7ca994" stroke-width="2"/>
@@ -88,7 +88,7 @@
       <path d="M6 27v-1.5a10 10 0 0 1 20 0V27z"/>
     </g>
     <text x="813" y="273" class="card-title">人才管理</text>
-    <text x="750" y="321" class="body">核验身份线索 → 绑定简历并选主</text>
+    <text x="750" y="321" class="body">核验身份线索 → 绑定简历并选主（自动及人工留痕）</text>
     <text x="750" y="352" class="body">规则基线 · 按经历补充信号</text>
     <text x="750" y="390" class="key">talent_portrait / signal / evidence</text>
   </g>
@@ -101,7 +101,7 @@
     <text x="1467" y="273" class="card-title">人才推荐管理</text>
     <text x="1404" y="321" class="body">MySQL 候选底池与可选索引召回</text>
     <text x="1404" y="352" class="body">逐项复核证据，再按优先项排序补位</text>
-    <text x="1404" y="390" class="key">talent_job_match / recommend_window</text>
+    <text x="1404" y="390" class="key">recommend_match / recommend_window</text>
   </g>
   <g id="knowledge" data-graph-role="node" data-graph-bounds="72,572,538,774">
     <rect x="72" y="572" width="466" height="202" rx="15" fill="#f1f6f5" stroke="#a3bab7" stroke-width="2"/>
@@ -114,8 +114,8 @@
     <text x="159" y="630" class="card-title">知识库与词条审核</text>
     <text x="96" y="674" class="body">待审词条按简历或词条查看</text>
     <text x="96" y="705" class="body">审核人绑定、新增、忽略或暂缓</text>
-    <text x="96" y="738" class="key">kb_mapping_occurrence</text>
-    <text x="96" y="759" class="key">kb_mapping_review</text>
+    <text x="96" y="738" class="key">audit_kb_mapping_occurrence</text>
+    <text x="96" y="759" class="key">audit_kb_mapping_review</text>
   </g>
   <g id="index" data-graph-role="node" data-graph-bounds="726,572,1192,774">
     <rect x="726" y="572" width="466" height="202" rx="15" fill="#f2f7ed" stroke="#a1b494" stroke-width="2"/>

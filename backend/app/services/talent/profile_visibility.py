@@ -10,7 +10,13 @@ from app.common.enums.talent_enums import ProfileState, RiskStatus, TalentState
 from app.common.util.project_industry_context import employer_nature_label
 from app.common.util.resume_contact_mask import ResumeContactMask
 from app.dao.talent_profile import freeze_inputs
-from app.models.resume import resume, resume_education, resume_work_experience
+from app.models.resume import (
+    resume,
+    resume_archive_source,
+    resume_archive_state,
+    resume_education,
+    resume_work_experience,
+)
 from app.models.talent import (
     talent_portrait,
     talent_portrait_evidence,
@@ -100,13 +106,13 @@ def current_publications(connection, rows, *, for_directory=False):
     ).mappings()
     live_sources = set(
         connection.execute(
-            select(link.talent_id, r.id, r.revision)
-            .select_from(talent_resume.join(resume, r.id == link.resume_id))
+            select(link.talent_id, r.id, resume_archive_state.c.revision)
+            .select_from(talent_resume.join(resume_archive_source, r.id == link.resume_id))
             .where(
                 link.talent_id.in_(ids),
                 link.is_deleted == 0,
                 r.is_deleted == 0,
-                r.confirmed_at.is_not(None),
+                resume_archive_state.c.confirmed_at.is_not(None),
                 r.status != ResumeStatus.INVALID,
             )
         )

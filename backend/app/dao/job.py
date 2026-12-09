@@ -35,6 +35,7 @@ from app.common.util.database_util import (
     one,
 )
 from app.common.util.datetime_util import database_time
+from app.dao.parsing import add_progress
 from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError
 from app.models.job import (
@@ -44,17 +45,18 @@ from app.models.job import (
     job_basic,
     job_contact,
     job_duty,
-    job_employment_plan,
     job_interview,
     job_onboarding,
     job_parse_snapshot,
     job_parse_task,
+    job_plan,
     job_primary_address,
     job_work_address,
-    job_work_schedule,
+    job_work_time,
     primary_job_address_id,
 )
 from app.models.job_portrait import job_portrait
+from app.models.parsing import ParseBatchType
 from app.schemas.job import JobSearch
 from app.services.job.portrait_knowledge import sync_job_portrait_occurrences
 
@@ -100,22 +102,23 @@ _RECRUITING_FIELDS = (
     "open_headcount",
     "headcount_change_note",
     "recruiting_started_on",
+    "recruiting_ends_on",
 )
 _DETAIL_ORDER = {
-    job_work_schedule.name: "id",
+    job_work_time.name: "id",
     job_work_address.name: "sort_order",
-    job_employment_plan.name: "stage_type",
+    job_plan.name: "stage_type",
     job_contact.name: "sort_order",
     job_onboarding.name: "id",
     job_interview.name: "round_no",
 }
 _DETAILS = {name: job.metadata.tables[name] for name in _DETAIL_ORDER}
-_SINGLETON_DETAILS = {job_work_schedule.name, job_onboarding.name}
+_SINGLETON_DETAILS = {job_work_time.name, job_onboarding.name}
 _DETAIL_ORDER_BOUNDS = {
     job_work_address.name: (1, 65535),
     job_contact.name: (1, 65535),
     job_interview.name: (0, 65535),
-    job_employment_plan.name: (0, 3),
+    job_plan.name: (0, 3),
 }
 _DETAIL_META = {
     "id",
@@ -237,6 +240,7 @@ class JobDAO:
             select(parse_item.id)
             .where(
                 parse_item.job_id == j.id,
+                parse_item.batch_type == ParseBatchType.JOB,
                 parse_item.input_id == j.current_input_id,
                 parse_item.is_deleted == 0,
             )
@@ -249,7 +253,7 @@ class JobDAO:
             field: JOB_ARCHIVE_FIELD_TABLES[field].c[field]
             for field in _SUMMARY_PROFILE_FIELDS
         } | _ADDRESS_PROJECTIONS
-        schedule = job_work_schedule.c
+        schedule = job_work_time.c
         duty = job_duty.c
         summary_text = func.coalesce(
             func.nullif(duty.summary_text, ""),
@@ -277,7 +281,7 @@ class JobDAO:
             .select_from(
                 _archive_join()
                 .outerjoin(
-                    job_work_schedule,
+                    job_work_time,
                     and_(schedule.job_id == j.id, schedule.is_deleted == 0),
                 )
                 .outerjoin(
@@ -373,6 +377,7 @@ class JobDAO:
                 select(history.input_text)
                 .where(
                     history.job_id == t.job_id,
+                    history.batch_type == ParseBatchType.JOB,
                     history.input_id == t.input_id,
                     history.is_deleted == 0,
                     history.input_text.is_not(None),
@@ -387,13 +392,14 @@ class JobDAO:
         return (
             select(
                 t.input_id.label("id"),
-                t.job_id,
+                t.job_id.label("job_id"),
                 *(selected(field).label(field) for field in _INPUT_FIELDS),
                 text.label("jd_text"),
             )
             .join(job, t.job_id == j.id)
             .where(
                 t.input_id > 0,
+                t.batch_type == ParseBatchType.JOB,
                 t.is_deleted == 0,
                 j.is_deleted == 0,
                 j.tenant_id == self.tenant_id,
@@ -407,6 +413,7 @@ class JobDAO:
             select(newer.id)
             .where(
                 newer.job_id == t.job_id,
+                newer.batch_type == ParseBatchType.JOB,
                 newer.input_id == t.input_id,
                 newer.is_deleted == 0,
             )
@@ -482,6 +489,7 @@ class JobDAO:
         return inserted(
             self.connection,
             job_parse_task,
+            batch_type=ParseBatchType.JOB,
             tenant_id=self.tenant_id,
             batch_key=batch_key,
             batch_label=label,
@@ -496,7 +504,7 @@ class JobDAO:
             t.batch_key,
             t.batch_label.label("label"),
             t.submitted_at.label("created_at"),
-        ).where(t.tenant_id == self.tenant_id, t.is_deleted == 0)
+        ).where(t.tenant_id == self.tenant_id, t.batch_type == ParseBatchType.JOB, t.is_deleted == 0)
 
     def import_batch(self, batch_id: int):
         return one(
@@ -536,7 +544,7 @@ class JobDAO:
     def batch_status(self, batch_id: int) -> dict[int, int]:
         t = job_parse_snapshot.c
         latest = (
-            select(t.job_id, t.input_id, func.max(t.attempt_no).label("attempt_no"))
+            select(t.job_id.label("job_id"), t.input_id, func.max(t.attempt_no).label("attempt_no"))
             .where(*self._batch_scope(batch_id))
             .group_by(t.job_id, t.input_id)
             .subquery()
@@ -551,7 +559,7 @@ class JobDAO:
                     t.attempt_no == latest.c.attempt_no,
                 ),
             )
-            .where(t.parse_task_id == batch_id, t.is_deleted == 0)
+            .where(t.parse_task_id == batch_id, t.batch_type == ParseBatchType.JOB, t.is_deleted == 0)
             .group_by(t.status)
         )
         return {status: count for status, count in self.connection.execute(query)}
@@ -629,6 +637,7 @@ class JobDAO:
                 select(t.id, t.input_id, t.parse_task_id, t.is_deleted, t.sha256)
                 .where(
                     t.job_id == parent.id,
+                    t.batch_type == ParseBatchType.JOB,
                     t.source_version == source_version,
                     t.attempt_no == 1,
                 )
@@ -666,6 +675,7 @@ class JobDAO:
             task_id = inserted(
                 self.connection,
                 job_parse_snapshot,
+                batch_type=ParseBatchType.JOB,
                 parse_task_id=batch_id,
                 job_id=parent.id,
                 input_id=0,
@@ -685,6 +695,7 @@ class JobDAO:
                 .where(t.id == task_id)
                 .values(input_id=source_id)
             )
+            add_progress(self.connection, task_id, new=JobParseStatus.PENDING)
             activate = (
                 parent.current_input_id is None
                 or (
@@ -730,7 +741,7 @@ class JobDAO:
             self._input_projection(
                 prefer_current=prefer_current, recover_historical_text=True
             )
-            .where(t.job_id == job_id, t.input_id == input_id)
+            .where(t.job_id == job_id, t.batch_type == ParseBatchType.JOB, t.input_id == input_id)
             .order_by(t.attempt_no.desc())
             .limit(1)
             .with_for_update(),
@@ -771,7 +782,7 @@ class JobDAO:
         snapshot = job_parse_snapshot.c
         batches = (
             select(t.id)
-            .where(t.tenant_id == self.tenant_id, t.is_deleted == 0)
+            .where(t.tenant_id == self.tenant_id, t.batch_type == ParseBatchType.JOB, t.is_deleted == 0)
             .correlate(None)
         )
         jobs = (
@@ -781,6 +792,7 @@ class JobDAO:
         )
         return (
             snapshot.is_deleted == 0,
+            snapshot.batch_type == ParseBatchType.JOB,
             snapshot.input_id > 0,
             snapshot.job_id.in_(jobs),
             snapshot.parse_task_id.in_(batches),
@@ -813,6 +825,7 @@ class JobDAO:
             select(job_parse_snapshot)
             .where(
                 t.input_id == source_id,
+                t.batch_type == ParseBatchType.JOB,
                 t.job_id == source.job_id,
             )
             .order_by(t.attempt_no.desc())
@@ -839,9 +852,17 @@ class JobDAO:
         )
         if self.import_batch(batch_id) is None:
             raise _conflict("所属解析批次已失效。")
-        return inserted(
+        previous_status = last.status if last and not last.is_deleted else None
+        if last and last.is_deleted:
+            previous_status = self.connection.scalar(
+                select(t.status).where(t.batch_type == ParseBatchType.JOB, t.input_id == source_id,
+                    t.job_id == source.job_id, t.parse_task_id == batch_id, t.is_deleted == 0)
+                .order_by(t.attempt_no.desc()).limit(1).with_for_update()
+            )
+        attempt = inserted(
             self.connection,
             job_parse_snapshot,
+            batch_type=ParseBatchType.JOB,
             parse_task_id=batch_id,
             job_id=source.job_id,
             input_id=source_id,
@@ -852,6 +873,8 @@ class JobDAO:
             **{field: source[field] for field in _INPUT_FIELDS},
             **actor_fields(actor),
         )
+        add_progress(self.connection, attempt, old=previous_status, new=JobParseStatus.PENDING)
+        return attempt
 
     def pending_tasks(self, limit: int):
         t = job_parse_snapshot.c
@@ -912,6 +935,8 @@ class JobDAO:
                 **({"model_version": model_version[:64]} if model_version else {}),
             )
         )
+        if result.rowcount:
+            add_progress(self.connection, task_id, old=JobParseStatus.PENDING, new=JobParseStatus.RUNNING)
         return bool(result.rowcount)
 
     def checkpoint_extraction(
@@ -1046,6 +1071,8 @@ class JobDAO:
                 **result_fields,
             )
         )
+        if result.rowcount:
+            add_progress(self.connection, task_id, old=JobParseStatus.RUNNING, new=JobParseStatus.SUCCEEDED if succeeded else JobParseStatus.FAILED)
         return bool(result.rowcount)
 
     def expire_task(self, task_id: int, now: datetime, actor: str) -> bool:
@@ -1066,6 +1093,8 @@ class JobDAO:
                 updated_by=actor,
             )
         )
+        if result.rowcount:
+            add_progress(self.connection, task_id, old=JobParseStatus.RUNNING, new=JobParseStatus.FAILED)
         return bool(result.rowcount)
 
     def snapshot(self, task_id: int):
@@ -1102,7 +1131,8 @@ class JobDAO:
             return None
         return {
             "profile": {
-                field: head[field] for field in _DATA_FIELDS | {"parse_snapshot_id"}
+                **{field: head[field] for field in _DATA_FIELDS | {"parse_snapshot_id"}},
+                "qualification_text": "\n".join(head.qualifications or ()) or None,
             },
             "details": {
                 name: self._detail_rows(name, job_id)
@@ -1131,22 +1161,56 @@ class JobDAO:
     ):
         """Normalize input defaults and address aliases before persisting the archive."""
         fields, details = dict(fields), dict(details or {})
+        # Immutable parse snapshots may still use the source schema. Adapt on
+        # write, not by mutating old snapshots or creating duplicate tables.
+        for legacy, name in (
+            ("job_work_schedule", job_work_time.name),
+            ("job_employment_plan", job_plan.name),
+        ):
+            if legacy in details:
+                details.setdefault(name, details.pop(legacy))
+        if "qualification_text" in fields:
+            original = fields.pop("qualification_text")
+            fields.setdefault(
+                "qualifications",
+                [line.strip() for line in original.splitlines() if line.strip()]
+                if original else None,
+            )
+        if (
+            {"salary_min", "salary_max"} & fields.keys()
+            and "salary_currency" not in fields
+            and not (previous_profile or {}).get("salary_currency")
+            and any(fields.get(key) is not None for key in ("salary_min", "salary_max"))
+        ):
+            fields["salary_currency"] = "CNY"
+        if job_interview.name in details:
+            rows = []
+            for source in details[job_interview.name]:
+                row = dict(source)
+                role = row.pop("interviewer_role", None)
+                days = row.pop("feedback_days", None)
+                if role:
+                    row["notes"] = "\n".join(filter(None, (row.get("notes"), f"面试官角色：{role}")))
+                if days is not None and row.get("feedback_time") is None:
+                    row["feedback_time"] = "当天" if days == 0 else f"{days} 天内"
+                rows.append(row)
+            details[job_interview.name] = rows
 
         schedule = fields.pop("schedule_text", _UNCHANGED)
-        if schedule is not _UNCHANGED and job_work_schedule.name not in details:
+        if schedule is not _UNCHANGED and job_work_time.name not in details:
             existing = (
-                load_details(job_work_schedule) if load_details is not None else []
+                load_details(job_work_time) if load_details is not None else []
             )
             row = (
                 {
                     key: existing[0][key]
-                    for key in _detail_fields(job_work_schedule.name)
+                    for key in _detail_fields(job_work_time.name)
                 }
                 if existing
                 else {}
             )
             row["schedule_text"] = schedule
-            details[job_work_schedule.name] = (
+            details[job_work_time.name] = (
                 [row] if any(value is not None for value in row.values()) else []
             )
 
@@ -1270,7 +1334,7 @@ class JobDAO:
             self._write_current_archive(
                 job_id,
                 head.parse_snapshot_id,
-                profile | fields,
+                {k: v for k, v in (profile | fields).items() if k != "qualification_text"},
                 stored | prepared,
                 changed_details,
                 actor,
@@ -1360,15 +1424,13 @@ class JobDAO:
         summary = values.get("summary_text")
         if summary is not None and (not isinstance(summary, str) or len(summary) > 100):
             raise _invalid("岗位摘要须在 100 字以内。")
-        for field in ("responsibilities", "work_context", "benefits"):
+        for field in ("responsibilities", "work_context", "benefits", "qualifications", "content_items"):
             JobDAO._validate_ordered_text(values.get(field))
-        if any(
-            not left.strip() or not right.strip()
-            for left, _, right in (
-                item.partition("/") for item in values.get("benefits") or []
-            )
-        ):
-            raise _invalid("薪资福利须使用「项目/说明」格式。")
+        for field in ("qualification_summary", "content_summary"):
+            if (value := values.get(field)) is not None and (
+                not isinstance(value, str) or len(value) > 100
+            ):
+                raise _invalid("档案摘要须在 100 字以内。")
 
     @staticmethod
     def _validate_ordered_text(value):
@@ -1387,7 +1449,8 @@ class JobDAO:
             if name in _SINGLETON_DETAILS and len(rows) > 1:
                 raise _invalid("单条章节每个岗位最多只能保存一条记录。")
             allowed = _detail_fields(name)
-            if any(row.keys() - allowed for row in rows):
+            internal = {"preserve_contact_id"} if name == job_contact.name else set()
+            if any(row.keys() - allowed - internal for row in rows):
                 raise _invalid("岗位档案明细包含无效字段。")
             if name in _DETAIL_ORDER_BOUNDS:
                 key = _DETAIL_ORDER[name]
@@ -1402,12 +1465,16 @@ class JobDAO:
             if name == job_onboarding.name:
                 for row in rows:
                     self._validate_ordered_text(row.get("items"))
+            elif name == job_plan.name:
+                for row in rows:
+                    self._validate_ordered_text(row.get("assessment_items"))
             elif name == job_work_address.name:
                 rows = [
                     dict(row)
                     | {
                         "location_text": row.get("location_text")
                         or row.get("work_city")
+                        or "/".join(filter(None, (row.get("province_name"), row.get("city_name"), row.get("district_name"))))
                         or row.get("address_detail")
                         or row.get("district_code")
                         or row.get("city_code")
@@ -1420,7 +1487,7 @@ class JobDAO:
             prepared[name] = [
                 {key: row.get(key) for key in allowed}
                 | {
-                    "id": position,
+                    "id": row.get("preserve_contact_id") if name == job_contact.name else position,
                     "job_id": job_id,
                     "created_at": now,
                     "updated_at": now,
@@ -1440,6 +1507,12 @@ class JobDAO:
                 for row in combined.get(contact_name, [])
             ):
                 raise _invalid("招聘联系人只能关联当前岗位的面试轮次。")
+            contact_ids = {row["id"] for row in combined.get(contact_name, []) if row["id"] is not None}
+            if any(
+                row.get("contact_id") is not None and int(row["contact_id"]) not in contact_ids
+                for row in combined.get(round_name, [])
+            ):
+                raise _invalid("面试轮次只能使用当前岗位中保留的招聘联系人。")
         return prepared
 
     def _replace_archive_fields(self, job_id, profile, actor):
@@ -1463,14 +1536,21 @@ class JobDAO:
             self.connection.execute(delete(table).where(table.c.job_id == job_id))
             if rows:
                 columns = _detail_fields(name)
-                self.connection.execute(
-                    insert(table),
-                    [
-                        {col: row[col] for col in columns}
-                        | {"job_id": job_id, **actor_fields(actor)}
-                        for row in rows
-                    ],
-                )
+                records = [
+                    {col: row[col] for col in columns}
+                    | {"job_id": job_id, **actor_fields(actor)}
+                    for row in rows
+                ]
+                if name == job_contact.name:
+                    # Explicitly retain existing IDs during reorder/edits.
+                    # The parent row lock and scoped validation protect ownership.
+                    for row, values in zip(rows, records, strict=True):
+                        if row["id"] is not None:
+                            values["id"] = row["id"]
+                    for values in records:
+                        self.connection.execute(insert(table).values(**values))
+                else:
+                    self.connection.execute(insert(table), records)
 
     def _validate_publication(self, parent, now: datetime) -> None:
         snapshot = job_parse_snapshot.c
@@ -1478,6 +1558,7 @@ class JobDAO:
             select(snapshot.status)
             .where(
                 snapshot.job_id == parent.id,
+                snapshot.batch_type == ParseBatchType.JOB,
                 snapshot.input_id == parent.current_input_id,
                 snapshot.is_deleted == 0,
             )
@@ -1508,6 +1589,8 @@ class JobDAO:
         status: JobStatus,
         open_headcount: int | None,
         headcount_change_note=_UNCHANGED,
+        recruiting_started_on=_UNCHANGED,
+        recruiting_ends_on=_UNCHANGED,
     ) -> None:
         parent = self._lock_job(job_id)
         self._check_edit_token(parent, edit_token)
@@ -1534,18 +1617,27 @@ class JobDAO:
             or len(headcount_change_note) > 2000
         ):
             raise _invalid("招聘缺口变更备注须在 2000 字以内。")
-        first_day = recruiting.recruiting_started_on
+        first_day = (
+            recruiting.recruiting_started_on if recruiting_started_on is _UNCHANGED
+            else recruiting_started_on
+        )
+        last_day = (
+            recruiting.recruiting_ends_on if recruiting_ends_on is _UNCHANGED
+            else recruiting_ends_on
+        )
         confirmation = {}
         if state == JobStatus.RECRUITING and recruiting.status != state:
             now = database_now(self.connection)
             self._validate_publication(parent, now)
             if parent.confirmed_at is None:
                 confirmation = {"confirmed_by": actor, "confirmed_at": now}
-            if first_day is None or recruiting.status not in (
-                JobStatus.RECRUITING,
-                JobStatus.PAUSED,
+            if first_day is None or (
+                recruiting_started_on is _UNCHANGED
+                and recruiting.status not in (JobStatus.RECRUITING, JobStatus.PAUSED)
             ):
                 first_day = now.date()
+        if first_day is not None and last_day is not None and first_day > last_day:
+            raise _invalid("招聘截止日期不能早于招聘开始日期。")
         with self.connection.begin_nested():
             self.connection.execute(
                 update(job_basic)
@@ -1555,6 +1647,7 @@ class JobDAO:
                     open_headcount=open_headcount,
                     headcount_change_note=headcount_change_note,
                     recruiting_started_on=first_day,
+                    recruiting_ends_on=last_day,
                     updated_by=actor,
                 )
             )

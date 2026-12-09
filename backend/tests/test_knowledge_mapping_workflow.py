@@ -9,8 +9,8 @@ from uuid import uuid4
 from app.common.enums.resume_enums import ResumeStatus
 from app.models.knowledge import (
     RESUME_MAPPING_SUBJECT,
-    kb_mapping_occurrence,
-    kb_mapping_review,
+    audit_kb_mapping_occurrence,
+    audit_kb_mapping_review,
 )
 from app.models.resume import resume_skill
 from sqlalchemy import select, text
@@ -420,7 +420,7 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
         )
         self.assertEqual(self.skill_reference(saved), code)
 
-        occurrences = kb_mapping_occurrence.c
+        occurrences = audit_kb_mapping_occurrence.c
         with self.engine.connect() as connection:
             self.assertIsNone(
                 connection.scalar(
@@ -450,7 +450,7 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
         (draft,) = self.create_resumes(label)
         with self.engine.begin() as connection:
             occurrence_id = connection.execute(
-                kb_mapping_occurrence.insert().values(
+                audit_kb_mapping_occurrence.insert().values(
                     subject_type=RESUME_MAPPING_SUBJECT,
                     subject_id=int(draft["id"]),
                     path="skills.0.conceptCode",
@@ -470,7 +470,7 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
             self.assertEqual(page["total"], 0)
         saved = self.save(draft["id"], draft["revision"], draft["profile"])
         self.assertEqual(self.skill_reference(saved), code)
-        occurrences = kb_mapping_occurrence.c
+        occurrences = audit_kb_mapping_occurrence.c
         with self.engine.connect() as connection:
             self.assertEqual(
                 connection.execute(
@@ -529,8 +529,8 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
         with self.engine.connect() as connection:
             for request, receipt in previous_decisions:
                 audit = connection.scalar(
-                    select(kb_mapping_review.c.result).where(
-                        kb_mapping_review.c.request_key == request["requestKey"]
+                    select(audit_kb_mapping_review.c.result).where(
+                        audit_kb_mapping_review.c.request_key == request["requestKey"]
                     )
                 )
                 self.assertEqual(audit["selection"], request["items"])
@@ -579,8 +579,8 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
         with self.engine.connect() as connection:
             prior = (
                 connection.execute(
-                    select(kb_mapping_occurrence).where(
-                        kb_mapping_occurrence.c.id == int(previous["id"])
+                    select(audit_kb_mapping_occurrence).where(
+                        audit_kb_mapping_occurrence.c.id == int(previous["id"])
                     )
                 )
                 .mappings()

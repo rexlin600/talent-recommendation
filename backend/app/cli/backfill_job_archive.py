@@ -7,12 +7,13 @@ from sqlalchemy import select, update
 
 from app.core.config import Settings
 from app.core.database.engine import database_engine
+from app.models.parsing import ParseBatchType
 from app.models.job import (
     job,
     job_basic,
     job_duty,
     job_parse_snapshot,
-    job_work_schedule,
+    job_work_time,
 )
 from app.services.job.knowledge import resolve_job_fields
 from app.services.job.parsing import work_schedule_times
@@ -38,7 +39,7 @@ def backfill(connection, *, apply=False):
             _write(connection, job_duty, row.id, {"summary_text": summary}, apply)
             counts["duty_summaries"] += 1
 
-    schedule = job_work_schedule.c
+    schedule = job_work_time.c
     for row in connection.execute(
         select(
             schedule.id, schedule.schedule_text, schedule.start_time, schedule.end_time
@@ -57,7 +58,7 @@ def backfill(connection, *, apply=False):
         if row.end_time is None and end is not None:
             fields["end_time"] = end
         if fields:
-            _write(connection, job_work_schedule, row.id, fields, apply)
+            _write(connection, job_work_time, row.id, fields, apply)
             counts["work_schedules"] += 1
 
     basic = job_basic.c
@@ -72,7 +73,8 @@ def backfill(connection, *, apply=False):
         .select_from(
             job_basic.join(job, job.c.id == basic.job_id).outerjoin(
                 job_parse_snapshot,
-                job_parse_snapshot.c.id == job.c.parse_snapshot_id,
+                (job_parse_snapshot.c.id == job.c.parse_snapshot_id)
+                & (job_parse_snapshot.c.batch_type == ParseBatchType.JOB),
             )
         )
         .where(

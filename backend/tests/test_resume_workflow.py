@@ -13,11 +13,6 @@ from uuid import uuid4
 from xml.etree import ElementTree
 from zipfile import ZipFile
 
-from cryptography.fernet import Fernet
-from fastapi.testclient import TestClient
-from httpx import ASGITransport, AsyncClient
-from sqlalchemy import select, text, update
-
 from app.apps.web.main import create_app
 from app.cli.object_storage_cli import ObjectStore
 from app.common.enums.resume_enums import ParseStatus, ResumeStatus
@@ -25,16 +20,18 @@ from app.common.util.database_util import database_lock
 from app.common.util.file_util import original_key
 from app.core.config import Settings
 from app.core.database.engine import database_engine
+from app.dao.parsing import add_progress
 from app.dao.resume import ResumeDAO
+from app.dao.resume_contacts import resume_contact_rows
+from app.dao.resume_skill_levels import skill_archive_code
 from app.dao.system import ExportDAO, write_operation_log
 from app.exception.error_codes import ErrorCode
 from app.exception.resume_errors import CloudError
 from app.models.resume import (
     resume,
+    resume_archive_state,
     resume_award,
     resume_basic,
-    resume_certificate,
-    resume_contact,
     resume_education,
     resume_intent,
     resume_language,
@@ -42,7 +39,6 @@ from app.models.resume import (
     resume_parse_snapshot,
     resume_parse_task,
     resume_project_experience,
-    resume_self_evaluation,
     resume_skill,
     resume_work_experience,
 )
@@ -50,6 +46,10 @@ from app.models.system import sys_export_item
 from app.schemas.resume.parsing import ParseOutcome
 from app.schemas.resume.profile import ResumeProfile
 from app.schemas.resume.response import EvidenceItem
+from cryptography.fernet import Fernet
+from fastapi.testclient import TestClient
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import select, text, update
 
 BASE = "/v1/resumes"
 PHONE = "13800138000"
@@ -251,6 +251,7 @@ class ResumeWorkflowTests(unittest.TestCase):
                 .where(resume.c.id == int(resume_id))
                 .values(status=ResumeStatus.PARSING),
             )
+            previous = connection.scalar(select(resume_parse_task.c.status).where(resume_parse_task.c.id == int(task_id)))
             connection.execute(
                 update(resume_parse_task)
                 .where(resume_parse_task.c.id == int(task_id))
@@ -261,6 +262,7 @@ class ResumeWorkflowTests(unittest.TestCase):
                     lease_expire_at=datetime(2000, 1, 1, 0, 1),
                 ),
             )
+            add_progress(connection, int(task_id), old=previous, new=ParseStatus.RUNNING)
 
     def make_retry_due(self, task_id):
         with self.engine.begin() as connection:
@@ -365,7 +367,7 @@ class ResumeWorkflowTests(unittest.TestCase):
         with self.engine.begin() as connection:
             data = connection.scalar(
                 select(snapshot.parsed_json).where(
-                    snapshot.parse_task_id == int(task_id)
+                    snapshot.id == int(task_id)
                 )
             )
             self.assertNotIn("source_wx01", json.dumps(data))
@@ -373,7 +375,7 @@ class ResumeWorkflowTests(unittest.TestCase):
             data.pop("source_text_truncated")
             connection.execute(
                 update(resume_parse_snapshot)
-                .where(snapshot.parse_task_id == int(task_id))
+                .where(snapshot.id == int(task_id))
                 .values(parsed_json=data)
             )
 
@@ -666,13 +668,13 @@ class ResumeWorkflowTests(unittest.TestCase):
         with self.engine.begin() as connection:
             data = connection.scalar(
                 select(snapshot.parsed_json).where(
-                    snapshot.parse_task_id == int(task_id)
+                    snapshot.id == int(task_id)
                 )
             )
             data.pop("evidence_cipher")
             connection.execute(
                 update(resume_parse_snapshot)
-                .where(snapshot.parse_task_id == int(task_id))
+                .where(snapshot.id == int(task_id))
                 .values(parsed_json=data)
             )
 
@@ -817,16 +819,7 @@ class ResumeWorkflowTests(unittest.TestCase):
         self.assertEqual(first["confirmedAt"], confirmed_at)
 
         with self.engine.connect() as connection:
-            contact = (
-                connection.execute(
-                    select(resume_contact).where(
-                        resume_contact.c.resume_id == int(resume_id),
-                        resume_contact.c.is_deleted == 0,
-                    )
-                )
-                .mappings()
-                .one()
-            )
+            [contact] = resume_contact_rows(connection, int(resume_id))
         self.assertEqual(len(contact["value_hash"]), 32)
         self.assertNotIn(PHONE.encode(), contact["value_cipher"])
         listed = self.client.get(BASE, params={"q": "138 0013 8000", "status": 3})
@@ -1156,7 +1149,13 @@ class ResumeWorkflowTests(unittest.TestCase):
                     "expected_city_raw": source.intents[0].expected_city,
                 }
             )
-            return source.model_copy(update={"basic": basic, "intents": [intent]})
+            return source.model_copy(update={
+                "basic": basic,
+                "intents": [intent],
+                "awards": [row.model_copy(update={"perpetual": row.perpetual or 0}) for row in source.awards],
+                "certificates": [row.model_copy(update={"perpetual": row.perpetual or 0}) for row in source.certificates],
+                "skills": [row.model_copy(update={"archive_proficiency_code": skill_archive_code(row.proficiency_code)}) for row in source.skills],
+            })
 
         self.assertEqual(
             ResumeProfile.model_validate(parsed["profile"]),
@@ -1197,60 +1196,56 @@ class ResumeWorkflowTests(unittest.TestCase):
             "intents": resume_intent,
             "work": resume_work_experience,
             "projects": resume_project_experience,
-            "certificates": resume_certificate,
+            "certificates": resume_award,
             "awards": resume_award,
             "languages": resume_language,
             "skills": resume_skill,
-            "evaluation": resume_self_evaluation,
             "links": resume_link,
-            "contacts": resume_contact,
         }
         projected_fields = expected_profile(confirmed["confirmedAt"]).model_dump(
             exclude_unset=True
         )
         with self.engine.connect() as connection:
             work_ids = []
+            dao = ResumeDAO(connection)
             for section, table in tables.items():
                 value = projected_fields[section]
-                rows = (
-                    connection.execute(
-                        select(table)
-                        .where(
-                            table.c.resume_id == int(resume_id), table.c.is_deleted == 0
-                        )
-                        .order_by(table.c.get("sort_no", table.c.id), table.c.id)
-                    )
-                    .mappings()
-                    .all()
-                )
+                award_kind = {"awards": 1, "certificates": 2}.get(section)
+                rows = dao.details(table, int(resume_id), award_kind=award_kind)
                 expected = value if isinstance(value, list) else [value]
-                with self.subTest(table=table.name):
+                with self.subTest(table=table.name, section=section):
                     self.assertEqual(len(rows), len(expected))
                     for row, item in zip(rows, expected, strict=True):
+                        item = dict(item)
                         if section == "work":
                             work_ids.append(row["id"])
                         elif section == "projects":
-                            item = item.copy()
                             self.assertEqual(
-                                row["work_experience_id"],
-                                work_ids[item.pop("work_index")],
+                                row["work_experience_id"], work_ids[item.pop("work_index")]
                             )
-                        elif section == "contacts":
-                            item = item.copy()
-                            plain = item.pop("value")
-                            self.assertNotIn(plain.encode(), row["value_cipher"])
-                            crypto = self.service.archive.crypto
-                            self.assertEqual(
-                                crypto.decrypt(
-                                    row["value_cipher"], b"contact:"
-                                ).decode(),
-                                plain,
-                            )
-                            self.assertEqual(
-                                row["value_hash"],
-                                crypto.contact_hash(item["contact_type"], plain),
-                            )
+                        elif section == "certificates":
+                            item["award_name"] = item.pop("certificate_name")
+                            if "issued_on" in item:
+                                item["awarded_on"] = item.pop("issued_on")
+                        elif section == "skills":
+                            item["source_proficiency_code"] = item.pop("proficiency_code")
+                            item["proficiency_code"] = item.pop("archive_proficiency_code")
                         self.assertEqual({key: row[key] for key in item}, item)
+
+            [basic] = dao.details(resume_basic, int(resume_id))
+            self.assertEqual(basic["self_evaluation"], source.evaluation.summary)
+            state = connection.execute(
+                select(resume_archive_state)
+                .where(resume_archive_state.c.resume_id == int(resume_id))
+            ).mappings().one()
+            self.assertEqual((state["evaluation_metadata"] or {}).get("strengths"), source.evaluation.strengths)
+            contacts = resume_contact_rows(connection, int(resume_id))
+            self.assertEqual(len(contacts), len(source.contacts))
+            for row, item in zip(contacts, source.contacts, strict=True):
+                self.assertNotIn(item.value.encode(), row["value_cipher"])
+                crypto = self.service.archive.crypto
+                self.assertEqual(crypto.decrypt(row["value_cipher"], b"contact:").decode(), item.value)
+                self.assertEqual(row["value_hash"], crypto.contact_hash(item.contact_type, item.value))
 
     def test_list_uses_the_same_ranked_previews_before_and_after_confirmation(self):
         name = f"合成摘要{uuid4().hex}"
@@ -1351,7 +1346,7 @@ class ResumeWorkflowTests(unittest.TestCase):
                 self.assertEqual(draft[key], summary[key])
         self.assertEqual(
             (summary["genderCode"], summary["birthYear"], summary["age"]),
-            (1, 1990, None),
+            (1, 1990, self.expected_age(1990, 11)),
         )
         self.assertNotIn("birthMonth", summary)
         self.assertNotIn("contacts", summary)
@@ -1466,26 +1461,28 @@ class ResumeWorkflowTests(unittest.TestCase):
         self.assertEqual(results(q=marker, school="南校")["total"], 1)
         self.assertEqual(results(q=phone)["total"], 1)
 
-    def test_disclosed_age_keeps_evidence_and_survives_edit_and_confirmation(self):
+    @staticmethod
+    def expected_age(year, month):
+        from app.common.constants.database_constants import DATABASE_TIME_ZONE
+        today = datetime.now(DATABASE_TIME_ZONE).date()
+        return today.year - year - (today.month < month)
+
+    def test_reported_age_remains_only_in_evidence_and_birth_month_computes_age(self):
         name = f"年龄测试{uuid4().hex}"
         original = f"姓名：{name}\n出生日期：1990年11月\n年龄：22岁\n性别：女".encode()
         result = self.upload([("age.txt", original, "text/plain")])
         resume_id = result["items"][0]["resumeId"]
         (draft,) = self.parse([resume_id])
-        self.assertEqual(draft["profile"]["basic"]["reportedAge"], 22)
+        self.assertIsNone(draft["profile"]["basic"]["reportedAge"])
 
         def listed():
             return self.envelope(self.client.get(BASE, params={"q": name}))["list"][0]
 
         for details in (draft, listed()):
+            self.assertNotIn("reportedAge", details)
             self.assertEqual(
-                (
-                    details["age"],
-                    details["reportedAge"],
-                    details["birthYear"],
-                    details["genderCode"],
-                ),
-                (None, 22, 1990, 2),
+                (details["age"], details["birthYear"], details["genderCode"]),
+                (self.expected_age(1990, 11), 1990, 2),
             )
         task_id = draft["latestTask"]["id"]
         evidence = self.envelope(
@@ -1502,23 +1499,14 @@ class ResumeWorkflowTests(unittest.TestCase):
 
         self.confirm(draft)
         confirmed = self.detail(resume_id)
-        self.assertEqual((confirmed["age"], confirmed["reportedAge"]), (None, 22))
+        self.assertNotIn("reportedAge", confirmed)
+        self.assertEqual(confirmed["age"], self.expected_age(1990, 11))
         modified = confirmed["profile"]
         modified["basic"]["birthDay"] = 4
         saved = self.save(resume_id, confirmed["revision"], modified)
         self.assertEqual(saved["confirmedAt"], confirmed["confirmedAt"])
-        self.assertGreater(listed()["age"], 22)
-        self.assertEqual(listed()["reportedAge"], 22)
-        with self.engine.connect() as connection:
-            self.assertEqual(
-                connection.scalar(
-                    select(resume_basic.c.reported_age).where(
-                        resume_basic.c.resume_id == int(resume_id),
-                        resume_basic.c.is_deleted == 0,
-                    )
-                ),
-                22,
-            )
+        self.assertEqual(listed()["age"], self.expected_age(1990, 11))
+        self.assertNotIn("reportedAge", listed())
 
     def test_parse_normalizes_expected_city_and_recomputes_work_duration(self):
         with self.engine.begin() as connection:
@@ -1627,7 +1615,7 @@ class ResumeWorkflowTests(unittest.TestCase):
             ).one()
             document = connection.scalar(
                 select(resume_parse_snapshot.c.parsed_json).where(
-                    resume_parse_snapshot.c.parse_task_id
+                    resume_parse_snapshot.c.id
                     == int(draft["latestTask"]["id"])
                 )
             )

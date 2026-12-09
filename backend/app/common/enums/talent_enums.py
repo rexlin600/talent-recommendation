@@ -16,12 +16,26 @@ class TalentState(IntEnum):
 
 
 class MatchStatus(IntEnum):
-    """审核状态 1 待审、2 已确认并绑定、3 已拒绝、4 已过期"""
+    """绑定状态 0 待审核、1 已绑定、3 已拒绝"""
 
-    PENDING = 1
-    ACCEPTED = 2
+    PENDING = 0
+    BOUND = 1
     REJECTED = 3
-    EXPIRED = 4
+
+
+class CandidateBindType(IntEnum):
+    """绑定类型 0 手动绑定、1 自动绑定"""
+
+    MANUAL = 0
+    AUTOMATIC = 1
+
+
+class ContactConsent(IntEnum):
+    """联系授权状态 0 未知、1 已同意、2 已撤回"""
+
+    UNKNOWN = 0
+    GRANTED = 1
+    REVOKED = 2
 
 
 class ProfileState(IntEnum):
@@ -37,7 +51,7 @@ class ProfileState(IntEnum):
 
 
 class RiskStatus(IntEnum):
-    """第 8 维「风险与冲突」每条规则的判定结果。"""
+    """独立的「风险提示」每条规则的判定结果。"""
 
     TRIGGERED = 1
     NOT_TRIGGERED = 2

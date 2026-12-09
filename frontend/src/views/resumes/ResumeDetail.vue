@@ -64,6 +64,8 @@ const operationAlert = ref<HTMLElement>()
 const conflictAlert = ref<HTMLElement>()
 const form = ref<ResumeProfile>({})
 const formGroup = ref<keyof ResumeProfile>('basic')
+const inlineSeed = ref<ResumeProfile>({})
+const editingChapter = computed(() => mode.value === 'edit' ? resumeChapterForSection(formGroup.value)?.key : undefined)
 const reason = ref('')
 const reviewedTask = ref('')
 watch(() => row.value?.backfillReviewTaskId, () => { reviewedTask.value = '' })
@@ -104,7 +106,7 @@ const unmatchedFields = computed(() => new Set(dictionaryRows.value
   .filter(item => !item.matched)
   .map(item => item.sourceField)))
 const mappingReview = computed(() => summarizeResumeDictionary(dictionaryRows.value))
-const title = computed(() => mode.value ? titles[mode.value] : '简历详情')
+const title = computed(() => mode.value && mode.value !== 'edit' ? titles[mode.value] : '简历详情')
 const hasActiveTask = computed(() => row.value?.status === 1 || row.value?.status === 2)
 const canEdit = computed(() => row.value && row.value.status !== 6)
 const hasConfirmed = computed(() => Boolean(row.value?.confirmedAt))
@@ -229,6 +231,7 @@ function leaveMappingFocus() {
 }
 
 function changeTab(next: Tab) {
+  if (mode.value === 'edit' && (busy.value || next !== 'overview')) return
   if (next !== tab.value) {
     leaveMappingFocus()
     const scroller = detailContent.value?.closest('.drawer-body')
@@ -481,7 +484,9 @@ function open(next: Mode, profileSection: keyof ResumeProfile = 'basic') {
   operationRevision.value = row.value.revision
   reviewedTask.value = ''
   formGroup.value = profileSection
+  inlineSeed.value = next === 'edit' ? copyProfile(profile.value) : {}
   form.value = next === 'edit' ? copyProfile(profile.value) : {}
+  if (next === 'edit') tab.value = 'overview'
   reason.value = ''
   targetTalent.value = next === 'review' ? row.value.talentId || '' : ''
   targetFromCandidate.value = false
@@ -542,12 +547,25 @@ function editEvidence(path: string) {
   open('edit', section)
 }
 
+function closeDrawer() {
+  if (busy.value) return
+  if (mode.value === 'edit') {
+    error.value = '请先保存或取消本节修订，再关闭档案。'
+    return
+  }
+  emit('close')
+}
+
 function closeOperation() {
+  const chapter = editingChapter.value
   mode.value = undefined
   error.value = ''
   conflict.value = false
   refreshedConflict.value = false
   talentRequest.value?.abort()
+  if (chapter) void nextTick(() => {
+    detailContent.value?.querySelector<HTMLElement>(`[data-profile-section="${chapter}"] .chapter-edit-button`)?.focus({ preventScroll: true })
+  })
 }
 
 async function reviewConflict() {
@@ -558,6 +576,15 @@ async function reviewConflict() {
 
 function useUpdatedRevision() {
   if (!row.value) return
+  if (mode.value === 'edit') {
+    const latest = copyProfile(profile.value)
+    for (const group of Object.keys(latest) as (keyof ResumeProfile)[]) {
+      if (JSON.stringify(inlineSeed.value[group]) === JSON.stringify(form.value[group])) {
+        Object.assign(form.value, { [group]: latest[group] })
+      }
+    }
+    inlineSeed.value = latest
+  }
   operationRevision.value = row.value.revision
   conflict.value = false
   refreshedConflict.value = false
@@ -567,7 +594,7 @@ function useUpdatedRevision() {
 async function submit() {
   const current = mode.value
   if (!current || !canSubmit.value || !row.value) return
-  const description = reason.value.trim()
+  const description = current === 'retry' ? '重新解析' : reason.value.trim()
   if (!description) { error.value = '请填写处理说明。'; return }
   if (current === 'edit') {
     const issue = resumeProfileIssue(form.value)
@@ -673,10 +700,10 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <RecordDrawer class="record-detail resume-detail" open wide :title="title" @close="!busy && emit('close')">
-    <template v-if="row && !mode" #tabs>
-      <button v-for="item in tabs" :key="item.key" type="button" :aria-pressed="tab === item.key" @click="changeTab(item.key)">{{ item.label }}</button>
-      <DrawerActions v-if="canEdit" label="档案操作" :disabled="busy">
+  <RecordDrawer class="record-detail resume-detail" open wide :title="title" @close="closeDrawer">
+    <template v-if="row && (!mode || mode === 'edit')" #tabs>
+      <button v-for="item in tabs" :key="item.key" type="button" :aria-pressed="tab === item.key" :disabled="mode === 'edit' && tab !== item.key" @click="changeTab(item.key)">{{ item.label }}</button>
+      <DrawerActions v-if="canEdit && !mode" label="档案操作" :disabled="busy">
         <button type="button" class="register-button" :class="{ primary: primaryAction !== 'cancel' }"
           :disabled="busy" @click="open(primaryAction)">{{ primaryAction === 'edit' ? '修订档案' : titles[primaryAction] }}</button>
         <template #more>
@@ -698,12 +725,7 @@ onUnmounted(() => {
       <p class="inline-error" role="alert">{{ detailError }}</p>
       <button class="text-button" type="button" @click="loadDetail()">重试加载</button>
     </div>
-    <form v-else-if="row && mode" ref="operatorForm" :id="operationId" class="drawer-stack" @submit.prevent="submit">
-      <ResumeProfileEditor v-if="mode === 'edit'" v-model="form" :initial-group="formGroup" />
-      <label v-if="mode === 'edit' && row.status === 5 && row.backfillReviewTaskId" class="drawer-note">
-        <input v-model="reviewedTask" type="checkbox" :true-value="row.backfillReviewTaskId" false-value="" />
-        已核对本次解析的全部冲突，以本次保存的档案为准
-      </label>
+    <form v-else-if="row && mode && mode !== 'edit'" ref="operatorForm" :id="operationId" class="drawer-stack" @submit.prevent="submit">
       <p v-if="mode === 'retry'" class="drawer-note">重新解析会保留原件与历次解析记录。</p>
       <p v-if="mode === 'cancel'" class="drawer-note">当前解析会停止接收结果，已有档案继续保留。</p>
       <p v-if="mode === 'grant'" class="drawer-note">请确认这份简历已获准用于判断两份简历是否属于同一人。</p>
@@ -768,14 +790,15 @@ onUnmounted(() => {
         </dl>
       </section>
 
-      <label class="form-field"><span>{{ mode === 'reject' ? '拒绝原因 *' : mode === 'review' && decision === 'invalid' ? '无效原因 *' : '处理说明 *' }}</span>
+      <label v-if="mode !== 'retry'" class="form-field"><span>{{ mode === 'reject' ? '拒绝原因 *' : mode === 'review' && decision === 'invalid' ? '无效原因 *' : '处理说明 *' }}</span>
         <textarea v-model="reason" :aria-label="mode === 'reject' ? '拒绝原因' : mode === 'review' && decision === 'invalid' ? '无效原因' : '处理说明'"
           maxlength="1000" required rows="3" placeholder="填写本次操作的依据" />
       </label>
       <section v-if="conflict" ref="conflictAlert" class="detail-section" role="alert" tabindex="-1">
         <h3>简历已更新</h3>
         <p v-if="error" class="inline-error">{{ error }}</p>
-        <p v-if="!refreshedConflict">已保留你填写的内容。读取最新档案后，再决定是否继续。</p>
+        <p v-if="mode === 'retry'">{{ refreshedConflict ? '已读取最新资料，可确认重新解析。' : '读取最新档案后，再决定是否重新解析。' }}</p>
+        <p v-else-if="!refreshedConflict">已保留你填写的内容。读取最新档案后，再决定是否继续。</p>
         <p v-else>已读取最新资料。核对后可继续提交当前输入。</p>
         <details v-if="conflictDifferences.length">
           <summary>查看当前输入与最新档案的差异</summary>
@@ -808,12 +831,47 @@ onUnmounted(() => {
         <button type="button" class="text-button" @click="changeTab('evidence')">查看字段冲突</button>
       </p>
       <p v-if="mappingNotice" role="status" class="drawer-note">{{ mappingNotice }}</p>
-      <ResumeProfileEditor v-if="tab === 'overview' && profile"
-        :key="row.revision" :model-value="profile" readonly show-all-sections
+      <ResumeProfileEditor v-if="tab === 'overview' && (profile || canEdit || mode === 'edit')"
+        :model-value="profile ?? {}" readonly show-all-sections include-archive-fields :editing-chapter="editingChapter"
         :application-header-intent-indexes="row.applicationHeaderIntentIndexes"
         :region-paths="row.dictionaryLabels?.regionPath" :dictionary-labels="row.dictionaryLabels" :unmatched-fields="unmatchedFields">
         <template #identity>
           <ResumeDossier :row="row" :mapping-review="mappingReview" :unmatched-fields="unmatchedFields" />
+        </template>
+        <template #chapter-action="{ chapter }">
+          <button v-if="canEdit && !mode" type="button" class="text-button chapter-edit-button"
+            :aria-label="'编辑' + chapter.title" @click="open('edit', chapter.sections[0])">编辑</button>
+        </template>
+        <template #chapter-editor>
+          <form ref="operatorForm" :id="operationId" class="inline-profile-form" @submit.prevent="submit">
+            <fieldset :disabled="busy" class="inline-profile-fields">
+              <ResumeProfileEditor v-model="form" :initial-group="formGroup" inline />
+              <label v-if="row.status === 5 && row.backfillReviewTaskId" class="drawer-note">
+                <input v-model="reviewedTask" type="checkbox" :true-value="row.backfillReviewTaskId" false-value="" />
+                已核对本次解析的全部冲突，以本次保存的档案为准
+              </label>
+              <label class="form-field"><span>修订说明 *</span>
+                <textarea v-model="reason" aria-label="处理说明" maxlength="1000" required rows="2" placeholder="填写本次修改依据" />
+              </label>
+              <section v-if="conflict" ref="conflictAlert" class="detail-section" role="alert" tabindex="-1">
+                <h4>简历已更新</h4>
+                <p>{{ error }}</p>
+                <p>已保留本节输入，请先读取最新档案再核对差异。</p>
+                <dl v-if="conflictDifferences.length" class="detail-facts">
+                  <div v-for="field in conflictDifferences" :key="field.key">
+                    <dt>{{ field.label }}</dt><dd>{{ field.privateContact ? '联系方式有差异' : (field.before || '未填写') + ' → ' + (field.after || '未填写') }}</dd>
+                  </div>
+                </dl>
+                <button v-if="!refreshedConflict" type="button" class="register-button" :disabled="loading" @click="reviewConflict">读取最新档案</button>
+                <button v-else type="button" class="register-button" @click="useUpdatedRevision">保留当前输入并继续</button>
+              </section>
+              <p v-if="error && !conflict" ref="operationAlert" class="inline-error" role="alert" tabindex="-1">{{ error }}</p>
+              <div class="inline-profile-actions">
+                <button type="button" class="register-button" @click="closeOperation">取消</button>
+                <button type="submit" class="register-button primary" :disabled="!canSubmit">保存修订</button>
+              </div>
+            </fieldset>
+          </form>
         </template>
       </ResumeProfileEditor>
       <template v-else-if="tab === 'overview' || tab === 'evidence'">
@@ -915,10 +973,10 @@ onUnmounted(() => {
       </template>
     </div>
 
-    <p v-if="error && !conflict" ref="operationAlert" class="inline-error" role="alert" tabindex="-1">{{ error }}</p>
+    <p v-if="error && !conflict && mode !== 'edit'" ref="operationAlert" class="inline-error" role="alert" tabindex="-1">{{ error }}</p>
     <p v-if="message" class="action-notice" role="status">{{ message }}</p>
 
-    <template v-if="mode" #footer>
+    <template v-if="mode && mode !== 'edit'" #footer>
       <button type="button" class="register-button" :disabled="busy" @click="closeOperation">取消</button>
       <button type="submit" :form="operationId" class="register-button primary" :disabled="!canSubmit">{{ submitLabels[mode] }}</button>
     </template>
@@ -926,6 +984,9 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.chapter-edit-button { margin-inline-start: auto; }
+.inline-profile-fields { min-width: 0; margin: 0; padding: 0; border: 0; display: grid; gap: 8px; }
+.inline-profile-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 6px; }
 .resume-match-actions { margin-block-start: 4px; padding-block-start: 4px; border-block-start: 1px solid var(--rule); }
 .resume-basic-section { padding: 7px 10px; }
 .resume-basic-section h3 { margin-bottom: 5px; color: var(--accent); }

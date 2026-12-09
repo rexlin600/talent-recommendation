@@ -8,7 +8,7 @@ from sqlalchemy import insert, select, update
 from app.common.constants.resume_constants import SEMANTIC_OCCURRENCE_PREFIX
 from app.common.util.resume_profile_util import redact_resume_text
 from app.common.util.resume_text_util import resume_lookup_key
-from app.models.knowledge import RESUME_MAPPING_SUBJECT, kb_mapping_occurrence
+from app.models.knowledge import RESUME_MAPPING_SUBJECT, audit_kb_mapping_occurrence
 from app.services.resume.dictionary import _links, _source_value
 
 _CONTEXT_FIELDS = {
@@ -63,7 +63,7 @@ def occurrence_values(profile):
 
 
 def _active_occurrences(connection, resume_id, *, lock=False):
-    table = kb_mapping_occurrence
+    table = audit_kb_mapping_occurrence
     statement = select(table).where(
         table.c.subject_type == RESUME_MAPPING_SUBJECT,
         table.c.subject_id == resume_id,
@@ -108,7 +108,7 @@ def sync_resume_mappings(
     connection, resume_id, profile, *, parse_task_id=None, backfill_parse_task_id=None
 ):
     """Keep unresolved fields and applicable decisions under the parent résumé lock."""
-    table = kb_mapping_occurrence
+    table = audit_kb_mapping_occurrence
     previous = _active_occurrences(connection, resume_id, lock=True)
     additions, retired = [], []
     for current in occurrence_values(profile):

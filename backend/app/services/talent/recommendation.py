@@ -8,33 +8,38 @@ from sqlalchemy import and_, func, select, update
 from sqlalchemy.dialects.mysql import insert
 
 from app.common.enums.recommendation_enums import (
+    MATCH_MODEL_VERSION,
     RecommendationDecision,
     RecommendationStatus,
 )
-from app.common.enums.talent_enums import ProfileState
+from app.common.enums.talent_enums import ContactConsent, ProfileState
 from app.common.facets import FACET_VERSION
 from app.common.util.database_util import actor_fields, database_now, inserted
+from app.common.util.project_industry_context import employer_nature_label
 from app.common.util.resume_contact_mask import ResumeContactMask
+from app.common.util.resume_response_util import _age_on
 from app.dao.portrait_jobs import (
     current_portrait_token,
     lock_current_job,
-    read_current_fact,
     read_job_requirements,
     visible_window_owner,
 )
+from app.dao.talent_contact_preferences import consent_status
 from app.dao.talent_sources import primary_resume_city
 from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError
 from app.models.recommendation import (
+    recommend_match,
+    recommend_match_item,
     recommend_window,
     recommend_window_item,
-    talent_job_match,
-    talent_job_match_item,
 )
 from app.models.resume import (
     resume,
+    resume_archive_state,
     resume_basic,
     resume_education,
+    resume_intent,
     resume_work_experience,
 )
 from app.models.system import sys_talent_search_refresh
@@ -59,6 +64,7 @@ from app.services.talent.directory import directory_resume_source
 from app.services.talent.job_fit import (
     catalog_criteria,
     compare_criteria,
+    published_hard_requirement,
     published_work_evidence,
     unrestricted_requirement,
 )
@@ -74,7 +80,7 @@ from app.services.talent.search_projection import (
 )
 from app.services.talent.vector_recall import vector_candidates
 
-MODEL_VERSION = "facet-match-v3"
+MODEL_VERSION = MATCH_MODEL_VERSION
 _PROFILE_MASK = ResumeContactMask([])
 _BATCH_SIZE = 120
 _CANDIDATE_CATALOGS = {
@@ -238,13 +244,52 @@ def _ranking_hits(results):
     return verified, hits["preferred"], hits["tag"]
 
 
-def _qualification_decision(results):
+def _expected_hard_ids(requirements):
+    return {str(row["id"]) for row in requirements if published_hard_requirement(row)}
+
+
+def _recommendation_criteria(header, requirements, *, expansions=None):
+    return list(
+        catalog_criteria(
+            header,
+            requirements,
+            expansions=expansions,
+            enforce_published_hard=True,
+        )
+    )
+
+
+def _qualification_decision(results, expected_ids=()):
     hard = [result for result in results if result.required]
     if any(result.state == "gap" and result.evidence for result in hard):
         return RecommendationDecision.EXCLUDED
-    if any(result.state != "supported" or not result.evidence for result in hard):
+    if any(
+        result.state != "supported" or not result.evidence for result in hard
+    ) or not set(expected_ids).issubset(result.requirement_id for result in hard):
         return RecommendationDecision.UNKNOWN
     return RecommendationDecision.ELIGIBLE
+
+
+def _cached_qualification_is_supported(detail, expected_ids):
+    # A stale or incomplete evaluation must never become a live seat merely
+    # because its stored decision says eligible. Old history is separate.
+    if not isinstance(detail, dict) or not isinstance(detail.get("requirements"), list):
+        return False
+    hard_ids = set()
+    for result in detail["requirements"]:
+        if not isinstance(result, dict):
+            return False
+        identifier = result.get("requirementId") or result.get("requirement_id")
+        required = result.get("required") is True
+        if required or identifier in expected_ids:
+            if not (
+                required
+                and result.get("state") == "supported"
+                and result.get("evidence")
+            ):
+                return False
+            hard_ids.add(identifier)
+    return expected_ids.issubset(hard_ids)
 
 
 def _fit_intent(portrait, header, today):
@@ -253,7 +298,7 @@ def _fit_intent(portrait, header, today):
 
 
 def _save_match(connection, window, row, results, opportunity, today, actor):
-    table = talent_job_match
+    table = recommend_match
     verified, preferred_hits, tag_hits = _ranking_hits(results)
     intent, fields, intent_source = (
         opportunity.status,
@@ -325,6 +370,8 @@ def _evaluate(connection, window, rows, header, criteria, today, actor, requirem
         )
     )
     publications = current_publications(connection, rows, for_directory=True)
+    expected_ids = _expected_hard_ids(requirements)
+    opportunities = [row for row in requirements if not published_hard_requirement(row)]
     for row in rows:
         owner = row["id"]
         if owner in seen or owner not in publications:
@@ -362,8 +409,8 @@ def _evaluate(connection, window, rows, header, criteria, today, actor, requirem
         results = compare_criteria(
             portrait, criteria, months, today, strict=True, work_evidence=proof
         )
-        opportunity = assess_opportunities(portrait, header, requirements, today)
-        decision = _qualification_decision(results)
+        opportunity = assess_opportunities(portrait, header, opportunities, today)
+        decision = _qualification_decision(results, expected_ids)
         results.extend(opportunity.results)
         match_id = None
         if decision == RecommendationDecision.ELIGIBLE:
@@ -399,11 +446,11 @@ def _evaluate(connection, window, rows, header, criteria, today, actor, requirem
             if result.requirement_id
         ]
         if details:
-            connection.execute(talent_job_match_item.insert(), details)
+            connection.execute(recommend_match_item.insert(), details)
 
 
-def _live_matches(connection, window, now):
-    i, m = recommend_window_item.c, talent_job_match.c
+def _live_matches(connection, window, now, *, expected_hard_ids=None):
+    i, m = recommend_window_item.c, recommend_match.c
     rows = (
         connection.execute(
             select(
@@ -417,7 +464,7 @@ def _live_matches(connection, window, now):
                 m.score_detail,
             )
             .select_from(
-                recommend_window_item.join(talent_job_match, i.match_id == m.id)
+                recommend_window_item.join(recommend_match, i.match_id == m.id)
             )
             .where(
                 i.window_id == window["id"],
@@ -429,6 +476,14 @@ def _live_matches(connection, window, now):
         .mappings()
         .all()
     )
+    if expected_hard_ids is not None:
+        rows = [
+            row
+            for row in rows
+            if _cached_qualification_is_supported(
+                row["score_detail"], expected_hard_ids
+            )
+        ]
     candidates = candidate_rows(
         connection, now.date(), owners=tuple(row["talent_id"] for row in rows)
     )
@@ -458,7 +513,7 @@ def _match_order(row):
 
 
 def _publish(connection, window, matches, now):
-    i, m = recommend_window_item.c, talent_job_match.c
+    i, m = recommend_window_item.c, recommend_match.c
     position = (
         connection.scalar(
             select(func.max(i.position)).where(i.window_id == window["id"])
@@ -491,7 +546,7 @@ def _publish(connection, window, matches, now):
             .values(position=position)
         )
         connection.execute(
-            update(talent_job_match)
+            update(recommend_match)
             .where(
                 m.id == row["match_id"],
                 m.first_recommended_at.is_(None),
@@ -531,7 +586,8 @@ def _advance(connection, window, header, criteria, now, actor, requirements, lan
         )
     cursor = window["after_talent_id"]
     scanned = window["scan_complete"]
-    matches = _live_matches(connection, window, now)
+    expected_ids = _expected_hard_ids(requirements)
+    matches = _live_matches(connection, window, now, expected_hard_ids=expected_ids)
     if not scanned and (cursor == 0 or len(matches) < window["window_size"]):
         rows = candidate_rows(
             connection,
@@ -546,7 +602,7 @@ def _advance(connection, window, header, criteria, now, actor, requirements, lan
         scanned = len(rows) < _BATCH_SIZE
         if rows:
             cursor = rows[-1]["id"]
-        matches = _live_matches(connection, window, now)
+        matches = _live_matches(connection, window, now, expected_hard_ids=expected_ids)
     _publish(connection, window, matches, now)
     i = recommend_window_item.c
     counts = dict(
@@ -576,7 +632,7 @@ def _advance(connection, window, header, criteria, now, actor, requirements, lan
 def _window_item_details(connection, identifiers):
     if not identifiers:
         return {}
-    match = talent_job_match_item.c
+    match = recommend_match_item.c
     grouped = defaultdict(list)
     for row_id, detail in connection.execute(
         select(match.window_item_id, match.result)
@@ -601,7 +657,7 @@ def _live_review_rows(
     """Apply source validity before the visible page limit without offset drift."""
     item, detail, t, p = (
         recommend_window_item.c,
-        talent_job_match_item.c,
+        recommend_match_item.c,
         talent.c,
         talent_portrait.c,
     )
@@ -609,7 +665,12 @@ def _live_review_rows(
         talent_portrait, p.talent_id == t.id
     )
     statement = (
-        select(item.id, item.talent_id, item.profile_version, t.contact_consent_status)
+        select(
+            item.id,
+            item.talent_id,
+            item.profile_version,
+            consent_status().label("contact_consent_status"),
+        )
         .select_from(source)
         .where(
             item.window_id == window_id,
@@ -619,9 +680,9 @@ def _live_review_rows(
         )
     )
     if contact_permission == "confirmed":
-        statement = statement.where(t.contact_consent_status == 1)
+        statement = statement.where(consent_status() == int(ContactConsent.GRANTED))
     elif contact_permission == "unknown":
-        statement = statement.where(t.contact_consent_status != 1)
+        statement = statement.where(consent_status() != int(ContactConsent.GRANTED))
     if requirement_id is not None:
         states = (
             ("partial", "unknown")
@@ -674,7 +735,7 @@ def _reviews_for_rows(connection, rows):
             talent_id=str(row.talent_id),
             profile_version=row.profile_version,
             contact_permission="confirmed"
-            if row.contact_consent_status == 1
+            if row.contact_consent_status == ContactConsent.GRANTED
             else "unknown",
             requirements=by_item.get(row.id, []),
             feedback=feedback.get(row.id, []),
@@ -706,7 +767,7 @@ def _window_review(connection, window, now):
 
 
 def _review_groups(connection, window_id, decision, verdicts):
-    item, match = recommend_window_item.c, talent_job_match_item.c
+    item, match = recommend_window_item.c, recommend_match_item.c
     rows = connection.execute(
         select(match.requirement_id, func.min(match.label), func.count())
         .join(recommend_window_item, item.id == match.window_item_id)
@@ -746,63 +807,118 @@ def _profile_label(value):
     return _PROFILE_MASK.text(normalized) if normalized else None
 
 
+def _occupation_labels(values, fallback, *, industry=False):
+    labels = (
+        label
+        for value in [*(values if isinstance(values, list) else ()), fallback]
+        if isinstance(value, str)
+        and not (industry and employer_nature_label(value))
+        and (label := _profile_label(value))
+    )
+    return list(dict.fromkeys(labels))[:3]
+
+
 def _visible_profiles(connection, visible, today):
     if not visible:
         return {}
     versions = {row["talent_id"]: row["profile_version"] for row in visible}
     t, p, r = talent.c, talent_portrait.c, resume.c
-    basic, work, education = (
+    basic, work, education, intent = (
         resume_basic.c,
         resume_work_experience.c,
         resume_education.c,
+        resume_intent.c,
     )
     rows = connection.execute(
         select(
             t.id,
             p.profile_version,
             basic.name,
+            basic.gender_code,
+            basic.birth_year,
+            basic.birth_month,
+            basic.birth_day,
             work.position_title,
             work.company_name,
+            work.industry_name,
             education.education_level,
+            education.school_name,
+            education.is_ongoing,
             p.total_work_months,
+            p.build_meta["preview"].label("occupation"),
             primary_resume_city(
                 basic.current_city_code,
                 basic.current_location_raw,
                 basic.current_location,
             ).label("current_location"),
+            intent.expected_title,
+            primary_resume_city(
+                intent.expected_city_code,
+                intent.expected_city_raw,
+                intent.expected_city,
+            ).label("expected_city"),
+            intent.expected_industry,
+            intent.expected_function,
+            t.job_search_status,
         )
         .select_from(
-            directory_resume_source(with_intent=False).join(
-                talent_portrait, and_(p.talent_id == t.id, p.is_deleted == 0)
-            )
+            directory_resume_source(
+                intent_extra_fields=("expected_industry", "expected_function")
+            ).join(talent_portrait, and_(p.talent_id == t.id, p.is_deleted == 0))
         )
         .where(
             t.id.in_(versions),
             can_recommend(today),
             r.id == p.published_resume_id,
-            r.revision == p.published_resume_revision,
+            resume_archive_state.c.revision == p.published_resume_revision,
         )
     )
-    return {
-        row.id: (
+    profiles = {}
+    for row in rows:
+        if versions[row.id] != row.profile_version:
+            continue
+        age = _age_on(row.birth_year, row.birth_month, row.birth_day, today)
+        preview = row.occupation if isinstance(row.occupation, dict) else {}
+        profiles[row.id] = (
             _name_label(row.name),
             RecommendationProfileSummary(
+                gender_code=row.gender_code if row.gender_code in {1, 2} else None,
+                age=age,
+                age_reported=False,
                 recent_position=_profile_label(row.position_title),
                 recent_company=_profile_label(row.company_name),
                 education_level=row.education_level
                 if row.education_level in {1, 2, 3, 4, 5, 6}
                 else None,
+                school_name=_profile_label(row.school_name),
+                education_status={0: "ended", 1: "ongoing"}.get(row.is_ongoing),
                 total_work_months=row.total_work_months,
                 current_location=_profile_label(row.current_location),
+                expected_title=_profile_label(row.expected_title),
+                expected_city=_profile_label(row.expected_city),
+                expected_industry=_profile_label(row.expected_industry),
+                expected_function=_profile_label(row.expected_function),
+                job_search_status=row.job_search_status
+                if row.job_search_status in {1, 2, 3}
+                else None,
+                industries=_occupation_labels(
+                    preview.get("industries"), row.industry_name, industry=True
+                ),
+                positions=_occupation_labels(
+                    preview.get("positions"), row.position_title
+                ),
             ),
         )
-        for row in rows
-        if versions[row.id] == row.profile_version
-    }
+    return profiles
 
 
 def _response(connection, window, header, now, *, archived=False, requirements=None):
-    matches = _live_matches(connection, window, now)
+    expected_ids = (
+        _expected_hard_ids(requirements) if requirements is not None else None
+    )
+    matches = _live_matches(
+        connection, window, now, expected_hard_ids=None if archived else expected_ids
+    )
     visible = [row for row in matches if row["position"] is not None]
     if archived:
         visible.sort(key=lambda row: row["position"])
@@ -815,7 +931,7 @@ def _response(connection, window, header, now, *, archived=False, requirements=N
         not window["scan_complete"] or len(matches) > len(visible)
     )
     criteria = (
-        list(catalog_criteria(header, requirements))
+        _recommendation_criteria(header, requirements)
         if requirements is not None
         else None
     )
@@ -882,7 +998,9 @@ def _response(connection, window, header, now, *, archived=False, requirements=N
     )
 
 
-def _recall_lanes(settings, requirements, expansions=None, expanded_names=None):
+def _recall_lanes(
+    settings, requirements, expansions=None, expanded_names=None, *, job_context=None
+):
     terms, concepts, vector_terms = _search_input(
         requirements, expansions, expanded_names
     )
@@ -890,6 +1008,12 @@ def _recall_lanes(settings, requirements, expansions=None, expanded_names=None):
     for row in _searchable_terms(requirements):
         label = row["label"]
         boosts[label] = max(boosts.get(label, 0), row["priority"])
+    # Canonical occupation and employer industry are recall hints only. They
+    # never change qualification or get a score just for appearing on a JD.
+    if job_context and job_context.get("title_concept_code"):
+        concepts.add("position:" + str(job_context["title_concept_code"]))
+    if job_context and job_context.get("industry_concept_code"):
+        concepts.add("industry:" + str(job_context["industry_concept_code"]))
     if terms and settings.recommendation_vector_enabled:
         with ThreadPoolExecutor(max_workers=2) as workers:
             lexical = workers.submit(
@@ -931,7 +1055,7 @@ def _build_window(
         **actor_fields(actor),
     )
     window = _read_window(connection, window_id)
-    criteria = list(catalog_criteria(header, requirements, expansions=expansions))
+    criteria = _recommendation_criteria(header, requirements, expansions=expansions)
     if previous_id is not None:
         items = recommend_window_item.c
         previous_owners = connection.scalars(
@@ -970,7 +1094,9 @@ def open_window(engine, settings, job_id, size, actor):
         expansions = requirement_expansions(connection, lexicon_version, requirements)
         expanded_names = _recall_names(connection, settings, expansions)
     facts_token = selected["facts_token"]
-    lanes = _recall_lanes(settings, requirements, expansions, expanded_names)
+    lanes = _recall_lanes(
+        settings, requirements, expansions, expanded_names, job_context=selected
+    )
     with engine.begin() as connection:
         lock_current_job(connection, job_id, facts_token)
         header, requirements = read_job_requirements(
@@ -1025,7 +1151,9 @@ def _resolve_window(engine, settings, window_id):
                 connection, lexicon_version, requirements
             )
             expanded_names = _recall_names(connection, settings, expansions)
-        lanes = _recall_lanes(settings, requirements, expansions, expanded_names)
+        lanes = _recall_lanes(
+            settings, requirements, expansions, expanded_names, job_context=header
+        )
         with engine.begin() as connection:
             window = _read_window(connection, window_id, lock=True)
             if replacement := window["replacement_window_id"]:
@@ -1075,27 +1203,18 @@ def read_window(engine, window_id, *, actor=None, settings=None, historical=Fals
                 database_now(connection),
                 archived=True,
             )
+        if window["model_version"] != MODEL_VERSION or not window["job_portrait_token"]:
+            raise BusinessError(
+                ErrorCode.VERSION_CONFLICT, "推荐依据已更新，请重新生成推荐"
+            )
         if actor is not None:
-            if (
-                window["model_version"] != MODEL_VERSION
-                or not window["job_portrait_token"]
-            ):
-                raise BusinessError(
-                    ErrorCode.VERSION_CONFLICT, "推荐依据已更新，请重新生成推荐"
-                )
             lock_current_job(connection, window["job_id"], window["job_facts_token"])
-        if window["job_portrait_token"]:
-            header, requirements = read_job_requirements(
-                connection,
-                window["job_id"],
-                expected_token=window["job_facts_token"],
-                expected_portrait_token=window["job_portrait_token"],
-            )
-        else:
-            header = read_current_fact(
-                connection, window["job_id"], window["job_facts_token"]
-            )
-            requirements = []
+        header, requirements = read_job_requirements(
+            connection,
+            window["job_id"],
+            expected_token=window["job_facts_token"],
+            expected_portrait_token=window["job_portrait_token"],
+        )
         now = database_now(connection)
         if actor is not None:
             lexicon_version = current_lexicon_version(connection)
@@ -1110,7 +1229,7 @@ def read_window(engine, window_id, *, actor=None, settings=None, historical=Fals
                 connection,
                 window,
                 header,
-                list(catalog_criteria(header, requirements, expansions=expansions)),
+                _recommendation_criteria(header, requirements, expansions=expansions),
                 now,
                 actor,
                 requirements,

@@ -6,6 +6,7 @@ from typing import Literal
 
 from pydantic import Field, field_validator, model_validator
 
+from app.common.constants.talent_constants import DIMENSION_LABELS, RISK_DIMENSION_LABEL
 from app.common.enums.job_enums import JobPortraitState
 from app.common.facets import FACETS, facet_for_job_kind
 from app.schemas.job import JobData, JobNotice
@@ -91,21 +92,24 @@ class JobPortraitType(JobData):
     facet_name: str
 
 
+JobPortraitDisplayDimensionKey = Literal[
+    "education",
+    "intent",
+    "industry_company",
+    "position_function",
+    "experience",
+    "credential_language",
+    "skill_method",
+    "risk",
+]
+
+
 class JobPortraitDimension(JobData):
-    key: JobPortraitDimensionKey
+    key: JobPortraitDisplayDimensionKey
     label: str
     types: list[JobPortraitType]
 
 
-_JOB_DIMENSION_LABELS: dict[JobPortraitDimensionKey, str] = {
-    "basic": "基本信息",
-    "intent": "求职意向",
-    "industry_role": "行业与岗位",
-    "skill_method": "技能与方法",
-    "certificate": "证书",
-    "language": "语言",
-    "risk": "风险",
-}
 _JOB_TYPES_BY_DIMENSION: dict[JobPortraitDimensionKey, dict[PortraitKind, str]] = {
     "basic": {
         "education": "最低学历",
@@ -146,6 +150,29 @@ _JOB_TYPES_BY_DIMENSION: dict[JobPortraitDimensionKey, dict[PortraitKind, str]] 
     "language": {"language": "语种与等级"},
     "risk": {"risk": "风险核验"},
 }
+# Storage/audit snapshots keep legacy grouping keys. The display catalogue is shared
+# with talent portraits and does not change which predicates a condition evaluates.
+PORTRAIT_KIND_DIMENSIONS = {
+    kind: dimension
+    for dimension, types in _JOB_TYPES_BY_DIMENSION.items()
+    for kind in types
+}
+_JOB_DISPLAY_DIMENSIONS = {
+    "education": (
+        "education",
+        "major",
+        "education_mode",
+        "school_tier",
+        "candidate_stage",
+    ),
+    "intent": (*_JOB_TYPES_BY_DIMENSION["intent"], "current_location"),
+    "industry_company": ("industry", "company", "business_domain", "client_sector"),
+    "position_function": ("role", "function", "responsibility_scope"),
+    "experience": ("work_years", "experience", "project", "achievement"),
+    "credential_language": ("certificate", "language"),
+    "skill_method": tuple(_JOB_TYPES_BY_DIMENSION["skill_method"]),
+    "risk": ("risk", "other"),
+}
 PORTRAIT_DIMENSIONS = tuple(
     JobPortraitDimension(
         key=dimension,
@@ -153,21 +180,16 @@ PORTRAIT_DIMENSIONS = tuple(
         types=[
             JobPortraitType(
                 kind=kind,
-                label=type_label,
+                label=_JOB_TYPES_BY_DIMENSION[PORTRAIT_KIND_DIMENSIONS[kind]][kind],
                 facet_code=code,
                 facet_name=FACETS[code].name,
             )
-            for kind, type_label in _JOB_TYPES_BY_DIMENSION[dimension].items()
+            for kind in _JOB_DISPLAY_DIMENSIONS[dimension]
             for code in (facet_for_job_kind(kind),)
         ],
     )
-    for dimension, label in _JOB_DIMENSION_LABELS.items()
+    for dimension, label in {**DIMENSION_LABELS, "risk": RISK_DIMENSION_LABEL}.items()
 )
-PORTRAIT_KIND_DIMENSIONS = {
-    kind: dimension
-    for dimension, types in _JOB_TYPES_BY_DIMENSION.items()
-    for kind in types
-}
 RECENCY_KINDS = {
     "industry",
     "role",
@@ -272,6 +294,7 @@ class JobPortraitEdit(JobPortraitTerm):
 class UpdateJobPortrait(JobData):
     expected_change_token: str = Field(pattern=r"^[0-9a-f]{32}$")
     condition: JobPortraitEdit
+    target_use: Literal["qualification", "ranking"] | None = None
 
 
 class JobPortraitCondition(_FacetFields):
@@ -303,6 +326,8 @@ class JobPortraitCondition(_FacetFields):
     use: PortraitUse = "review"
     talent_target: str | None = None
     review_reason: str | None = None
+    can_convert: bool = False
+    education_allowance: bool = False
 
     @field_validator("id", "certificate_id", mode="before")
     @classmethod

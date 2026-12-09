@@ -9,7 +9,6 @@ const headingId = useId()
 const descriptionId = useId()
 const dialog = ref<HTMLDialogElement>()
 const alert = ref<HTMLElement>()
-const reason = ref('')
 const busy = ref(false)
 const conflict = ref(false)
 const error = ref('')
@@ -26,8 +25,7 @@ function close() {
 }
 
 async function submit() {
-  const explanation = reason.value.trim()
-  if (!explanation || busy.value || conflict.value) return
+  if (busy.value || conflict.value) return
   const controller = new AbortController()
   request = controller
   busy.value = true
@@ -36,7 +34,7 @@ async function submit() {
     await talentApi.rebuild(props.row.id, {
       expectedTalentVersion: props.row.version,
       expectedProfileVersion: props.row.profileVersion ?? 0,
-      reason: explanation,
+      reason: '重新生成',
     }, controller.signal)
     if (!controller.signal.aborted) emit('submitted')
   } catch (cause) {
@@ -59,13 +57,10 @@ async function submit() {
         <h2 :id="headingId" class="type-title">重新生成画像</h2>
         <p :id="descriptionId">为「{{ row.name || '该人才' }}」提交画像重建请求。</p>
       </header>
-      <label class="form-field"><span>重建原因</span>
-        <textarea v-model="reason" autofocus required maxlength="1000" rows="3" :disabled="busy || conflict" />
-      </label>
       <p v-if="error" ref="alert" class="inline-error" role="alert" tabindex="-1">{{ error }}</p>
       <footer>
-        <button type="button" class="register-button" :disabled="busy" @click="close">取消</button>
-        <button type="submit" class="register-button primary" :disabled="!reason.trim() || busy || conflict">
+        <button type="button" class="register-button" :disabled="busy" @click="close" autofocus>取消</button>
+        <button type="submit" class="register-button primary" :disabled="busy || conflict">
           {{ busy ? '正在提交…' : '确认重新生成' }}
         </button>
       </footer>
@@ -83,6 +78,5 @@ async function submit() {
 .rebuild-prompt { display: grid; gap: 12px; padding: 16px; }
 .rebuild-prompt h2, .rebuild-prompt p { margin: 0; overflow-wrap: anywhere; }
 .rebuild-prompt header p { margin-block-start: 4px; color: var(--quiet); }
-.rebuild-prompt textarea { resize: vertical; }
 .rebuild-prompt footer { display: flex; flex-wrap: wrap; gap: 7px; justify-content: end; }
 </style>

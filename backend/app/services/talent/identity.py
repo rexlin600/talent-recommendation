@@ -8,6 +8,7 @@ from app.common.constants.validation_constants import EMAIL_RE
 from app.common.util.resume_crypto_util import ResumeCrypto
 from app.common.util.resume_profile_util import normalize_contact_value
 from app.common.util.text_util import clean_keyword
+from app.dao.resume_contacts import resume_contact_rows
 from app.models import resume as model
 from app.schemas.resume.profile import Contact
 
@@ -132,7 +133,7 @@ def profile_prints(crypto, profile, observed_at):
 
 def stored_prints(dao, crypto, row):
     result = []
-    for entry in dao.details(model.resume_contact, row["id"]):
+    for entry in resume_contact_rows(dao.connection, row["id"]):
         contact = Contact(
             contact_type=entry["contact_type"],
             value=crypto.decrypt(entry["value_cipher"], b"contact:").decode(),

@@ -237,11 +237,11 @@ class JobCloudTests(unittest.TestCase):
         self.addCleanup(engine.dispose)
         with engine.begin() as connection:
             connection.exec_driver_sql(
-                "CREATE TABLE job_parse_snapshot (id INT, status INT, "
+                "CREATE TABLE parse_snapshot (id INT, batch_type INT, status INT, "
                 "is_deleted INT, lease_expire_at DATETIME)"
             )
             connection.exec_driver_sql(
-                "INSERT INTO job_parse_snapshot VALUES (7, 2, 0, '2026-06-01 12:05:00')"
+                "INSERT INTO parse_snapshot VALUES (7, 2, 2, 0, '2026-06-01 12:05:00')"
             )
         settings = Settings(
             _env_file=None,

@@ -47,8 +47,13 @@ class ResumeIntakeTests(unittest.TestCase):
             Column("status", Integer),
             Column("is_deleted", Integer),
             Column("created_at", DateTime),
+        )
+        state = Table(
+            "resume_archive_state", metadata,
+            Column("resume_id", Integer, primary_key=True),
             Column("confirmed_at", DateTime),
         )
+        self.state = state
         Table(
             "talent_resume",
             metadata,
@@ -89,6 +94,7 @@ class ResumeIntakeTests(unittest.TestCase):
         record_id = connection.execute(
             self.resume.insert().values(row)
         ).inserted_primary_key[0]
+        connection.execute(self.state.insert().values(resume_id=record_id))
         return IntakeReceipt(
             resume_id=str(record_id), status=ResumeStatus.PENDING, replayed=False
         )

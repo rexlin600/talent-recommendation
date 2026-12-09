@@ -8,7 +8,7 @@ from decimal import Decimal
 from hashlib import sha256
 from unicodedata import normalize
 
-from sqlalchemy import JSON, column, func, inspect, or_, select, table, update
+from sqlalchemy import BigInteger, JSON, cast, column, func, inspect, or_, select, table, update
 from sqlalchemy.engine import Connection
 
 from app.common.constants.talent_constants import DIMENSION_KEYS
@@ -36,9 +36,12 @@ from app.common.util.resume_skill_levels import (
     matched_skill_disclosures,
 )
 from app.common.util.resume_text_util import resume_lookup_key
+from app.dao.resume_contacts import resume_contact_rows
+from app.dao.resume_skill_levels import proficiency_evidence
 from app.dao.talent_construction import available_talent, current_binding
 from app.models import resume as r
 from app.models.knowledge import CATALOGS, kb_entity_listing
+from app.models.parsing import parse_snapshot
 from app.models.talent import talent, talent_portrait_supplement, talent_resume
 from app.services.resume.dictionary import _catalog_entries, region_dictionary_labels
 from app.services.talent.profile_coverage import (
@@ -48,6 +51,31 @@ from app.services.talent.profile_coverage import (
 )
 from app.services.talent.profile_dimensions import PROJECT, WORK, skill_mentions
 from app.services.talent.profile_terms import resolve_fact_fields
+
+# Preserve historical source kinds and record IDs for accepted supplements
+# and published evidence while reading the consolidated archive tables.
+_award = r.resume_award.c
+_awards = select(*_award).where(_award.kind == 1).subquery("resume_award")
+_certificates = select(
+    func.coalesce(_award.source_certificate_id, _award.id).label("id"),
+    _award.resume_id, _award.sort_no, _award.is_deleted, _award.certificate_id,
+    _award.award_name.label("certificate_name"), _award.issuer_name,
+    _award.awarded_on.label("issued_on"), _award.valid_from, _award.valid_until,
+    _award.credential_scope, _award.validity_note,
+).where(_award.kind == 2).subquery("resume_certificate")
+_basic = r.resume_basic.c
+_evaluation_meta = r.resume_archive_state.c.evaluation_metadata
+_evaluations = select(
+    func.coalesce(cast(_evaluation_meta["source_id"].as_string(), BigInteger), _basic.id).label("id"),
+    _basic.resume_id, _basic.is_deleted,
+    _basic.self_evaluation.label("summary"),
+    _evaluation_meta["strengths"].as_string().label("strengths"),
+    _evaluation_meta["specialties"].as_string().label("specialties"),
+).select_from(
+    r.resume_basic.outerjoin(
+        r.resume_archive_state, r.resume_archive_state.c.resume_id == _basic.resume_id
+    )
+).where(or_(_basic.self_evaluation.is_not(None), _evaluation_meta.is_not(None))).subquery("resume_self_evaluation")
 
 # A new résumé column does not become a generator input until explicitly selected.
 _FACT_COLUMNS = {
@@ -77,12 +105,12 @@ _FACT_COLUMNS = {
         "sort_no skill_type skill_name concept_code proficiency_code years_of_experience last_used_date"
     ),
     r.resume_language: "sort_no language_name ability_name concept_code proficiency_code proficiency_text valid_until",
-    r.resume_certificate: (
+    _certificates: (
         "sort_no certificate_id certificate_name issuer_name issued_on valid_from valid_until "
         "credential_scope validity_note"
     ),
-    r.resume_award: "sort_no award_name issuer_name awarded_on valid_until description",
-    r.resume_self_evaluation: "strengths specialties summary",
+    _awards: "sort_no award_name issuer_name awarded_on valid_until description",
+    _evaluations: "strengths specialties summary",
     r.resume_intent: (
         "sort_no is_primary expected_title expected_city expected_industry expected_function "
         "expected_job_type salary_text salary_min salary_max salary_currency salary_period salary_months "
@@ -92,6 +120,15 @@ _FACT_COLUMNS = {
         "rotating_shift_acceptance travel_acceptance on_site_assignment_acceptance max_travel_days_per_month"
     ),
 }
+
+def _fact_fields(model, fields):
+    return [
+        proficiency_evidence(model.c)
+        if model is r.resume_skill and key == "proficiency_code"
+        else model.c[key]
+        for key in fields.split()
+    ]
+
 
 _SUPPLEMENT_KIND = {
     "resume_certificate": 1,
@@ -231,7 +268,7 @@ def revoke_changed_supplements(connection, resume_id, actor):
         hashes = {
             record["id"]: source_content_hash(model.name, record)
             for record in connection.execute(
-                select(c.id, *(c[key] for key in columns.split())).where(
+                select(c.id, *_fact_fields(model, columns)).where(
                     c.id.in_([r["source_record_id"] for r in rows]),
                     c.resume_id == resume_id,
                     c.is_deleted == 0,
@@ -841,17 +878,14 @@ def _freeze_skill_disclosures(connection: Connection, primary: int, rows: list) 
     current = [row for row in rows if row["resume_id"] == primary]
     if not any(not row["proficiency_code"] for row in current):
         return
-    doc, task, snapshot, skill = (
-        r.resume.c,
-        r.resume_parse_task.c,
-        r.resume_parse_snapshot.c,
-        r.resume_skill.c,
+    doc, state, snapshot, skill = (
+        r.resume.c, r.resume_archive_state.c, parse_snapshot.c, r.resume_skill.c,
     )
     archive = one(
         connection,
-        select(doc.profile_parse_task_id, doc.confirmed_at).where(
-            doc.id == primary, doc.is_deleted == 0
-        ),
+        select(state.profile_parse_task_id, state.confirmed_at)
+        .select_from(r.resume_archive_source)
+        .where(doc.id == primary, doc.is_deleted == 0),
     )
     if (
         not archive
@@ -868,28 +902,24 @@ def _freeze_skill_disclosures(connection: Connection, primary: int, rows: list) 
     )
     query = (
         select(
-            task.id,
-            task.finished_at,
+            snapshot.id,
+            snapshot.finished_at,
             snapshot.parsed_json["profile"]["skills"].label("skills"),
             snapshot.parsed_json["evidence"].label("evidence"),
             snapshot.parsed_json["backfill"].label("backfill"),
             snapshot.raw_text,
         )
-        .select_from(
-            r.resume_parse_task.join(
-                r.resume_parse_snapshot, snapshot.parse_task_id == task.id
-            )
-        )
         .where(
-            task.resume_id == primary,
-            task.is_deleted == 0,
-            task.status == ParseStatus.SUCCEEDED,
+            snapshot.batch_type == 1,
+            snapshot.instance_id == primary,
+            snapshot.status == ParseStatus.SUCCEEDED,
             snapshot.is_deleted == 0,
+            snapshot.has_result == 1,
         )
     )
     task_id = archive["profile_parse_task_id"]
     while task_id:
-        parsed = one(connection, query.where(task.id == task_id))
+        parsed = one(connection, query.where(snapshot.id == task_id))
         if not parsed or not parsed["finished_at"]:
             break
         backfill = parsed["backfill"]
@@ -945,7 +975,7 @@ def _freeze_skill_disclosures(connection: Connection, primary: int, rows: list) 
 
 
 def _coverage_input_counts(connection: Connection, primary, facts):
-    basic, contact, intent = r.resume_basic.c, r.resume_contact.c, r.resume_intent.c
+    basic, intent = r.resume_basic.c, r.resume_intent.c
     basic_fields = (
         "name",
         "gender_code",
@@ -975,14 +1005,11 @@ def _coverage_input_counts(connection: Connection, primary, facts):
         graduated_school_name=education.get("school_name"),
     )
     # Only the number of present contact types enters the portrait snapshot.
-    contact_count = connection.scalar(
-        select(func.count(contact.contact_type.distinct())).where(
-            contact.resume_id == primary,
-            contact.is_deleted == 0,
-            contact.contact_type.in_((1, 2, 3)),
-            func.length(contact.value_cipher) > 0,
-        )
-    )
+    contact_count = len({
+        row["contact_type"]
+        for row in resume_contact_rows(connection, primary)
+        if row["contact_type"] in (1, 2, 3) and row["value_cipher"]
+    })
     intents = connection.execute(
         select(*(intent[key] for key in _COVERAGE_INTENT_FIELDS)).where(
             intent.resume_id == primary,
@@ -1067,7 +1094,7 @@ def _match_original_experience_evidence(
 def _capture_original_evidence(connection, resume_id, facts, contact_mask):
     if not (facts.get(WORK) or facts.get(PROJECT)):
         return {}
-    d, task, snapshot = r.resume.c, r.resume_parse_task.c, r.resume_parse_snapshot.c
+    d, state, snapshot = r.resume.c, r.resume_archive_state.c, parse_snapshot.c
     parsed = one(
         connection,
         select(
@@ -1076,16 +1103,15 @@ def _capture_original_evidence(connection, resume_id, facts, contact_mask):
             snapshot.parsed_json["profile"]["projects"].label("projects"),
             snapshot.parsed_json["evidence"].label("evidence"),
         )
-        .select_from(
-            r.resume.join(r.resume_parse_task, d.profile_parse_task_id == task.id).join(
-                r.resume_parse_snapshot, snapshot.parse_task_id == task.id
-            )
-        )
+        .select_from(r.resume_archive_source.join(
+            parse_snapshot, state.profile_parse_task_id == snapshot.id
+        ))
         .where(
             d.id == resume_id,
-            task.resume_id == resume_id,
-            task.status == ParseStatus.SUCCEEDED,
-            task.is_deleted == 0,
+            snapshot.batch_type == 1,
+            snapshot.instance_id == resume_id,
+            snapshot.status == ParseStatus.SUCCEEDED,
+            snapshot.has_result == 1,
             snapshot.is_deleted == 0,
         ),
     )
@@ -1115,7 +1141,7 @@ def refresh_resume_portrait_knowledge(
         c = model.c
         order = [c.sort_no] if "sort_no" in c else []
         rows = connection.execute(
-            select(c.id, c.resume_id, *(c[field] for field in fields.split()))
+            select(c.id, c.resume_id, *_fact_fields(model, fields))
             .where(c.resume_id == resume_id, c.is_deleted == 0)
             .order_by(*order, c.id)
         ).mappings()
@@ -1174,12 +1200,11 @@ def refresh_resume_portrait_knowledge(
         ),
         "model_redactions": model_redactions,
     }
-    d = r.resume.c
+    state = r.resume_archive_state.c
     source = one(
         connection,
-        select(
-            d.portrait_knowledge_snapshot, d.confirmed_at, d.profile_parse_task_id
-        ).where(d.id == resume_id),
+        select(state.portrait_knowledge_snapshot, state.confirmed_at, state.profile_parse_task_id)
+        .where(state.resume_id == resume_id),
     )
     previous = (source["portrait_knowledge_snapshot"] or {}).get("semantic")
     if previous:
@@ -1204,9 +1229,9 @@ def refresh_resume_portrait_knowledge(
                 candidate_name=candidate_name,
             )
     connection.execute(
-        update(r.resume)
-        .where(d.id == resume_id)
-        .values(portrait_knowledge_snapshot=snapshot, updated_at=d.updated_at)
+        update(r.resume_archive_state)
+        .where(state.resume_id == resume_id)
+        .values(portrait_knowledge_snapshot=snapshot)
     )
     return snapshot
 
@@ -1364,18 +1389,18 @@ def freeze_inputs(
     connection: Connection, talent_id: int, *, published_manifest=None
 ) -> dict | None:
     """Read one consistent snapshot (caller uses REPEATABLE READ or serializes writers)."""
-    t, b, d = talent.c, talent_resume.c, r.resume.c
+    t, b, d, state = talent.c, talent_resume.c, r.resume.c, r.resume_archive_state.c
     owners = (
         connection.execute(
             select(
                 d.id.label("resume_id"),
-                d.revision,
-                d.portrait_knowledge_snapshot,
+                state.revision,
+                state.portrait_knowledge_snapshot,
                 t.resume_primary_id,
             )
             .select_from(
                 talent.join(talent_resume, b.talent_id == t.id).join(
-                    r.resume, d.id == b.resume_id
+                    r.resume_archive_source, d.id == b.resume_id
                 )
             )
             .where(
@@ -1385,7 +1410,7 @@ def freeze_inputs(
                 available_talent(),
                 b.is_deleted == 0,
                 d.is_deleted == 0,
-                d.confirmed_at.is_not(None),
+                state.confirmed_at.is_not(None),
                 d.status != ResumeStatus.INVALID,
             )
             .order_by(d.id)
@@ -1411,7 +1436,7 @@ def freeze_inputs(
         scope = c.resume_id == primary
         if adoptions:
             scope = or_(scope, c.id.in_([item_id for _, item_id in adoptions]))
-        query = select(c.id, c.resume_id, *(c[f] for f in fields.split())).where(
+        query = select(c.id, c.resume_id, *_fact_fields(model, fields)).where(
             scope, c.is_deleted == 0
         )
         sort = [c.sort_no] if "sort_no" in c else []

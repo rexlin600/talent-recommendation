@@ -255,7 +255,7 @@
     <text x="703" y="705" class="code">job.jd_text</text>
     <text x="703" y="728" class="detail">保存当前来源的岗位正文</text>
     <text x="703" y="789" class="lane-title" fill="#466847">解析检查点</text>
-    <text x="703" y="814" class="code">job_parse_snapshot.input_text</text>
+    <text x="703" y="814" class="code">parse_snapshot.input_text</text>
     <text x="703" y="837" class="detail">完整原文供重试复用</text>
     <text x="703" y="858" class="detail">映射失败后仍可查看已存原文</text>
     <text x="703" y="913" class="lane-title" fill="#466847">原件与条目</text>
@@ -361,7 +361,7 @@
   </g>
   <g id="probation-output" data-graph-role="node" data-node-id="probation-output" data-graph-bounds="1552,815,1852,871">
     <rect x="1552" y="815" width="300" height="56" rx="9" fill="#e8f2e5" stroke="#bbcfb4"/>
-    <text x="1564" y="837" class="code" fill="#466847">job_employment_plan</text>
+    <text x="1564" y="837" class="code" fill="#466847">job_plan</text>
     <text x="1564" y="857" class="code" fill="#466847">duration_value=3 · duration_unit=4</text>
   </g>
   <path id="probation-example-to-probation-rule" data-edge-id="probation-example-to-probation-rule" data-graph-role="edge" data-source="probation-example" data-target="probation-rule" d="M 1246,843 L 1286,843" fill="none" stroke="#466847" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-green)"/>
@@ -385,7 +385,7 @@
   <path id="interview-rule-to-interview-output" data-edge-id="interview-rule-to-interview-output" data-graph-role="edge" data-source="interview-rule" data-target="interview-output" d="M 1512,939 L 1552,939" fill="none" stroke="#466847" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-green)"/>
   <g id="snapshot" data-graph-role="node" data-node-id="snapshot" data-graph-bounds="1045,1007,1852,1072">
     <rect x="1045" y="1007" width="807" height="65" rx="9" fill="#eee9f9" stroke="#bcafd5"/>
-    <text x="1057" y="1029" class="subheading" fill="#644598">逐份保存解析快照 · job_parse_snapshot</text>
+    <text x="1057" y="1029" class="subheading" fill="#644598">逐份保存解析快照 · parse_snapshot</text>
     <text x="1057" y="1047" class="small">每份快照保存输入、原件、映射和证据。重试追加快照。</text>
     <text x="1057" y="1065" class="small">快照保留每次解析输出和证据，用于核对字段与重试。</text>
   </g>
@@ -396,14 +396,15 @@
     <text x="1057" y="1151" class="column-label" fill="#466847">基础事实</text>
     <text x="1057" y="1168" class="field-table">job_basic</text>
     <text x="1057" y="1184" class="field-table">job_duty</text>
-    <text x="1057" y="1200" class="field-table">job_work_schedule</text>
+    <text x="1057" y="1200" class="field-table">job_work_time</text>
+    <text x="1057" y="1216" class="field-table">job_work_content</text>
     <text x="1255" y="1151" class="column-label" fill="#466847">任职与入职</text>
     <text x="1255" y="1168" class="field-table">job_qualification</text>
     <text x="1255" y="1184" class="field-table">job_compensation</text>
     <text x="1255" y="1200" class="field-table">job_onboarding</text>
     <text x="1453" y="1151" class="column-label" fill="#466847">地址与用工</text>
     <text x="1453" y="1168" class="field-table">job_work_address</text>
-    <text x="1453" y="1184" class="field-table">job_employment_plan</text>
+    <text x="1453" y="1184" class="field-table">job_plan</text>
     <text x="1651" y="1151" class="column-label" fill="#466847">面试与联系人</text>
     <text x="1651" y="1168" class="field-table">job_interview</text>
     <text x="1651" y="1184" class="field-table">job_contact</text>
@@ -503,25 +504,25 @@
   </g>
   <g id="portrait-publish" data-graph-role="node" data-node-id="portrait-publish" data-graph-bounds="950,1420,1450,1535">
     <rect x="950" y="1420" width="500" height="115" rx="9" fill="#e9f3e7" stroke="#b4cbb0"/>
-    <text x="966" y="1448" class="subheading" fill="#466847">发布岗位画像与条件明细</text>
+    <text x="966" y="1448" class="subheading" fill="#466847">发布画像与条件 · job_portrait</text>
     <text x="966" y="1471" class="code">job_portrait · 四张条件表</text>
     <text x="966" y="1490" class="detail">生成状态 · 排队、推理中、可用、失败</text>
-    <text x="966" y="1509" class="detail">生效层级 · 硬性条件、优先条件、岗位标签</text>
+    <text x="966" y="1509" class="detail">展示漏斗 · 硬性条件 → 优先条件 → 加分项</text>
     <text x="966" y="1528" class="detail">人工校准直接更新当前画像并保留原始依据。</text>
   </g>
   <g id="talent-dimensions" data-graph-role="node" data-node-id="talent-dimensions" data-graph-bounds="1490,1538,1970,1637">
     <rect x="1490" y="1538" width="480" height="99" rx="9" fill="#e8f4ee" stroke="#accdc0"/>
-    <text x="1506" y="1566" class="subheading" fill="#15756b">人才画像七维事实</text>
-    <text x="1506" y="1589" class="detail">基本信息 · 求职意向 · 行业与企业 · 岗位与职能</text>
+    <text x="1506" y="1566" class="subheading" fill="#15756b">人岗共享七维事实</text>
+    <text x="1506" y="1589" class="detail">教育经历 · 求职意向 · 行业与企业 · 岗位与职能</text>
 <text x="1506" y="1608" class="detail">经历与项目 · 证书与语言 · 技能与方法</text>
-<text x="1506" y="1627" class="detail">以人才事实和证据核对岗位条件。</text>
+<text x="1506" y="1627" class="detail">风险提示单列；不参与自动过滤和排序。</text>
   </g>
   <g id="portrait-recall" data-graph-role="node" data-node-id="portrait-recall" data-graph-bounds="2010,1420,2576,1637">
     <rect x="2010" y="1420" width="566" height="217" rx="9" fill="#e8f2e5" stroke="#b4cbb0"/>
     <text x="2026" y="1448" class="subheading" fill="#466847">召回、画像对比与推荐窗口</text>
     <text x="2026" y="1471" class="detail">读取招聘中、档案有效且画像已生效的岗位。</text>
-    <text x="2026" y="1490" class="detail">核验硬性条件，依据有证据的优先命中排序。</text>
-    <text x="2026" y="1509" class="detail">岗位标签补充召回，风险标签供人工核验。</text>
+    <text x="2026" y="1490" class="detail">硬性条件全通过才推荐；缺证、未核实不入席。</text>
+    <text x="2026" y="1509" class="detail">优先条件、加分项依次排序；并列再比较求职意向。</text>
     <line x1="2026" x2="2558" y1="1532" y2="1532" stroke="#b4cbb0"/>
     <text x="2026" y="1564" class="lane-title" fill="#466847">推荐窗口</text>
     <text x="2026" y="1588" class="detail">记录档案和画像的变更令牌，读取前复验。</text>
@@ -582,7 +583,7 @@
     <path d="M694 2030 L694 2110" stroke="#b3cac6" stroke-width="1" stroke-linecap="round" fill="none"/>
     <g transform="translate(712 2035) scale(0.79167)" fill="none" stroke="#23484d" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" data-graph-role="decoration"><rect x="11.5" y="11.5" width="25" height="25" rx="3.7"/><path d="M17 5v6m7-6v6m7-6v6m-14 26v6m7-6v6m7-6v6M5 17h6m-6 7h6m-6 7h6m26-14h6m-6 7h6m-6 7h6"/><path d="m26.3 16.2-8.6 9.1 5.7-.1-1.8 6.6 8.4-9.4-5.7.1z"/></g>
     <text x="761" y="2052" class="subheading" fill="#23484d">解析批次与单份快照</text>
-    <text x="761" y="2077" class="code">job_parse_task · job_parse_snapshot</text>
+    <text x="761" y="2077" class="code">parse_task · parse_snapshot（岗位）</text>
     <text x="761" y="2100" class="detail">快照保存原文、文件引用、输出、执行状态和质量状态。</text>
     <path d="M1334 2030 L1334 2110" stroke="#b3cac6" stroke-width="1" stroke-linecap="round" fill="none"/>
     <g transform="translate(1352 2035) scale(0.79167)" fill="none" stroke="#23484d" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" data-graph-role="decoration"><path d="M14 13.5 14.2 7l17.4-.2 5.8 5.6-.2 22-5.4.4M10 13.5l15.6-.1 6.4 6.4-.3 21.6-21.5.4zM25.5 13.9v6.2l6.4-.4"/><path d="m15.5 28.4 3.7 3.7 6.7-7.2M14.8 36.2l11.5-.3"/></g>

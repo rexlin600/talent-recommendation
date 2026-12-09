@@ -51,8 +51,8 @@ Index(
 )
 
 
-job_requirement = _table(
-    "job_requirement",
+job_portrait_requirement = _table(
+    "job_portrait_requirement",
     Column("job_profile_id", mysql.BIGINT(), nullable=False),
     Column("portrait_token", _ascii(32), nullable=False),
     Column("sort_order", mysql.SMALLINT(unsigned=True), nullable=False),
@@ -76,15 +76,15 @@ job_requirement = _table(
 )
 Index(
     "uk_job_requirement_version_order",
-    job_requirement.c.job_profile_id,
-    job_requirement.c.portrait_token,
-    job_requirement.c.sort_order,
+    job_portrait_requirement.c.job_profile_id,
+    job_portrait_requirement.c.portrait_token,
+    job_portrait_requirement.c.sort_order,
     unique=True,
 )
 
 
-job_requirement_term = _table(
-    "job_requirement_term",
+job_portrait_requirement_term = _table(
+    "job_portrait_requirement_term",
     Column("requirement_id", mysql.BIGINT(), nullable=False),
     Column("sort_order", mysql.SMALLINT(unsigned=True), nullable=False),
     Column("facet_code", _ascii(48), nullable=False),
@@ -108,20 +108,20 @@ job_requirement_term = _table(
 )
 Index(
     "uk_job_requirement_term_order",
-    job_requirement_term.c.requirement_id,
-    job_requirement_term.c.sort_order,
+    job_portrait_requirement_term.c.requirement_id,
+    job_portrait_requirement_term.c.sort_order,
     unique=True,
 )
 Index(
     "idx_job_requirement_term_concept",
-    job_requirement_term.c.facet_code,
-    job_requirement_term.c.catalog,
-    job_requirement_term.c.concept_ref,
+    job_portrait_requirement_term.c.facet_code,
+    job_portrait_requirement_term.c.catalog,
+    job_portrait_requirement_term.c.concept_ref,
 )
 
 
-job_requirement_evidence = _table(
-    "job_requirement_evidence",
+job_portrait_requirement_evidence = _table(
+    "job_portrait_requirement_evidence",
     Column("requirement_id", mysql.BIGINT(), nullable=False),
     Column("sort_order", mysql.SMALLINT(unsigned=True), nullable=False),
     Column("source_table", _ascii(64), nullable=False),
@@ -133,8 +133,8 @@ job_requirement_evidence = _table(
 )
 Index(
     "uk_job_requirement_evidence_order",
-    job_requirement_evidence.c.requirement_id,
-    job_requirement_evidence.c.sort_order,
+    job_portrait_requirement_evidence.c.requirement_id,
+    job_portrait_requirement_evidence.c.sort_order,
     unique=True,
 )
 

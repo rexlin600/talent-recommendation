@@ -16,7 +16,7 @@ function evidenceRows(item: Result) {
 
 function conditionBadge(item: Result) {
   if (item.use === 'review' || !item.use && item.tier === 'hard' && !item.required) return '人工核实'
-  if (item.use === 'opportunity' || !item.use && item.tier === 'tag' && item.facetCode?.startsWith('INTENT.')) return '岗位供给与意向'
+  if (item.use === 'opportunity' || !item.use && item.tier === 'tag' && item.facetCode?.startsWith('INTENT.')) return '求职意向对照'
   return jobPortraitTiers[item.tier ?? (item.required ? 'hard' : 'preferred')]
 }
 </script>

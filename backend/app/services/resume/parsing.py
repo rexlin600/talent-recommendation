@@ -9,6 +9,7 @@ from pydantic import ValidationError
 from sqlalchemy import Engine
 
 from app.common.constants.resume_parser_constants import (
+    CLOUD_PROMPT_REVISION,
     IMAGE_ENCODING_NOTICE,
     IMAGE_SUFFIXES,
     LOCAL_VERSION,
@@ -60,6 +61,9 @@ class Parser:
 
     def cleanup(self, limit: int) -> dict[str, int]:
         return self.cloud.cleanup(limit)
+
+    def _cloud_parser_version(self) -> str:
+        return self.settings.resume_mapping_model[:64 - len(CLOUD_PROMPT_REVISION)] + CLOUD_PROMPT_REVISION
 
     def parse(
         self,
@@ -140,7 +144,7 @@ class Parser:
                     failure_code="LEASE_EXPIRED", failure_reason="解析租约已过期"
                 )
             if self.settings.resume_parser_cloud_enabled:
-                version = self.settings.resume_mapping_model[:64]
+                version = self._cloud_parser_version()
                 try:
                     mapped = self._map_cloud(task_id, source)
                     profile = mapped.profile
@@ -199,7 +203,7 @@ class Parser:
                 warnings=retained.warnings if retained else [],
                 failure_code=error.code,
                 failure_reason=str(error),
-                parser_version=self.settings.resume_mapping_model[:64],
+                parser_version=self._cloud_parser_version(),
                 transient=error.transient,
                 extraction_complete=retained.extraction_complete if retained else False,
             )

@@ -142,10 +142,10 @@ text{font-family:'Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei','Noto Sa
   <g id="verify" data-graph-role="node" data-node-id="verify" data-graph-bounds="48 1066 546 1255">
     <rect x="48" y="1066" width="498" height="189" rx="12" fill="#e8f4f1" stroke="#a9cfc5" stroke-width="1.5" />
     <text x="72" y="1108" class="component">核验硬性条件</text>
-    <text x="72" y="1141" class="copy">硬条件必须可追溯，岗位标题不等于实操</text>
-    <text x="72" y="1170" class="copy">先核证，再聚合全部、任一和同段要求</text>
-    <text x="72" y="1199" class="copy">不符合、待核验写入窗口明细</text>
-    <text x="72" y="1228" class="copy">已通过者写入人才匹配结果</text>
+    <text x="72" y="1141" class="copy">硬性行业、岗位与其他门槛均须有证据</text>
+    <text x="72" y="1170" class="copy">按全部、任一和同段关系核验硬性条件</text>
+    <text x="72" y="1199" class="copy">不符合、缺证或人工核验未通过：不推荐</text>
+    <text x="72" y="1228" class="copy">全部硬条件有证据支持，才可进入推荐</text>
   </g>
   <g id="dimensions" data-graph-role="node" data-node-id="dimensions" data-graph-bounds="666 1066 1164 1255">
     <rect x="666" y="1066" width="498" height="189" rx="12" fill="#eaf4f9" stroke="#accfdf" stroke-width="1.5" />
@@ -160,7 +160,7 @@ text{font-family:'Helvetica Neue',Arial,'PingFang SC','Microsoft YaHei','Noto Sa
     <text x="1308" y="1108" class="component">按优先条件命中排序</text>
     <text x="1308" y="1141" class="key">先比有证据的优先条件命中总数</text>
     <text x="1308" y="1170" class="copy">同数依次比高、常规、补充级命中数</text>
-    <text x="1308" y="1199" class="copy">再比有证据的标签加分，其次求职意向</text>
+    <text x="1308" y="1199" class="copy">优先并列再比加分，并列后比较求职意向</text>
     <text x="1308" y="1228" class="copy">仍并列时按人才 ID 升序</text>
   </g>
   <g id="publish" data-graph-role="node" data-node-id="publish" data-graph-bounds="1902 1066 2400 1255">

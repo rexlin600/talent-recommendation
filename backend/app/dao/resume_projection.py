@@ -16,6 +16,8 @@ from app.common.constants.resume_constants import RESUME_DOMAIN
 from app.common.enums.resume_enums import ParseStatus, ResumeStatus
 from app.common.util.datetime_util import database_time
 from app.common.util.resume_education_order import education_recency_order
+from app.models.parsing import ParseBatchType
+from app.dao.resume_contacts import phone_hash_matches
 from app.models import resume as model
 from app.models.system import sys_operation_log
 from app.models.talent import talent, talent_resume
@@ -26,7 +28,7 @@ PROFILE_COLLECTION_TABLES = {
     "intents": model.resume_intent,
     "work": model.resume_work_experience,
     "projects": model.resume_project_experience,
-    "certificates": model.resume_certificate,
+    "certificates": model.resume_award,
     "awards": model.resume_award,
     "languages": model.resume_language,
     "skills": model.resume_skill,
@@ -34,7 +36,6 @@ PROFILE_COLLECTION_TABLES = {
 }
 PROFILE_SINGLETON_TABLES = {
     "basic": model.resume_basic,
-    "evaluation": model.resume_self_evaluation,
 }
 
 
@@ -151,8 +152,7 @@ def _work_duration_months():
         ),
         earliest_work_month,
     )
-    estimated_years = func.floor((current_month - first_work_month) / 12)
-    return func.coalesce(basic.total_work_months, estimated_years * 12)
+    return func.coalesce(func.round(basic.work_duration_years * 12), basic.total_work_months, current_month - first_work_month)
 
 
 def resume_search_projection():
@@ -163,6 +163,7 @@ def resume_search_projection():
         select(model.resume_parse_task.c.id)
         .where(
             model.resume_parse_task.c.resume_id == resume.c.id,
+            model.resume_parse_task.c.batch_type == ParseBatchType.RESUME,
             model.resume_parse_task.c.is_deleted == 0,
         )
         .order_by(model.resume_parse_task.c.attempt_no.desc())
@@ -171,7 +172,7 @@ def resume_search_projection():
         .scalar_subquery()
     )
     parsed = latest.c.finished_at
-    snapshot = model.resume_parse_snapshot
+    snapshot = model.resume_parse_snapshot.alias("resume_review_snapshot")
     operation = sys_operation_log.c
     manual_review_issue = (
         select(case((operation.action == "保留待复核", operation.reason)))
@@ -181,20 +182,22 @@ def resume_search_projection():
         .correlate(resume)
         .scalar_subquery()
     )
-    source = resume.outerjoin(
+    source = model.resume_archive_source.outerjoin(
         basic, and_(basic.c.resume_id == resume.c.id, basic.c.is_deleted == 0)
     ).outerjoin(
-        latest, and_(latest.c.resume_id == resume.c.id, latest.c.id == latest_id)
+        latest, and_(latest.c.resume_id == resume.c.id, latest.c.batch_type == ParseBatchType.RESUME, latest.c.id == latest_id)
     )
     status_source = source.outerjoin(
         snapshot,
         and_(
             resume.c.status == ResumeStatus.REVIEW,
-            snapshot.c.parse_task_id == func.coalesce(
-                resume.c.backfill_review_task_id,
+            snapshot.c.id == func.coalesce(
+                model.resume_archive_state.c.backfill_review_task_id,
                 case((latest.c.status == ParseStatus.SUCCEEDED, latest.c.id)),
             ),
             snapshot.c.is_deleted == 0,
+            snapshot.c.batch_type == ParseBatchType.RESUME,
+            snapshot.c.has_result == 1,
         ),
     ).outerjoin(
         talent_resume,
@@ -215,21 +218,22 @@ def resume_search_projection():
                 "created_at",
                 "updated_at",
                 "invalid_reason",
-                "confirmed_at",
             )
         ),
+        model.resume_archive_state.c.confirmed_at,
         *(
             basic.c[key]
             for key in (
                 "name",
-                "current_location",
+                "current_city_code",
                 "gender_code",
                 "birth_year",
                 "birth_month",
                 "birth_day",
-                "reported_age",
+                "work_duration_years",
             )
         ),
+        func.coalesce(basic.c.current_location, basic.c.current_location_raw).label("current_location"),
         _work_duration_months().label("work_duration_months"),
         parsed.label("parsed_at"),
         latest.c.started_at.label("parse_started_at"),
@@ -307,12 +311,14 @@ def resume_search_filters(
             {"project_name": params.project},
             {},
         ),
-        (
-            model.resume_certificate,
-            {"certificate_name": params.certificate},
-            {},
-        ),
     )
+    if params.certificate:
+        award = model.resume_award
+        parts.append(_has_detail(
+            award,
+            award.c.kind == 2,
+            award.c.award_name.contains(params.certificate, autoescape=True),
+        ))
     for table, texts, codes in grouped:
         text_filters = {key: value for key, value in texts.items() if value}
         code_filters = {key: value for key, value in codes.items() if value is not None}
@@ -337,15 +343,7 @@ def resume_search_filters(
             _has_detail(work, *_keyword_work_match(work.c, q)),
         ]
         if phone_hash is not None:
-            contact = model.resume_contact
-            search.append(
-                _has_detail(
-                    contact,
-                    contact.c.contact_type == 1,
-                    contact.c.key_version == 1,
-                    contact.c.value_hash == phone_hash,
-                )
-            )
+            search.append(phone_hash_matches(model.resume_basic.c.contact_entries, phone_hash))
         parts.append(or_(*search))
     if params.parsed_from:
         parts.append(parsed >= database_time(params.parsed_from))

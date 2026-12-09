@@ -2,10 +2,25 @@
 
 from collections import defaultdict
 
-from sqlalchemy import column, delete, func, insert, literal, select, table, tuple_
+from sqlalchemy import (
+    column,
+    delete,
+    func,
+    insert,
+    literal,
+    select,
+    table,
+    tuple_,
+    update,
+)
 from sqlalchemy.dialects.mysql import JSON
 
-from app.common.facets import FACET_VERSION, FACETS
+from app.common.facets import (
+    FACET_VERSION,
+    FACETS,
+    LEGACY_FACET_NAMES,
+    RECOMMENDATION_FACETS,
+)
 from app.models.knowledge import (
     CATALOGS,
     kb_concept_edge,
@@ -39,9 +54,9 @@ def current_lexicon_version(connection):
     return connection.scalar(select(func.max(kb_release.c.version))) or 1
 
 
-def seed_facets(connection):
-    rows = [
-        {
+def facet_registry_rows(facets):
+    return {
+        facet.code: {
             "version": FACET_VERSION,
             "facet_code": facet.code,
             "facet_name": facet.name,
@@ -54,8 +69,12 @@ def seed_facets(connection):
             "qualifier": facet.qualifier,
             "unit": facet.unit,
         }
-        for facet in FACETS.values()
-    ]
+        for facet in facets.values()
+    }
+
+
+def seed_facets(connection):
+    rows = facet_registry_rows(RECOMMENDATION_FACETS)
     existing = {
         item.facet_code: dict(item._mapping)
         for item in connection.execute(
@@ -63,10 +82,67 @@ def seed_facets(connection):
         )
     }
     if existing:
-        if existing != {row["facet_code"]: row for row in rows}:
-            raise ValueError("已发布 facet 定义有变更，发布前须提升版本")
+        if existing != rows:
+            raise ValueError(
+                "当前推荐字段注册表与定义不一致；旧库请先检查 prune_kb_facets。"
+            )
         return
-    connection.execute(insert(kb_facet), rows)
+    connection.execute(insert(kb_facet), list(rows.values()))
+
+
+def prune_kb_facets(connection, *, apply=False):
+    """Prune non-recommendation definitions and align retained business labels."""
+    expected = facet_registry_rows(RECOMMENDATION_FACETS)
+    legacy = facet_registry_rows(FACETS)
+    query = select(kb_facet).order_by(kb_facet.c.version, kb_facet.c.facet_code)
+    stored = [
+        dict(row)
+        for row in connection.execute(
+            query.with_for_update() if apply else query
+        ).mappings()
+    ]
+    if any(row["version"] != FACET_VERSION for row in stored):
+        raise ValueError("存在未知字段字典版本，未执行清理。")
+    current = {row["facet_code"]: row for row in stored}
+    if not expected.keys() <= current.keys() <= legacy.keys():
+        raise ValueError("存在缺失或未知字段定义，未执行清理。")
+    removing = sorted(current.keys() - expected.keys())
+    renaming = {}
+    for code, row in current.items():
+        definition = legacy[code]
+        if row == definition:
+            continue
+        old_name = LEGACY_FACET_NAMES.get(code)
+        if not old_name or row != (definition | {"facet_name": old_name}):
+            raise ValueError("存在改写的字段定义，未执行清理。")
+        renaming[code] = {"from": old_name, "to": definition["facet_name"]}
+    if apply and removing:
+        result = connection.execute(
+            delete(kb_facet).where(
+                kb_facet.c.version == FACET_VERSION, kb_facet.c.facet_code.in_(removing)
+            )
+        )
+        if result.rowcount != len(removing):
+            raise RuntimeError("清理数量与预检不一致，事务将回滚。")
+    if apply:
+        for code, change in sorted(renaming.items()):
+            changed = connection.execute(
+                update(kb_facet)
+                .where(
+                    kb_facet.c.version == FACET_VERSION,
+                    kb_facet.c.facet_code == code,
+                    kb_facet.c.facet_name == change["from"],
+                )
+                .values(facet_name=change["to"])
+            )
+            if changed.rowcount != 1:
+                raise RuntimeError("更名数量与预检不一致，事务将回滚。")
+    return {
+        "version": FACET_VERSION,
+        "retained": len(expected),
+        "removed" if apply else "would_remove": removing,
+        "renamed" if apply else "would_rename": renaming,
+    }
 
 
 def _catalog_entries(connection, catalog_name, fields):

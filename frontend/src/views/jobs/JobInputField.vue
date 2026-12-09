@@ -17,7 +17,7 @@ watch(() => [props.field, model.value] as const, ([field, value]) => {
 const controlValue = computed(() => {
   if (props.field.list) return listDraft.value
   if (model.value == null || typeof model.value === 'object') return ''
-  if (props.field.options) return Number(model.value)
+  if (props.field.options) return typeof model.value === 'boolean' ? Number(model.value) : String(model.value)
   if (props.field.input === 'datetime-local') return String(model.value).slice(0, 16)
   if (props.field.input === 'time') return String(model.value).slice(0, 8)
   return typeof model.value === 'number' || typeof model.value === 'string' ? model.value : ''
@@ -31,7 +31,8 @@ function update(event: Event) {
     model.value = items.length ? items : null
   } else if (!control.value.trim()) model.value = null
   else if (props.field.boolean) model.value = control.value === '1'
-  else if (props.field.options || props.field.input === 'number') model.value = Number(control.value)
+  else if (props.field.options) model.value = props.field.options.find(([option]) => String(option) === control.value)?.[0] ?? null
+  else if (props.field.input === 'number') model.value = Number(control.value)
   else model.value = control.value
 }
 </script>

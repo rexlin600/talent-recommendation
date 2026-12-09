@@ -115,7 +115,10 @@ _TYPED_TEXT_CUES = {
     "onboarding_timeline": _ONBOARDING_CUE,
     **_STAGE_CUES,
 }
-_SECTION_NAMES = {table: name for name, table in JOB_DETAIL_TABLES.items()}
+_SECTION_NAMES = {table: name for name, table in JOB_DETAIL_TABLES.items()} | {
+    "job_work_schedule": "work_time",
+    "job_employment_plan": "work_plan",
+}
 
 
 class JobMappingError(ValueError):

@@ -83,7 +83,7 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 }
 
 const get = <T>(path: string, signal?: AbortSignal) => request<T>(path, { signal })
-function send<T>(path: string, method: 'POST' | 'PUT' | 'PATCH', body?: unknown) {
+function send<T>(path: string, method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', body?: unknown) {
   return request<T>(path, {
     method,
     headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
@@ -106,6 +106,8 @@ export const jobApi = {
   portrait: (id: string, signal?: AbortSignal) => get<JobPortrait | null>(jobPath(id) + '/portrait', signal),
   requestPortrait: (id: string) => send<JobPortrait>(jobPath(id) + '/portrait', 'POST'),
   calibratePortrait: (id: string, body: Schema['UpdateJobPortrait']) => send<JobPortrait>(jobPath(id) + '/portrait', 'PUT', body),
+  deletePortraitCondition: (id: string, conditionId: string, expectedChangeToken: string) =>
+    send<JobPortrait>(query(jobPath(id) + '/portrait/conditions/' + segment(conditionId), { expectedChangeToken }), 'DELETE'),
   recruiting: (id: string, body: Schema['UpdateRecruiting']) =>
     send<JobDetail>(jobPath(id) + '/recruiting', 'PATCH', body),
   sources: (id: string, signal?: AbortSignal) => get<JobSource[]>(jobPath(id) + '/sources', signal),

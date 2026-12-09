@@ -35,6 +35,8 @@ class ResumeArchiveUnitTests(unittest.TestCase):
         archive = ArchiveService(Mock(), Settings(_env_file=None))
         dao = Mock(spec=ResumeDAO)
         dao.details.return_value = []
+        dao.connection = Mock()
+        dao.connection.scalar.return_value = None
         profile = ResumeProfile.model_validate(
             {
                 "education": [
@@ -62,7 +64,7 @@ class ResumeArchiveUnitTests(unittest.TestCase):
             [(row["is_full_time"], row["is_unified_admission"]) for row in rows],
             [(1, 0), (0, 1), (2, 2)],
         )
-        dao.details.side_effect = lambda table, _: (
+        dao.details.side_effect = lambda table, _, **options: (
             rows if table is resume_education else []
         )
         self.assertEqual(archive.current_profile(dao, {"id": 7}), profile)

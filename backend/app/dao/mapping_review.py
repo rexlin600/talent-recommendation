@@ -15,10 +15,10 @@ from app.models.knowledge import (
     JOB_MAPPING_SUBJECT,
     RESUME_MAPPING_SUBJECT,
     TALENT_MAPPING_SUBJECT,
-    kb_mapping_occurrence,
-    kb_mapping_review,
+    audit_kb_mapping_occurrence,
+    audit_kb_mapping_review,
 )
-from app.models.resume import resume, resume_basic
+from app.models.resume import resume, resume_archive_source, resume_archive_state, resume_basic
 from app.models.talent import talent, talent_portrait, talent_resume
 from app.schemas.common.response import Page
 from app.schemas.resume.mapping import (
@@ -30,15 +30,15 @@ from app.schemas.resume.mapping import (
 
 
 def _selection(params: MappingQuery):
-    o, r = kb_mapping_occurrence.c, resume.c
+    o, r = audit_kb_mapping_occurrence.c, resume.c
     portrait = o.subject_type == TALENT_MAPPING_SUBJECT
     job_occurrence = o.subject_type == JOB_MAPPING_SUBJECT
     primary = resume.alias("primary_resume")
     primary_basic = resume_basic.alias("primary_resume_basic")
     source = (
         primary_resume_source(
-            kb_mapping_occurrence.outerjoin(
-                resume,
+            audit_kb_mapping_occurrence.outerjoin(
+                resume_archive_source,
                 and_(
                     ~job_occurrence,
                     r.id == func.coalesce(o.source_resume_id, o.subject_id),
@@ -100,7 +100,7 @@ def _selection(params: MappingQuery):
                         available_talent(),
                         talent.c.tenant_id == 0,
                         talent_resume.c.id.is_not(None),
-                        r.confirmed_at.is_not(None),
+                        resume_archive_state.c.confirmed_at.is_not(None),
                         talent_portrait.c.state == ProfileState.AVAILABLE,
                     ),
                 ),
@@ -157,7 +157,7 @@ def _selection(params: MappingQuery):
 
 def mapping_groups(engine: Engine, params: MappingQuery) -> MappingGroups:
     source, filters, name = _selection(params)
-    o = kb_mapping_occurrence.c
+    o = audit_kb_mapping_occurrence.c
     count = func.count()
     people = func.count(func.distinct(resume.c.id))
     jobs = func.count(func.distinct(job.c.id))
@@ -216,8 +216,8 @@ def mapping_occurrences(
     engine: Engine, params: MappingQuery
 ) -> Page[MappingOccurrence]:
     source, filters, name = _selection(params)
-    o = kb_mapping_occurrence.c
-    review = kb_mapping_review.c
+    o = audit_kb_mapping_occurrence.c
+    review = audit_kb_mapping_review.c
     query = (
         select(
             o.id,
@@ -235,7 +235,7 @@ def mapping_occurrences(
                     ),
                     func.coalesce(o.review_id, 0),
                 ),
-                else_=resume.c.revision,
+                else_=func.coalesce(resume_archive_state.c.revision, 0),
             ).label("revision"),
             o.is_active.label("current"),
             and_(
@@ -247,7 +247,7 @@ def mapping_occurrences(
                 ),
                 o.status.in_(("pending", "deferred", "ignored")),
             ).label("editable"),
-            or_(job.c.id.is_not(None), resume.c.confirmed_at.is_not(None)).label(
+            or_(job.c.id.is_not(None), resume_archive_state.c.confirmed_at.is_not(None)).label(
                 "confirmed"
             ),
             name.label("candidate_name"),
@@ -267,7 +267,7 @@ def mapping_occurrences(
         )
         .select_from(
             source.outerjoin(
-                kb_mapping_review,
+                audit_kb_mapping_review,
                 review.id == o.review_id,
             )
         )

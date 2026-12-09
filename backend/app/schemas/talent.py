@@ -6,8 +6,8 @@ from pydantic import Field, model_validator
 from app.common.enums.resume_enums import IngestMethod, ResumeChannel, ResumeStatus
 from app.common.enums.talent_enums import ProfileState, TalentState
 from app.schemas.common.response import Page
-from app.schemas.resume.profile import Precision, RecordId, ResumeData
-from app.schemas.resume.request import FilterText, TalentSearch
+from app.schemas.resume.profile import Precision, Reason, RecordId, ResumeData
+from app.schemas.resume.request import FilterText, SaveResume, TalentSearch
 from app.schemas.talent_profile import DimensionKey
 
 
@@ -43,7 +43,10 @@ class ProfileFacet(ResumeData):
     values: list[str]
     count: int
     score: int | None = Field(
-        default=None, ge=1, le=5, description="证据覆盖等级；按本页预览读取到的来源明细数折算，仅供列表快速比较资料多少。"
+        default=None,
+        ge=1,
+        le=5,
+        description="证据覆盖等级；按本页预览读取到的来源明细数折算，仅供列表快速比较资料多少。",
     )
 
 
@@ -123,3 +126,30 @@ class TalentDetail(TalentSummary):
     birth_year: int | None = None
     birth_month: int | None = None
     sources: list[TalentSource]
+    job_search_status_source: Literal[1, 2, 3] | None = None
+    job_search_status_at: datetime | None = None
+    contact_consent_status: Literal[0, 1, 2] = 0
+    contact_consent_at: datetime | None = None
+    do_not_contact: bool = False
+    retention_until: date | None = None
+
+
+class UpdateTalentDirectory(ResumeData):
+    """Human-owned operational fields, not publication or consent records."""
+
+    expected_version: int = Field(strict=True, ge=0, le=4294967295)
+    reason: Reason
+    state: Literal[1, 2] | None = None
+    job_search_status: Literal[0, 1, 2, 3] | None = None
+    do_not_contact: bool | None = Field(default=None, strict=True)
+
+    @model_validator(mode="after")
+    def require_changed_field(self):
+        names = self.model_fields_set - {"expected_version", "reason"}
+        if not names or any(getattr(self, name) is None for name in names):
+            raise ValueError("请选择一个有效的人才管理字段")
+        return self
+
+
+class UpdateTalentPrimaryResume(SaveResume):
+    expected_talent_version: int = Field(strict=True, ge=0, le=4294967295)

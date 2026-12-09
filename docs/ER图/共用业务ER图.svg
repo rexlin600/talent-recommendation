@@ -1,232 +1,65 @@
-<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="diagram-title diagram-desc" data-style-id="1" data-diagram-type="er" data-quality-profile="showcase" viewBox="0 0 1516 1045" width="1516" height="1045">
-  <title id="diagram-title">共用业务ER图</title>
-  <desc id="diagram-desc">导出任务和有序输入、业务操作日志、人才检索同步分别成组。简历与人才是跨域引用。资料来源 docs/schema/6. common.sql。虚线表示应用层逻辑关联。</desc>
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="diagram-title diagram-desc" data-style-id="1" data-diagram-type="er" data-quality-profile="standard" viewBox="0 0 2540 959" width="2540" height="959">
+  <title id="diagram-title">共用业务 ER 图</title>
+  <desc id="diagram-desc">上方读解析批次、快照和业务实例，下方读导出、操作流水和索引同步。表与字段来自基准 DDL，保留关键字段、基数和逻辑关联。省略常规审计字段。</desc>
   <style>
     text { font-family: "Helvetica Neue", Helvetica, Arial, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; }
     .title, .table, .column { fill: #111827; }
     .title { font-size: 34px; font-weight: 700; }
     .subtitle { font-size: 15px; fill: #475569; }
-    .table, .column, .type, .unique, .cardinality, .source { font-family: "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace; }
+    .table, .column, .type, .unique, .cardinality { font-family: "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace; }
     .table { font-size: 15px; font-weight: 700; }
     .caption { font-size: 12px; font-weight: 600; }
     .column, .type, .unique { font-size: 12px; }
     .type, .source { fill: #475569; }
     .pk { font-weight: 700; text-decoration: underline; }
     .ref, .cardinality { fill: #1e40af; }
-    .cardinality { font-size: 12px; font-weight: 600; }
-    .note, .edge-label { font-size: 12px; fill: #334155; }
+    .cardinality { font-size: 12px; font-weight: 600; paint-order: stroke; stroke: white; stroke-width: 4px; stroke-linejoin: round; }
+    .note { font-size: 12px; fill: #334155; }
+    .source { font-size: 13px; }
     .pk-tag, .uk-tag { font-size: 10px; font-weight: 700; fill: #1e40af; }
-    .section { font-size: 14px; font-weight: 600; fill: #334155; }
-    .body, .source { font-size: 13px; }
-    .logic { fill: none; stroke: #2563eb; stroke-width: 1.5; stroke-dasharray: 5 4; }
+    .logic, .physical { fill: none; stroke: #577394; stroke-width: 1.6; stroke-linecap: round; }
+    .logic { stroke-dasharray: 4 4; }
     .group-title { font-size: 18px; font-weight: 700; }
+    .group-detail { font-size: 14px; fill: #475569; }
+    .compact .column, .compact .type, .compact .unique { font-size: 11px; }
 </style>
-  <rect x="0" y="0" width="1516" height="1045" fill="#ffffff" data-graph-role="background" />
-  <g id="heading" data-graph-role="reserved" data-graph-bounds="40 29 1476 98">
-    <text x="40" y="62" class="title">共用业务ER图</text>
-    <text x="41" y="91" class="subtitle">异步导出、操作日志与人才检索同步</text>
+  <rect x="0" y="0" width="2540" height="959" fill="#ffffff" data-graph-role="background"/>
+  <g id="heading" data-graph-role="reserved">
+    <text x="40" y="62" class="title">共用业务 ER 图</text>
+    <text x="41" y="91" class="subtitle">上方读解析批次、快照和业务实例，下方读导出、操作流水和索引同步</text>
   </g>
-  <line x1="40" y1="110" x2="1476" y2="110" stroke="#e2e8f0" />
-  <g id="sections">
-    <rect id="export-workflow" x="40" y="130" width="950" height="400" fill="#faf8ff" stroke="#ddd6fe" rx="12" data-graph-role="container" />
-    <text x="64" y="161" class="group-title" fill="#5b21b6" data-graph-role="reserved">导出任务与输入</text>
-    <rect id="resume-reference" x="1068" y="130" width="408" height="165" fill="#f8fafc" stroke="#dbe2e9" rx="12" data-graph-role="container" />
-    <text x="1088" y="161" class="group-title" fill="#475569" data-graph-role="reserved">简历域引用</text>
-    <rect id="operation-history" x="1068" y="344" width="408" height="269" fill="#f5faf9" stroke="#c7e2de" rx="12" data-graph-role="container" />
-    <text x="1088" y="374" class="group-title" fill="#115e59" data-graph-role="reserved">业务操作日志</text>
-    <rect id="search-refresh" x="40" y="633" width="950" height="307" fill="#f5f9ff" stroke="#bfdbfe" rx="12" data-graph-role="container" />
-    <text x="64" y="664" class="group-title" fill="#1e40af" data-graph-role="reserved">人才检索同步</text>
-    <rect id="talent-reference" x="1068" y="633" width="408" height="146" fill="#f8fafc" stroke="#dbe2e9" rx="12" data-graph-role="container" />
-    <text x="1088" y="664" class="group-title" fill="#475569" data-graph-role="reserved">人才域引用</text>
-  </g>
-  <g id="relationships">
-    <path id="sys_export--sys_export_item--export_id" d="M 444 240 H 574" class="logic" data-graph-role="edge" data-source="sys_export" data-target="sys_export_item" data-relation-field="export_id" data-source-cardinality="1" data-target-cardinality="0..*" />
-    <path id="resume--sys_export_item--subject_id" d="M 1088 240 H 964" class="logic" data-graph-role="edge" data-source="resume" data-target="sys_export_item" data-relation-field="subject_id" data-source-cardinality="0..1" data-target-cardinality="0..*" />
-    <path id="resume--sys_operation_log--subject_id" d="M 1272 272 V 391" class="logic" data-graph-role="edge" data-source="resume" data-target="sys_operation_log" data-relation-field="subject_id" data-source-cardinality="1" data-target-cardinality="0..*" />
-    <path id="talent--sys_talent_search_refresh--talent_id" d="M 1088 741 H 964" class="logic" data-graph-role="edge" data-source="talent" data-target="sys_talent_search_refresh" data-relation-field="talent_id" data-source-cardinality="1" data-target-cardinality="0..1" />
-  </g>
-  <g id="entities">
-    <g id="sys_export" data-graph-role="node" data-node-id="sys_export" data-graph-bounds="64 178 444 506" data-section="export-workflow" data-schema="6. common.sql" data-domain="local">
-      <title>sys_export · 异步导出任务</title>
-      <rect x="64" y="178" width="380" height="328" fill="#ffffff" rx="8" />
-      <path d="M 64 226 V 186 Q 64 178 72 178 H 436 Q 444 178 444 186 V 226 Z" fill="#ede9fe" />
-      <rect x="64" y="178" width="380" height="328" fill="none" stroke="#a78bfa" stroke-width="2" rx="8" />
-      <line x1="65" y1="226" x2="443" y2="226" stroke="#e2e8f0" />
-      <text x="79" y="199" class="table">sys_export</text>
-      <text x="79" y="217" class="caption" fill="#5b21b6">异步导出任务</text>
-      <text x="79" y="245" class="pk-tag">PK</text>
-      <text x="106" y="245" class="column pk" data-column="id" data-nullable="false">id</text>
-      <text x="429" y="245" class="type" text-anchor="end">BIGINT</text>
-      <text x="106" y="262" class="column" data-column="domain" data-nullable="false">domain</text>
-      <text x="429" y="262" class="type" text-anchor="end">VARCHAR(16)</text>
-      <text x="106" y="279" class="column" data-column="kind" data-nullable="false">kind</text>
-      <text x="429" y="279" class="type" text-anchor="end">VARCHAR(16)</text>
-      <text x="106" y="296" class="column" data-column="status" data-nullable="false"><title>pending 待执行、running 执行中、ready 已生成、failed 失败</title>status</text>
-      <text x="429" y="296" class="type" text-anchor="end">VARCHAR(16)</text>
-      <text x="106" y="313" class="column ref" data-column="retry_of" data-nullable="true">retry_of</text>
-      <text x="429" y="313" class="type" text-anchor="end">BIGINT ?</text>
-      <text x="106" y="330" class="column" data-column="item_count" data-nullable="false">item_count</text>
-      <text x="429" y="330" class="type" text-anchor="end">SMALLINT UNSIGNED</text>
-      <text x="106" y="347" class="column" data-column="locked_by" data-nullable="true">locked_by</text>
-      <text x="429" y="347" class="type" text-anchor="end">CHAR(32) ?</text>
-      <text x="106" y="364" class="column" data-column="lease_expire_at" data-nullable="true">lease_expire_at</text>
-      <text x="429" y="364" class="type" text-anchor="end">DATETIME(3) ?</text>
-      <text x="106" y="381" class="column" data-column="file_id" data-nullable="true">file_id</text>
-      <text x="429" y="381" class="type" text-anchor="end">VARCHAR(128) ?</text>
-      <text x="106" y="398" class="column" data-column="size_bytes" data-nullable="true">size_bytes</text>
-      <text x="429" y="398" class="type" text-anchor="end">BIGINT UNSIGNED ?</text>
-      <text x="106" y="415" class="column" data-column="finished_at" data-nullable="true">finished_at</text>
-      <text x="429" y="415" class="type" text-anchor="end">DATETIME(3) ?</text>
-      <text x="106" y="432" class="column" data-column="error_message" data-nullable="true">error_message</text>
-      <text x="429" y="432" class="type" text-anchor="end">VARCHAR(1000) ?</text>
-      <text x="106" y="449" class="column" data-column="created_by" data-nullable="false">created_by</text>
-      <text x="429" y="449" class="type" text-anchor="end">VARCHAR(64)</text>
-      <text x="106" y="466" class="column" data-column="created_at" data-nullable="false">created_at</text>
-      <text x="429" y="466" class="type" text-anchor="end">DATETIME(3)</text>
-      <line x1="79" y1="477" x2="429" y2="477" stroke="#e2e8f0" />
-      <text x="79" y="490" class="note">retry_of → 本表 id（同一业务域）</text>
-    </g>
-    <g id="sys_export_item" data-graph-role="node" data-node-id="sys_export_item" data-graph-bounds="574 178 964 387" data-section="export-workflow" data-schema="6. common.sql" data-domain="local">
-      <title>sys_export_item · 导出任务的有序输入</title>
-      <rect x="574" y="178" width="390" height="209" fill="#ffffff" rx="8" />
-      <path d="M 574 226 V 186 Q 574 178 582 178 H 956 Q 964 178 964 186 V 226 Z" fill="#ede9fe" />
-      <rect x="574" y="178" width="390" height="209" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
-      <line x1="575" y1="226" x2="963" y2="226" stroke="#e2e8f0" />
-      <text x="589" y="199" class="table">sys_export_item</text>
-      <text x="589" y="217" class="caption" fill="#5b21b6">导出任务的有序输入</text>
-      <text x="589" y="245" class="pk-tag">PK</text>
-      <text x="616" y="245" class="column pk" data-column="id" data-nullable="false">id</text>
-      <text x="949" y="245" class="type" text-anchor="end">BIGINT</text>
-      <text x="616" y="262" class="column ref" data-column="export_id" data-nullable="false">export_id</text>
-      <text x="949" y="262" class="type" text-anchor="end">BIGINT</text>
-      <text x="616" y="279" class="column" data-column="ordinal" data-nullable="false">ordinal</text>
-      <text x="949" y="279" class="type" text-anchor="end">SMALLINT UNSIGNED</text>
-      <text x="616" y="296" class="column ref" data-column="subject_id" data-nullable="false">subject_id</text>
-      <text x="949" y="296" class="type" text-anchor="end">BIGINT</text>
-      <text x="616" y="313" class="column" data-column="payload_cipher" data-nullable="true">payload_cipher</text>
-      <text x="949" y="313" class="type" text-anchor="end">MEDIUMBLOB ?</text>
-      <text x="616" y="330" class="column" data-column="file_id" data-nullable="true">file_id</text>
-      <text x="949" y="330" class="type" text-anchor="end">VARCHAR(128) ?</text>
-      <text x="616" y="347" class="column" data-column="file_name" data-nullable="true">file_name</text>
-      <text x="949" y="347" class="type" text-anchor="end">VARCHAR(256) ?</text>
-      <line x1="589" y1="358" x2="949" y2="358" stroke="#e2e8f0" />
-      <text x="589" y="374" class="uk-tag">UK</text>
-      <text x="616" y="374" class="unique">export_id, ordinal</text>
-    </g>
-    <g id="resume" data-graph-role="node" data-node-id="resume" data-graph-bounds="1088 178 1456 272" data-section="resume-reference" data-schema="1. schema_resume.sql" data-domain="external">
-      <title>resume · 来源文档 · 简历域</title>
-      <rect x="1088" y="178" width="368" height="94" fill="#ffffff" rx="8" />
-      <path d="M 1088 226 V 186 Q 1088 178 1096 178 H 1448 Q 1456 178 1456 186 V 226 Z" fill="#f1f5f9" />
-      <rect x="1088" y="178" width="368" height="94" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
-      <line x1="1089" y1="226" x2="1455" y2="226" stroke="#e2e8f0" />
-      <text x="1103" y="199" class="table">resume</text>
-      <text x="1103" y="217" class="caption" fill="#475569">来源文档 · 简历域</text>
-      <text x="1103" y="245" class="pk-tag">PK</text>
-      <text x="1130" y="245" class="column pk" data-column="id" data-nullable="false">id</text>
-      <text x="1441" y="245" class="type" text-anchor="end">BIGINT</text>
-      <text x="1130" y="262" class="column" data-column="status" data-nullable="false">status</text>
-      <text x="1441" y="262" class="type" text-anchor="end">TINYINT UNSIGNED</text>
-    </g>
-    <g id="sys_operation_log" data-graph-role="node" data-node-id="sys_operation_log" data-graph-bounds="1088 391 1456 570" data-section="operation-history" data-schema="6. common.sql" data-domain="local">
-      <title>sys_operation_log · 业务对象操作日志</title>
-      <rect x="1088" y="391" width="368" height="179" fill="#ffffff" rx="8" />
-      <path d="M 1088 439 V 399 Q 1088 391 1096 391 H 1448 Q 1456 391 1456 399 V 439 Z" fill="#e0f2f1" />
-      <rect x="1088" y="391" width="368" height="179" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
-      <line x1="1089" y1="439" x2="1455" y2="439" stroke="#e2e8f0" />
-      <text x="1103" y="412" class="table">sys_operation_log</text>
-      <text x="1103" y="430" class="caption" fill="#115e59">业务对象操作日志</text>
-      <text x="1103" y="458" class="pk-tag">PK</text>
-      <text x="1130" y="458" class="column pk" data-column="id" data-nullable="false">id</text>
-      <text x="1441" y="458" class="type" text-anchor="end">BIGINT</text>
-      <text x="1130" y="475" class="column" data-column="domain" data-nullable="false">domain</text>
-      <text x="1441" y="475" class="type" text-anchor="end">VARCHAR(16)</text>
-      <text x="1130" y="492" class="column ref" data-column="subject_id" data-nullable="false">subject_id</text>
-      <text x="1441" y="492" class="type" text-anchor="end">BIGINT</text>
-      <text x="1130" y="509" class="column" data-column="action" data-nullable="false">action</text>
-      <text x="1441" y="509" class="type" text-anchor="end">VARCHAR(64)</text>
-      <text x="1130" y="526" class="column" data-column="reason" data-nullable="true">reason</text>
-      <text x="1441" y="526" class="type" text-anchor="end">VARCHAR(1000) ?</text>
-      <text x="1130" y="543" class="column" data-column="created_by" data-nullable="false">created_by</text>
-      <text x="1441" y="543" class="type" text-anchor="end">VARCHAR(64)</text>
-      <text x="1130" y="560" class="column" data-column="created_at" data-nullable="false">created_at</text>
-      <text x="1441" y="560" class="type" text-anchor="end">DATETIME(3)</text>
-    </g>
-    <g id="sys_talent_search_refresh" data-graph-role="node" data-node-id="sys_talent_search_refresh" data-graph-bounds="574 680 964 912" data-section="search-refresh" data-schema="6. common.sql" data-domain="local">
-      <title>sys_talent_search_refresh · 人才检索同步状态</title>
-      <rect x="574" y="680" width="390" height="232" fill="#ffffff" rx="8" />
-      <path d="M 574 728 V 688 Q 574 680 582 680 H 956 Q 964 680 964 688 V 728 Z" fill="#dbeafe" />
-      <rect x="574" y="680" width="390" height="232" fill="none" stroke="#60a5fa" stroke-width="2" rx="8" />
-      <line x1="575" y1="728" x2="963" y2="728" stroke="#e2e8f0" />
-      <text x="589" y="701" class="table">sys_talent_search_refresh</text>
-      <text x="589" y="719" class="caption" fill="#1e40af">人才检索同步状态</text>
-      <text x="589" y="745" class="pk-tag">PK</text>
-      <text x="616" y="745" class="column pk ref" data-column="talent_id" data-nullable="false">talent_id</text>
-      <text x="949" y="745" class="type" text-anchor="end">BIGINT</text>
-      <text x="616" y="762" class="column" data-column="generation" data-nullable="false">generation</text>
-      <text x="949" y="762" class="type" text-anchor="end">BIGINT UNSIGNED</text>
-      <text x="616" y="779" class="column" data-column="applied_generation" data-nullable="false">applied_generation</text>
-      <text x="949" y="779" class="type" text-anchor="end">BIGINT UNSIGNED</text>
-      <text x="616" y="796" class="column" data-column="vector_applied_generation" data-nullable="false">vector_applied_generation</text>
-      <text x="949" y="796" class="type" text-anchor="end">BIGINT UNSIGNED</text>
-      <text x="616" y="813" class="column" data-column="next_check_on" data-nullable="true">next_check_on</text>
-      <text x="949" y="813" class="type" text-anchor="end">DATE ?</text>
-      <text x="616" y="830" class="column" data-column="retry_at" data-nullable="true">retry_at</text>
-      <text x="949" y="830" class="type" text-anchor="end">DATETIME(3) ?</text>
-      <text x="616" y="847" class="column" data-column="failures" data-nullable="false">failures</text>
-      <text x="949" y="847" class="type" text-anchor="end">SMALLINT UNSIGNED</text>
-      <text x="616" y="864" class="column" data-column="vector_retry_at" data-nullable="true">vector_retry_at</text>
-      <text x="949" y="864" class="type" text-anchor="end">DATETIME(3) ?</text>
-      <text x="616" y="881" class="column" data-column="vector_failures" data-nullable="false">vector_failures</text>
-      <text x="949" y="881" class="type" text-anchor="end">SMALLINT UNSIGNED</text>
-      <text x="616" y="898" class="column" data-column="updated_at" data-nullable="false">updated_at</text>
-      <text x="949" y="898" class="type" text-anchor="end">DATETIME(3)</text>
-    </g>
-    <g id="talent" data-graph-role="node" data-node-id="talent" data-graph-bounds="1088 680 1456 757" data-section="talent-reference" data-schema="2. schema_talent.sql" data-domain="external">
-      <title>talent · 人才主表 · 人才域</title>
-      <rect x="1088" y="680" width="368" height="77" fill="#ffffff" rx="8" />
-      <path d="M 1088 728 V 688 Q 1088 680 1096 680 H 1448 Q 1456 680 1456 688 V 728 Z" fill="#f1f5f9" />
-      <rect x="1088" y="680" width="368" height="77" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8" />
-      <line x1="1089" y1="728" x2="1455" y2="728" stroke="#e2e8f0" />
-      <text x="1103" y="701" class="table">talent</text>
-      <text x="1103" y="719" class="caption" fill="#475569">人才主表 · 人才域</text>
-      <text x="1103" y="745" class="pk-tag">PK</text>
-      <text x="1130" y="745" class="column pk" data-column="id" data-nullable="false">id</text>
-      <text x="1441" y="745" class="type" text-anchor="end">BIGINT</text>
-    </g>
-  </g>
-  <g id="annotations">
-    <text x="452" y="232" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="sys_export--sys_export_item--export_id">1</text>
-    <text x="566" y="232" class="cardinality" text-anchor="end" font-size="12" data-graph-role="label" data-owner="sys_export--sys_export_item--export_id">0..*</text>
-    <text x="509" y="258" class="edge-label" text-anchor="middle" font-size="12" data-graph-role="label" data-owner="sys_export--sys_export_item--export_id">有序输入</text>
-    <text x="1080" y="232" class="cardinality" text-anchor="end" font-size="12" data-graph-role="label" data-owner="resume--sys_export_item--subject_id">0..1</text>
-    <text x="972" y="232" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume--sys_export_item--subject_id">0..*</text>
-    <text x="1026" y="258" class="edge-label" text-anchor="middle" font-size="12" data-graph-role="label" data-owner="resume--sys_export_item--subject_id">导出域为简历</text>
-    <text x="1280" y="290" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume--sys_operation_log--subject_id">1</text>
-    <text x="1280" y="380" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume--sys_operation_log--subject_id">0..*</text>
-    <text x="1287" y="326" class="edge-label" text-anchor="start" font-size="12" data-graph-role="label" data-owner="resume--sys_operation_log--subject_id">日志域为简历</text>
-    <text x="1080" y="733" class="cardinality" text-anchor="end" font-size="12" data-graph-role="label" data-owner="talent--sys_talent_search_refresh--talent_id">1</text>
-    <text x="972" y="733" class="cardinality" text-anchor="start" font-size="12" data-graph-role="label" data-owner="talent--sys_talent_search_refresh--talent_id">0..1</text>
-    <text x="1026" y="759" class="edge-label" text-anchor="middle" font-size="12" data-graph-role="label" data-owner="talent--sys_talent_search_refresh--talent_id">按人才维护</text>
-    <g id="export-rules" data-graph-role="reserved" data-graph-bounds="574 409 964 506">
-      <text x="574" y="428" class="section">导出输入</text>
-      <text x="574" y="451" class="body">受理时固定输入和顺序。</text>
-      <text x="574" y="472" class="body">表格使用资料密文，原件压缩包使用文件引用。</text>
-      <text x="574" y="493" class="body">导出条目按任务的 domain 解释 subject_id。</text>
-    </g>
-    <text x="1088" y="596" class="body" data-graph-role="reserved">操作日志按自身的 domain 解释 subject_id。</text>
-    <g id="search-rules" data-graph-role="reserved" data-graph-bounds="64 697 508 791">
-      <text x="64" y="715" class="section">处理代次与重试</text>
-      <text x="64" y="738" class="body">generation 按人才递增，记录待同步代次。</text>
-      <text x="64" y="759" class="body">词法与向量索引分别确认处理代次，可独立重试。</text>
-      <text x="64" y="780" class="body">next_check_on 记录下次撤销检查日期。</text>
-    </g>
-  </g>
-  <g id="legend" data-graph-role="reserved" data-graph-bounds="40 962 1476 1030">
-    <line x1="40" y1="962" x2="1476" y2="962" stroke="#e2e8f0" />
-    <line x1="40" y1="985" x2="71" y2="985" class="logic" />
-    <text x="81" y="990" class="body">应用层逻辑关联，DDL 未声明外键</text>
-    <text x="1476" y="990" class="body" text-anchor="end">PK 主键  ·  UK 唯一键  ·  ? 可空  ·  * 多条</text>
-    <text x="40" y="1018" class="source">来源  docs/schema/6. common.sql</text>
-    <text x="1476" y="1018" class="body" text-anchor="end">4 张本域表  ·  展示关键字段</text>
+  <line x1="40" y1="110" x2="2500" y2="110" stroke="#e2e8f0"/>
+  <g id="parse-domain" data-graph-role="container" data-graph-bounds="40 122 2500 525"><rect x="40" y="122" width="2460" height="403" rx="12" fill="#faf8ff" stroke="#ddd6fe"/><text x="62" y="150" class="group-title" fill="#5b21b6">简历与岗位统一解析</text><text x="62" y="172" class="group-detail">批次类型：1 简历、2 岗位。同一快照只归属一种业务实例。</text></g>
+  <g id="operation-domain" data-graph-role="container" data-graph-bounds="40 583 458 877"><rect x="40" y="583" width="418" height="294" rx="12" fill="#f5faf9" stroke="#c7e2de"/><text x="62" y="611" class="group-title" fill="#115e59">操作流水</text><text x="62" y="633" class="group-detail">以业务域和对象 ID 定位。</text></g>
+  <g id="export-domain" data-graph-role="container" data-graph-bounds="524 583 1620 877"><rect x="524" y="583" width="1096" height="294" rx="12" fill="#faf8ff" stroke="#ddd6fe"/><text x="546" y="611" class="group-title" fill="#5b21b6">异步导出</text><text x="546" y="633" class="group-detail">每次导出任务关联有序输入清单。</text></g>
+  <g id="search-domain" data-graph-role="container" data-graph-bounds="1672 583 2500 877"><rect x="1672" y="583" width="828" height="294" rx="12" fill="#f5f9ff" stroke="#bfdbfe"/><text x="1694" y="611" class="group-title" fill="#1e40af">人才检索同步</text><text x="1694" y="633" class="group-detail">索引刷新独立于人才档案。</text></g>
+  <g id="relation-wires" aria-hidden="true"><line x1="1280" y1="251" x2="1518" y2="251" class="logic"/><line x1="1420" y1="407" x2="1518" y2="407" class="logic"/><line x1="2080" y1="731" x2="2140" y2="731" class="logic"/><line x1="985" y1="735" x2="1120" y2="735" class="logic"/><line x1="1420" y1="251" x2="1420" y2="407" class="logic"/><line x1="1548" y1="451" x2="1548" y2="651" class="logic"/><line x1="615" y1="251" x2="770" y2="251" class="physical"/></g>
+  <path id="parse_task--parse_snapshot--parse_task_id" d="M 615 251 L 770 251" visibility="hidden" data-graph-role="edge" data-source="parse_task" data-target="parse_snapshot" data-relation-field="parse_task_id" data-source-cardinality="1" data-target-cardinality="0..*"/>
+  <path id="parse_snapshot--job--instance_id:job" d="M 1280 251 L 1518 251" visibility="hidden" data-graph-role="edge" data-source="parse_snapshot" data-target="job" data-relation-field="instance_id:job" data-source-cardinality="0..*" data-target-cardinality="0..1"/>
+  <path id="parse_snapshot--resume--instance_id:resume" d="M 1280 251 L 1420 251 L 1420 407 L 1518 407" visibility="hidden" data-graph-role="edge" data-source="parse_snapshot" data-target="resume" data-relation-field="instance_id:resume" data-source-cardinality="0..*" data-target-cardinality="0..1"/>
+  <path id="sys_export--sys_export_item--export_id" d="M 985 735 L 1120 735" visibility="hidden" data-graph-role="edge" data-source="sys_export" data-target="sys_export_item" data-relation-field="export_id" data-source-cardinality="1" data-target-cardinality="0..*"/>
+  <path id="resume--sys_export_item--subject_id" d="M 1548 451 L 1548 651" visibility="hidden" data-graph-role="edge" data-source="resume" data-target="sys_export_item" data-relation-field="subject_id" data-source-cardinality="1" data-target-cardinality="0..*"/>
+  <path id="talent--sys_talent_search_refresh--talent_id" d="M 2140 731 L 2080 731" visibility="hidden" data-graph-role="edge" data-source="talent" data-target="sys_talent_search_refresh" data-relation-field="talent_id" data-source-cardinality="1" data-target-cardinality="0..1"/>
+  <g id="parse_task" data-graph-role="node" data-node-id="parse_task" data-graph-bounds="175 184 615 437" data-section="parse-domain" data-schema="6. common.sql" data-domain="local"><title>parse_task · 共用解析批次 · 1 简历、2 岗位</title><rect x="175" y="184" width="440" height="253" fill="#ffffff" rx="8"/><path d="M 175 230 V 192 Q 175 184 183 184 H 607 Q 615 184 615 192 V 230 Z" fill="#ede9fe"/><rect x="175" y="184" width="440" height="253" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8"/><line x1="176" y1="230" x2="614" y2="230" stroke="#e2e8f0"/><text x="190" y="205" class="table">parse_task</text><text x="190" y="221" class="caption" fill="#5b21b6">共用解析批次 · 1 简历、2 岗位</text><text x="190" y="249" class="pk-tag">PK</text><text x="217" y="249" class="column pk" data-column="id" data-nullable="false"><title>解析批次主键</title>id</text><text x="600" y="249" text-anchor="end" class="type">BIGINT</text><text x="217" y="266" class="column" data-column="batch_type" data-nullable="false"><title>批次类型 1 简历、2 岗位</title>batch_type</text><text x="600" y="266" text-anchor="end" class="type">TINYINT UNSIGNED</text><text x="217" y="283" class="column ref" data-column="tenant_id" data-nullable="false"><title>租户 ID</title>tenant_id</text><text x="600" y="283" text-anchor="end" class="type">BIGINT UNSIGNED</text><text x="217" y="300" class="column" data-column="batch_key" data-nullable="true"><title>上传幂等键，单份录入可为空</title>batch_key</text><text x="600" y="300" text-anchor="end" class="type">VARCHAR(128) ?</text><text x="217" y="317" class="column" data-column="batch_label" data-nullable="true"><title>批次展示名称</title>batch_label</text><text x="600" y="317" text-anchor="end" class="type">VARCHAR(192) ?</text><text x="217" y="334" class="column" data-column="submitted_at" data-nullable="false"><title>批次提交时间</title>submitted_at</text><text x="600" y="334" text-anchor="end" class="type">DATETIME(3)</text><text x="217" y="351" class="column" data-column="batch_status" data-nullable="false"><title>批次状态 1 已提交、2 处理中、3 全部成功、4 全部失败、5 部分成功或有取消、6 全部取消</title>batch_status</text><text x="600" y="351" text-anchor="end" class="type">TINYINT UNSIGNED</text><text x="217" y="368" class="column" data-column="total_count" data-nullable="false"><title>计入批次的输入数</title>total_count</text><text x="600" y="368" text-anchor="end" class="type">INT UNSIGNED</text><text x="217" y="385" class="column" data-column="succeeded_count" data-nullable="false"><title>最近尝试成功数</title>succeeded_count</text><text x="600" y="385" text-anchor="end" class="type">INT UNSIGNED</text><text x="217" y="402" class="column" data-column="failed_count" data-nullable="false"><title>最近尝试失败数，不含取消</title>failed_count</text><text x="600" y="402" text-anchor="end" class="type">INT UNSIGNED</text><line x1="190" y1="413" x2="600" y2="413" stroke="#e2e8f0"/><text x="190" y="427" class="uk-tag">UK</text><text x="217" y="427" class="unique">batch_type, id</text></g>
+  <g id="parse_snapshot" data-graph-role="node" data-node-id="parse_snapshot" data-graph-bounds="770 184 1280 499" data-section="parse-domain" data-schema="6. common.sql" data-domain="local"><title>parse_snapshot · 共用解析快照 · 每次尝试一行</title><rect x="770" y="184" width="510" height="315" fill="#ffffff" rx="8"/><path d="M 770 230 V 192 Q 770 184 778 184 H 1272 Q 1280 184 1280 192 V 230 Z" fill="#ede9fe"/><rect x="770" y="184" width="510" height="315" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8"/><line x1="771" y1="230" x2="1279" y2="230" stroke="#e2e8f0"/><text x="785" y="205" class="table">parse_snapshot</text><text x="785" y="221" class="caption" fill="#5b21b6">共用解析快照 · 每次尝试一行</text><text x="785" y="249" class="pk-tag">PK</text><text x="812" y="249" class="column pk" data-column="id" data-nullable="false"><title>单份文档解析快照主键</title>id</text><text x="1265" y="249" text-anchor="end" class="type">BIGINT</text><text x="812" y="266" class="column" data-column="batch_type" data-nullable="false"><title>批次类型 1 简历、2 岗位，与所属批次一致</title>batch_type</text><text x="1265" y="266" text-anchor="end" class="type">TINYINT UNSIGNED</text><text x="812" y="283" class="column ref" data-column="parse_task_id" data-nullable="false"><title>解析批次 ID</title>parse_task_id</text><text x="1265" y="283" text-anchor="end" class="type">BIGINT</text><text x="812" y="300" class="column ref" data-column="instance_id" data-nullable="false"><title>实例 ID：简历或岗位 ID，由批次类型区分</title>instance_id</text><text x="1265" y="300" text-anchor="end" class="type">BIGINT</text><text x="812" y="317" class="column ref" data-column="input_id" data-nullable="false"><title>同一份输入的稳定编号</title>input_id</text><text x="1265" y="317" text-anchor="end" class="type">BIGINT</text><text x="812" y="334" class="column ref" data-column="file_id" data-nullable="true"><title>该输入的文件 ID</title>file_id</text><text x="1265" y="334" text-anchor="end" class="type">VARCHAR(128) ?</text><text x="812" y="351" class="column" data-column="file_name" data-nullable="true"><title>原始文件名称</title>file_name</text><text x="1265" y="351" text-anchor="end" class="type">VARCHAR(256) ?</text><text x="812" y="368" class="column" data-column="sha256" data-nullable="false"><title>输入的 SHA-256 摘要</title>sha256</text><text x="1265" y="368" text-anchor="end" class="type">CHAR(64)</text><text x="812" y="385" class="column" data-column="raw_text" data-nullable="true"><title>本次解析结果留存的正文，保留历史输出原貌</title>raw_text</text><text x="1265" y="385" text-anchor="end" class="type">MEDIUMTEXT ?</text><text x="812" y="402" class="column" data-column="parsed_json" data-nullable="true"><title>该次解析结果，未完成时可为空</title>parsed_json</text><text x="1265" y="402" text-anchor="end" class="type">JSON ?</text><text x="812" y="419" class="column" data-column="status" data-nullable="false"><title>执行状态 1 待执行、2 执行中、3 成功、4 失败、5 已取消</title>status</text><text x="1265" y="419" text-anchor="end" class="type">TINYINT UNSIGNED</text><text x="812" y="436" class="column" data-column="started_at" data-nullable="true"><title>开始时间</title>started_at</text><text x="1265" y="436" text-anchor="end" class="type">DATETIME(3) ?</text><text x="812" y="453" class="column" data-column="finished_at" data-nullable="true"><title>结束时间</title>finished_at</text><text x="1265" y="453" text-anchor="end" class="type">DATETIME(3) ?</text><text x="812" y="470" class="column" data-column="failure_code" data-nullable="true"><title>失败原因编码</title>failure_code</text><text x="1265" y="470" text-anchor="end" class="type">VARCHAR(64) ?</text><text x="812" y="487" class="column" data-column="failure_reason" data-nullable="true"><title>失败说明</title>failure_reason</text><text x="1265" y="487" text-anchor="end" class="type">VARCHAR(1000) ?</text></g>
+  <g id="job" data-graph-role="node" data-node-id="job" data-graph-bounds="1518 184 1944 295" data-section="parse-domain" data-schema="3. schema_job.sql" data-domain="external"><title>job · 岗位主表</title><rect x="1518" y="184" width="426" height="111" fill="#ffffff" rx="8"/><path d="M 1518 230 V 192 Q 1518 184 1526 184 H 1936 Q 1944 184 1944 192 V 230 Z" fill="#edf2f7"/><rect x="1518" y="184" width="426" height="111" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8"/><line x1="1519" y1="230" x2="1943" y2="230" stroke="#e2e8f0"/><text x="1533" y="205" class="table">job</text><text x="1533" y="221" class="caption" fill="#334155">岗位主表</text><text x="1533" y="249" class="pk-tag">PK</text><text x="1560" y="249" class="column pk" data-column="id" data-nullable="false"><title>岗位主键</title>id</text><text x="1929" y="249" text-anchor="end" class="type">BIGINT</text><text x="1560" y="266" class="column" data-column="source_job_key" data-nullable="false"><title>来源岗位键</title>source_job_key</text><text x="1929" y="266" text-anchor="end" class="type">VARCHAR(256)</text><text x="1560" y="283" class="column ref" data-column="parse_snapshot_id" data-nullable="true"><title>当前结构化档案对应的解析快照 ID</title>parse_snapshot_id</text><text x="1929" y="283" text-anchor="end" class="type">BIGINT ?</text></g>
+  <g id="resume" data-graph-role="node" data-node-id="resume" data-graph-bounds="1518 340 1944 451" data-section="parse-domain" data-schema="1. schema_resume.sql" data-domain="external"><title>resume · 来源文档</title><rect x="1518" y="340" width="426" height="111" fill="#ffffff" rx="8"/><path d="M 1518 386 V 348 Q 1518 340 1526 340 H 1936 Q 1944 340 1944 348 V 386 Z" fill="#edf2f7"/><rect x="1518" y="340" width="426" height="111" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8"/><line x1="1519" y1="386" x2="1943" y2="386" stroke="#e2e8f0"/><text x="1533" y="361" class="table">resume</text><text x="1533" y="377" class="caption" fill="#334155">来源文档</text><text x="1533" y="405" class="pk-tag">PK</text><text x="1560" y="405" class="column pk" data-column="id" data-nullable="false"><title>主键</title>id</text><text x="1929" y="405" text-anchor="end" class="type">BIGINT</text><text x="1560" y="422" class="column" data-column="source_key" data-nullable="false"><title>渠道来源键</title>source_key</text><text x="1929" y="422" text-anchor="end" class="type">VARCHAR(256)</text><text x="1560" y="439" class="column" data-column="status" data-nullable="false"><title>简历状态 1 待解析、2 解析中、3 已入库、4 解析失败、5 待复核、6 无效</title>status</text><text x="1929" y="439" text-anchor="end" class="type">TINYINT UNSIGNED</text></g>
+  <g id="sys_operation_log" data-graph-role="node" data-node-id="sys_operation_log" data-graph-bounds="68 651 428 830" data-section="operation-domain" data-schema="6. common.sql" data-domain="local"><title>sys_operation_log · 业务对象操作历史</title><rect x="68" y="651" width="360" height="179" fill="#ffffff" rx="8"/><path d="M 68 697 V 659 Q 68 651 76 651 H 420 Q 428 651 428 659 V 697 Z" fill="#dcefeb"/><rect x="68" y="651" width="360" height="179" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8"/><line x1="69" y1="697" x2="427" y2="697" stroke="#e2e8f0"/><text x="83" y="672" class="table">sys_operation_log</text><text x="83" y="688" class="caption" fill="#115e59">业务对象操作历史</text><text x="83" y="716" class="pk-tag">PK</text><text x="110" y="716" class="column pk" data-column="id" data-nullable="false"><title>主键</title>id</text><text x="413" y="716" text-anchor="end" class="type">BIGINT</text><text x="110" y="733" class="column" data-column="domain" data-nullable="false"><title>业务域 resume 简历，预留 job 职位、talent 人才</title>domain</text><text x="413" y="733" text-anchor="end" class="type">VARCHAR(16)</text><text x="110" y="750" class="column ref" data-column="subject_id" data-nullable="false"><title>所属业务域内的对象 ID</title>subject_id</text><text x="413" y="750" text-anchor="end" class="type">BIGINT</text><text x="110" y="767" class="column" data-column="action" data-nullable="false"><title>操作动作名称，如修改简历资料、确认档案并归属人才</title>action</text><text x="413" y="767" text-anchor="end" class="type">VARCHAR(64)</text><text x="110" y="784" class="column" data-column="reason" data-nullable="true"><title>操作原因</title>reason</text><text x="413" y="784" text-anchor="end" class="type">VARCHAR(1000) ?</text><text x="110" y="801" class="column" data-column="created_by" data-nullable="false"><title>操作人</title>created_by</text><text x="413" y="801" text-anchor="end" class="type">VARCHAR(64)</text><text x="110" y="818" class="column" data-column="created_at" data-nullable="false"><title>操作时间</title>created_at</text><text x="413" y="818" text-anchor="end" class="type">DATETIME(3)</text></g>
+  <g id="sys_export" data-graph-role="node" data-node-id="sys_export" data-graph-bounds="552 651 985 847" data-section="export-domain" data-schema="6. common.sql" data-domain="local"><title>sys_export · 异步导出任务</title><rect x="552" y="651" width="433" height="196" fill="#ffffff" rx="8"/><path d="M 552 697 V 659 Q 552 651 560 651 H 977 Q 985 651 985 659 V 697 Z" fill="#ede9fe"/><rect x="552" y="651" width="433" height="196" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8"/><line x1="553" y1="697" x2="984" y2="697" stroke="#e2e8f0"/><text x="567" y="672" class="table">sys_export</text><text x="567" y="688" class="caption" fill="#5b21b6">异步导出任务</text><text x="567" y="716" class="pk-tag">PK</text><text x="594" y="716" class="column pk" data-column="id" data-nullable="false"><title>主键</title>id</text><text x="970" y="716" text-anchor="end" class="type">BIGINT</text><text x="594" y="733" class="column" data-column="domain" data-nullable="false"><title>业务域 resume 简历，预留 job 职位、talent 人才</title>domain</text><text x="970" y="733" text-anchor="end" class="type">VARCHAR(16)</text><text x="594" y="750" class="column" data-column="kind" data-nullable="false"><title>导出格式 xlsx Excel 表格、zip 原件压缩包</title>kind</text><text x="970" y="750" text-anchor="end" class="type">VARCHAR(16)</text><text x="594" y="767" class="column" data-column="status" data-nullable="false"><title>任务状态 pending 待执行、running 执行中、ready 已生成、failed 失败</title>status</text><text x="970" y="767" text-anchor="end" class="type">VARCHAR(16)</text><text x="594" y="784" class="column" data-column="retry_of" data-nullable="true"><title>原导出任务 ID</title>retry_of</text><text x="970" y="784" text-anchor="end" class="type">BIGINT ?</text><text x="594" y="801" class="column" data-column="item_count" data-nullable="false"><title>导出条目数</title>item_count</text><text x="970" y="801" text-anchor="end" class="type">SMALLINT UNSIGNED</text><text x="594" y="818" class="column ref" data-column="file_id" data-nullable="true"><title>导出产物的对象存储键</title>file_id</text><text x="970" y="818" text-anchor="end" class="type">VARCHAR(128) ?</text><text x="594" y="835" class="column" data-column="finished_at" data-nullable="true"><title>任务结束时间</title>finished_at</text><text x="970" y="835" text-anchor="end" class="type">DATETIME(3) ?</text></g>
+  <g id="sys_export_item" data-graph-role="node" data-node-id="sys_export_item" data-graph-bounds="1120 651 1590 853" data-section="export-domain" data-schema="6. common.sql" data-domain="local"><title>sys_export_item · 导出输入清单</title><rect x="1120" y="651" width="470" height="202" fill="#ffffff" rx="8"/><path d="M 1120 697 V 659 Q 1120 651 1128 651 H 1582 Q 1590 651 1590 659 V 697 Z" fill="#ede9fe"/><rect x="1120" y="651" width="470" height="202" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8"/><line x1="1121" y1="697" x2="1589" y2="697" stroke="#e2e8f0"/><text x="1135" y="672" class="table">sys_export_item</text><text x="1135" y="688" class="caption" fill="#5b21b6">导出输入清单</text><text x="1135" y="716" class="pk-tag">PK</text><text x="1162" y="716" class="column pk" data-column="id" data-nullable="false"><title>主键</title>id</text><text x="1575" y="716" text-anchor="end" class="type">BIGINT</text><text x="1162" y="733" class="column ref" data-column="export_id" data-nullable="false"><title>导出任务 ID</title>export_id</text><text x="1575" y="733" text-anchor="end" class="type">BIGINT</text><text x="1162" y="750" class="column" data-column="ordinal" data-nullable="false"><title>导出顺序 从 1 开始</title>ordinal</text><text x="1575" y="750" text-anchor="end" class="type">SMALLINT UNSIGNED</text><text x="1162" y="767" class="column ref" data-column="subject_id" data-nullable="false"><title>所属业务域内的对象 ID</title>subject_id</text><text x="1575" y="767" text-anchor="end" class="type">BIGINT</text><text x="1162" y="784" class="column" data-column="payload_cipher" data-nullable="true"><title>受理时固定的结构化资料密文</title>payload_cipher</text><text x="1575" y="784" text-anchor="end" class="type">MEDIUMBLOB ?</text><text x="1162" y="801" class="column ref" data-column="file_id" data-nullable="true"><title>原件文件 ID</title>file_id</text><text x="1575" y="801" text-anchor="end" class="type">VARCHAR(128) ?</text><text x="1162" y="818" class="column" data-column="file_name" data-nullable="true"><title>原件名称</title>file_name</text><text x="1575" y="818" text-anchor="end" class="type">VARCHAR(256) ?</text><line x1="1135" y1="829" x2="1575" y2="829" stroke="#e2e8f0"/><text x="1135" y="843" class="uk-tag">UK</text><text x="1162" y="843" class="unique">export_id, ordinal</text></g>
+  <g id="sys_talent_search_refresh" data-graph-role="node" data-node-id="sys_talent_search_refresh" data-graph-bounds="1700 651 2080 813" data-section="search-domain" data-schema="6. common.sql" data-domain="local"><title>sys_talent_search_refresh · 人才索引刷新队列</title><rect x="1700" y="651" width="380" height="162" fill="#ffffff" rx="8"/><path d="M 1700 697 V 659 Q 1700 651 1708 651 H 2072 Q 2080 651 2080 659 V 697 Z" fill="#dbeafe"/><rect x="1700" y="651" width="380" height="162" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8"/><line x1="1701" y1="697" x2="2079" y2="697" stroke="#e2e8f0"/><text x="1715" y="672" class="table">sys_talent_search_refresh</text><text x="1715" y="688" class="caption" fill="#1e40af">人才索引刷新队列</text><text x="1715" y="716" class="pk-tag">PK</text><text x="1742" y="716" class="column pk" data-column="talent_id" data-nullable="false"><title>所属人才档案 ID</title>talent_id</text><text x="2065" y="716" text-anchor="end" class="type">BIGINT</text><text x="1742" y="733" class="column" data-column="generation" data-nullable="false"><title>需同步到检索索引的目标代次</title>generation</text><text x="2065" y="733" text-anchor="end" class="type">BIGINT UNSIGNED</text><text x="1742" y="750" class="column" data-column="applied_generation" data-nullable="false"><title>词法索引已应用的代次</title>applied_generation</text><text x="2065" y="750" text-anchor="end" class="type">BIGINT UNSIGNED</text><text x="1742" y="767" class="column" data-column="vector_applied_generation" data-nullable="false"><title>向量索引已应用的代次</title>vector_applied_generation</text><text x="2065" y="767" text-anchor="end" class="type">BIGINT UNSIGNED</text><text x="1742" y="784" class="column" data-column="retry_at" data-nullable="true"><title>词法索引失败后最早可重试时间</title>retry_at</text><text x="2065" y="784" text-anchor="end" class="type">DATETIME(3) ?</text><text x="1742" y="801" class="column" data-column="next_check_on" data-nullable="true"><title>人才检索索引下次需要按日期重查的时间</title>next_check_on</text><text x="2065" y="801" text-anchor="end" class="type">DATE ?</text></g>
+  <g id="talent" class="compact" data-graph-role="node" data-node-id="talent" data-graph-bounds="2140 651 2462 762" data-section="search-domain" data-schema="2. schema_talent.sql" data-domain="external"><title>talent · 人才主档</title><rect x="2140" y="651" width="322" height="111" fill="#ffffff" rx="8"/><path d="M 2140 697 V 659 Q 2140 651 2148 651 H 2454 Q 2462 651 2462 659 V 697 Z" fill="#edf2f7"/><rect x="2140" y="651" width="322" height="111" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8"/><line x1="2141" y1="697" x2="2461" y2="697" stroke="#e2e8f0"/><text x="2155" y="672" class="table">talent</text><text x="2155" y="688" class="caption" fill="#334155">人才主档</text><text x="2155" y="716" class="pk-tag">PK</text><text x="2175" y="716" class="column pk" data-column="id" data-nullable="false"><title>人才主键</title>id</text><text x="2447" y="716" text-anchor="end" class="type">BIGINT</text><text x="2175" y="733" class="column" data-column="state" data-nullable="false"><title>档案状态 1 正常、2 停用、3 已归档、4 已合并</title>state</text><text x="2447" y="733" text-anchor="end" class="type">TINYINT UNSIGNED</text><text x="2175" y="750" class="column ref" data-column="resume_primary_id" data-nullable="true"><title>主简历 ID</title>resume_primary_id</text><text x="2447" y="750" text-anchor="end" class="type">BIGINT ?</text></g>
+  <text x="762" y="244" class="cardinality" data-graph-role="label" data-owner="parse_task--parse_snapshot--parse_task_id" text-anchor="end">0..*</text>
+  <text x="1510" y="244" class="cardinality" data-graph-role="label" data-owner="parse_snapshot--job--instance_id:job" text-anchor="end">0..1</text>
+  <text x="1510" y="400" class="cardinality" data-graph-role="label" data-owner="parse_snapshot--resume--instance_id:resume" text-anchor="end">0..1</text>
+  <text x="1112" y="728" class="cardinality" data-graph-role="label" data-owner="sys_export--sys_export_item--export_id" text-anchor="end">0..*</text>
+  <text x="2088" y="724" class="cardinality" data-graph-role="label" data-owner="talent--sys_talent_search_refresh--talent_id" text-anchor="start">0..1</text>
+  <g id="legend" data-graph-role="reserved">
+    <line x1="42" y1="916" x2="90" y2="916" class="logic"/>
+    <text x="101" y="920" class="note">应用层逻辑关联</text>
+    <line x1="228" y1="916" x2="276" y2="916" class="physical"/>
+    <text x="287" y="920" class="note">数据库外键</text>
+    <text x="425" y="920" class="note">PK 主键 · UK 唯一键 · ? 允许为空 · 1 / 0..1 / 0..* 基数</text>
+    <text x="42" y="941" class="source">字段定义：docs/schema/ · 展示关键字段，业务字段说明可悬停查看</text>
   </g>
 </svg>

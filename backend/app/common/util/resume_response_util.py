@@ -68,14 +68,16 @@ def parse_attempt_response(row) -> ParseAttempt:
 def _age_on(
     year: int | None, month: int | None, day: int | None, today: date
 ) -> int | None:
-    if year is None or month is None or day is None:
+    if year is None or month is None:
         return None
     try:
-        birthday = date(year, month, day)
+        birthday = date(year, month, day if day is not None else 1)
     except ValueError:
         return None
     if birthday > today:
         return None
+    if day is None:
+        return today.year - year - (today.month < month)
     return today.year - year - ((today.month, today.day) < (month, day))
 
 
@@ -170,7 +172,7 @@ def resume_item_response(
         current_location=row["current_location"],
         gender_code=row["gender_code"],
         age=age,
-        reported_age=row["reported_age"],
+        work_duration_years=row.get("work_duration_years"),
         birth_year=birth_year,
         work_duration_months=row["work_duration_months"],
         education_level=top_education.education_level if top_education else None,

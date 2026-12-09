@@ -6,8 +6,8 @@ from urllib.parse import urlsplit
 from playwright.sync_api import expect, sync_playwright
 
 CHAPTERS = [
-    "基本信息", "供需与意向", "行业与企业", "岗位与职能", "经历与项目",
-    "证书与语言", "技能与方法", "风险与人工核实",
+    "教育经历", "求职意向", "行业与企业", "岗位与职能", "经历与项目",
+    "证书与语言", "技能与方法", "风险提示",
 ]
 SNIPPET = "仅允许出现在来源与字段证据的合成原文"
 
@@ -34,6 +34,7 @@ def exercise(browser, origin, person, width):
             assert response.ok
             payload = response.json()
             profile = payload["data"]
+            profile["strengths"] = [{"title": "合成个人优势", "code": "ACCEPTANCE", "detail": "", "evidence": []}]
             profile["riskAssessment"] = {
                 "ruleVersion": "ui-acceptance",
                 "assessedOn": "2026-12-09",
@@ -57,6 +58,9 @@ def exercise(browser, origin, person, width):
     dialog = page.get_by_role("dialog", name="人才档案")
     expect(dialog.get_by_role("navigation", name="人才画像目录")).to_be_visible()
     expect(dialog.locator(".portrait-chapter > header > h3")).to_have_text(CHAPTERS)
+    expect(dialog.get_by_role("heading", name="个人优势", exact=True)).to_be_visible()
+    expect(dialog.get_by_text("合成个人优势", exact=True)).to_be_visible()
+    expect(dialog.get_by_text("待人工核对", exact=True)).to_have_count(0)
     expect(dialog.get_by_text("人才事实", exact=True)).to_be_visible()
     risk = dialog.get_by_role("region", name=CHAPTERS[-1], exact=True)
     expect(risk.get_by_text("合成日期冲突", exact=True)).to_be_visible()

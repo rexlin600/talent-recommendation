@@ -3,7 +3,7 @@
 from sqlalchemy import String, and_, case, column, func, literal, select, table
 
 from app.common.enums.resume_enums import ResumeStatus
-from app.models.resume import resume, resume_basic
+from app.models.resume import resume, resume_archive_state, resume_basic
 from app.models.talent import talent, talent_resume
 
 _REGION = table(
@@ -19,10 +19,14 @@ _REGION = table(
 
 def confirmed_resume(document=resume):
     r = document.c
+    state = resume_archive_state.alias()
     return and_(
         r.is_deleted == 0,
-        r.confirmed_at.is_not(None),
         r.status != ResumeStatus.INVALID,
+        select(state.c.resume_id)
+        .where(state.c.resume_id == r.id, state.c.confirmed_at.is_not(None))
+        .correlate(document)
+        .exists(),
     )
 
 
@@ -37,12 +41,17 @@ def primary_resume_source(source=talent, *, document=resume, basic=resume_basic)
         .correlate(talent, document)
         .exists()
     )
-    return source.outerjoin(
+    result = source.outerjoin(
         document,
         and_(
             r.id == t.resume_primary_id, confirmed_resume(document), belongs_to_talent
         ),
-    ).outerjoin(basic, and_(basic.c.resume_id == r.id, basic.c.is_deleted == 0))
+    )
+    if document is resume:
+        result = result.outerjoin(
+            resume_archive_state, resume_archive_state.c.resume_id == r.id
+        )
+    return result.outerjoin(basic, and_(basic.c.resume_id == r.id, basic.c.is_deleted == 0))
 
 
 def _legacy_region_path(code):
@@ -93,7 +102,7 @@ def _legacy_region_path(code):
 
 
 def primary_resume_city(code, raw, recorded):
-    snapshot = resume.c.portrait_knowledge_snapshot
+    snapshot = resume_archive_state.c.portrait_knowledge_snapshot
     # The region code sits in a dynamic JSON path keyed by its stored text code.
     path = literal('$."knowledge"."region_paths".') + func.json_quote(code)
     resolved = case(

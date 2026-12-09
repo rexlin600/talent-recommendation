@@ -17,6 +17,7 @@ from app.common.util.resume_file_util import (
 )
 from app.exception.resume_errors import CloudError, ParseFailure
 from app.models.job import job_parse_snapshot
+from app.models.parsing import ParseBatchType
 from app.prompts.job import read_prompt
 from app.services.job.document import (
     MAX_JOB_FILE_BYTES,
@@ -38,6 +39,7 @@ _PAGE = re.compile(r"(?m)^\[\[PAGE ([1-9]\d{0,2})\]\][ \t]*(?:\n|$)")
 class JobCloud(CloudResume):
     _file_scope = "job"
     _parse_task = job_parse_snapshot
+    _batch_type = ParseBatchType.JOB
     _running_status = JobParseStatus.RUNNING
     _terminal_statuses = (
         JobParseStatus.SUCCEEDED,

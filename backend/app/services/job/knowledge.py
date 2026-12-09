@@ -6,6 +6,8 @@ from collections import defaultdict
 from sqlalchemy import JSON, column, select, table
 
 from app.common.util.resume_text_util import resume_lookup_key
+from app.exception.error_codes import ErrorCode
+from app.exception.errors import BusinessError
 from app.models.knowledge import CATALOGS
 from app.services.resume.dictionary import _catalog_entries, _entry_names
 
@@ -21,12 +23,39 @@ _REGION = table(
 )
 
 
-def resolve_job_industry_name(connection, concept_code):
+def job_standard_label(connection, catalog_name, concept_code):
     if not concept_code:
         return None
-    catalog = CATALOGS["industry"]
+    catalog = CATALOGS[catalog_name]
     entries = _catalog_entries(connection, catalog, references=(concept_code,))
     return entries[0][catalog.label] if entries else None
+
+
+def resolve_job_industry_name(connection, concept_code):
+    return job_standard_label(connection, "industry", concept_code)
+
+
+def validate_job_standard_fields(connection, fields):
+    for kind, name_key, code_key in (
+        ("position", "standard_title", "title_concept_code"),
+        ("industry", "standard_industry", "industry_concept_code"),
+    ):
+        name_added = name_key in fields
+        name = fields.pop(name_key, None)
+        code_added = code_key in fields
+        code = fields.get(code_key)
+        matches = _matching_entries(connection, kind, name) if name else []
+        if name and (
+            len(matches) != 1
+            or code is not None and matches[0][CATALOGS[kind].reference] != code
+        ):
+            raise BusinessError(ErrorCode.INVALID_REQUEST, "标准岗位或行业名称无法唯一匹配知识库，请核对名称和编码。")
+        if code and not job_standard_label(connection, kind, code):
+            raise BusinessError(ErrorCode.INVALID_REQUEST, "填写的标准岗位或行业编码不在生效知识库中。")
+        if name:
+            fields[code_key] = matches[0][CATALOGS[kind].reference]
+        elif name_added and not code_added:
+            fields[code_key] = None
 
 
 def _matching_entries(connection, catalog_name, name):
@@ -178,7 +207,20 @@ class JobRegions:
             for field in ("province_code", "city_code", "district_code")
             if (value := row.get(field)) in self.regions
         }
-        label = row.get("work_city") or ""
+        component_fields = ("province_name", "city_name", "district_name")
+        label = "/".join(str(row[key]).strip() for key in component_fields if row.get(key)) or row.get("work_city") or ""
+        if label:
+            row["work_city"] = label
+        if label and not any(row.get(key) for key in component_fields):
+            parts = label.split("/", maxsplit=2)
+            if len(parts) > 1:
+                row.update(zip(component_fields, parts, strict=False))
+            else:
+                field = (
+                    "district_name" if row.get("district_code") or label.endswith(("区", "县", "旗")) else
+                    "province_name" if row.get("province_code") or label.endswith(("省", "自治区")) else "city_name"
+                )
+                row[field] = label
         original = row.get("location_text") or ""
         from_label = self._targets(label) if label else set()
         from_original = self._targets(original) if original else set()
@@ -230,6 +272,9 @@ class JobRegions:
             or province["region_name"] in original
         ):
             city_name = province["region_name"]
+        row["province_name"] = province_name
+        row["city_name"] = city_name
+        row["district_name"] = district["region_name"] if district else None
         row["province_code"] = province["region_code"]
         row["city_code"] = (
             city["region_code"]
@@ -277,6 +322,11 @@ def resolve_job_fields(
         entries = _matching_entries(connection, "position", title)
         if len(entries) == 1:
             profile["title_concept_code"] = entries[0]["concept_code"]
+    industry_names = tuple(dict.fromkeys(
+        name for name in industry_names if name
+    )) or ((profile["industry_name"],) if profile.get("industry_name") else ())
+    if industry_names:
+        profile.setdefault("industry_name", industry_names[0][:192])
     _resolve_industry(connection, profile, industry_names)
     locations = details.get("job_work_address")
     if locations:

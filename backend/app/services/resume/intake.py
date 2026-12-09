@@ -57,8 +57,11 @@ from app.dao.system import write_operation_log
 from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError
 from app.exception.resume_errors import ParseFailure
+from app.models.parsing import ParseBatchType
 from app.models.resume import (
     resume,
+    resume_archive_source,
+    resume_archive_state,
     resume_parse_task,
 )
 from app.models.talent import talent_resume
@@ -145,7 +148,7 @@ BATCH_DOCUMENT_COLUMNS = (
     resume.c.status,
     resume.c.is_deleted,
     resume.c.created_at,
-    resume.c.confirmed_at,
+    resume_archive_state.c.confirmed_at,
 )
 
 
@@ -156,7 +159,7 @@ def _batch_receipt_query():
         talent_resume.c.bind_method,
         talent_resume.c.bind_reason,
     ).select_from(
-        resume.outerjoin(
+        resume_archive_source.outerjoin(
             talent_resume,
             (talent_resume.c.resume_id == resume.c.id)
             & (talent_resume.c.is_deleted == 0),
@@ -172,13 +175,13 @@ class IntakeService:
         self.actor = settings.resume_actor
         self._recovery_cursor: str | None = None
 
-    def _register_document(self, connection, **values) -> IntakeReceipt:
+    def _register_document(self, connection, *, batch_key=None, batch_label=None, **values) -> IntakeReceipt:
         dao = ResumeDAO(connection)
         record = dao.insert_document(actor=self.actor, **values)
         task = resume_parse_task.c
         task_id = connection.scalar(
             select(task.id)
-            .where(task.resume_id == record["id"], task.is_deleted == 0)
+            .where(task.resume_id == record["id"], task.is_deleted == 0, task.batch_type == ParseBatchType.RESUME)
             .order_by(task.attempt_no)
             .limit(1)
             .with_for_update()
@@ -189,7 +192,7 @@ class IntakeService:
             )
         replayed = task_id is not None or record["status"] != ResumeStatus.PENDING
         if not replayed:
-            task_id = dao.next_attempt(record["id"], self.actor)
+            task_id = dao.next_attempt(record["id"], self.actor, batch_key=batch_key, batch_label=batch_label)
             write_operation_log(
                 connection,
                 RESUME_DOMAIN,
@@ -297,6 +300,8 @@ class IntakeService:
                         connection,
                         channel_code=params.channel_code,
                         source_key=f"upload:{params.batch_key}:{file.ordinal}",
+                        batch_key=f"upload:{params.batch_key}",
+                        batch_label=params.source_label,
                         sha256=file.digest,
                         ingest_method=params.ingest_method,
                         file_id=file_id,
@@ -574,6 +579,7 @@ class IntakeService:
             if keys:
                 rows = connection.execute(
                     select(*BATCH_DOCUMENT_COLUMNS)
+                    .select_from(resume_archive_source)
                     .where(self._batch_rows(), batch_key.in_(keys))
                     .order_by(resume.c.id)
                 ).mappings()

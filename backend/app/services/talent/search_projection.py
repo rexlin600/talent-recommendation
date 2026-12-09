@@ -8,10 +8,11 @@ from elasticsearch import ApiError, TransportError
 from sqlalchemy import and_, or_, select, update
 
 from app.common.constants.talent_constants import RECALL_LABEL_SIGNAL
-from app.common.enums.talent_enums import ProfileState, TalentState
+from app.common.enums.talent_enums import ContactConsent, ProfileState, TalentState
 from app.common.facets import FACETS, RECALL
 from app.common.util.database_util import database_now
 from app.core.search.connection import create_elasticsearch
+from app.dao.talent_contact_preferences import consent_status
 from app.exception.errors import MissingSetting
 from app.models.system import sys_talent_search_refresh
 from app.models.talent import talent, talent_portrait, talent_portrait_signal
@@ -69,7 +70,7 @@ def can_recommend(today):
         t.state == TalentState.ACTIVE,
         t.is_deleted == 0,
         t.do_not_contact == 0,
-        t.contact_consent_status != 2,
+        consent_status() != int(ContactConsent.REVOKED),
         t.job_search_status != 3,
         or_(t.retention_until.is_(None), t.retention_until >= today),
         p.is_deleted == 0,

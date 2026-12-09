@@ -13,13 +13,13 @@ const props = defineProps<{ kind: PortraitExperienceKind; portrait?: TalentPortr
 const sections = {
   education: {
     titleKeys: ['school_name', 'major_name'],
-    fields: [['school_name', '院校'], ['major_name', '专业'], ['degree_name', '学位'], ['education_level', '学历层次'],
+    fields: [['school_name', '院校'], ['major_name', '专业'], ['degree_name', '学位'], ['education_level', '学历'],
       ['is_full_time', '学习方式'], ['is_unified_admission', '招生方式']],
     longFields: [['coursework', '主修课程'], ['activity_description', '学习与校园经历']],
   },
   work: {
     titleKeys: ['company_name', 'position_title', 'role_name'],
-    fields: [['company_name', '公司'], ['position_title', '岗位'], ['role_name', '角色'], ['industry_name', '行业'], ['employer_nature', '企业属性'],
+    fields: [['company_name', '公司'], ['position_title', '任职岗位'], ['role_name', '角色'], ['industry_name', '行业'], ['employer_nature', '企业属性'],
       ['function_name', '职能'], ['department_name', '部门'], ['work_city', '工作城市'], ['employment_type', '雇佣类型'], ['team_size', '团队人数']],
     longFields: [['responsibilities', '职责'], ['work_content', '工作内容'], ['work_achievements', '工作成果']],
   },

@@ -12,7 +12,7 @@ from app.core.database.engine import database_engine
 from app.dao import talent_profile as dao
 from app.dao.talent_construction import mark_revised_source_pending
 from app.models import resume as r
-from app.models.knowledge import kb_mapping_occurrence
+from app.models.knowledge import audit_kb_mapping_occurrence
 from app.models.system import sys_talent_search_refresh
 from app.models.talent import (
     talent,
@@ -320,9 +320,13 @@ class PortraitDAOMySQLTests(unittest.TestCase):
             talent_portrait_signal,
             sys_talent_search_refresh,
             r.resume,
-            *dao._FACT_COLUMNS,
+            r.resume_archive_state,
+            r.resume_award,
+            *(model for model in dao._FACT_COLUMNS if model not in (
+                dao._awards, dao._certificates, dao._evaluations
+            )),
             talent_portrait_supplement,
-            kb_mapping_occurrence,
+            audit_kb_mapping_occurrence,
         ]
         for name in [model.name for model in models] + ["kb_skill"]:
             ddl = self.c.exec_driver_sql(f"SHOW CREATE TABLE `{name}`").one()[1]
@@ -339,9 +343,12 @@ class PortraitDAOMySQLTests(unittest.TestCase):
                     source_key=str(doc_id),
                     sha256="0" * 64,
                     fetched_at=datetime(2025, 1, 1),
-                    confirmed_at=datetime(2025, 1, 2),
                     status=3,
-                    revision=doc_id,
+                )
+            )
+            self.c.execute(
+                insert(r.resume_archive_state).values(
+                    resume_id=doc_id, confirmed_at=datetime(2025, 1, 2), revision=doc_id,
                 )
             )
             self.c.execute(
@@ -370,18 +377,18 @@ class PortraitDAOMySQLTests(unittest.TestCase):
             )
         )
         self.c.execute(
-            insert(r.resume_certificate).values(
-                id=102, resume_id=22, certificate_name="证书甲"
+            insert(r.resume_award).values(
+                kind=2, id=102, resume_id=22, award_name="证书甲"
             )
         )
         self.c.execute(
-            insert(r.resume_certificate).values(
-                id=103, resume_id=22, certificate_name="未采纳"
+            insert(r.resume_award).values(
+                kind=2, id=103, resume_id=22, award_name="未采纳"
             )
         )
         self.c.execute(
-            insert(r.resume_certificate).values(
-                id=104, resume_id=23, certificate_name="不同归属"
+            insert(r.resume_award).values(
+                kind=2, id=104, resume_id=23, award_name="不同归属"
             )
         )
         self.c.execute(
@@ -470,15 +477,15 @@ class PortraitDAOMySQLTests(unittest.TestCase):
         self.assertEqual(refreshed["knowledge"]["skill"], {})
         self.assertNotEqual(dao.input_digest(refreshed), dao.input_digest(frozen))
         self.c.execute(
-            update(r.resume_certificate)
-            .where(r.resume_certificate.c.id == 102)
-            .values(certificate_name="变更")
+            update(r.resume_award)
+            .where(r.resume_award.c.id == 102)
+            .values(award_name="变更")
         )
         changed = dao.freeze_inputs(self.c, 1)
         self.assertEqual(changed["facts"]["resume_certificate"], [])
         self.assertEqual(changed["sources"], [{"resume_id": 21, "revision": 21}])
         self.c.execute(
-            update(r.resume).where(r.resume.c.id == 21).values(confirmed_at=None)
+            update(r.resume_archive_state).where(r.resume_archive_state.c.resume_id == 21).values(confirmed_at=None)
         )
         self.assertIsNone(dao.freeze_inputs(self.c, 1))
 
@@ -606,8 +613,8 @@ class PortraitDAOMySQLTests(unittest.TestCase):
     ):
         manifest = dao.source_manifest(dao.freeze_inputs(self.c, 1))
         self.c.execute(
-            update(r.resume)
-            .where(r.resume.c.id == 21)
+            update(r.resume_archive_state)
+            .where(r.resume_archive_state.c.resume_id == 21)
             .values(portrait_knowledge_snapshot=None)
         )
         with self.assertRaises(dao.MissingResumeKnowledgeSnapshot):

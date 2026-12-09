@@ -7,6 +7,7 @@ from typing import Annotated, Literal
 
 from pydantic import (
     AfterValidator,
+    AliasChoices,
     AwareDatetime,
     BaseModel,
     ConfigDict,
@@ -58,7 +59,7 @@ ListItem = Annotated[
 Benefit = Annotated[
     str,
     StringConstraints(
-        strip_whitespace=True, max_length=500, pattern=r"^[^/\n]+/[^\n]+$"
+        strip_whitespace=True, min_length=1, max_length=500, pattern=r"^[^\n\r]+$"
     ),
 ]
 Code = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9._-]{1,12}$")]
@@ -100,17 +101,26 @@ class JobProfileFields(JobData):
     title_concept_code: Concept | None = None
     source_job_no: str | None = Field(default=None, max_length=128)
     company_name: str | None = Field(default=None, max_length=192)
-    work_city: str | None = Field(default=None, max_length=128)
+    work_city: str | None = Field(default=None, max_length=386)
     work_city_code: Code | None = None
     salary_min: Salary | None = None
     salary_max: Salary | None = None
     salary_currency: str | None = Field(default=None, pattern=r"^[A-Z]{3}$")
     salary_period: Literal[1, 2, 3, 4] | None = None
     industry_concept_code: Concept | None = None
+    industry_name: str | None = Field(default=None, max_length=192)
+    standard_title: str | None = Field(default=None, max_length=192)
+    standard_industry: str | None = Field(default=None, max_length=192)
     summary_text: str | None = Field(default=None, max_length=100)
     responsibilities: list[ListItem] | None = Field(default=None, max_length=100)
     work_context: list[ListItem] | None = Field(default=None, max_length=100)
-    qualification_text: Text | None = None
+    qualification_text: Text | None = None  # Legacy parser/snapshot input.
+    qualification_summary: str | None = Field(default=None, max_length=100)
+    qualifications: list[ListItem] | None = Field(default=None, max_length=100)
+    qualification_notes: Text | None = None
+    content_summary: str | None = Field(default=None, max_length=100)
+    content_items: list[ListItem] | None = Field(default=None, max_length=100)
+    content_notes: Text | None = None
     planned_headcount: UInt | None = None
     urgency: JobUrgency | None = None
     recruitment_purpose: RecruitmentPurpose | None = None
@@ -129,11 +139,14 @@ class JobProfileFields(JobData):
 
 class JobWorkAddressFields(JobData):
     sort_order: UShort
-    work_city: str | None = Field(default=None, max_length=128)
+    work_city: str | None = Field(default=None, max_length=386)
     province_code: Code | None = None
     city_code: Code | None = None
     district_code: Code | None = None
-    location_text: str = Field(min_length=1, max_length=300)
+    province_name: str | None = Field(default=None, max_length=128)
+    city_name: str | None = Field(default=None, max_length=128)
+    district_name: str | None = Field(default=None, max_length=128)
+    location_text: str | None = Field(default=None, max_length=300)
     address_detail: str | None = Field(default=None, max_length=300)
 
 
@@ -145,6 +158,7 @@ class JobEmploymentPlanFields(JobData):
     pay_policy: PayPolicy | None = None
     off_job_training: bool | None = None
     pay_description: str | None = Field(default=None, max_length=500)
+    assessment_items: list[ListItem] | None = Field(default=None, max_length=100)
     assessment_text: Text | None = None
     notes: Text | None = None
 
@@ -156,6 +170,7 @@ class JobEmploymentPlanFields(JobData):
             self.pay_policy,
             self.off_job_training,
             self.pay_description,
+            self.assessment_items,
             self.assessment_text,
             self.notes,
         )
@@ -178,16 +193,19 @@ class JobEmploymentPlanFields(JobData):
 class JobOnboardingFields(JobData):
     need_offer: bool | None = None
     items: list[ListItem] | None = Field(default=None, max_length=100)
+    notes: Text | None = None
 
 
 class JobInterviewFields(JobData):
     round_no: UShort
     process_summary: Text | None = None
     mode: InterviewMode | None = None
-    interviewer_role: str | None = Field(default=None, max_length=128)
+    contact_id: RecordId | None = None
+    interviewer_role: str | None = Field(default=None, max_length=128)  # Legacy snapshots
     location_text: str | None = Field(default=None, max_length=300)
     schedule_text: str | None = Field(default=None, max_length=300)
-    feedback_days: UShort | None = None
+    feedback_time: str | None = Field(default=None, max_length=300)
+    feedback_days: UShort | None = None  # Legacy snapshots
     materials: Text | None = None
     notes: Text | None = None
 
@@ -195,9 +213,11 @@ class JobInterviewFields(JobData):
     def check_round(self):
         round_fields = (
             self.mode,
+            self.contact_id,
             self.interviewer_role,
             self.location_text,
             self.schedule_text,
+            self.feedback_time,
             self.feedback_days,
             self.materials,
             self.notes,
@@ -211,7 +231,7 @@ class JobInterviewFields(JobData):
         return self
 
 
-class JobWorkScheduleFields(JobData):
+class JobWorkTimeFields(JobData):
     schedule_text: Text | None = None
     start_time: time | None = None
     end_time: time | None = None
@@ -237,10 +257,12 @@ class JobContactFields(JobData):
 
 
 class JobContactInput(JobContactFields):
+    contact_id: RecordId | None = None
     phone: SecretStr | None = None
     wechat: SecretStr | None = None
+    email: SecretStr | None = None
 
-    @field_validator("phone", "wechat")
+    @field_validator("phone", "wechat", "email")
     @classmethod
     def validate_channel(cls, channel, info):
         if channel is None:
@@ -252,20 +274,24 @@ class JobContactInput(JobContactFields):
             r"[+0-9().# -]*[0-9][+0-9().# -]*", value
         ):
             raise ValueError("电话号码格式无效")
+        if info.field_name == "email" and not fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", value):
+            raise ValueError("邮箱格式无效")
         if not value.isprintable():
             raise ValueError("联系方式包含不可用字符")
         return SecretStr(value)
 
 
 class JobContact(JobContactFields):
+    contact_id: RecordId | None = None
     has_phone: bool = False
     has_wechat: bool = False
+    has_email: bool = False
 
 
 JOB_DETAIL_TABLES = {
-    "work_schedule": "job_work_schedule",
+    "work_time": "job_work_time",
     "work_addresses": "job_work_address",
-    "employment_plan": "job_employment_plan",
+    "work_plan": "job_plan",
     "onboarding": "job_onboarding",
     "interview": "job_interview",
     "contacts": "job_contact",
@@ -273,14 +299,16 @@ JOB_DETAIL_TABLES = {
 
 
 class JobProfileSections(JobData):
-    work_schedule: list[JobWorkScheduleFields] = Field(
-        default_factory=list, max_length=1
+    work_time: list[JobWorkTimeFields] = Field(
+        default_factory=list, max_length=1,
+        validation_alias=AliasChoices("workTime", "work_time", "workSchedule", "work_schedule"),
     )
     work_addresses: list[JobWorkAddressFields] = Field(
         default_factory=list, max_length=100
     )
-    employment_plan: list[JobEmploymentPlanFields] = Field(
-        default_factory=list, max_length=4
+    work_plan: list[JobEmploymentPlanFields] = Field(
+        default_factory=list, max_length=4,
+        validation_alias=AliasChoices("workPlan", "work_plan", "employmentPlan", "employment_plan"),
     )
     onboarding: list[JobOnboardingFields] = Field(default_factory=list, max_length=1)
     interview: list[JobInterviewFields] = Field(default_factory=list, max_length=101)
@@ -290,7 +318,7 @@ class JobProfileSections(JobData):
     def check_duplicates(self):
         for rows, key in (
             (self.work_addresses, "sort_order"),
-            (self.employment_plan, "stage_type"),
+            (self.work_plan, "stage_type"),
             (self.interview, "round_no"),
             (self.contacts, "sort_order"),
         ):
@@ -359,6 +387,8 @@ class UpdateRecruiting(JobEditRequest):
     status: JobStatus
     open_headcount: UInt | None = None
     headcount_change_note: str | None = Field(default=None, max_length=2000)
+    recruiting_started_on: date | None = None
+    recruiting_ends_on: date | None = None
 
 
 class JobPublishTarget(JobEditRequest):
@@ -388,6 +418,7 @@ class JobSummary(JobData):
     open_headcount: int | None
     headcount_change_note: str | None
     recruiting_started_on: date | None
+    recruiting_ends_on: date | None = None
     has_archive: bool
     archive_confirmed: bool
     title: str | None

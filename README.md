@@ -199,14 +199,14 @@ test -f frontend/.env || (umask 077; cp frontend/.env.example frontend/.env)
 
 业务表适用于 MySQL 8.0 和 PolarDB MySQL 8.0。新库按以下顺序执行六份建表 SQL。部署前核对目标业务库的表、列、索引和键。Compose 初始化的 XXL-JOB 使用独立库。
 
-1. [`1. schema_resume.sql`](docs/schema/1.%20schema_resume.sql) 定义简历渠道和平台编码，建立简历文档、解析任务、快照和简历明细。
+1. [`1. schema_resume.sql`](docs/schema/1.%20schema_resume.sql) 定义简历渠道和平台编码，建立简历文档、独立档案流程状态和简历明细。
 2. [`2. schema_talent.sql`](docs/schema/2.%20schema_talent.sql) 建立人才、简历归属、身份线索、疑似匹配和当前画像。
-3. [`3. schema_job.sql`](docs/schema/3.%20schema_job.sql) 建立岗位主表、当前档案、解析批次与快照和独立岗位画像。
+3. [`3. schema_job.sql`](docs/schema/3.%20schema_job.sql) 建立岗位主表、当前档案和独立岗位画像。
 4. [`4. schema_recommend.sql`](docs/schema/4.%20schema_recommend.sql) 保存岗位与人才的匹配结果、首次推荐时间和人工匹配评价。
 5. [`5. schema_kb.sql`](docs/schema/5.%20schema_kb.sql) 建立知识库词条、映射出现项和审核记录。
-6. [`6. common.sql`](docs/schema/6.%20common.sql) 建立各业务域共用的导出任务、导出条目和操作日志。
+6. [`6. common.sql`](docs/schema/6.%20common.sql) 建立共用的解析批次与快照、导出任务及操作日志。
 
-状态取值和工作台文案见[业务表字段与页面状态](docs/schema/README.md)。
+状态取值和工作台文案见[业务表字段与页面状态](docs/schema/README.md)，数据归属与验证要求见[档案与解析存储边界](docs/schema/档案与解析存储边界.md)。
 
 ### 人才与岗位画像统一条件切换
 
@@ -257,7 +257,7 @@ uv --directory backend run --locked python -m app.cli.cutover_portrait_facets --
 
 #### 推荐质量反馈
 
-每条 `talent_job_match` 对应一次确定的岗位与人才匹配结果，保留岗位画像变更令牌、人才画像标识和匹配模型。结果首次正式提供给使用方时记录 `first_recommended_at`。复核人按当时的岗位要求和人才资料给出“匹配”“不匹配”或“信息不足”，可附上判断依据。每条结果保留最近一次评价，重复提供或更正评价均按同一条结果统计。候选人的联系、面试、Offer 和入职由外部招聘系统管理。
+每条 `recommend_match` 对应一次确定的岗位与人才匹配结果，保留岗位画像变更令牌、人才画像标识和匹配模型。结果首次正式提供给使用方时记录 `first_recommended_at`。复核人按当时的岗位要求和人才资料给出“匹配”“不匹配”或“信息不足”，可附上判断依据。每条结果保留最近一次评价，重复提供或更正评价均按同一条结果统计。候选人的联系、面试、Offer 和入职由外部招聘系统管理。
 
 按首次推荐时间选取已提供的结果，可进一步按岗位和模型版本分组。**已评推荐匹配率** = 匹配数 ÷（匹配数 + 不匹配数）。同时展示**可判定评价覆盖率** =（匹配数 + 不匹配数）÷ 已提供结果数，并单列信息不足和未评价数量。分母为零时显示“暂无数据”。查看、采纳和忽略只表示使用方对推荐列表的操作。
 

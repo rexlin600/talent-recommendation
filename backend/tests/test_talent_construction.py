@@ -17,6 +17,7 @@ from app.common.enums.resume_enums import ResumeStatus
 from app.common.enums.talent_enums import MatchStatus, ProfileState
 from app.common.util.resume_crypto_util import ResumeCrypto
 from app.common.util.resume_mapping_util import parse_structured_profile
+from app.dao.resume_contacts import resume_contact_rows
 from app.schemas.resume.profile import Contact
 from app.services.talent.identity import contact_prints, month_bounds
 from tests import test_resume_workflow
@@ -163,14 +164,11 @@ class TalentConstructionTests(unittest.TestCase):
         }
 
     def contact_ids(self, resume_id):
-        return {
-            row["contact_type"]: row["id"]
-            for row in self.rows(
-                "SELECT id, contact_type FROM resume_contact "
-                "WHERE resume_id=:id AND is_deleted=0",
-                id=resume_id,
-            )
-        }
+        with self.engine.connect() as connection:
+            return {
+                row["contact_type"]: row["id"]
+                for row in resume_contact_rows(connection, int(resume_id))
+            }
 
     def confirmed_pair(self):
         source = self.facts()
@@ -274,7 +272,7 @@ class TalentConstructionTests(unittest.TestCase):
         )
         for r in identities:
             self.assertEqual(len(r["key_hash"]), 32)
-            self.assertGreater(r["source_record_id"], 0)
+            self.assertNotEqual(r["source_record_id"], 0)
             self.assertEqual(str(r["talent_id"]), talent_id)
         (work,) = [r for r in identities if r["key_type"] == "COMPANY_NAME"]
         self.assertEqual((work["period_start"], work["period_end"]), (202000, 202100))
@@ -398,6 +396,17 @@ class TalentConstructionTests(unittest.TestCase):
         )
         self.assertEqual(linked["talentConstructionPath"], "secondary_confirmation")
         self.assertIsNotNone(linked["confirmedAt"])
+        for item, expected_outcome in ((original, "new"), (linked, "existing")):
+            (ledger,) = self.rows(
+                "SELECT talent_id, status, bind_type, matched_evidence->>'$.binding.outcome' AS outcome "
+                "FROM talent_match_candidate WHERE resume_id=:id AND is_deleted=0",
+                id=item["id"],
+            )
+            self.assertEqual(str(ledger["talent_id"]), talent_id)
+            self.assertEqual(
+                (ledger["status"], ledger["bind_type"], ledger["outcome"]),
+                (MatchStatus.BOUND, 1, expected_outcome),
+            )
         header = self.profile_header(talent_id)
         self.assertEqual(
             (
@@ -451,8 +460,8 @@ class TalentConstructionTests(unittest.TestCase):
             id=disputed["id"],
         )
         statuses = {str(row["talent_id"]): row["status"] for row in candidates}
-        self.assertEqual(statuses[first["talentId"]], 2)
-        self.assertNotEqual(statuses.get(other["talentId"]), 1)
+        self.assertEqual(statuses[first["talentId"]], MatchStatus.BOUND)
+        self.assertNotIn(other["talentId"], statuses)
         self.confirm(disputed, talent_id=other["talentId"], want=409)
 
         # Two variants of the same email do not contribute to the independent checks.
@@ -466,7 +475,7 @@ class TalentConstructionTests(unittest.TestCase):
         candidate_id = draft["matchCandidates"][0]["talentId"]
         self.action(draft, f"match-candidates/{candidate_id}/reject")
         (candidate,) = self.rows(
-            "SELECT status FROM talent_match_candidate WHERE resume_id=:id ORDER BY id DESC LIMIT 1",
+            "SELECT status FROM talent_match_candidate WHERE resume_id=:id AND talent_id IS NOT NULL ORDER BY id DESC LIMIT 1",
             id=draft["id"],
         )
         self.assertEqual(candidate["status"], 3)
@@ -635,11 +644,12 @@ class TalentConstructionTests(unittest.TestCase):
             (excluded["status"], excluded["matchCandidates"]), (ResumeStatus.REVIEW, [])
         )
         (former_candidate,) = self.rows(
-            "SELECT status FROM talent_match_candidate WHERE resume_id=:id AND talent_id=:talent_id AND is_deleted=0",
+            "SELECT status, is_deleted FROM talent_match_candidate WHERE resume_id=:id AND talent_id=:talent_id",
             id=draft["id"],
             talent_id=talent_id,
         )
-        self.assertEqual(former_candidate["status"], MatchStatus.EXPIRED)
+        self.assertEqual(former_candidate["status"], MatchStatus.PENDING)
+        self.assertGreater(former_candidate["is_deleted"], 0)
 
         revoked = self.set_permission(first, allowed=False)
         self.assertFalse(revoked["identityMatchAllowed"])
@@ -711,10 +721,13 @@ class TalentConstructionTests(unittest.TestCase):
         )
         self.assertEqual(result["matchCandidates"], [])
         history = self.rows(
-            "SELECT status FROM talent_match_candidate WHERE resume_id=:id AND is_deleted=0",
+            "SELECT status, talent_id FROM talent_match_candidate WHERE resume_id=:id AND is_deleted=0",
             id=draft["id"],
         )
-        self.assertEqual([row["status"] for row in history], [MatchStatus.REJECTED])
+        self.assertCountEqual(
+            [(row["status"], row["talent_id"]) for row in history],
+            [(MatchStatus.REJECTED, int(owner["talentId"])), (MatchStatus.PENDING, None)],
+        )
 
     def test_warning_keeps_rechecked_draft_pending_until_manual_confirmation(self):
         profile = self.facts()

@@ -14,8 +14,9 @@ const props = defineProps<{
 defineEmits<{ remove: [] }>()
 
 const contactChannels = [
-  { key: 'phone', flag: 'hasPhone', label: '电话' },
-  { key: 'wechat', flag: 'hasWechat', label: '微信' },
+  { key: 'phone', flag: 'hasPhone', label: '手机号' },
+  { key: 'wechat', flag: 'hasWechat', label: '微信号' },
+  { key: 'email', flag: 'hasEmail', label: '邮箱' },
 ] as const
 
 function updateChannel(key: string, value: string) {

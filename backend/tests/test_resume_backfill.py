@@ -228,7 +228,8 @@ class ResumeBackfillTests(unittest.TestCase):
             [(c.contact_type, c.value) for c in result.profile.contacts],
             [(1, "13800000000"), (2, "sample@example.org")],
         )
-        self.assertEqual(result.profile.basic.reported_age, 28)
+        self.assertIsNone(result.profile.basic.reported_age)
+        self.assertNotIn("basic.reportedAge", result.paths)
         self.assertEqual(result.conflicts, ("contacts.0.value",))
         self.assertNotIn("contacts.2.value", result.paths)
         self.assertEqual(apply(old, new, quotes).profile.contacts, old.contacts)

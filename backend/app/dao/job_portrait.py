@@ -7,16 +7,24 @@ from sqlalchemy import exists, func, or_, select, update
 from sqlalchemy.engine import Connection
 
 from app.common.enums.job_enums import JobParseStatus, JobStatus
-from app.common.facets import FACET_VERSION, facet_for_job_kind
+from app.common.facets import (
+    FACET_VERSION,
+    FACETS,
+    QUALIFICATION,
+    RANKING,
+    facet_for_job_kind,
+)
 from app.common.util.database_util import actor_fields, database_now, inserted, one
 from app.common.util.datetime_util import api_time
 from app.dao.job import JobDAO
 from app.dao.job_requirements import (
     insert_job_requirements,
     read_job_requirements_version,
+    requirement_uses,
 )
 from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError
+from app.models.parsing import ParseBatchType
 from app.models.job import job, job_basic, job_parse_snapshot, job_primary_address
 from app.models.job_portrait import job_portrait
 from app.models.system import sys_operation_log
@@ -46,6 +54,7 @@ from app.services.job.portrait_rules import (
     SCOPED_KINDS,
     comparable_problem,
     condition_metadata,
+    education_allowance,
     is_private_condition_text,
     is_relaxation,
     opportunity_values,
@@ -57,6 +66,9 @@ from app.services.job.portrait_rules import (
     term_label,
     typed_problem,
 )
+
+_SOURCE_ONLY_CONDITIONS = {"candidate_stage", "risk", "work_schedule"}
+
 
 _EXPOSED = (
     "id",
@@ -75,7 +87,7 @@ _PORTRAIT_DIMENSIONS_WITHOUT_OTHER = tuple(
     dimension.model_copy(
         update={"types": [item for item in dimension.types if item.kind != "other"]}
     )
-    if dimension.key == PORTRAIT_KIND_DIMENSIONS["other"]
+    if dimension.key == "risk"
     else dimension
     for dimension in PORTRAIT_DIMENSIONS
 )
@@ -140,6 +152,8 @@ def _differs_from_source(row, baseline):
 def _check_term(row, *, top):
     if is_private_condition_text(row["label"]):
         raise _invalid("画像条件请使用可核对的职业信息。")
+    if top and education_allowance(row):
+        return
     if issue := typed_problem(row) or comparable_problem(row):
         raise _invalid(issue)
     if row["kind"] in OPPORTUNITY_FIELDS and (
@@ -153,6 +167,49 @@ def _check_facet(kind, label, requested):
         kind, label, risk_key=risk_review_key(label) if kind == "risk" else None
     ):
         raise _invalid("条件类型与比较面不一致，请重新选择条件类型。")
+
+
+def _can_convert_review(row):
+    facet = FACETS.get(row["facet_code"])
+    return bool(
+        row["enabled"]
+        and row["use"] == "review"
+        and not education_allowance(row)
+        and row["kind"] not in (_SOURCE_ONLY_CONDITIONS | OPPORTUNITY_FIELDS.keys())
+        and facet
+        and facet.pair_kind not in {"REVIEW_ONLY", "DISPLAY_ONLY"}
+        and ({QUALIFICATION, RANKING} & set(facet.uses))
+    )
+
+
+def _validate_target_use(row, target):
+    from app.services.talent.job_fit import catalog_criteria
+
+    terms = row["rule"]["terms"] if row.get("rule") else (row,)
+    for term in terms:
+        _check_term(term, top=not row.get("rule"))
+    gate, rank, recall = requirement_uses(row)
+    valid = gate if target == "qualification" else rank
+    proposed = row | {
+        "facet_code": facet_for_job_kind(row["kind"], row["label"]),
+        "use_gate": gate,
+        "use_rank": rank,
+        "use_recall": recall,
+    }
+    proposed.update(condition_metadata(proposed))
+
+    def comparable(rule):
+        if rule.options:
+            return all(comparable(option) for option in rule.options)
+        return rule.kind not in {"group", "review", "unresolved", "unrecognized"}
+
+    clauses = list(
+        catalog_criteria(
+            {"portrait_token": "new"}, [proposed], enforce_published_hard=True
+        )
+    )
+    if not valid or not clauses or not all(comparable(rule) for rule in clauses):
+        raise _invalid("该条件缺少可匹配的字段或值。请调整条件类型或内容后保存。")
 
 
 def _recruiting_job():
@@ -220,6 +277,7 @@ class JobPortraitDAO:
             ).where(
                 snapshot.id == fact["parse_snapshot_id"],
                 snapshot.job_id == job_id,
+                snapshot.batch_type == ParseBatchType.JOB,
                 snapshot.is_deleted == 0,
                 snapshot.status == JobParseStatus.SUCCEEDED,
             ),
@@ -250,9 +308,13 @@ class JobPortraitDAO:
     def _qualification_edited(self, job_id: int, current: str | None, snapshot) -> bool:
         parsed = snapshot.parsed_json
         profile = parsed.get("profile") if isinstance(parsed, dict) else None
-        if isinstance(profile, dict) and "qualification_text" in profile:
-            baseline = profile["qualification_text"]
-            if snapshot.parser_version.startswith("job-manual-"):
+        if isinstance(profile, dict) and ("qualifications" in profile or "qualification_text" in profile):
+            baseline = profile.get("qualifications")
+            if isinstance(baseline, list) and all(isinstance(item, str) for item in baseline):
+                baseline = "\n".join(item.strip() for item in baseline if item.strip())
+            elif baseline is None:
+                baseline = profile.get("qualification_text")
+            if (snapshot.parser_version or "").startswith("job-manual-"):
                 return True
             return not (
                 (baseline is None or isinstance(baseline, str))
@@ -406,6 +468,8 @@ class JobPortraitDAO:
             ):
                 item["label"] = f"{MINIMUM_EDUCATION[1]}及以上"
             item.update(condition_metadata(item))
+            item["education_allowance"] = education_allowance(item)
+            item["can_convert"] = _can_convert_review(item)
         return {key: row[key] for key in _EXPOSED} | {
             "job_profile_id": row["id"],
             "finished_at": api_time(row["finished_at"]),
@@ -421,12 +485,33 @@ class JobPortraitDAO:
             and row["state"] in (JobPortraitState.QUEUED, JobPortraitState.RUNNING),
         }
 
-    def calibrate(self, job_id, body, actor):
+    def _editable_publication(self, job_id, expected_change_token):
         if self._head(job_id, lock=True, recruiting_only=True) is None:
             raise _conflict("岗位进入招聘中后才能校准画像。")
         current = self.current(job_id, ready_only=True)
-        if current is None or current["change_token"] != body.expected_change_token:
+        if current is None or current["change_token"] != expected_change_token:
             raise _conflict("岗位画像已更新，请重新读取后再保存。")
+        return current
+
+    def set_condition_enabled(
+        self, job_id, condition_id, expected_change_token, *, enabled, actor
+    ):
+        """Publish a tombstone/restore in the new revision; leave prior facts intact."""
+        current = self._editable_publication(job_id, expected_change_token)
+        previous = next(
+            (row for row in current["conditions"] if row["id"] == condition_id),
+            None,
+        )
+        if previous is None:
+            raise _conflict("该条件已变化，请重新读取岗位画像。")
+        if bool(previous["enabled"]) == enabled:
+            return current
+        return self._publish_adjustment(
+            job_id, current, previous, previous | {"enabled": enabled}, actor
+        )
+
+    def calibrate(self, job_id, body, actor):
+        current = self._editable_publication(job_id, body.expected_change_token)
         rows = current["conditions"]
         edit = body.condition
         _check_facet(edit.kind, edit.label, edit.facet_code)
@@ -435,11 +520,7 @@ class JobPortraitDAO:
         )
         if edit.condition_id is not None and previous is None:
             raise _conflict("该条件已变化，请重新读取岗位画像。")
-        if {edit.kind, (previous or {}).get("kind")} & {
-            "candidate_stage",
-            "risk",
-            "work_schedule",
-        }:
+        if {edit.kind, (previous or {}).get("kind")} & _SOURCE_ONLY_CONDITIONS:
             raise _invalid("请通过岗位档案维护招录范围、风险核验和工作时间说明。")
         if previous is None and not edit.enabled:
             raise _invalid("新增条件需要启用。")
@@ -548,14 +629,45 @@ class JobPortraitDAO:
                     for item in rows
                 ):
                     raise _invalid("已有同类型的机会条件，请校准原条件。")
+        target_use = body.target_use
+        if (
+            target_use is None
+            and row["enabled"]
+            and not education_allowance(row)
+            and previous
+            and previous["use"] == "review"
+            and (content_changed or not previous["enabled"])
+        ):
+            gate, rank, _ = requirement_uses(row)
+            if previous["tier"] != row["tier"] or gate or rank:
+                target_use = "qualification" if row["tier"] == "hard" else "ranking"
+        if content_changed and not edit.rule and row["enabled"]:
+            row["label"] = term_label(row | {"adjustment": True})
+        if target_use is not None:
+            if (
+                previous
+                and previous["use"] == "review"
+                and not education_allowance(previous)
+                and not _can_convert_review(previous | {"enabled": row["enabled"]})
+            ):
+                raise _invalid("该条说明没有可匹配的人才字段，不能作为筛选或排序条件。")
+            _validate_target_use(row, target_use)
         if (
             previous
             and not content_changed
             and row["priority"] == previous["priority"]
             and row["enabled"] == previous["enabled"]
+            and (
+                target_use is None
+                or previous["use_gate" if target_use == "qualification" else "use_rank"]
+            )
         ):
             return current
 
+        return self._publish_adjustment(job_id, current, previous, row, actor)
+
+    def _publish_adjustment(self, job_id, current, previous, row, actor):
+        rows = current["conditions"]
         now = database_now(self.connection)
         old_edit = previous.get("adjustment") if previous else None
         origin = (
@@ -578,8 +690,6 @@ class JobPortraitDAO:
             operation = "relaxed"
         else:
             operation = "calibrated"
-        if content_changed and not edit.rule and row["enabled"]:
-            row["label"] = term_label(row | {"adjustment": True})
         row["adjustment"] = JobPortraitAdjustment(
             operation=operation,
             editor=actor,
@@ -597,7 +707,7 @@ class JobPortraitDAO:
             if previous
             else [*rows, row]
         )
-        if len(project_conditions(adjusted)) != len(adjusted):
+        if row["enabled"] and len(project_conditions(adjusted)) != len(adjusted):
             raise _invalid("已有相同的画像条件。")
         token = uuid4().hex
         versions = self._publish_conditions(

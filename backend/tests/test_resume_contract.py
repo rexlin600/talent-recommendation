@@ -5,6 +5,10 @@ from io import BytesIO
 from unittest.mock import MagicMock, Mock, patch
 from uuid import UUID
 
+from fastapi import APIRouter
+from fastapi.responses import StreamingResponse
+from fastapi.testclient import TestClient
+
 from app.apps.web.api.resume_api import router
 from app.common.enums.resume_enums import ResumeChannel, ResumeStatus
 from app.core.http import create_http_app
@@ -23,9 +27,6 @@ from app.schemas.resume.response import (
     TalentOption,
 )
 from app.services.resume.intake import IntakeService
-from fastapi import APIRouter
-from fastapi.responses import StreamingResponse
-from fastapi.testclient import TestClient
 
 BASE = "/v1/resumes"
 NOW = datetime(2026, 12, 1, 0, tzinfo=UTC)
@@ -54,6 +55,23 @@ class ResumeContractTests(unittest.TestCase):
         self.assertTrue(body["requestId"])
         self.assertEqual(body["requestId"], response.headers["X-Request-ID"])
         return body["data"]
+
+    def test_retry_parse_uses_default_reason_without_changing_other_actions(self):
+        self.service.retry.return_value = self.detail()
+        self.envelope(
+            self.client.post(
+                BASE + f"/{BIG_ID}/parse-tasks", json={"expectedRevision": 7}
+            ),
+            202,
+        )
+        self.assertEqual(self.service.retry.call_args.args[1].reason, "重新解析")
+        self.assertEqual(
+            self.client.post(
+                BASE + f"/{BIG_ID}/cancel-parse", json={"expectedRevision": 7}
+            ).status_code,
+            422,
+        )
+        self.service.cancel.assert_not_called()
 
     def invalid(self, response):
         return self.envelope(response, 422, ErrorCode.INVALID_REQUEST)["fields"]
@@ -516,7 +534,7 @@ class ResumeContractTests(unittest.TestCase):
 
     def test_original_preview_isolates_html_and_retains_download(self):
         content = (
-            b'<html><script></script><p>Resume preview</p>'
+            b"<html><script></script><p>Resume preview</p>"
             b'<img src="https://mypics.zhaopin.cn/avatar/123/456/789/sample.jpg?v=1">'
             b'<img src="https://storage-public.zhaopin.cn/user/sample/image/sample.png">'
             b"</html>"
@@ -562,10 +580,12 @@ class ResumeContractTests(unittest.TestCase):
         )
         self.assertEqual(
             directives["img-src"],
-            ["data:"] + [
+            ["data:"]
+            + [
                 f"https://fecdn{host}.zhaopin.cn/rd6_zhaopin_com/assets/"
                 for host in range(1, 6)
-            ] + [
+            ]
+            + [
                 "https://mypics.zhaopin.cn/avatar/",
                 "https://storage-public.zhaopin.cn/user/",
             ],
@@ -605,7 +625,9 @@ class ResumeContractTests(unittest.TestCase):
                     }
                     preview = self.client.get(path, params={"preview": "true"})
                     self.assertEqual(preview.status_code, 200)
-                    self.assertTrue(preview.headers["Content-Type"].startswith(media_type))
+                    self.assertTrue(
+                        preview.headers["Content-Type"].startswith(media_type)
+                    )
                     self.assertIn(expected, preview.text)
                     self.assertEqual(self.client.get(path).content, content)
                     store.open.side_effect = FileNotFoundError

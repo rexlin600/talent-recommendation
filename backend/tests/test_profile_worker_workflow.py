@@ -48,7 +48,7 @@ class ProfileLifecycleTests(unittest.TestCase):
     ):
         from app.common.constants.resume_constants import SEMANTIC_OCCURRENCE_PREFIX
         from app.common.util.resume_mapping_util import mapping_instruction
-        from app.models.knowledge import kb_mapping_occurrence
+        from app.models.knowledge import audit_kb_mapping_occurrence
         from app.models.resume import resume, resume_parse_snapshot
         from app.prompts.talent import read_prompt as portrait_prompt
         from app.services.resume.cloud import CloudResume
@@ -172,7 +172,7 @@ class ProfileLifecycleTests(unittest.TestCase):
                     resume_parse_snapshot.c.parse_task_id == parse_task_id
                 )
             )
-            occurrence = kb_mapping_occurrence.c
+            occurrence = audit_kb_mapping_occurrence.c
             pending = conn.execute(
                 select(
                     occurrence.original, occurrence.status, occurrence.source_field

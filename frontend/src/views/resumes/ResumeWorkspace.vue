@@ -55,7 +55,7 @@ const quick: FilterField[] = [
 ]
 const advanced: FilterField[] = [
   { key: 'city', label: '当前城市' },
-  { key: 'degree', label: '学历层次', options: education, hint: '与院校在同一段教育经历中匹配' },
+  { key: 'degree', label: '学历', options: education, hint: '与院校在同一段教育经历中匹配' },
   { key: 'years', label: '最低工作年限', type: 'number' }, { key: 'school', label: '院校' },
   { key: 'company', label: '任职公司' }, { key: 'role', label: '任职岗位' },
 ]

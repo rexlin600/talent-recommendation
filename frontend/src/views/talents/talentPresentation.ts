@@ -1,4 +1,5 @@
 import { talentProfileStatus, talentStateLabels, type ProfileEvidence, type ProfileItem, type TalentDetail, type TalentPortrait, type TalentSummary } from '../../api/talents'
+import { sharedPortraitDimensions } from '../../domain/sharedPortrait'
 import type { Talent } from '../../domain/recruitment'
 import { formatResumePeriod, resumeEducationLabel } from '../resumes/resumePresentation'
 
@@ -59,12 +60,7 @@ export function portraitExperienceCount(kind: PortraitExperienceKind, portrait?:
   return portraitExperienceEntries(kind, portrait, detail).length
 }
 
-export const portraitDimensions = [
-  { key: 'education', title: '基本信息' }, { key: 'intent', title: '求职意向' },
-  { key: 'industry_company', title: '行业与企业' }, { key: 'position_function', title: '岗位与职能' },
-  { key: 'experience', title: '经历与项目' }, { key: 'credential_language', title: '证书与语言' },
-  { key: 'skill_method', title: '技能与方法' },
-] as const
+export const portraitDimensions = sharedPortraitDimensions
 
 /** 七维图形（列表小雷达、详情雷达导航）按轴顺序共用的固定色。 */
 export const portraitDimensionPalette = ['#26698d', '#35766b', '#755598', '#a24e53', '#886321', '#436fa3', '#407943'] as const

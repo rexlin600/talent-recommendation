@@ -18,7 +18,9 @@ resume_link = Table(
     ),
     Column("link_type", mysql.TINYINT(unsigned=True), nullable=False),
     Column("title", mysql.VARCHAR(192)),
-    Column("url", mysql.VARCHAR(1024), nullable=False),
+    Column("url", mysql.VARCHAR(1024), comment="链接地址"),
+    Column("file_id", mysql.VARCHAR(128, collation="utf8mb4_bin"), comment="作品文件 ID"),
+    Column("file_name", mysql.VARCHAR(256), comment="作品文件名称"),
     *audit_columns(),
     **MYSQL_TABLE_OPTIONS,
 )

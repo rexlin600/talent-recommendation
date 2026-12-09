@@ -82,7 +82,7 @@ def open_chapter(dialog, directory, title):
 def check_directory(dialog):
     directory = dialog.get_by_role("navigation", name=re.compile("档案.*目录"))
     directory.wait_for()
-    chapter_group = directory.get_by_role("group", name="正文七章", exact=True)
+    chapter_group = directory.get_by_role("group", name="档案章节", exact=True)
     expect(chapter_group.get_by_role("button")).to_have_count(len(CHAPTERS))
     buttons = chapter_group.get_by_role("button").all_text_contents()
     titles = tuple(
@@ -211,7 +211,7 @@ def verify_independent_mapping_entry(page, url, resume_id):
     page.route(mapping_pattern, unavailable)
     page.goto(f"{url}/resumes?id={resume_id}", wait_until="networkidle")
     dialog = page.get_by_role("dialog").last
-    expect(dialog.get_by_role("group", name="正文七章", exact=True)).to_be_visible()
+    expect(dialog.get_by_role("group", name="档案章节", exact=True)).to_be_visible()
     expect(dialog.get_by_role("link", name=MAPPING_REVIEW_LABEL)).to_be_visible()
     assert fetch_count == 0, "The archive should not fetch mapping status just to display its fields."
     page.unroute(mapping_pattern)
@@ -852,7 +852,7 @@ def check_source_view(page, dialog, url, resume_id, version, output=None):
     task = version.get("profileParseTaskId")
     if not task:
         return
-    activate = dialog.get_by_role("button", name="原文与证据", exact=True)
+    activate = dialog.get_by_role("button", name="字段证据", exact=True)
     unmasked_requests = []
 
     def record_unmasked_request(request):
@@ -872,18 +872,22 @@ def check_source_view(page, dialog, url, resume_id, version, output=None):
     basic = basic_heading.locator("xpath=ancestor::section[1]")
     summary = basic.get_by_role("region", name="档案摘要", exact=True)
     check_summary(summary, version)
-    check_origin(basic, summary, version, with_download=True)
+    check_origin(basic, summary, version)
     for title in ("简历原件", "解析任务"):
         expect(dialog.get_by_role("heading", name=title, exact=True)).to_have_count(0)
     expect(dialog.get_by_text("展开原文", exact=True)).to_have_count(0)
     expect(dialog.get_by_role("combobox", name="解析尝试", exact=True)).to_have_count(0)
     if version.get("fileAvailable"):
+        dialog.get_by_role("button", name="简历原文", exact=True).click()
+        expect(dialog.get_by_role("heading", name="简历原文", exact=True)).to_be_visible()
         with page.expect_download() as original:
-            basic.get_by_role("button", name="下载原件", exact=True).click()
+            dialog.get_by_role("button", name="下载原件", exact=True).click()
         expected_filename = version.get("fileName") or f"简历-{resume_id}"
         assert original.value.suggested_filename == expected_filename
         assert original.value.path().stat().st_size > 0
         assert page.context.pages == [page], "Downloading the original opened a new tab."
+        activate.click()
+        expect(dialog.get_by_role("heading", name="字段与原文证据", exact=True)).to_be_visible()
     contacts = version["profile"].get("contacts", [])
     if not contacts:
         page.remove_listener("request", record_unmasked_request)
@@ -896,7 +900,7 @@ def check_source_view(page, dialog, url, resume_id, version, output=None):
         )
         if candidate.is_visible():
             candidate.click()
-        capture_panel(page, dialog, output / "03-原文与证据-默认隐藏.png")
+        capture_panel(page, dialog, output / "03-字段证据-默认隐藏.png")
     assert not unmasked_requests, "Source was fetched before the eye was clicked."
     page.remove_listener("request", record_unmasked_request)
 
@@ -908,7 +912,7 @@ def check_source_view(page, dialog, url, resume_id, version, output=None):
 
     evidence_eye(dialog).click()
     expect(evidence_eye(dialog, revealed=True)).to_be_visible()
-    dialog.get_by_role("button", name="结构化档案", exact=True).click()
+    dialog.get_by_role("button", name="简历详情", exact=True).click()
     check_contact_summary(
         dialog.get_by_role("region", name="档案摘要", exact=True), version
     )
@@ -1160,12 +1164,7 @@ def check_synthetic_profile(page, url, endpoint, envelope):
         "The summary must use the current fields."
     )
     check_summary(summary, detail)
-    latest_education = summary.locator('[data-summary-row="education"]')
-    expect(latest_education.locator(".dossier-degree")).to_have_text(
-        re.compile(r"^[-—]$")
-    )
-    expect(latest_education.locator(".dossier-school dd")).to_have_text("合成最近披露院校")
-    expect(latest_education).not_to_contain_text("合成较早院校")
+    expect(summary.locator('[data-summary-row="education"]')).to_have_count(0)
     for path in ("basic.ethnicity", "basic.currentLocation", "basic.0.nativePlace"):
         check_unmatched_text(summary.locator(f'[data-resume-field="{path}"]'), False)
     expect(basic.locator("[data-profile-subsection]")).to_have_count(0)

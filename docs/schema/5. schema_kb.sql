@@ -3,9 +3,6 @@
 -- 应用校验概念层级、行业编码存在与别名归属。逻辑删除时将 is_deleted 更新为该行 ID。
 -- 连接时选择目标业务库。
 
-SET NAMES utf8mb4;
-SET time_zone = '+08:00';
-
 -- 同一词典内编码永久唯一，停用或删除后仍可供历史业务引用。
 CREATE TABLE kb_skill (
   id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
@@ -13,7 +10,7 @@ CREATE TABLE kb_skill (
   concept_name VARCHAR(192) NOT NULL COMMENT '标准名称',
   description VARCHAR(512) NULL COMMENT '概念释义',
   aliases JSON NULL COMMENT '别名',
-  skill_kind VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '技能子类 SKILL、TOOL、METHOD、EXPERIENCE、CONDITION',
+  skill_kind VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '技能子类：SKILL 专业技能、TOOL 工具、METHOD 方法、EXPERIENCE 经历能力、CONDITION 条件术语',
   implies_json JSON NULL COMMENT '蕴含概念编码',
   related_json JSON NULL COMMENT '相关概念编码',
   origin TINYINT UNSIGNED NOT NULL DEFAULT 4 COMMENT '词条来源 1 公开标准、2 模型生成、3 数据抽取、4 人工',
@@ -197,13 +194,13 @@ CREATE TABLE kb_school (
 
 CREATE TABLE kb_entity_listing (
   id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
-  catalog VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT 'school 或 company',
+  catalog VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '榜单实体类型：school 院校、company 企业',
   entity_id BIGINT NOT NULL COMMENT '对应院校或企业的精确实体 ID',
   listing_key VARCHAR(48) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '具名榜单代码',
   listing_name VARCHAR(128) NOT NULL COMMENT '发布机构使用的榜单名',
   edition_year SMALLINT UNSIGNED NOT NULL COMMENT '榜单届次',
   rank_no INT UNSIGNED NOT NULL COMMENT '该届次确切名次',
-  is_tied TINYINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '是否并列名次',
+  is_tied TINYINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '是否并列名次：0 否、1 是',
   source_url VARCHAR(512) NOT NULL COMMENT '发布机构可核验的来源',
   state TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '1 启用 2 停用',
   is_deleted BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '0 有效',
@@ -298,7 +295,7 @@ CREATE TABLE kb_ethnicity (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='民族知识库';
 
 -- 操作请求按业务对象类型及请求键去重 保存审核决定和应用结果。
-CREATE TABLE kb_mapping_review (
+CREATE TABLE audit_kb_mapping_review (
   id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
   subject_type VARCHAR(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL
     COMMENT '业务对象类型，resume 简历、talent 人才画像、job 岗位画像',
@@ -320,15 +317,15 @@ CREATE TABLE kb_mapping_review (
 
 -- 每个业务对象的字段路径最多一条活动记录 旧出现项可留作审核追溯。
 -- source_hash 标识当前来源字段的内容和上下文 review_id 关联审核决定。
-CREATE TABLE kb_mapping_occurrence (
+CREATE TABLE audit_kb_mapping_occurrence (
   id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
   subject_type VARCHAR(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL
     COMMENT '业务对象类型，resume 简历、talent 人才画像、job 岗位画像',
   subject_id BIGINT NOT NULL COMMENT '所属业务对象 ID',
   source_resume_id BIGINT NULL COMMENT '人才画像词条的证据简历 ID',
-  job_portrait_token VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NULL,
-  job_requirement_id BIGINT NULL,
-  job_requirement_term_id BIGINT NULL,
+  job_portrait_token VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NULL COMMENT '该记录关联的岗位画像版本令牌',
+  job_requirement_id BIGINT NULL COMMENT '关联的岗位画像条件 ID',
+  job_requirement_term_id BIGINT NULL COMMENT '关联的岗位画像条件子项 ID',
   path VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '字段映射路径，semantic. 前缀用于兼容历史候选记录',
   source_field VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '原值字段路径或来源经历表、行及证据字段',
   parse_task_id BIGINT NULL COMMENT '来源解析任务 ID',
@@ -356,47 +353,47 @@ CREATE TABLE kb_mapping_occurrence (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='知识库词条映射出现项及其来源和处理状态';
 
 CREATE TABLE kb_facet (
-	version INTEGER UNSIGNED NOT NULL,
-	facet_code VARCHAR(48) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-	facet_name VARCHAR(64) NOT NULL,
-	dimension VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-	pair_kind VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-	value_kind VARCHAR(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-	comparator VARCHAR(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-	catalogs JSON NOT NULL,
-	allowed_uses JSON NOT NULL,
-	qualifier VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin,
-	unit VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin,
+	version INTEGER UNSIGNED NOT NULL COMMENT '该记录所属的不可变发布版本',
+	facet_code VARCHAR(48) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '对应的画像字段编码',
+	facet_name VARCHAR(64) NOT NULL COMMENT '画像字段的业务名称',
+	dimension VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '画像维度：education 教育经历、intent 求职意向、industry_company 行业与企业、position_function 岗位与职能、experience 经历与项目、credential_language 证书与语言、skill_method 技能与方法',
+	pair_kind VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '字段配对：REQ_CAP 岗位要求对比人才事实、OFFER_INTENT 岗位供给对比求职意向',
+	value_kind VARCHAR(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '值类型：CONCEPT 概念、CREDENTIAL 证照、DATE_OR_NOTICE 日期或通知期、ENUM 枚举、ORDERED_ENUM 有序枚举、PRACTICE 实践经历、RANGE 区间、SCHEDULE 工作安排、SET 集合',
+	comparator VARCHAR(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '比较规则：CONCEPT_COVERS 概念覆盖、DATE_NOT_AFTER 不晚于目标日期、EQ 等值、GEO_COVERS 地域覆盖、HELD_VALID 持有有效证照、INTERSECTS 集合相交、LANGUAGE 语言及等级、MEASUREMENT 成果量化、ORDER_GTE 有序值不低于、PRACTICE 实践事实核验、RANGE_CONTAINS 区间约束、SALARY_OVERLAP 薪资区间重叠、SCHEDULE 排班及出差相符',
+	catalogs JSON NOT NULL COMMENT '该字段允许引用的知识词库类型列表',
+	allowed_uses JSON NOT NULL COMMENT '允许用途数组：qualification 资格核验、ranking 排序、recall 召回、opportunity 意向对照；review 人工核验、display 展示可作为附加用途',
+	qualifier VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin COMMENT '词条限定：SKILL 专业技能、TOOL 工具、METHOD 方法、EXPERIENCE 经历能力、NULL 无限定',
+	unit VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin COMMENT '该比较字段的标准计量单位',
 	PRIMARY KEY (version, facet_code)
-)ENGINE=InnoDB CHARSET=utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+)ENGINE=InnoDB CHARSET=utf8mb4 COLLATE utf8mb4_0900_ai_ci COMMENT='版本化的推荐字段字典及其比较规则和用途';
 
 CREATE TABLE kb_release (
-	version INTEGER UNSIGNED NOT NULL AUTO_INCREMENT,
-	change_summary JSON NOT NULL,
-	created_by VARCHAR(64) NOT NULL,
-	created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+	version INTEGER UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '该记录所属的不可变发布版本',
+	change_summary JSON NOT NULL COMMENT '本次知识库发布的变更摘要与统计信息',
+	created_by VARCHAR(64) NOT NULL COMMENT '创建人标识',
+	created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
 	PRIMARY KEY (version)
-)ENGINE=InnoDB CHARSET=utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+)ENGINE=InnoDB CHARSET=utf8mb4 COLLATE utf8mb4_0900_ai_ci COMMENT='知识库发布版本和版本变更摘要';
 
 CREATE TABLE kb_concept_edge (
-	from_catalog VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-	from_ref VARCHAR(64) COLLATE utf8mb4_bin NOT NULL,
-	relation VARCHAR(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-	to_catalog VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-	to_ref VARCHAR(64) COLLATE utf8mb4_bin NOT NULL,
-	origin VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-	allow_gate BOOL NOT NULL DEFAULT 0,
-	enabled BOOL NOT NULL DEFAULT 1,
+	from_catalog VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '关系来源词条所属的词库类型',
+	from_ref VARCHAR(64) COLLATE utf8mb4_bin NOT NULL COMMENT '关系来源词条的标准引用',
+	relation VARCHAR(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '关系类型：BROADER 来源为目标的下位词、EQUIVALENT 等价、IMPLIES 来源蕴含目标、RELATED 相关、INDUSTRY_OF 所属行业',
+	to_catalog VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '关系目标词条所属的词库类型',
+	to_ref VARCHAR(64) COLLATE utf8mb4_bin NOT NULL COMMENT '关系目标词条的标准引用',
+	origin VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '关系来源：catalog 为词库字段派生；其他值原样保留，用于外部或人工配置，非封闭枚举',
+	allow_gate BOOL NOT NULL DEFAULT 0 COMMENT '是否允许该关系作为硬性资格核验依据：0 否、1 是',
+	enabled BOOL NOT NULL DEFAULT 1 COMMENT '当前记录启用标记：0 停用、1 启用',
 	PRIMARY KEY (from_catalog, from_ref, relation, to_catalog, to_ref)
-)ENGINE=InnoDB CHARSET=utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+)ENGINE=InnoDB CHARSET=utf8mb4 COLLATE utf8mb4_0900_ai_ci COMMENT='知识词条间的定向关系及其筛选使用权限';
 
 CREATE TABLE kb_concept_expansion (
-	lexicon_version INTEGER UNSIGNED NOT NULL,
-	req_catalog VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-	req_ref VARCHAR(64) COLLATE utf8mb4_bin NOT NULL,
-	cand_catalog VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-	cand_ref VARCHAR(64) COLLATE utf8mb4_bin NOT NULL,
-	grade VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-	allow_gate BOOL NOT NULL,
+	lexicon_version INTEGER UNSIGNED NOT NULL COMMENT '生成或匹配时使用的知识词库版本',
+	req_catalog VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '岗位要求词条所属的词库类型',
+	req_ref VARCHAR(64) COLLATE utf8mb4_bin NOT NULL COMMENT '岗位要求词条的标准引用',
+	cand_catalog VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '可用于人才比对的扩展词条所属词库类型',
+	cand_ref VARCHAR(64) COLLATE utf8mb4_bin NOT NULL COMMENT '可用于人才比对的扩展词条标准引用',
+	grade VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '概念匹配等级：EXACT 等价、NARROWER 候选词为岗位要求下位词、IMPLIES 候选词蕴含要求、BROADER 候选词为岗位要求上位词、RELATED 相关但不等价',
+	allow_gate BOOL NOT NULL COMMENT '是否允许该扩展作为硬性资格核验依据：0 否、1 是',
 	PRIMARY KEY (lexicon_version, req_catalog, req_ref, cand_catalog, cand_ref)
-)ENGINE=InnoDB CHARSET=utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+)ENGINE=InnoDB CHARSET=utf8mb4 COLLATE utf8mb4_0900_ai_ci COMMENT='按词库版本发布的岗位要求词条到人才词条的扩展关系';

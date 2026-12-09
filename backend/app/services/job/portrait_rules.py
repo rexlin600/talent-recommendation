@@ -61,7 +61,7 @@ TALENT_TARGETS = {
     "employment_type": "同组求职意向 · 用工类型",
     "availability": "同组求职意向 · 最早可到岗日",
     "salary": "同组求职意向 · 期望薪资及币种和周期",
-    "risk": "人才画像 · 风险与冲突核验",
+    "risk": "人才画像 · 风险提示",
 }
 OPPORTUNITY_FIELDS = {
     "work_city": ("work_city_code",),
@@ -413,6 +413,27 @@ def risk_review_key(label):
     )
 
 
+_EDUCATION_ALLOWANCE = re.compile(
+    r"(?:接受(?:自考|函授|非全日制)(?:学历)?|"
+    r"(?:自考|函授|非全日制)(?:学历)?(?:也|亦)?(?:可接受|均可|不限)|"
+    r"(?:学习方式|学历形式|招生方式)不限)"
+)
+
+
+def education_allowance(row):
+    """A standalone permission, not an equality predicate or a gate."""
+    return (
+        row["kind"] == "education_mode"
+        and not row.get("rule")
+        and _EDUCATION_ALLOWANCE.fullmatch(
+            re.sub(r"\s+", "", unicodedata.normalize("NFKC", row["label"])).rstrip(
+                "。."
+            )
+        )
+        is not None
+    )
+
+
 def condition_metadata(row, *, honor_registered_uses=True):
     kind = row["kind"]
     rule = row.get("rule")
@@ -462,10 +483,12 @@ def condition_metadata(row, *, honor_registered_uses=True):
 
 def comparable_problem(row):
     kind, label = row["kind"], row["label"]
+    if education_allowance(row):
+        return "学历认可说明，不参与筛选或排序。"
     if kind == "candidate_stage":
         return "招录阶段声明缺少可用于自动筛选的人才证据。"
     if kind == "risk":
-        return "结合人才画像的风险与冲突证据进行人工核验。"
+        return "结合人才画像的风险提示及原始证据进行人工核验。"
     if kind == "work_schedule":
         return (
             None
@@ -773,7 +796,7 @@ def work_pattern_values(row):
     proofs = [stated_work_pattern(proof["quote"]) for proof in evidence]
     clock_fields = {}
     for proof in evidence:
-        if proof.get("source_table") == "job_work_schedule" and proof.get("field") in {
+        if proof.get("source_table") in {"job_work_time", "job_work_schedule"} and proof.get("field") in {
             "start_time",
             "end_time",
         }:

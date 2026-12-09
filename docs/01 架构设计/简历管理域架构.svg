@@ -296,7 +296,7 @@
 </g>
 <g id="contact-candidate" data-graph-role="node" data-node-id="contact-candidate" data-graph-bounds="1381,908,1663,964">
 <rect x="1381" y="908" width="282" height="56" rx="9" fill="#e8f2e5" stroke="#d6cce9" stroke-width="1"/>
-<text x="1391" y="923" class="mapping-value" style="fill:#466847">resume_contact</text>
+<text x="1391" y="923" class="mapping-value" style="fill:#466847">resume_basic.contact_entries</text>
 <text x="1391" y="940" class="mapping-value" style="fill:#466847">contact_type = 1</text>
 <text x="1391" y="956" class="mapping-value" style="fill:#466847">value_cipher / value_hash</text>
 </g>
@@ -465,23 +465,23 @@
 <path d="M926 1195 L1711 1195" fill="none" stroke="#d1dfce" stroke-width="0.75" stroke-linecap="round"/>
 <path d="M926 1235 L1711 1235" fill="none" stroke="#d1dfce" stroke-width="0.75" stroke-linecap="round"/>
 <text x="928" y="1131" class="table-key" style="fill:#466847">resume_basic</text>
-<text x="928" y="1148" class="small">姓名、性别、民族、出生、城市、首职年份</text>
+<text x="928" y="1148" class="small">姓名、性别、民族、出生月、所在地、工龄</text>
 <text x="1195" y="1131" class="table-key" style="fill:#466847">resume_education</text>
 <text x="1195" y="1148" class="small">学校、专业、学历 / 学位、起止与精度</text>
 <text x="1462" y="1131" class="table-key" style="fill:#466847">resume_work_experience</text>
 <text x="1462" y="1148" class="small">公司、职位、部门、职责、成果与时间</text>
-<text x="928" y="1171" class="table-key" style="fill:#466847">resume_contact</text>
+<text x="928" y="1171" class="table-key" style="fill:#466847">resume_basic.contact_entries</text>
 <text x="928" y="1188" class="small">手机 / 邮箱 / 微信，密文 + HMAC</text>
 <text x="1195" y="1171" class="table-key" style="fill:#466847">resume_intent</text>
 <text x="1195" y="1188" class="small">职位、城市、薪资、性质、到岗时间</text>
 <text x="1462" y="1171" class="table-key" style="fill:#466847">resume_project_experience</text>
 <text x="1462" y="1188" class="small">项目、公司、职责、成果、时间、技术栈</text>
-<text x="928" y="1211" class="table-key" style="fill:#466847">resume_certificate</text>
+<text x="928" y="1211" class="table-key" style="fill:#466847">resume_award · 证书</text>
 <text x="928" y="1228" class="small">证书、颁发机构、取得与有效期</text>
 <text x="1195" y="1211" class="table-key" style="fill:#466847">resume_language</text>
 <text x="1195" y="1228" class="small">语言、标准码、熟练度、到期日</text>
-<text x="1462" y="1211" class="table-key" style="fill:#466847">resume_self_evaluation</text>
-<text x="1462" y="1228" class="small">优缺点、特长、兴趣</text>
+<text x="1462" y="1211" class="table-key" style="fill:#466847">resume_basic.self_evaluation</text>
+<text x="1462" y="1228" class="small">自我评价</text>
 <text x="928" y="1251" class="table-key" style="fill:#466847">resume_award</text>
 <text x="928" y="1268" class="small">奖项、授予单位、日期、说明</text>
 <text x="1195" y="1251" class="table-key" style="fill:#466847">resume_skill</text>
@@ -523,7 +523,7 @@
 <g id="data-footer-labels" data-graph-role="reserved" data-graph-bounds="71,1366,2551,1421" transform="translate(0 781)">
 <use href="#i-database" transform="translate(72 1373) scale(0.75000)" color="#23484d"/>
 <text x="121" y="1383" class="subheading">MySQL 与解析快照</text>
-<text x="121" y="1401" class="small">resume_parse_snapshot · parser_version · field_confidence</text>
+<text x="121" y="1401" class="small">parse_snapshot（简历） · parser_version · field_confidence</text>
 <text x="121" y="1419" class="small">raw_text 存正文 · parsed_json 存档案字段及证据</text>
 <path d="M968 1368 L968 1417" fill="none" stroke="#b3cac6" stroke-width="1" stroke-linecap="round"/>
 <text x="995" y="1383" class="subheading">档案版本与导出</text>
@@ -594,14 +594,14 @@
 <text x="1316" y="1531" class="kb-heading kb-violet">登记未解析词条</text>
 <text x="1316" y="1556" class="kb-copy">保留领域、原词、证据与简历</text>
 <text x="1316" y="1578" class="kb-copy">关联字段出现记录，以便回写</text>
-<text x="1316" y="1600" class="kb-code">kb_mapping_occurrence</text>
+<text x="1316" y="1600" class="kb-code">audit_kb_mapping_occurrence</text>
 </g>
 <g id="kb-review" data-graph-role="node" data-node-id="kb-review" data-graph-bounds="1628,1500,1910,1624">
 <rect x="1628" y="1500" width="282" height="124" rx="9" fill="#f3edf9" stroke="#d5c6e7" stroke-width="1.4"/>
 <text x="1644" y="1531" class="kb-heading kb-violet">现有人工复核</text>
 <text x="1644" y="1556" class="kb-copy">集中处理待审词条</text>
 <text x="1644" y="1578" class="kb-copy">可绑定已有词、登记新词或驳回</text>
-<text x="1644" y="1600" class="kb-code">kb_mapping_review</text>
+<text x="1644" y="1600" class="kb-code">audit_kb_mapping_review</text>
 </g>
 <g id="kb-confirm" data-graph-role="node" data-node-id="kb-confirm" data-graph-bounds="1964,1500,2246,1624">
 <rect x="1964" y="1500" width="282" height="124" rx="9" fill="#edf6eb" stroke="#c4d8c0" stroke-width="1.4"/>
@@ -660,7 +660,7 @@
 <path d="M95 1835 H1178" fill="none" stroke="#dbe6d9" stroke-width="1"/>
 <text x="96" y="1858" class="kb-copy">证书资质 · 名称和颁发机构</text>
 <text x="410" y="1858" class="kb-code kb-green">kb_certificate</text>
-<text x="683" y="1858" class="kb-code">resume_certificate.certificate_id</text>
+<text x="683" y="1858" class="kb-code">resume_award.certificate_id</text>
 <path d="M95 1871 H1178" fill="none" stroke="#dbe6d9" stroke-width="1"/>
 <text x="96" y="1894" class="kb-copy">语言 · 语种及方言名称</text>
 <text x="410" y="1894" class="kb-code kb-green">kb_language</text>

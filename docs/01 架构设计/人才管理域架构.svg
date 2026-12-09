@@ -226,7 +226,7 @@
     <rect x="281" y="481" width="828" height="143" rx="16" fill="#FFFFFF" stroke="#C4DAE5" stroke-opacity="1" stroke-width="1.7" />
     <path d="M 302,503 v19" fill="none" stroke="#356A80" stroke-width="5.2" stroke-linecap="round" />
     <text x="317" y="521" class="flow-title">可用联系方式</text>
-    <text x="313" y="566" class="flow-code">resume_contact</text>
+    <text x="313" y="566" class="flow-code">resume_basic.contact_entries</text>
     <circle cx="625" cy="535" r="27" fill="#EAF3F8" data-graph-role="decoration" data-owner="contact-check" />
     <g id="contact-icon-phone" transform="translate(606 516)" aria-hidden="true" fill="none" stroke="#356A80" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
       <rect x="9" y="3" width="20" height="32" rx="4" />
@@ -291,7 +291,7 @@
     <path d="M 1024,911 v19" fill="none" stroke="#9A593A" stroke-width="5.2" stroke-linecap="round" />
     <text x="1039" y="929" class="flow-title">待复核</text>
     <text x="1030" y="972" class="flow-copy">resume.status 标记待复核</text>
-    <text x="1030" y="1011" class="flow-note">有候选时写入</text>
+    <text x="1030" y="1011" class="flow-note">待审核、人工与自动绑定均留痕</text>
     <rect x="1024" y="1019" width="315" height="38" rx="8" fill="#FFF0E2" data-graph-role="decoration" data-owner="manual-review" />
     <text x="1037" y="1045" class="flow-code" style="fill:#724A35">talent_match_candidate</text>
   </g>
@@ -507,7 +507,7 @@
     <text x="1920" y="1788" class="life-small">任职与项目明细 → 整理时间、经历关联、原职责及成果</text>
     <text x="2800" y="1788" class="life-code">明示字段直读简历</text>
     <rect x="1606" y="1810" width="1994" height="56" rx="7" fill="#FFFFFF" stroke="none" stroke-width="1.65" data-graph-role="decoration" data-owner="profile-rule-parallel" />
-    <text x="1624" y="1846" class="detail-title" fill="#275B73">教育</text>
+    <text x="1624" y="1846" class="detail-title" fill="#275B73">教育经历</text>
     <text x="1920" y="1846" class="life-small">教育明细 → 整理学历，归一院校与专业标签</text>
     <text x="2800" y="1846" class="life-code">直读简历，派生项进入 signal</text>
     <rect x="1606" y="1868" width="1994" height="56" rx="7" fill="#F5F9FC" stroke="none" stroke-width="1.65" data-graph-role="decoration" data-owner="profile-rule-parallel" />
@@ -530,7 +530,7 @@
     <text x="2800" y="2185" class="life-small">校验通过后供后两步使用</text>
     <rect x="1606" y="2209" width="1994" height="55" rx="7" fill="#F5F9FC" stroke="none" stroke-width="1.65" data-graph-role="decoration" data-owner="profile-rule-serial" />
     <text x="1624" y="2244" class="detail-title" fill="#275B73">2　汇总画像与风险</text>
-    <text x="1920" y="2244" class="life-small">汇总资料覆盖、优势、派生标签和第八维风险（如空档、重叠）。</text>
+    <text x="1920" y="2244" class="life-small">汇总资料覆盖、个人优势和风险提示（如空档、重叠）；已识别风险直接标记。</text>
     <text x="2800" y="2244" class="life-code">talent_portrait / signal / finding</text>
     <rect x="1606" y="2268" width="1994" height="55" rx="7" fill="#FFFFFF" stroke="none" stroke-width="1.65" data-graph-role="decoration" data-owner="profile-rule-serial" />
     <text x="1624" y="2303" class="detail-title" fill="#275B73">3　组装职业事实</text>
@@ -581,7 +581,7 @@
     <text x="1607" y="3055" class="life-small">1. 锁内复查人才资格、主简历、有效补充与待办资格，重算输入摘要。来源变更时丢弃本轮，相同输入可复用已发布结果。</text>
     <text x="1607" y="3095" class="life-small">2. 归并规则、模型和共同产出的信号和发现。将依据写入 talent_portrait_evidence，引用同一画像版本。</text>
     <text x="1607" y="3135" class="life-small">3. talent_portrait 保存规则汇总、来源修订、构建元信息、摘要与版本。简历明示字段从来源读取。</text>
-    <text x="1607" y="3175" class="life-small">4. 同一事务发布画像与证据、登记检索刷新。词条复核写入 kb_mapping_occurrence，发布操作记入日志。</text>
+    <text x="1607" y="3175" class="life-small">4. 同一事务发布画像与证据、登记检索刷新。词条复核写入 audit_kb_mapping_occurrence，发布操作记入日志。</text>
     <text x="1607" y="3225" class="detail-title" fill="#275B73">正式落表</text>
     <text x="1730" y="3225" class="life-code">talent_portrait　·　talent_portrait_signal　·　talent_portrait_finding　·　talent_portrait_evidence</text>
   </g>

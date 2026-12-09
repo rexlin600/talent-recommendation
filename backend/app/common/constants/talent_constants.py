@@ -11,7 +11,7 @@ DIMENSION_KEYS = (
 
 # Display order for the shared occupational dimensions. Risk is derived separately.
 DIMENSION_LABELS = {
-    "education": "基本信息",
+    "education": "教育经历",
     "intent": "求职意向",
     "industry_company": "行业与企业",
     "position_function": "岗位与职能",
@@ -19,6 +19,8 @@ DIMENSION_LABELS = {
     "credential_language": "证书与语言",
     "skill_method": "技能与方法",
 }
+
+RISK_DIMENSION_LABEL = "风险提示"
 
 PROFILE_GENERATOR_VERSION = "portrait-rules-27"
 EXPERIENCE_CLASSIFICATION_VERSION = "experience-classification-5"

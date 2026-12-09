@@ -435,7 +435,7 @@ const T = [
 ];
 
 /* ====================== 常量与工具 ====================== */
-const DIMS = [['education', '基本信息'], ['intent', '求职意向'], ['industry_company', '行业与企业'], ['position_function', '岗位与职能'], ['experience', '经历与项目'], ['credential_language', '证书与语言'], ['skill_method', '技能与方法']];
+const DIMS = [['education', '教育经历'], ['intent', '求职意向'], ['industry_company', '行业与企业'], ['position_function', '岗位与职能'], ['experience', '经历与项目'], ['credential_language', '证书与语言'], ['skill_method', '技能与方法']];
 const NO = Object.fromEntries(DIMS.map(([k], i) => [k, String(i + 1).padStart(2, '0')]));
 const COLOR = { education: 'var(--slate)', intent: 'var(--purple)', industry_company: 'var(--blue)', position_function: 'var(--teal)', experience: 'var(--orange)', credential_language: 'var(--ochre)', skill_method: 'var(--green)', risk: 'var(--red)' };
 const COLOR_HEX = { education: '#4a5b6b', intent: '#69508c', industry_company: '#1a6388', position_function: '#146958', experience: '#8d4b14', credential_language: '#7a5a10', skill_method: '#216849', risk: '#a1363d' };
@@ -540,7 +540,7 @@ const shell = (inner) => `<div class="app">${rail()}<div class="main">${inner}</
 const listChrome = (body) => `<div class="page-head"><h1>人才管理</h1><div class="acts"><button class="btn">处理简历归属</button><button class="btn">本地示例</button></div></div>
 <nav class="tabs" aria-label="人才状态"><a class="on">全部人才<b>7</b></a><a>正常<b>7</b></a><a>停用<b>0</b></a><a>已归档<b>0</b></a><a>已合并<b>0</b></a></nav>
 <div class="filters"><label class="f search">${ic('search')}<input placeholder="姓名、人才 ID、任职公司、任职职位"></label><span class="f">${ic('pin')}所在地</span><span class="f">${ic('school')}学历</span><span class="f">求职状态</span><span class="f">更多筛选${ic('chevron')}</span></div>${body}
-<div class="foot"><span>原型中的示例数据均为虚构</span><span>01–07 显示「证据覆盖」（资料多少），08 风险与冲突由同版前七维派生，不作淘汰门槛</span></div>`;
+<div class="foot"><span>原型中的示例数据均为虚构</span><span>01–07 显示「证据覆盖」（资料多少），08 风险提示由同版前七维派生，不作淘汰门槛</span></div>`;
 const backCrumb = (t) => `<div class="crumb"><button class="link" data-back>${ic('arrowLeft')}返回人才列表</button><span>人才 #${t.id} · 主简历 #${t.id} · 修订 ${revOf(t)}</span><span class="acts"><button class="btn sm">打开来源简历</button><button class="btn sm">重新生成画像</button><button class="btn sm pri">岗位要求对照</button></span></div>`;
 
 /* ====================== 列表页 ====================== */
@@ -562,7 +562,7 @@ function listView() {
   }).join('');
   return shell(listChrome(`<div class="card tscroll tbl"><table>
     <colgroup><col style="width:88px"><col style="width:230px"><col style="width:200px"><col style="width:190px"><col style="width:206px"><col style="width:130px"><col style="width:118px"></colgroup>
-    <thead><tr><th>七维数据<small>证据覆盖</small></th><th>基本信息</th><th>求职意向</th><th>最近任职</th><th>个人优势</th><th>风险与冲突</th><th>操作</th></tr></thead>
+    <thead><tr><th>七维数据<small>证据覆盖</small></th><th>基本信息</th><th>求职意向</th><th>最近任职</th><th>个人优势</th><th>风险提示</th><th>操作</th></tr></thead>
     <tbody>${rows}</tbody></table></div>`));
 }
 
@@ -571,7 +571,7 @@ function headCard(t) {
   const edu0 = t.edu[0];
   const more = t.edu.length > 1 ? ` <small>另有${t.edu[1].level} ${esc(t.edu[1].school)}${t.edu[1].tags.length ? '（' + esc(t.edu[1].tags.join('/')) + '）' : ''}</small>` : '';
   return `<section class="card basic" id="sec-top" aria-label="基本信息">
-  <div><span class="dtag" style="--c:${COLOR_HEX.education}"><b>01</b>基本信息</span><h2>${esc(t.name)}<span class="iid">#${t.id}</span></h2>
+  <div><span class="dtag" style="--c:${COLOR_HEX.education}"><b>01</b>教育经历</span><h2>${esc(t.name)}<span class="iid">#${t.id}</span></h2>
     <div class="chips"><span class="badge ok">档案${esc(t.state)}</span>${profileTag(t)}${t.profile.state === 2 ? `<span class="badge info">第 ${t.profile.version} 版 · ${t.profile.published} 发布</span>` : ''}</div></div>
   <div class="acts"><button class="btn sm">重新生成画像</button><button class="btn sm pri">岗位要求对照</button></div>
   <dl class="bfacts">
@@ -589,7 +589,7 @@ function hubCards(t) {
   const r = riskSummary(t);
   return `<aside class="hub">
   <div class="card hub-card"><h3>证据覆盖<span>七个基础维度 · 1–5 级</span></h3>${t.scores ? radarHub(t) : '<p class="cap" style="margin:16px 0">画像待更新，雷达暂不可用。</p>'}<p class="cap">覆盖等级只说明资料多少，不代表能力高低，也不参与匹配打分。</p></div>
-  ${r ? `<div class="card hub-card"><h3>风险与冲突<span>第 08 维 · 派生</span></h3><div class="rlist">${r.rows.map((x) => `<div class="r ${x.status === 'triggered' ? 'hit' : ''}" data-jump="sec-risk" role="button" tabindex="0"><b>${x.label}</b>${stChip2(x.status)}</div>`).join('')}</div><p class="cap" style="text-align:left;margin-top:8px">评估日 ${r.assessed} · 规则 career-risk-1 · 仅供核实，不作淘汰门槛</p></div>` : ''}
+  ${r ? `<div class="card hub-card"><h3>风险提示<span>第 08 维 · 派生</span></h3><div class="rlist">${r.rows.map((x) => `<div class="r ${x.status === 'triggered' ? 'hit' : ''}" data-jump="sec-risk" role="button" tabindex="0"><b>${x.label}</b>${stChip2(x.status)}</div>`).join('')}</div><p class="cap" style="text-align:left;margin-top:8px">评估日 ${r.assessed} · 规则 career-risk-1 · 仅供核实，不作淘汰门槛</p></div>` : ''}
   </aside>`;
 }
 
@@ -600,8 +600,8 @@ function dimpane(t, key, label, score, inner, count) {
 function sectionBlocks(t) {
   const f = facets(t); const d = dims(t); const r = riskSummary(t);
   const blocks = [];
-  /* 01 基本信息 · 教育经历 */
-  blocks.push(dimpane(t, 'education', '基本信息 · 教育经历', f[0].score,
+  /* 01 教育经历 · 教育经历 */
+  blocks.push(dimpane(t, 'education', '教育经历', f[0].score,
     `<div class="basis">学历、院校与院校属性来自已采纳的教育经历。985 / 211 等属性按已核验的院校目录标注。</div>
     <div class="flist">${(d.education || []).map((e, i) => `<div class="fi" style="--c:${COLOR_HEX.education}"><div><div class="fl"><span class="chip">教育经历</span><b>${esc(e.label)}</b>${(e.tags || []).map((g) => `<span class="chip" style="--c:var(--purple)">${esc(g)}</span>`).join('')}</div><div class="d">${esc(e.detail)}</div><div class="m"><span class="evb">${esc(srcOf(t, 'education', i))}</span></div></div></div>`).join('') || '<p class="muted">本版没有这一维度的明细。</p>'}</div>`, f[0].count));
   /* 02 求职意向 */
@@ -635,8 +635,8 @@ function sectionBlocks(t) {
   /* 07 技能与方法 */
   blocks.push(dimpane(t, 'skill_method', '技能与方法', f[6].score,
     (d.skill_method || []).length ? `<div class="pills">${d.skill_method.map((x) => `<span class="pill" style="--c:${x.k === '工具' ? COLOR_HEX.skill_method : x.k === '技能' ? COLOR_HEX.position_function : COLOR_HEX.intent}" title="${esc(x.detail)}"><b>${esc(x.label)}</b><span class="lv ${x.level ? '' : 'none'}">${esc(x.level || x.k)}</span></span>`).join('')}</div><div class="m" style="display:flex;gap:14px;flex-wrap:wrap;margin-top:10px;font-size:11.5px;color:var(--quiet)"><span class="evb">${esc(srcOf(t, 'skill_method', 0))}</span><span>胶囊右侧为自述等级；未披露等级的只标类型，悬停查看实践依据。</span></div>` : '<p class="muted">本版没有这一维度的明细。</p>', f[6].count));
-  /* 08 风险与冲突 */
-  blocks.push(`<section class="card dimpane" style="--c:${COLOR_HEX.risk}" id="sec-risk" aria-label="风险与冲突"><header><span class="dtag" style="--c:${COLOR_HEX.risk}"><b>08</b>风险与冲突</span><div class="m"><span>规则 career-risk-1 · 评估日 ${r ? esc(r.assessed) : '—'}</span></div></header>
+  /* 08 风险提示 */
+  blocks.push(`<section class="card dimpane" style="--c:${COLOR_HEX.risk}" id="sec-risk" aria-label="风险提示"><header><span class="dtag" style="--c:${COLOR_HEX.risk}"><b>08</b>风险提示</span><div class="m"><span>规则 career-risk-1 · 评估日 ${r ? esc(r.assessed) : '—'}</span></div></header>
   ${r ? `<div class="basis">第八维由同版七个基础维度派生。结果分为命中、未命中与资料不足；提示用于核实履历，<b>不作淘汰门槛或扣分项</b>。</div>
   <div class="flist">${r.rows.map((x) => `<div class="risk-card"><div class="rk-h"><span class="chip" style="--c:var(--red)">${esc(x.label)}</span><b>${x.items.length ? esc(x.items[0].title) : x.note ? '需要补充资料' : '按规则核对后未达到提示阈值'}</b>${stChip2(x.status)}</div>
     ${x.items.map((i2) => `<div class="d"><b>${esc(i2.title)}</b> — ${esc(i2.detail)}</div>`).join('')}${x.note ? `<div class="d">${esc(x.note)}</div>` : ''}
@@ -649,7 +649,7 @@ function detailView() {
   const t = cur(); const r = riskSummary(t);
   const nav = `<nav class="dnav" aria-label="画像目录"><span>导航栏</span>
   ${DIMS.map(([k, l]) => `<button data-jump="sec-${k}" style="--c:${COLOR_HEX[k]}"><b class="n">${NO[k]}</b>${l === '基本信息' ? '基本信息' : l}<small>${t.scores ? dims(t)[k].length : ''}</small></button>`).join('')}
-  <button data-jump="sec-risk" style="--c:${COLOR_HEX.risk}"><b class="n">08</b>风险与冲突<small>${r ? r.rows.filter((x) => x.status === 'triggered').length || '' : ''}</small></button></nav>`;
+  <button data-jump="sec-risk" style="--c:${COLOR_HEX.risk}"><b class="n">08</b>风险提示<small>${r ? r.rows.filter((x) => x.status === 'triggered').length || '' : ''}</small></button></nav>`;
   const pending = !t.scores;
   const pendingBlock = `<section class="card dimpane pending" id="sec-pending" aria-label="画像状态" style="--c:var(--orange)"><header><span class="dtag" style="--c:var(--orange)">画像待更新</span></header><div class="pd"><span>来源简历已修订（修订 ${revOf(t)}），八维内容将在重新发布后显示。上方仍可查看已确认的档案资料。</span><span class="muted" style="font-size:12px">最近发布：第 ${t.profile.version} 版 · ${t.profile.published}</span><div><button class="btn sm pri" data-rebuild="${t.id}">${ic('refresh', 11)}重新生成画像</button></div></div></section>`;
   return shell(backCrumb(t) + `<div class="detail">${hubCards(t)}<div class="pane">${headCard(t)}${pending ? pendingBlock : ''}${t.scores ? sectionBlocks(t) : ''}</div>${nav}</div>

@@ -17,8 +17,8 @@ from app.models.table_columns import (
 
 metadata = MetaData()
 
-talent_job_match = Table(
-    "talent_job_match",
+recommend_match = Table(
+    "recommend_match",
     metadata,
     primary_id(),
     Column("job_id", mysql.BIGINT(), nullable=False),
@@ -154,8 +154,8 @@ recommend_window_item = Table(
     **MYSQL_TABLE_OPTIONS,
 )
 
-talent_job_match_item = Table(
-    "talent_job_match_item",
+recommend_match_item = Table(
+    "recommend_match_item",
     metadata,
     primary_id(),
     Column("window_item_id", mysql.BIGINT(), nullable=False),
@@ -175,8 +175,8 @@ talent_job_match_item = Table(
     **MYSQL_TABLE_OPTIONS,
 )
 
-talent_job_match_feedback = Table(
-    "talent_job_match_feedback",
+recommend_match_feedback = Table(
+    "recommend_match_feedback",
     metadata,
     primary_id(),
     Column("window_item_id", mysql.BIGINT(), nullable=False),

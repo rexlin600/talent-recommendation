@@ -4,13 +4,13 @@ import type { ResumeItem } from '../../api/resumes'
 import GenderSymbol from '../../components/management/GenderSymbol.vue'
 import ProfileAvatar from '../../components/management/ProfileAvatar.vue'
 import { blankProfile } from '../../domain/recruitment'
-import { formatWorkDuration, resumeEducationLabel, resumeGenderLabel, resumeLocationLabel } from './resumePresentation'
+import { resumeEducationLabel, resumeGenderLabel, resumeLocationLabel, resumeWorkYears } from './resumePresentation'
 
 const props = defineProps<{ row: ResumeItem }>()
 const emit = defineEmits<{ open: [event: MouseEvent] }>()
 const profile = computed(() => {
   const row = props.row
-  const age = row.age ?? row.reportedAge
+  const age = row.age
   return {
     ...blankProfile(),
     name: row.name?.trim() || '',
@@ -23,14 +23,10 @@ const profile = computed(() => {
     company: row.company || '',
   }
 })
-const workDuration = computed(() => {
-  const months = props.row.workDurationMonths
-  return months == null ? '' : formatWorkDuration(months)
-})
+const workDuration = computed(() => resumeWorkYears(props.row.workDurationYears, props.row.workDurationMonths))
 const fileName = computed(() => props.row.fileName?.trim())
 const ageTitle = computed(() => {
   if (props.row.age != null) return `按出生日期计算：${props.row.age} 岁`
-  if (props.row.reportedAge != null) return `简历原文：${props.row.reportedAge} 岁`
   return props.row.birthYear ? `年龄未记录，${props.row.birthYear} 年出生` : '年龄未记录'
 })
 </script>

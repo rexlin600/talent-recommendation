@@ -2,9 +2,9 @@
 
 import re
 from dataclasses import dataclass
+from unicodedata import normalize
 
 from app.common.util.work_pattern_util import stated_work_pattern
-from unicodedata import normalize
 
 FACET_VERSION = 1
 
@@ -54,7 +54,7 @@ FACETS = {
     for facet in (
         Facet(
             "BASIC.EDU_LEVEL",
-            "已取得学历",
+            "学历",
             "education",
             "REQ_CAP",
             "ORDERED_ENUM",
@@ -114,7 +114,7 @@ FACETS = {
         ),
         Facet(
             "BASIC.WORK_MONTHS",
-            "累计工作年限",
+            "工作年限",
             "education",
             "REQ_CAP",
             "RANGE",
@@ -133,7 +133,7 @@ FACETS = {
         ),
         Facet(
             "BASIC.LOCATION",
-            "当前居住地",
+            "当前所在地",
             "education",
             "REQ_CAP",
             "CONCEPT",
@@ -173,7 +173,7 @@ FACETS = {
         ),
         Facet(
             "INTENT.CITY",
-            "期望工作地",
+            "工作地点",
             "intent",
             "OFFER_INTENT",
             "CONCEPT",
@@ -183,7 +183,7 @@ FACETS = {
         ),
         Facet(
             "INTENT.SALARY",
-            "薪酬区间",
+            "薪资",
             "intent",
             "OFFER_INTENT",
             "RANGE",
@@ -219,7 +219,7 @@ FACETS = {
         ),
         Facet(
             "INTENT.SCHEDULE",
-            "班次与工时接受度",
+            "班次与工时",
             "intent",
             "OFFER_INTENT",
             "SCHEDULE",
@@ -228,7 +228,7 @@ FACETS = {
         ),
         Facet(
             "INTENT.TRAVEL",
-            "出差与驻场接受度",
+            "出差与驻场",
             "intent",
             "OFFER_INTENT",
             "SCHEDULE",
@@ -306,7 +306,7 @@ FACETS = {
         ),
         Facet(
             "ROLE.FUNCTION",
-            "实际职能",
+            "职能",
             "position_function",
             "REQ_CAP",
             "CONCEPT",
@@ -374,7 +374,7 @@ FACETS = {
         ),
         Facet(
             "CRED.CERTIFICATE",
-            "证书与执业资格",
+            "证书与资质",
             "credential_language",
             "REQ_CAP",
             "CREDENTIAL",
@@ -384,7 +384,7 @@ FACETS = {
         ),
         Facet(
             "CRED.LANGUAGE",
-            "语种、等级与业务使用",
+            "语言",
             "credential_language",
             "REQ_CAP",
             "PRACTICE",
@@ -403,7 +403,7 @@ FACETS = {
         ),
         Facet(
             "SKILL.USED",
-            "技能实践",
+            "技能",
             "skill_method",
             "REQ_CAP",
             "PRACTICE",
@@ -414,7 +414,7 @@ FACETS = {
         ),
         Facet(
             "SKILL.TOOL",
-            "工具使用",
+            "工具",
             "skill_method",
             "REQ_CAP",
             "PRACTICE",
@@ -425,7 +425,7 @@ FACETS = {
         ),
         Facet(
             "SKILL.METHOD",
-            "方法实践",
+            "方法",
             "skill_method",
             "REQ_CAP",
             "PRACTICE",
@@ -457,6 +457,40 @@ FACETS = {
             (DISPLAY, REVIEW),
         ),
     )
+}
+
+
+# FACETS also decodes already published rows, risk findings, and display facts.
+# Keep those definitions outside the recommendation registry without changing
+# their version or allowing old explicit hard requirements to pass.
+_RECOMMENDATION_USES = frozenset({QUALIFICATION, RANKING, RECALL, OPPORTUNITY})
+_RECOMMENDATION_EXCLUSIONS = {
+    # Derived for talent detail/directory queries; job fit never consumes it.
+    "ROLE.SENIORITY",
+}
+RECOMMENDATION_FACETS = {
+    code: facet
+    for code, facet in FACETS.items()
+    if _RECOMMENDATION_USES.intersection(facet.uses)
+    and code not in _RECOMMENDATION_EXCLUSIONS
+}
+
+
+# Proven legacy names accepted only by the local label migration.
+LEGACY_FACET_NAMES = {
+    "BASIC.EDU_LEVEL": "已取得学历",
+    "BASIC.LOCATION": "当前居住地",
+    "BASIC.WORK_MONTHS": "累计工作年限",
+    "INTENT.CITY": "期望工作地",
+    "INTENT.SALARY": "薪酬区间",
+    "INTENT.SCHEDULE": "班次与工时接受度",
+    "INTENT.TRAVEL": "出差与驻场接受度",
+    "ROLE.FUNCTION": "实际职能",
+    "CRED.CERTIFICATE": "证书与执业资格",
+    "CRED.LANGUAGE": "语种、等级与业务使用",
+    "SKILL.USED": "技能实践",
+    "SKILL.TOOL": "工具使用",
+    "SKILL.METHOD": "方法实践",
 }
 
 

@@ -13,6 +13,7 @@ import TalentArchive from './TalentArchive.vue'
 import TalentListIdentity from './TalentListIdentity.vue'
 import TalentRebuildDialog from './TalentRebuildDialog.vue'
 import TalentRiskTags from './TalentRiskTags.vue'
+import { sharedRiskDimension } from '../../domain/sharedPortrait'
 import { salaryLabel, talentJobPeriod } from './talentPresentation'
 
 const TalentExampleWorkspace = defineAsyncComponent(() => import('./TalentExampleWorkspace.vue'))
@@ -54,7 +55,7 @@ const columns = [
   { key: 'position', label: '岗位', width: 126, minWidth: 88, insertBefore: 'portrait' },
   { key: 'roleTags', label: '岗位标签', width: 168, minWidth: 126, insertBefore: 'portrait' },
   { key: 'portrait', label: '个人优势', width: 274, minWidth: 196, grow: true },
-  { key: 'risk', label: '风险与冲突', width: 153, minWidth: 114 },
+  { key: 'risk', label: sharedRiskDimension.title, width: 153, minWidth: 114 },
   { key: 'actions', label: '操作', width: 122, minWidth: 108, required: true },
 ]
 const tabs = computed(() => {

@@ -10,7 +10,7 @@ from sqlalchemy import insert, select, update
 from app.common.facets import FACETS
 from app.common.util.resume_profile_util import redact_resume_text
 from app.common.util.resume_text_util import resume_lookup_key
-from app.models.knowledge import CATALOGS, JOB_MAPPING_SUBJECT, kb_mapping_occurrence
+from app.models.knowledge import CATALOGS, JOB_MAPPING_SUBJECT, audit_kb_mapping_occurrence
 from app.services.job.knowledge import JobRegions
 from app.services.job.portrait_rules import strip_leading_recency
 from app.services.resume.dictionary import _catalog_entries
@@ -91,7 +91,7 @@ def sync_job_portrait_occurrences(
     connection, job_id, portrait_token, occurrences, *, actor=None
 ):
     """Retire old condition locators and retain applicable decisions in the new release."""
-    table = kb_mapping_occurrence
+    table = audit_kb_mapping_occurrence
     active = (
         table.c.subject_type == JOB_MAPPING_SUBJECT,
         table.c.subject_id == job_id,

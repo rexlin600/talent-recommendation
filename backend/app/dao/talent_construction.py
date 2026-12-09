@@ -13,15 +13,26 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.exc import TimeoutError as DatabaseTimeoutError
 
 from app.common.enums.resume_enums import ResumeStatus
-from app.common.enums.talent_enums import BindingMethod, MatchStatus, ProfileState
+from app.common.enums.talent_enums import (
+    BindingMethod,
+    CandidateBindType,
+    MatchStatus,
+    ProfileState,
+)
 from app.common.util.database_util import (
     actor_fields,
     database_now,
     inserted,
     one,
 )
+from app.dao.resume_contacts import unpack_resume_contacts
 from app.dao.talent_search import mark_search_dirty
-from app.models.resume import resume, resume_basic, resume_contact
+from app.models.resume import (
+    resume,
+    resume_archive_source,
+    resume_archive_state,
+    resume_basic,
+)
 from app.models.talent import (
     talent,
     talent_identity,
@@ -96,17 +107,115 @@ def current_binding(connection, resume_id):
 
 
 def add_binding(
-    connection, resume_id, talent_id, method: BindingMethod, reason: dict, actor
+    connection,
+    resume_id,
+    talent_id,
+    method: BindingMethod,
+    reason: dict,
+    actor,
+    *,
+    score=None,
+    evidence=None,
 ):
-    return inserted(
+    """Write the association and its ledger result in the same caller transaction."""
+    link = talent_resume.c
+    current = one(
         connection,
-        talent_resume,
-        resume_id=resume_id,
-        talent_id=talent_id,
-        bind_method=method,
-        bind_reason=reason,
-        **actor_fields(actor),
+        select(talent_resume)
+        .where(link.resume_id == resume_id, link.is_deleted == 0)
+        .with_for_update(),
     )
+    if current is not None:
+        if current["talent_id"] != talent_id:
+            raise ValueError("Résumé is already linked to a different talent")
+        # A retry must not overwrite the method, evidence, or review of the
+        # successful operation, even if it now enters from another code path.
+        ledger = one(
+            connection,
+            select(talent_match_candidate)
+            .where(
+                *_active_candidate(resume_id, talent_id),
+                talent_match_candidate.c.status == MatchStatus.BOUND,
+            )
+            .with_for_update(),
+        )
+        if ledger is not None:
+            return current["id"]
+        binding_id = current["id"]
+        method, reason = BindingMethod(current["bind_method"]), current["bind_reason"]
+    else:
+        binding_id = inserted(
+            connection,
+            talent_resume,
+            resume_id=resume_id,
+            talent_id=talent_id,
+            bind_method=method,
+            bind_reason=reason,
+            **actor_fields(actor),
+        )
+    _record_binding(
+        connection, binding_id, resume_id, talent_id, method, reason, actor,
+        score=score, evidence=evidence,
+    )
+    return binding_id
+
+
+def _active_candidate(resume_id, talent_id):
+    c = talent_match_candidate.c
+    return c.resume_id == resume_id, c.talent_id == talent_id, c.is_deleted == 0
+
+
+def _record_binding(
+    connection, binding_id, resume_id, talent_id, method, reason, actor,
+    *, score, evidence,
+):
+    c = talent_match_candidate.c
+    previous = one(
+        connection,
+        select(talent_match_candidate)
+        .where(*_active_candidate(resume_id, talent_id))
+        .with_for_update(),
+    )
+    manual = method == BindingMethod.MANUAL
+    pending = previous is not None and previous["status"] == MatchStatus.PENDING
+    # Binding for an explicitly rejected pair is possible only via an explicit
+    # manual override. The original reviewer decision remains a separate row.
+    if previous is not None and previous["status"] == MatchStatus.REJECTED and not manual:
+        raise ValueError("An automatic binding cannot override a rejection")
+    version = reason.get("ruleVersion") or (previous["rule_version"] if pending else None)
+    old_evidence = previous["matched_evidence"] if pending else None
+    basis = dict(old_evidence) if isinstance(old_evidence, dict) else {}
+    if evidence is not None:
+        basis.update(evidence)
+    basis.update({"bindingId": binding_id, "binding": reason})
+    values = {
+        "status": MatchStatus.BOUND,
+        "bind_type": CandidateBindType.MANUAL if manual else CandidateBindType.AUTOMATIC,
+        "score": score if score is not None else (previous["score"] if pending else 0),
+        "matched_evidence": basis,
+        "rule_version": version or ("manual" if manual else "legacy-auto"),
+        "reviewed_by": actor if manual else None,
+        "reviewed_at": database_now(connection) if manual else None,
+    }
+    if pending:
+        connection.execute(
+            update(talent_match_candidate)
+            .where(c.id == previous["id"])
+            .values(**values, updated_by=actor)
+        )
+    else:
+        if previous is not None:
+            connection.execute(
+                update(talent_match_candidate)
+                .where(c.id == previous["id"])
+                .values(is_deleted=c.id, updated_by=actor)
+            )
+        inserted(
+            connection, talent_match_candidate,
+            resume_id=resume_id, talent_id=talent_id,
+            **values, **actor_fields(actor),
+        )
+    expire_candidates(connection, resume_id, None, actor)
 
 
 def close_binding(connection, binding_id, actor):
@@ -135,6 +244,15 @@ def close_binding(connection, binding_id, actor):
             updated_by=actor,
         )
     )
+    c = talent_match_candidate.c
+    connection.execute(
+        update(talent_match_candidate)
+        .where(
+            *_active_candidate(binding["resume_id"], binding["talent_id"]),
+            c.status == MatchStatus.BOUND,
+        )
+        .values(is_deleted=c.id, updated_by=actor)
+    )
     return bool(
         connection.execute(
             update(talent_resume)
@@ -148,9 +266,9 @@ def active_sources(connection, talent_id):
     """Return confirmed documents for facts and ownership, independent of match permission."""
     return (
         connection.execute(
-            _confirmed_sources(talent_id, resume.c.id, resume.c.revision).order_by(
-                talent_resume.c.created_at, resume.c.id
-            )
+            _confirmed_sources(
+                talent_id, resume.c.id, resume_archive_state.c.revision
+            ).order_by(talent_resume.c.created_at, resume.c.id)
         )
         .mappings()
         .all()
@@ -158,26 +276,30 @@ def active_sources(connection, talent_id):
 
 
 def active_contact_sources(connection, talent_id, primary_id):
-    c, r, b = resume_contact.c, resume.c, talent_resume.c
-    query = (
-        _confirmed_sources(talent_id, c.id, c.contact_type)
-        .join(resume_contact, and_(c.resume_id == r.id, c.is_deleted == 0))
-        .order_by((r.id == primary_id).desc(), b.created_at, r.id, c.sort_no, c.id)
+    r, b, basic = resume.c, talent_resume.c, resume_basic.c
+    rows = connection.execute(
+        _confirmed_sources(talent_id, r.id, basic.contact_entries)
+        .join(resume_basic, and_(basic.resume_id == r.id, basic.is_deleted == 0))
+        .order_by((r.id == primary_id).desc(), b.created_at, r.id)
     )
-    return connection.execute(query).mappings().all()
+    return [
+        entry
+        for resume_id, contacts in rows
+        for entry in unpack_resume_contacts(contacts, resume_id)
+    ]
 
 
 def _confirmed_sources(talent_id, *columns):
     b, r = talent_resume.c, resume.c
     return (
         select(*columns)
-        .select_from(talent_resume.join(resume, b.resume_id == r.id))
+        .select_from(talent_resume.join(resume_archive_source, b.resume_id == r.id))
         .where(
             b.talent_id == talent_id,
             b.is_deleted == 0,
             r.is_deleted == 0,
             r.status != ResumeStatus.INVALID,
-            r.confirmed_at.is_not(None),
+            resume_archive_state.c.confirmed_at.is_not(None),
         )
     )
 
@@ -206,7 +328,7 @@ def source_query(*columns):
     return (
         select(*columns)
         .select_from(
-            talent_resume.join(resume, binding.resume_id == r.id).join(
+            talent_resume.join(resume_archive_source, binding.resume_id == r.id).join(
                 talent, binding.talent_id == t.id
             )
         )
@@ -214,10 +336,10 @@ def source_query(*columns):
             binding.is_deleted == 0,
             t.tenant_id == 0,
             t.is_deleted == 0,
-            r.identity_match_allowed == 1,
+            resume_archive_state.c.identity_match_allowed == 1,
             r.is_deleted == 0,
             r.status != ResumeStatus.INVALID,
-            r.confirmed_at.is_not(None),
+            resume_archive_state.c.confirmed_at.is_not(None),
         )
     )
 
@@ -238,7 +360,9 @@ def match_identities(connection, keys, *, talent_ids=None):
     i = talent_identity.c
     query = (
         source_query(
-            *talent_identity.c, resume.c.revision, available_talent().label("available")
+            *talent_identity.c,
+            resume_archive_state.c.revision,
+            available_talent().label("available"),
         )
         .join(
             talent_identity,
@@ -268,7 +392,7 @@ def matching_documents(connection, talent_ids):
             r.sha256,
             r.source_key,
             r.channel_code,
-            r.revision,
+            resume_archive_state.c.revision,
             basic.id.label("basic_id"),
             basic.name,
             basic.birth_year,
@@ -403,11 +527,17 @@ def replace_identities(connection, row, owner, marks, old, actor):
         )
 
 
-def candidate_rows(connection, resume_id, *, lock=False):
+def candidate_rows(connection, resume_id, *, lock=False, include_rejected_history=False):
     c = talent_match_candidate.c
+    visibility = (
+        or_(c.is_deleted == 0, c.status == MatchStatus.REJECTED)
+        if include_rejected_history
+        else c.is_deleted == 0
+    )
     statement = (
         select(talent_match_candidate)
-        .where(c.resume_id == resume_id, c.is_deleted == 0)
+        # An unassigned review has no person to show or score.
+        .where(c.resume_id == resume_id, c.talent_id.is_not(None), visibility)
         .order_by(c.score.desc(), c.talent_id)
     )
     return (
@@ -437,24 +567,60 @@ def refresh_candidates(connection, resume_id, candidates, rule_version, actor):
                 .where(c.id == previous["id"])
                 .values(**values, updated_by=actor)
             )
-        elif not previous or previous["status"] == MatchStatus.EXPIRED:
-            if previous:
-                connection.execute(
-                    update(talent_match_candidate)
-                    .where(c.id == previous["id"])
-                    .values(is_deleted=c.id, updated_by=actor)
-                )
+        elif not previous:
             inserted(
                 connection,
                 talent_match_candidate,
                 resume_id=resume_id,
                 talent_id=talent_id,
                 status=MatchStatus.PENDING,
+                bind_type=CandidateBindType.MANUAL,
                 **values,
                 **actor_fields(actor),
             )
     expire_candidates(
         connection, resume_id, [row["id"] for row in existing.values()], actor
+    )
+
+
+def sync_review_placeholder(connection, resume_id, actor, *, needs_review=True):
+    """Track one review without an identified person, never as a fake candidate.
+
+    Call under the existing résumé-row lock used for portrait and binding edits.
+    """
+    c = talent_match_candidate.c
+    unassigned = (
+        c.resume_id == resume_id, c.talent_id.is_(None), c.is_deleted == 0,
+    )
+    if needs_review:
+        # A real pending proposal or an established owner already represents
+        # the case; never leave an unassigned row alongside it.
+        represented = connection.scalar(
+            select(c.id).where(
+                c.resume_id == resume_id,
+                c.talent_id.is_not(None),
+                c.is_deleted == 0,
+                c.status.in_((MatchStatus.PENDING, MatchStatus.BOUND)),
+            ).limit(1)
+        )
+        if represented is None:
+            if connection.scalar(select(c.id).where(*unassigned)) is None:
+                inserted(
+                    connection,
+                    talent_match_candidate,
+                    resume_id=resume_id,
+                    status=MatchStatus.PENDING,
+                    bind_type=CandidateBindType.MANUAL,
+                    score=0,
+                    matched_evidence={"outcome": "unassigned"},
+                    rule_version="review",
+                    **actor_fields(actor),
+                )
+            return
+    connection.execute(
+        update(talent_match_candidate)
+        .where(*unassigned, c.status == MatchStatus.PENDING)
+        .values(is_deleted=c.id, updated_by=actor)
     )
 
 
@@ -470,13 +636,13 @@ def expire_candidates(connection, resume_id, candidate_ids, actor):
     connection.execute(
         update(talent_match_candidate)
         .where(*filters)
-        .values(status=MatchStatus.EXPIRED, updated_by=actor)
+        .values(is_deleted=c.id, updated_by=actor)
     )
 
 
 def decide_candidate(connection, resume_id, talent_id, status: MatchStatus, actor):
-    if status not in (MatchStatus.ACCEPTED, MatchStatus.REJECTED):
-        raise ValueError("A candidate can only be accepted or rejected by a reviewer")
+    if status != MatchStatus.REJECTED:
+        raise ValueError("Use add_binding to confirm a candidate atomically")
     c = talent_match_candidate.c
     return bool(
         connection.execute(
@@ -489,6 +655,7 @@ def decide_candidate(connection, resume_id, talent_id, status: MatchStatus, acto
             )
             .values(
                 status=status,
+                bind_type=CandidateBindType.MANUAL,
                 reviewed_by=actor,
                 reviewed_at=database_now(connection),
                 updated_by=actor,

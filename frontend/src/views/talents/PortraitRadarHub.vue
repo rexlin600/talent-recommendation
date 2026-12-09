@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { ProfileDimension, ProfileRiskCheck } from '../../api/talents'
-import { dimensionColor, portraitDimensions } from './talentPresentation'
+import { sharedPortraitDimensions, sharedRiskDimension } from '../../domain/sharedPortrait'
+import { dimensionColor } from './talentPresentation'
 
 const props = defineProps<{ dimensions: ProfileDimension[]; risk: ProfileRiskCheck[]; assessedOn?: string; ruleVersion?: string }>()
 const emit = defineEmits<{ jump: [chapter: string] }>()
+
+const titleFor = (d: ProfileDimension) => sharedPortraitDimensions.find(item => item.key === d.key)?.title ?? d.label
 
 const center = 50
 const radius = 33
@@ -27,7 +30,7 @@ const shape = computed(() => props.dimensions.map((d, i) => {
   return `${p.x.toFixed(2)},${p.y.toFixed(2)}`
 }).join(' '))
 const label = computed(() => props.dimensions
-  .map(d => `${d.label} ${d.score == null ? '暂无证据' : `证据 ${d.score} 级`}`).join('，'))
+  .map(d => `${titleFor(d)} ${d.score == null ? '暂无证据' : `证据 ${d.score} 级`}`).join('，'))
 
 /** 轴标签放在雷达外围；范围与原型一致，避免标签被裁剪。 */
 const axisLabels = computed(() => props.dimensions.map((d, i) => {
@@ -38,7 +41,7 @@ const axisLabels = computed(() => props.dimensions.map((d, i) => {
     top: `${Math.min(88, Math.max(12, 50 + Math.sin(angle) * 42)).toFixed(1)}%`,
   }
 }))
-const statusLabels = { triggered: '命中 · 待核实', not_triggered: '未命中', insufficient: '资料不足' } as const
+const statusLabels = { triggered: '已识别', not_triggered: '未命中', insufficient: '资料不足' } as const
 </script>
 
 <template>
@@ -55,16 +58,16 @@ const statusLabels = { triggered: '命中 · 待核实', not_triggered: '未命�
           </template>
         </svg>
         <button v-for="{ d, left, top } in axisLabels" :key="d.key" type="button" class="axis-button"
-          :style="{ left, top, '--axis': dimensionColor(d.key) }" :aria-label="`跳到 ${d.label}`"
+          :style="{ left, top, '--axis': dimensionColor(d.key) }" :aria-label="`跳到 ${titleFor(d)}`"
           @click="emit('jump', 'facts-' + d.key)">
-          <span>{{ d.label }}</span><small>{{ d.score == null ? '暂无' : d.score + ' 级' }}</small>
+          <span>{{ titleFor(d) }}</span><small>{{ d.score == null ? '暂无' : d.score + ' 级' }}</small>
         </button>
       </div>
       <p v-else class="hub-cap">本版暂无维度明细。</p>
       <p class="hub-cap">覆盖等级只说明资料多少，不代表能力高低，也不参与匹配打分。</p>
     </section>
-    <section v-if="risk.length" class="hub-card" aria-label="风险与冲突快览">
-      <h3>风险与冲突<small>第 08 维 · 派生</small></h3>
+    <section v-if="risk.length" class="hub-card" :aria-label="sharedRiskDimension.title + '快览'">
+      <h3>{{ sharedRiskDimension.title }}<small>独立派生</small></h3>
       <div class="risk-quick">
         <button v-for="check in risk" :key="check.key" type="button" class="risk-row"
           :data-status="check.status" :aria-label="`查看${check.label}的判定明细`" @click="emit('jump', 'risk-assessment')">

@@ -32,6 +32,7 @@ from app.services.job.portrait_rules import (
     SCOPED_KINDS,
     candidate_stage_declaration,
     comparable_problem,
+    education_allowance,
     interview_relaxation,
     is_private_condition_text,
     original_threshold,
@@ -42,7 +43,7 @@ from app.services.job.portrait_rules import (
     term_label,
 )
 
-PRODUCER_VERSION = "job-portrait-v16"
+PRODUCER_VERSION = "job-portrait-v17"
 
 _FIELDS = (
     "title",
@@ -63,7 +64,7 @@ _FIELDS = (
 )
 _DETAIL_FIELDS = {
     "job_work_address": ("work_city",),
-    "job_work_schedule": (
+    "job_work_time": (
         "schedule_text",
         "start_time",
         "end_time",
@@ -663,7 +664,14 @@ def _statements(source, *, whole=False):
     statements = (text,) if whole else _requirement_clauses(text)
     for clause in statements:
         text = _statement_text(clause)
-        if text and len(text) <= 192 and not _NEGATED.search(text):
+        if (
+            text
+            and len(text) <= 192
+            and (
+                not _NEGATED.search(text)
+                or education_allowance({"kind": "education_mode", "label": text})
+            )
+        ):
             yield text
 
 
@@ -817,6 +825,11 @@ def _statement_conditions(source, *, kind=None, whole=False):
                     )
             return
     for text in _statements(source, whole=whole):
+        if source.complete and education_allowance(
+            {"kind": "education_mode", "label": text}
+        ):
+            yield _condition("tag", "education_mode", text, [source.evidence(text)])
+            continue
         if _risk_review_source(source, text):
             yield _condition("tag", "risk", text, [source.evidence(text)])
             continue
@@ -1039,7 +1052,11 @@ def prepare_portrait_inputs(
     ]
 
     for table, fields in _DETAIL_FIELDS.items():
-        for row in details.get(table, ()):
+        rows = details.get(table)
+        # Frozen inputs created before the archive split still use the historical key.
+        if rows is None and table == "job_work_time":
+            rows = details.get("job_work_schedule")
+        for row in rows or ():
             stored = {
                 field: append(table, row["id"], field, row.get(field))
                 for field in fields

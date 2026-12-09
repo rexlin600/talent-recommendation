@@ -23,6 +23,7 @@ from app.common.util.resume_detail_mapping import (
     DETAIL_SECTIONS,
     apply_resume_details,
     parse_notice_days,
+    parse_perpetual,
     parse_team_size,
 )
 from app.common.util.resume_education_mode import (
@@ -970,6 +971,13 @@ def _value_evidence(path: str, value: Any, quote: str, leaves: dict[str, Any]) -
             for candidate in _date_candidates(quote)
             if (values := _work_start(candidate))
         )
+    if key == "perpetual":
+        validity = {
+            typed
+            for clause in re.split(r"[\n；;，,。]", _translated(quote))
+            if (typed := parse_perpetual(clause.partition(":")[2] or clause)) is not None
+        }
+        return validity == {value}
     if key in {"teamSize", "noticePeriodDays"}:
         parser = parse_team_size if key == "teamSize" else parse_notice_days
         return parser(normalized.partition(":")[2] or normalized).get(key) == value
@@ -1350,6 +1358,10 @@ def _normalize_model(
                     item[date_field] = typed[0]
                     if precision not in item or item[precision] is None:
                         item[precision] = typed[1]
+    for section in ("certificates", "awards"):
+        for item in document.get(section) or []:
+            if isinstance(item, dict) and item.get("validUntil") and item.get("perpetual") == 1:
+                item.pop("perpetual")
     for item in document.get("intents") or []:
         if isinstance(item, dict) and isinstance(item.get("salaryText"), str):
             for key in (

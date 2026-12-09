@@ -97,7 +97,7 @@ def exercise(page, directory, sample, portrait):
     expect(drawer.locator("blockquote, .source-record")).to_have_count(0)
     credentials = drawer.get_by_role("region", name="证书与语言", exact=True)
     expect(credentials.locator(".portrait-empty")).to_be_visible()
-    for label in ("行业与企业", "岗位与职能", "技能与方法", "风险与人工核实"):
+    for label in ("行业与企业", "岗位与职能", "技能与方法", "风险提示"):
         empty = drawer.get_by_role("region", name=label, exact=True).locator(".portrait-empty")
         expect(empty).to_be_visible()
     assert drawer.locator(".portrait-empty").evaluate_all("""nodes => nodes.every(node =>
@@ -149,7 +149,7 @@ def exercise(page, directory, sample, portrait):
 
     page.route(detail_path, detail_with_risks)
     page.reload(wait_until="networkidle")
-    risk = drawer.get_by_role("region", name="风险与人工核实", exact=True)
+    risk = drawer.get_by_role("region", name="风险提示", exact=True)
     triggered = risk.locator("[data-state=triggered] dd")
     for label in labels:
         expect(triggered).to_contain_text(label)
@@ -160,8 +160,8 @@ def exercise(page, directory, sample, portrait):
     drawer.get_by_role("button", name="来源与字段证据", exact=True).click()
     directory_nav = drawer.get_by_role("navigation", name="画像证据目录", exact=True)
     expect(directory_nav.get_by_role("button")).to_have_count(8)
-    directory_nav.get_by_role("button", name="风险与人工核实", exact=True).click()
-    review = drawer.get_by_role("region", name="风险与人工核实", exact=True)
+    directory_nav.get_by_role("button", name="风险提示", exact=True).click()
+    review = drawer.get_by_role("region", name="风险提示", exact=True)
     conflict = review.locator("summary").filter(has_text="时间冲突")
     expect(conflict).to_contain_text("命中 · 待核实")
     conflict.click()

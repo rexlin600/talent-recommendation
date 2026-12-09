@@ -1,4 +1,5 @@
 import type { ProfileDimension, ProfileEvidence, ProfileFeature, TalentPortrait } from '../../api/talents'
+import { sharedPortraitDimensions, sharedRiskDimension } from '../../domain/sharedPortrait'
 import { basisLabels, catalogLabels, featureLabel, topicLabels } from './portraitFeatures'
 
 export const sourceTypeLabels: Record<ProfileEvidence['sourceType'], string> = {
@@ -7,7 +8,7 @@ export const sourceTypeLabels: Record<ProfileEvidence['sourceType'], string> = {
   resume_award: '荣誉', resume_certificate: '证书', resume_intent: '求职意向', resume_self_evaluation: '自我评价',
 }
 export const categories = {
-  ...topicLabels, intent: '求职意向', strength: '优势', risk: '待核实', historical: '历史补充', catalog: '知识库与榜单', tag: '画像标签',
+  ...topicLabels, intent: '求职意向', strength: '优势', risk: sharedRiskDimension.title, historical: '历史补充', catalog: '知识库与榜单', tag: '画像标签',
 }
 export type Category = keyof typeof categories
 const dimensionTopics: Record<ProfileDimension['key'], Category> = {
@@ -115,7 +116,7 @@ export function buildSourceRegister(portrait: TalentPortrait | undefined): Sourc
       if (item.conceptCode) fields.push({ label: '标准概念', value: item.conceptCode })
       if (item.disclosedLevelText) fields.push({ label: '披露等级', value: item.disclosedLevelText })
       else if (item.disclosedLevel != null) fields.push({ label: '披露等级', value: String(item.disclosedLevel) })
-      add(fact(item.label, item.detail, dimension.label, topics, fields), item.evidence)
+      add(fact(item.label, item.detail, sharedPortraitDimensions.find(entry => entry.key === dimension.key)?.title ?? dimension.label, topics, fields), item.evidence)
     }
   }
   for (const tag of portrait.tags ?? []) {

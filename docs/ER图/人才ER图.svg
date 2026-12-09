@@ -1,317 +1,81 @@
-<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc" viewBox="0 0 2170 1274" width="2170" height="1274" data-diagram-type="er" data-style-id="1" data-quality-profile="standard" data-min-node-gap="40" data-min-segment-length="16" data-max-bridged-crossings="0">
-  <title id="title">人才 ER 图</title>
-  <desc id="desc">talent 是人才主表，关联简历归属、身份去重与同人候选；人才画像区展示当前发布版、派生信号、发现、补充采纳与证据，左侧列出跨域简历来源。</desc>
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="diagram-title diagram-desc" data-style-id="1" data-diagram-type="er" data-quality-profile="standard" viewBox="0 0 2180 1099" width="2180" height="1099">
+  <title id="diagram-title">人才 ER 图</title>
+  <desc id="diagram-desc">上方读简历、人才与画像的主关系，下方沿干线查归属、审核及证据。。表与字段来自基准 DDL，保留关键字段、基数和逻辑关联。省略常规审计字段。</desc>
   <style>
-text { font-family:'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif; fill:#111827; }
-.title { font-size:34px; font-weight:700; }
-.subtitle { font-size:15px; fill:#475569; }
-.section { font-size:18px; font-weight:700; }
-.subsection { font-size:15px; font-weight:600; fill:#5b21b6; }
-.table,.field,.pk,.count { font-family:'SFMono-Regular', Menlo, Consolas, monospace; }
-.table { font-size:19px; font-weight:700; }
-.field,.pk { font-size:15px; }
-.pk { font-weight:700; text-decoration:underline; }
-.caption { font-size:15px; font-weight:600; fill:#475569; }
-.note { font-size:15px; fill:#334155; }
-.read-table { font-size:16px; font-weight:700; fill:#166534; }
-.count { font-size:13px; font-weight:700; fill:#1e40af; }
-.link-text { font-size:14px; font-weight:600; fill:#166534; }
-.proof-text { font-size:14px; font-weight:600; fill:#6b21a8; }
-.footer { font-size:16px; fill:#334155; }
-.relation { fill:none; stroke:#2563eb; stroke-width:1.8; stroke-linejoin:round; }
-.source { stroke:#15803d; stroke-dasharray:6 5; }
-.target { stroke:#7e22ce; stroke-dasharray:6 5; }
+    text { font-family: "Helvetica Neue", Helvetica, Arial, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; }
+    .title, .table, .column { fill: #111827; }
+    .title { font-size: 34px; font-weight: 700; }
+    .subtitle { font-size: 15px; fill: #475569; }
+    .table, .column, .type, .unique, .cardinality { font-family: "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace; }
+    .table { font-size: 15px; font-weight: 700; }
+    .caption { font-size: 12px; font-weight: 600; }
+    .column, .type, .unique { font-size: 12px; }
+    .type, .source { fill: #475569; }
+    .pk { font-weight: 700; text-decoration: underline; }
+    .ref, .cardinality { fill: #1e40af; }
+    .cardinality { font-size: 12px; font-weight: 600; paint-order: stroke; stroke: white; stroke-width: 4px; stroke-linejoin: round; }
+    .note { font-size: 12px; fill: #334155; }
+    .source { font-size: 13px; }
+    .pk-tag, .uk-tag { font-size: 10px; font-weight: 700; fill: #1e40af; }
+    .logic, .physical { fill: none; stroke: #577394; stroke-width: 1.6; stroke-linecap: round; }
+    .logic { stroke-dasharray: 4 4; }
+    .group-title { font-size: 18px; font-weight: 700; }
+    .group-detail { font-size: 14px; fill: #475569; }
 </style>
-  <defs>
-    <marker id="arrow-source" viewBox="0 0 8 8" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
-      <path d="M 1 1 L 7 4 L 1 7" fill="none" stroke="#15803d" stroke-width="1.3" />
-    </marker>
-    <marker id="arrow-target" viewBox="0 0 8 8" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
-      <path d="M 1 1 L 7 4 L 1 7" fill="none" stroke="#7e22ce" stroke-width="1.3" />
-    </marker>
-  </defs>
-  <rect x="0" y="0" width="2170" height="1274" fill="#ffffff" data-graph-role="background" />
-  <g id="heading" data-graph-role="reserved" data-graph-bounds="54 25 2115 105">
-    <text x="54" y="65" class="title" text-anchor="start">人才 ER 图</text>
-    <text x="56" y="99" class="subtitle" text-anchor="start">人才主档、简历归属与当前画像发布版</text>
+  <rect x="0" y="0" width="2180" height="1099" fill="#ffffff" data-graph-role="background"/>
+  <g id="heading" data-graph-role="reserved">
+    <text x="40" y="62" class="title">人才 ER 图</text>
+    <text x="41" y="91" class="subtitle">上方读简历、人才与画像的主关系，下方沿干线查归属、审核及证据。</text>
   </g>
-  <line x1="54" y1="119" x2="2115" y2="119" stroke="#dbe1ea" stroke-width="1.65" stroke-dasharray="" />
-  <g id="sections">
-    <rect id="resume-source" x="28" y="132" width="526" height="912" fill="#f5faf6" stroke="#c7e3ce" rx="12" data-graph-role="container" />
-    <text x="54" y="161" class="section" style="fill:#166534" data-graph-role="reserved" data-graph-bounds="54 141 198 164">简历来源（跨域）</text>
-    <rect id="talent-main" x="624" y="132" width="438" height="312" fill="#f5f9ff" stroke="#bfdbfe" rx="12" data-graph-role="container" />
-    <text x="650" y="161" class="section" style="fill:#1e40af" data-graph-role="reserved" data-graph-bounds="650 141 722 164">人才主表</text>
-    <rect id="talent-identity" x="624" y="454" width="438" height="637" fill="#f5faf9" stroke="#c7e2de" rx="12" data-graph-role="container" />
-    <text x="650" y="480" class="section" style="fill:#115e59" data-graph-role="reserved" data-graph-bounds="650 460 812 483">简历归属与身份去重</text>
-    <rect id="talent-portrait" x="1140" y="132" width="1001" height="912" fill="#faf8ff" stroke="#ddd6fe" rx="12" data-graph-role="container" />
-    <text x="1172" y="161" class="section" style="fill:#5b21b6" data-graph-role="reserved" data-graph-bounds="1172 141 1388 164">人才画像 · 当前发布版</text>
-    <text x="1710" y="161" class="subsection" data-graph-role="reserved" data-graph-bounds="1710 143 1810 164">采纳与证据</text>
-  </g>
-  <g id="relationships">
-    <path id="choose-main" d="M 650 266 L 528 266" class="relation source" data-graph-role="edge" data-source="talent" data-target="resume" data-relation-field="resume_primary_id" data-source-cardinality="0..1" data-target-cardinality="0..1" marker-end="url(#arrow-source)" />
-    <path id="read-main" d="M 275 417 L 275 492" class="relation source" data-graph-role="edge" data-source="resume" data-target="resume_details" data-relation-field="resume_id" data-source-cardinality="1" data-target-cardinality="0..*" marker-end="url(#arrow-source)" />
-    <path id="bind-resume" d="M 650 518 H 561 V 363 H 528" class="relation" data-graph-role="edge" data-source="talent_resume" data-target="resume" data-relation-field="resume_id" data-source-cardinality="0..1" data-target-cardinality="1" />
-    <path id="owns-binding" d="M 845 420 V 492" class="relation" data-graph-role="edge" data-source="talent" data-target="talent_resume" data-relation-field="talent_id" data-source-cardinality="1" data-target-cardinality="0..*" />
-    <path id="owns-identity" d="M 1040 344 H 1091 V 764 H 1040" class="relation" data-graph-role="edge" data-source="talent" data-target="talent_identity" data-relation-field="talent_id" data-source-cardinality="1" data-target-cardinality="0..*" />
-    <path id="owns-match" d="M 1040 310 H 1122 V 978 H 1040" class="relation" data-graph-role="edge" data-source="talent" data-target="talent_match_candidate" data-relation-field="talent_id" data-source-cardinality="1" data-target-cardinality="0..*" />
-    <path id="owns-portrait" d="M 1040 246 L 1172 246" class="relation" data-graph-role="edge" data-source="talent" data-target="talent_portrait" data-relation-field="talent_id" data-source-cardinality="1" data-target-cardinality="0..1" />
-    <path id="owns-supplement" d="M 822 205 L 822 178 L 1955 178 L 1955 205" class="relation" data-graph-role="edge" data-source="talent" data-target="talent_portrait_supplement" data-relation-field="talent_id" data-source-cardinality="1" data-target-cardinality="0..*" />
-    <path id="publishes-signal" d="M 1377 435 L 1377 508" class="relation" data-graph-role="edge" data-source="talent_portrait" data-target="talent_portrait_signal" data-relation-field="profile_id + profile_version" data-source-cardinality="1" data-target-cardinality="0..*" />
-    <path id="publishes-finding" d="M 1172 403 H 1150 V 854 H 1172" class="relation" data-graph-role="edge" data-source="talent_portrait" data-target="talent_portrait_finding" data-relation-field="profile_id + profile_version" data-source-cardinality="1" data-target-cardinality="0..*" />
-    <path id="proof-for-metric" d="M 1710 538 L 1610 538 L 1610 393 L 1582 393" class="relation target" data-graph-role="edge" data-source="talent_portrait_evidence" data-target="talent_portrait" data-relation-field="target_kind=PROFILE_FIELD" data-source-cardinality="0..*" data-target-cardinality="1" marker-end="url(#arrow-target)" />
-    <path id="proof-for-signal" d="M 1710 642 L 1582 642" class="relation target" data-graph-role="edge" data-source="talent_portrait_evidence" data-target="talent_portrait_signal" data-relation-field="target_kind=SIGNAL" data-source-cardinality="0..*" data-target-cardinality="1" marker-end="url(#arrow-target)" />
-    <path id="proof-for-finding" d="M 1710 873 L 1582 873" class="relation target" data-graph-role="edge" data-source="talent_portrait_evidence" data-target="talent_portrait_finding" data-relation-field="target_kind=FINDING" data-source-cardinality="0..*" data-target-cardinality="1" marker-end="url(#arrow-target)" />
-    <path id="adopted-proof" d="M 1935 412 L 1935 487" class="relation" data-graph-role="edge" data-source="talent_portrait_supplement" data-target="talent_portrait_evidence" data-relation-field="supplement_id" data-source-cardinality="0..1" data-target-cardinality="0..*" />
-    <path id="proof-from-source" d="M 1935 967 L 1935 1100 L 293 1100 L 293 1007" class="relation source" data-graph-role="edge" data-source="talent_portrait_evidence" data-target="resume_details" data-relation-field="source_revision + source_row / original_locator" data-source-cardinality="0..*" data-target-cardinality="1" marker-end="url(#arrow-source)" />
-  </g>
-  <g id="entities">
-    <g data-node-id="resume" data-domain="external" id="resume" data-graph-role="node" data-section="resume-source" data-graph-bounds="54 205 528 417">
-      <title>resume · 已确认的原始文档与当前修订</title>
-      <rect x="54" y="205" width="474" height="212" fill="#ffffff" rx="9" />
-      <path d="M54 263 V214 Q54 205 63 205 H519 Q528 205 528 214 V263 Z" fill="#dcfce7" />
-      <rect x="54" y="205" width="474" height="212" fill="none" rx="9" stroke="#bbddc5" stroke-width="1.5" />
-      <line x1="55" y1="263" x2="527" y2="263" stroke="#bbddc5" stroke-width="1.65" stroke-dasharray="" />
-      <text x="71" y="230" class="table" text-anchor="start">resume</text>
-      <text x="71" y="252" class="caption" style="fill:#166534" text-anchor="start">已确认的原始文档与当前修订</text>
-      <text x="71" y="287" class="field" text-anchor="start">
-        <tspan class="pk">PK id</tspan>
-      </text>
-      <text x="71" y="306" class="field" text-anchor="start">revision · confirmed_at · status</text>
-      <text x="71" y="325" class="field" text-anchor="start">profile_parse_task_id</text>
-      <text x="71" y="344" class="note" text-anchor="start">主简历须有效、已确认且仍归属该人才。</text>
-      <text x="71" y="363" class="note" text-anchor="start">原件及采用的解析快照归简历域。</text>
-    </g>
-    <g data-node-id="resume_details" data-domain="external" id="resume_details" data-graph-role="node" data-section="resume-source" data-graph-bounds="54 492 528 1007">
-      <title>resume_* · 主简历明细直读 · 简历域</title>
-      <rect x="54" y="492" width="474" height="515" fill="#ffffff" rx="9" />
-      <path d="M54 550 V501 Q54 492 63 492 H519 Q528 492 528 501 V550 Z" fill="#dcfce7" />
-      <rect x="54" y="492" width="474" height="515" fill="none" rx="9" stroke="#bbddc5" stroke-width="1.5" />
-      <line x1="55" y1="550" x2="527" y2="550" stroke="#bbddc5" stroke-width="1.65" stroke-dasharray="" />
-      <text x="71" y="517" class="table" text-anchor="start">resume_*</text>
-      <text x="71" y="539" class="caption" style="fill:#166534" text-anchor="start">主简历明细直读 · 简历域</text>
-      <text x="71" y="570" class="read-table" text-anchor="start">resume_basic</text>
-      <text x="71" y="591" class="note" text-anchor="start">姓名、性别、出生年月、所在地、首次工作年份</text>
-      <text x="71" y="636" class="read-table" text-anchor="start">resume_education</text>
-      <text x="71" y="657" class="note" text-anchor="start">同一条最高学历记录的院校、学历层次和学位</text>
-      <text x="71" y="702" class="read-table" text-anchor="start">resume_work_experience</text>
-      <text x="71" y="723" class="note" text-anchor="start">同一条最近任职的公司、职位、日期与精度</text>
-      <text x="71" y="768" class="read-table" text-anchor="start">resume_intent</text>
-      <text x="71" y="789" class="note" text-anchor="start">期望岗位、城市、行业、薪资及到岗时间</text>
-      <text x="71" y="810" class="note" text-anchor="start">主意向按 is_primary，匹配可逐组评估</text>
-      <text x="71" y="855" class="read-table" text-anchor="start">resume_certificate / resume_award</text>
-      <text x="71" y="876" class="note" text-anchor="start">名称、机构、签发与有效日期直接查源</text>
-      <text x="71" y="921" class="read-table" text-anchor="start">resume_contact / resume_parse_snapshot</text>
-      <text x="71" y="942" class="note" text-anchor="start">联系方式按选定 ID 取源，可独立于主简历</text>
-      <text x="71" y="963" class="note" text-anchor="start">原文证据可定位到已采用的解析快照</text>
-      <text x="71" y="989" class="note" text-anchor="start">项目明细、技能自述与语言原值也从简历读取。</text>
-    </g>
-    <g data-node-id="talent" data-domain="talent" id="talent" data-graph-role="node" data-section="talent-main" data-graph-bounds="650 205 1040 420">
-      <title>talent · 身份主档 · 当前选择和业务状态</title>
-      <rect x="650" y="205" width="390" height="215" fill="#ffffff" rx="9" />
-      <path d="M650 263 V214 Q650 205 659 205 H1031 Q1040 205 1040 214 V263 Z" fill="#dbeafe" />
-      <rect x="650" y="205" width="390" height="215" fill="none" rx="9" stroke="#60a5fa" stroke-width="2" />
-      <line x1="651" y1="263" x2="1039" y2="263" stroke="#60a5fa" stroke-width="1.65" stroke-dasharray="" />
-      <text x="667" y="230" class="table" text-anchor="start">talent</text>
-      <text x="667" y="252" class="caption" style="fill:#1e40af" text-anchor="start">身份主档 · 当前选择和业务状态</text>
-      <text x="667" y="287" class="field" text-anchor="start">
-        <tspan class="pk">PK id</tspan> · tenant_id</text>
-      <text x="667" y="306" class="field" text-anchor="start">resume_primary_id</text>
-      <text x="667" y="325" class="field" text-anchor="start">resume_contact_phone_id</text>
-      <text x="667" y="344" class="field" text-anchor="start">resume_contact_email_id</text>
-      <text x="667" y="363" class="field" text-anchor="start">resume_contact_wechat_id</text>
-      <text x="667" y="382" class="field" text-anchor="start">state · job_search_status · version</text>
-      <text x="667" y="401" class="note" text-anchor="start">联系授权、禁联、保留期、合并及最近活跃</text>
-    </g>
-    <g data-node-id="talent_resume" data-domain="talent" id="talent_resume" data-graph-role="node" data-section="talent-identity" data-graph-bounds="650 492 1040 643">
-      <title>talent_resume · 绑定与解绑 · 每份简历最多一条有效归属</title>
-      <rect x="650" y="492" width="390" height="151" fill="#ffffff" rx="9" />
-      <path d="M650 550 V501 Q650 492 659 492 H1031 Q1040 492 1040 501 V550 Z" fill="#e0f2f1" />
-      <rect x="650" y="492" width="390" height="151" fill="none" rx="9" stroke="#c7e2de" stroke-width="1.5" />
-      <line x1="651" y1="550" x2="1039" y2="550" stroke="#c7e2de" stroke-width="1.65" stroke-dasharray="" />
-      <text x="667" y="517" class="table" text-anchor="start">talent_resume</text>
-      <text x="667" y="539" class="caption" style="fill:#115e59" text-anchor="start">绑定与解绑 · 每份简历最多一条有效归属</text>
-      <text x="667" y="574" class="field" text-anchor="start">
-        <tspan class="pk">PK id</tspan>
-      </text>
-      <text x="667" y="593" class="field" text-anchor="start">talent_id · resume_id</text>
-      <text x="667" y="612" class="field" text-anchor="start">bind_method · bind_reason · is_deleted</text>
-    </g>
-    <g data-node-id="talent_identity" data-domain="talent" id="talent_identity" data-graph-role="node" data-section="talent-identity" data-graph-bounds="650 704 1040 855">
-      <title>talent_identity · 身份去重用指纹与来源</title>
-      <rect x="650" y="704" width="390" height="151" fill="#ffffff" rx="9" />
-      <path d="M650 762 V713 Q650 704 659 704 H1031 Q1040 704 1040 713 V762 Z" fill="#e0f2f1" />
-      <rect x="650" y="704" width="390" height="151" fill="none" rx="9" stroke="#c7e2de" stroke-width="1.5" />
-      <line x1="651" y1="762" x2="1039" y2="762" stroke="#c7e2de" stroke-width="1.65" stroke-dasharray="" />
-      <text x="667" y="729" class="table" text-anchor="start">talent_identity</text>
-      <text x="667" y="751" class="caption" style="fill:#115e59" text-anchor="start">身份去重用指纹与来源</text>
-      <text x="667" y="786" class="field" text-anchor="start">
-        <tspan class="pk">PK id</tspan>
-      </text>
-      <text x="667" y="805" class="field" text-anchor="start">talent_id · source_resume_id</text>
-      <text x="667" y="824" class="field" text-anchor="start">key_type · key_hash · source_record_id</text>
-    </g>
-    <g data-node-id="talent_match_candidate" data-domain="talent" id="talent_match_candidate" data-graph-role="node" data-section="talent-identity" data-graph-bounds="650 916 1040 1067">
-      <title>talent_match_candidate · 疑似同一人的人工归属复核</title>
-      <rect x="650" y="916" width="390" height="151" fill="#ffffff" rx="9" />
-      <path d="M650 974 V925 Q650 916 659 916 H1031 Q1040 916 1040 925 V974 Z" fill="#e0f2f1" />
-      <rect x="650" y="916" width="390" height="151" fill="none" rx="9" stroke="#c7e2de" stroke-width="1.5" />
-      <line x1="651" y1="974" x2="1039" y2="974" stroke="#c7e2de" stroke-width="1.65" stroke-dasharray="" />
-      <text x="667" y="941" class="table" text-anchor="start">talent_match_candidate</text>
-      <text x="667" y="963" class="caption" style="fill:#115e59" text-anchor="start">疑似同一人的人工归属复核</text>
-      <text x="667" y="998" class="field" text-anchor="start">
-        <tspan class="pk">PK id</tspan>
-      </text>
-      <text x="667" y="1017" class="field" text-anchor="start">talent_id · resume_id</text>
-      <text x="667" y="1036" class="field" text-anchor="start">score · status · reviewed_by</text>
-    </g>
-    <g data-node-id="talent_portrait" data-domain="talent" id="talent_portrait" data-graph-role="node" data-section="talent-portrait" data-graph-bounds="1172 205 1582 435">
-      <title>talent_portrait · 一人一条 · 规则汇总及发布信息</title>
-      <rect x="1172" y="205" width="410" height="230" fill="#ffffff" rx="9" />
-      <path d="M1172 263 V214 Q1172 205 1181 205 H1573 Q1582 205 1582 214 V263 Z" fill="#ede9fe" />
-      <rect x="1172" y="205" width="410" height="230" fill="none" rx="9" stroke="#a78bfa" stroke-width="2" />
-      <line x1="1173" y1="263" x2="1581" y2="263" stroke="#d9c6ef" stroke-width="1.65" stroke-dasharray="" />
-      <text x="1189" y="230" class="table" text-anchor="start">talent_portrait</text>
-      <text x="1189" y="252" class="caption" style="fill:#5b21b6" text-anchor="start">一人一条 · 规则汇总及发布信息</text>
-      <text x="1189" y="287" class="field" text-anchor="start">
-        <tspan class="pk">PK id</tspan>    UK  talent_id</text>
-      <text x="1189" y="306" class="field" text-anchor="start">profile_version · state · assessed_at</text>
-      <text x="1189" y="325" class="field" text-anchor="start">published_resume_id</text>
-      <text x="1189" y="344" class="field" text-anchor="start">published_resume_revision</text>
-      <text x="1189" y="363" class="field" text-anchor="start">source_manifest · build_meta</text>
-      <text x="1189" y="382" class="field" text-anchor="start">total_work_months · management_months</text>
-      <text x="1189" y="401" class="field" text-anchor="start">avg_tenure_months · job_change_count</text>
-      <text x="1189" y="420" class="field" text-anchor="start">summary_text · summary_method</text>
-    </g>
-    <g data-node-id="talent_portrait_signal" data-domain="talent" id="talent_portrait_signal" data-graph-role="node" data-section="talent-portrait" data-graph-bounds="1172 508 1582 723">
-      <title>talent_portrait_signal · 推荐派生项 · RULE / LLM / RULE_LLM</title>
-      <rect x="1172" y="508" width="410" height="215" fill="#ffffff" rx="9" />
-      <path d="M1172 566 V517 Q1172 508 1181 508 H1573 Q1582 508 1582 517 V566 Z" fill="#ede9fe" />
-      <rect x="1172" y="508" width="410" height="215" fill="none" rx="9" stroke="#d9c6ef" stroke-width="1.5" />
-      <line x1="1173" y1="566" x2="1581" y2="566" stroke="#d9c6ef" stroke-width="1.65" stroke-dasharray="" />
-      <text x="1189" y="533" class="table" text-anchor="start">talent_portrait_signal</text>
-      <text x="1189" y="555" class="caption" style="fill:#5b21b6" text-anchor="start">推荐派生项 · RULE / LLM / RULE_LLM</text>
-      <text x="1189" y="590" class="field" text-anchor="start">
-        <tspan class="pk">PK id</tspan>
-      </text>
-      <text x="1189" y="609" class="field" text-anchor="start">profile_id · profile_version · signal_key</text>
-      <text x="1189" y="628" class="field" text-anchor="start">signal_type · scope_key · concept_code</text>
-      <text x="1189" y="647" class="field" text-anchor="start">relation_type · publish_status</text>
-      <text x="1189" y="666" class="field" text-anchor="start">value_code / value_num / unit</text>
-      <text x="1189" y="685" class="field" text-anchor="start">method · producer_key</text>
-      <text x="1189" y="704" class="field" text-anchor="start">relevance · confidence</text>
-    </g>
-    <g data-node-id="talent_portrait_finding" data-domain="talent" id="talent_portrait_finding" data-graph-role="node" data-section="talent-portrait" data-graph-bounds="1172 796 1582 1019">
-      <title>talent_portrait_finding · 规则检查、优势、跨源冲突与复核</title>
-      <rect x="1172" y="796" width="410" height="223" fill="#ffffff" rx="9" />
-      <path d="M1172 854 V805 Q1172 796 1181 796 H1573 Q1582 796 1582 805 V854 Z" fill="#ede9fe" />
-      <rect x="1172" y="796" width="410" height="223" fill="none" rx="9" stroke="#d9c6ef" stroke-width="1.5" />
-      <line x1="1173" y1="854" x2="1581" y2="854" stroke="#d9c6ef" stroke-width="1.65" stroke-dasharray="" />
-      <text x="1189" y="821" class="table" text-anchor="start">talent_portrait_finding</text>
-      <text x="1189" y="843" class="caption" style="fill:#5b21b6" text-anchor="start">规则检查、优势、跨源冲突与复核</text>
-      <text x="1189" y="878" class="field" text-anchor="start">
-        <tspan class="pk">PK id</tspan>
-      </text>
-      <text x="1189" y="897" class="field" text-anchor="start">profile_id · profile_version · finding_key</text>
-      <text x="1189" y="916" class="field" text-anchor="start">finding_code · verdict · display_order</text>
-      <text x="1189" y="935" class="field" text-anchor="start">method · producer_key · evidence_digest</text>
-      <text x="1189" y="954" class="field" text-anchor="start">review_status · reviewed_by · reviewed_at</text>
-      <text x="1189" y="973" class="field" text-anchor="start">title · finding_text</text>
-    </g>
-    <g data-node-id="talent_portrait_supplement" data-domain="talent" id="talent_portrait_supplement" data-graph-role="node" data-section="talent-portrait" data-graph-bounds="1710 205 2115 412">
-      <title>talent_portrait_supplement · 其他简历的采纳和撤销决定</title>
-      <rect x="1710" y="205" width="405" height="207" fill="#ffffff" rx="9" />
-      <path d="M1710 263 V214 Q1710 205 1719 205 H2106 Q2115 205 2115 214 V263 Z" fill="#ede9fe" />
-      <rect x="1710" y="205" width="405" height="207" fill="none" rx="9" stroke="#d9c6ef" stroke-width="1.5" />
-      <line x1="1711" y1="263" x2="2114" y2="263" stroke="#d9c6ef" stroke-width="1.65" stroke-dasharray="" />
-      <text x="1727" y="230" class="table" text-anchor="start">talent_portrait_supplement</text>
-      <text x="1727" y="252" class="caption" style="fill:#5b21b6" text-anchor="start">其他简历的采纳和撤销决定</text>
-      <text x="1727" y="287" class="field" text-anchor="start">
-        <tspan class="pk">PK id</tspan>
-      </text>
-      <text x="1727" y="306" class="field" text-anchor="start">talent_id · source_resume_id</text>
-      <text x="1727" y="325" class="field" text-anchor="start">source_type · source_record_id</text>
-      <text x="1727" y="344" class="field" text-anchor="start">source_content_hash · fact_key</text>
-      <text x="1727" y="363" class="field" text-anchor="start">adoption_method · adopted_at</text>
-      <text x="1727" y="382" class="field" text-anchor="start">revoked_at · revoke_reason</text>
-    </g>
-    <g data-node-id="talent_portrait_evidence" data-domain="talent" id="talent_portrait_evidence" data-graph-role="node" data-section="talent-portrait" data-graph-bounds="1710 487 2115 967">
-      <title>talent_portrait_evidence · 统一证据 · 与目标共用同一画像版本</title>
-      <rect x="1710" y="487" width="405" height="480" fill="#ffffff" rx="9" />
-      <path d="M1710 545 V496 Q1710 487 1719 487 H2106 Q2115 487 2115 496 V545 Z" fill="#ede9fe" />
-      <rect x="1710" y="487" width="405" height="480" fill="none" rx="9" stroke="#d9c6ef" stroke-width="1.5" />
-      <line x1="1711" y1="545" x2="2114" y2="545" stroke="#d9c6ef" stroke-width="1.65" stroke-dasharray="" />
-      <text x="1727" y="512" class="table" text-anchor="start">talent_portrait_evidence</text>
-      <text x="1727" y="534" class="caption" style="fill:#5b21b6" text-anchor="start">统一证据 · 与目标共用同一画像版本</text>
-      <text x="1727" y="569" class="field" text-anchor="start">
-        <tspan class="pk">PK id</tspan>
-      </text>
-      <text x="1727" y="588" class="field" text-anchor="start">profile_id · profile_version</text>
-      <text x="1727" y="607" class="field" text-anchor="start">target_kind · target_id · target_key</text>
-      <text x="1727" y="626" class="field" text-anchor="start">source_resume_id · source_revision</text>
-      <text x="1727" y="645" class="field" text-anchor="start">source_type · source_record_id</text>
-      <text x="1727" y="664" class="field" text-anchor="start">source_field · source_locator</text>
-      <text x="1727" y="683" class="field" text-anchor="start">parse_snapshot_id · redacted_snippet</text>
-      <text x="1727" y="702" class="field" text-anchor="start">evidence_origin · supplement_id</text>
-      <text x="1727" y="721" class="field" text-anchor="start">source_content_hash · evidence_key</text>
-      <line x1="1727" y1="755" x2="2098" y2="755" stroke="#d9c6ef" stroke-width="1.65" stroke-dasharray="" />
-      <text x="1727" y="783" class="caption" text-anchor="start">每条证据只指向一个目标</text>
-      <text x="1727" y="806" class="note" text-anchor="start">规则指标 → 任职起止字段或归档工龄</text>
-      <text x="1727" y="829" class="note" text-anchor="start">规则检查 → 对应冲突或日期记录</text>
-      <text x="1727" y="852" class="note" text-anchor="start">模型信号 → 同段职责、动作或成果原文</text>
-      <text x="1727" y="875" class="note" text-anchor="start">主简历证据的 supplement_id 为空</text>
-      <text x="1727" y="898" class="note" text-anchor="start">补充证据关联有效的采纳记录</text>
-    </g>
-  </g>
-  <g id="edge-labels">
-    <text x="537" y="257" class="count" text-anchor="start" data-graph-role="label" data-owner="choose-main">0..1</text>
-    <text x="641" y="257" class="count" text-anchor="end" data-graph-role="label" data-owner="choose-main">0..1</text>
-    <text x="589" y="285" class="link-text" text-anchor="middle" data-graph-role="label" data-owner="choose-main">主简历</text>
-    <text x="284" y="438" class="count" text-anchor="start" data-graph-role="label" data-owner="read-main">1</text>
-    <text x="284" y="482" class="count" text-anchor="start" data-graph-role="label" data-owner="read-main">0..*</text>
-    <text x="293" y="461" class="link-text" text-anchor="start" data-graph-role="label" data-owner="read-main">按 ID 读源</text>
-    <text x="537" y="354" class="count" text-anchor="start" data-graph-role="label" data-owner="bind-resume">1</text>
-    <text x="641" y="509" class="count" text-anchor="end" data-graph-role="label" data-owner="bind-resume">0..1</text>
-    <text x="568" y="389" class="link-text" text-anchor="start" data-graph-role="label" data-owner="bind-resume">有效归属</text>
-    <text x="854" y="439" class="count" text-anchor="start" data-graph-role="label" data-owner="owns-binding">1</text>
-    <text x="854" y="482" class="count" text-anchor="start" data-graph-role="label" data-owner="owns-binding">0..*</text>
-    <text x="1049" y="335" class="count" text-anchor="start" data-graph-role="label" data-owner="owns-identity">1</text>
-    <text x="1049" y="755" class="count" text-anchor="start" data-graph-role="label" data-owner="owns-identity">0..*</text>
-    <text x="1049" y="301" class="count" text-anchor="start" data-graph-role="label" data-owner="owns-match">1</text>
-    <text x="1049" y="969" class="count" text-anchor="start" data-graph-role="label" data-owner="owns-match">0..*</text>
-    <text x="1049" y="237" class="count" text-anchor="start" data-graph-role="label" data-owner="owns-portrait">1</text>
-    <text x="1163" y="237" class="count" text-anchor="end" data-graph-role="label" data-owner="owns-portrait">0..1</text>
-    <text x="831" y="197" class="count" text-anchor="start" data-graph-role="label" data-owner="owns-supplement">1</text>
-    <text x="1964" y="197" class="count" text-anchor="start" data-graph-role="label" data-owner="owns-supplement">0..*</text>
-    <text x="1490" y="169" class="count" text-anchor="middle" data-graph-role="label" data-owner="owns-supplement">补充采纳</text>
-    <text x="1386" y="454" class="count" text-anchor="start" data-graph-role="label" data-owner="publishes-signal">1</text>
-    <text x="1386" y="498" class="count" text-anchor="start" data-graph-role="label" data-owner="publishes-signal">0..*</text>
-    <text x="1162" y="394" class="count" text-anchor="end" data-graph-role="label" data-owner="publishes-finding">1</text>
-    <text x="1167" y="878" class="count" text-anchor="end" data-graph-role="label" data-owner="publishes-finding">0..*</text>
-    <text x="1590" y="384" class="count" text-anchor="start" data-graph-role="label" data-owner="proof-for-metric">1</text>
-    <text x="1701" y="529" class="count" text-anchor="end" data-graph-role="label" data-owner="proof-for-metric">0..*</text>
-    <text x="1658" y="557" class="proof-text" text-anchor="middle" data-graph-role="label" data-owner="proof-for-metric">指标</text>
-    <text x="1591" y="633" class="count" text-anchor="start" data-graph-role="label" data-owner="proof-for-signal">1</text>
-    <text x="1701" y="633" class="count" text-anchor="end" data-graph-role="label" data-owner="proof-for-signal">0..*</text>
-    <text x="1646" y="633" class="proof-text" text-anchor="middle" data-graph-role="label" data-owner="proof-for-signal">信号</text>
-    <text x="1591" y="864" class="count" text-anchor="start" data-graph-role="label" data-owner="proof-for-finding">1</text>
-    <text x="1701" y="864" class="count" text-anchor="end" data-graph-role="label" data-owner="proof-for-finding">0..*</text>
-    <text x="1646" y="864" class="proof-text" text-anchor="middle" data-graph-role="label" data-owner="proof-for-finding">发现</text>
-    <text x="1944" y="432" class="count" text-anchor="start" data-graph-role="label" data-owner="adopted-proof">0..1</text>
-    <text x="1944" y="477" class="count" text-anchor="start" data-graph-role="label" data-owner="adopted-proof">0..*</text>
-    <text x="302" y="1027" class="count" text-anchor="start" data-graph-role="label" data-owner="proof-from-source">1</text>
-    <text x="1944" y="987" class="count" text-anchor="start" data-graph-role="label" data-owner="proof-from-source">0..*</text>
-    <text x="1450" y="1085" class="link-text" text-anchor="middle" data-graph-role="label" data-owner="proof-from-source">回查同一来源修订的结构化明细或原文片段</text>
-  </g>
-  <g id="legend" data-graph-role="reserved" data-graph-bounds="54 1131 2115 1256">
-    <line x1="54" y1="1132" x2="2115" y2="1132" stroke="#dbe1ea" stroke-width="1.65" stroke-dasharray="" />
-    <line x1="54" y1="1158" x2="87" y2="1158" stroke="#2563eb" stroke-width="1.65" stroke-dasharray="" />
-    <text x="98" y="1164" class="footer" text-anchor="start">表间逻辑关联</text>
-    <line x1="500" y1="1158" x2="533" y2="1158" stroke="#15803d" stroke-width="1.65" stroke-dasharray="6 5" />
-    <text x="544" y="1164" class="footer" text-anchor="start">简历读源与回查</text>
-    <line x1="1005" y1="1158" x2="1038" y2="1158" stroke="#7e22ce" stroke-width="1.65" stroke-dasharray="6 5" />
-    <text x="1049" y="1164" class="footer" text-anchor="start">每条证据选择一个目标</text>
-    <text x="54" y="1205" class="footer" text-anchor="start">来源  docs/schema/2. schema_talent.sql。图中列出关键字段，归属与证据有效性由应用校验。</text>
-    <text x="54" y="1236" class="footer" text-anchor="start">检索投影由已确认简历及当前已发布画像重建。Elasticsearch 与 DashVector 提供召回，推荐资格回 MySQL 核验。</text>
-    <text x="2115" y="1205" class="footer" text-anchor="end">9 张本域表 · 2 个跨域来源卡片</text>
+  <line x1="40" y1="110" x2="2140" y2="110" stroke="#e2e8f0"/>
+  <g id="talent-main" data-graph-role="container" data-graph-bounds="40 122 2140 399"><rect x="40" y="122" width="2100" height="277" rx="12" fill="#f8fafc" stroke="#dbe2e9"/><text x="62" y="150" class="group-title" fill="#334155">简历、人才与画像</text><text x="62" y="172" class="group-detail">先看主简历与当前画像。</text></g>
+  <g id="talent-identity" data-graph-role="container" data-graph-bounds="40 422 1277 1017"><rect x="40" y="422" width="1237" height="595" rx="12" fill="#f5faf9" stroke="#c7e2de"/><text x="62" y="450" class="group-title" fill="#115e59">简历归属与身份</text><text x="62" y="472" class="group-detail">档案状态、归属、审核与联系许可。</text></g>
+  <g id="portrait-domain" data-graph-role="container" data-graph-bounds="1303 422 2140 1017"><rect x="1303" y="422" width="837" height="595" rx="12" fill="#faf8ff" stroke="#ddd6fe"/><text x="1325" y="450" class="group-title" fill="#5b21b6">画像与证据</text><text x="1325" y="472" class="group-detail">信号、结论和证据依附画像版本。</text></g>
+  <g id="relation-wires" aria-hidden="true"><line x1="550" y1="251" x2="820" y2="251" class="logic"/><line x1="1270" y1="251" x2="1560" y2="251" class="logic"/><line x1="1235" y1="396" x2="1289" y2="396" class="logic"/><line x1="245" y1="484" x2="448" y2="484" class="logic"/><line x1="854" y1="488" x2="1064" y2="488" class="logic"/><line x1="1512" y1="488" x2="2121" y2="488" class="logic"/><line x1="448" y1="575" x2="474" y2="575" class="logic"/><line x1="829" y1="575" x2="854" y2="575" class="logic"/><line x1="1289" y1="746" x2="1512" y2="746" class="logic"/><line x1="854" y1="766" x2="1064" y2="766" class="logic"/><line x1="1923" y1="771" x2="2121" y2="771" class="logic"/><line x1="448" y1="861" x2="474" y2="861" class="logic"/><line x1="829" y1="861" x2="854" y2="861" class="logic"/><line x1="245" y1="484" x2="245" y2="507" class="logic"/><line x1="340" y1="381" x2="340" y2="484" class="logic"/><line x1="448" y1="484" x2="448" y2="861" class="logic"/><line x1="854" y1="488" x2="854" y2="861" class="logic"/><line x1="1045" y1="358" x2="1045" y2="488" class="logic"/><line x1="1064" y1="488" x2="1064" y2="507" class="logic"/><line x1="1064" y1="766" x2="1064" y2="793" class="logic"/><line x1="1235" y1="358" x2="1235" y2="396" class="logic"/><line x1="1289" y1="396" x2="1289" y2="746" class="logic"/><line x1="1512" y1="488" x2="1512" y2="507" class="logic"/><line x1="1512" y1="746" x2="1512" y2="793" class="logic"/><line x1="1797" y1="381" x2="1797" y2="488" class="logic"/><line x1="1923" y1="488" x2="1923" y2="507" class="logic"/><line x1="1923" y1="771" x2="1923" y2="793" class="logic"/><line x1="2121" y1="488" x2="2121" y2="771" class="logic"/></g>
+  <path id="talent--resume--resume_primary_id" d="M 820 251 L 550 251" visibility="hidden" data-graph-role="edge" data-source="talent" data-target="resume" data-relation-field="resume_primary_id" data-source-cardinality="1" data-target-cardinality="0..1"/>
+  <path id="talent--talent_portrait--talent_id" d="M 1270 251 L 1560 251" visibility="hidden" data-graph-role="edge" data-source="talent" data-target="talent_portrait" data-relation-field="talent_id" data-source-cardinality="1" data-target-cardinality="0..1"/>
+  <path id="resume--resume_archive_state--resume_id" d="M 340 381 L 340 484 L 245 484 L 245 507" visibility="hidden" data-graph-role="edge" data-source="resume" data-target="resume_archive_state" data-relation-field="resume_id" data-source-cardinality="1" data-target-cardinality="0..1"/>
+  <path id="resume--talent_resume--resume_id" d="M 340 381 L 340 484 L 448 484 L 448 575 L 474 575" visibility="hidden" data-graph-role="edge" data-source="resume" data-target="talent_resume" data-relation-field="resume_id" data-source-cardinality="1" data-target-cardinality="0..*"/>
+  <path id="talent--talent_resume--talent_id" d="M 1045 358 L 1045 488 L 854 488 L 854 575 L 829 575" visibility="hidden" data-graph-role="edge" data-source="talent" data-target="talent_resume" data-relation-field="talent_id" data-source-cardinality="1" data-target-cardinality="0..*"/>
+  <path id="resume--talent_match_candidate--resume_id" d="M 340 381 L 340 484 L 448 484 L 448 861 L 474 861" visibility="hidden" data-graph-role="edge" data-source="resume" data-target="talent_match_candidate" data-relation-field="resume_id" data-source-cardinality="1" data-target-cardinality="0..*"/>
+  <path id="talent--talent_match_candidate--talent_id" d="M 1045 358 L 1045 488 L 854 488 L 854 861 L 829 861" visibility="hidden" data-graph-role="edge" data-source="talent" data-target="talent_match_candidate" data-relation-field="talent_id" data-source-cardinality="0..1" data-target-cardinality="0..*"/>
+  <path id="talent--talent_identity--talent_id" d="M 1045 358 L 1045 488 L 1064 488 L 1064 507" visibility="hidden" data-graph-role="edge" data-source="talent" data-target="talent_identity" data-relation-field="talent_id" data-source-cardinality="1" data-target-cardinality="0..*"/>
+  <path id="talent--talent_contact_preference--talent_id" d="M 1045 358 L 1045 488 L 854 488 L 854 766 L 1064 766 L 1064 793" visibility="hidden" data-graph-role="edge" data-source="talent" data-target="talent_contact_preference" data-relation-field="talent_id" data-source-cardinality="1" data-target-cardinality="0..1"/>
+  <path id="talent--talent_portrait_supplement--talent_id" d="M 1235 358 L 1235 396 L 1289 396 L 1289 746 L 1512 746 L 1512 793" visibility="hidden" data-graph-role="edge" data-source="talent" data-target="talent_portrait_supplement" data-relation-field="talent_id" data-source-cardinality="1" data-target-cardinality="0..*"/>
+  <path id="talent_portrait--talent_portrait_signal--profile_id" d="M 1797 381 L 1797 488 L 1512 488 L 1512 507" visibility="hidden" data-graph-role="edge" data-source="talent_portrait" data-target="talent_portrait_signal" data-relation-field="profile_id" data-source-cardinality="1" data-target-cardinality="0..*"/>
+  <path id="talent_portrait--talent_portrait_finding--profile_id" d="M 1797 381 L 1797 488 L 1923 488 L 1923 507" visibility="hidden" data-graph-role="edge" data-source="talent_portrait" data-target="talent_portrait_finding" data-relation-field="profile_id" data-source-cardinality="1" data-target-cardinality="0..*"/>
+  <path id="talent_portrait--talent_portrait_evidence--profile_id" d="M 1797 381 L 1797 488 L 2121 488 L 2121 771 L 1923 771 L 1923 793" visibility="hidden" data-graph-role="edge" data-source="talent_portrait" data-target="talent_portrait_evidence" data-relation-field="profile_id" data-source-cardinality="1" data-target-cardinality="0..*"/>
+  <g id="resume" data-graph-role="node" data-node-id="resume" data-graph-bounds="130 196 550 381" data-section="talent-main" data-schema="1. schema_resume.sql" data-domain="external"><title>resume · 来源文档</title><rect x="130" y="196" width="420" height="185" fill="#ffffff" rx="8"/><path d="M 130 242 V 204 Q 130 196 138 196 H 542 Q 550 196 550 204 V 242 Z" fill="#dcf0e0"/><rect x="130" y="196" width="420" height="185" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8"/><line x1="131" y1="242" x2="549" y2="242" stroke="#e2e8f0"/><text x="145" y="217" class="table">resume</text><text x="145" y="233" class="caption" fill="#27633b">来源文档</text><text x="145" y="261" class="pk-tag">PK</text><text x="172" y="261" class="column pk" data-column="id" data-nullable="false"><title>主键</title>id</text><text x="535" y="261" text-anchor="end" class="type">BIGINT</text><text x="172" y="278" class="column" data-column="channel_code" data-nullable="false"><title>建档渠道 100 手动导入、201 BOSS直聘、202 智联招聘、203 58同城、204 鱼泡网、205 拉勾网、206 猎聘、207 前程无忧、208 赶集网、209 其他招聘平台、300 小红书、301 快手、302 抖音、303 微信公众号、304 微博、305 知乎、306 其他新媒体、401 BOSS自动化、402 58同城自动化、403 智联招聘自动化、500 其他</title>channel_code</text><text x="535" y="278" text-anchor="end" class="type">SMALLINT UNSIGNED</text><text x="172" y="295" class="column" data-column="source_key" data-nullable="false"><title>渠道来源键</title>source_key</text><text x="535" y="295" text-anchor="end" class="type">VARCHAR(256)</text><text x="172" y="312" class="column ref" data-column="file_id" data-nullable="true"><title>文件 ID</title>file_id</text><text x="535" y="312" text-anchor="end" class="type">VARCHAR(128) ?</text><text x="172" y="329" class="column" data-column="sha256" data-nullable="false"><title>SHA-256 摘要</title>sha256</text><text x="535" y="329" text-anchor="end" class="type">CHAR(64)</text><text x="172" y="346" class="column" data-column="status" data-nullable="false"><title>简历状态 1 待解析、2 解析中、3 已入库、4 解析失败、5 待复核、6 无效</title>status</text><text x="535" y="346" text-anchor="end" class="type">TINYINT UNSIGNED</text><line x1="145" y1="357" x2="535" y2="357" stroke="#e2e8f0"/><text x="145" y="371" class="uk-tag">UK</text><text x="172" y="371" class="unique">channel_code, source_key, sha256</text></g>
+  <g id="talent" data-graph-role="node" data-node-id="talent" data-graph-bounds="820 196 1270 358" data-section="talent-main" data-schema="2. schema_talent.sql" data-domain="local"><title>talent · 人才主档</title><rect x="820" y="196" width="450" height="162" fill="#ffffff" rx="8"/><path d="M 820 242 V 204 Q 820 196 828 196 H 1262 Q 1270 196 1270 204 V 242 Z" fill="#dbeafe"/><rect x="820" y="196" width="450" height="162" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8"/><line x1="821" y1="242" x2="1269" y2="242" stroke="#e2e8f0"/><text x="835" y="217" class="table">talent</text><text x="835" y="233" class="caption" fill="#1e40af">人才主档</text><text x="835" y="261" class="pk-tag">PK</text><text x="862" y="261" class="column pk" data-column="id" data-nullable="false"><title>人才主键</title>id</text><text x="1255" y="261" text-anchor="end" class="type">BIGINT</text><text x="862" y="278" class="column ref" data-column="tenant_id" data-nullable="false"><title>租户 ID</title>tenant_id</text><text x="1255" y="278" text-anchor="end" class="type">BIGINT UNSIGNED</text><text x="862" y="295" class="column ref" data-column="resume_primary_id" data-nullable="true"><title>主简历 ID</title>resume_primary_id</text><text x="1255" y="295" text-anchor="end" class="type">BIGINT ?</text><text x="862" y="312" class="column" data-column="state" data-nullable="false"><title>档案状态 1 正常、2 停用、3 已归档、4 已合并</title>state</text><text x="1255" y="312" text-anchor="end" class="type">TINYINT UNSIGNED</text><text x="862" y="329" class="column" data-column="job_search_status" data-nullable="false"><title>求职状态 0 未知、1 求职中、2 在看机会、3 暂不考虑</title>job_search_status</text><text x="1255" y="329" text-anchor="end" class="type">TINYINT UNSIGNED</text><text x="862" y="346" class="column" data-column="do_not_contact" data-nullable="false"><title>禁止联系 0 否、1 是</title>do_not_contact</text><text x="1255" y="346" text-anchor="end" class="type">TINYINT UNSIGNED</text></g>
+  <g id="talent_portrait" data-graph-role="node" data-node-id="talent_portrait" data-graph-bounds="1560 196 2034 381" data-section="talent-main" data-schema="2. schema_talent.sql" data-domain="local"><title>talent_portrait · 人才画像</title><rect x="1560" y="196" width="474" height="185" fill="#ffffff" rx="8"/><path d="M 1560 242 V 204 Q 1560 196 1568 196 H 2026 Q 2034 196 2034 204 V 242 Z" fill="#ede9fe"/><rect x="1560" y="196" width="474" height="185" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8"/><line x1="1561" y1="242" x2="2033" y2="242" stroke="#e2e8f0"/><text x="1575" y="217" class="table">talent_portrait</text><text x="1575" y="233" class="caption" fill="#5b21b6">人才画像</text><text x="1575" y="261" class="pk-tag">PK</text><text x="1602" y="261" class="column pk" data-column="id" data-nullable="false"><title>画像主键</title>id</text><text x="2019" y="261" text-anchor="end" class="type">BIGINT</text><text x="1602" y="278" class="column ref" data-column="talent_id" data-nullable="false"><title>人才 ID</title>talent_id</text><text x="2019" y="278" text-anchor="end" class="type">BIGINT</text><text x="1602" y="295" class="column ref" data-column="published_resume_id" data-nullable="true"><title>已发布画像采用的主简历 ID</title>published_resume_id</text><text x="2019" y="295" text-anchor="end" class="type">BIGINT ?</text><text x="1602" y="312" class="column" data-column="published_resume_revision" data-nullable="true"><title>已发布画像采用的主简历修订号</title>published_resume_revision</text><text x="2019" y="312" text-anchor="end" class="type">INTEGER UNSIGNED ?</text><text x="1602" y="329" class="column" data-column="state" data-nullable="false"><title>画像状态 1 待生成、2 可用、3 已撤下、4 生成失败、5 生成中、6 待更新</title>state</text><text x="2019" y="329" text-anchor="end" class="type">TINYINT UNSIGNED</text><text x="1602" y="346" class="column" data-column="profile_version" data-nullable="false"><title>画像版本</title>profile_version</text><text x="2019" y="346" text-anchor="end" class="type">INTEGER UNSIGNED</text><line x1="1575" y1="357" x2="2019" y2="357" stroke="#e2e8f0"/><text x="1575" y="371" class="uk-tag">UK</text><text x="1602" y="371" class="unique">talent_id</text></g>
+  <g id="resume_archive_state" data-graph-role="node" data-node-id="resume_archive_state" data-graph-bounds="68 507 423 635" data-section="talent-identity" data-schema="1. schema_resume.sql" data-domain="external"><title>resume_archive_state · 独立档案流程状态</title><rect x="68" y="507" width="355" height="128" fill="#ffffff" rx="8"/><path d="M 68 553 V 515 Q 68 507 76 507 H 415 Q 423 507 423 515 V 553 Z" fill="#dcf0e0"/><rect x="68" y="507" width="355" height="128" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8"/><line x1="69" y1="553" x2="422" y2="553" stroke="#e2e8f0"/><text x="83" y="528" class="table">resume_archive_state</text><text x="83" y="544" class="caption" fill="#27633b">独立档案流程状态</text><text x="83" y="572" class="pk-tag">PK</text><text x="110" y="572" class="column pk" data-column="resume_id" data-nullable="false"><title>简历 ID</title>resume_id</text><text x="408" y="572" text-anchor="end" class="type">BIGINT</text><text x="110" y="589" class="column" data-column="revision" data-nullable="false"><title>当前简历档案修订号，用于并发校验</title>revision</text><text x="408" y="589" text-anchor="end" class="type">INT UNSIGNED</text><text x="110" y="606" class="column" data-column="confirmed_at" data-nullable="true"><title>简历档案最近确认时间，未确认时为空</title>confirmed_at</text><text x="408" y="606" text-anchor="end" class="type">DATETIME(3) ?</text><text x="110" y="623" class="column ref" data-column="profile_parse_task_id" data-nullable="true"><title>当前简历档案采用的解析详情 ID</title>profile_parse_task_id</text><text x="408" y="623" text-anchor="end" class="type">BIGINT ?</text></g>
+  <g id="talent_resume" data-graph-role="node" data-node-id="talent_resume" data-graph-bounds="474 507 829 652" data-section="talent-identity" data-schema="2. schema_talent.sql" data-domain="local"><title>talent_resume · 简历的当前与历史归属</title><rect x="474" y="507" width="355" height="145" fill="#ffffff" rx="8"/><path d="M 474 553 V 515 Q 474 507 482 507 H 821 Q 829 507 829 515 V 553 Z" fill="#dcefeb"/><rect x="474" y="507" width="355" height="145" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8"/><line x1="475" y1="553" x2="828" y2="553" stroke="#e2e8f0"/><text x="489" y="528" class="table">talent_resume</text><text x="489" y="544" class="caption" fill="#115e59">简历的当前与历史归属</text><text x="489" y="572" class="pk-tag">PK</text><text x="516" y="572" class="column pk" data-column="id" data-nullable="false"><title>归属记录主键</title>id</text><text x="814" y="572" text-anchor="end" class="type">BIGINT</text><text x="516" y="589" class="column ref" data-column="talent_id" data-nullable="false"><title>人才 ID</title>talent_id</text><text x="814" y="589" text-anchor="end" class="type">BIGINT</text><text x="516" y="606" class="column ref" data-column="resume_id" data-nullable="false"><title>简历 ID</title>resume_id</text><text x="814" y="606" text-anchor="end" class="type">BIGINT</text><text x="516" y="623" class="column" data-column="bind_method" data-nullable="false"><title>绑定方式 1 人工、2 自动</title>bind_method</text><text x="814" y="623" text-anchor="end" class="type">TINYINT UNSIGNED</text><text x="516" y="640" class="column" data-column="bind_reason" data-nullable="false"><title>绑定依据</title>bind_reason</text><text x="814" y="640" text-anchor="end" class="type">JSON</text></g>
+  <g id="talent_identity" data-graph-role="node" data-node-id="talent_identity" data-graph-bounds="880 507 1249 686" data-section="talent-identity" data-schema="2. schema_talent.sql" data-domain="local"><title>talent_identity · 身份指纹</title><rect x="880" y="507" width="369" height="179" fill="#ffffff" rx="8"/><path d="M 880 553 V 515 Q 880 507 888 507 H 1241 Q 1249 507 1249 515 V 553 Z" fill="#dcefeb"/><rect x="880" y="507" width="369" height="179" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8"/><line x1="881" y1="553" x2="1248" y2="553" stroke="#e2e8f0"/><text x="895" y="528" class="table">talent_identity</text><text x="895" y="544" class="caption" fill="#115e59">身份指纹</text><text x="895" y="572" class="pk-tag">PK</text><text x="922" y="572" class="column pk" data-column="id" data-nullable="false"><title>身份线索记录主键</title>id</text><text x="1234" y="572" text-anchor="end" class="type">BIGINT</text><text x="922" y="589" class="column ref" data-column="talent_id" data-nullable="false"><title>人才 ID</title>talent_id</text><text x="1234" y="589" text-anchor="end" class="type">BIGINT</text><text x="922" y="606" class="column" data-column="key_type" data-nullable="false"><title>线索类型 PHONE 手机号、EMAIL 邮箱、WECHAT 微信号、SCHOOL_NAME 学校、COMPANY_NAME 公司、PROJECT_NAME 项目</title>key_type</text><text x="1234" y="606" text-anchor="end" class="type">VARCHAR(32)</text><text x="922" y="623" class="column" data-column="key_variant" data-nullable="false"><title>指纹变体 E164 手机号、EXACT 邮箱或微信号、CASEFOLD 邮箱、TEXT_EXACT 名称</title>key_variant</text><text x="1234" y="623" text-anchor="end" class="type">VARCHAR(16)</text><text x="922" y="640" class="column" data-column="key_hash" data-nullable="false"><title>指纹 HMAC-SHA256 摘要</title>key_hash</text><text x="1234" y="640" text-anchor="end" class="type">BINARY(32)</text><text x="922" y="657" class="column" data-column="source_type" data-nullable="false"><title>来源表名</title>source_type</text><text x="1234" y="657" text-anchor="end" class="type">VARCHAR(32)</text><text x="922" y="674" class="column ref" data-column="source_record_id" data-nullable="false"><title>来源记录 ID</title>source_record_id</text><text x="1234" y="674" text-anchor="end" class="type">BIGINT</text></g>
+  <g id="talent_match_candidate" data-graph-role="node" data-node-id="talent_match_candidate" data-graph-bounds="474 793 829 989" data-section="talent-identity" data-schema="2. schema_talent.sql" data-domain="local"><title>talent_match_candidate · 绑定记录 · 待审核 / 已绑定 / 已拒绝</title><rect x="474" y="793" width="355" height="196" fill="#ffffff" rx="8"/><path d="M 474 839 V 801 Q 474 793 482 793 H 821 Q 829 793 829 801 V 839 Z" fill="#dcefeb"/><rect x="474" y="793" width="355" height="196" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8"/><line x1="475" y1="839" x2="828" y2="839" stroke="#e2e8f0"/><text x="489" y="814" class="table">talent_match_candidate</text><text x="489" y="830" class="caption" fill="#115e59">绑定记录 · 待审核 / 已绑定 / 已拒绝</text><text x="489" y="858" class="pk-tag">PK</text><text x="516" y="858" class="column pk" data-column="id" data-nullable="false"><title>主键</title>id</text><text x="814" y="858" text-anchor="end" class="type">BIGINT</text><text x="516" y="875" class="column ref" data-column="resume_id" data-nullable="false"><title>简历 ID</title>resume_id</text><text x="814" y="875" text-anchor="end" class="type">BIGINT</text><text x="516" y="892" class="column ref" data-column="talent_id" data-nullable="true"><title>人才 ID，NULL 表示尚未选定人才</title>talent_id</text><text x="814" y="892" text-anchor="end" class="type">BIGINT ?</text><text x="516" y="909" class="column" data-column="status" data-nullable="false"><title>绑定状态 0 待审核、1 已绑定、3 已拒绝</title>status</text><text x="814" y="909" text-anchor="end" class="type">TINYINT UNSIGNED</text><text x="516" y="926" class="column" data-column="bind_type" data-nullable="false"><title>绑定类型 0 手动绑定、1 自动绑定</title>bind_type</text><text x="814" y="926" text-anchor="end" class="type">TINYINT UNSIGNED</text><text x="516" y="943" class="column" data-column="score" data-nullable="false"><title>匹配得分</title>score</text><text x="814" y="943" text-anchor="end" class="type">DECIMAL(5,2)</text><text x="516" y="960" class="column" data-column="reviewed_by" data-nullable="true"><title>复核人</title>reviewed_by</text><text x="814" y="960" text-anchor="end" class="type">VARCHAR(64) ?</text><text x="516" y="977" class="column" data-column="reviewed_at" data-nullable="true"><title>复核时间</title>reviewed_at</text><text x="814" y="977" text-anchor="end" class="type">DATETIME(3) ?</text></g>
+  <g id="talent_contact_preference" data-graph-role="node" data-node-id="talent_contact_preference" data-graph-bounds="880 793 1249 904" data-section="talent-identity" data-schema="2. schema_talent.sql" data-domain="local"><title>talent_contact_preference · 联系权限 · 独立维护</title><rect x="880" y="793" width="369" height="111" fill="#ffffff" rx="8"/><path d="M 880 839 V 801 Q 880 793 888 793 H 1241 Q 1249 793 1249 801 V 839 Z" fill="#dcefeb"/><rect x="880" y="793" width="369" height="111" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8"/><line x1="881" y1="839" x2="1248" y2="839" stroke="#e2e8f0"/><text x="895" y="814" class="table">talent_contact_preference</text><text x="895" y="830" class="caption" fill="#115e59">联系权限 · 独立维护</text><text x="895" y="858" class="pk-tag">PK</text><text x="922" y="858" class="column pk" data-column="talent_id" data-nullable="false"><title>人才 ID</title>talent_id</text><text x="1234" y="858" text-anchor="end" class="type">BIGINT</text><text x="922" y="875" class="column" data-column="consent_status" data-nullable="false"><title>联系授权状态 0 未知、1 已同意、2 已撤回</title>consent_status</text><text x="1234" y="875" text-anchor="end" class="type">TINYINT UNSIGNED</text><text x="922" y="892" class="column" data-column="consent_at" data-nullable="true"><title>联系授权或撤回时间</title>consent_at</text><text x="1234" y="892" text-anchor="end" class="type">DATETIME(3) ?</text></g>
+  <g id="talent_portrait_signal" data-graph-role="node" data-node-id="talent_portrait_signal" data-graph-bounds="1332 507 1692 686" data-section="portrait-domain" data-schema="2. schema_talent.sql" data-domain="local"><title>talent_portrait_signal · 职业信号</title><rect x="1332" y="507" width="360" height="179" fill="#ffffff" rx="8"/><path d="M 1332 553 V 515 Q 1332 507 1340 507 H 1684 Q 1692 507 1692 515 V 553 Z" fill="#ede9fe"/><rect x="1332" y="507" width="360" height="179" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8"/><line x1="1333" y1="553" x2="1691" y2="553" stroke="#e2e8f0"/><text x="1347" y="528" class="table">talent_portrait_signal</text><text x="1347" y="544" class="caption" fill="#5b21b6">职业信号</text><text x="1347" y="572" class="pk-tag">PK</text><text x="1374" y="572" class="column pk" data-column="id" data-nullable="false"><title>主键 ID</title>id</text><text x="1677" y="572" text-anchor="end" class="type">BIGINT</text><text x="1374" y="589" class="column ref" data-column="profile_id" data-nullable="false"><title>所属人才画像 ID</title>profile_id</text><text x="1677" y="589" text-anchor="end" class="type">BIGINT</text><text x="1374" y="606" class="column" data-column="profile_version" data-nullable="false"><title>该记录绑定的人才画像版本</title>profile_version</text><text x="1677" y="606" text-anchor="end" class="type">INTEGER UNSIGNED</text><text x="1374" y="623" class="column" data-column="facet_code" data-nullable="true"><title>对应的画像字段编码</title>facet_code</text><text x="1677" y="623" text-anchor="end" class="type">VARCHAR(48) ?</text><text x="1374" y="640" class="column" data-column="signal_type" data-nullable="false"><title>信号类型：occupational_relation 职业事实关系、industry_duration 行业累计经历、credential_validity 证照有效性、recall_label 召回标签、facet_fact 字段事实、facet_coverage 字段覆盖度、match_input 发布的匹配输入</title>signal_type</text><text x="1677" y="640" text-anchor="end" class="type">VARCHAR(32)</text><text x="1374" y="657" class="column" data-column="value_code" data-nullable="true"><title>结构化事实的枚举值或编码</title>value_code</text><text x="1677" y="657" text-anchor="end" class="type">VARCHAR(64) ?</text><text x="1374" y="674" class="column" data-column="details_json" data-nullable="true"><title>信号的结构化详情与派生依据</title>details_json</text><text x="1677" y="674" text-anchor="end" class="type">JSON ?</text></g>
+  <g id="talent_portrait_finding" data-graph-role="node" data-node-id="talent_portrait_finding" data-graph-bounds="1738 507 2108 686" data-section="portrait-domain" data-schema="2. schema_talent.sql" data-domain="local"><title>talent_portrait_finding · 优势与风险提示</title><rect x="1738" y="507" width="370" height="179" fill="#ffffff" rx="8"/><path d="M 1738 553 V 515 Q 1738 507 1746 507 H 2100 Q 2108 507 2108 515 V 553 Z" fill="#ede9fe"/><rect x="1738" y="507" width="370" height="179" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8"/><line x1="1739" y1="553" x2="2107" y2="553" stroke="#e2e8f0"/><text x="1753" y="528" class="table">talent_portrait_finding</text><text x="1753" y="544" class="caption" fill="#5b21b6">优势与风险提示</text><text x="1753" y="572" class="pk-tag">PK</text><text x="1780" y="572" class="column pk" data-column="id" data-nullable="false"><title>主键 ID</title>id</text><text x="2093" y="572" text-anchor="end" class="type">BIGINT</text><text x="1780" y="589" class="column ref" data-column="profile_id" data-nullable="false"><title>所属人才画像 ID</title>profile_id</text><text x="2093" y="589" text-anchor="end" class="type">BIGINT</text><text x="1780" y="606" class="column" data-column="profile_version" data-nullable="false"><title>该记录绑定的人才画像版本</title>profile_version</text><text x="2093" y="606" text-anchor="end" class="type">INTEGER UNSIGNED</text><text x="1780" y="623" class="column" data-column="finding_type" data-nullable="false"><title>结论类型：1 人才亮点、2 风险提示条目、3 风险规则判定、4 模型辅助提出的待核实事项</title>finding_type</text><text x="2093" y="623" text-anchor="end" class="type">TINYINT UNSIGNED</text><text x="1780" y="640" class="column" data-column="verdict" data-nullable="true"><title>结论标记：类型2可记录风险规则键；类型3取 triggered 已触发、not_triggered 未触发、insufficient 证据不足；类型4取 needs_review 待核实；NULL 无单独判定标记</title>verdict</text><text x="2093" y="640" text-anchor="end" class="type">VARCHAR(24) ?</text><text x="1780" y="657" class="column" data-column="title" data-nullable="false"><title>结论标题</title>title</text><text x="2093" y="657" text-anchor="end" class="type">VARCHAR(192)</text><text x="1780" y="674" class="column" data-column="finding_text" data-nullable="false"><title>画像结论正文</title>finding_text</text><text x="2093" y="674" text-anchor="end" class="type">TEXT</text></g>
+  <g id="talent_portrait_supplement" data-graph-role="node" data-node-id="talent_portrait_supplement" data-graph-bounds="1332 793 1692 955" data-section="portrait-domain" data-schema="2. schema_talent.sql" data-domain="local"><title>talent_portrait_supplement · 补充事实采纳</title><rect x="1332" y="793" width="360" height="162" fill="#ffffff" rx="8"/><path d="M 1332 839 V 801 Q 1332 793 1340 793 H 1684 Q 1692 793 1692 801 V 839 Z" fill="#ede9fe"/><rect x="1332" y="793" width="360" height="162" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8"/><line x1="1333" y1="839" x2="1691" y2="839" stroke="#e2e8f0"/><text x="1347" y="814" class="table">talent_portrait_supplement</text><text x="1347" y="830" class="caption" fill="#5b21b6">补充事实采纳</text><text x="1347" y="858" class="pk-tag">PK</text><text x="1374" y="858" class="column pk" data-column="id" data-nullable="false"><title>补充事实采纳记录主键</title>id</text><text x="1677" y="858" text-anchor="end" class="type">BIGINT</text><text x="1374" y="875" class="column ref" data-column="talent_id" data-nullable="false"><title>人才 ID</title>talent_id</text><text x="1677" y="875" text-anchor="end" class="type">BIGINT</text><text x="1374" y="892" class="column ref" data-column="source_resume_id" data-nullable="false"><title>来源简历 ID</title>source_resume_id</text><text x="1677" y="892" text-anchor="end" class="type">BIGINT</text><text x="1374" y="909" class="column ref" data-column="source_record_id" data-nullable="false"><title>来源记录 ID</title>source_record_id</text><text x="1677" y="909" text-anchor="end" class="type">BIGINT</text><text x="1374" y="926" class="column" data-column="source_type" data-nullable="false"><title>来源表名</title>source_type</text><text x="1677" y="926" text-anchor="end" class="type">VARCHAR(32)</text><text x="1374" y="943" class="column" data-column="supplement_type" data-nullable="false"><title>补充类型 1 资质与荣誉、2 历史能力、3 历史教育、4 历史任职、5 历史项目</title>supplement_type</text><text x="1677" y="943" text-anchor="end" class="type">TINYINT UNSIGNED</text></g>
+  <g id="talent_portrait_evidence" data-graph-role="node" data-node-id="talent_portrait_evidence" data-graph-bounds="1738 793 2108 989" data-section="portrait-domain" data-schema="2. schema_talent.sql" data-domain="local"><title>talent_portrait_evidence · 画像事实证据</title><rect x="1738" y="793" width="370" height="196" fill="#ffffff" rx="8"/><path d="M 1738 839 V 801 Q 1738 793 1746 793 H 2100 Q 2108 793 2108 801 V 839 Z" fill="#ede9fe"/><rect x="1738" y="793" width="370" height="196" fill="none" stroke="#d1d5db" stroke-width="1.5" rx="8"/><line x1="1739" y1="839" x2="2107" y2="839" stroke="#e2e8f0"/><text x="1753" y="814" class="table">talent_portrait_evidence</text><text x="1753" y="830" class="caption" fill="#5b21b6">画像事实证据</text><text x="1753" y="858" class="pk-tag">PK</text><text x="1780" y="858" class="column pk" data-column="id" data-nullable="false"><title>主键 ID</title>id</text><text x="2093" y="858" text-anchor="end" class="type">BIGINT</text><text x="1780" y="875" class="column ref" data-column="profile_id" data-nullable="false"><title>所属人才画像 ID</title>profile_id</text><text x="2093" y="875" text-anchor="end" class="type">BIGINT</text><text x="1780" y="892" class="column" data-column="profile_version" data-nullable="false"><title>该记录绑定的人才画像版本</title>profile_version</text><text x="2093" y="892" text-anchor="end" class="type">INTEGER UNSIGNED</text><text x="1780" y="909" class="column ref" data-column="source_resume_id" data-nullable="false"><title>证据来源的简历 ID</title>source_resume_id</text><text x="2093" y="909" text-anchor="end" class="type">BIGINT</text><text x="1780" y="926" class="column ref" data-column="source_record_id" data-nullable="false"><title>证据对应的来源记录 ID</title>source_record_id</text><text x="2093" y="926" text-anchor="end" class="type">BIGINT</text><text x="1780" y="943" class="column" data-column="source_type" data-nullable="false"><title>来源记录类型，通常对应简历明细或原始材料</title>source_type</text><text x="2093" y="943" text-anchor="end" class="type">VARCHAR(32)</text><text x="1780" y="960" class="column ref" data-column="parse_snapshot_id" data-nullable="true"><title>证据关联的简历解析快照 ID</title>parse_snapshot_id</text><text x="2093" y="960" text-anchor="end" class="type">BIGINT ?</text><text x="1780" y="977" class="column" data-column="redacted_snippet" data-nullable="true"><title>用于支持结论的脱敏证据片段</title>redacted_snippet</text><text x="2093" y="977" text-anchor="end" class="type">VARCHAR(500) ?</text></g>
+  <text x="558" y="244" class="cardinality" data-graph-role="label" data-owner="talent--resume--resume_primary_id" text-anchor="start">0..1</text>
+  <text x="1552" y="244" class="cardinality" data-graph-role="label" data-owner="talent--talent_portrait--talent_id" text-anchor="end">0..1</text>
+  <text x="252" y="499" class="cardinality" data-graph-role="label" data-owner="resume--resume_archive_state--resume_id" text-anchor="start">0..1</text>
+  <text x="466" y="568" class="cardinality" data-graph-role="label" data-owner="resume--talent_resume--resume_id" text-anchor="end">0..*</text>
+  <text x="837" y="568" class="cardinality" data-graph-role="label" data-owner="talent--talent_resume--talent_id" text-anchor="start">0..*</text>
+  <text x="466" y="854" class="cardinality" data-graph-role="label" data-owner="resume--talent_match_candidate--resume_id" text-anchor="end">0..*</text>
+  <text x="837" y="854" class="cardinality" data-graph-role="label" data-owner="talent--talent_match_candidate--talent_id" text-anchor="start">0..*</text>
+  <text x="1071" y="499" class="cardinality" data-graph-role="label" data-owner="talent--talent_identity--talent_id" text-anchor="start">0..*</text>
+  <text x="1071" y="785" class="cardinality" data-graph-role="label" data-owner="talent--talent_contact_preference--talent_id" text-anchor="start">0..1</text>
+  <text x="1519" y="785" class="cardinality" data-graph-role="label" data-owner="talent--talent_portrait_supplement--talent_id" text-anchor="start">0..*</text>
+  <text x="1519" y="499" class="cardinality" data-graph-role="label" data-owner="talent_portrait--talent_portrait_signal--profile_id" text-anchor="start">0..*</text>
+  <text x="1930" y="499" class="cardinality" data-graph-role="label" data-owner="talent_portrait--talent_portrait_finding--profile_id" text-anchor="start">0..*</text>
+  <text x="1930" y="785" class="cardinality" data-graph-role="label" data-owner="talent_portrait--talent_portrait_evidence--profile_id" text-anchor="start">0..*</text>
+  <g id="legend" data-graph-role="reserved">
+    <line x1="42" y1="1056" x2="90" y2="1056" class="logic"/>
+    <text x="101" y="1060" class="note">应用层逻辑关联</text>
+    <line x1="228" y1="1056" x2="276" y2="1056" class="physical"/>
+    <text x="287" y="1060" class="note">数据库外键</text>
+    <text x="425" y="1060" class="note">PK 主键 · UK 唯一键 · ? 允许为空 · 1 / 0..1 / 0..* 基数</text>
+    <text x="42" y="1081" class="source">字段定义：docs/schema/ · 展示关键字段，业务字段说明可悬停查看</text>
   </g>
 </svg>

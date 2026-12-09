@@ -56,10 +56,10 @@ class JobMappingTests(unittest.TestCase):
         self.assertEqual(result.profile["salary_max"], Decimal(12000))
         self.assertEqual(result.profile["salary_period"], 1)
         self.assertEqual(result.profile["salary_currency"], "CNY")
-        self.assertEqual(result.details["job_work_schedule"][0]["start_time"], time(9))
-        self.assertEqual(result.details["job_employment_plan"][0]["duration_value"], 2)
+        self.assertEqual(result.details["job_work_time"][0]["start_time"], time(9))
+        self.assertEqual(result.details["job_plan"][0]["duration_value"], 2)
         self.assertEqual(
-            result.details["job_onboarding"][0]["items"], ["携带毕业证原件"]
+            result.details["job_onboarding"][0]["items"], ["毕业证原件"]
         )
         self.assertEqual(result.details["job_interview"][0]["feedback_days"], 0)
         self.assertEqual(len(result.details["job_interview"]), 1)
@@ -141,7 +141,7 @@ class JobMappingTests(unittest.TestCase):
                 candidate("salary", 3, "月薪10000元", "10000元"),
             ),
         )
-        self.assertNotIn("qualification_text", result.profile)
+        self.assertNotIn("qualifications", result.profile)
         self.assertEqual(
             result.snapshot["parsed_json"]["mapping"]["rejectedCandidates"], 2
         )

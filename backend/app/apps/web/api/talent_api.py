@@ -13,9 +13,20 @@ from app.schemas.common.response import ApiResponse, ErrorDetails
 from app.schemas.portrait_fit import JobComparison, JobOption, Target
 from app.schemas.profile_supplement import SupplementCandidate, SupplementDecision
 from app.schemas.resume.profile import RecordId
-from app.schemas.talent import TalentDetail, TalentDirectorySearch, TalentList
+from app.schemas.resume.response import ResumeDetail
+from app.schemas.talent import (
+    TalentDetail,
+    TalentDirectorySearch,
+    TalentList,
+    UpdateTalentDirectory,
+    UpdateTalentPrimaryResume,
+)
 from app.schemas.talent_profile import RebuildPortrait, TalentPortrait
-from app.services.talent.directory import get_talent, list_talents
+from app.services.talent.directory import (
+    get_talent,
+    list_talents,
+    update_talent_directory,
+)
 from app.services.talent.job_fit import compare_job
 from app.services.talent.profile import (
     get_profile,
@@ -54,6 +65,39 @@ def detail(
     return ApiResponse[TalentDetail].ok(
         get_talent(service.engine, int(talent_id)), request_id
     )
+
+
+@router.patch(
+    "/{talent_id}", operation_id="updateTalentDirectory", summary="原地修改人才管理字段"
+)
+def patch_directory(
+    talent_id: RecordId,
+    body: UpdateTalentDirectory,
+    service: Service,
+    request_id: RequestId,
+) -> ApiResponse[TalentDetail]:
+    result = update_talent_directory(
+        service.engine, int(talent_id), body, service.settings.resume_actor
+    )
+    return ApiResponse[TalentDetail].ok(result, request_id)
+
+
+@router.put(
+    "/{talent_id}/primary-resume/{resume_id}/profile",
+    operation_id="updateTalentPrimaryResume",
+    summary="在人才详情中修订当前主简历",
+)
+def revise_primary(
+    talent_id: RecordId,
+    resume_id: RecordId,
+    body: UpdateTalentPrimaryResume,
+    service: Service,
+    request_id: RequestId,
+) -> ApiResponse[ResumeDetail]:
+    result = service.save_profile(
+        resume_id, body, expected_talent=(int(talent_id), body.expected_talent_version)
+    )
+    return ApiResponse[ResumeDetail].ok(result, request_id)
 
 
 @router.get(

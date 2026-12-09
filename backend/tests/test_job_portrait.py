@@ -28,13 +28,15 @@ from app.models.job import (
 )
 from app.models.job_portrait import (
     job_portrait,
-    job_requirement,
-    job_requirement_evidence,
-    job_requirement_term,
+    job_portrait_requirement,
+    job_portrait_requirement_evidence,
+    job_portrait_requirement_term,
 )
-from app.models.knowledge import kb_mapping_occurrence
+from app.models.knowledge import audit_kb_mapping_occurrence
 from app.models.system import sys_operation_log
 from app.schemas.job_portrait import (
+    PORTRAIT_DIMENSIONS,
+    PORTRAIT_KIND_DIMENSIONS,
     JobPortraitState,
     JobPortraitView,
     UpdateJobPortrait,
@@ -68,6 +70,30 @@ def _response(payload, *, phrase="SQL", tier="required", group="facts", kind="to
 
 
 class JobPortraitEvidenceTests(unittest.TestCase):
+    def test_condition_catalog_uses_the_same_names_as_the_talent_portrait(self):
+        self.assertEqual(
+            [(item.key, item.label) for item in PORTRAIT_DIMENSIONS],
+            [
+                ("education", "教育经历"),
+                ("intent", "求职意向"),
+                ("industry_company", "行业与企业"),
+                ("position_function", "岗位与职能"),
+                ("experience", "经历与项目"),
+                ("credential_language", "证书与语言"),
+                ("skill_method", "技能与方法"),
+                ("risk", "风险提示"),
+            ],
+        )
+        kinds = {
+            item.kind: group.key
+            for group in PORTRAIT_DIMENSIONS
+            for item in group.types
+        }
+        self.assertEqual(set(kinds), set(PORTRAIT_KIND_DIMENSIONS))
+        self.assertEqual(kinds["work_years"], "experience")
+        self.assertEqual(kinds["certificate"], kinds["language"])
+        self.assertEqual(PORTRAIT_KIND_DIMENSIONS["work_years"], "basic")
+
     def test_migrated_qualification_preserves_its_admission_and_preference_scope(self):
         qualification = (
             "最低学历：大专\n工作年限至少 1.0 年\n自考学历不限\n"
@@ -528,6 +554,26 @@ class JobPortraitEvidenceTests(unittest.TestCase):
             [("hard", "education_mode"), ("preferred", "school_tier")],
         )
 
+    def test_education_allowance_preserves_source_wording_beside_degree(self):
+        source = prepare_portrait_inputs(
+            {"qualification_text": "最低学历：大专\n接受自考学历"},
+            {},
+            field_source_ids=_FIELD_SOURCE_IDS,
+        )
+        rows = validated_conditions(source, '{"conditions":[]}')
+        self.assertIn(
+            ("education", "hard", "大专及以上"),
+            [(row["kind"], row["tier"], row["label"]) for row in rows],
+        )
+        self.assertEqual(
+            [
+                (row["tier"], row["label"])
+                for row in rows
+                if row["kind"] == "education_mode"
+            ],
+            [("tag", "接受自考学历")],
+        )
+
     def test_original_is_scoped_and_cannot_promote_a_standalone_gate(self):
         raw = (
             "岗位职责\r\n负责维护 DuckDB 数据查询流程。\r\n熟悉 Grafana 优先。\r\n"
@@ -744,22 +790,22 @@ class JobPortraitMySQLTests(unittest.TestCase):
             owned_profiles = select(job_portrait.c.id).where(
                 job_portrait.c.job_id == self.job_id
             )
-            condition_ids = select(job_requirement.c.id).where(
-                job_requirement.c.job_profile_id.in_(owned_profiles)
+            condition_ids = select(job_portrait_requirement.c.id).where(
+                job_portrait_requirement.c.job_profile_id.in_(owned_profiles)
             )
-            for table in (job_requirement_term, job_requirement_evidence):
+            for table in (job_portrait_requirement_term, job_portrait_requirement_evidence):
                 connection.execute(
                     delete(table).where(table.c.requirement_id.in_(condition_ids))
                 )
             connection.execute(
-                delete(job_requirement).where(
-                    job_requirement.c.job_profile_id.in_(owned_profiles)
+                delete(job_portrait_requirement).where(
+                    job_portrait_requirement.c.job_profile_id.in_(owned_profiles)
                 )
             )
             connection.execute(
-                delete(kb_mapping_occurrence).where(
-                    kb_mapping_occurrence.c.subject_type == "job",
-                    kb_mapping_occurrence.c.subject_id == self.job_id,
+                delete(audit_kb_mapping_occurrence).where(
+                    audit_kb_mapping_occurrence.c.subject_type == "job",
+                    audit_kb_mapping_occurrence.c.subject_id == self.job_id,
                 )
             )
             connection.execute(
@@ -1000,14 +1046,14 @@ class JobPortraitMySQLTests(unittest.TestCase):
         with self.engine.begin() as connection:
             dao = JobPortraitDAO(connection)
             connection.execute(
-                update(job_requirement_term)
+                update(job_portrait_requirement_term)
                 .where(
-                    job_requirement_term.c.requirement_id.in_(
-                        select(job_requirement.c.id).where(
-                            job_requirement.c.job_profile_id == item["id"]
+                    job_portrait_requirement_term.c.requirement_id.in_(
+                        select(job_portrait_requirement.c.id).where(
+                            job_portrait_requirement.c.job_profile_id == item["id"]
                         )
                     ),
-                    job_requirement_term.c.kind == "education",
+                    job_portrait_requirement_term.c.kind == "education",
                 )
                 .values(label="高中及以下及以上")
             )
@@ -1229,7 +1275,10 @@ class JobPortraitMySQLTests(unittest.TestCase):
             self.assertTrue(current.coverage_complete)
             self.assertFalse(current.refreshing)
             self.assertEqual(current.conditions, [])
-            self.assertEqual(len(current.dimensions), 7)
+            self.assertEqual(
+                [(group.key, group.label) for group in current.dimensions],
+                [(group.key, group.label) for group in PORTRAIT_DIMENSIONS],
+            )
 
     def test_edit_updates_the_current_archive_and_invalidates_current_portrait(self):
         snapshot_id = self.prepare_fact(additional_qualification="SQL 优先")
@@ -1255,8 +1304,8 @@ class JobPortraitMySQLTests(unittest.TestCase):
             self.assertIsNone(profile.change_token)
             self.assertIsNone(profile.state)
             published = connection.scalar(
-                select(job_requirement.c.id)
-                .where(job_requirement.c.job_profile_id == profile.id)
+                select(job_portrait_requirement.c.id)
+                .where(job_portrait_requirement.c.job_profile_id == profile.id)
                 .limit(1)
             )
             self.assertIsNotNone(published)

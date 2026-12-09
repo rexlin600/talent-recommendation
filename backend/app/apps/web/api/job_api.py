@@ -231,6 +231,47 @@ def calibrate_portrait(
     return ApiResponse[JobPortraitView].ok(result, request_id)
 
 
+PortraitChangeToken = Annotated[
+    str, Query(alias="expectedChangeToken", pattern=r"^[0-9a-f]{32}$")
+]
+
+
+@router.delete(
+    "/{job_id}/portrait/conditions/{condition_id}",
+    operation_id="deleteJobPortraitCondition",
+    summary="移除当前版本中的岗位画像条件",
+)
+def delete_portrait_condition(
+    job_id: RecordId,
+    condition_id: RecordId,
+    expected_change_token: PortraitChangeToken,
+    service: Service,
+    request_id: RequestId,
+) -> ApiResponse[JobPortraitView]:
+    result = service.set_portrait_condition_enabled(
+        int(job_id), int(condition_id), expected_change_token, enabled=False
+    )
+    return ApiResponse[JobPortraitView].ok(result, request_id)
+
+
+@router.post(
+    "/{job_id}/portrait/conditions/{condition_id}/restore",
+    operation_id="restoreJobPortraitCondition",
+    summary="恢复已从岗位画像移除的条件",
+)
+def restore_portrait_condition(
+    job_id: RecordId,
+    condition_id: RecordId,
+    expected_change_token: PortraitChangeToken,
+    service: Service,
+    request_id: RequestId,
+) -> ApiResponse[JobPortraitView]:
+    result = service.set_portrait_condition_enabled(
+        int(job_id), int(condition_id), expected_change_token, enabled=True
+    )
+    return ApiResponse[JobPortraitView].ok(result, request_id)
+
+
 @router.patch(
     "/{job_id}/recruiting",
     operation_id="updateJobRecruiting",

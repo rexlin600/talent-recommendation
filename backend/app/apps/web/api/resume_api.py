@@ -31,6 +31,7 @@ from app.schemas.resume.request import (
     PastedResume,
     ResumeAction,
     ResumeSearch,
+    RetryResumeParse,
     SaveResume,
     StructuredIntake,
     TalentSearch,
@@ -305,7 +306,7 @@ def get_resume_parse_source(
     status_code=202,
 )
 def retry_resume_parse(
-    resume_id: RecordId, body: ResumeAction, service: Service, request_id: RequestId
+    resume_id: RecordId, body: RetryResumeParse, service: Service, request_id: RequestId
 ) -> ApiResponse[ResumeDetail]:
     return ApiResponse[ResumeDetail].ok(service.retry(resume_id, body), request_id)
 

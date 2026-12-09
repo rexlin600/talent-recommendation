@@ -6,6 +6,7 @@ withDefaults(defineProps<{
   chapters: { key: string; title: string; count?: number; unit?: string }[]
   directoryLabel?: string
   chapterGroupLabel?: string
+  editingChapter?: string
 }>(), { directoryLabel: '人才画像目录', chapterGroupLabel: '人才画像章节' })
 const headingPrefix = useId()
 </script>
@@ -17,9 +18,11 @@ const headingPrefix = useId()
         :data-portrait-section="chapter.key" :data-reader-section="chapter.key" :aria-labelledby="headingPrefix + '-' + chapter.key">
         <header class="chapter-heading">
           <h3 :id="headingPrefix + '-' + chapter.key">{{ chapter.title }}</h3>
+          <slot name="actions" :chapter="chapter.key" />
           <small v-if="chapter.count">{{ chapter.count }} {{ chapter.unit || '条' }}</small>
         </header>
-        <slot :name="chapter.key" />
+        <slot v-if="editingChapter === chapter.key" name="editor" />
+        <slot v-else :name="chapter.key" />
       </section>
     </div>
   </ArchiveReaderLayout>

@@ -129,6 +129,10 @@ class ResumeAction(ResumeData):
     reason: Reason
 
 
+class RetryResumeParse(ResumeAction):
+    reason: Reason = "重新解析"
+
+
 class ExistingTalent(ResumeData):
     mode: Literal["existing"]
     talent_id: RecordId

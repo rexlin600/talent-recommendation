@@ -28,6 +28,7 @@ from app.models.job import (
     job,
     job_parse_snapshot,
 )
+from app.models.parsing import ParseBatchType
 from app.services.job.document import MAX_JOB_FILE_BYTES
 from app.services.job.extraction import CLOUD_DOCUMENT_SUFFIXES
 from app.services.job.parsing import (
@@ -272,8 +273,8 @@ class JobIntake:
     def _batch_items(conn, batch_id, *, first_attempt=False):
         t, j = job_parse_snapshot.c, job.c
         selected = select(
-            t.job_id, t.input_id, func.max(t.attempt_no).label("attempt_no")
-        ).where(t.parse_task_id == batch_id, t.is_deleted == 0)
+            t.job_id.label("job_id"), t.input_id, func.max(t.attempt_no).label("attempt_no")
+        ).where(t.parse_task_id == batch_id, t.batch_type == ParseBatchType.JOB, t.is_deleted == 0)
         if first_attempt:
             selected = selected.where(t.attempt_no == 1)
         selected = selected.group_by(t.job_id, t.input_id).subquery()
@@ -299,7 +300,7 @@ class JobIntake:
                 & (selected.c.attempt_no == t.attempt_no),
             )
             .join(job, j.id == t.job_id)
-            .where(
+            .where(t.batch_type == ParseBatchType.JOB,
                 t.parse_task_id == batch_id,
                 t.is_deleted == 0,
                 j.tenant_id == 0,

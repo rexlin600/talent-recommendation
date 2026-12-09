@@ -4,6 +4,10 @@ from collections import defaultdict
 
 from sqlalchemy import select, update
 
+from app.common.enums.recommendation_enums import (
+    MATCH_MODEL_VERSION,
+    RecommendationDecision,
+)
 from app.common.util.database_util import database_now, inserted
 from app.common.util.datetime_util import api_time
 from app.common.util.resume_profile_util import redact_resume_text
@@ -15,11 +19,11 @@ from app.dao.portrait_jobs import (
 from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError
 from app.models.recommendation import (
+    recommend_match,
+    recommend_match_feedback,
+    recommend_match_item,
     recommend_window,
     recommend_window_item,
-    talent_job_match,
-    talent_job_match_feedback,
-    talent_job_match_item,
 )
 from app.schemas.recommendation import RecommendationFeedback
 from app.services.concepts import current_lexicon_version
@@ -43,7 +47,7 @@ def _feedback(row):
 def feedback_by_item(connection, window_item_ids):
     if not window_item_ids:
         return {}
-    feedback = talent_job_match_feedback
+    feedback = recommend_match_feedback
     rows = connection.execute(
         select(feedback)
         .where(feedback.c.window_item_id.in_(window_item_ids))
@@ -57,7 +61,7 @@ def feedback_by_item(connection, window_item_ids):
 
 def record_feedback(engine, window_id, talent_id, body, actor):
     feedback, window, item = (
-        talent_job_match_feedback,
+        recommend_match_feedback,
         recommend_window.c,
         recommend_window_item.c,
     )
@@ -73,10 +77,12 @@ def record_feedback(engine, window_id, talent_id, body, actor):
                     item.profile_version,
                     item.match_id,
                     item.position,
+                    item.decision,
                     window.job_id,
                     window.job_facts_token,
                     window.job_portrait_token,
                     window.lexicon_version,
+                    window.model_version,
                     window.replacement_window_id,
                 )
                 .select_from(
@@ -138,6 +144,7 @@ def record_feedback(engine, window_id, talent_id, body, actor):
         lock_current_job(connection, result["job_id"], result["job_facts_token"])
         if (
             result["replacement_window_id"]
+            or result["model_version"] != MATCH_MODEL_VERSION
             or current_portrait_token(
                 connection, result["job_id"], result["job_facts_token"]
             )
@@ -147,12 +154,16 @@ def record_feedback(engine, window_id, talent_id, body, actor):
             raise BusinessError(
                 ErrorCode.VERSION_CONFLICT, "推荐依据已更新，请查看新窗口后反馈"
             )
-        if body.kind == "fit" and not (result["match_id"] and result["position"]):
+        if body.kind == "fit" and not (
+            result["match_id"]
+            and result["position"]
+            and result["decision"] == RecommendationDecision.ELIGIBLE
+        ):
             raise BusinessError(
                 ErrorCode.INVALID_REQUEST, "已推荐的候选人才可登记整体验证"
             )
         if requirement_id is not None:
-            details = talent_job_match_item.c
+            details = recommend_match_item.c
             if (
                 connection.scalar(
                     select(details.id).where(
@@ -178,9 +189,9 @@ def record_feedback(engine, window_id, talent_id, body, actor):
         )
         if body.kind == "fit":
             connection.execute(
-                update(talent_job_match)
+                update(recommend_match)
                 .where(
-                    talent_job_match.c.id == result["match_id"],
+                    recommend_match.c.id == result["match_id"],
                 )
                 .values(
                     fit_verdict=body.verdict,
