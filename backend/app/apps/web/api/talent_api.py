@@ -8,11 +8,11 @@ from app.common.util.request_util import RequestId
 from app.dao.portrait_jobs import list_job_options
 from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError
+from app.schemas.common.identifiers import RecordId
 from app.schemas.common.request import BaseRequest
 from app.schemas.common.response import ApiResponse, ErrorDetails
 from app.schemas.portrait_fit import JobComparison, JobOption, Target
 from app.schemas.profile_supplement import SupplementCandidate, SupplementDecision
-from app.schemas.resume.profile import RecordId
 from app.schemas.resume.response import ResumeDetail
 from app.schemas.talent import (
     TalentDetail,

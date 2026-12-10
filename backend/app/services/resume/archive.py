@@ -32,10 +32,7 @@ from app.common.util.resume_file_util import SourceText
 from app.common.util.resume_manual_protection import ManualEditProtection
 from app.common.util.resume_mapping_util import application_header_intent_indexes
 from app.common.util.resume_profile_util import (
-    decode_education_flag,
     derive_resume_work_duration,
-    detail_database_fields,
-    detail_profile_fields,
     has_candidate_name,
     identity_match_profile,
     normalize_contact_value,
@@ -62,15 +59,12 @@ from app.core.config import Settings
 from app.core.task.job_logging import log_job_step
 from app.dao import talent_construction as construction
 from app.dao.resume import RESUME_ATTEMPT_COLUMNS, ResumeDAO
-from app.dao.resume_contacts import pack_resume_contacts, unpack_resume_contacts
+from app.dao.resume_profile import read_profile, write_profile_rows
 from app.dao.resume_projection import (
-    PROFILE_COLLECTION_TABLES,
-    PROFILE_SINGLETON_TABLES,
     resume_page_previews,
     resume_search_filters,
     resume_search_projection,
 )
-from app.dao.resume_skill_levels import skill_archive_code, skill_evidence_code
 from app.dao.system import list_operation_logs, write_operation_log
 from app.dao.talent_profile import (
     refresh_resume_portrait_knowledge,
@@ -86,7 +80,7 @@ from app.models.system import sys_operation_log
 from app.models.talent import talent
 from app.schemas.common.response import Page
 from app.schemas.resume.parsing import ParseOutcome
-from app.schemas.resume.profile import Award, Certificate, Contact, ResumeProfile
+from app.schemas.resume.profile import Contact, ResumeProfile
 from app.schemas.resume.request import (
     ConfirmResume,
     ExistingTalent,
@@ -126,7 +120,6 @@ from app.services.talent.matching import (
 CLOUD_RETRY_CODES = frozenset({"TRANSIENT_CLOUD_TIMEOUT", "TRANSIENT_CLOUD_BUSY"})
 CLOUD_RETRY_DELAYS = (30, 60, 120, 240, 300)
 CLOUD_RETRY_REASON = "百炼暂时未能完成解析，已排队自动重试。"
-_EDUCATION_FLAGS = ("is_ongoing", "is_full_time", "is_unified_admission")
 
 
 class ArchiveService:
@@ -210,61 +203,7 @@ class ArchiveService:
         ]
 
     def current_profile(self, dao: ResumeDAO, row) -> ResumeProfile | None:
-        resume_id = row["id"]
-        payload = {}
-        for name, table in PROFILE_SINGLETON_TABLES.items():
-            values = dao.details(table, resume_id)
-            if values:
-                basic = values[0]
-                payload[name] = detail_profile_fields({
-                    key: value for key, value in basic.items()
-                    if key not in {"self_evaluation", "contact_entries"}
-                })
-                evaluation = {
-                    key: value for key, value in (row.get("evaluation_metadata") or {}).items()
-                    if key != "source_id"
-                }
-                evaluation["summary"] = basic["self_evaluation"]
-                payload["evaluation"] = evaluation
-                payload["contacts"] = [
-                    Contact(
-                        contact_type=entry["contact_type"],
-                        value=self.crypto.decrypt(entry["value_cipher"], b"contact:").decode(),
-                    )
-                    for entry in unpack_resume_contacts(basic["contact_entries"], resume_id)
-                ]
-        work = dao.details(model.resume_work_experience, resume_id)
-        positions = {entry["id"]: index for index, entry in enumerate(work)}
-        for name, table in PROFILE_COLLECTION_TABLES.items():
-            if name in {"awards", "certificates"}:
-                kind = 1 if name == "awards" else 2
-                entries = dao.details(table, resume_id, award_kind=kind)
-                fields = (
-                    Award.model_fields if kind == 1 else Certificate.model_fields
-                )
-                payload[name] = []
-                for entry in entries:
-                    values = detail_profile_fields(entry)
-                    if kind == 2:
-                        values["certificate_name"] = values["award_name"]
-                        values["issued_on"] = values["awarded_on"]
-                    payload[name].append({key: values[key] for key in fields})
-            else:
-                entries = work if name == "work" else dao.details(table, resume_id)
-                payload[name] = [detail_profile_fields(entry) for entry in entries]
-            if name == "skills":
-                for item in payload[name]:
-                    item["archive_proficiency_code"] = item["proficiency_code"]
-                    legacy = item.pop("source_proficiency_code")
-                    item["proficiency_code"] = legacy if legacy is not None else skill_evidence_code(item["proficiency_code"])
-            elif name == "education":
-                for item in payload[name]:
-                    for field in _EDUCATION_FLAGS:
-                        item[field] = decode_education_flag(item[field])
-            elif name == "projects":
-                for item, entry in zip(payload[name], entries):
-                    item["work_index"] = positions.get(entry["work_experience_id"])
-        return ResumeProfile.model_validate(payload) if any(payload.values()) else None
+        return read_profile(dao, row, self.crypto)
 
     def _detail(self, dao: ResumeDAO, row) -> ResumeDetail:
         connection = dao.connection
@@ -739,73 +678,8 @@ class ArchiveService:
             dao.connection, row, talent_id if allowed else None, marks, old, self.actor
         )
 
-    def _project(self, dao: ResumeDAO, resume_id: int, profile: ResumeProfile):
-        existing = dao.details(model.resume_basic, resume_id)
-        old_contacts = unpack_resume_contacts(existing[0]["contact_entries"], resume_id) if existing else []
-        state = model.resume_archive_state
-        sequence = dao.connection.scalar(
-            select(state.c.contact_sequence).where(state.c.resume_id == resume_id)
-        ) or 0
-        contacts, new_sequence = pack_resume_contacts(
-            old_contacts, sequence, profile.contacts, self.crypto, normalize_contact_value, resume_id
-        )
-        evaluation = profile.evaluation.model_dump(exclude={"summary"}, exclude_none=True)
-        has_evaluation = bool(evaluation)
-        source_id = dao.connection.scalar(
-            select(state.c.evaluation_metadata["source_id"].as_string())
-            .where(state.c.resume_id == resume_id)
-        )
-        if source_id:
-            evaluation["source_id"] = source_id
-        dao.connection.execute(
-            update(state).where(state.c.resume_id == resume_id)
-            .values(contact_sequence=new_sequence, evaluation_metadata=evaluation or None)
-        )
-        basic = detail_database_fields(profile.basic.model_dump(exclude={"reported_age"}))
-        basic.update(contact_entries=contacts or None, self_evaluation=profile.evaluation.summary)
-        present = any(value is not None for value in basic.values()) or has_evaluation
-        basic["gender_code"] = basic.get("gender_code") or 3
-        dao.sync_details(
-            model.resume_basic,
-            resume_id,
-            self.actor,
-            [basic] if present else [],
-        )
-        work_ids = []
-        for name, table in PROFILE_COLLECTION_TABLES.items():
-            entries = []
-            for item in getattr(profile, name):
-                fields = detail_database_fields(item.model_dump())
-                if name in {"awards", "certificates"}:
-                    fields["perpetual"] = fields["perpetual"] or 0
-                if name == "skills":
-                    archive_level = fields.pop("archive_proficiency_code")
-                    evidence_level = fields["proficiency_code"]
-                    previous_archive = skill_archive_code(evidence_level)
-                    if archive_level is None:
-                        archive_level = previous_archive
-                    elif archive_level != previous_archive:
-                        evidence_level = skill_evidence_code(archive_level)
-                    fields["proficiency_code"] = archive_level
-                    fields["source_proficiency_code"] = evidence_level
-                elif name == "certificates":
-                    fields["award_name"] = fields.pop("certificate_name")
-                    fields["awarded_on"] = fields.pop("issued_on")
-                elif name == "education":
-                    for key in _EDUCATION_FLAGS:
-                        fields[key] = 2 if fields[key] is None else int(fields[key])
-                elif name == "projects":
-                    index = fields.pop("work_index")
-                    fields["work_experience_id"] = (
-                        work_ids[index] if index is not None else None
-                    )
-                entries.append(fields)
-            if name in {"awards", "certificates"}:
-                dao.sync_details(table, resume_id, self.actor, entries, award_kind=1 if name == "awards" else 2)
-                continue
-            new_ids = dao.sync_details(table, resume_id, self.actor, entries)
-            if name == "work":
-                work_ids = new_ids
+    def _project(self, dao: ResumeDAO, resume_id: int, profile: ResumeProfile) -> None:
+        write_profile_rows(dao, resume_id, profile, self.crypto, self.actor)
 
     def write_profile(
         self,
@@ -1534,6 +1408,71 @@ class ArchiveService:
         dao.change_status(row["id"], ResumeStatus.PENDING, self.actor)
         self._log(dao.connection, row["id"], "百炼解析等待重试", CLOUD_RETRY_REASON)
 
+    def _finish_failed_parse(
+        self,
+        dao: ResumeDAO,
+        row,
+        task,
+        checkpoint,
+        raw_text: str | None,
+        outcome: ParseOutcome,
+        *,
+        now: datetime,
+        claimed_revision: int,
+    ) -> bool:
+        """Record the failed attempt before requeuing or changing the archive status."""
+        connection = dao.connection
+        resume_id, task_id = row["id"], task["id"]
+        code = outcome.failure_code or "NO_PROFILE"
+        if not PARSE_FAILURE_CODE_RE.fullmatch(code):
+            code = "PARSE_FAILED"
+        if outcome.transient and not code.startswith("TRANSIENT_"):
+            code = ("TRANSIENT_" + code)[:64]
+        failure = (redact_resume_text(outcome.failure_reason) or "简历解析失败")[:1000]
+        if not dao.finish_task(
+            task_id,
+            task["locked_by"],
+            now,
+            ParseStatus.FAILED,
+            parser_version=outcome.parser_version,
+            failure_code=code,
+            failure_reason=failure,
+        ):
+            return False
+        if raw_text and raw_text.strip():
+            source_meta = (
+                (checkpoint["parsed_json"] or {}) if checkpoint is not None else {}
+            )
+            warnings = outcome.warnings or source_meta.get("warnings", [])
+            self._record_parse_result(
+                dao,
+                task_id,
+                checkpoint,
+                outcome.parser_version,
+                raw_text,
+                raw_parse_snapshot(
+                    raw_text,
+                    warnings,
+                    extraction_complete=source_meta.get(
+                        "extraction_complete", outcome.extraction_complete
+                    ),
+                ),
+            )
+        if code in CLOUD_RETRY_CODES and row["status"] == ResumeStatus.PARSING:
+            self._queue_cloud_retry(dao, row, task, now, claimed_revision)
+            self._advance(connection, row)
+            return True
+        if row["revision"] == claimed_revision or row["status"] == ResumeStatus.PARSING:
+            status = (
+                ResumeStatus.REVIEW
+                if self.current_profile(dao, row) is not None
+                else ResumeStatus.FAILED
+            )
+            dao.change_status(resume_id, status, self.actor)
+        self._advance(connection, row)
+        self._log(connection, resume_id, "解析失败", failure)
+        return True
+
     def _plan_confirmed_backfill(
         self, dao, row, candidate, evidence, outcome, *, persist_guard
     ):
@@ -1675,63 +1614,21 @@ class ArchiveService:
             ):
                 return False
             checkpoint = dao.snapshot(task_id)
-            source_meta = (
-                (checkpoint["parsed_json"] or {}) if checkpoint is not None else {}
-            )
             raw_text = (
                 checkpoint["raw_text"] if checkpoint is not None else outcome.raw_text
             )
             profile = outcome.profile
             if outcome.failure_code or profile is None:
-                code = outcome.failure_code or "NO_PROFILE"
-                if not PARSE_FAILURE_CODE_RE.fullmatch(code):
-                    code = "PARSE_FAILED"
-                if outcome.transient and not code.startswith("TRANSIENT_"):
-                    code = ("TRANSIENT_" + code)[:64]
-                failure = redact_resume_text(outcome.failure_reason) or "简历解析失败"
-                if not dao.finish_task(
-                    task_id,
-                    owner,
-                    now,
-                    ParseStatus.FAILED,
-                    parser_version=outcome.parser_version,
-                    failure_code=code,
-                    failure_reason=failure[:1000],
-                ):
-                    return False
-                if raw_text and raw_text.strip():
-                    warnings = outcome.warnings or source_meta.get("warnings", [])
-                    self._record_parse_result(
-                        dao,
-                        task_id,
-                        checkpoint,
-                        outcome.parser_version,
-                        raw_text,
-                        raw_parse_snapshot(
-                            raw_text,
-                            warnings,
-                            extraction_complete=source_meta.get(
-                                "extraction_complete", outcome.extraction_complete
-                            ),
-                        ),
-                    )
-                if code in CLOUD_RETRY_CODES and row["status"] == ResumeStatus.PARSING:
-                    self._queue_cloud_retry(dao, row, task, now, claimed_revision)
-                    self._advance(connection, row)
-                    return True
-                if (
-                    row["revision"] == claimed_revision
-                    or row["status"] == ResumeStatus.PARSING
-                ):
-                    status = (
-                        ResumeStatus.REVIEW
-                        if self.current_profile(dao, row) is not None
-                        else ResumeStatus.FAILED
-                    )
-                    dao.change_status(resume_id, status, self.actor)
-                self._advance(connection, row)
-                self._log(connection, resume_id, "解析失败", failure[:1000])
-                return True
+                return self._finish_failed_parse(
+                    dao,
+                    row,
+                    task,
+                    checkpoint,
+                    raw_text,
+                    outcome,
+                    now=now,
+                    claimed_revision=claimed_revision,
+                )
             profile = normalize_resume_dictionaries(
                 connection,
                 profile,

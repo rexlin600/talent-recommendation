@@ -125,10 +125,10 @@ function qualification(item: ProfileItem) {
     <template #intent><TalentArchiveFacts :detail="detail" :rows="intentRows" /></template>
     <template v-for="key in factKeys" #[key]>
       <template v-if="facts[key].length">
-        <ul class="portrait-fact-list">
+        <ul class="portrait-fact-list" :data-dimension="key">
           <li v-for="entry in (openFacts.includes(key) ? facts[key] : facts[key].slice(0, 12))"
             :key="entry.id">
-            <small>{{ entry.kind }}</small><strong>{{ entry.label }}</strong>
+            <small class="fact-kind">{{ entry.kind }}</small><strong>{{ entry.label }}</strong>
             <small v-if="entry.level">{{ entry.level }}</small><small v-if="entry.candidate">归类候选</small><small v-if="entry.history">历史记录</small>
           </li>
         </ul>
@@ -167,8 +167,10 @@ function qualification(item: ProfileItem) {
 </template>
 
 <style scoped>
-.portrait-fact-list { display: flex; flex-wrap: wrap; gap: 6px 8px; margin: 0; padding: 0; list-style: none; }
-.portrait-fact-list li { display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: 3px 6px; max-width: 100%; padding: 3px 8px; border: 1px solid var(--soft-rule); border-radius: 5px; background: var(--desk); overflow-wrap: anywhere; }
+.portrait-fact-list { --fact-color: var(--candidate-teal); display: flex; flex-wrap: wrap; gap: 6px 8px; margin: 0; padding: 0; list-style: none; }
+.portrait-fact-list[data-dimension='skill_method'] { --fact-color: var(--candidate-purple); }
+.portrait-fact-list li { display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: 3px 6px; max-width: 100%; padding: 3px 7px 3px 3px; border: 1px solid var(--soft-rule); border-radius: 5px; background: var(--paper); overflow-wrap: anywhere; }
+.portrait-fact-list .fact-kind { padding: 1px 5px; border-radius: 3px; color: var(--fact-color); background: color-mix(in srgb, var(--fact-color) 9%, var(--paper)); }
 .portrait-fact-list li strong { color: var(--ink); font-weight: var(--font-weight-semibold); }
 .portrait-fact-list small, .experience-block small, .historical-credential { color: var(--quiet); font-size: var(--font-size-caption); }
 .facts-toggle { margin-block-start: 6px; }

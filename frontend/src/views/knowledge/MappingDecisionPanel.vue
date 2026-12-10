@@ -374,10 +374,12 @@ onBeforeUnmount(() => searchRequest?.abort())
 .scope-items > li:last-child { padding-bottom: 0; }
 .scope-batch { max-height: 240px; overflow: auto; }
 .scope-fields { grid-template-columns: repeat(auto-fit, minmax(min(100%, 174px), 1fr)); }
-.scope-original { font-weight: var(--font-weight-semibold); }
+.scope-original { color: var(--ink); font-size: var(--font-size-subheading); font-weight: var(--font-weight-strong); }
 .scope-source { display: grid; gap: 2px; margin-top: 5px; color: var(--quiet); font-size: var(--font-size-caption); }
-.decision-options { display: flex; flex-wrap: wrap; gap: 6px 14px; }
-.decision-options label { display: inline-flex; align-items: center; gap: 5px; font-size: var(--font-size-meta); }
+.decision-options { display: flex; flex-wrap: wrap; gap: 6px; }
+.decision-options label { display: inline-flex; align-items: center; gap: 5px; padding: 5px 8px; border: 1px solid var(--rule); border-radius: 5px; font-size: var(--font-size-meta); cursor: pointer; }
+.decision-options label:has(:checked) { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); font-weight: var(--font-weight-semibold); }
+.decision-options input { margin: 0; }
 .detail-section .decision-effect { margin-top: 5px; color: var(--quiet); font-size: var(--font-size-meta); }
 .decision-target { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--soft-rule); }
 .decision-picker:not(:first-child) { margin-top: 8px; }

@@ -5,9 +5,10 @@ from uuid import UUID
 from pydantic import Field, model_validator
 
 from app.common.enums.job_enums import JobStatus
+from app.schemas.common.identifiers import RecordId
 from app.schemas.common.request import PageRequest
 from app.schemas.portrait_fit import RequirementResult
-from app.schemas.resume.profile import Reason, RecordId, ResumeData
+from app.schemas.resume.profile import Reason, ResumeData
 
 FeedbackKind = Literal["fit", "follow_up", "mapping", "calibration"]
 

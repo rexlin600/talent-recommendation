@@ -15,7 +15,19 @@ from traceback import extract_tb
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 from playwright.sync_api import Error, expect, sync_playwright
-from verify_workbench_desktop import DESKTOP_SIZES
+
+from workbench_checks.archive_layout import (
+    INTENT_FIELDS,
+    check_intent_presentation,
+    has_target_fill,
+)
+from workbench_checks.browser import (
+    DESKTOP_SIZES,
+    ENGINES,
+    assert_page_fits,
+    browser_error_types,
+    launch_browser,
+)
 
 CHAPTERS = (
     "基本信息",
@@ -42,13 +54,6 @@ CREDENTIAL_GROUPS = (
     ("tools", "工具"),
     ("languages", "语言"),
     ("awards", "奖项"),
-)
-INTENT_FIELDS = (
-    ("expectedCity", "期望城市"),
-    ("salaryText", "期望薪资"),
-    ("noticePeriodDays", "到岗时间"),
-    ("expectedIndustry", "期望行业"),
-    ("expectedTitle", "期望岗位"),
 )
 EXPERIENCES = (
     ("education", "教育经历"),
@@ -386,43 +391,6 @@ def intent_value(row, field):
     return row.locator(f'[data-field-key="{field}"] .resume-field-value')
 
 
-def check_intent_presentation(row):
-    primary = row.locator(".talent-intent-primary")
-    secondary = row.locator(".talent-intent-secondary")
-    for group, fields in ((primary, INTENT_FIELDS[:3]), (secondary, INTENT_FIELDS[3:])):
-        expect(group.locator("dt")).to_have_text([label for _, label in fields])
-        cells = group.locator("[data-field-key]")
-        assert cells.evaluate_all(
-            "cells => cells.map(cell => cell.dataset.fieldKey)"
-        ) == [key for key, _ in fields]
-        assert not has_target_fill(group), "Intent groups should have a transparent background."
-        assert cells.evaluate_all("""cells => cells.every(cell => {
-            const label = cell.querySelector("dt");
-            const value = cell.querySelector("dd");
-            const labelBox = label.getBoundingClientRect();
-            const valueBox = value.getBoundingClientRect();
-            return labelBox.right <= valueBox.left + 1
-                && labelBox.bottom > valueBox.top && valueBox.bottom > labelBox.top
-                && labelBox.width > 0 && valueBox.width > 0
-                && parseFloat(getComputedStyle(label).fontSize) < parseFloat(getComputedStyle(value).fontSize);
-        })"""), "Every intent field should have a smaller label to the left of its value."
-        assert cells.evaluate_all("""cells => {
-            const list = cells[0].closest(".talent-intents");
-            const width = parseFloat(getComputedStyle(list).inlineSize);
-            const columns = width > 540 ? cells.length : width > 350 ? 2 : 1;
-            const boxes = cells.map(cell => cell.getBoundingClientRect());
-            return boxes.slice(1).every((box, index) => {
-                const previous = boxes[index];
-                if ((index + 1) % columns === 0) return previous.bottom <= box.top + 1;
-                return Math.abs(previous.top - box.top) <= 1 && previous.right <= box.left + 1;
-            });
-        }"""), "Intent pairs should flow left to right and wrap between pairs on narrow panels."
-    primary_box, secondary_box = primary.bounding_box(), secondary.bounding_box()
-    assert primary_box and secondary_box
-    assert primary_box["y"] + primary_box["height"] <= secondary_box["y"] + 1
-    assert not has_target_fill(row), "Intent rows should have a transparent background."
-
-
 def check_intent_list(section, version):
     excluded = set(version.get("applicationHeaderIntentIndexes") or [])
     records = [
@@ -525,12 +493,6 @@ def check_credentials(dialog):
 def has_focus_ring(locator):
     return locator.evaluate(
         "node => { const css = getComputedStyle(node); return css.outlineStyle !== 'none' && parseFloat(css.outlineWidth) > 0; }"
-    )
-
-
-def has_target_fill(locator):
-    return locator.evaluate(
-        "node => !['transparent', 'rgba(0, 0, 0, 0)'].includes(getComputedStyle(node).backgroundColor)"
     )
 
 
@@ -1078,7 +1040,7 @@ def check_real_profile(page, url, record, output=None):
     dialog = page.get_by_role("dialog").last
     directory = check_directory(dialog)
     check_reading_toolbar(dialog, record)
-    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+    assert_page_fits(page)
 
     basic = open_chapter(dialog, directory, CHAPTERS[0])
     summary = basic.get_by_role("region", name="档案摘要", exact=True)
@@ -1324,7 +1286,6 @@ def exercise(browser, url, resume_id, size, output=None):
         device_scale_factor=2 if output else 1,
     )
     blocked = []
-    errors = []
 
     def only_read(route):
         if route.request.method != "GET":
@@ -1337,7 +1298,7 @@ def exercise(browser, url, resume_id, size, output=None):
         re.compile(r"/v1/(?:resumes|knowledge/mappings)(?:[/?]|$)"), only_read
     )
     page = context.new_page()
-    page.on("pageerror", lambda error: errors.append(type(error).__name__))
+    errors = browser_error_types(page)
     endpoint = f"{url}/v1/resumes/{resume_id}"
     try:
         response = context.request.get(endpoint)
@@ -1361,7 +1322,7 @@ if __name__ == "__main__":
     parser.add_argument("--url", default="http://127.0.0.1:15185")
     parser.add_argument("--resume-id", default="13")
     parser.add_argument(
-        "--browser", choices=("chromium", "firefox", "webkit"), action="append"
+        "--browser", choices=ENGINES, action="append"
     )
     parser.add_argument("--chromium-channel")
     parser.add_argument("--screenshot-dir", type=Path)
@@ -1374,13 +1335,8 @@ if __name__ == "__main__":
         os.umask(0o077)
         args.screenshot_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
     with sync_playwright() as playwright:
-        for name in args.browser or ("chromium", "firefox", "webkit"):
-            options = (
-                {"channel": args.chromium_channel}
-                if name == "chromium" and args.chromium_channel
-                else {}
-            )
-            browser = getattr(playwright, name).launch(**options)
+        for name in args.browser or ENGINES:
+            browser = launch_browser(playwright, name, args.chromium_channel)
             try:
                 for size in SIZES:
                     try:

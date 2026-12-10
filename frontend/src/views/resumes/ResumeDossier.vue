@@ -114,11 +114,15 @@ const fileName = computed(() => props.row.fileName?.trim())
 </template>
 
 <style scoped>
-.resume-dossier { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 14px; padding: 10px; }
+.resume-dossier {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 14px; padding: 12px;
+  background: var(--paper); border-block-start: 3px solid var(--candidate-blue);
+}
 .resume-dossier :deep(.profile-avatar-trigger.dossier-portrait) {
   width: 100px;
   height: 100px;
   margin: 0;
+  background: color-mix(in srgb, var(--candidate-blue) 8%, var(--paper)); color: var(--candidate-blue);
   font-size: var(--font-size-avatar);
 }
 .dossier-content {
@@ -134,14 +138,14 @@ const fileName = computed(() => props.row.fileName?.trim())
   margin: 0;
 }
 .dossier-identity, .dossier-person, .dossier-experience { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
-.dossier-identity { column-gap: 12px; }
+.dossier-identity { column-gap: 12px; padding-block-end: 6px; margin-block-end: 2px; border-block-end: 1px solid var(--soft-rule); }
 .dossier-person, .dossier-experience { min-width: 0; }
 .dossier-work-years { color: var(--quiet); font-size: var(--font-size-meta); white-space: nowrap; }
 .resume-dossier .dossier-portrait-link { color: var(--accent); text-decoration: none; }
 .dossier-facts { align-items: baseline; }
 .dossier-facts > div { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
 .dossier-facts dt { flex: none; color: var(--quiet); font-size: var(--font-size-meta); }
-.dossier-facts dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.dossier-facts dd { min-width: 0; margin: 0; color: var(--ink); font-weight: var(--font-weight-medium); overflow-wrap: anywhere; }
 .dossier-name { color: var(--candidate-blue); overflow-wrap: anywhere; }
 .resume-dossier-block { min-width: 0; container: resume-dossier / inline-size; }
 .dossier-meta { display: flex; align-items: center; gap: 14px; padding: 5px 0 0 8px; }

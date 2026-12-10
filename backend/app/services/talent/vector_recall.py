@@ -11,6 +11,7 @@ import httpx
 
 from app.cli.bailian_cli import BailianClient
 from app.cli.dashvector_cli import collection_endpoint
+from app.common.constants.validation_constants import MAX_SIGNED_ID
 from app.common.util.credential_privacy import mask_credential_identifiers
 from app.common.util.resume_contact_mask import ResumeContactMask
 from app.exception.errors import MissingSetting
@@ -262,14 +263,14 @@ def _match(hit, namespace, embedding_key):
         return None
     try:
         keys = {
-            "talent_id": _integer(fields["talentId"], maximum=2**63 - 1),
+            "talent_id": _integer(fields["talentId"], maximum=MAX_SIGNED_ID),
             "profile_version": _integer(fields["profileVersion"], maximum=2**32 - 1),
             "generation": _integer(fields["generationKey"], maximum=2**64 - 1),
-            "resume_id": _integer(fields["resumeId"], maximum=2**63 - 1),
+            "resume_id": _integer(fields["resumeId"], maximum=MAX_SIGNED_ID),
             "resume_revision": _integer(
                 fields["resumeRevision"], maximum=2**32 - 1, allow_zero=True
             ),
-            "source_resume_id": _integer(fields["sourceResumeId"], maximum=2**63 - 1),
+            "source_resume_id": _integer(fields["sourceResumeId"], maximum=MAX_SIGNED_ID),
         }
     except (ValueError, KeyError):
         return None

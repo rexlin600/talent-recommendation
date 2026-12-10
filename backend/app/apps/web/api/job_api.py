@@ -20,6 +20,7 @@ from app.common.util.file_util import upload_name
 from app.common.util.request_util import RequestId
 from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError
+from app.schemas.common.identifiers import RecordId
 from app.schemas.common.request import PageRequest
 from app.schemas.common.response import ApiResponse, ErrorDetails, Page
 from app.schemas.job import (
@@ -42,7 +43,6 @@ from app.schemas.job import (
     UpdateRecruiting,
 )
 from app.schemas.job_portrait import JobPortraitView, UpdateJobPortrait
-from app.schemas.resume.profile import RecordId
 from app.services.job.intake import MAX_BATCH_FILES
 from app.services.job.service import JobService
 

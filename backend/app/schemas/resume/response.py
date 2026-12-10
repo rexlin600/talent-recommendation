@@ -1,5 +1,5 @@
-from decimal import Decimal
 from datetime import date, datetime
+from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
@@ -11,7 +11,8 @@ from app.common.enums.resume_enums import (
     ResumeChannel,
     ResumeStatus,
 )
-from app.schemas.resume.profile import Precision, RecordId, ResumeData, ResumeProfile
+from app.schemas.common.identifiers import RecordId
+from app.schemas.resume.profile import Precision, ResumeData, ResumeProfile
 from app.schemas.resume.request import ExportKind
 
 ExportStatus = Literal["pending", "running", "ready", "failed"]

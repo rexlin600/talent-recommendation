@@ -9,8 +9,8 @@ from pydantic import Field, field_validator, model_validator
 from app.common.constants.talent_constants import DIMENSION_LABELS, RISK_DIMENSION_LABEL
 from app.common.enums.job_enums import JobPortraitState
 from app.common.facets import FACETS, facet_for_job_kind
+from app.schemas.common.identifiers import RecordId
 from app.schemas.job import JobData, JobNotice
-from app.schemas.resume.profile import RecordId
 
 PortraitTier = Literal["hard", "preferred", "tag"]
 LegacyPortraitTier = Literal["required", "bonus", "requirement"]

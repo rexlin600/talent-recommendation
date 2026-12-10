@@ -314,7 +314,6 @@ def labelled_pattern(aliases):
     return re.compile(r"(?i)(?P<label>" + tokens + r")(?:[ \t]*:[ \t]*|\t+| {2,})")
 
 
-LABELLED = labelled_pattern(ALIAS)
 WECHAT = re.compile(r"^[A-Za-z0-9_-]{5,64}$")
 URL = re.compile(r"(?i)^https?://[^\s]+$")
 REVIEW_MISSING = "字段信息不足，请核对原件并补录。"

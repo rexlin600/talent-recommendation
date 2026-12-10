@@ -6,9 +6,10 @@ from uuid import UUID
 
 from pydantic import Field, StringConstraints, model_validator
 
+from app.schemas.common.identifiers import RecordId
 from app.schemas.common.request import PageRequest
 from app.schemas.common.response import Page
-from app.schemas.resume.profile import Reason, RecordId, RequiredName, ResumeData
+from app.schemas.resume.profile import Reason, RequiredName, ResumeData
 
 CatalogName = Literal[
     "region",

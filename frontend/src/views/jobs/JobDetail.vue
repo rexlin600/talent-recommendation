@@ -639,7 +639,7 @@ function canRetry(source: JobSource) {
 .job-summary-fields dt { flex: none; color: var(--quiet); font-size: var(--font-size-meta); }
 .job-summary-fields dd { min-inline-size: 0; margin: 0; overflow-wrap: anywhere; }
 .job-summary-review { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin-block-start: 5px; color: var(--quiet); font-size: var(--font-size-meta); }
-.job-summary-organization { color: var(--candidate-green); font-weight: var(--font-weight-semibold); }
+.job-summary-organization { color: var(--candidate-teal); font-weight: var(--font-weight-semibold); }
 .job-summary-headcount { color: var(--candidate-blue); font-weight: var(--font-weight-semibold); }
 .job-detail-states { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .job-detail-content { container: job-detail-content / inline-size; }

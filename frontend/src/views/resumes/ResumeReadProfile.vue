@@ -285,9 +285,9 @@ function readContacts(rows: ResumeReadRow[]) {
 
 <style scoped src="../../styles/archive-record-fields.css"></style>
 <style scoped>
-.resume-sections { grid-column: 1; grid-row: 1; gap: 6px; }
-.read-section { padding: 7px 10px; }
-.read-heading { display: flex; gap: 8px; align-items: baseline; margin-bottom: 5px; }
+.resume-sections { grid-column: 1; grid-row: 1; gap: 10px; }
+.read-section { padding: 10px 12px; }
+.read-heading { display: flex; gap: 8px; align-items: baseline; margin-bottom: 8px; }
 .read-heading h3 { margin: 0; color: var(--accent); }
 .read-section:is([data-profile-section='education'], [data-profile-section='credentials']) h3 { color: var(--candidate-purple); }
 .read-section:is([data-profile-section='work'], [data-profile-section='projects']) h3 { color: var(--candidate-teal); }
@@ -306,10 +306,17 @@ function readContacts(rows: ResumeReadRow[]) {
 .direct-record h5 small, .direct-field small { margin-inline-start: 6px; color: var(--quiet); font-size: var(--font-size-caption); }
 .direct-field-block + .direct-field-block { margin-block-start: 6px; }
 .direct-field-block:not(.direct-content) { padding-block-start: 5px; border-block-start: 1px solid var(--soft-rule); }
-.direct-field-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr)); gap: 4px 12px; margin: 0; }
-.direct-field { min-width: 0; display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); align-items: baseline; gap: 2px 6px; overflow-wrap: anywhere; }
-.direct-field dt { color: var(--quiet); font-size: var(--font-size-meta); }
-.direct-field dd { margin: 0; min-width: 0; color: var(--ink); white-space: pre-line; }
+.direct-field-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 204px), 1fr)); gap: 0 12px; margin: 0; }
+.direct-field {
+  min-width: 0; display: grid; grid-template-columns: min(38%, 106px) minmax(0, 1fr);
+  align-items: baseline; column-gap: 8px; border-bottom: 1px solid var(--soft-rule); overflow-wrap: anywhere;
+}
+.direct-field dd { margin: 0; padding-block: 4px; min-width: 0; color: var(--ink); white-space: pre-line; }
+.direct-field:not(.direct-empty):is([data-field-key='schoolName'], [data-field-key='majorName']) dd { color: var(--candidate-purple); }
+.direct-field:not(.direct-empty):is([data-field-key='companyName'], [data-field-key='projectName']) dd { color: var(--candidate-teal); }
+.direct-field:not(.direct-empty):is([data-field-key='salaryText'], [data-field-key='salaryMin'], [data-field-key='salaryMax']) dd {
+  color: var(--candidate-orange); font-weight: var(--font-weight-semibold); font-variant-numeric: tabular-nums;
+}
 .direct-field.direct-long { grid-column: 1 / -1; }
 .direct-field.direct-empty dd { color: var(--quiet); }
 @container (max-width: 580px) {

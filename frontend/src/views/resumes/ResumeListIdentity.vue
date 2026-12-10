@@ -43,7 +43,7 @@ const ageTitle = computed(() => {
       </div>
       <div class="summary-line" role="group" aria-label="学历、毕业院校">
         <span data-field="education" :class="{ 'known-degree': profile.degree }">{{ profile.degree || '学历 —' }}</span>
-        <span data-field="school" :title="profile.school || '院校未记录'">{{ profile.school || '院校 —' }}</span>
+        <span data-field="school" :class="{ 'known-school': profile.school }" :title="profile.school || '院校未记录'">{{ profile.school || '院校 —' }}</span>
       </div>
       <small v-if="fileName" class="file-name" data-field="file-name">{{ fileName }}</small>
     </div>
@@ -55,6 +55,8 @@ const ageTitle = computed(() => {
   width: 50px;
   height: 50px;
   align-self: center;
+  color: var(--candidate-blue); background: color-mix(in srgb, var(--candidate-blue) 8%, var(--paper));
+  border-color: color-mix(in srgb, var(--candidate-blue) 20%, var(--paper));
   font-size: var(--font-size-title);
   font-weight: var(--font-weight-regular);
 }
@@ -66,5 +68,11 @@ const ageTitle = computed(() => {
 .summary-line > span:last-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .summary-line > span[data-field='work-duration'] { overflow: visible; white-space: normal; overflow-wrap: normal; }
 .summary-line :deep(.gender-symbol) { font-weight: var(--font-weight-regular); }
-.known-degree { color: var(--candidate-purple); font-weight: var(--font-weight-strong); }
+.known-degree {
+  padding: 1px 5px; border-radius: 4px;
+  background: color-mix(in srgb, var(--candidate-purple) 10%, var(--paper));
+  color: var(--candidate-purple); font-weight: var(--font-weight-strong);
+}
+.known-school { color: var(--candidate-purple); }
+.known-degree + .known-school { border-inline-start: 0; padding-inline-start: 0; }
 </style>

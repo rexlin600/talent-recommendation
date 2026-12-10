@@ -2,7 +2,8 @@ from typing import Annotated, Literal
 
 from pydantic import Field, StringConstraints
 
-from app.schemas.resume.profile import RecordId, ResumeData
+from app.schemas.common.identifiers import RecordId
+from app.schemas.resume.profile import ResumeData
 
 SupplementSource = Literal[
     "resume_certificate",

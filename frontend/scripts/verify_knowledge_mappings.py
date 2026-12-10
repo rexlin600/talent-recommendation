@@ -17,12 +17,18 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 from urllib.request import urlopen
 
 from playwright.sync_api import Error, expect, sync_playwright
-from verify_workbench_desktop import DESKTOP_SIZES
+
+from workbench_checks.browser import (
+    DESKTOP_SIZES,
+    ENGINES,
+    assert_page_fits,
+    browser_error_types,
+    launch_browser,
+)
 
 PAGE = "/knowledge/mappings"
 API = "/v1" + PAGE
 RESUMES = "/v1/resumes"
-ENGINES = ("chromium", "firefox", "webkit")
 GROUP_SIZE = 20
 FIELD_SIZE = 10
 ALIAS_LABEL = "将原词作为别名，后续简历解析和画像构建均可按此别名自动匹配"
@@ -257,8 +263,7 @@ def session_for(browser, base, size, *, write=False, captures=False):
 
     session.route("**/*", guard)
     page = session.new_page()
-    errors = []
-    page.on("pageerror", lambda error: errors.append(type(error).__name__))
+    errors = browser_error_types(page)
     page.set_default_timeout(12000)
     return session, page, errors, blocked
 
@@ -658,9 +663,7 @@ def check_readonly(browser, base, size, output):
             "aria-pressed", "true"
         )
         verify_group_page(page, "resume", source, 1)
-        assert page.evaluate(
-            "document.documentElement.scrollWidth <= innerWidth + 1"
-        ), "Desktop board overflowed."
+        assert_page_fits(page, "Desktop board overflowed.")
         assert source["list"], "Need a pending source group."
         group = source["list"][0]
         rows = rows_for_group(base, group)
@@ -921,13 +924,7 @@ def main(args):
     written = None
     with sync_playwright() as playwright:
         for engine in args.browser or ENGINES:
-            launch = getattr(playwright, engine).launch
-            options = (
-                {"channel": args.chromium_channel}
-                if engine == "chromium" and args.chromium_channel
-                else {}
-            )
-            browser = launch(**options)
+            browser = launch_browser(playwright, engine, args.chromium_channel)
             try:
                 for size in DESKTOP_SIZES:
                     shots = (

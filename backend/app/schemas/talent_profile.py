@@ -4,8 +4,9 @@ from typing import Literal
 from pydantic import Field
 
 from app.common.enums.talent_enums import ProfileState
+from app.schemas.common.identifiers import RecordId
 from app.schemas.resume.mapping import ReviewStatus
-from app.schemas.resume.profile import Reason, RecordId, ResumeData
+from app.schemas.resume.profile import Reason, ResumeData
 from app.schemas.talent_occupational_facts import OccupationalFacts
 from app.schemas.talent_profile_assistance import ProfileAssistance
 

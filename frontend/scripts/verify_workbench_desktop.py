@@ -8,7 +8,12 @@ import re
 
 from playwright.sync_api import expect, sync_playwright
 
-from verify_resume_workspace import no_page_overflow
+from workbench_checks.browser import (
+    DESKTOP_SIZES,
+    ENGINES,
+    assert_page_fits,
+    launch_browser,
+)
 
 PAGES = (
     ("resumes", "简历管理", ("全部简历", "待解析", "解析中", "已入库", "解析失败", "待复核", "无效")),
@@ -18,9 +23,6 @@ PAGES = (
 MODULE_LINKS = (
     ("评测中心", "查看人才", "人才管理"),
 )
-DESKTOP_SIZES = ((1280, 720), (1440, 900), (1920, 1080))
-
-
 def exercise(browser, url):
     context = browser.new_context(locale="zh-CN", reduced_motion="reduce")
     page = context.new_page()
@@ -39,7 +41,7 @@ def exercise(browser, url):
                     expect(tab).to_be_in_viewport(ratio=0.99)
                     if path == "resumes" and label == "已入库":
                         expect(tab.locator('svg[aria-hidden="true"]')).to_be_visible()
-                no_page_overflow(page)
+                assert_page_fits(page)
                 table = page.get_by_role("table")
                 expect(table.first).to_be_visible()
                 trigger = page.get_by_role("button", name="列设置")
@@ -52,7 +54,7 @@ def exercise(browser, url):
             expect(page.get_by_role("button", name="展开导航", exact=True)).to_be_visible()
             page.get_by_role("link", name="知识库运营", exact=True).click()
             expect(page.get_by_role("heading", name="词条映射审核", exact=True)).to_be_visible()
-            no_page_overflow(page)
+            assert_page_fits(page)
             page.get_by_role("link", name="以岗找人", exact=True).click()
             expect(page.get_by_role("heading", name="人才推荐", exact=True)).to_be_visible()
             expect(page.get_by_label("搜索岗位", exact=True)).to_be_visible()
@@ -61,7 +63,7 @@ def exercise(browser, url):
                 expect(page.get_by_role("heading", name=title, exact=True)).to_be_visible()
                 page.get_by_role("link", name=action, exact=True).press("Enter")
                 expect(page.get_by_role("heading", name=destination, exact=True)).to_be_visible()
-                no_page_overflow(page)
+                assert_page_fits(page)
             page.get_by_role("button", name="展开导航", exact=True).click()
 
         page.goto(f"{url}/__missing_workbench_page__")
@@ -76,13 +78,12 @@ def exercise(browser, url):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--url", default="http://127.0.0.1:5173")
-    parser.add_argument("--browser", choices=["chromium", "firefox", "webkit"], action="append")
+    parser.add_argument("--browser", choices=ENGINES, action="append")
     parser.add_argument("--chromium-channel", help="Use an installed Chromium browser, e.g. chrome")
     args = parser.parse_args()
     with sync_playwright() as playwright:
-        for engine in args.browser or ["chromium", "firefox", "webkit"]:
-            options = {"channel": args.chromium_channel} if engine == "chromium" and args.chromium_channel else {}
-            browser = getattr(playwright, engine).launch(**options)
+        for engine in args.browser or ENGINES:
+            browser = launch_browser(playwright, engine, args.chromium_channel)
             try:
                 exercise(browser, args.url.rstrip("/"))
                 print(f"{engine} {browser.version} passed", flush=True)

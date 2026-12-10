@@ -36,9 +36,9 @@ from app.common.enums.job_enums import (
     RecruitmentPurpose,
     WorkMode,
 )
+from app.schemas.common.identifiers import RecordId
 from app.schemas.common.request import PageRequest
 from app.schemas.common.response import Page
-from app.schemas.resume.profile import RecordId
 
 
 def _job_display_notice(value: str) -> str:

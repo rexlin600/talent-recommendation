@@ -10,20 +10,18 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from app.common.enums.job_enums import JobQualityStatus
 from app.prompts.job import read_prompt
 from app.schemas.job import JOB_DETAIL_TABLES, JobProfileFields, JobProfileInputSections
-from app.services.job.parsing import (
-    _ALIASES,
-    _FORM_CONTACT_FIELDS,
-    _FORM_INTERVIEW_FIELDS,
-    _FORM_STAGE_FIELDS,
-    JobDocument,
-    ParsedJob,
-    _compact,
-    _Observation,
-    _observations,
-    _profile_text,
-    _structure_text,
-    parse_job_document,
+from app.services.job.document import JobDocument
+from app.services.job.parsing import ParsedJob, parse_job_document
+from app.services.job.parsing.observations import (
+    FIELD_ALIASES,
+    FORM_CONTACT_FIELDS,
+    FORM_INTERVIEW_FIELDS,
+    FORM_STAGE_FIELDS,
+    Observation,
+    extract_observations,
+    structure_text,
 )
+from app.services.job.parsing.values import archive_text, compact_text
 
 _MAX_CANDIDATES = 260
 _MAX_MODEL_OUTPUT = 300_000
@@ -145,33 +143,33 @@ class _Candidates(BaseModel):
 @dataclass(frozen=True)
 class _Segment:
     text: str
-    observation: _Observation
+    observation: Observation
 
 
 def _source_segments(
-    document: JobDocument, known: Sequence[_Observation], text: str
+    document: JobDocument, known: Sequence[Observation], text: str
 ) -> list[_Segment]:
     if document.fields:
         return [_Segment(item.value, item) for item in known]
     by_line = {item.line: item for item in known if item.field and not item.inferred}
     return [
-        _Segment(value, by_line.get(line, _Observation("", "", value, line)))
+        _Segment(value, by_line.get(line, Observation("", "", value, line)))
         for line, value in enumerate(text.splitlines(), 1)
         if value.strip()
     ]
 
 
 def _allowed(field: str) -> bool:
-    if field in _ALIASES or field in _FORM_STAGE_FIELDS.values():
+    if field in FIELD_ALIASES or field in FORM_STAGE_FIELDS.values():
         return True
     if field.startswith("form_client_contact_"):
         return (
-            field.removeprefix("form_client_contact_") in _FORM_CONTACT_FIELDS.values()
+            field.removeprefix("form_client_contact_") in FORM_CONTACT_FIELDS.values()
         )
     if match := _INTERVIEW.fullmatch(field):
         return (
             field.startswith("form_")
-            and match[2] in _FORM_INTERVIEW_FIELDS.values()
+            and match[2] in FORM_INTERVIEW_FIELDS.values()
             or not field.startswith("form_")
             and match[2] is None
         )
@@ -199,7 +197,7 @@ def _scope_matches(candidate: _Candidate, segment: _Segment) -> bool:
     anchor = segment.observation
     if anchor.field == field:
         return (
-            _compact(anchor.value) == _compact(candidate.value)
+            compact_text(anchor.value) == compact_text(candidate.value)
             or field not in _TYPED_TEXT_CUES
         )
     if (
@@ -286,7 +284,7 @@ def _numeric_context(
     return True
 
 
-def _ground(candidate: _Candidate, segments: Sequence[_Segment]) -> _Observation | None:
+def _ground(candidate: _Candidate, segments: Sequence[_Segment]) -> Observation | None:
     if not _allowed(candidate.field) or candidate.segment > len(segments):
         return None
     segment = segments[candidate.segment - 1]
@@ -324,7 +322,7 @@ def _ground(candidate: _Candidate, segments: Sequence[_Segment]) -> _Observation
         )
     ):
         return None
-    if candidate.field == "title" and _compact(value) in {
+    if candidate.field == "title" and compact_text(value) in {
         "招聘",
         "招聘信息",
         "职位信息",
@@ -335,7 +333,7 @@ def _ground(candidate: _Candidate, segments: Sequence[_Segment]) -> _Observation
         "任职要求",
     }:
         return None
-    return _Observation(
+    return Observation(
         field=candidate.field,
         label=(
             segment.observation.label
@@ -350,7 +348,7 @@ def _ground(candidate: _Candidate, segments: Sequence[_Segment]) -> _Observation
 
 @dataclass
 class _ValidatedCandidates:
-    accepted: list[_Observation]
+    accepted: list[Observation]
     rejected: int
     duty_summary: str | None = None
 
@@ -382,7 +380,7 @@ def _validate_candidates(
 
 def _normalized(
     document: JobDocument,
-    known: Sequence[_Observation],
+    known: Sequence[Observation],
     candidates: _ValidatedCandidates,
 ) -> ParsedJob:
     anchored = {item.field for item in known if item.field and not item.inferred}
@@ -404,7 +402,7 @@ def _normalized(
     if (
         summary_lines
         and 0 < len(summary.strip()) <= 100
-        and _profile_text(summary) == summary.strip()
+        and archive_text(summary) == summary.strip()
         and (
             len(summary_lines) == 1
             or len(summary_lines) <= 5
@@ -442,8 +440,8 @@ def map_job_document(
     document: JobDocument, generate: Callable[[str, str], tuple[str, bool]]
 ) -> ParsedJob:
     """Map source observations then run the same typed validation as job editing."""
-    text = _structure_text(document)
-    known = _observations(document, text)
+    text = structure_text(document)
+    known = extract_observations(document, text)
     segments = _source_segments(document, known, text)
     payload = json.dumps(
         {

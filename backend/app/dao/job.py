@@ -21,6 +21,7 @@ from sqlalchemy.dialects.mysql import (
 )
 from sqlalchemy.engine import Connection
 
+from app.common.constants.validation_constants import MAX_SIGNED_ID
 from app.common.enums.job_enums import (
     JobIngestMethod,
     JobParseStatus,
@@ -89,7 +90,6 @@ _ADDRESS_PROJECTIONS = {
     "work_city_code": job_primary_address.c.city_code.label("work_city_code"),
 }
 _INPUT_ID_OFFSET = 2**62
-_MAX_SIGNED_ID = 2**63 - 1
 _PROFILE_FIELDS = JOB_ARCHIVE_FIELD_TABLES.keys() | {"valid_until"}
 _ARCHIVE_TABLE_FIELDS = {
     table: tuple(
@@ -686,7 +686,7 @@ class JobDAO:
                 **actor_fields(actor),
             )
             source_id = _INPUT_ID_OFFSET + task_id
-            if source_id > _MAX_SIGNED_ID:
+            if source_id > MAX_SIGNED_ID:
                 raise BusinessError(
                     ErrorCode.RESOURCE_LIMIT, "岗位来源编号已达到上限。"
                 )

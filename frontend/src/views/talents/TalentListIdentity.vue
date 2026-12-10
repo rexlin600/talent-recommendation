@@ -19,11 +19,10 @@ const profile = computed(() => {
 const years = computed(() => props.row.profileState === 2 && props.row.profileVersion && props.row.totalWorkYears != null
   ? props.row.totalWorkYears + ' 年工作经验' : '')
 const gender = computed(() => props.row.genderCode === 1 || props.row.genderCode === 2 ? resumeGenderLabel(props.row.genderCode) : '')
-const palette = computed(() => Number(props.row.id.slice(-2)) % 4)
 </script>
 
 <template>
-  <div class="person-cell talent-identity" :data-palette="palette">
+  <div class="person-cell talent-identity">
     <ProfileAvatar :profile="profile" fallback-label="姓名未记录" known-only />
     <div class="talent-id-body">
       <div class="talent-name-line">
@@ -42,21 +41,18 @@ const palette = computed(() => Number(props.row.id.slice(-2)) % 4)
 </template>
 
 <style scoped>
-.talent-identity { --portrait-color: var(--candidate-teal); align-items: flex-start; gap: 10px; }
-.talent-identity[data-palette='1'] { --portrait-color: var(--candidate-blue); }
-.talent-identity[data-palette='2'] { --portrait-color: var(--candidate-purple); }
-.talent-identity[data-palette='3'] { --portrait-color: var(--candidate-orange); }
+.talent-identity { align-items: flex-start; gap: 10px; }
 .talent-identity :deep(.profile-avatar-trigger.record-avatar) {
   width: 42px; height: 46px; flex: 0 0 42px; border-radius: 10px 10px 10px 3px;
-  background: color-mix(in srgb, var(--portrait-color) 11%, var(--paper));
-  border: 1px solid color-mix(in srgb, var(--portrait-color) 23%, var(--paper)); color: var(--portrait-color);
+  background: color-mix(in srgb, var(--candidate-blue) 8%, var(--paper));
+  border: 1px solid color-mix(in srgb, var(--candidate-blue) 20%, var(--paper)); color: var(--candidate-blue);
   font-size: var(--font-size-title); font-weight: var(--font-weight-semibold);
 }
 .talent-id-body { display: grid; gap: 4px; min-width: 0; }
 .talent-name-line { display: flex; align-items: baseline; gap: 3px 7px; flex-wrap: wrap; }
 .talent-meta, .talent-education { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 7px; margin: 0; overflow-wrap: anywhere; }
 .talent-meta { color: var(--quiet); font-size: var(--font-size-meta); }
-.talent-education { font-size: var(--font-size-meta); color: var(--ink); }
+.talent-education { font-size: var(--font-size-meta); color: var(--candidate-purple); }
 .talent-education .degree { padding: 1px 5px; border-radius: 3px; background: color-mix(in srgb, var(--candidate-purple) 7%, var(--paper)); color: var(--candidate-purple); font-weight: var(--font-weight-semibold); }
 @media (max-width: 880px) {
   .talent-identity { gap: 7px; }

@@ -18,6 +18,8 @@ from zipfile import ZipFile
 
 from playwright.sync_api import expect, sync_playwright
 
+from workbench_checks.browser import assert_page_fits
+
 VIEWPORTS = ((1440, 900), (1024, 768), (390, 844))
 API = "/v1/resumes"
 
@@ -34,13 +36,6 @@ def capture(page, output, name):
 
 def dialog(page):
     return page.get_by_role("dialog").last
-
-
-def no_page_overflow(page):
-    dimensions = page.evaluate(
-        "() => ({ viewport: window.innerWidth, content: document.documentElement.scrollWidth })"
-    )
-    assert dimensions["content"] <= dimensions["viewport"] + 1, dimensions
 
 
 def evidence_fixture(marker):
@@ -177,7 +172,7 @@ def exercise(browser, base_url, output):
     page.goto(base_url, wait_until="networkidle")
     expect(page.get_by_role("heading", name="简历管理", exact=True)).to_be_visible()
     capture(page, output, "desktop-list")
-    no_page_overflow(page)
+    assert_page_fits(page)
 
     # Route and selectors below follow the workbench's accessible controls.
     person, filename, body, phone = evidence_fixture(uuid4().hex[:6])
@@ -378,7 +373,7 @@ def exercise(browser, base_url, output):
         expect(
             responsive.get_by_role("heading", name="简历管理", exact=True)
         ).to_be_visible()
-        no_page_overflow(responsive)
+        assert_page_fits(responsive)
         capture(responsive, output, f"{width}-list")
         search_for(responsive, latest_name)
         responsive.get_by_role("button", name=latest_name, exact=True).click()
@@ -386,7 +381,7 @@ def exercise(browser, base_url, output):
         expect(
             dialog(responsive).get_by_role("button", name="处理日志", exact=True)
         ).to_be_visible()
-        no_page_overflow(responsive)
+        assert_page_fits(responsive)
         capture(responsive, output, f"{width}-detail")
         responsive.keyboard.press("Escape")
         expect(dialog(responsive)).not_to_be_visible()

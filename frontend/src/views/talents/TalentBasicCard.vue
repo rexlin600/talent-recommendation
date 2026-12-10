@@ -103,16 +103,19 @@ const employment = computed(() => [props.detail.company, props.detail.position].
 
 <style scoped>
 .talent-basics { container: talent-basics / inline-size; min-width: 0; }
-.talent-basics-grid { display: grid; align-items: stretch; gap: 8px 12px; padding: 10px; background: var(--desk); }
+.talent-basics-grid {
+  display: grid; align-items: stretch; gap: 8px 12px; padding: 12px;
+  background: var(--paper); border-block-start: 3px solid var(--candidate-blue);
+}
 .with-portrait { grid-template-columns: minmax(0, 1fr) minmax(252px, 30%); }
 .talent-identity { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 12px; min-width: 0; }
 .initial {
   display: grid; place-items: center; width: 100px; aspect-ratio: 1; border: 1px solid var(--rule); border-radius: 7px;
-  background: var(--accent-soft); color: var(--candidate-teal);
+  background: color-mix(in srgb, var(--candidate-blue) 8%, var(--paper)); color: var(--candidate-blue);
   font-size: var(--font-size-avatar); font-weight: var(--font-weight-bold);
 }
 .identity-content { display: grid; align-content: start; min-width: 0; gap: 8px; }
-.name-line { display: flex; align-items: center; flex-wrap: wrap; gap: 3px 7px; }
+.name-line { display: flex; align-items: center; flex-wrap: wrap; gap: 3px 7px; padding-block-end: 6px; border-block-end: 1px solid var(--soft-rule); }
 .name-line h4 { margin: 0; color: var(--candidate-blue); font-size: var(--font-size-emphasis); overflow-wrap: anywhere; }
 .identity-facts dt, .work-duration { color: var(--quiet); font-size: var(--font-size-meta); }
 .work-duration { white-space: nowrap; }
@@ -125,7 +128,9 @@ const employment = computed(() => [props.detail.company, props.detail.position].
 .school-fact { grid-column: 2 / -1; }
 .recent-employment > div { grid-column: 1 / -1; }
 .fact-with-attributes { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 7px; }
-.career-metrics dd { font-weight: var(--font-weight-semibold); font-variant-numeric: tabular-nums; }
+.career-metrics { padding: 6px 8px; background: var(--desk); border-radius: 5px; }
+.career-metrics > div { display: grid; align-content: start; gap: 2px; }
+.career-metrics dd { color: var(--ink); font-size: var(--font-size-emphasis); font-weight: var(--font-weight-semibold); font-variant-numeric: tabular-nums; }
 .career-metrics small { display: inline; margin: 0; color: var(--quiet); font-size: var(--font-size-meta); font-weight: var(--font-weight-regular); }
 .career-metrics .metric-warning, .career-metrics .metric-warning small { color: var(--candidate-red); }
 .education, .employment { font-weight: var(--font-weight-semibold); }

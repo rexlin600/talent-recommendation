@@ -29,13 +29,13 @@ const headingPrefix = useId()
 </template>
 
 <style scoped>
-.portrait-sections { gap: 6px; }
-.portrait-chapter { padding: 7px 10px; }
-.chapter-heading { display: flex; gap: 8px; align-items: baseline; margin-bottom: 5px; }
+.portrait-sections { gap: 10px; }
+.portrait-chapter { padding: 10px 12px; }
+.chapter-heading { display: flex; gap: 8px; align-items: baseline; margin-bottom: 8px; }
 .chapter-heading h3 { margin: 0; color: var(--accent); }
 .chapter-heading small { color: var(--quiet); font-size: var(--font-size-caption); }
-.portrait-chapter:is([data-portrait-section='education'], [data-portrait-section='qualifications']) h3 { color: var(--candidate-purple); }
-.portrait-chapter:is([data-portrait-section='work'], [data-portrait-section='project']) h3 { color: var(--candidate-teal); }
+.portrait-chapter:is([data-portrait-section='education'], [data-portrait-section='skill_method'], [data-portrait-section='credential_language']) h3 { color: var(--candidate-purple); }
+.portrait-chapter[data-portrait-section='risk'] h3 { color: var(--candidate-orange); }
 .portrait-chapter :deep(.portrait-empty) { min-block-size: 3lh; margin: 0; color: var(--quiet); font-size: var(--font-size-body); }
 
 @container (max-width: 580px) {

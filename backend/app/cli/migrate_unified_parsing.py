@@ -12,6 +12,8 @@ from pathlib import Path
 
 from sqlalchemy import inspect
 
+from app.common.constants.validation_constants import MAX_SIGNED_ID
+
 _LEGACY = {
     "resume_parse_task",
     "resume_parse_snapshot",
@@ -19,7 +21,6 @@ _LEGACY = {
     "job_parse_snapshot",
 }
 _TARGET = {"parse_task", "parse_snapshot"}
-_LIMIT = 2**63 - 1
 _AUDIT = "created_by,created_at,updated_by,updated_at,is_deleted"
 
 
@@ -49,7 +50,7 @@ def _safe_offset(connection, legacy_target, legacy_source):
     highest = connection.exec_driver_sql(
         f"SELECT COALESCE(MAX(id),0) FROM {legacy_source}"
     ).scalar_one()
-    if maximum < 0 or highest > _LIMIT - maximum:
+    if maximum < 0 or highest > MAX_SIGNED_ID - maximum:
         raise ValueError(
             "Legacy parse identifiers cannot fit the unified BIGINT namespace."
         )

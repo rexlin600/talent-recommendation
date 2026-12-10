@@ -237,7 +237,7 @@ function scrollTable(event: KeyboardEvent) {
     <div v-if="selected?.length && $slots.selection" class="table-feedback">
       <slot name="selection" />
     </div>
-    <div v-else class="result-count"><slot name="summary">查询结果</slot> <b>{{ total }}</b> 条</div>
+    <div v-else class="result-count"><h2><slot name="summary">查询结果</slot></h2><span><b>{{ total }}</b> 条</span></div>
     <div class="column-tools">
       <button class="text-button column-settings" type="button" :aria-expanded="settingsOpen" :aria-controls="settingsId" @click="settingsOpen = !settingsOpen">
         <Setting aria-hidden="true" /> 列设置
@@ -342,11 +342,8 @@ function scrollTable(event: KeyboardEvent) {
 .column-option label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; margin-inline-end: 2px; }
 .column-option input:disabled { opacity: .65; cursor: default; }
 @media (width > 880px) {
-  .register-caption { min-height: 22px; padding-block: 0; }
   .table-feedback { min-width: 0; }
   .table-feedback :slotted(.selection-bar) { padding: 2px 0; gap: 8px; background: transparent; }
   .column-panel { padding: 5px 10px; gap: 4px 6px; }
-  .register-table td { padding-block: 3px; }
-  .register-table th { padding-block: 3px; }
 }
 </style>

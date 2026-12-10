@@ -2,13 +2,13 @@
 
 from collections import defaultdict
 
-from sqlalchemy import and_, select, update
+from sqlalchemy import Engine, and_, select, update
 
 from app.common.enums.recommendation_enums import (
     MATCH_MODEL_VERSION,
     RecommendationDecision,
 )
-from app.common.util.database_util import database_now, inserted
+from app.common.util.database_util import database_now, inserted, one
 from app.common.util.datetime_util import api_time
 from app.common.util.resume_profile_util import redact_resume_text
 from app.dao.portrait_jobs import (
@@ -25,7 +25,10 @@ from app.models.recommendation import (
     recommend_window,
     recommend_window_item,
 )
-from app.schemas.recommendation import RecommendationFeedback
+from app.schemas.recommendation import (
+    RecommendationFeedback,
+    RecommendationFeedbackInput,
+)
 from app.services.concepts import current_lexicon_version
 from app.services.talent.profile_visibility import current_publications
 from app.services.talent.search_projection import candidate_rows
@@ -59,59 +62,97 @@ def feedback_by_item(connection, window_item_ids):
     return grouped
 
 
-def record_feedback(engine, window_id, talent_id, body, actor):
-    feedback, window, item = (
-        recommend_match_feedback,
-        recommend_window.c,
-        recommend_window_item.c,
+def _lock_displayed_item(connection, window_id, talent_id):
+    item = recommend_window_item.c
+    window = recommend_window.c
+    statement = (
+        select(
+            item.id,
+            item.profile_version,
+            item.match_id,
+            window.job_id,
+            window.job_facts_token,
+            window.job_portrait_token,
+            window.lexicon_version,
+            window.model_version,
+            window.replacement_window_id,
+        )
+        .select_from(
+            recommend_window_item.join(
+                recommend_window, item.window_id == window.id
+            ).join(
+                recommend_match,
+                and_(
+                    recommend_match.c.id == item.match_id,
+                    recommend_match.c.job_id == window.job_id,
+                    recommend_match.c.talent_id == item.talent_id,
+                    recommend_match.c.profile_version == item.profile_version,
+                ),
+            )
+        )
+        .where(
+            window.id == window_id,
+            window.is_deleted == 0,
+            visible_window_owner(window.job_id),
+            item.talent_id == talent_id,
+            item.decision == RecommendationDecision.ELIGIBLE,
+            item.position > 0,
+            recommend_match.c.is_deleted == 0,
+        )
+        .with_for_update()
     )
+    result = one(connection, statement)
+    if result is None:
+        raise BusinessError(ErrorCode.NOT_FOUND, "未找到该次推荐记录")
+    return result
+
+
+def _validate_feedback_basis(connection, item, requirement_id):
+    lock_current_job(connection, item["job_id"], item["job_facts_token"])
+    if (
+        item["replacement_window_id"]
+        or item["model_version"] != MATCH_MODEL_VERSION
+        or current_portrait_token(connection, item["job_id"], item["job_facts_token"])
+        != item["job_portrait_token"]
+        or current_lexicon_version(connection) != item["lexicon_version"]
+    ):
+        raise BusinessError(
+            ErrorCode.VERSION_CONFLICT, "推荐依据已更新，请查看新窗口后反馈"
+        )
+    if requirement_id is not None:
+        details = recommend_match_item.c
+        if (
+            connection.scalar(
+                select(details.id).where(
+                    details.window_item_id == item["id"],
+                    details.requirement_id == requirement_id,
+                )
+            )
+            is None
+        ):
+            raise BusinessError(ErrorCode.INVALID_REQUEST, "此条件不在该次对照结果内")
+
+
+def record_feedback(
+    engine: Engine,
+    window_id: int,
+    talent_id: int,
+    body: RecommendationFeedbackInput,
+    actor: str,
+) -> RecommendationFeedback:
+    """Record feedback once per request key under the displayed item's row lock."""
+    feedback = recommend_match_feedback
     key = str(body.request_key)
     requirement_id = int(body.requirement_id) if body.requirement_id else None
-    reason = redact_resume_text(body.reason)
+    values = {
+        "kind": body.kind,
+        "verdict": body.verdict,
+        "requirement_id": requirement_id,
+        "reason": redact_resume_text(body.reason),
+        "created_by": actor,
+    }
     with engine.begin() as connection:
-        result = (
-            connection.execute(
-                select(
-                    item.id,
-                    item.talent_id,
-                    item.profile_version,
-                    item.match_id,
-                    window.job_id,
-                    window.job_facts_token,
-                    window.job_portrait_token,
-                    window.lexicon_version,
-                    window.model_version,
-                    window.replacement_window_id,
-                )
-                .select_from(
-                    recommend_window_item.join(
-                        recommend_window, item.window_id == window.id
-                    ).join(
-                        recommend_match,
-                        and_(
-                            recommend_match.c.id == item.match_id,
-                            recommend_match.c.job_id == window.job_id,
-                            recommend_match.c.talent_id == item.talent_id,
-                            recommend_match.c.profile_version == item.profile_version,
-                        ),
-                    )
-                )
-                .where(
-                    window.id == window_id,
-                    window.is_deleted == 0,
-                    visible_window_owner(window.job_id),
-                    item.talent_id == talent_id,
-                    item.decision == RecommendationDecision.ELIGIBLE,
-                    item.position > 0,
-                    recommend_match.c.is_deleted == 0,
-                )
-                .with_for_update()
-            )
-            .mappings()
-            .one_or_none()
-        )
-        if result is None:
-            raise BusinessError(ErrorCode.NOT_FOUND, "未找到该次推荐记录")
+        item = _lock_displayed_item(connection, window_id, talent_id)
         now = database_now(connection)
         current = current_publications(
             connection,
@@ -120,83 +161,38 @@ def record_feedback(engine, window_id, talent_id, body, actor):
         )
         if (
             not current
-            or current[talent_id]["profile_version"] != result["profile_version"]
+            or current[talent_id]["profile_version"] != item["profile_version"]
         ):
             raise BusinessError(
                 ErrorCode.VERSION_CONFLICT, "人才画像或推荐授权已变更，请刷新"
             )
-        previous = (
-            connection.execute(
-                select(feedback).where(
-                    feedback.c.window_item_id == result["id"],
-                    feedback.c.request_key == key,
-                )
-            )
-            .mappings()
-            .one_or_none()
+
+        # Check current consent before replaying a receipt. A matching replay
+        # may still be returned after the job rules for new feedback change.
+        previous = one(
+            connection,
+            select(feedback).where(
+                feedback.c.window_item_id == item["id"], feedback.c.request_key == key
+            ),
         )
         if previous:
-            if any(
-                previous[name] != value
-                for name, value in {
-                    "kind": body.kind,
-                    "verdict": body.verdict,
-                    "requirement_id": requirement_id,
-                    "reason": reason,
-                    "created_by": actor,
-                }.items()
-            ):
+            if any(previous[name] != value for name, value in values.items()):
                 raise BusinessError(
                     ErrorCode.VERSION_CONFLICT, "该编号已用于不同的反馈"
                 )
             return _feedback(previous)
-        lock_current_job(connection, result["job_id"], result["job_facts_token"])
-        if (
-            result["replacement_window_id"]
-            or result["model_version"] != MATCH_MODEL_VERSION
-            or current_portrait_token(
-                connection, result["job_id"], result["job_facts_token"]
-            )
-            != result["job_portrait_token"]
-            or current_lexicon_version(connection) != result["lexicon_version"]
-        ):
-            raise BusinessError(
-                ErrorCode.VERSION_CONFLICT, "推荐依据已更新，请查看新窗口后反馈"
-            )
-        if requirement_id is not None:
-            details = recommend_match_item.c
-            if (
-                connection.scalar(
-                    select(details.id).where(
-                        details.window_item_id == result["id"],
-                        details.requirement_id == requirement_id,
-                    )
-                )
-                is None
-            ):
-                raise BusinessError(
-                    ErrorCode.INVALID_REQUEST, "此条件不在该次对照结果内"
-                )
+
+        _validate_feedback_basis(connection, item, requirement_id)
         identifier = inserted(
-            connection,
-            feedback,
-            window_item_id=result["id"],
-            request_key=key,
-            kind=body.kind,
-            verdict=body.verdict,
-            requirement_id=requirement_id,
-            reason=reason,
-            created_by=actor,
+            connection, feedback, window_item_id=item["id"], request_key=key, **values
         )
         if body.kind == "fit":
             connection.execute(
                 update(recommend_match)
-                .where(
-                    recommend_match.c.id == result["match_id"],
-                )
+                .where(recommend_match.c.id == item["match_id"])
                 .values(
                     fit_verdict=body.verdict,
-                    feedback_reason=reason,
+                    feedback_reason=values["reason"],
                     reviewed_at=now,
                     reviewed_by=actor,
                     updated_by=actor,

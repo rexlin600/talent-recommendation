@@ -10,7 +10,8 @@ import type { FilterField } from './useRegister'
 const props = defineProps<{ quick: FilterField[]; advanced?: FilterField[]; dateRange?: { label: string; from: string; to: string }; quickDateRange?: boolean }>()
 const applied = defineModel<Record<string, string>>({ required: true })
 const emit = defineEmits<{ reset: [] }>()
-const advancedId = useId()
+const filterId = useId()
+const advancedId = filterId + '-advanced'
 const expanded = ref(false)
 const error = ref('')
 const calendarPosition = { modifiers: [{ name: 'preventOverflow', options: { padding: 8, altAxis: true, tether: false } }] }
@@ -60,7 +61,8 @@ function chipValue(key: string) {
     <form class="register-filters" :class="{ 'quick-date-filters': quickDateRange }" @submit.prevent="apply">
       <div class="filter-main">
         <div v-for="field in quick" :key="field.key" class="filter-control" :class="{ 'filter-search': field.type === 'search' }">
-          <FilterInput v-model="draft[field.key]" :field="field" @select="apply" />
+          <label class="quick-filter-label" :for="filterId + '-' + field.key">{{ field.label }}</label>
+          <FilterInput :id="filterId + '-' + field.key" v-model="draft[field.key]" :field="field" @select="apply" />
         </div>
 
         <div v-if="dateRange" class="filter-range" :class="{ 'filter-range-collapsed': !expanded }"
@@ -104,15 +106,10 @@ function chipValue(key: string) {
 
 <style scoped>
 .quick-date-filters { container: quick-date-filters / inline-size; }
+.filter-range-collapsed { display: none; }
 @media (width > 880px) {
-  .register-filters { --control-height: 26px; padding-block: 3px; }
-  .filter-main { gap: 4px 6px; }
   .filter-search { max-width: 360px; }
-  .filter-actions { margin-inline-start: auto; gap: 5px; }
-  .filter-range-collapsed { display: none; }
-  .filter-advanced { gap: 6px; margin-top: 4px; padding: 6px; }
-  .filter-chips { gap: 4px; margin-top: 4px; }
-  .filter-chips button { min-height: 24px; padding-block: 2px; }
+  .filter-actions { margin-inline-start: auto; padding-block-start: calc(5px + var(--font-size-meta) * var(--line-height-compact)); }
 }
 @container quick-date-filters (min-width: 1040px) {
   .filter-range-collapsed { display: flex; }

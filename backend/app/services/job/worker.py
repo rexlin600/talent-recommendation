@@ -28,7 +28,8 @@ from app.services.job.document import JobDocument, JobParseError
 from app.services.job.extraction import JobCloud, extract_job_document
 from app.services.job.knowledge import resolve_job_fields
 from app.services.job.mapping import JobMappingError, map_job_document
-from app.services.job.parsing import _json_safe, parse_job_document
+from app.services.job.parsing import parse_job_document
+from app.services.job.parsing.values import snapshot_value
 
 logger = logging.getLogger(__name__)
 
@@ -59,7 +60,11 @@ class JobWorker:
 
     def _claim(self, owner, lease_seconds, batch_id, task_id):
         t, j, batch = job_parse_snapshot.c, job.c, job_parse_task.c
-        batches = select(batch.id).where(batch.tenant_id == 0, batch.batch_type == ParseBatchType.JOB, batch.is_deleted == 0)
+        batches = select(batch.id).where(
+            batch.tenant_id == 0,
+            batch.batch_type == ParseBatchType.JOB,
+            batch.is_deleted == 0,
+        )
         query = (
             select(t.id, t.input_id, t.job_id, j.facts_token)
             .select_from(job_parse_snapshot)
@@ -245,8 +250,8 @@ class JobWorker:
                         for item in parsed["evidence"].get("industry_name", ())
                     ),
                 )
-                parsed["profile"] = _json_safe(result.profile)
-                parsed["details"] = _json_safe(result.details)
+                parsed["profile"] = snapshot_value(result.profile)
+                parsed["details"] = snapshot_value(result.details)
             if not dao.finish_task(
                 attempt.id, owner, database_now(conn), **result.snapshot
             ):

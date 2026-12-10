@@ -5,28 +5,20 @@ import re
 from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
-from verify_resume_detail import check_intent_presentation
 
-PORTRAIT_CHAPTERS = [
-    "教育经历", "求职意向", "行业与企业", "岗位与职能", "经历与项目",
-    "证书与语言", "技能与方法", "风险提示",
-]
+from workbench_checks.archive_layout import (
+    check_intent_presentation,
+    expect_portrait_chapters,
+)
+from workbench_checks.browser import assert_page_fits, browser_error_types
+from workbench_checks.responses import mock_data, response_data
+
 SUMMARY_COLUMNS = (
     ("industry", "行业", "industries"),
     ("position", "岗位", "positions"),
     ("roleTags", "岗位标签", "profileRoleTags"),
 )
 DIRECTORY_LAYOUT_KEY = "recruitment-table-talent-directory"
-
-
-def expect_portrait_chapters(drawer, portrait):
-    chapters = PORTRAIT_CHAPTERS
-    navigation = drawer.get_by_role("navigation", name="人才画像目录", exact=True)
-    expect(navigation).to_be_visible()
-    expect(navigation.get_by_role("button")).to_have_count(len(chapters))
-    for index, chapter in enumerate(chapters):
-        expect(navigation.get_by_role("button").nth(index)).to_contain_text(chapter)
-    expect(drawer.locator(".portrait-chapter > header > h3")).to_have_text(chapters)
 
 
 def check_chapter_navigation(page, drawer):
@@ -66,12 +58,6 @@ def check_chapter_navigation(page, drawer):
 
     scroller.evaluate("node => node.scrollTop = 0")
     expect(first).to_have_attribute("aria-current", "location")
-
-
-def response_data(request, path):
-    response = request.get(path)
-    assert response.ok, f"API returned {response.status}"
-    return response.json()["data"]
 
 
 def sample(request):
@@ -233,18 +219,6 @@ def directory_flow(page, row):
     return drawer
 
 
-def body_fits(page):
-    return page.evaluate(
-        "document.documentElement.scrollWidth <= window.innerWidth + 1"
-    )
-
-
-def browser_errors(page):
-    errors = []
-    page.on("pageerror", lambda exc: errors.append(type(exc).__name__))
-    return errors
-
-
 def envelope(route, status, message, code):
     route.fulfill(
         status=status,
@@ -256,12 +230,6 @@ def envelope(route, status, message, code):
             "errorMsg": message,
             "requestId": "browser-acceptance",
         },
-    )
-
-
-def mock_profile(payload):
-    return lambda route: route.fulfill(
-        json={"status": "ok", "msg": "", "data": payload}
     )
 
 
@@ -296,7 +264,7 @@ def check_list_actions(page, row, portrait):
         if len(requests) == 1:
             envelope(route, 409, "画像版本已变更，请刷新后再试。", 40901)
         else:
-            mock_profile({**portrait, "state": 6})(route)
+            mock_data({**portrait, "state": 6})(route)
 
     page.route(route_pattern, rebuild)
     try:
@@ -403,7 +371,7 @@ def check_unavailable_states(page, drawer, portrait, profile_url):
         }
         page.route(
             profile_url,
-            mock_profile(payload),
+            mock_data(payload),
             times=1,
         )
         drawer.get_by_role("button", name="刷新人才画像").click()
@@ -434,7 +402,7 @@ def check_unavailable_states(page, drawer, portrait, profile_url):
             tab(drawer, "人才画像").click()
             expect(drawer.get_by_text(message, exact=True)).to_be_visible()
     drawer.get_by_role("button", name="刷新人才画像").click()
-    expect_portrait_chapters(drawer, portrait)
+    expect_portrait_chapters(drawer)
 
 
 def tab(drawer, label):
@@ -493,7 +461,7 @@ def check_linked_resumes(page, drawer, portrait):
     else:
         expect(preview).to_have_count(0)
         expect(download).to_have_count(0)
-    assert body_fits(page), "The linked résumé table overflows the page."
+    assert_page_fits(page, "The linked résumé table overflows the page.")
     link.click()
     page.wait_for_url(re.compile(r"/resumes\?"))
     expect(drawer.get_by_role("navigation", name="档案明细目录")).to_be_visible()
@@ -502,7 +470,7 @@ def check_linked_resumes(page, drawer, portrait):
     expect(tab(drawer, "人才画像")).to_have_attribute("aria-pressed", "true")
 
 
-def check_basic_layout(page, drawer, row, portrait):
+def check_basic_layout(drawer, row):
     basic = drawer.locator(".talent-basics")
     expect(basic.get_by_role("heading", name=row["name"], exact=True)).to_be_visible()
     expect(basic.get_by_role("region", name="七维画像", exact=True)).to_have_count(0)
@@ -531,12 +499,12 @@ def check_latest_education(page, drawer, detail, profile_url, portrait):
     school, major = "合成最近院校标准名", "合成最近专业"
     refresh = drawer.get_by_role("button", name="刷新人才画像")
     education = drawer.locator(".talent-basics .education-facts")
-    education_profile = mock_profile({
+    education_profile = mock_data({
         **portrait,
         "educationSummary": {"school": school, "major": major, "attributes": []},
     })
     for level, degree in ((4, "硕士"), (None, "—")):
-        education_detail = mock_profile({
+        education_detail = mock_data({
             **detail,
             "educationLevel": level,
             "degree": "合成旧学历",
@@ -627,7 +595,7 @@ def check_intent_wrapping(page, drawer, portrait, profile_url):
             for dimension in portrait["dimensions"]
         ],
     }
-    handler = mock_profile(mocked)
+    handler = mock_data(mocked)
     refresh = drawer.get_by_role("button", name="刷新人才画像")
     page.route(profile_url, handler, times=1)
     try:
@@ -662,7 +630,7 @@ def check_intent_wrapping(page, drawer, portrait, profile_url):
             return new Set([...range.getClientRects()].map(rect => Math.round(rect.top))).size > 1;
         }"""), "Long intent title should wrap onto multiple visible lines"
         assert intent_list.evaluate("node => node.scrollWidth <= node.clientWidth + 1")
-        assert body_fits(page), "Long talent intent content overflows the page"
+        assert_page_fits(page, "Long talent intent content overflows the page")
     finally:
         page.unroute(profile_url, handler)
         with page.expect_response(profile_url) as restored:
@@ -672,10 +640,10 @@ def check_intent_wrapping(page, drawer, portrait, profile_url):
 
 def verify_portrait(page, drawer, row, portrait):
     talent_id = row["id"]
-    expect_portrait_chapters(drawer, portrait)
+    expect_portrait_chapters(drawer)
     check_chapter_navigation(page, drawer)
     expect(drawer.locator("blockquote:visible, details.source-record:visible")).to_have_count(0)
-    check_basic_layout(page, drawer, row, portrait)
+    check_basic_layout(drawer, row)
     check_timeline_overlaps(drawer, portrait)
     check_intent_list(page, drawer, portrait)
     check_primary_resume(page, drawer, portrait)
@@ -701,11 +669,11 @@ def verify_portrait(page, drawer, row, portrait):
     expect(drawer.get_by_role("alert")).to_have_count(0, timeout=15000)
     check_unavailable_states(page, drawer, portrait, profile_url)
     check_rebuild_conflict(page, drawer, portrait)
-    expect_portrait_chapters(drawer, portrait)
+    expect_portrait_chapters(drawer)
     drawer.get_by_role("button", name="关闭面板").press("Escape")
     expect(drawer).not_to_be_visible()
     expect(page).to_have_url(re.compile(r"/talents$"))
-    assert body_fits(page), "Directory overflows after closing the profile"
+    assert_page_fits(page, "Directory overflows after closing the profile")
 
 
 def check_selected_record(page, talent_id):
@@ -713,7 +681,7 @@ def check_selected_record(page, talent_id):
         page.goto(f"/talents?id={talent_id}", wait_until="networkidle")
         drawer = page.get_by_role("dialog")
         portrait = response_data(page.request, f"/v1/talents/{talent_id}/profile")
-        expect_portrait_chapters(drawer, portrait)
+        expect_portrait_chapters(drawer)
         check_timeline_overlaps(drawer, portrait)
         expect(drawer.locator("blockquote:visible, details.source-record:visible")).to_have_count(0)
 
@@ -742,12 +710,12 @@ def main():
                     base_url=args.url, viewport={"width": width, "height": height}
                 )
                 page = context.new_page()
-                errors = browser_errors(page)
+                errors = browser_error_types(page)
                 try:
                     check_directory_summary_columns(page, row)
                     check_list_actions(page, row, portrait)
                     drawer = directory_flow(page, row)
-                    assert body_fits(page), "Workspace overflows the viewport"
+                    assert_page_fits(page, "Workspace overflows the viewport")
                     verify_portrait(page, drawer, row, portrait)
                     for selected_id in (args.practice_id, args.language_id):
                         check_selected_record(page, selected_id)

@@ -53,7 +53,8 @@ function toggle() {
 <style scoped>
 .field-evidence { margin-top: 2px; }
 .field-evidence button { font-size: var(--font-size-caption); }
-.quotes { margin-block: 4px; padding: 4px 7px; background: var(--desk); border-inline-start: 2px solid var(--control-border); font-size: var(--font-size-meta); }
+.quotes { margin-block: 5px; padding: 7px 9px; background: var(--desk); border-inline-start: 3px solid var(--candidate-blue); font-size: var(--font-size-body); color: var(--ink); overflow-wrap: anywhere; }
 blockquote { margin: 0; white-space: pre-wrap; }
-cite { display: block; color: var(--quiet); font-style: normal; font-size: var(--font-size-caption); }
+blockquote + blockquote { margin-block-start: 6px; padding-block-start: 6px; border-block-start: 1px solid var(--rule); }
+cite { display: block; margin-block-start: 3px; color: var(--quiet); font-style: normal; font-size: var(--font-size-caption); }
 </style>

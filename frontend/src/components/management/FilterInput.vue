@@ -13,14 +13,14 @@ const emit = defineEmits<{ select: [] }>()
 <template>
   <ElSelect v-if="field.options" v-model="value" class="filter-select" :aria-label="field.label"
     :aria-description="field.hint" :title="field.hint"
-    :placeholder="advanced ? '不限' : field.placeholder || '全部' + field.label"
+    :placeholder="advanced ? '不限' : field.placeholder || '全部'"
     popper-class="register-filter-popper" :persistent="false" clearable value-on-clear="" @change="emit('select')">
     <ElOption v-for="option in field.options" :key="option" :label="option" :value="option" />
   </ElSelect>
   <ElInput v-else v-model="value" :aria-label="field.label" :type="field.type === 'number' ? 'number' : 'text'"
     :inputmode="field.type === 'number' ? 'numeric' : undefined"
     :min="field.type === 'number' ? 0 : undefined" :prefix-icon="field.type === 'search' ? Search : undefined"
-    :placeholder="field.placeholder || (advanced ? '请输入' + field.label : field.label)" clearable />
+    :placeholder="field.placeholder || '请输入' + field.label" clearable />
 </template>
 
 <style scoped>

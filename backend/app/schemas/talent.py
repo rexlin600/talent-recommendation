@@ -5,8 +5,9 @@ from pydantic import Field, model_validator
 
 from app.common.enums.resume_enums import IngestMethod, ResumeChannel, ResumeStatus
 from app.common.enums.talent_enums import ProfileState, TalentState
+from app.schemas.common.identifiers import RecordId
 from app.schemas.common.response import Page
-from app.schemas.resume.profile import Precision, Reason, RecordId, ResumeData
+from app.schemas.resume.profile import Precision, Reason, ResumeData
 from app.schemas.resume.request import FilterText, SaveResume, TalentSearch
 from app.schemas.talent_profile import DimensionKey
 

@@ -6,13 +6,10 @@ from copy import deepcopy
 from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
-from verify_talent_portrait import (
-    body_fits,
-    browser_errors,
-    expect_portrait_chapters,
-    mock_profile,
-    response_data,
-)
+
+from workbench_checks.archive_layout import expect_portrait_chapters
+from workbench_checks.browser import assert_page_fits, browser_error_types
+from workbench_checks.responses import mock_data, response_data
 
 
 def rule(key, label, status, *, items=(), context=()):
@@ -70,7 +67,7 @@ def exercise(page, directory, sample, portrait):
     target = row.get_by_role("link", name="详情", exact=True)
     target.click()
     drawer = page.get_by_role("dialog")
-    expect_portrait_chapters(drawer, portrait)
+    expect_portrait_chapters(drawer)
     assert {p for p in requests if p.startswith("/v1/talents/")} <= {
         f"/v1/talents/{tid}",
         f"/v1/talents/{tid}/profile",
@@ -89,9 +86,9 @@ def exercise(page, directory, sample, portrait):
     sparse["jobChangeCount"] = 3
     sparse["riskAssessment"] = None
     profile_path = re.compile(rf"/v1/talents/{tid}/profile(?:\?.*)?$")
-    page.route(profile_path, mock_profile(sparse))
+    page.route(profile_path, mock_data(sparse))
     page.reload(wait_until="networkidle")
-    expect_portrait_chapters(drawer, sparse)
+    expect_portrait_chapters(drawer)
     expect(drawer.locator(".career-metrics .metric-warning")).to_have_count(0)
     expect(drawer.get_by_role("group", name="画像维度")).to_have_count(0)
     expect(drawer.locator("blockquote, .source-record")).to_have_count(0)
@@ -156,7 +153,7 @@ def exercise(page, directory, sample, portrait):
     expect(risk.locator("[data-state=insufficient] dd")).to_contain_text(unflagged[0]["label"])
     expect(risk.locator("[data-state=not_triggered] dd")).to_contain_text(unflagged[1]["label"])
     expect(drawer.get_by_text(proof["snippet"], exact=True)).to_have_count(0)
-    expect_portrait_chapters(drawer, sparse)
+    expect_portrait_chapters(drawer)
     drawer.get_by_role("button", name="来源与字段证据", exact=True).click()
     directory_nav = drawer.get_by_role("navigation", name="画像证据目录", exact=True)
     expect(directory_nav.get_by_role("button")).to_have_count(8)
@@ -170,7 +167,7 @@ def exercise(page, directory, sample, portrait):
     expect(review.locator("summary").filter(has_text=unflagged[0]["label"])).to_contain_text("资料不足")
     expect(review.locator("summary").filter(has_text=unflagged[1]["label"])).to_contain_text("未命中")
     drawer.get_by_role("button", name="人才画像", exact=True).click()
-    assert body_fits(page)
+    assert_page_fits(page)
 
     only_insufficient = {
         **risk_summary,
@@ -193,7 +190,7 @@ def exercise(page, directory, sample, portrait):
     }
     page.route(
         re.compile(r"/v1/talents\?"),
-        mock_profile(
+        mock_data(
             {
                 **directory,
                 "total": 2,
@@ -237,7 +234,7 @@ def main():
                 )
                 try:
                     page = context.new_page()
-                    errors = browser_errors(page)
+                    errors = browser_error_types(page)
                     exercise(page, directory, sample, portrait)
                     assert not errors, errors
                     print(f"{width} × {height} passed")

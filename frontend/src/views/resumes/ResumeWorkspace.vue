@@ -276,7 +276,7 @@ async function closeBatches() {
             {{ resumeConstructionPathLabel(row.talentConstructionPath, Boolean(row.confirmedAt)) }}
           </small>
         </div>
-        <span v-else-if="column === 'issue'" class="resume-list-issue" :title="row.issue?.trim() || undefined">{{ row.issue?.trim() || '—' }}</span>
+        <span v-else-if="column === 'issue'" class="resume-list-issue" :class="{ 'has-issue': row.issue?.trim() }" :title="row.issue?.trim() || undefined">{{ row.issue?.trim() || '—' }}</span>
         <RecordTime v-else-if="column === 'createdAt'" :value="row.createdAt" />
         <RecordTime v-else-if="column === 'completedAt'" :value="row.parsedAt ?? ''" />
         <div v-else class="cell-actions">
@@ -314,6 +314,10 @@ async function closeBatches() {
   overflow: hidden;
   white-space: pre-line;
   color: var(--quiet);
+}
+.resume-list-issue.has-issue {
+  border-inline-start: 2px solid color-mix(in srgb, var(--candidate-orange) 48%, var(--paper));
+  padding-inline-start: 7px; color: var(--candidate-orange);
 }
 .resume-workspace :deep(.register-table td :is(.record-source, .record-status, .cell-actions .text-button)) {
   font-weight: var(--font-weight-regular);

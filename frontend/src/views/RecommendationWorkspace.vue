@@ -47,8 +47,8 @@ function addFeedback(record: Feedback, windowId: string, talentId: string) {
                 <span class="project-state">{{ jobStatuses[project.status] }}</span>
               </span>
               <span class="project-counts">
-                <span>计划招聘人数 <strong>{{ project.plannedHeadcount == null ? '未填写' : project.plannedHeadcount + ' 人' }}</strong></span>
-                <span>当前待招聘人数 <strong>{{ project.openHeadcount == null ? '未填写' : project.openHeadcount + ' 人' }}</strong></span>
+                <span>计划招聘人数 <strong :class="{ missing: project.plannedHeadcount == null }">{{ project.plannedHeadcount == null ? '未填写' : project.plannedHeadcount + ' 人' }}</strong></span>
+                <span>当前待招聘人数 <strong :class="{ missing: project.openHeadcount == null }">{{ project.openHeadcount == null ? '未填写' : project.openHeadcount + ' 人' }}</strong></span>
               </span>
             </button>
           </li>
@@ -66,7 +66,7 @@ function addFeedback(record: Feedback, windowId: string, talentId: string) {
         <div v-if="current || result" class="job-context">
           <div>
             <h3>{{ current?.title || result?.title }}</h3>
-            <p><span v-if="current?.company">{{ current.company }}<span class="dot">·</span></span>项目 #{{ result?.jobId || current?.id }}</p>
+            <p><span v-if="current?.company" class="job-company">{{ current.company }}</span><span>项目 #{{ result?.jobId || current?.id }}</span></p>
           </div>
           <RouterLink v-if="current" class="text-button" :to="{ name: 'jobs', query: { id: current.id } }">查看岗位</RouterLink>
         </div>
@@ -105,7 +105,7 @@ function addFeedback(record: Feedback, windowId: string, talentId: string) {
 .recommendation-desk { --section-gap: 12px; }
 .desk-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); gap: 12px; align-items: start; }
 .project-panel, .candidate-panel { min-width: 0; overflow-wrap: anywhere; background: var(--paper); border: 1px solid var(--rule); border-radius: 8px; }
-.panel-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 10px; min-height: 47px; padding: 10px 14px; border-block-end: 1px solid var(--rule); }
+.panel-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 10px; min-height: 47px; padding: 10px 14px; border-block-end: 1px solid var(--rule); border-radius: 8px 8px 0 0; background: color-mix(in srgb, var(--desk) 55%, var(--paper)); }
 .panel-heading h2, .job-context h3 { margin: 0; }
 .panel-heading h2, .refresh-action { display: inline-flex; align-items: center; gap: 7px; }
 .panel-heading h2 svg { width: 16px; height: 16px; color: var(--accent); }
@@ -115,28 +115,32 @@ function addFeedback(record: Feedback, windowId: string, talentId: string) {
 .project-search input { width: 100%; }
 .project-search .register-button { min-width: 30px; }
 .project-list { list-style: none; margin: 0; padding: 0; max-height: max(260px, 68dvh); overflow: auto; }
-.project-row { display: grid; gap: 4px; width: 100%; min-height: 70px; text-align: start; padding: 10px 14px; background: var(--paper); border: 0; border-block-start: 1px solid var(--soft-rule); color: var(--ink); }
+.project-row { display: grid; gap: 8px; width: 100%; min-height: 70px; text-align: start; padding: 10px 14px; background: var(--paper); border: 0; border-block-start: 1px solid var(--soft-rule); color: var(--ink); cursor: pointer; }
 .project-row:hover { background: var(--desk); }
-.project-row.selected { box-shadow: inset 3px 0 var(--accent); background: #eaf4ef; }
+.project-row.selected { box-shadow: inset 3px 0 var(--accent); background: var(--accent-soft); }
+.project-row.selected .project-title { color: var(--accent); }
 .project-row:focus-visible { outline-offset: -3px; }
 .project-title { font-weight: var(--font-weight-strong); font-size: var(--font-size-emphasis); }
 .project-row-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.project-counts { display: flex; flex-wrap: wrap; column-gap: 12px; row-gap: 3px; color: var(--quiet); font-size: var(--font-size-meta); }
-.project-counts > span { white-space: nowrap; }
-.project-counts strong { color: var(--ink); font-weight: var(--font-weight-strong); font-variant-numeric: tabular-nums; }
+.project-counts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; color: var(--quiet); font-size: var(--font-size-caption); }
+.project-counts > span { display: grid; align-content: start; gap: 2px; }
+.project-counts > span + span { padding-inline-start: 10px; border-inline-start: 1px solid var(--rule); }
+.project-counts strong { color: var(--ink); font-size: var(--font-size-section); font-weight: var(--font-weight-strong); font-variant-numeric: tabular-nums; }
+.project-counts > span + span strong { color: var(--accent); }
+.project-counts strong.missing { color: var(--quiet); font-size: var(--font-size-meta); font-weight: var(--font-weight-regular); }
 .project-state { flex: none; display: inline-flex; align-items: center; gap: 4px; color: var(--candidate-green); font-size: var(--font-size-meta); }
 .project-state::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
 .rail-message { margin: 0; padding: 12px 14px 18px; color: var(--quiet); }
 .rail-message p { margin: 4px 0 8px; }
 .page-nav, .window-actions { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 12px; border-block-start: 1px solid var(--soft-rule); }
-.job-context { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 17px 18px 14px; background: #f4f8f6; }
+.job-context { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 16px 18px; border-block-end: 1px solid var(--rule); }
 .job-context h3 { font-size: var(--font-size-title); }
-.job-context p { margin: 4px 0 0; color: var(--quiet); }
-.dot { margin-inline: 6px; }
+.job-context p { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; margin: 5px 0 0; color: var(--quiet); font-size: var(--font-size-caption); }
+.job-company { color: var(--candidate-teal); font-size: var(--font-size-body); font-weight: var(--font-weight-semibold); }
 .desk-notice { padding: 9px 18px; color: var(--quiet); background: var(--desk); }
 .selection-hint { margin: 0; font-size: var(--font-size-meta); }
-.desk-notice.updated { background: #eaf4ef; color: var(--candidate-green); }
-.desk-notice.error { color: var(--candidate-red); background: #fff5f3; }
+.desk-notice.updated { background: var(--accent-soft); color: var(--candidate-green); }
+.desk-notice.error, .rail-message[role='alert'] { color: var(--candidate-red); background: color-mix(in srgb, var(--candidate-red) 5%, var(--paper)); }
 .desk-notice p { margin: 3px 0; }
 .window-actions { justify-content: flex-end; padding-inline: 18px; }
 .recommendation-desk :deep(.desk-empty) { min-height: 155px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 24px 16px; text-align: center; color: var(--quiet); }

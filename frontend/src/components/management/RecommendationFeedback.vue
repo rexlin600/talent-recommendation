@@ -85,7 +85,7 @@ function requirementName(id: string) {
 <template>
   <slot :review="(id: string) => start('follow_up', id)" />
   <div v-if="records?.length || !readonly && (allowFit || requirements.length)" class="recommendation-feedback">
-    <div v-if="latestFit?.verdict" class="feedback-verdict">最新人工评价：<strong>{{ verdictLabels[latestFit.verdict] }}</strong></div>
+    <div v-if="latestFit?.verdict" class="feedback-verdict">最新人工评价 <strong :data-verdict="latestFit.verdict">{{ verdictLabels[latestFit.verdict] }}</strong></div>
     <details v-if="records?.length">
       <summary>反馈记录（{{ records.length }}）</summary>
       <ul>
@@ -141,7 +141,9 @@ function requirementName(id: string) {
 <style scoped>
 .recommendation-feedback { margin-block-start: 6px; display: grid; gap: 4px; }
 .feedback-verdict { color: var(--quiet); font-size: var(--font-size-meta); }
-.feedback-verdict strong { color: var(--ink); }
+.feedback-verdict strong { --verdict-color: var(--candidate-teal); padding: 2px 6px; border-radius: 4px; color: var(--verdict-color); background: color-mix(in srgb, var(--verdict-color) 9%, var(--paper)); }
+.feedback-verdict [data-verdict='2'] { --verdict-color: var(--candidate-red); }
+.feedback-verdict [data-verdict='3'] { --verdict-color: var(--candidate-orange); }
 .recommendation-feedback summary { cursor: pointer; color: var(--accent); }
 .recommendation-feedback ul { margin: 0; padding-inline-start: 1.3em; }
 .recommendation-feedback p { margin: 3px 0; overflow-wrap: anywhere; }

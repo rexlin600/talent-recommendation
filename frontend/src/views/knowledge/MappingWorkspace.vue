@@ -185,9 +185,10 @@ function pageLabel(page: number, total: number, size: number) {
   <section class="management-page mapping-page">
     <header class="register-heading">
       <div class="workspace-title"><Collection class="workspace-heading-icon" aria-hidden="true" /><h1>词条映射审核</h1></div>
-      <span v-if="groups" class="summary-count">{{ statusTitle }} <b>{{ groups.occurrenceCount }}</b> 处
-        <template v-if="groups.resumeCount"> · {{ groups.resumeCount }} 份简历</template>
-        <template v-if="groups.jobCount"> · {{ groups.jobCount }} 个岗位</template>
+      <span v-if="groups" class="summary-count">
+        <span>{{ statusTitle }} <b>{{ groups.occurrenceCount }}</b> 处</span>
+        <span v-if="groups.resumeCount"><b>{{ groups.resumeCount }}</b> 份简历</span>
+        <span v-if="groups.jobCount"><b>{{ groups.jobCount }}</b> 个岗位</span>
       </span>
     </header>
 
@@ -274,7 +275,7 @@ function pageLabel(page: number, total: number, size: number) {
                 :title="!item.editable ? '此记录仅供查看' : selectionCatalog && selectionCatalog !== item.catalog ? '本次审核仅处理同一词库的字段' : undefined" @change="toggle(item)" /></td>
               <td><strong class="original">{{ item.original }}</strong><small>{{ item.jobId ? '岗位要求' : item.talentId ? '人才画像' : evidenceFieldLabel(item.sourceField) }}</small>
                 <small v-if="item.qualifiers.length">限定 {{ item.qualifiers.join(' / ') }}</small></td>
-              <td><span class="catalog-name">{{ catalogLabels[item.catalog] }}</span></td>
+              <td><span class="catalog-name" :data-catalog="item.catalog">{{ catalogLabels[item.catalog] }}</span></td>
               <td><template v-if="view === 'term'"><strong class="candidate">{{ item.candidateName }}</strong>
                 <span class="row-meta"> {{ mappingSubjectLabels[item.subjectType] }} #{{ item.jobId || item.talentId || item.resumeId }}</span></template>
                 <span v-if="item.context" class="context-text">{{ item.context }}</span>
@@ -303,16 +304,18 @@ function pageLabel(page: number, total: number, size: number) {
 
 <style scoped>
 .mapping-page { min-width: 0; }
-.mapping-page .register-heading { padding-block: 3px 6px; }
 .summary-count, .row-meta { color: var(--quiet); font-size: var(--font-size-meta); font-variant-numeric: tabular-nums; }
-.summary-count b { color: var(--accent); }
+.summary-count { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px 10px; }
+.summary-count > span + span { border-inline-start: 1px solid var(--rule); padding-inline-start: 10px; }
+.summary-count b { color: var(--ink); font-size: var(--font-size-section); }
+.summary-count > span:first-child b { color: var(--accent); }
 .mapping-page i { color: var(--quiet); font-style: normal; margin-inline: 3px; }
 .mapping-controls, .scope-bar, .result-bar, .review-card { background: var(--paper); border: 1px solid var(--rule); border-radius: 6px; }
-.mapping-controls { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; padding: 7px 10px; margin-bottom: 8px; }
+.mapping-controls { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; padding: 10px 12px; margin-bottom: 10px; }
 .view-switch, .mapping-filters, .review-action, .board-pager { display: flex; align-items: center; gap: 6px; }
 .view-switch { gap: 2px; background: var(--desk); padding: 2px; border: 1px solid var(--soft-rule); border-radius: 5px; }
 .view-switch button { display: inline-flex; align-items: center; gap: 5px; padding: 4px 11px; border: 0; border-radius: 3px; background: transparent; color: var(--quiet); cursor: pointer; font: inherit; font-size: var(--font-size-meta); }
-.view-switch button[aria-pressed=true] { color: var(--accent); background: var(--accent-soft); font-weight: var(--font-weight-strong); }
+.view-switch button[aria-pressed=true] { color: white; background: var(--accent); font-weight: var(--font-weight-strong); }
 .view-switch svg, .search-control svg { width: 14px; height: 14px; }
 .mapping-filters { flex-wrap: wrap; }
 .mapping-filters select, .search-control { box-sizing: border-box; height: 28px; background: var(--paper); border: 1px solid var(--control-border); border-radius: 4px; color: var(--ink); font: inherit; padding-inline: 7px; }
@@ -327,7 +330,7 @@ function pageLabel(page: number, total: number, size: number) {
 .result-bar ul { flex-basis: 100%; margin: 0; padding-inline-start: 18px; color: var(--candidate-orange); }
 .review-columns { display: grid; grid-template-columns: clamp(205px, 22%, 350px) minmax(0, 1fr); gap: 10px; align-items: start; }
 .review-card { min-width: 0; overflow: hidden; }
-.card-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 42px; padding: 7px 12px; border-bottom: 1px solid var(--soft-rule); }
+.card-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 47px; padding: 9px 12px; border-bottom: 1px solid var(--rule); background: color-mix(in srgb, var(--desk) 55%, var(--paper)); }
 .card-header h2 { margin: 0; color: var(--ink); font-size: var(--font-size-section); line-height: var(--line-height-title); overflow-wrap: anywhere; }
 .card-header > span, .field-header p, .review-action span, .board-pager span { font-size: var(--font-size-meta); color: var(--quiet); }
 .field-header p { margin: 3px 0 0; }
@@ -338,17 +341,19 @@ function pageLabel(page: number, total: number, size: number) {
 .group-row:last-child { border-bottom: 0; }
 .group-row:hover { background: var(--desk); }
 .group-row[aria-pressed=true] { border-inline-start-color: var(--accent); background: var(--accent-soft); }
+.group-row[aria-pressed=true] strong { color: var(--accent); }
 .group-label { display: grid; gap: 2px; min-width: 0; }
 .group-label strong { font-weight: var(--font-weight-semibold); overflow-wrap: anywhere; }
 .group-label small, .row-count, .field-table small { color: var(--quiet); font-size: var(--font-size-caption); }
-.row-count { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.row-count { white-space: nowrap; font-variant-numeric: tabular-nums; padding: 2px 6px; border-radius: 4px; background: var(--desk); }
+.group-row[aria-pressed=true] .row-count { background: var(--paper); color: var(--accent); }
 .board-pager { justify-content: flex-end; padding: 6px 10px; }
 .group-card .board-pager { border-top: 1px solid var(--soft-rule); }
 .board-pager .icon-button { min-height: 24px; height: 24px; width: 24px; }
 .field-table-scroll { overflow: auto; }
 .field-table { border-collapse: collapse; width: 100%; min-width: 550px; font-size: var(--font-size-body); table-layout: fixed; }
-.field-table th, .field-table td { padding: 8px 10px; text-align: start; overflow-wrap: anywhere; vertical-align: top; }
-.field-table thead th { padding-block: 5px; color: var(--quiet); background: var(--desk); font-size: var(--font-size-meta); font-weight: var(--font-weight-semibold); }
+.field-table th, .field-table td { padding: 11px 10px; text-align: start; overflow-wrap: anywhere; vertical-align: top; }
+.field-table thead th { padding-block: 8px; color: var(--quiet); background: var(--desk); border-bottom: 1px solid var(--rule); font-size: var(--font-size-meta); font-weight: var(--font-weight-semibold); }
 .field-table .check-column { width: 44px; }
 .field-table .original-column { width: 27%; }
 .field-table .catalog-column { width: 108px; }
@@ -361,13 +366,20 @@ function pageLabel(page: number, total: number, size: number) {
 .field-table input { margin: 2px 0; accent-color: var(--accent); }
 .field-table small { display: block; margin-top: 3px; line-height: var(--line-height-body); }
 .original, .catalog-name { font-weight: var(--font-weight-semibold); }
+.original { color: var(--ink); font-size: var(--font-size-subheading); white-space: pre-wrap; }
+.catalog-name { --catalog-color: var(--candidate-blue); display: inline-block; padding: 2px 6px; border-radius: 4px; color: var(--catalog-color); background: color-mix(in srgb, var(--catalog-color) 8%, var(--paper)); font-size: var(--font-size-meta); }
+.catalog-name:is([data-catalog='skill'], [data-catalog='certificate'], [data-catalog='major'], [data-catalog='school'], [data-catalog='language']) { --catalog-color: var(--candidate-purple); }
+.catalog-name:is([data-catalog='company'], [data-catalog='industry'], [data-catalog='function'], [data-catalog='position']) { --catalog-color: var(--candidate-teal); }
 .context-text { display: block; }
 .candidate { color: var(--candidate-blue); font-weight: var(--font-weight-semibold); }
 .source-link { white-space: nowrap; }
-.mapping-state { padding: 1px 5px; border-radius: 3px; background: var(--desk); color: var(--quiet); font-size: var(--font-size-meta); }
-.mapping-state[data-status=pending] { color: var(--candidate-orange); background: color-mix(in srgb, var(--candidate-orange) 10%, var(--paper)); }
-.mapping-state[data-status=mapped] { color: var(--candidate-green); background: var(--accent-soft); }
+.mapping-state { --state-color: var(--quiet); display: inline-flex; align-items: center; gap: 5px; padding: 2px 7px; border-radius: 20px; background: color-mix(in srgb, var(--state-color) 9%, var(--paper)); color: var(--state-color); font-size: var(--font-size-meta); font-weight: var(--font-weight-semibold); }
+.mapping-state::before { content: ''; flex: none; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+.mapping-state[data-status=pending] { --state-color: var(--candidate-orange); }
+.mapping-state[data-status=mapped] { --state-color: var(--candidate-green); }
+.mapping-state[data-status=deferred] { --state-color: var(--candidate-blue); }
 .board-empty { margin: 0; padding: 24px 12px; color: var(--quiet); }
+.board-empty[role='alert'] { color: var(--candidate-red); background: color-mix(in srgb, var(--candidate-red) 4%, var(--paper)); }
 
 @media (max-width: 880px) {
   .review-columns { grid-template-columns: minmax(0, 1fr); }

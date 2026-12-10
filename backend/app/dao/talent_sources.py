@@ -56,23 +56,25 @@ def primary_resume_source(source=talent, *, document=resume, basic=resume_basic)
 
 def _legacy_region_path(code):
     leaf, parent, root = (_REGION.alias() for _ in range(3))
-    l, p, r = leaf.c, parent.c, root.c
     separator = literal("/")
     return (
         select(
             case(
-                (and_(l.level_no == 1, l.parent_code.is_(None)), l.region_name),
                 (
-                    and_(p.level_no == 1, p.parent_code.is_(None)),
-                    p.region_name + separator + l.region_name,
+                    and_(leaf.c.level_no == 1, leaf.c.parent_code.is_(None)),
+                    leaf.c.region_name,
                 ),
                 (
-                    and_(r.level_no == 1, r.parent_code.is_(None)),
-                    r.region_name
+                    and_(parent.c.level_no == 1, parent.c.parent_code.is_(None)),
+                    parent.c.region_name + separator + leaf.c.region_name,
+                ),
+                (
+                    and_(root.c.level_no == 1, root.c.parent_code.is_(None)),
+                    root.c.region_name
                     + separator
-                    + p.region_name
+                    + parent.c.region_name
                     + separator
-                    + l.region_name,
+                    + leaf.c.region_name,
                 ),
             )
         )
@@ -80,22 +82,22 @@ def _legacy_region_path(code):
             leaf.outerjoin(
                 parent,
                 and_(
-                    p.region_code == l.parent_code,
-                    p.level_no < l.level_no,
-                    p.state == 1,
-                    p.is_deleted == 0,
+                    parent.c.region_code == leaf.c.parent_code,
+                    parent.c.level_no < leaf.c.level_no,
+                    parent.c.state == 1,
+                    parent.c.is_deleted == 0,
                 ),
             ).outerjoin(
                 root,
                 and_(
-                    r.region_code == p.parent_code,
-                    r.level_no < p.level_no,
-                    r.state == 1,
-                    r.is_deleted == 0,
+                    root.c.region_code == parent.c.parent_code,
+                    root.c.level_no < parent.c.level_no,
+                    root.c.state == 1,
+                    root.c.is_deleted == 0,
                 ),
             )
         )
-        .where(l.region_code == code, l.state == 1, l.is_deleted == 0)
+        .where(leaf.c.region_code == code, leaf.c.state == 1, leaf.c.is_deleted == 0)
         .correlate_except(leaf, parent, root)
         .scalar_subquery()
     )

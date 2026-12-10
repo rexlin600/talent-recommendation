@@ -29,7 +29,6 @@ defineProps<{ facts: JobRecordFact[] }>()
   grid-template-columns: minmax(0, 1fr);
   column-gap: 18px;
 }
-.job-read-fields .read-field { padding-block: 5px; }
 .job-read-fields .read-long {
   grid-template-columns: minmax(0, 1fr);
   align-items: start;
@@ -48,9 +47,8 @@ defineProps<{ facts: JobRecordFact[] }>()
   [data-field-key='locationText'], [data-field-key='salaryMin'], [data-field-key='salaryMax']
 ) dd { font-weight: var(--font-weight-semibold); }
 .job-read-fields [data-field-key='title'] dd { color: var(--candidate-blue); }
-.job-read-fields .job-fact-urgent dd { color: var(--candidate-purple); font-weight: var(--font-weight-semibold); }
+.job-read-fields .job-fact-urgent dd { color: var(--candidate-orange); font-weight: var(--font-weight-semibold); }
 .job-read-fields [data-field-key='openHeadcount'] dd { color: var(--candidate-blue); font-weight: var(--font-weight-bold); }
-.job-read-fields :is([data-field-key='workCity'], [data-field-key='locationText']) dd { color: var(--candidate-purple); }
 .job-read-fields :is([data-field-key='salaryMin'], [data-field-key='salaryMax']) dd {
   color: var(--candidate-orange);
   font-variant-numeric: tabular-nums;

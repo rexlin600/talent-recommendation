@@ -10,13 +10,10 @@ from copy import deepcopy
 from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import expect, sync_playwright
-from verify_talent_portrait import (
-    body_fits,
-    browser_errors,
-    expect_portrait_chapters,
-    mock_profile,
-    response_data,
-)
+
+from workbench_checks.archive_layout import expect_portrait_chapters
+from workbench_checks.browser import assert_page_fits, browser_error_types
+from workbench_checks.responses import mock_data, response_data
 
 GROUPS = {
     "education",
@@ -86,7 +83,7 @@ def verify_published(request):
 def open_profile(page, portrait):
     page.goto(f"/talents?id={portrait['talentId']}", wait_until="networkidle")
     drawer = page.get_by_role("dialog")
-    expect_portrait_chapters(drawer, portrait)
+    expect_portrait_chapters(drawer)
     return drawer
 
 
@@ -266,7 +263,7 @@ def verify_career_records(page, portrait):
     ]
     data["featureGroups"] = []
     data["featuredFeatures"] = []
-    page.route(f"**/v1/talents/{data['talentId']}/profile", mock_profile(data), times=1)
+    page.route(f"**/v1/talents/{data['talentId']}/profile", mock_data(data), times=1)
     drawer = open_profile(page, data)
     for kind, cases in (
         (
@@ -344,7 +341,7 @@ def verify_career_records(page, portrait):
     expect(tags.get_by_text("合成交付企业", exact=True)).to_have_count(0)
     expect(tags.get_by_role("link")).to_have_count(0)
     drawer.get_by_role("button", name="人才画像", exact=True).click()
-    assert body_fits(page)
+    assert_page_fits(page)
 
 
 def verify_mapping_review(page, portrait):
@@ -392,7 +389,7 @@ def main():
                 page = browser.new_page(
                     base_url=args.url, viewport={"width": width, "height": height}
                 )
-                errors = browser_errors(page)
+                errors = browser_error_types(page)
                 try:
                     portrait = max(profiles, key=lambda p: len(p["featuredFeatures"]))
                     drawer = open_profile(page, portrait)

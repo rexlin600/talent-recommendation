@@ -13,8 +13,9 @@ from pydantic import (
 from app.common.constants.resume_constants import EXPORT_MAX_RESUMES
 from app.common.constants.resume_parser_constants import MAX_TEXT
 from app.common.enums.resume_enums import IngestMethod, ResumeChannel, ResumeStatus
+from app.schemas.common.identifiers import RecordId
 from app.schemas.common.request import PageRequest
-from app.schemas.resume.profile import Reason, RecordId, ResumeData, ResumeProfile
+from app.schemas.resume.profile import Reason, ResumeData, ResumeProfile
 
 FilterText = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=192)

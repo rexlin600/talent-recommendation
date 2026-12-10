@@ -21,10 +21,16 @@ from urllib.request import urlopen
 from zoneinfo import ZoneInfo
 
 from playwright.sync_api import Error, expect, sync_playwright
-from verify_workbench_desktop import DESKTOP_SIZES
+
+from workbench_checks.browser import (
+    DESKTOP_SIZES,
+    ENGINES,
+    assert_page_fits,
+    browser_error_types,
+    launch_browser,
+)
 
 API = "/v1/resumes"
-ENGINES = ("chromium", "firefox", "webkit")
 COLUMNS = (
     "candidate",
     "location",
@@ -884,8 +890,7 @@ def exercise(browser, url, viewport, details, output):
     session.route("**/*", guard)
     page = session.new_page()
     page.set_default_timeout(12000)
-    errors = []
-    page.on("pageerror", lambda error: errors.append(type(error).__name__))
+    errors = browser_error_types(page)
     try:
         listing = list_response(
             page, lambda: page.goto(url + "/resumes", wait_until="networkidle")
@@ -893,9 +898,7 @@ def exercise(browser, url, viewport, details, output):
         table = page.get_by_role("table", name="简历记录", exact=True)
         wait_rows(page, table, [row["id"] for row in listing["list"]])
         check_default_headers(table)
-        assert page.evaluate(
-            "document.documentElement.scrollWidth <= innerWidth + 1"
-        ), "The workbench page overflows horizontally."
+        assert_page_fits(page, "The workbench page overflows horizontally.")
         check_list_typography(page)
         if output:
             save_screenshot(page, output, "01-简历列表首屏.png")
@@ -980,13 +983,7 @@ def main(args):
         args.screenshot_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
     with sync_playwright() as playwright:
         for engine in args.browser or ENGINES:
-            launch = getattr(playwright, engine).launch
-            options = (
-                {"channel": args.chromium_channel}
-                if engine == "chromium" and args.chromium_channel
-                else {}
-            )
-            browser = launch(**options)
+            browser = launch_browser(playwright, engine, args.chromium_channel)
             try:
                 for size in DESKTOP_SIZES:
                     output = (

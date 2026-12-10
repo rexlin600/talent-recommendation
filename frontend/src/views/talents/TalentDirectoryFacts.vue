@@ -99,11 +99,15 @@ async function save() {
 <style scoped>
 .talent-directory-facts { padding: 8px 10px; }
 .talent-directory-facts h3 { margin: 0 0 6px; }
-.talent-directory-facts dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 4px 12px; margin: 0; }
-.directory-field { min-width: 0; display: flex; align-items: baseline; gap: 7px; padding: 4px 0; }
+.talent-directory-facts dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 0 12px; margin: 0; }
+.directory-field {
+  min-width: 0; display: grid; grid-template-columns: min(42%, 86px) minmax(0, 1fr);
+  align-items: baseline; gap: 8px; border-block-end: 1px solid var(--soft-rule);
+}
 .directory-field:has(form) { grid-column: 1 / -1; }
-.directory-field dt { color: var(--quiet); flex: none; }
-.directory-field dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.directory-field dt { padding: 5px 7px; align-self: stretch; background: var(--desk); color: var(--quiet); font-size: var(--font-size-meta); }
+.directory-field dd { min-width: 0; margin: 0; padding-block: 4px; overflow-wrap: anywhere; }
+.directory-field dd > .text-button { margin-inline-start: 4px; }
 .directory-field-editor { display: grid; gap: 5px; }
 .directory-field-editor input { width: 100%; }
 .directory-field-editor p { margin: 0; }

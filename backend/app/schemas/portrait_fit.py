@@ -2,13 +2,14 @@ from typing import Annotated, Literal
 
 from pydantic import Field, model_validator
 
+from app.schemas.common.identifiers import RecordId
 from app.schemas.job_portrait import (
     JobPortraitEvidence,
     PortraitPriority,
     PortraitTier,
     PortraitUse,
 )
-from app.schemas.resume.profile import RecordId, RequiredName, ResumeData
+from app.schemas.resume.profile import RequiredName, ResumeData
 from app.schemas.talent_profile import ProfileEvidence
 
 

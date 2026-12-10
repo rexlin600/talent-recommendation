@@ -64,8 +64,8 @@ function summaryFacts(candidate: Candidate) {
     { label: '性别', value: summary.genderCode ? resumeGenderLabel(summary.genderCode) : '' },
     { label: '年龄', value: summary.age == null ? '' : `${summary.age} 岁${summary.ageReported ? '（简历自报）' : ''}` },
     { label: '工作年限', value: summary.totalWorkMonths == null ? '' : formatWorkDuration(summary.totalWorkMonths) },
-    { label: '学历', value: education && summary.educationStatus === 'ongoing' ? education + '在读' : education },
-    { label: summary.educationStatus === 'ongoing' ? '就读院校' : summary.educationStatus === 'ended' ? '毕业院校' : '院校', value: summary.schoolName },
+    { label: '学历', value: education && summary.educationStatus === 'ongoing' ? education + '在读' : education, tone: 'education' },
+    { label: summary.educationStatus === 'ongoing' ? '就读院校' : summary.educationStatus === 'ended' ? '毕业院校' : '院校', value: summary.schoolName, tone: 'education' },
     { label: '所在地', value: summary.currentLocation },
   ].filter(fact => fact.value)
 }
@@ -104,9 +104,10 @@ function summaryCareer(candidate: Candidate) {
           <div class="match-top">
             <h3><RouterLink class="candidate-link" :to="{ name: 'talents', query: { id: candidate.talentId } }">{{ candidate.displayName ? candidate.displayName : '人才 #' + candidate.talentId }}</RouterLink></h3>
             <span v-if="candidate.displayName" class="talent-number">#{{ candidate.talentId }}</span>
+            <span class="intent" :data-kind="candidate.intentStatus || 'unknown'">{{ intents[candidate.intentStatus ?? 'unknown'] }}</span>
           </div>
           <dl v-if="summaryFacts(candidate).length" class="profile-facts">
-            <div v-for="fact in summaryFacts(candidate)" :key="fact.label"><dt>{{ fact.label }}</dt><dd>{{ fact.value }}</dd></div>
+            <div v-for="fact in summaryFacts(candidate)" :key="fact.label"><dt>{{ fact.label }}</dt><dd :data-tone="fact.tone">{{ fact.value }}</dd></div>
           </dl>
           <dl v-if="summaryCareer(candidate).length" class="profile-career">
             <div v-for="fact in summaryCareer(candidate)" :key="fact.label">
@@ -114,12 +115,6 @@ function summaryCareer(candidate: Candidate) {
             </div>
           </dl>
           <p v-if="!summaryFacts(candidate).length && !summaryCareer(candidate).length" class="quiet">暂无可展示的档案摘要</p>
-          <div class="match-rationale">
-            <p v-if="matchRules.get(candidate.matchId)?.advantage" class="leading-proof">
-              <strong>排在下一位之前：</strong>{{ matchRules.get(candidate.matchId)?.advantage?.text }}<template v-if="matchRules.get(candidate.matchId)?.distinguishingRule">（{{ matchRules.get(candidate.matchId)?.distinguishingRule }}）</template>
-            </p>
-            <p class="intent" :data-kind="candidate.intentStatus || 'unknown'">{{ intents[candidate.intentStatus ?? 'unknown'] }}</p>
-          </div>
           <div v-if="matchRules.get(candidate.matchId)" class="match-rules" role="group" aria-label="命中的匹配规则">
             <div class="criteria hard" aria-label="硬性条件命中">
               <strong class="qualified"><CircleCheck v-if="matchRules.get(candidate.matchId)?.qualified" aria-hidden="true" />
@@ -138,6 +133,9 @@ function summaryCareer(candidate: Candidate) {
               </div>
             </div>
           </div>
+          <p v-if="matchRules.get(candidate.matchId)?.advantage" class="leading-proof">
+            <strong>排在下一位之前</strong>{{ matchRules.get(candidate.matchId)?.advantage?.text }}<template v-if="matchRules.get(candidate.matchId)?.distinguishingRule">（{{ matchRules.get(candidate.matchId)?.distinguishingRule }}）</template>
+          </p>
           <RecommendationFeedback :key="data.id + '/' + candidate.talentId" v-slot="{ review }" :window-id="data.id" :talent-id="candidate.talentId"
             :requirements="candidate.requirements" :records="candidate.feedback" :readonly="false"
             allow-fit @saved="(record, windowId, talentId) => emit('feedback', record, windowId, talentId)">
@@ -169,48 +167,47 @@ function summaryCareer(candidate: Candidate) {
 
 <style scoped>
 .scope-note { margin: 9px 18px 0; color: var(--quiet); font-size: var(--font-size-meta); }
-.hit-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 9px 18px 2px; color: var(--quiet); font-size: var(--font-size-meta); }
-.hit-filters label { display: inline-flex; align-items: center; gap: 4px; }
+.hit-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 18px 12px; border-block-end: 1px solid var(--rule); color: var(--quiet); font-size: var(--font-size-meta); }
+.hit-filters label { display: inline-flex; align-items: center; gap: 5px; padding: 4px 7px; border: 1px solid var(--rule); border-radius: 5px; cursor: pointer; }
+.hit-filters label:has(:checked) { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
 .hit-filters input { accent-color: var(--accent); margin: 0; }
 .matches { margin: 0; padding: 0; list-style: none; }
 .match { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 10px; margin-inline: 18px; padding: 15px 0; }
 .match + .match { border-block-start: 1px solid var(--soft-rule); }
-.position { align-self: start; text-align: center; color: var(--quiet); background: var(--desk); border-radius: 4px; padding: 3px 2px; font-size: var(--font-size-meta); font-variant-numeric: tabular-nums; }
-.match:first-child .position { color: var(--accent); background: #e4f2ec; }
+.position { align-self: start; text-align: center; color: var(--quiet); border-block-start: 2px solid var(--rule); padding: 3px 0; font-size: var(--font-size-emphasis); font-weight: var(--font-weight-bold); font-variant-numeric: tabular-nums; }
+.match:first-child .position { color: var(--accent); border-color: currentColor; }
 .match-top { display: flex; align-items: baseline; flex-wrap: wrap; gap: 5px 10px; }
 .match-top h3, .match p { margin: 0; }
 .candidate-link { color: var(--candidate-blue); font-weight: var(--font-weight-strong); text-decoration: none; overflow-wrap: anywhere; font-size: var(--font-size-emphasis); }
 .candidate-link:hover { text-decoration: underline; }
 .talent-number { color: var(--quiet); font-size: var(--font-size-caption); font-variant-numeric: tabular-nums; }
-.intent { color: var(--quiet); font-size: var(--font-size-meta); }
-.intent[data-kind='aligned'] { color: var(--candidate-teal); }
-.intent[data-kind='different'] { color: var(--candidate-orange); }
+.intent { --intent-color: var(--quiet); margin-inline-start: auto; padding: 3px 7px; border-radius: 4px; color: var(--intent-color); background: color-mix(in srgb, var(--intent-color) 8%, var(--paper)); font-size: var(--font-size-caption); font-weight: var(--font-weight-semibold); }
+.intent[data-kind='aligned'] { --intent-color: var(--candidate-teal); }
+.intent[data-kind='different'] { --intent-color: var(--candidate-orange); }
 .quiet, .profile-facts, .profile-career { overflow-wrap: anywhere; }
-.profile-facts, .profile-career { display: flex; flex-wrap: wrap; gap: 4px 15px; margin: 5px 0 0; }
+.profile-facts, .profile-career { display: flex; flex-wrap: wrap; gap: 4px 15px; margin: 7px 0 0; }
 .profile-facts > div, .profile-career > div { display: flex; min-width: 0; gap: 5px; align-items: baseline; }
 .profile-career > div:first-child, .profile-career > div:last-child { width: 100%; }
 .profile-facts dt, .profile-career dt { flex: none; color: var(--quiet); font-size: var(--font-size-meta); }
 .profile-facts dd, .profile-career dd { margin: 0; min-width: 0; }
+.profile-facts dd { font-weight: var(--font-weight-semibold); }
+.profile-facts dd[data-tone='education'] { color: var(--candidate-purple); }
 .recent-work { color: var(--candidate-teal); font-weight: var(--font-weight-semibold); }
-.match-rules { margin-block-start: 9px; padding-block-start: 6px; border-block-start: 1px solid var(--soft-rule); }
+.match-rules { margin-block: 9px; border: 1px solid var(--soft-rule); border-radius: 6px; overflow: hidden; }
 .qualified { display: inline-flex; align-items: center; gap: 3px; color: var(--accent); font-size: var(--font-size-meta); }
 .qualified svg { width: 1em; height: 1em; }
-.match-rationale { margin-block-start: 5px; }
-.match .leading-proof { margin-block-start: 4px; overflow-wrap: anywhere; font-size: var(--font-size-meta); }
-.leading-proof span { color: var(--quiet); }
+.match .leading-proof { margin-block: 6px; overflow-wrap: anywhere; font-size: var(--font-size-meta); }
+.leading-proof strong { margin-inline-end: 6px; color: var(--candidate-blue); }
 .priority-label { font-size: var(--font-size-caption); color: var(--candidate-orange); font-weight: var(--font-weight-semibold); }
 .match .evidence-meta { margin-block: 5px; }
 .quiet { color: var(--quiet); font-size: var(--font-size-meta); }
-.criteria { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
-.soft-criteria { display: flex; flex-wrap: wrap; gap: 5px 12px; margin-block: 6px; }
-.match .intent { margin-block-start: 5px; }
-.criteria strong { color: var(--quiet); font-size: var(--font-size-meta); font-weight: var(--font-weight-semibold); }
-.criteria.hard strong { color: var(--candidate-teal); }
-.criteria.hard span { color: var(--candidate-teal); background: #eaf4ef; }
-.criteria.preferred strong { color: var(--candidate-blue); }
-.criteria.preferred span { color: var(--candidate-blue); background: #ebf2fb; }
-.criteria.tag strong { color: var(--candidate-purple); }
-.criteria span { display: inline-flex; align-items: center; gap: 3px; max-width: 100%; overflow-wrap: anywhere; padding: 2px 6px; border-radius: 4px; color: var(--candidate-purple); background: #f4f0f8; font-size: var(--font-size-meta); }
+.criteria { display: flex; flex-wrap: wrap; gap: 4px 7px; align-items: baseline; padding: 5px 9px; background: color-mix(in srgb, var(--criteria-color) 3%, var(--paper)); }
+.soft-criteria > .criteria { border-block-start: 1px solid var(--soft-rule); }
+.criteria.hard { --criteria-color: var(--candidate-teal); }
+.criteria.preferred { --criteria-color: var(--candidate-blue); }
+.criteria.tag { --criteria-color: var(--candidate-purple); }
+.criteria strong { min-width: min(10em, 100%); color: var(--criteria-color); font-size: var(--font-size-meta); font-weight: var(--font-weight-semibold); font-variant-numeric: tabular-nums; }
+.criteria span { display: inline-flex; align-items: center; gap: 3px; max-width: 100%; overflow-wrap: anywhere; padding: 2px 6px; border-radius: 4px; color: var(--criteria-color); background: color-mix(in srgb, var(--criteria-color) 9%, var(--paper)); font-size: var(--font-size-meta); }
 .criteria svg, .evidence summary svg { flex: none; width: 1em; height: 1em; }
 .evidence { margin-block-start: 6px; }
 .evidence > summary { display: flex; align-items: center; gap: 4px; width: fit-content; color: var(--accent); font-size: var(--font-size-meta); font-weight: var(--font-weight-semibold); }

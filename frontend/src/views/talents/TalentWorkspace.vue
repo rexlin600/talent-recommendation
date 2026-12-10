@@ -107,7 +107,7 @@ function canRequestRebuild(row: TalentSummary) {
 function intentFields(row: TalentSummary) {
   return [
     { label: '城市', value: row.expectedCity },
-    { label: '薪资', value: salaryLabel(row) },
+    { label: '薪资', value: salaryLabel(row), tone: 'salary' },
     { label: '到岗', value: row.noticePeriodDays == null ? '' : row.noticePeriodDays === 0 ? '随时' : row.noticePeriodDays + ' 天内' },
     { label: '求职状态', value: row.jobSearchStatus == null ? '' : talentJobSearchLabel(row.jobSearchStatus) },
   ].filter(field => field.value)
@@ -193,7 +193,7 @@ watch([examples, query, refresh], async ([demo, params], _, cleanup) => {
           <strong v-if="row.expectedTitle">{{ row.expectedTitle }}</strong>
           <dl v-if="intentFields(row).length" class="intent-fields">
             <div v-for="field in intentFields(row)" :key="field.label">
-              <dt>{{ field.label }}</dt><dd>{{ field.value }}</dd>
+              <dt>{{ field.label }}</dt><dd :data-tone="field.tone">{{ field.value }}</dd>
             </div>
           </dl>
           <span v-else-if="!row.expectedTitle" class="secondary">未填写求职意向</span>
@@ -246,10 +246,11 @@ watch([examples, query, refresh], async ([demo, params], _, cleanup) => {
 .talent-directory :deep(:is(.record-name, .cell-actions a):not(:hover, :focus-visible)) { text-decoration: none; }
 .intent-facts { display: grid; align-content: start; justify-items: start; gap: 4px; min-width: 0; }
 .intent-facts strong { color: var(--ink); font-weight: var(--font-weight-semibold); }
-.intent-fields { display: grid; gap: 2px; margin: 0; }
-.intent-fields div { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; gap: 6px; }
+.intent-fields { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 7px; margin: 0; }
+.intent-fields div { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; }
 .intent-fields dt { color: var(--quiet); font-size: var(--font-size-meta); }
 .intent-fields dd { margin: 0; }
+.intent-fields dd[data-tone='salary'] { color: var(--candidate-orange); font-weight: var(--font-weight-semibold); font-variant-numeric: tabular-nums; }
 .talent-advantages { margin: 0; padding-inline-start: 1em; display: grid; gap: 5px; line-height: var(--line-height-body); }
 .talent-advantages li::marker { color: var(--candidate-teal); }
 .work-facts { display: grid; gap: 4px; line-height: var(--line-height-body); }
@@ -258,7 +259,8 @@ watch([examples, query, refresh], async ([demo, params], _, cleanup) => {
 .work-facts small { color: var(--quiet); font-size: var(--font-size-meta); font-variant-numeric: tabular-nums; }
 .talent-role-tags { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .talent-role-tags li {
-  max-width: 100%; padding: 2px 8px; border: 1px solid var(--soft-rule); border-radius: 999px;
+  max-width: 100%; padding: 2px 7px; border-radius: 4px;
+  background: color-mix(in srgb, var(--candidate-teal) 9%, var(--paper));
   color: var(--candidate-teal); font-size: var(--font-size-meta); line-height: var(--line-height-body);
   overflow-wrap: anywhere;
 }

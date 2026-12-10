@@ -10,6 +10,7 @@ from app.dao.portrait_jobs import (
     list_recommendation_history,
     list_recommendation_projects,
 )
+from app.schemas.common.identifiers import RecordId
 from app.schemas.common.response import ApiResponse, Page
 from app.schemas.portrait_fit import JobOption
 from app.schemas.recommendation import (
@@ -22,7 +23,6 @@ from app.schemas.recommendation import (
     RecommendationProjectSearch,
     RecommendationWindow,
 )
-from app.schemas.resume.profile import RecordId
 from app.services.talent.recommendation import open_window, read_window
 from app.services.talent.recommendation_feedback import record_feedback
 

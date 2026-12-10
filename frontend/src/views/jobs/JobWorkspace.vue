@@ -240,7 +240,7 @@ async function publishJobs(targets: JobRow[], batch = false) {
         <dl v-else-if="column === 'position'" class="job-position-facts">
           <div><dt>本轮招聘开始日期</dt><dd>{{ row.recruitingStartedOn || '—' }}</dd></div>
           <div><dt>紧急程度</dt><dd :class="{ 'job-urgency': row.urgency && row.urgency > 1 }">{{ row.urgencyLabel || '—' }}</dd></div>
-          <div><dt>当前缺口</dt><dd>{{ row.openHeadcount == null ? '—' : `${formatNumber(row.openHeadcount)} 人` }}</dd></div>
+          <div><dt>当前缺口</dt><dd :class="{ 'job-headcount': row.openHeadcount != null }">{{ row.openHeadcount == null ? '—' : `${formatNumber(row.openHeadcount)} 人` }}</dd></div>
           <div><dt>上班时间</dt><dd>{{ row.startTimeLabel || '—' }}</dd></div>
           <div><dt>下班时间</dt><dd>{{ row.endTimeLabel || '—' }}</dd></div>
         </dl>
@@ -282,18 +282,22 @@ async function publishJobs(targets: JobRow[], batch = false) {
 .job-row-identity, .job-row-progress { gap: 4px; }
 .job-row-truncate { display: block; min-width: 0; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .job-row-identity .record-name { text-align: start; }
-.job-row-organization { color: var(--candidate-teal); }
+.job-row-organization { color: var(--candidate-teal); font-weight: var(--font-weight-medium); }
 .job-row-facts, .job-position-facts { margin: 0; min-width: 0; }
 .job-row-facts { display: grid; gap: 5px; }
+.job-row-identity .job-row-facts > div { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; gap: 7px; }
 .job-row-facts > div, .job-position-facts > div { min-width: 0; }
 .job-row-facts dt, .job-position-facts dt {
   color: var(--quiet);
-  font-size: var(--font-size-caption);
+  font-size: var(--font-size-meta);
   line-height: var(--line-height-compact);
 }
 .job-row-facts dd, .job-position-facts dd { min-width: 0; margin: 1px 0 0; overflow-wrap: anywhere; }
 .job-position-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 8px; }
+.job-position-facts > div { padding-inline-start: 7px; border-inline-start: 2px solid var(--rule); }
 .job-salary, .job-urgency, .job-publish-blocker { color: var(--candidate-orange); }
+.job-salary, .job-urgency, .job-headcount { font-weight: var(--font-weight-semibold); }
+.job-headcount { color: var(--candidate-blue); }
 .job-salary, .job-position-facts dd { font-variant-numeric: tabular-nums; }
 .job-publish-blocker { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .publish-outcome ul { margin: 4px 0 0; padding-inline-start: 1.25em; }

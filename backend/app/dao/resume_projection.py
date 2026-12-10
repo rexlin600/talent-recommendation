@@ -16,27 +16,12 @@ from app.common.constants.resume_constants import RESUME_DOMAIN
 from app.common.enums.resume_enums import ParseStatus, ResumeStatus
 from app.common.util.datetime_util import database_time
 from app.common.util.resume_education_order import education_recency_order
-from app.models.parsing import ParseBatchType
 from app.dao.resume_contacts import phone_hash_matches
 from app.models import resume as model
+from app.models.parsing import ParseBatchType
 from app.models.system import sys_operation_log
 from app.models.talent import talent, talent_resume
 from app.schemas.resume.request import ResumeSearch
-
-PROFILE_COLLECTION_TABLES = {
-    "education": model.resume_education,
-    "intents": model.resume_intent,
-    "work": model.resume_work_experience,
-    "projects": model.resume_project_experience,
-    "certificates": model.resume_award,
-    "awards": model.resume_award,
-    "languages": model.resume_language,
-    "skills": model.resume_skill,
-    "links": model.resume_link,
-}
-PROFILE_SINGLETON_TABLES = {
-    "basic": model.resume_basic,
-}
 
 
 def _summary_order(table):
