@@ -202,17 +202,6 @@ CARDS = {
         "业务对象操作历史",
         "id domain subject_id action reason created_by created_at",
     ),
-    "sys_search_publication": (
-        "按业务域、租户和对象唯一标识",
-        (
-            "domain tenant_id entity_id source_key observed_key material_hash source_generation generation withdrawn "
-            "es_generation es_status vector_generation vector_status vector_count failures retry_at last_error updated_at"
-        ),
-    ),
-    "sys_talent_search_refresh": (
-        "人才索引刷新队列",
-        "talent_id generation applied_generation vector_applied_generation retry_at vector_retry_at rec_lexical_due rec_vector_due next_check_on",
-    ),
 }
 
 
@@ -975,138 +964,104 @@ def talent(t):
 def system(t):
     g = Diagram(
         "共用业务 ER 图",
-        "解析批次与快照、操作流水、人才刷新任务和按域发布进度",
-        2720,
+        "简历与岗位共用解析批次和快照，操作流水按业务域和对象 ID 关联。",
+        2380,
         t,
     )
-    parse = "parse-domain"
-    batch = g.card("parse_task", 175, 184, 440, parse, "violet")
-    snap = g.card("parse_snapshot", 770, 184, 510, parse, "violet")
+    parse, subjects, logs = "parse-domain", "subjects", "operation-domain"
+    g.group(
+        parse,
+        40,
+        122,
+        1060,
+        500,
+        "简历与岗位统一解析",
+        "每个批次可包含多份输入，每次解析尝试保留一份快照。",
+        "violet",
+        mark_background=True,
+    )
+    g.group(
+        subjects,
+        1140,
+        122,
+        476,
+        500,
+        "业务对象",
+        "快照的 instance_id 由批次类型确定。",
+        "gray",
+        mark_background=True,
+    )
+    g.group(
+        logs,
+        1656,
+        122,
+        684,
+        500,
+        "操作流水",
+        "domain 区分业务域，subject_id 指向域内的对象。",
+        "teal",
+        mark_background=True,
+    )
+    batch = g.card("parse_task", 68, 256, 412, parse, "violet")
+    snap = g.card("parse_snapshot", 594, 202, 440, parse, "violet")
     job = g.card(
         "job",
-        1518,
-        184,
+        1165,
+        190,
         426,
-        parse,
+        subjects,
         "gray",
         external=True,
         fields="id source_job_key parse_snapshot_id",
     )
     resume = g.card(
         "resume",
-        1518,
-        340,
+        1165,
+        337,
         426,
-        parse,
+        subjects,
         "gray",
         external=True,
         fields="id source_key status",
     )
-    top = max(batch.bottom, snap.bottom, resume.bottom, job.bottom) + 26
-    g.group(
-        parse,
-        40,
-        122,
-        1960,
-        top - 122,
-        "简历与岗位统一解析",
-        "批次类型：1 简历、2 岗位。同一快照只归属一种业务实例。",
-        "violet",
-        mark_background=True,
-    )
-    chain_y = 251
-    g.direct(batch, snap, "parse_task_id", chain_y, solid=True)
-    g.direct(snap, job, "instance_id:job", chain_y, "0..1", origin="0..*")
-    g.direct(snap, resume, "instance_id:resume", 407, "0..1", origin="0..*")
-
-    y = top + 106
-    op_kind = "operation-domain"
-    search = "search-domain"
-    op = g.card("sys_operation_log", 175, y, 440, op_kind, "teal")
-    index = g.card("sys_talent_search_refresh", 770, y, 510, search, "blue")
     talent = g.card(
         "talent",
-        1518,
-        y,
+        1165,
+        484,
         426,
-        search,
+        subjects,
         "gray",
         external=True,
         fields="id state resume_primary_id",
     )
-    groups_y = y - 68
-    groups_h = max(card.bottom for card in (op, index, talent)) - groups_y + 24
-    g.group(
-        op_kind,
-        40,
-        groups_y,
-        626,
-        groups_h,
-        "操作流水",
-        "以业务域和对象 ID 定位。",
-        "teal",
-        mark_background=True,
-    )
-    g.group(
-        search,
-        706,
-        groups_y,
-        1294,
-        groups_h,
-        "人才检索同步",
-        "按人才记录来源变化及到期复查，ES 与 Milvus 交付进度以右侧发布表为准。",
-        "blue",
-        mark_background=True,
-    )
-    g.direct(talent, index, "talent_id", y + 80, "0..1")
-    publication = "publish-domain"
-    g.group(
-        publication,
-        2040,
-        122,
-        640,
-        groups_y + groups_h - 122,
-        "人才与职位的检索发布",
-        "按域、租户和对象记录进度。有效内容不变时沿用原版，仅更新核对摘要。",
-        "teal",
-        mark_background=True,
-    )
-    receipt = g.card(
-        "sys_search_publication",
-        2102,
-        197,
-        516,
-        publication,
+    op = g.card(
+        "sys_operation_log",
+        1780,
+        267,
+        510,
+        logs,
         "teal",
         notes={
+            "id": "操作记录 ID",
             "domain": "业务域",
-            "tenant_id": "租户",
-            "entity_id": "人才或岗位 ID",
-            "source_key": "发布时来源摘要",
-            "observed_key": "最近核对的来源摘要",
-            "material_hash": "有效内容摘要",
-            "source_generation": "来源版本",
-            "generation": "目标代次",
-            "withdrawn": "撤回状态",
-            "es_generation": "ES 已交付代次",
-            "es_status": "ES 状态",
-            "vector_generation": "向量已交付代次",
-            "vector_status": "向量状态",
-            "vector_count": "向量数",
-            "failures": "失败计数",
-            "retry_at": "下次重试",
-            "last_error": "错误类别",
-            "updated_at": "更新时间",
+            "subject_id": "业务对象 ID",
+            "action": "操作动作",
+            "reason": "操作原因",
+            "created_by": "操作人",
+            "created_at": "操作时间",
         },
     )
-    g.direct(job, receipt, "entity_id:job", chain_y, "0..1")
-    g.direct(talent, receipt, "entity_id:talent", y + 80, "0..1")
-    g.labels.append(
-        '<g id="publish-note" data-graph-role="reserved" data-graph-bounds="2102 774 2618 844">'
-        '<text x="2102" y="795" class="group-detail">domain 决定 entity_id 引用 job.id 还是 talent.id。</text>'
-        '<text x="2102" y="821" class="group-detail">简历索引独立按档案修订对账。知识库词条留在 MySQL。</text>'
-        "</g>"
-    )
+    g.direct(batch, snap, "parse_task_id", 343, solid=True)
+    g.direct(snap, job, "instance_id:job", 265, "0..1", origin="0..*")
+    g.direct(snap, resume, "instance_id:resume", 405, "0..1", origin="0..*")
+    g.direct(resume, op, "subject_id:resume", 405)
+    for parent, start, end in ((job, 265, 338), (talent, 550, 473)):
+        g.edge(
+            parent,
+            op,
+            f"subject_id:{parent.name}",
+            [(parent.right, start), (1690, start), (1690, end), (op.x, end)],
+        )
     return g
 
 

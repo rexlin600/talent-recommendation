@@ -9,8 +9,10 @@ from uuid import uuid4
 
 from app.core.config import Settings
 from app.core.search.connection import create_elasticsearch
+from app.schemas.recommendation.workspace import RecommendationProjectSearch
+from app.services.recommendation import es_jobs
 from app.services.recommendation.es_store import RecommendationStore
-from app.services.search import es_delta, es_sync, publication
+from app.services.search import es_delta, es_sync
 
 
 @unittest.skipUnless(
@@ -45,34 +47,14 @@ class RecommendationProjectionTests(unittest.TestCase):
         self.enterContext(
             patch.object(es_sync, "talent_documents", side_effect=self._talents)
         )
-        self.state = {"job": {}, "talent": {}}
 
-        def stage(engine, kind, docs, removed, generation, generations, hashes):
-            for i in removed:
-                self.state[kind].pop(i, None)
-            for i, doc in docs.items():
-                self.state[kind][i] = {
-                    "generation": generation,
-                    "es_generation": generation,
-                    "source_key": doc["source_key"],
-                    "es_status": "ready",
-                }
-            return []
-
-        def records(conn, kind, ids):
-            class Record(dict):
-                __getattr__ = dict.__getitem__
-
-            return {i: Record(d) for i, d in self.state[kind].items() if i in ids}
-
-        def source_page(conn, kind, after, size, **kwargs):
+        def source_page(conn, kind, after, size, *, store=None):
             source = self.jobs if kind == "job" else self.people
-            return sorted(
-                i for i in self.state[kind].keys() | source.keys() if i > after
-            )[:size]
+            ids = set(source)
+            if store:
+                ids.update(es_sync._search_ids(store, kind, {"match_all": {}}, 100))
+            return sorted(i for i in ids if i > after)[:size]
 
-        self.enterContext(patch.object(publication, "stage", side_effect=stage))
-        self.enterContext(patch.object(publication, "records", side_effect=records))
         self.enterContext(patch.object(es_sync, "source_page", side_effect=source_page))
         self.encode = self.enterContext(
             patch.object(es_sync.job_search, "project_many", side_effect=self._segments)
@@ -151,6 +133,41 @@ class RecommendationProjectionTests(unittest.TestCase):
     def refresh(self, limit=50):
         return es_sync.refresh_changed(self.engine, self.settings, limit=limit)
 
+    def test_job_appears_in_desk_after_recruiting_state_is_published(self):
+        status = {71: 1, 72: 1}
+
+        def build_job(connection, owner, today, *, compile_plan=True):
+            doc = self._job(connection, owner, today, compile_plan=compile_plan)
+            doc["status"] = status[owner]
+            doc["facts_token"] = 1
+            if doc["status"] == 2:
+                doc["project"] = {
+                    "id": str(owner),
+                    "title": "测试岗位",
+                    "status": 2,
+                    "ready": False,
+                }
+            return doc
+
+        with patch.object(es_sync, "job_document", side_effect=build_job):
+            self.rebuild()
+            query = RecommendationProjectSearch()
+            self.assertEqual(es_jobs.list_projects(self.store, query), ([], 0))
+            status[71] = 2
+            self.jobs[71] += (
+                1  # State changes the source key even if the facts token is stable.
+            )
+            self.assertEqual(
+                es_sync.refresh_changed(
+                    self.engine, self.settings, limit=10, domain="job"
+                )["es_jobs"],
+                1,
+            )
+            items, count = es_jobs.list_projects(self.store, query)
+            self.assertEqual(
+                (count, items[0]["id"], items[0]["ready"]), (1, "71", False)
+            )
+
     def test_independent_strict_mappings_store_no_float_vectors(self):
         self.rebuild()
         for names in self.targets():
@@ -207,6 +224,14 @@ class RecommendationProjectionTests(unittest.TestCase):
         owner = self.store.get(self.store.talents, 11)
         self.assertEqual(owner["experiences"][0]["scope_id"], "scope/11")
         self.assertTrue(self.client.exists(index=self.store.talents, id="0:11"))
+
+    def test_manual_job_refresh_cannot_bootstrap_cold_indices(self):
+        with self.assertRaisesRegex(RuntimeError, "Job index is not initialized"):
+            es_sync.sync(
+                self.engine, self.settings, domain="job", allow_bootstrap=False
+            )
+        self.assertFalse(self.client.indices.exists(index=self.store.jobs))
+        self.assertFalse(self.client.indices.exists(index=self.store.talents))
 
     def test_missing_alias_cannot_create_a_same_named_concrete_index(self):
         self.rebuild()

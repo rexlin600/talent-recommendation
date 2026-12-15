@@ -2,21 +2,17 @@
 
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
-from datetime import timedelta
 from logging import getLogger
-from uuid import uuid4
 
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.common.enums.job_enums import (
-    JobIngestMethod,
-    JobQualityStatus,
     JobStatus,
 )
-from app.common.util.database_util import database_now
 from app.common.util.datetime_util import api_time, database_time
 from app.common.util.resume_crypto_util import ResumeCrypto
-from app.common.util.value_util import canonical, fingerprint, idstr
+from app.common.util.value_util import idstr
+from app.core.search.events import search_transaction
 from app.dao.job.archive import JobDAO
 from app.dao.job.portrait import JobPortraitDAO
 from app.dao.system.operations import list_operation_logs, write_operation_log
@@ -24,14 +20,12 @@ from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError
 from app.schemas.job.archive import (
     JOB_DETAIL_TABLES,
-    CreateJob,
     EditJob,
     JobActivity,
     JobAttempt,
     JobDetail,
     JobPage,
     JobProfile,
-    JobProfileFields,
     JobProfileSections,
     JobPublishResult,
     JobSearch,
@@ -39,7 +33,6 @@ from app.schemas.job.archive import (
     JobSource,
     JobSummary,
     PublishJobs,
-    ReplaceJobSource,
     UpdateRecruiting,
 )
 from app.schemas.job.portrait import (
@@ -47,7 +40,7 @@ from app.schemas.job.portrait import (
     JobPortraitView,
     UpdateJobPortrait,
 )
-from app.services.job.archive_write import materialize_current, save_current
+from app.services.job.archive_write import save_current
 from app.services.job.intake import JobIntake
 from app.services.job.knowledge import (
     job_standard_label,
@@ -71,7 +64,6 @@ ROW_METADATA = {
     "updated_at",
     "is_deleted",
 }
-MANUAL_PARSER = "job-manual-v1"
 logger = getLogger(__name__)
 
 
@@ -141,135 +133,6 @@ class JobService:
                 )
             ]
 
-    def create(self, body: CreateJob) -> JobDetail:
-        key = body.request_key or uuid4().hex
-        with self.write_engine.begin() as conn:
-            return self._manual(JobDAO(conn), body, "manual", key, "1")
-
-    def replace_source(self, job_id: int, body: ReplaceJobSource) -> JobDetail:
-        with self.write_engine.begin() as conn:
-            dao = JobDAO(conn)
-            row = _job(dao, job_id, lock=True)
-            dao.require_archive_editable(job_id)
-            version = "manual-" + fingerprint(body.request_key or uuid4().hex)
-            allow_create = row.change_token == body.edit_token
-            if not allow_create and (
-                body.request_key is None
-                or dao.source_by_version(job_id, version) is None
-            ):
-                raise BusinessError(
-                    ErrorCode.VERSION_CONFLICT, "岗位已经更新，请刷新后再修改来源。"
-                )
-            base = dao.read_current_fact(job_id, include_recruiting_contacts=True)
-            return self._manual(
-                dao,
-                body,
-                row.source_system,
-                row.source_job_key,
-                version,
-                allow_create=allow_create,
-                base=base,
-            )
-
-    def _manual(
-        self,
-        dao: JobDAO,
-        body: CreateJob,
-        system: str,
-        key: str,
-        version: str,
-        *,
-        allow_create: bool = True,
-        base=None,
-    ) -> JobDetail:
-        payload = body.model_dump(
-            mode="json",
-            exclude_unset=True,
-            exclude={
-                "request_key": True,
-                "edit_token": True,
-                "details": {"contacts": {"__all__": set(CONTACT_CHANNELS)}},
-            },
-        )
-        receipt = dao.ingest(
-            system,
-            key,
-            version,
-            self._manual_digest(body, payload),
-            JobIngestMethod.MANUAL,
-            MANUAL_PARSER,
-            self.actor,
-            jd_text=body.jd_text,
-            structured_content=payload,
-        )
-        job_id, task_id = receipt["job_id"], receipt["task_id"]
-        if dao.snapshot(task_id) is not None:
-            return _detail(dao, job_id)
-        if not allow_create:
-            raise BusinessError(
-                ErrorCode.VERSION_CONFLICT, "岗位已经更新，请刷新后再修改来源。"
-            )
-        now = database_now(dao.connection)
-        if not dao.claim_task(task_id, self.actor, now, now + timedelta(minutes=1)):
-            raise BusinessError(
-                ErrorCode.VERSION_CONFLICT, "此来源的解析任务已由其他工作者处理。"
-            )
-        if not dao.finish_task(
-            task_id,
-            self.actor,
-            now,
-            raw_text=body.jd_text,
-            parsed_json=payload,
-            quality_status=JobQualityStatus.PASSED,
-        ):
-            raise BusinessError(
-                ErrorCode.VERSION_CONFLICT, "无法完成手工来源的解析记录。"
-            )
-        parent = _job(dao, job_id, lock=True)
-        if parent.current_input_id != receipt["source_id"]:
-            dao.select_source(
-                job_id, receipt["source_id"], parent.change_token, self.actor
-            )
-        fields, details = self._archive_values(dao, job_id, body, base=base)
-        if base is not None:
-            fields = {
-                key: base["profile"][key]
-                for key in JobProfileFields.model_fields
-                if key in base["profile"]
-            } | fields
-            details = _inherited_details(base, set(details)) | details
-        materialize_current(
-            dao,
-            job_id,
-            task_id,
-            self.actor,
-            fields=fields,
-            details=details,
-        )
-        action = "replace_source" if isinstance(body, ReplaceJobSource) else "create"
-        self._record(dao, job_id, action)
-        return _detail(dao, job_id)
-
-    def _manual_digest(self, body, payload):
-        channels = [
-            {
-                key: getattr(row, key).get_secret_value()
-                if getattr(row, key) is not None
-                else None
-                for key in CONTACT_CHANNELS.keys() & row.model_fields_set
-            }
-            for row in body.details.contacts
-        ]
-        if any(value is not None for row in channels for value in row.values()):
-            return self.crypto.identity_hash(
-                "job-contact",
-                "manual-source-v1",
-                canonical([payload, channels]).decode(),
-            ).hex()
-        return (
-            fingerprint([payload, channels]) if any(channels) else fingerprint(payload)
-        )
-
     def _detail_fields(self, job_id, body, *, base=None):
         data = {
             key: [row.model_dump() for row in getattr(body.details, key)]
@@ -291,10 +154,7 @@ class JobService:
             for input_row in body.details.contacts:
                 item = input_row.model_dump(exclude={*CONTACT_CHANNELS, "contact_id"})
                 if input_row.contact_id is not None:
-                    if (
-                        not isinstance(body, EditJob)
-                        or input_row.contact_id not in current_by_id
-                    ):
+                    if input_row.contact_id not in current_by_id:
                         raise BusinessError(
                             ErrorCode.INVALID_REQUEST,
                             "联系人不属于当前岗位档案，请重新读取。",
@@ -402,23 +262,55 @@ class JobService:
             )
         return fields, details
 
-    def edit(self, job_id: int, body: EditJob) -> JobDetail:
-        with self.write_engine.begin() as conn:
+    def edit(self, job_id: int, body: EditJob) -> tuple[JobDetail, bool]:
+        """Save facts and recruiting changes atomically under one starting token."""
+        with search_transaction(self.write_engine) as conn:
             dao = JobDAO(conn)
             current = _job(dao, job_id, lock=True)
             dao._check_edit_token(current, body.edit_token)
-            base = dao.read_current_fact(job_id, include_recruiting_contacts=True)
-            fields, details = self._archive_values(dao, job_id, body, base=base)
-            if save_current(
-                dao,
-                job_id,
-                body.edit_token,
-                self.actor,
-                fields=fields,
-                details=details,
+            recruiting = body.recruiting
+            has_facts = bool(
+                body.profile.model_fields_set or body.details.model_fields_set
+            )
+            if (
+                has_facts
+                and recruiting is not None
+                and current.status == JobStatus.RECRUITING
+                and recruiting.status != JobStatus.RECRUITING
             ):
-                self._record(dao, job_id, "edit_profile")
-            return _detail(dao, job_id)
+                self._update_recruiting(
+                    dao,
+                    current,
+                    UpdateRecruiting(
+                        edit_token=current.change_token,
+                        **recruiting.model_dump(exclude_unset=True),
+                    ),
+                )
+                recruiting = None
+                current = _job(dao, job_id, lock=True)
+            if has_facts or body.recruiting is None:
+                base = dao.read_current_fact(job_id, include_recruiting_contacts=True)
+                fields, details = self._archive_values(dao, job_id, body, base=base)
+                if save_current(
+                    dao,
+                    job_id,
+                    current.change_token,
+                    self.actor,
+                    fields=fields,
+                    details=details,
+                ):
+                    self._record(dao, job_id, "edit_profile")
+                    current = _job(dao, job_id, lock=True)
+            if recruiting is not None:
+                return self._update_recruiting(
+                    dao,
+                    current,
+                    UpdateRecruiting(
+                        edit_token=current.change_token,
+                        **recruiting.model_dump(exclude_unset=True),
+                    ),
+                )
+            return _detail(dao, job_id), False
 
     def portrait(self, job_id: int) -> JobPortraitView | None:
         with self.engine.connect() as conn:
@@ -441,7 +333,7 @@ class JobService:
             raise BusinessError(
                 ErrorCode.DEPENDENCY_UNAVAILABLE, "岗位画像的模型服务尚未启用。"
             )
-        with self.write_engine.begin() as conn:
+        with search_transaction(self.write_engine) as conn:
             job = _job(JobDAO(conn), job_id, lock=True)
             if job.status != JobStatus.RECRUITING or job.confirmed_at is None:
                 raise BusinessError(
@@ -461,7 +353,7 @@ class JobService:
     def calibrate_portrait(
         self, job_id: int, body: UpdateJobPortrait
     ) -> JobPortraitView:
-        with self.write_engine.begin() as conn:
+        with search_transaction(self.write_engine) as conn:
             dao = JobDAO(conn)
             _job(dao, job_id, lock=True)
             result = JobPortraitDAO(conn).calibrate(job_id, body, self.actor)
@@ -477,7 +369,7 @@ class JobService:
         *,
         enabled: bool,
     ) -> JobPortraitView:
-        with self.write_engine.begin() as conn:
+        with search_transaction(self.write_engine) as conn:
             dao = JobDAO(conn)
             _job(dao, job_id, lock=True)
             result = JobPortraitDAO(conn).set_condition_enabled(
@@ -507,7 +399,7 @@ class JobService:
             list(pool.map(self.dispatch_portraits, job_ids))
 
     def publish(self, job_id: int, edit_token: int) -> tuple[JobDetail, bool]:
-        with self.write_engine.begin() as conn:
+        with search_transaction(self.write_engine) as conn:
             dao = JobDAO(conn)
             row = _job(dao, job_id, lock=True)
             if row.status == JobStatus.RECRUITING:
@@ -551,13 +443,6 @@ class JobService:
                     queued.append(job_id)
         return results, queued
 
-    def update_recruiting(
-        self, job_id: int, body: UpdateRecruiting
-    ) -> tuple[JobDetail, bool]:
-        with self.write_engine.begin() as conn:
-            dao = JobDAO(conn)
-            return self._update_recruiting(dao, _job(dao, job_id, lock=True), body)
-
     def _update_recruiting(
         self, dao, row, body: UpdateRecruiting
     ) -> tuple[JobDetail, bool]:
@@ -596,43 +481,30 @@ class JobService:
         self._record(dao, row.id, "publish_job" if publishing else "update_recruiting")
         return _detail(dao, row.id), queued
 
-    def select_source(
-        self, job_id: int, source_id: int, edit_token: int
-    ) -> tuple[JobDetail, int | None]:
-        with self.write_engine.begin() as conn:
-            dao = JobDAO(conn)
-            head = _job(dao, job_id, lock=True)
-            changed = dao.select_source(job_id, source_id, edit_token, self.actor)
-            task_id = None
-            if changed:
-                origin = (
-                    dao.snapshot(head.parse_snapshot_id)
-                    if head.parse_snapshot_id
-                    else None
-                )
-                if origin is None or origin.input_id != source_id:
-                    source = dao.read_source(source_id)
-                    if source.file_id is None and not source.jd_text:
-                        raise BusinessError(
-                            ErrorCode.INVALID_REQUEST,
-                            "此来源没有可重新解析的岗位正文或文件。",
-                        )
-                    task_id = dao.retry_parse(
-                        source_id,
-                        self.intake.parser_version,
-                        self.actor,
-                        reuse_pending=True,
-                    )
-                self._record(dao, job_id, "select_source")
-            return _detail(dao, job_id), task_id
+    def parse_snapshot(self, job_id: int, task_id: int) -> JobSnapshot:
+        with self.engine.connect() as conn:
+            row = JobDAO(conn).snapshot(task_id, job_id=job_id)
+            if row is None:
+                raise BusinessError(ErrorCode.NOT_FOUND, "该岗位的解析结果不存在。")
+            return JobSnapshot(
+                id=str(row.id),
+                raw_text=row.raw_text,
+                parsed_json=row.parsed_json,
+                field_confidence=row.field_confidence,
+                quality_status=row.quality_status,
+                quality_findings=row.quality_findings,
+            )
 
-    def sources(self, job_id: int) -> list[JobSource]:
+    def sources(self, job_id: int, *, sources_only: bool = False) -> list[JobSource]:
         with self.engine.connect() as conn:
             dao = JobDAO(conn)
             parent = _job(dao, job_id)
             attempts = defaultdict(list)
             snapshot_text = {}
-            for row in dao.source_attempts(job_id):
+            if sources_only:
+                for row in dao.source_snapshot_texts(job_id):
+                    snapshot_text.setdefault(row.input_id, row.raw_text)
+            for row in () if sources_only else dao.source_attempts(job_id):
                 snapshot = None
                 if row.snapshot_id is not None:
                     snapshot = JobSnapshot(
@@ -656,6 +528,13 @@ class JobService:
                         finished_at=api_time(row.finished_at),
                         failure_code=row.failure_code,
                         failure_reason=row.failure_reason,
+                        review_pending=(
+                            row.input_id == parent.current_input_id
+                            and not attempts[row.input_id]
+                            and isinstance(row.snapshot_parsed_json, dict)
+                            and row.snapshot_parsed_json.get("archive_review")
+                            == "pending"
+                        ),
                         snapshot=snapshot,
                     )
                 )
@@ -803,15 +682,3 @@ def _detail(dao, job_id):
         details=details,
         selected_source_id=idstr(row.current_input_id),
     )
-
-
-def _inherited_details(base, overwritten):
-    return {
-        table: [
-            {key: row[key] for key in row.keys() - ROW_METADATA}
-            | ({"preserve_contact_id": row["id"]} if table == "job_contact" else {})
-            for row in rows
-        ]
-        for table, rows in base["details"].items()
-        if table not in overwritten
-    }

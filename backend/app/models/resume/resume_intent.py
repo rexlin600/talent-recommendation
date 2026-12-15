@@ -56,18 +56,18 @@ resume_intent = Table(
     *audit_columns(),
     Column(
         "expected_position_concept_code",
-        mysql.CHAR(8, collation="utf8mb4_bin"),
+        mysql.CHAR(12, collation="utf8mb4_bin"),
         comment="期望岗位对应的标准职位编码",
     ),
     Column(
         "expected_industry_concept_code",
-        mysql.CHAR(8, collation="utf8mb4_bin"),
+        mysql.CHAR(12, collation="utf8mb4_bin"),
         comment="期望行业对应的标准行业编码",
     ),
     Column("expected_function", mysql.VARCHAR(128), comment="简历所述期望职能名称"),
     Column(
         "expected_function_concept_code",
-        mysql.CHAR(8, collation="utf8mb4_bin"),
+        mysql.CHAR(12, collation="utf8mb4_bin"),
         comment="期望职能对应的标准职能编码",
     ),
     Column(

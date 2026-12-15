@@ -119,7 +119,7 @@ async function save() {
   pending.value = true
   error.value = ''
   try {
-    const updated = await talentApi.updateDirectory(active.id, changes, signal)
+    const updated = await talentApi.save(active.id, changes, signal)
     if (signal.aborted) return
     reset()
     notice.value = '已保存。'

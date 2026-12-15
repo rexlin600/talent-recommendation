@@ -41,7 +41,7 @@ resume_education = Table(
     Column("major_name", mysql.VARCHAR(192), comment="专业名称"),
     Column(
         "major_concept_code",
-        mysql.CHAR(8, collation="utf8mb4_bin"),
+        mysql.CHAR(12, collation="utf8mb4_bin"),
         comment="kb_major.major_code 标准专业编码",
     ),
     Column("degree_name", mysql.VARCHAR(80), comment="学位名称"),

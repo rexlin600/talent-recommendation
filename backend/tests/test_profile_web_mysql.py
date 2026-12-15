@@ -66,7 +66,7 @@ class ProfileWebMySQLTests(unittest.TestCase):
         self.client = self.enterContext(
             TestClient(create_app(Mock(engine=self.engine, actor="test")))
         )
-        self.path = f"/v1/talents/{self.owner}/profile"
+        self.path = f"/v1/talent-portraits/{self.owner}"
         self.body = {
             "expectedTalentVersion": 7,
             "expectedProfileVersion": 0,

@@ -1,9 +1,15 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { jobQualityStatuses, type JobSource } from '../../api/jobs'
+import type { components } from '../../api/schema'
 import { jobLocatorLabel } from './jobProfileFields'
 
-const props = defineProps<{ snapshot: NonNullable<JobSource['attempts'][number]['snapshot']> }>()
+const props = defineProps<{
+  snapshot: NonNullable<JobSource['attempts'][number]['snapshot']>
+  evidence?: components['schemas']['ParseEvidence']
+  loading: boolean
+  error: string
+}>()
 
 const view = ref<'fields' | 'parsedJson' | 'fieldConfidence'>('fields')
 watch(
@@ -21,26 +27,24 @@ function text(value: unknown) {
   return typeof value === 'string' ? value.trim() : ''
 }
 
-const rows = computed(() =>
-  Object.entries(object(object(props.snapshot.parsedJson).evidence)).flatMap(([field, records]) =>
-    Array.isArray(records)
-      ? records.flatMap((item, index) => {
-          const evidence = object(item)
-          const quote = text(evidence.quote)
-          return quote
-            ? [
-                {
-                  key: `${field}:${index}`,
-                  label: text(evidence.label) || field,
-                  quote,
-                  location: jobLocatorLabel(evidence.locator),
-                },
-              ]
-            : []
-        })
-      : [],
-  ),
-)
+function locationLabel(value: string | null | undefined) {
+  if (!value) return ''
+  try { return jobLocatorLabel(JSON.parse(value)) } catch { return value }
+}
+
+const rows = computed(() => {
+  const labels = object(object(props.snapshot.parsedJson).evidence)
+  return (props.evidence?.evidence ?? []).map((item, index) => {
+    const group = labels[item.field]
+    const label = Array.isArray(group) ? text(object(group[0]).label) : ''
+    return {
+      key: `${item.field}:${index}`,
+      label: label || item.field,
+      quote: item.quote,
+      location: locationLabel(item.location),
+    }
+  })
+})
 const findings = computed(() => {
   const values = props.snapshot.qualityFindings
   if (!Array.isArray(values)) return []
@@ -75,6 +79,8 @@ const findings = computed(() => {
     </button>
   </div>
   <pre v-if="view !== 'fields'" class="source-text">{{ JSON.stringify(snapshot[view], null, 2) }}</pre>
+  <p v-else-if="loading" class="secondary" role="status">正在读取字段证据…</p>
+  <p v-else-if="error" class="secondary" role="alert">{{ error }}</p>
   <div v-else-if="rows.length" class="detail-table-wrap">
     <table class="detail-table" aria-label="字段原文映射">
       <thead>

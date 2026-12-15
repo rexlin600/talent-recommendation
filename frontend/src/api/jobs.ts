@@ -51,7 +51,6 @@ export type JobBatch = Schema['JobBatch']
 export type JobList = Schema['JobPage']
 type JobPublishTarget = Schema['JobPublishTarget']
 export type JobPublishResult = Schema['JobPublishResult']
-export type JobActivity = Schema['JobActivity']
 
 export function jobPublishBlocker(job: JobList['list'][number]) {
   if (job.status === 2) return '岗位已在招聘中。'
@@ -65,44 +64,36 @@ type JobSearch = NonNullable<operations['searchJobs']['parameters']['query']>
 const base = '/v1/jobs'
 const segment = encodeURIComponent
 const jobPath = (id: string) => '/' + segment(id)
-const sourcePath = (id: string, sourceId: string) => jobPath(id) + '/sources/' + segment(sourceId)
 const factsPath = (id: string) => jobPath(id) + '/facts'
 
 export const jobError = (error: unknown, fallback = '岗位操作未完成，请重试。') =>
   error instanceof Error && error.name !== 'AbortError' ? error.message : fallback
 
 const { get, send } = createApi(base)
+const portraitApi = createApi('/v1/job-portraits')
 
 export const jobApi = {
   paste: (body: Schema['PasteJob']) => send<JobPasteReceipt>('/paste', 'POST', body),
-  list: (params: JobSearch, signal?: AbortSignal) => get<JobList>(withQuery('', params), signal),
-  create: (body: Partial<JobProfileInput> & { jdText?: string; requestKey?: string }) =>
-    send<JobDetail>('', 'POST', body),
-  replaceSource: (
-    id: string,
-    body: Partial<JobProfileInput> & { editToken: number; jdText?: string; requestKey?: string },
-  ) => send<JobDetail>(jobPath(id) + '/sources', 'POST', body),
-  activity: (id: string, signal?: AbortSignal) => get<JobActivity[]>(jobPath(id) + '/history', signal),
-  detail: (id: string, signal?: AbortSignal) => get<JobDetail>(jobPath(id), signal),
-  save: (id: string, editToken: number, body: JobProfileInput) =>
-    send<JobDetail>(factsPath(id), 'PUT', { ...body, editToken }),
-  publishMany: (jobs: JobPublishTarget[]) => send<JobPublishResult[]>('/publish', 'POST', { jobs }),
-  portrait: (id: string, signal?: AbortSignal) => get<JobPortrait | null>(jobPath(id) + '/portrait', signal),
-  requestPortrait: (id: string) => send<JobPortrait>(jobPath(id) + '/portrait', 'POST'),
-  calibratePortrait: (id: string, body: Schema['UpdateJobPortrait']) =>
-    send<JobPortrait>(jobPath(id) + '/portrait', 'PUT', body),
-  deletePortraitCondition: (id: string, conditionId: string, expectedChangeToken: string) =>
-    send<JobPortrait>(
-      withQuery(jobPath(id) + '/portrait/conditions/' + segment(conditionId), { expectedChangeToken }),
-      'DELETE',
-    ),
-  recruiting: (id: string, body: Schema['UpdateRecruiting']) =>
-    send<JobDetail>(jobPath(id) + '/recruiting', 'PATCH', body),
-  selectSource: (id: string, sourceId: string, editToken: number) =>
-    send<JobDetail>(sourcePath(id, sourceId) + '/select', 'POST', { editToken }),
   upload(files: File[], batchKey: string) {
     return uploadFiles<JobBatch>('job', files, { batchKey })
   },
+  list: (params: JobSearch, signal?: AbortSignal) => get<JobList>(withQuery('', params), signal),
+  detail: (id: string, signal?: AbortSignal) => get<JobDetail>(jobPath(id), signal),
+  save: (
+    id: string,
+    editToken: number,
+    body: Partial<JobProfileInput> & { recruiting?: NonNullable<Schema['EditJob']['recruiting']> },
+  ) => send<JobDetail>(factsPath(id), 'PUT', { ...body, editToken }),
+  publishMany: (jobs: JobPublishTarget[]) => send<JobPublishResult[]>('/publish', 'POST', { jobs }),
+  requestPortrait: (id: string) => portraitApi.send<JobPortrait>(jobPath(id), 'POST'),
+  portrait: (id: string, signal?: AbortSignal) => portraitApi.get<JobPortrait | null>(jobPath(id), signal),
+  calibratePortrait: (id: string, body: Schema['UpdateJobPortrait']) =>
+    portraitApi.send<JobPortrait>(jobPath(id), 'PUT', body),
+  deletePortraitCondition: (id: string, conditionId: string, expectedChangeToken: string) =>
+    portraitApi.send<JobPortrait>(
+      withQuery(jobPath(id) + '/conditions/' + segment(conditionId), { expectedChangeToken }),
+      'DELETE',
+    ),
 }
 
 export function newJobIntakeKey() {

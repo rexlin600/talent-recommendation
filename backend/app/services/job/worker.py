@@ -14,6 +14,7 @@ from app.common.enums.job_enums import (
     JobStatus,
 )
 from app.common.util.database_util import database_now
+from app.core.search.events import search_transaction
 from app.dao.job.archive import JobDAO
 from app.dao.system.operations import write_operation_log
 from app.exception.errors import BusinessError, MissingSetting
@@ -237,7 +238,7 @@ class JobWorker:
         return "failed" if written else "deferred"
 
     def _finish(self, attempt, owner, result) -> bool:
-        with self.intake.write_engine.begin() as conn:
+        with search_transaction(self.intake.write_engine) as conn:
             dao = JobDAO(conn)
             head = dao.get(attempt.job_id, lock=True)
             if head is None:
@@ -261,6 +262,15 @@ class JobWorker:
                 )
                 parsed["profile"] = snapshot_value(result.profile)
                 parsed["details"] = snapshot_value(result.details)
+            if (
+                head.parse_snapshot_id is not None
+                and head.current_input_id == attempt.input_id
+                and result.snapshot["quality_status"] != JobQualityStatus.BLOCKED
+            ):
+                previous = dao.snapshot(head.parse_snapshot_id, job_id=head.id)
+                if previous is not None and previous.input_id == attempt.input_id:
+                    result.snapshot["parsed_json"]["archive_review"] = "pending"
+                    publish = False
             if not dao.finish_task(
                 attempt.id, owner, database_now(conn), **result.snapshot
             ):

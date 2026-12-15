@@ -218,6 +218,12 @@ class VectorStore:
         return result
 
     @_operation
+    def owner_ids(self, domain: Domain, tenant_id: int) -> set[int]:
+        key = f"{domain}_id"
+        rows = self._rows(domain, f"tenant_id == {_number(tenant_id)}", ["id", key])
+        return {row[key] for row in rows}
+
+    @_operation
     def manifest(self, domain: Domain, tenant_id: int):
         """Read versioned scope identities for the offline snapshot audit."""
         fields = [

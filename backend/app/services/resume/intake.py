@@ -32,10 +32,9 @@ from app.common.constants.resume_parser_constants import (
 from app.common.constants.storage_constants import OBJECT_STORAGE_ERRORS
 from app.common.enums.resume_enums import IngestMethod, ResumeChannel, ResumeStatus
 from app.common.util.database_util import database_lock, database_now
-from app.common.util.datetime_util import api_time, database_time
+from app.common.util.datetime_util import api_time
 from app.common.util.download_util import attachment, open_stored_file
 from app.common.util.file_util import original_key
-from app.common.util.resume_crypto_util import structured_source_cipher
 from app.common.util.resume_file_util import decode_text, docx_text, mail_text
 from app.common.util.resume_response_util import (
     talent_construction_path,
@@ -49,7 +48,7 @@ from app.common.util.resume_upload_util import (
     intake_file_id,
     upload_has_changed,
 )
-from app.common.util.value_util import canonical, fingerprint
+from app.common.util.value_util import fingerprint
 from app.core.config import Settings
 from app.core.task.job_logging import log_job_step
 from app.dao.resume.archive import ResumeDAO
@@ -70,7 +69,6 @@ from app.schemas.common.response import Page
 from app.schemas.resume.request import (
     IntakeMetadata,
     PastedResume,
-    StructuredIntake,
 )
 from app.schemas.resume.response import (
     BatchDetail,
@@ -373,75 +371,6 @@ class IntakeService:
                 )
         except (*OBJECT_STORAGE_ERRORS, SQLAlchemyError):
             logger.warning("暂未清理未登记的简历原件，等待定时清理")
-
-    def ingest_structured(self, body: StructuredIntake) -> IntakeReceipt:
-        derived = {
-            "basic": {"total_work_months", "work_start_year_inferred"},
-            "intents": {"__all__": {"expected_city_code"}},
-        }
-        identity = body.profile.model_dump(mode="json", by_alias=True, exclude=derived)
-        source = body.profile.model_dump(
-            mode="json", by_alias=True, exclude=derived, exclude_unset=True
-        )
-        # Keep the structured source text under its original evidence keys.
-        for document in (identity, source):
-            basic = document.get("basic", {})
-            for field in ("ethnicity", "currentLocation"):
-                if (raw := basic.pop(f"{field}Raw", None)) is not None:
-                    basic[field] = raw
-            for intent in document.get("intents", []):
-                if (raw := intent.pop("expectedCityRaw", None)) is not None:
-                    intent["expectedCity"] = raw
-        # Preserve replay for structured archives from before these optional fields existed.
-        additions = {
-            "basic": (
-                "birthDay",
-                "nativePlace",
-                "politicalStatus",
-                "sourceLocationNote",
-                "workStartMonth",
-            ),
-            "education": ("coursework", "activityDescription", "isUnifiedAdmission"),
-            "intents": (
-                "workArrangement",
-                "preferenceNote",
-                "availableOn",
-                "reportedOn",
-                "nightShiftAcceptance",
-                "rotatingShiftAcceptance",
-                "travelAcceptance",
-                "onSiteAssignmentAcceptance",
-                "maxTravelDaysPerMonth",
-            ),
-            "certificates": ("credentialScope", "validityNote"),
-            "languages": ("abilityName",),
-            "awards": ("validUntil",),
-            "evaluation": ("summary",),
-        }
-        for group, fields in additions.items():
-            rows = (
-                identity[group]
-                if isinstance(identity[group], list)
-                else [identity[group]]
-            )
-            for row in rows:
-                for field in fields:
-                    if row[field] is None:
-                        del row[field]
-        cipher = structured_source_cipher(self.settings.resume_data_key)
-        encrypted = cipher.encrypt(canonical(source)).decode("ascii")
-        with self.engine.begin() as connection:
-            return self._register_document(
-                connection,
-                channel_code=body.channel_code,
-                ingest_method=body.ingest_method,
-                fetched_at=database_time(body.fetched_at),
-                source_key=body.source_key,
-                source_url=body.source_url,
-                sha256=sha256(canonical(identity)).hexdigest(),
-                structured_content={"encryptedProfile": encrypted},
-                identity_match_allowed=body.identity_match_allowed,
-            )
 
     def paste(self, body: PastedResume) -> IntakeReceipt:
         blob = body.text.encode("utf-8")

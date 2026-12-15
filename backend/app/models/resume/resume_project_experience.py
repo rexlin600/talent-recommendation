@@ -48,18 +48,18 @@ resume_project_experience = Table(
     *audit_columns(),
     Column(
         "position_concept_code",
-        mysql.CHAR(8, collation="utf8mb4_bin"),
+        mysql.CHAR(12, collation="utf8mb4_bin"),
         comment="该段经历对应的标准职位编码",
     ),
     Column(
         "industry_concept_code",
-        mysql.CHAR(8, collation="utf8mb4_bin"),
+        mysql.CHAR(12, collation="utf8mb4_bin"),
         comment="该段经历对应的标准行业编码",
     ),
     Column("function_name", mysql.VARCHAR(128), comment="该段经历所述的实际职能名称"),
     Column(
         "function_concept_code",
-        mysql.CHAR(8, collation="utf8mb4_bin"),
+        mysql.CHAR(12, collation="utf8mb4_bin"),
         comment="该段经历对应的标准职能编码",
     ),
     **MYSQL_TABLE_OPTIONS,

@@ -14,6 +14,7 @@ from app.common.util.database_util import locked_insert, one
 from app.common.util.resume_profile_util import redact_resume_text
 from app.common.util.resume_text_util import resume_lookup_key
 from app.dao.job.portrait import JobPortraitDAO
+from app.dao.knowledge import directory
 from app.dao.resume.archive import ResumeDAO
 from app.dao.talent import construction
 from app.exception.error_codes import ErrorCode
@@ -32,7 +33,8 @@ from app.models.resume import resume, resume_archive_source, resume_archive_stat
 from app.models.talent import talent_portrait
 from app.schemas.knowledge.mapping import MappingSelection
 from app.schemas.resume.profile import ResumeProfile
-from app.services.knowledge import mapping_catalog
+from app.services.knowledge import mapping_catalog, monitor
+from app.services.knowledge.ops_occurrence import sync as sync_operations
 from app.services.resume.archive_semantics_review import (
     apply_archive_semantic_review,
     current_archive_semantic_fields,
@@ -81,6 +83,14 @@ def mapping_request_hash(body):
     value = body.model_dump(mode="json")
     if not value.get("selected_only"):
         value.pop("selected_only", None)
+    if value.get("group") is None:
+        value.pop("group", None)
+    if value.get("new_term") and value["new_term"].get("language_kind") is None:
+        value["new_term"].pop("language_kind", None)
+    if value.get("new_term") and value["new_term"].get("language_tags") is None:
+        value["new_term"].pop("language_tags", None)
+    if value.get("new_term") and value["new_term"].get("language_tag") is None:
+        value["new_term"].pop("language_tag", None)
     for item in value["items"]:
         if not item.get("sense"):
             item.pop("sense", None)
@@ -105,7 +115,7 @@ class MappingReviewService:
             connection.execution_options(isolation_level="READ COMMITTED")
             # Subject identities never change. End this read before acquiring
             # parent locks so it cannot establish a stale transaction snapshot.
-            initial = self._subjects(connection, body.items)
+            initial = {} if body.group else self._subjects(connection, body.items)
             connection.rollback()
             scopes = {kind for _, kind, _ in initial.values()}
             namespace = (
@@ -120,6 +130,38 @@ class MappingReviewService:
                 return self._decide(
                     connection, body, request_key, request_hash, initial, namespace
                 )
+
+    @staticmethod
+    def _group_rows(connection, body):
+        group = body.group
+        ids = monitor.current_sources(connection, body.catalog)
+        key = (body.catalog, group.sense)
+        rows = directory.manual_group_members(connection, ids, {key}).get(key, ())
+        if not rows or len(rows) > directory.MAX_GROUP_DECISIONS:
+            raise resume_conflict("当前分组不可整组操作，请刷新或逐项选择")
+        if directory.manual_group_token(rows) != group.token:
+            raise resume_conflict("分组来源或修订已变化，请刷新后重新核对")
+        return rows
+
+    @classmethod
+    def _group_selections(cls, connection, body):
+        rows = cls._group_rows(connection, body)
+        excluded = set(body.group.exclude_ids)
+        present = {str(row["id"]) for row in rows}
+        if not excluded <= present or excluded == present:
+            raise resume_conflict("排除范围已变化或没有可处理的来源")
+        return [
+            MappingSelection(
+                id=str(row["id"]),
+                revision=row["revision"],
+                sense=body.group.sense,
+                auto_revision=str(row["auto_revision"])
+                if row["auto_revision"]
+                else None,
+            )
+            for row in rows
+            if str(row["id"]) not in excluded
+        ]
 
     def _decide(self, connection, body, request_key, request_hash, initial, namespace):
         review = audit_kb_mapping_review
@@ -150,6 +192,11 @@ class MappingReviewService:
             raise resume_conflict("该请求编号已用于不同的审核决定")
         if request["result"] is not None:
             return _receipt(request["result"])
+        group = body.group
+        if group:
+            selected = self._group_selections(connection, body)
+            initial = self._subjects(connection, selected)
+            body = body.model_copy(update={"items": selected, "selected_only": True})
         conflicts = {}
         selections = list(body.items)
         explicit_ids = {item.id for item in selections}
@@ -158,6 +205,16 @@ class MappingReviewService:
             selections.extend(linked)
             initial |= self._subjects(connection, linked)
         work = self._prepare(connection, body, selections, initial, conflicts)
+        if group:
+            if conflicts or any(
+                row["status"] not in ("manual", "deferred")
+                for *_, rows in work
+                for row in rows
+            ):
+                raise resume_conflict("分组中有来源已变化，请刷新后重新核对")
+            # Verify membership again after the normal parent/source write locks.
+            # No newly arrived or altered source can silently enter this decision.
+            self._group_rows(connection, body)
         manual_keys = {
             (row["term_key"], tuple(sorted(row["qualifiers"])))
             for *_, items in work
@@ -173,6 +230,8 @@ class MappingReviewService:
             ]
         work = [entry for entry in work if entry[-1]]
         target = self._target(connection, body, work, conflicts)
+        if group and conflicts:
+            raise resume_conflict("分组中有来源不符合本次决定，请逐项处理或排除后重试")
         self._publish_aliases(connection, body, work, target)
         receipt = {
             "requestKey": request_key,
@@ -219,6 +278,32 @@ class MappingReviewService:
                     "publishAlias": body.publish_alias,
                 },
             )
+        )
+        affected = {row["id"] for *_, rows in work for row in rows}
+        if affected:
+            # Applying a job binding can republish the portrait, giving current
+            # field locators new IDs. The same receipt identifies both versions.
+            occurrence = audit_kb_mapping_occurrence.c
+            affected.update(
+                connection.scalars(
+                    select(occurrence.id).where(occurrence.review_id == request["id"])
+                )
+            )
+        applied = (
+            {
+                row_id: (
+                    body.action,
+                    "manual",
+                    bool(body.publish_alias and target),
+                    request["created_at"],
+                )
+                for row_id in affected
+            }
+            if body.action in ("create", "bind", "ignore")
+            else None
+        )
+        sync_operations(
+            connection, ids=affected, applied=applied, actor=self.archive.actor
         )
         return receipt
 
@@ -601,6 +686,12 @@ class MappingReviewService:
         for *_, items in work:
             for row in items:
                 original = row["original"]
+                if any(
+                    marker in original for marker in ("[联系方式]", "[邮箱]", "[电话]")
+                ):
+                    raise resume_conflict(
+                        "脱敏词条不能发布为正式别名，请取消别名选项后再绑定"
+                    )
                 qualifiers = tuple(row["qualifiers"])
                 key = (resume_lookup_key(original), qualifiers)
                 if not key[0] or key in published:

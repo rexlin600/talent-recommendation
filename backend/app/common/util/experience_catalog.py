@@ -4,6 +4,7 @@ import re
 from collections import defaultdict
 from dataclasses import dataclass
 
+from app.common.util.knowledge_util import catalog_array
 from app.common.util.project_industry_context import employer_nature_label
 from app.common.util.resume_text_util import resume_lookup_key
 
@@ -72,6 +73,16 @@ class ExperienceClue:
     relationship: str | None = None
 
 
+def function_redirect(rules):
+    refs = {
+        str(rule["ref"]) for rule in catalog_array(rules)
+        if isinstance(rule, dict) and rule.get("canonical") is True
+        and rule.get("catalog") == "function" and rule.get("relation") == "EQUIVALENT"
+        and rule.get("enabled", True) and rule.get("ref")
+    }
+    return next(iter(refs)) if len(refs) == 1 else None
+
+
 def canonical_catalog_entry(code, entries):
     """Follow verified redirects without conflating an ancestor and a canonical concept."""
     seen = set()
@@ -79,7 +90,7 @@ def canonical_catalog_entry(code, entries):
         entry = entries.get(current)
         if not entry:
             return None
-        code = entry.get("standard_code")
+        code = entry.get("canonical_ref") or entry.get("standard_code")
         if not code or str(code) == current:
             return entry
         seen.add(current)

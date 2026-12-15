@@ -4,7 +4,7 @@ from unittest.mock import patch
 from sqlalchemy import create_engine
 
 from app.schemas.talent.directory import TalentDirectorySearch
-from app.services.talent.directory import get_talent, list_talents
+from app.services.talent.directory import get_talent, get_talent_resumes, list_talents
 from app.services.talent.profile.display import item_fields
 
 
@@ -269,7 +269,10 @@ class TalentDirectoryFieldsTests(unittest.TestCase):
         self.assertEqual(first.expected_title, "标准职位")
         self.assertEqual(second.expected_title, "主意向")
         self.assertEqual(
-            [(row.resume_id, row.is_primary) for row in first.sources],
+            [
+                (row.resume_id, row.is_primary)
+                for row in get_talent_resumes(self.engine, 10)
+            ],
             [
                 ("10", True),
                 ("70", False),

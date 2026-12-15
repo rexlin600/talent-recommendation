@@ -107,7 +107,7 @@ portrait_token     VARCHAR(64)               -- 生效岗位画像令牌
 
 **输入规则**　同一来源行的重复描述保留一份，`source_refs` 记录全部原始字段。按已采纳的来源 ID 区分经历，不根据同名公司或文案相似度自动合并跨简历记录。项目以 `parent_scope_id` 关联任职。只有标题、孤立环境清单或无可用内容时标为 `insufficient`。实践技能要能在本段活动或成果中定位证据，技术环境和自述分别保存。清洗时保留限定词、否定、职业用语和有效短词。
 
-**长度与交付**　`embedding_text` 上限为 32768 个 UTF-8 字节。当前无本地模型分词器，发布前保守限制整段输入为 8192 个 UTF-8 字节。该限制可能跳过模型实际可接受的长中文段落。超长标为 `too_long`，ES 保留事实供查询，不截尾或切碎。`eligible` 表示可投递，是否送达以发布表和 Milvus 回读为准。
+**长度与交付**　`embedding_text` 上限为 32768 个 UTF-8 字节。当前无本地模型分词器，发布前保守限制整段输入为 8192 个 UTF-8 字节。该限制可能跳过模型实际可接受的长中文段落。超长标为 `too_long`，ES 保留事实供查询，不截尾或切碎。`eligible` 表示可投递，是否送达以 ES 和 Milvus 逐行核对为准。
 
 ## 3　在 Attu 核对一段经历或一个岗位
 
@@ -119,7 +119,8 @@ portrait_token     VARCHAR(64)               -- 生效岗位画像令牌
 ## 4　发布、召回和切换
 
 - `resumeSearchRefresh` 只发布已确认的简历。`talentSearchRefresh` 和 `jobSearchRefresh` 分别按画像和生效来源更新聚合文档。MySQL 保存业务事实、知识词条和别名。本次没有独立简历或知识库向量集合。
-- ES 刷新可见后，`vectorSearchRefresh` 才从 `sys_search_publication` 领取同代任务，按固定顺序重组整段文本。先验摘要，再编码或复用。写前复核代次，写后回读核对行键、版本、摘要和行数。撤回或失效时清理旧代次，失败可重试。ES 和 Milvus 独立确认交付。
+- 事务提交后按域写入 Redis Streams。`searchStreamConsume` 合并同一主体的通知，按最新业务数据重建 ES。ES 刷新可见后，按固定顺序重组原文，校验输入摘要，复用或生成向量。写前复核代次，写后回读核对主键、版本、摘要和数量。未完成的消息留在消费组重试。
+- `talentSearchRefresh` 和 `jobSearchRefresh` 独立核对 MySQL 与 ES，处理漏发、过期和删除。`vectorSearchRefresh` 从 ES 和 Milvus 两侧收集主体，修复缺失、错版和多余的向量。对账不依赖消息留存。调度频率与升级流程见[同步说明](../../schema/README.md#es-增量同步与重建)。
 - 选岗只读已发布数据。ES 走可见性、硬条件、规范词和关键词路径。Milvus 取同版整岗查询向量，在同租户、同模型和模板的任职与项目间一起搜索。首查最多 100 行，命中满额时可在同一时限内扩查，默认上限 400 行。回到 ES 当前快照复验两端 ID、可见性、代次、画像版本、范围和摘要。同一人的多段有效证据均保留，按最佳有效命中计一次。缺失、错版或超时则继续 ES 路径。相似度不能证明时长、资质或同一段实践。
 - 旧窗口与反馈沿用原索引和历史字段。新版回执增加两侧范围、代次和摘要，可从结果定位到命中经历。
 
@@ -130,17 +131,12 @@ portrait_token     VARCHAR(64)               -- 生效岗位画像令牌
 ```sh
 # 在 backend/ 下执行。简历独立换别名，人才和岗位成对切换。
 uv run --locked python -m tools.sync_recommendation_es --rebuild
-# 按发布表进度继续投递，或交由 vectorSearchRefresh 定时执行
+# 按 ES 和 Milvus 的差异补齐向量，或交由 vectorSearchRefresh 定时执行
 uv run --locked python -m tools.sync_vectors --limit 32 --batches 10
 uv run --locked python -m tools.audit_vectors
 ```
 
-```sql
--- 同时核对业务发布与向量交付。历史撤回记录应为零条有效向量。
-SELECT domain, es_status, vector_status, COUNT(*) AS owners, SUM(vector_count) AS expected
-FROM sys_search_publication
-GROUP BY domain, es_status, vector_status;
-```
+审计报告中 `missing`、`unexpected`、`source_mismatch`、`provenance_mismatch` 和 `orphan_scopes` 均应为零。同步期间有变更时，在发布稳定后复查。
 
 重建成功后解除旧经历和条款别名，保留旧物理索引及旧集合。对账通过后再启用在线语义召回。跨库切换没有全局事务。回退时需停写、恢复配套程序、旧别名和集合配置，并按对应版本重新对账。
 

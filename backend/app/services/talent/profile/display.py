@@ -563,7 +563,7 @@ def restore_published_semantics(connection, publication, inputs, *, contexts=Non
     return inputs | {"knowledge": knowledge}
 
 
-def published_findings(connection, publication):
+def published_findings(connection, publication, *, include_assistance=True):
     """Read versioned findings and reconstruct the existing public assistance envelope."""
     f = talent_portrait_finding.c
     records = sorted(
@@ -572,7 +572,7 @@ def published_findings(connection, publication):
             talent_portrait_finding,
             "finding",
             publication,
-            f.finding_type.in_((1, 2, 4)),
+            f.finding_type.in_((1, 2, 4) if include_assistance else (1, 2)),
         ),
         key=lambda entry: (entry[0]["display_order"] or 0, entry[0]["id"]),
     )
@@ -614,6 +614,8 @@ def published_findings(connection, publication):
             risks.append(finding)
     meta = (publication.get("build_meta") or {}).get("model_assistance")
     assistance = (
-        ProfileAssistance.model_validate(meta | {"items": advice}) if meta else None
+        ProfileAssistance.model_validate(meta | {"items": advice})
+        if meta and include_assistance
+        else None
     )
     return strengths, risks, risk_items, assistance

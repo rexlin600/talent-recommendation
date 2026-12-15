@@ -167,20 +167,11 @@ class ParseAttempt(ApiModel):
     failure_reason: str | None = Field(default=None, description="失败原因的公开说明")
 
 
-class HistoryItem(ApiModel):
-    """档案历史操作及对应版本。"""
-
-    action: str = Field(description="本次操作的动作类型")
-    reason: str | None = Field(default=None, description="审核决定或处理结果的依据")
-    created_at: datetime = Field(description="记录创建时间")
-    created_by: str = Field(description="创建人标识")
-
-
 class EvidenceItem(ApiModel):
     """单个字段的原文出处。"""
 
     field: str = Field(description="来源字段名或字段路径")
-    quote: str = Field(description="岗位原始资料的证据引文")
+    quote: str = Field(description="原始资料的证据引文")
     location: str | None = Field(default=None, description="原文位置或证据路径")
 
 
@@ -197,7 +188,7 @@ class ParseEvidence(ApiModel):
 
 
 class SourceEvidence(ApiModel):
-    """简历原文片段与字段的对应关系。"""
+    """解析原文片段与字段的对应关系。"""
 
     field: str = Field(description="来源字段名或字段路径")
     quote: str | None = Field(description="原始引文。历史快照无法唯一恢复时为空。")
@@ -396,7 +387,6 @@ class ResumeDetail(ResumeItem):
         default=None, description="最近一次解析任务"
     )
     invalid_reason: str | None = Field(default=None, description="无效原因")
-    history: list[HistoryItem] = Field(default_factory=list, description="历史操作记录")
     dictionary_labels: dict[str, dict[str, str]] = Field(
         default_factory=dict, description="按词库与引用标识索引的标准词名称"
     )

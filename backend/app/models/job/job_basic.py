@@ -17,7 +17,7 @@ job_basic = _table(
     Column("title", mysql.VARCHAR(192), comment="原始岗位名称"),
     Column(
         "title_concept_code",
-        mysql.CHAR(8, collation="utf8mb4_bin"),
+        mysql.CHAR(12, collation="utf8mb4_bin"),
         comment="标准岗位编码，关联 kb_position；标准名称实时查询",
     ),
     Column(
@@ -35,7 +35,7 @@ job_basic = _table(
     Column("industry_name", mysql.VARCHAR(192), comment="原始行业名称"),
     Column(
         "industry_concept_code",
-        mysql.CHAR(8, collation="utf8mb4_bin"),
+        mysql.CHAR(12, collation="utf8mb4_bin"),
         comment="标准行业编码，关联 kb_industry；标准名称实时查询",
     ),
     Column(

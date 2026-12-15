@@ -40,14 +40,14 @@ export const mappingActionLabels = {
 } as const satisfies Record<MappingDecision['action'], string>
 export const mappingSubjectLabels = { resume: '简历', talent: '人才画像', job: '岗位' } as const
 
-const base = '/v1/knowledge/mappings'
+const base = '/v1/knowledge/operations/mappings'
 export const mappingApi = {
   groups: (query: MappingQuery, signal?: AbortSignal) =>
     request<MappingGroups>(withQuery('/groups', query), { signal }, base),
   occurrences: (query: MappingQuery, signal?: AbortSignal) =>
     request<Page<MappingOccurrence>>(withQuery('/occurrences', query), { signal }, base),
   terms: (query: TermQuery, signal?: AbortSignal) =>
-    request<Page<StandardTerm>>(withQuery('/terms', query), { signal }, base),
+    request<Page<StandardTerm>>(withQuery('/terms', query), { signal }, '/v1/knowledge/management'),
   decide: (body: MappingDecision) =>
     request<MappingReceipt>(
       '/decisions',

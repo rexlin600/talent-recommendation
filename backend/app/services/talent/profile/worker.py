@@ -21,6 +21,7 @@ from app.common.enums.talent_enums import ProfileState
 from app.common.facets import FACET_VERSION
 from app.common.util.database_util import database_lock, database_now, one
 from app.common.util.portrait_version import newer_generator, supported_generator
+from app.core.search.events import changed, search_transaction
 from app.dao.knowledge.catalog import current_lexicon_version
 from app.dao.system.operations import write_operation_log
 from app.dao.talent.construction import lock_talents
@@ -31,7 +32,6 @@ from app.dao.talent.profile import (
     source_manifest,
     validate_evidence,
 )
-from app.dao.talent.search import mark_search_dirty
 from app.models.talent import talent_portrait as profile
 from app.models.talent import talent_portrait_signal
 from app.services.knowledge.skill_candidates import (
@@ -118,7 +118,7 @@ def _change_profile(connection, owner, actor, state, **values):
             **({"failure_code": None, "failure_reason": None} | values),
         )
     )
-    mark_search_dirty(connection, owner)
+    changed(connection, "talent", owner)
 
 
 def _reuse_profile(connection, row, actor):
@@ -169,7 +169,7 @@ class ProfileWorker:
 
     def _stage(self, owner) -> tuple[str, _Staged | None]:
         """Freeze the eligible input under the owner's lock. Nothing is persisted."""
-        with self.engine.begin() as c:
+        with search_transaction(self.engine) as c:
             row = _lock_profile(c, owner)
             if row is None or newer_generator(
                 row["generator_version"], GENERATOR_VERSION
@@ -240,7 +240,7 @@ class ProfileWorker:
         return output
 
     def _fail(self, staged: _Staged, code: str, reason: str) -> str:
-        with self.engine.begin() as c:
+        with search_transaction(self.engine) as c:
             row = _lock_profile(c, staged.owner)
             if (
                 row is None
@@ -282,7 +282,7 @@ class ProfileWorker:
 
     def _publish(self, staged: _Staged, result: dict) -> str:
         """Replace the typed facts and the profile pointer in one transaction."""
-        with self.engine.begin() as c:
+        with search_transaction(self.engine) as c:
             row = _lock_profile(c, staged.owner)
             if (
                 row is None
@@ -327,7 +327,7 @@ class ProfileWorker:
         """
         if self.assistance is not None:
             raise ValueError("历史技能补全仅支持本地执行")
-        with self.engine.begin() as c:
+        with search_transaction(self.engine) as c:
             row = _lock_profile(c, owner)
             if (
                 not row
@@ -386,6 +386,7 @@ class ProfileWorker:
                     .where(profile.c.id == row["id"])
                     .values(lexicon_version=version, updated_by=self.actor)
                 )
+                changed(c, "talent", owner)
                 return "reused"
             publication = dict(row) | {"profile_id": row["id"]}
             contexts = {}

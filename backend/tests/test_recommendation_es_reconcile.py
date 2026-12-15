@@ -10,7 +10,7 @@ from app.core.config import Settings
 from app.core.database.engine import database_engine
 from app.core.search.connection import create_elasticsearch
 from app.services.recommendation.es_store import RecommendationStore
-from app.services.search import es_delta, es_sync, publication
+from app.services.search import es_delta, es_sync
 
 _DB = os.getenv("REC_DELTA_TEST_DB", "")
 
@@ -59,18 +59,10 @@ class IncrementalTests(unittest.TestCase):
         )
         self.addCleanup(
             self.sql,
-            "DELETE FROM sys_search_publication WHERE domain='job' AND tenant_id=0 AND entity_id IN (40,41,42)",
             "DELETE FROM audit_kb_mapping_occurrence WHERE subject_type='job' AND subject_id=41 AND path='mention.S'",
             "DELETE FROM kb_skill WHERE concept_code='S' AND concept_name='销售'",
             "DELETE FROM job WHERE source_system='synthetic' AND id IN (40,41,42)",
         )
-        real_scan = es_sync.scan
-
-        def scoped_scan(*args, **kwargs):
-            self.assertIn("terms", str(kwargs["query"]))
-            return real_scan(*args, **kwargs)
-
-        self.enterContext(patch.object(es_sync, "scan", side_effect=scoped_scan))
         keys = self.enterContext(
             patch.object(es_delta, "source_keys", wraps=es_delta.source_keys)
         )
@@ -137,7 +129,4 @@ class IncrementalTests(unittest.TestCase):
             (store.talents, 99),
         ):
             self.assertFalse(client.exists(index=index, id=f"0:{owner}"))
-        with self.engine.connect() as conn:
-            row = publication.records(conn, "job", [40])[40]
-            self.assertEqual(row.es_status, "withdrawn")
-            self.assertEqual(row.vector_count, 0)
+        self.assertEqual(tick()["es_withdrawn"], 0)

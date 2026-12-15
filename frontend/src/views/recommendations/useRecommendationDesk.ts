@@ -29,6 +29,10 @@ export function useRecommendationDesk() {
   const current = ref<ProjectDetail>()
   const loadingList = ref(true)
   const listError = ref('')
+  const syncingProjects = ref(false)
+  const syncNotice = ref('')
+  const syncError = ref('')
+  let syncRequest: AbortController | undefined
   const total = ref(0)
   const page = ref(1)
   const pages = computed(() => Math.max(1, Math.ceil(total.value / pageSize)))
@@ -95,6 +99,44 @@ export function useRecommendationDesk() {
       }
     } finally {
       if (!ctl.signal.aborted) loadingList.value = false
+    }
+  }
+  async function syncProjects() {
+    if (syncingProjects.value) return
+    const ctl = (syncRequest = new AbortController())
+    syncingProjects.value = true
+    syncNotice.value = ''
+    syncError.value = ''
+    try {
+      const stats = await request<S['JobIndexRefreshResult']>(
+        '/desk-projects/refresh',
+        { method: 'POST', signal: ctl.signal },
+        base,
+      )
+      if (ctl.signal.aborted) return
+      await loadList(1)
+      if (ctl.signal.aborted) return
+      if (listError.value) {
+        syncNotice.value = '同步请求已结束，但列表读取失败，请重试列表。'
+      } else if (stats.deferred) {
+        syncNotice.value = `岗位列表已重新读取，${stats.deferred} 个岗位正在变更，稍后可再同步。`
+      } else {
+        syncNotice.value =
+          stats.updated || stats.removed
+            ? `岗位已同步：更新 ${stats.updated} 个，撤下 ${stats.removed} 个。`
+            : '岗位索引已是最新。'
+      }
+      if (
+        selectedId.value &&
+        projects.value.some(item => item.id === selectedId.value) &&
+        resultError.value
+      ) {
+        void loadSelected()
+      }
+    } catch (e) {
+      if (!ctl.signal.aborted) syncError.value = problem(e)
+    } finally {
+      if (syncRequest === ctl) syncingProjects.value = false
     }
   }
   function search() {
@@ -240,6 +282,7 @@ export function useRecommendationDesk() {
   onUnmounted(() => {
     listRequest?.abort()
     detailRequest?.abort()
+    syncRequest?.abort()
     channel?.close()
   })
   return {
@@ -254,6 +297,10 @@ export function useRecommendationDesk() {
     loadingList,
     loadingResult,
     listError,
+    syncingProjects,
+    syncNotice,
+    syncError,
+    syncProjects,
     resultError,
     refreshMessage,
     page,

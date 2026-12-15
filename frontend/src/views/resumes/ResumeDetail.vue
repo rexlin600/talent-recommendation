@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { originalFileHref } from '../../api/files'
 import { parsingApi } from '../../api/parsing'
+import { useOperationRecords } from '../../composables/useOperationRecords'
 import { Close, DocumentChecked, Link, Warning } from '@element-plus/icons-vue'
 import { computed, nextTick, onUnmounted, provide, ref, toRaw, useId, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -11,9 +12,9 @@ import {
   type ParseSource,
   type ResumeDetail,
   type ResumeProfile,
-  type TalentOption,
 } from '../../api/resumes'
 import { ApiError, apiErrorMessage } from '../../api/client'
+import { talentOwnershipApi, type TalentOption } from '../../api/talentOwnership'
 import ResumeDossier from './ResumeDossier.vue'
 import ResumeContactVisibility from './ResumeContactVisibility.vue'
 import ResumeMatchValue from './ResumeMatchValue.vue'
@@ -85,7 +86,7 @@ type Decision = '' | 'keep' | 'new' | 'existing' | 'defer' | 'invalid'
 const operationReasons = {
   edit: '人工修订',
   retry: '重新解析',
-  recheck: '重新查重',
+  recheck: '重新匹配人才',
   cancel: '取消解析',
   link: '更改人才归属',
 }
@@ -228,8 +229,18 @@ const canSubmit = computed(
     (!(mode.value === 'link' || (mode.value === 'review' && decision.value === 'existing')) ||
       Boolean(targetTalent.value)),
 )
+const {
+  records: operations,
+  error: operationRecordsError,
+  loading: operationRecordsLoading,
+} = useOperationRecords(
+  'resume',
+  () => props.resumeId,
+  () => tab.value === 'logs',
+  () => row.value?.revision,
+)
 const history = computed(() =>
-  (row.value?.history || [])
+  operations.value
     .slice()
     .reverse()
     .map(item => ({
@@ -546,26 +557,29 @@ async function loadPanel(quiet = false) {
     const response = await parsingApi.history('resume', props.resumeId, request.signal)
     if (request.signal.aborted) return
     const requestedId = mappingFocus.value?.task
-    const related = response.find(
+    const readable = response.filter(item => item.hasSnapshot === true)
+    const related = readable.find(
       item => item.id === (requestedId || row.value?.backfillReviewTaskId || row.value?.profileParseTaskId),
     )
     if (requestedId && !related) {
       attemptId.value = ''
       parsedEvidence.value = undefined
-      mappingNotice.value = '找不到审核链接中指定的解析任务。'
+      evidenceError.value = ''
+      mappingNotice.value = response.some(item => item.id === requestedId)
+        ? '指定的解析任务尚无可用快照，无法核对该字段。'
+        : '找不到审核链接中指定的解析任务。'
       return
     }
-    const latest = response.find(item => item.id === row.value?.latestTask?.id)
-    const withSnapshot = response.find(item => item.hasSnapshot)
+    const latest = readable.find(item => item.id === row.value?.latestTask?.id)
     const preferred =
-      tab.value === 'source' && !requestedId ? withSnapshot || related : related || withSnapshot
-    const nextAttempt =
-      preferred?.id ||
-      latest?.id ||
-      response.find(item => item.status === 3)?.id ||
-      response.find(item => item.status === 4)?.id ||
-      response[0]?.id ||
-      ''
+      tab.value === 'source' && !requestedId ? readable[0] || related : related || latest || readable[0]
+    const nextAttempt = preferred?.id || ''
+    if (!nextAttempt) {
+      evidenceRequest.value?.abort()
+      parsedEvidence.value = undefined
+      evidenceError.value = ''
+      evidenceLoading.value = false
+    }
     if (nextAttempt !== attemptId.value) {
       attemptId.value = nextAttempt
     } else if (
@@ -583,7 +597,12 @@ async function loadPanel(quiet = false) {
 }
 
 async function loadEvidence(quiet = false) {
+  const task = attemptId.value
   evidenceRequest.value?.abort()
+  if (!task || !readsParseSource.value) {
+    evidenceLoading.value = false
+    return
+  }
   const request = new AbortController()
   evidenceRequest.value = request
   evidenceError.value = ''
@@ -592,9 +611,7 @@ async function loadEvidence(quiet = false) {
     evidenceLoading.value = true
   }
   try {
-    const task = attemptId.value
-    if (!task) return
-    const response = await parsingApi.source(props.resumeId, task, request.signal, true)
+    const response = await parsingApi.source('resume', props.resumeId, task, request.signal, true)
     if (
       response.attemptId !== task ||
       typeof response.contactsMaskedInEvidence !== 'boolean' ||
@@ -630,7 +647,7 @@ async function toggleSourceContacts() {
   const controller = new AbortController()
   sourceContactRequest.value = controller
   try {
-    const result = await parsingApi.source(props.resumeId, task, controller.signal)
+    const result = await parsingApi.source('resume', props.resumeId, task, controller.signal)
     if (controller.signal.aborted || task !== attemptId.value) return
     if (result.attemptId !== task) throw new Error('解析任务已更换，请重新核对。')
     unmaskedSource.value = result
@@ -933,23 +950,27 @@ async function submit(current: Action | undefined = mode.value, draft = form.val
       })
     else if (current === 'retry')
       result = await parsingApi.retry<'resume'>(id, { ...body, purpose: 'resume' })
-    else if (current === 'cancel') result = await parsingApi.cancelParse(id, body)
-    else if (current === 'recheck') result = await resumeApi.recheckTalent(id, body)
+    else if (current === 'cancel') result = await parsingApi.cancelParse('resume', id, body)
+    else if (current === 'recheck') result = await talentOwnershipApi.recheck(id, body)
     else if (current === 'link') {
       if (!targetTalent.value) return
-      result = await resumeApi.linkTalent(id, { ...body, talentId: targetTalent.value.id })
+      result = await talentOwnershipApi.link(id, { ...body, talentId: targetTalent.value.id })
     } else if (reviewDecision === 'keep' || reviewDecision === 'new') {
-      result = await resumeApi.review(id, { ...body, decision: 'confirm', talent: { mode: reviewDecision } })
+      result = await resumeApi.saveProfile(id, {
+        ...body,
+        decision: 'confirm',
+        talent: { mode: reviewDecision },
+      })
     } else if (reviewDecision === 'existing') {
       if (!targetTalent.value) return
-      result = await resumeApi.review(id, {
+      result = await resumeApi.saveProfile(id, {
         decision: 'confirm',
         ...body,
         talent: { mode: 'existing', talentId: targetTalent.value.id, fromCandidate: false },
       })
     } else if (reviewDecision === 'invalid')
-      result = await resumeApi.review(id, { ...body, decision: 'invalidate' })
-    else result = await resumeApi.review(id, { ...body, decision: 'retain' })
+      result = await resumeApi.saveProfile(id, { ...body, decision: 'invalidate' })
+    else result = await resumeApi.saveProfile(id, { ...body, decision: 'retain' })
     if (id !== props.resumeId) return
     row.value = result
     closeOperation()
@@ -959,7 +980,7 @@ async function submit(current: Action | undefined = mode.value, draft = form.val
       review: '处理结果已保存。',
       retry: '解析任务已提交。',
       cancel: '解析任务已取消。',
-      recheck: '重新查重已完成。',
+      recheck: '重新匹配人才已完成。',
       link: '人才归属已更新。',
     }
     message.value = confirms ? '简历已入库。' : outcome[current]
@@ -1266,7 +1287,7 @@ onUnmounted(() => {
       >
         <template v-if="canRecheck && mode !== 'edit'" #actions>
           <button type="button" class="register-button" :disabled="busy" @click="submit('recheck')">
-            重新查重
+            重新匹配人才
           </button>
         </template>
       </ResumeTalentReview>
@@ -1625,7 +1646,9 @@ onUnmounted(() => {
         <p v-if="row.latestTask" class="secondary">
           最近一次解析任务 · {{ parseStatusLabels[row.latestTask.status] }}
         </p>
-        <RecordHistory :history="history" />
+        <p v-if="operationRecordsLoading" class="secondary" role="status">正在加载操作记录…</p>
+        <p v-else-if="operationRecordsError" class="inline-error" role="alert">{{ operationRecordsError }}</p>
+        <RecordHistory v-else :history="history" />
       </template>
     </div>
 

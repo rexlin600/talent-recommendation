@@ -20,10 +20,6 @@ class SchoolTierSeedTests(unittest.TestCase):
         insert = sql[start : sql.index(";", start)].replace(
             prefix, "INSERT INTO `seed_school`", 1
         )
-        start = sql.index("UPDATE kb_school SET qs_year")
-        update = sql[start : sql.index(";", start)].replace(
-            "kb_school", "seed_school", 1
-        )
         engine = create_engine(os.environ["RESUME_WORKFLOW_TEST_URL"])
         self.addCleanup(engine.dispose)
         with engine.begin() as db:
@@ -33,7 +29,6 @@ class SchoolTierSeedTests(unittest.TestCase):
                 "VALUES ('OLD', '已有院校', 'CN', '10')"
             )
             db.exec_driver_sql(insert)
-            db.exec_driver_sql(update)
             self.assertEqual(
                 db.exec_driver_sql(
                     "SELECT COUNT(*) FROM seed_school WHERE qs_rank IS NOT NULL AND qs_year=2027"

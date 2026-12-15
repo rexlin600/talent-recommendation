@@ -83,17 +83,12 @@ class TalentConstructionTests(unittest.TestCase):
     action = fixture.action
     save = fixture.save
 
+    upload_profile = fixture.upload_profile
+
     def submit(self, profile, *, allowed=None, key=None):
-        body = {
-            "sourceKey": key or str(uuid4()),
-            "channelCode": 201,
-            "ingestMethod": 2,
-            "authorized": True,
-            "profile": profile,
-        }
-        if allowed is not None:
-            body["identityMatchAllowed"] = allowed
-        return self.envelope(self.client.post(RESUMES + "/structured", json=body), 202)
+        return self.upload_profile(
+            key or str(uuid4()), profile, allowed=allowed is not False
+        )
 
     def process(self, profile, *, allowed=None):
         receipt = self.submit(profile, allowed=allowed)
@@ -195,7 +190,7 @@ class TalentConstructionTests(unittest.TestCase):
     def set_permission(self, resume, *, allowed):
         return self.envelope(
             self.client.put(
-                f"{RESUMES}/{resume['id']}/identity-match-permission",
+                f"/v1/talents/resume-ownership/{resume['id']}/identity-match-permission",
                 json={
                     "expectedRevision": resume["revision"],
                     "reason": "测试身份比对许可",
@@ -207,7 +202,7 @@ class TalentConstructionTests(unittest.TestCase):
     def rebind(self, resume, talent_id):
         return self.envelope(
             self.client.put(
-                f"{RESUMES}/{resume['id']}/talent",
+                f"/v1/talents/resume-ownership/{resume['id']}/link",
                 json={
                     "expectedRevision": resume["revision"],
                     "reason": "测试归属调整",
@@ -289,7 +284,12 @@ class TalentConstructionTests(unittest.TestCase):
         person = self.envelope(detail)
         self.assertEqual(person["name"], source["basic"]["name"])
         self.assertEqual(
-            [(r["resumeId"], r["isPrimary"]) for r in person["sources"]],
+            [
+                (r["resumeId"], r["isPrimary"])
+                for r in self.envelope(
+                    self.client.get(f"{TALENTS}/{talent_id}/resumes")
+                )
+            ],
             [(resume_id, True)],
         )
         listing = self.envelope(
@@ -306,6 +306,53 @@ class TalentConstructionTests(unittest.TestCase):
         )
         for entry in source["contacts"]:
             self.assertNotIn(entry["value"], detail.text)
+
+    def test_unified_talent_archive_update_does_not_embed_other_tabs(self):
+        record = self.process(self.facts())
+        doc = record["id"]
+        owner = record["talentId"]
+        path = f"{TALENTS}/{owner}"
+        original = self.envelope(self.client.get(path))
+        directory = self.envelope(
+            self.client.patch(
+                path,
+                json={
+                    "expectedVersion": original["version"],
+                    "reason": "记录求职状态",
+                    "jobSearchStatus": 2,
+                },
+            )
+        )
+        self.assertEqual(directory["jobSearchStatus"], 2)
+        self.assertNotIn("sources", directory)
+        resume = self.detail(doc)
+        body = {
+            "resumeId": doc,
+            "expectedTalentVersion": directory["version"],
+            "expectedRevision": resume["revision"],
+            "reason": "通过人才档案修订主简历",
+            "profile": {
+                **resume["profile"],
+                "evaluation": {
+                    **resume["profile"]["evaluation"],
+                    "summary": "验证一次原地修改",
+                },
+            },
+        }
+        result = self.envelope(self.client.patch(path, json=body))
+        self.assertEqual(result["id"], owner)
+        self.assertNotIn("sources", result)
+        self.assertNotIn("profile", result)
+        self.assertEqual(
+            self.detail(doc)["profile"]["evaluation"]["summary"], "验证一次原地修改"
+        )
+        self.assertEqual(self.client.patch(path, json=body).status_code, 409)
+        self.assertEqual(
+            self.client.put(
+                path + f"/primary-resume/{doc}/profile", json=body
+            ).status_code,
+            404,
+        )
 
     def test_cleaned_field_warning_ignores_unproven_contact_for_matching_and_index(
         self,
@@ -417,9 +464,13 @@ class TalentConstructionTests(unittest.TestCase):
             (original["id"], 6, 7),
         )
         self.assertTrue(self.active_identities(linked["id"]))
-        person = self.envelope(self.client.get(f"{TALENTS}/{talent_id}"))
         self.assertCountEqual(
-            [(r["resumeId"], r["isPrimary"]) for r in person["sources"]],
+            [
+                (r["resumeId"], r["isPrimary"])
+                for r in self.envelope(
+                    self.client.get(f"{TALENTS}/{talent_id}/resumes")
+                )
+            ],
             [(original["id"], True), (linked["id"], False)],
         )
 
@@ -472,13 +523,6 @@ class TalentConstructionTests(unittest.TestCase):
         draft = self.process(period_source)
         self.assertIsNone(draft["confirmedAt"])
         self.assertEqual(len(draft["matchCandidates"]), 1)
-        candidate_id = draft["matchCandidates"][0]["talentId"]
-        self.action(draft, f"match-candidates/{candidate_id}/reject")
-        (candidate,) = self.rows(
-            "SELECT status FROM talent_match_candidate WHERE resume_id=:id AND talent_id IS NOT NULL ORDER BY id DESC LIMIT 1",
-            id=draft["id"],
-        )
-        self.assertEqual(candidate["status"], 3)
 
     def test_review_candidate_only_labels_contacts_proven_by_its_source_snapshot(self):
         source = self.facts()
@@ -571,7 +615,12 @@ class TalentConstructionTests(unittest.TestCase):
         active = self.envelope(self.client.get(f"{TALENTS}/{talent_id}"))
         self.assertEqual(active["primaryResumeId"], other["id"])
         self.assertEqual(
-            [(source["resumeId"], source["isPrimary"]) for source in active["sources"]],
+            [
+                (source["resumeId"], source["isPrimary"])
+                for source in self.envelope(
+                    self.client.get(f"{TALENTS}/{talent_id}/resumes")
+                )
+            ],
             [(other["id"], True)],
         )
         header = self.profile_header(talent_id)
@@ -586,7 +635,13 @@ class TalentConstructionTests(unittest.TestCase):
             self.profile_header(talent_id)["state"], ProfileState.WITHDRAWN
         )
         empty = self.envelope(self.client.get(f"{TALENTS}/{talent_id}"))
-        self.assertEqual((empty["primaryResumeId"], empty["sources"]), (None, []))
+        self.assertEqual(
+            (
+                empty["primaryResumeId"],
+                self.envelope(self.client.get(f"{TALENTS}/{talent_id}/resumes")),
+            ),
+            (None, []),
+        )
 
     def test_rebinding_primary_recovers_old_projection_and_moves_identity_source(self):
         first, remaining = self.confirmed_pair()
@@ -662,9 +717,14 @@ class TalentConstructionTests(unittest.TestCase):
             (talent_id, first["confirmedAt"]),
         )
         self.assertFalse(self.active_identities(first["id"]))
-        person = self.envelope(self.client.get(f"{TALENTS}/{talent_id}"))
         self.assertEqual(
-            [source["resumeId"] for source in person["sources"]], [first["id"]]
+            [
+                source["resumeId"]
+                for source in self.envelope(
+                    self.client.get(f"{TALENTS}/{talent_id}/resumes")
+                )
+            ],
+            [first["id"]],
         )
         fresh = self.process(profile)
         self.assertEqual(fresh["talentOutcome"], "new")
@@ -715,9 +775,20 @@ class TalentConstructionTests(unittest.TestCase):
         draft = self.process({**exact, "work": []})
         (candidate,) = draft["matchCandidates"]
         self.assertEqual(candidate["talentId"], owner["talentId"])
-        rejected = self.action(draft, f"match-candidates/{owner['talentId']}/reject")
-        self.assertEqual(rejected["matchCandidates"], [])
-        revised = self.save(rejected["id"], rejected["revision"], exact)
+        # Historical record created by an older release; the public reject action no longer exists.
+        with self.engine.begin() as connection:
+            connection.execute(
+                text(
+                    "UPDATE talent_match_candidate SET status=:rejected, bind_type=0 "
+                    "WHERE resume_id=:resume AND talent_id=:owner AND is_deleted=0"
+                ),
+                {
+                    "rejected": MatchStatus.REJECTED,
+                    "resume": draft["id"],
+                    "owner": owner["talentId"],
+                },
+            )
+        revised = self.save(draft["id"], draft["revision"], exact)
         result = self.action(revised, "talent-recheck")
         self.assertEqual(
             (result["status"], result["talentId"], result["confirmedAt"]),

@@ -1,14 +1,10 @@
 """Released jobs, historical rows and edits share the five-field policy."""
 
 import unittest
-from unittest.mock import MagicMock
 
 from app.apps.web.main import app
 from app.dao.job.requirements import requirement_uses
-from app.schemas.recommendation.fit import ManualTarget
 from app.services.job.portrait.rules import selection_row
-from app.services.recommendation.job_comparison import manual_criteria
-from app.services.recommendation.rule_policy import city_choice
 from app.services.recommendation.rules import expected_hard_ids, recommendation_criteria
 from tests.test_job_requirement_recompile import sourced
 
@@ -56,48 +52,6 @@ class FiveFieldTests(unittest.TestCase):
                     ("preferred", False, True),
                 )
                 self.assertFalse(expected_hard_ids([row | {"tier": "required"}]))
-
-    def test_manual_comparisons_use_the_same_five_dimensions(self):
-        target = ManualTarget(
-            title="运营",
-            expected_profile_version=1,
-            kind="manual",
-            required=[
-                "性别女",
-                "大专及以上",
-                "年龄18–50岁",
-                "2年工作经验",
-                "所在地：成都市",
-                "期望城市：重庆市",
-                "熟练使用Excel",
-                "不接受实习生",
-            ],
-            bonus=["普通话二级甲等"],
-        )
-        connection = MagicMock()
-        connection.execute.return_value.mappings.return_value = [
-            {
-                "region_code": code,
-                "region_name": name,
-                "parent_code": None,
-                "aliases": [],
-            }
-            for code, name in (("510100", "成都市"), ("500000", "重庆市"))
-        ]
-        rules = list(manual_criteria(connection, target))
-        hard = [rule for rule in rules if rule.required]
-        self.assertCountEqual(
-            [r.kind for r in hard],
-            ["gender_declaration", "degree", "age_declaration", "years", "group"],
-        )
-        (city,) = [r for r in hard if city_choice(r)]
-        self.assertCountEqual(
-            [t.subject for t in city.options], ["成都市", "重庆市"] * 2
-        )
-        self.assertCountEqual([t.ref for t in city.options], ["510100", "500000"] * 2)
-        self.assertEqual(
-            [r.tier for r in rules if not r.required], ["preferred", "preferred", "tag"]
-        )
 
     def test_mixed_groups_cannot_smuggle_a_sixth_dimension(self):
         for operator in ("all", "any"):

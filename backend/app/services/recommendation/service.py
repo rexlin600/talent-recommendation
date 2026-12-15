@@ -1,8 +1,11 @@
 """实时推荐工作台，聚合已发布岗位、推荐结果和历史窗口。"""
 
+import logging
 from time import perf_counter
 from typing import Any
 
+from app.core.config import Settings
+from app.core.database.engine import database_engine
 from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError
 from app.schemas.common.request import PageRequest
@@ -11,6 +14,7 @@ from app.schemas.recommendation.selection import (
     RecommendationSelectionRequest,
 )
 from app.schemas.recommendation.workspace import (
+    JobIndexRefreshResult,
     LiveRecommendationPage,
     RecommendationFeedback,
     RecommendationFeedbackInput,
@@ -25,6 +29,34 @@ from app.services.recommendation import (
     milvus_live,
 )
 from app.services.recommendation.es_store import RecommendationStore
+
+_LOG = logging.getLogger(__name__)
+
+
+def sync_workspace_jobs(settings: Settings) -> JobIndexRefreshResult:
+    """Reconcile the existing job projection without bootstrapping or rebuilding indices."""
+    from app.services.search.es_sync import PublicationBusy, sync
+
+    if not settings.elasticsearch_url:
+        raise BusinessError(ErrorCode.DEPENDENCY_UNAVAILABLE, "岗位搜索索引未配置。")
+    try:
+        status = sync(
+            database_engine(settings), settings, domain="job", allow_bootstrap=False
+        )
+    except PublicationBusy:
+        raise BusinessError(
+            ErrorCode.VERSION_CONFLICT, "岗位正在同步，请稍后重试。"
+        ) from None
+    except Exception as exc:  # noqa: BLE001 - avoid returning search documents or settings
+        _LOG.warning("Manual job reconciliation failed (%s)", type(exc).__name__)
+        raise BusinessError(
+            ErrorCode.DEPENDENCY_UNAVAILABLE, "岗位同步失败，请检查索引或稍后重试。"
+        ) from None
+    return JobIndexRefreshResult(
+        updated=status["es_jobs"],
+        removed=status["es_withdrawn"],
+        deferred=status["es_deferred"],
+    )
 
 
 class RecommendationWorkspace:

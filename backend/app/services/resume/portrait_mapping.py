@@ -17,6 +17,7 @@ from app.models.knowledge import (
     audit_kb_mapping_occurrence,
 )
 from app.models.resume import baseline_metadata, resume_award
+from app.services.knowledge.ops_occurrence import sync as sync_operations
 from app.services.resume.dictionary import _catalog_entries
 
 
@@ -247,6 +248,10 @@ def sync_portrait_mappings(connection, talent_id, candidates, references, actor)
                 "source_hash": term.source_hash,
                 "catalog": term.catalog,
                 "original": original[:192],
+                "_ops_originals": {
+                    "source": (term.context or term.original)[:256],
+                    "term": term.original[:192],
+                },
                 "term_key": key,
                 "qualifiers": sorted(set(term.qualifiers)),
                 "context": (redact_resume_text(term.context) or "")[:256],
@@ -259,7 +264,8 @@ def sync_portrait_mappings(connection, talent_id, candidates, references, actor)
         connection.execute(
             update(table).where(table.c.id.in_(retired)).values(is_active=False)
         )
+        sync_operations(connection, ids=retired, actor=actor)
     if additions:
         from app.services.knowledge.locators import publish
 
-        publish(connection, additions)
+        publish(connection, additions, actor=actor)

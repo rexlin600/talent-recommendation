@@ -166,13 +166,8 @@ class PortraitCatalogTests(unittest.TestCase):
                     "INSERT INTO kb_company(id,company_code,company_name) VALUES (933003,'91440300192317458F','比亚迪股份有限公司'),(933004,'F01','重名企业'),(933005,'F02','重名企业')"
                 )
                 db.exec_driver_sql(
-                    """INSERT INTO kb_industry(concept_code,concept_name,aliases,origin) VALUES ('HY999991','乳业验证','["奶制品行业","乳制品行业"]',1)"""
+                    """INSERT INTO kb_industry(concept_code,concept_name,aliases,origin) VALUES ('HY0000999991','乳业验证','["奶制品行业","乳制品行业"]',1)"""
                 )
-                sql = (SEEDS / "07-企业名录_kb_company.sql").read_text(encoding="utf-8")
-                start = sql.index("UPDATE kb_company\nSET fortune_cn_year")
-                statement = sql[start : sql.index(";", start)]
-                db.exec_driver_sql(statement)
-                self.assertEqual(db.exec_driver_sql(statement).rowcount, 0)
                 facts = {
                     "resume_work_experience": [
                         {
@@ -210,9 +205,9 @@ class PortraitCatalogTests(unittest.TestCase):
                 result = features(kb, facts)
                 self.assertEqual(
                     [x["basis"] for x in result["industry"]],
-                    ["employer_distinction", "resume_industry"],
+                    ["resume_industry"],
                 )
-                self.assertEqual(result["industry"][1]["label"], "乳业验证")
+                self.assertEqual(result["industry"][0]["label"], "乳业验证")
                 attrs = [
                     x for x in result["education"] if x["basis"] == "school_directory"
                 ]

@@ -21,6 +21,7 @@ from app.common.constants.resume_parser_constants import IMAGE_SUFFIXES
 from app.common.constants.storage_constants import OBJECT_STORAGE_ERRORS
 from app.common.enums.job_enums import JobIngestMethod, JobParseStatus
 from app.common.util.database_util import database_now
+from app.core.search.events import search_transaction
 from app.dao.job.archive import JobDAO
 from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError, MissingSetting
@@ -129,7 +130,7 @@ class JobIntake:
         return PARSER_VERSION
 
     def paste(self, request_key: str, text: str) -> dict[str, str]:
-        with self.write_engine.begin() as conn:
+        with search_transaction(self.write_engine) as conn:
             receipt = JobDAO(conn).ingest(
                 "text-paste",
                 request_key,
@@ -151,7 +152,7 @@ class JobIntake:
         with self.write_engine.connect() as conn:
             acquired = False
             try:
-                with conn.begin():
+                with search_transaction(conn):
                     acquired = (
                         conn.scalar(text("SELECT GET_LOCK(:name, 3)"), {"name": name})
                         == 1
@@ -378,7 +379,7 @@ class JobIntake:
         return source
 
     def retry(self, job_id: int, source_id: int) -> dict:
-        with self.write_engine.begin() as conn:
+        with search_transaction(self.write_engine) as conn:
             dao = JobDAO(conn)
             if dao.get(job_id, lock=True) is None:
                 raise BusinessError(ErrorCode.NOT_FOUND, "找不到岗位。")

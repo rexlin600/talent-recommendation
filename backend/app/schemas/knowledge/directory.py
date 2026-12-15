@@ -34,6 +34,10 @@ class GovernanceCatalog(ApiModel):
 class GovernanceOverview(ApiModel):
     """知识库运营总览，按当前业务来源统计。"""
 
+    judge_mapped_occurrences: int = Field(description="Judge 已归一的当前有效来源数")
+    direct_mapped_occurrences: int = Field(
+        description="名称、别名或规则直接归一的当前有效来源数"
+    )
     manual_skills: int = Field(description="待人工审核的去重技能数")
     mode: Literal["off", "shadow", "live"] = Field(
         description="运行模式，分别表示关闭、影子运行和正式执行"
@@ -63,6 +67,7 @@ class RelationRule(ApiModel):
     relation: str = Field(description="标准概念或职业事实之间的关系")
     catalog: CatalogName = Field(description="业务所属的标准词库类别")
     ref: str | int = Field(description="关系指向的标准词引用")
+    label: str | int | None = Field(None, description="关系目标的可读名称")
     origin: str | None = Field(default=None, description="关系规则的来源标记")
     enabled: bool | None = Field(
         default=None, description="是否启用此关系，省略时按启用处理"
@@ -93,6 +98,10 @@ class DirectoryEntry(ApiModel):
         description="当前词库的扩展属性，以业务字段名为键，空值省略"
     )
     relations: dict[str, TermRelation] = Field(description="以关系字段名为键的目标词条")
+    child_count: int | None = Field(
+        default=None,
+        description="列表中有下级时返回未删除的直接下级总数，不受当前筛选影响",
+    )
     state: int = Field(description="词条状态，1 启用、2 停用、3 待确认")
     origin: int = Field(
         description="来源，1 公开标准、2 模型生成、3 业务抽取、4 人工维护"
@@ -104,9 +113,8 @@ class DirectoryEntry(ApiModel):
 
 
 class DirectoryDetail(DirectoryEntry):
-    """标准词详情，包含审核历史和并发校验所需版本。"""
+    """标准词详情与并发校验所需版本，操作记录独立查询。"""
 
-    history: list[TermHistory] = Field(description="按操作时间倒序排列，最多 50 条")
     version: int = Field(description="知识库当前全局版本号，区别于单条修订号")
 
 
@@ -116,13 +124,24 @@ class DirectoryResult(ApiModel):
     total: int = Field(description="符合查询条件的总条数")
     items: list[DirectoryEntry] = Field(alias="list", description="当前结果包含的明细")
     catalogs: dict[str, int] = Field(description="各词库尚未删除的条目数量")
+    skill_kind_counts: dict[str, int] | None = Field(
+        default=None, description="仅技能库返回。按类别统计符合其他筛选条件的词条数"
+    )
+
+    language_kinds: list[str] | None = Field(default=None, description="语言库可选语种，不受分页及筛选影响")
+
+
+class SourceCandidate(StandardTerm):
+    """待审核候选及当前词库的展示信息，不代表已绑定。"""
+
+    aliases: list[str] = Field(default_factory=list, description="候选标准词当前的别名")
 
 
 class SourceSuggestion(ApiModel):
     """业务原词的审核建议，供人工复核。"""
 
     model_config = ConfigDict(extra="allow")
-    candidates: list[StandardTerm] = Field(description="可选的标准词引用与名称")
+    candidates: list[SourceCandidate] = Field(description="可选的标准词引用与名称")
     action: str | None = Field(default=None, description="建议的审核处理动作")
 
 
@@ -144,6 +163,22 @@ class DirectorySource(ApiModel):
     catalog: CatalogName = Field(description="业务所属的标准词库类别")
     reference: str | None = Field(description="标准词标识，根据词库使用编码或记录 ID")
     label: str | None = Field(description="面向用户展示的名称")
+    target_table: str | None = Field(None, description="正式词条所在的知识库表")
+    target_name: str | None = Field(None, description="决策时的标准词条名称快照")
+    decision_action: str | None = Field(
+        None, description="新增、绑定现有或忽略的最终动作"
+    )
+    published_alias: bool = Field(False, description="是否在绑定时同时发布正式别名")
+    aliases: list[str] = Field(
+        default_factory=list, description="已绑定标准词当前的别名"
+    )
+    term_origin: int | None = Field(
+        default=None,
+        description="标准词来源：1 公开标准、2 模型生成、3 业务抽取、4 人工维护",
+    )
+    source_counts: dict[MappingSubject, int] = Field(
+        default_factory=dict, description="当前范围内按业务来源类型统计的出现次数"
+    )
     method: str | None = Field(
         description="匹配或审核方式，尚未映射且无审核记录时可为空"
     )
@@ -155,6 +190,12 @@ class DirectorySource(ApiModel):
         description="原词在当前语境中的分组标识，历史数据缺失时以来源 ID 区分"
     )
     count: int = Field(description="分组查询时的组内来源数，未分组时为 1")
+    group_count: int | None = Field(
+        default=None, description="当前完整词义组中可操作的来源数"
+    )
+    group_token: str | None = Field(
+        default=None, description="用于并发校验的完整词义组令牌"
+    )
     suggestion: SourceSuggestion | None = Field(description="供人工审核参考的建议")
     reason: str | None = Field(description="审核决定或处理结果的依据")
     qualifiers: list[str] = Field(

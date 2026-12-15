@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import RecordLink from '../../components/management/RecordLink.vue'
 import { computed, ref, useId } from 'vue'
-import { DocumentChecked, Check, Filter, ArrowDown, ArrowRight, SortDown } from '@element-plus/icons-vue'
+import { DocumentChecked, Check, Filter, ArrowDown, SortDown } from '@element-plus/icons-vue'
 import type { components } from '../../api/schema'
 import RecommendationFeedback from '../../components/management/RecommendationFeedback.vue'
 import RecommendationCandidateFit from './RecommendationCandidateFit.vue'
@@ -135,16 +134,6 @@ const rows = computed(() =>
                 <RecommendationReasons :candidate="candidate" />
               </div>
             </template>
-            <template #actions>
-              <RecordLink
-                class="compare-link"
-                :to="{
-                  name: 'talents',
-                  query: { id: candidate.talentId, tab: 'comparison', job: data.jobId },
-                }"
-                >人岗对照<ArrowRight aria-hidden="true"
-              /></RecordLink>
-            </template>
           </RecommendationFeedback>
         </div>
       </li>
@@ -207,8 +196,7 @@ const rows = computed(() =>
 }
 .ranking-note,
 .hit-filters label,
-.filter-title,
-.compare-link {
+.filter-title {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -221,8 +209,7 @@ const rows = computed(() =>
   margin-inline-end: 5px;
 }
 .ranking-note svg,
-.hit-filters svg,
-.compare-link svg {
+.hit-filters svg {
   width: 1em;
   height: 1em;
 }
@@ -282,15 +269,6 @@ const rows = computed(() =>
   gap: 12px;
   justify-items: end;
 }
-.compare-link {
-  font-size: var(--font-size-meta);
-  color: var(--accent);
-  text-decoration: none;
-}
-.compare-link:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
 .quiet {
   color: var(--quiet);
   margin-inline-start: auto;
@@ -349,9 +327,6 @@ const rows = computed(() =>
     flex-direction: row-reverse;
     justify-content: space-between;
     margin: 0;
-  }
-  .compare-link {
-    min-height: 32px;
   }
 }
 </style>

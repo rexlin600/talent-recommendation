@@ -32,7 +32,7 @@ def verify_drawers(page, row, hard, reasons, toggle):
     name.evaluate("el => el.scrollIntoView({block: 'center'})")
     offset = page.evaluate("window.scrollY")
     name.click()
-    expect(talent.get_by_role("button", name="人才画像", exact=True)).to_have_attribute(
+    expect(talent.get_by_role("button", name="人才档案", exact=True)).to_have_attribute(
         "aria-pressed", "true"
     )
     talent.get_by_role("button", name="关联简历").click()
@@ -44,9 +44,7 @@ def verify_drawers(page, row, hard, reasons, toggle):
     expect(talent.get_by_role("button", name="关联简历")).to_have_attribute(
         "aria-pressed", "true"
     )
-    talent.get_by_role("button", name="岗位对照").click()
-    expect(talent.locator(".result-title")).to_contain_text("合成销售岗位")
-    expect(talent.locator(".job-match-results")).to_contain_text("至少两年工作经验")
+    expect(talent.get_by_role("button", name="岗位对照")).to_have_count(0)
     expect(page).to_have_url(url)
     page.keyboard.press("Escape")
     expect(name).to_be_focused()
@@ -272,7 +270,7 @@ def verify(page, origin):
                 "job": {**projects[0], "archiveConfirmed": True, "editToken": 1},
                 "details": {},
             }
-        elif path in ("jobs/71/portrait", "jobs/72/portrait"):
+        elif path in ("job-portraits/71", "job-portraits/72"):
             data = {
                 "state": 3,
                 "changeToken": saved_version,
@@ -288,36 +286,24 @@ def verify(page, origin):
                     }
                 ],
             }
-        elif path in ("jobs/71/sources", f"talents/{person}/profile/job-options"):
+        elif path == "parsing/records/job/71/history":
             data = []
         elif path == f"talents/{person}":
             data = {
                 "id": person,
                 "state": 1,
                 "name": f"合成人才 {person}",
-                "sources": [],
                 "primaryResumeId": "18" if person == "1" else None,
             }
-        elif path == f"talents/{person}/profile":
+        elif path == f"talents/{person}/resumes":
+            data = []
+        elif path == f"talent-portraits/{person}":
             data = {
                 "state": 2,
                 "profileVersion": 7,
                 "dimensions": [],
                 "strengths": [],
                 "risks": [],
-            }
-        elif path == f"talents/{person}/profile/job-comparison":
-            assert route.request.post_data_json == {
-                "kind": "catalog",
-                "jobId": "71",
-                "expectedProfileVersion": 7,
-            }
-            data = {
-                "title": projects[0]["title"],
-                "profileVersion": 7,
-                "results": [*hard_rules, preferred, missing],
-                "occupationalTarget": target,
-                "occupationalMatches": [position, work],
             }
         elif path == "resumes/18":
             data = {
@@ -474,7 +460,7 @@ def verify(page, origin):
         route.fulfill(json={"status": "ok", "data": data, "msg": ""})
 
     page.on("pageerror", lambda error: unexpected.append(str(error)))
-    page.route("**/v1/{jobs,talents,resumes}/**", record_api)
+    page.route("**/v1/{jobs,job-portraits,talents,talent-portraits,resumes,parsing,operation-records}/**", record_api)
     page.route("**/v1/recommendations/**", api)
     page.goto(f"{origin}/recommendations?job=71")
     page.wait_for_load_state("networkidle")
@@ -500,7 +486,7 @@ def verify(page, origin):
     expect(chart.locator(".loss")).to_have_text(["29", "6", "3"])
     expect(chart).to_contain_text("未召回 6 人")
     expect(chart).to_contain_text("本次未记录各项预筛人数")
-    expect(chart).to_contain_text("本次各召回通道均未选中")
+    expect(chart).to_contain_text("本次没有按索引线索分组的数据")
     expect(funnel.get_by_role("button", name="召回与核验明细")).to_have_count(0)
     expect(funnel.get_by_role("table")).to_have_count(0)
     expect(funnel.get_by_role("button", name="分层耗时")).to_have_count(0)
@@ -553,9 +539,6 @@ def verify(page, origin):
     expect(reasons).to_contain_text("协助门店完成长期客户续约")
     expect(reasons.get_by_role("link").first).to_have_attribute(
         "href", "/resumes?id=18&fromTalent=1"
-    )
-    expect(rows.first.get_by_role("link", name="人岗对照")).to_have_attribute(
-        "href", "/talents?id=1&tab=comparison&job=71"
     )
     expect(reasons.locator("[data-kind=preferred]")).to_contain_text("渠道谈判")
     expect(reasons).to_contain_text(preferred["evidence"][0]["snippet"])
@@ -660,14 +643,14 @@ def verify(page, origin):
     expect(stages.nth(4)).to_have_text("500 人")
     expect(chart).to_contain_text("超出展示上限 1 人")
     expect(page.get_by_role("button", name="下一页人才")).to_be_disabled()
-    compare = rows.last.get_by_role("link", name="人岗对照")
+    compare = rows.last.get_by_role("link", name="合成人才 501")
     compare.scroll_into_view_if_needed()
     offset = page.evaluate("window.scrollY")
     assert offset > 0
     compare.click()
     archive = page.get_by_role("dialog", name="人才档案")
-    expect(archive.locator(".comparison-person")).to_contain_text("合成人才 501")
-    expect(archive.locator(".result-title")).to_contain_text("合成销售岗位")
+    expect(archive).to_contain_text("合成人才 501")
+    expect(archive.get_by_role("button", name="岗位对照")).to_have_count(0)
     expect(page).to_have_url(f"{origin}/recommendations?job=71&candidatePage=25")
     archive.get_by_role("button", name="关闭面板").click()
     expect(compare).to_be_focused()
@@ -768,8 +751,11 @@ def verify(page, origin):
     qualified = chart.locator(".qualified")
     expect(stages).to_have_text(["672 人", "15 人", "6 人", "2 人", "2 人"])
     expect(recall).to_contain_text("未召回 9 人")
+    expect(recall.locator(".note")).to_contain_text("通过硬条件预筛")
+    expect(recall.locator(".note")).to_contain_text("不代表简历没写")
+    expect(recall.locator(".note")).to_contain_text("尚未进入资格核验")
     expect(recall.locator(".reasons span")).to_have_text(
-        ["三项均缺 2 人", "缺行业和工作内容 3 人", "仅缺行业 2 人", "三项均有 2 人"]
+        ["三类索引线索均无 2 人", "行业、工作内容均无索引线索 3 人", "仅行业无索引线索 2 人", "三类索引线索均有 2 人"]
     )
     expect(qualified.locator(".subtotal")).to_have_text(
         ["硬条件未通过 0 人", "相关经历证据不足 4 人"]
@@ -781,7 +767,7 @@ def verify(page, origin):
     request_count = len(calls)
     recall.get_by_role("button", name="逐项统计").click()
     expect(recall.locator(".reasons span")).to_have_text(
-        ["缺岗位 2 人", "缺行业 7 人", "缺工作内容 5 人", "三项均有 2 人"]
+        ["岗位无索引线索 2 人", "行业无索引线索 7 人", "工作内容无索引线索 5 人", "三类索引线索均有 2 人"]
     )
     expect(qualified.get_by_role("button", name="按组合去重")).to_have_attribute(
         "aria-pressed", "true"
@@ -889,6 +875,42 @@ def verify(page, origin):
     assert not unexpected, unexpected
 
 
+def verify_job_sync(page, origin):
+    calls = []
+    project = {"id": "71", "title": "补同步的岗位", "company": None, "status": 2, "ready": False}
+    synced = False
+
+    def api(route):
+        nonlocal synced
+        path = urlsplit(route.request.url).path
+        method = route.request.method
+        calls.append((method, path.removeprefix("/v1/recommendations")))
+        if path.endswith('/refresh'):
+            if sum(1 for m, p in calls if m == "POST" and p.endswith("/refresh")) == 1:
+                route.fulfill(status=409, json={"status": "error", "msg": "岗位正在同步，请稍后重试。"})
+                return
+            synced = True
+            data = {"updated": 1, "removed": 0, "deferred": 0}
+        elif path.endswith('/desk-projects'):
+            data = {"list": [project] if synced else [], "pageNo": 1, "pageSize": 20, "total": int(synced)}
+        else:
+            data = {"project": project, "page": None}
+        route.fulfill(json={"status": "ok", "data": data})
+
+    page.route("**/v1/recommendations/**", api)
+    page.goto(origin + "/recommendations")
+    expect(page.get_by_text("暂无招聘中的项目", exact=True)).to_be_visible()
+    sync = page.get_by_role("button", name="同步岗位", exact=True)
+    assert calls == [("GET", "/desk-projects")], calls
+    sync.click()
+    expect(page.get_by_text("岗位正在同步，请稍后重试。", exact=True)).to_be_visible()
+    assert calls == [("GET", "/desk-projects"), ("POST", "/desk-projects/refresh")], calls
+    sync.click()
+    expect(page.get_by_role("button", name="补同步的岗位")).to_be_visible()
+    expect(page.get_by_text("岗位已同步：更新 1 个，撤下 0 个。", exact=True)).to_be_visible()
+    assert calls[2:4] == [("POST", "/desk-projects/refresh"), ("GET", "/desk-projects")], calls
+
+
 class WorkbenchHandler(SimpleHTTPRequestHandler):
     """Serve the production SPA locally without forwarding business requests."""
 
@@ -903,6 +925,12 @@ class WorkbenchHandler(SimpleHTTPRequestHandler):
 
 class RecommendationBrowserTest(unittest.TestCase):
     def test_recommendation_workflow(self):
+        self.run_browser(verify)
+
+    def test_refresh_syncs_jobs_before_reloading_the_empty_list(self):
+        self.run_browser(verify_job_sync)
+
+    def run_browser(self, check):
         dist = Path(__file__).resolve().parents[2] / "dist"
         self.assertTrue((dist / "index.html").is_file(), "Run pnpm build first")
         handler = partial(WorkbenchHandler, directory=str(dist))
@@ -916,7 +944,7 @@ class RecommendationBrowserTest(unittest.TestCase):
                         channel="chrome", headless=True
                     ) as browser,
                 ):
-                    verify(browser.new_page(), f"http://127.0.0.1:{server.server_port}")
+                    check(browser.new_page(), f"http://127.0.0.1:{server.server_port}")
             finally:
                 server.shutdown()
                 thread.join()

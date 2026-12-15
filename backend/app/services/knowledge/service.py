@@ -5,11 +5,13 @@ from dataclasses import dataclass
 from sqlalchemy import Engine
 
 from app.core.config import Settings
+from app.common.util.language_kind import canonical_language_kind
 from app.dao.knowledge import directory
 from app.dao.knowledge.mapping_review import mapping_groups, mapping_occurrences
 from app.dao.knowledge.regions import region_options
 from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError
+from app.models.knowledge.catalog import HIERARCHIES
 from app.schemas.common.response import Page
 from app.schemas.knowledge.directory import (
     ChangedTerm,
@@ -20,6 +22,7 @@ from app.schemas.knowledge.directory import (
     GovernanceOverview,
     PairReceipt,
     PendingPairs,
+    TermHistory,
 )
 from app.schemas.knowledge.management import (
     ChangeTerm,
@@ -41,6 +44,9 @@ from app.schemas.knowledge.mapping import (
 )
 from app.schemas.knowledge.region import RegionOption
 from app.schemas.knowledge.skill_candidates import (
+    BatchSkillDecision,
+    BatchSkillDecisionReceipt,
+    SkillBatchConflict,
     SkillCandidate,
     SkillCandidateQuery,
     SkillDecision,
@@ -72,6 +78,21 @@ class KnowledgeService:
             )
 
     def list_directory(self, params: DirectoryQuery) -> DirectoryResult:
+        if params.source and params.catalog not in {"position", "industry"}:
+            raise BusinessError(ErrorCode.INVALID_REQUEST, "按渠道来源筛选时请选择职位库或行业库")
+        if params.skill_kind and params.catalog != "skill":
+            raise BusinessError(
+                ErrorCode.INVALID_REQUEST, "按技能类别筛选时请选择技能库"
+            )
+        if (params.language_scope or params.language_usage or params.language_tag) and params.catalog != "language":
+            raise BusinessError(ErrorCode.INVALID_REQUEST, "请先选择语言库")
+        if params.language_kind:
+            kind = canonical_language_kind(params.language_kind)
+            if params.catalog != "language" or kind is None:
+                raise BusinessError(ErrorCode.INVALID_REQUEST, "请选择语言库中的有效语种")
+            params = params.model_copy(update={"language_kind": kind})
+        if params.parent_code and params.catalog not in HIERARCHIES:
+            raise BusinessError(ErrorCode.INVALID_REQUEST, "请选择支持上下级关系的词库")
         with self.engine.connect() as connection:
             return DirectoryResult.model_validate(
                 directory.directory(
@@ -92,7 +113,30 @@ class KnowledgeService:
                 )
             )
 
+    def term_history(self, catalog: CatalogName, reference: str) -> list[TermHistory]:
+        with self.engine.connect() as connection:
+            return [
+                TermHistory.model_validate(event)
+                for event in directory.term_history(connection, catalog, reference)
+            ]
+
     def sources(self, params: SourcesQuery) -> DirectorySources:
+        if params.term_summary and (
+            params.grouped or params.status not in {"pending", "mapped", "ignored"}
+        ):
+            raise BusinessError(
+                ErrorCode.INVALID_REQUEST,
+                "词条汇总仅支持待自动处理、已归一或已忽略记录",
+            )
+        if params.group_members and (
+            not params.catalog
+            or not params.sense
+            or params.grouped
+            or params.term_summary
+        ):
+            raise BusinessError(
+                ErrorCode.INVALID_REQUEST, "查询整组来源须指定目录与词义"
+            )
         if params.reference and not params.catalog:
             raise BusinessError(ErrorCode.INVALID_REQUEST, "请同时指定词库")
         with self.engine.connect() as connection:
@@ -167,3 +211,21 @@ class KnowledgeService:
             catalog_transaction(connection, "skill"),
         ):
             return decide_skill(connection, code, body, self.archive.actor)
+
+    def review_skill_batch(self, body: BatchSkillDecision) -> BatchSkillDecisionReceipt:
+        applied = 0
+        conflicts = []
+        decision = SkillDecision(action=body.action)
+        with (
+            self.engine.connect() as connection,
+            catalog_transaction(connection, "skill"),
+        ):
+            for code in dict.fromkeys(body.codes):
+                try:
+                    with connection.begin_nested():
+                        decide_skill(connection, code, decision, self.archive.actor)
+                except BusinessError as exc:
+                    conflicts.append(SkillBatchConflict(code=code, reason=str(exc)))
+                else:
+                    applied += 1
+        return BatchSkillDecisionReceipt(applied=applied, conflicts=conflicts)

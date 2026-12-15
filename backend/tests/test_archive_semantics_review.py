@@ -108,9 +108,15 @@ class ArchiveSemanticReviewTests(unittest.TestCase):
 
         semantic["experiences"][0]["sourceHash"] = "revised-experience"
         connection.reset_mock()
-        added = reviews.sync_archive_semantic_occurrences(
-            connection, 301, semantic, parse_task_id=81
-        )
+        with (
+            patch.object(reviews, "sync_operations") as retire,
+            patch("app.services.knowledge.locators.sync_operations") as publish,
+        ):
+            added = reviews.sync_archive_semantic_occurrences(
+                connection, 301, semantic, parse_task_id=81
+            )
+        retire.assert_called_once_with(connection, ids=[50])
+        self.assertEqual(publish.call_args.kwargs["subjects"], {("resume", 301)})
         self.assertEqual(added, 1)
         _, retirement, insertion = connection.execute.call_args_list
         self.assertFalse(retirement.args[0].compile().params["is_active"])

@@ -18,7 +18,7 @@ const channels: Record<string, string> = {
   vector: '语义',
 }
 
-// The keys describe available signals. Display missing signals in the order
+// The keys describe which search-index token fields are populated. Display in the order
 // 岗位、行业、工作内容, starting with the group missing all three.
 const missedOrder = [
   'none',
@@ -105,17 +105,23 @@ export function prefilterReasons(stats: Stats): Breakdown {
 }
 
 function missingLabel(absent: string[]) {
-  if (!absent.length) return '三项均有'
-  if (absent.length === 3) return '三项均缺'
-  return (absent.length === 1 ? '仅缺' : '缺') + absent.join('和')
+  if (!absent.length) return '三类索引线索均有'
+  if (absent.length === 3) return '三类索引线索均无'
+  if (absent.length === 1) return '仅' + absent[0] + '无索引线索'
+  return absent.join('、') + '均无索引线索'
 }
+
+const recallScope =
+  '只统计通过硬条件预筛、但未被任何通道召回的人，尚未进入资格核验。'
+const recallMeaning =
+  '有无指搜索索引里是否有可检索线索，不代表简历没写，也不代表是否符合本岗。三类都有也可能未召回。'
 
 export function recallReasons(stats: Stats): Breakdown {
   if (stats.vectorStatus === 'skipped') {
-    return { grouped: [], note: '未找到符合岗位要求的经历，已跳过召回' }
+    return { grouped: [], note: '本次已跳过召回，不统计索引线索。' }
   }
   const groups = orderedCounts(stats.missedSignals, missedOrder)
-  if (!groups.length) return { grouped: [], note: '本次各召回通道均未选中' }
+  if (!groups.length) return { grouped: [], note: recallScope + '本次没有按索引线索分组的数据。' }
 
   // No lane picked any of these people. Missing postings describe coverage,
   // not a sequence of mandatory gates or proof of missing work experience.
@@ -126,7 +132,7 @@ export function recallReasons(stats: Stats): Breakdown {
     return { label: missingLabel(absent), people, absent }
   })
   const individual = fields.map(([, label]) => ({
-    label: '缺' + label,
+    label: label + '无索引线索',
     people: grouped.reduce((n, row) => n + (row.absent.includes(label) ? row.people : 0), 0),
   }))
   const complete = grouped.find(row => !row.absent.length)
@@ -134,8 +140,8 @@ export function recallReasons(stats: Stats): Breakdown {
   return {
     grouped,
     individual,
-    note: '均未命中召回通道。三项指可检索的岗位、行业和工作内容线索。',
-    individualNote: '均未命中召回通道。同一人可能缺少多类检索线索，人数不能相加。',
+    note: recallScope + recallMeaning,
+    individualNote: recallScope + recallMeaning + '同一人可计入多类，人数不能相加。',
   }
 }
 

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { MatchCandidate, ResumeDetail } from '../../api/resumes'
+import type { ResumeDetail } from '../../api/resumes'
+import type { MatchCandidate } from '../../api/talentOwnership'
 
 const props = defineProps<{ row: ResumeDetail }>()
 

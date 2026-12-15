@@ -80,7 +80,8 @@ class KBProjectionTests(unittest.TestCase):
             run(
                 f"CREATE TABLE kb_{name} (id INTEGER PRIMARY KEY, concept_code, "
                 "concept_name, aliases, state DEFAULT 1, is_deleted DEFAULT 0, "
-                "review_status DEFAULT 1, skill_kind DEFAULT 'SKILL', parent_code, related_json)"
+                "skill_kind DEFAULT 'SKILL', parent_code, industry_json"
+                + (", related_json)" if name != "position" else ")")
             )
         run(
             """CREATE TABLE audit_kb_mapping_occurrence (id INTEGER PRIMARY KEY,subject_type,subject_id,reference,source_field,context,path DEFAULT 'mention.raw',catalog DEFAULT 'skill',is_active DEFAULT 1,status DEFAULT 'mapped',source_hash)"""
@@ -90,7 +91,7 @@ class KBProjectionTests(unittest.TestCase):
             ('P2','营销主管','["销售顾问","业务代表"]')""")
         run("""INSERT INTO kb_function (concept_code,concept_name,aliases) VALUES
             ('F','渠道拓展','["渠道开拓"]')""")
-        run("""INSERT INTO kb_industry (concept_code,concept_name,aliases,review_status) VALUES
+        run("""INSERT INTO kb_industry (concept_code,concept_name,aliases,state) VALUES
             ('I','酒类','["酒业","白酒行业"]',1),
             ('I2','饮料','["饮品"]',1),
             ('R','零售业','["零售"]',1),
@@ -110,7 +111,9 @@ class KBProjectionTests(unittest.TestCase):
             ('talent',1,'disabled','resume_work_experience.73.responsibilities','渠道开拓'),
             ('talent',1,'blocked','resume_work_experience.73','接受出差'),
             ('talent',1,'generic','resume_work_experience.73','沟通能力')""")
-        run("""UPDATE kb_position SET related_json='["P2"]' WHERE concept_code='P'""")
+        run(
+            """UPDATE kb_position SET parent_code='P2', industry_json='["I"]' WHERE concept_code='P'"""
+        )
         run("""UPDATE kb_industry SET parent_code='I2' WHERE concept_code='I'""")
         self.job = SimpleNamespace(
             title="销售岗",
@@ -124,13 +127,32 @@ class KBProjectionTests(unittest.TestCase):
     def test_catalog_only_graph_is_frozen_into_job_inputs(self):
         refs = [("industry", "I"), ("position", "P")]
         graph = concept_expansions(self.db, 5, refs)
-        self.assertEqual(graph["industry", "I"], [("industry", "I2", "BROADER", False)])
-        self.assertEqual(graph["position", "P"], [("position", "P2", "RELATED", False)])
+        self.assertEqual(
+            graph["industry", "I"],
+            [("industry", "I2", "BROADER", False), ("position", "P", "RELATED", False)],
+        )
+        self.assertIn(("position", "P2", "BROADER", False), graph["position", "P"])
+        self.assertNotIn(("position", "P2", "EQUIVALENT", True), graph["position", "P"])
+        self.assertTrue(all(not gate for _, _, _, gate in graph["position", "P"]))
         self.db.exec_driver_sql(
             "UPDATE kb_position SET state=2 WHERE concept_code='P2'"
         )
-        self.assertNotIn(("position", "P"), concept_expansions(self.db, 6, refs))
+        self.assertNotIn(
+            ("position", "P2", "BROADER", False),
+            concept_expansions(self.db, 6, refs).get(("position", "P"), []),
+        )
         self.assertIn(("position", "P"), graph)
+
+    def test_catalog_parent_does_not_grant_position_or_skill_qualification(self):
+        self.db.exec_driver_sql(
+            "INSERT INTO kb_skill (concept_code,concept_name,skill_kind,parent_code) "
+            "VALUES ('sheet','电子表格工具','TOOL',NULL),('excel','Excel','TOOL','sheet')"
+        )
+        refs = [("position", "P2"), ("skill", "sheet"), ("skill", "excel")]
+        graph = concept_expansions(self.db, 5, refs)
+        self.assertIn(("position", "P", "NARROWER", False), graph["position", "P2"])
+        self.assertIn(("skill", "excel", "NARROWER", False), graph["skill", "sheet"])
+        self.assertIn(("skill", "sheet", "BROADER", False), graph["skill", "excel"])
 
     def test_institution_sector_is_sourced_only_from_a_named_employer(self):
         self.db.exec_driver_sql("""INSERT INTO kb_industry (concept_code,concept_name,aliases) VALUES
@@ -423,7 +445,6 @@ class KBProjectionTests(unittest.TestCase):
 
     def test_approval_moves_source_to_standard_recall_only(self):
         run = self.db.exec_driver_sql
-        run("CREATE TABLE sys_talent_search_refresh (talent_id, generation)")
         run("""CREATE TABLE talent_portrait_signal (id, profile_id, profile_version, concept_code,
             catalog_type, signal_type, publish_status, is_deleted, details_json)""")
         run("""CREATE TABLE talent_portrait_evidence (id, profile_id, profile_version,
@@ -437,7 +458,12 @@ class KBProjectionTests(unittest.TestCase):
         facts = published()
         projections = {
             "candidate_rows": [
-                {"id": 1, "retention_until": None, "next_recheck_on": None}
+                {
+                    "id": 1,
+                    "version": 1,
+                    "retention_until": None,
+                    "next_recheck_on": None,
+                }
             ],
             "current_publications": {
                 1: {

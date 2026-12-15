@@ -1,231 +1,223 @@
-"""Crash boundaries between MySQL, ES refresh/alias switch and Milvus delivery."""
+"""In-process failure boundaries and optional real Redis consumer-group replay."""
 
-from datetime import datetime, timedelta
-from unittest import TestCase
+import os
+from collections import Counter
+from unittest import TestCase, skipUnless
 from unittest.mock import Mock, patch
+from urllib.parse import urlsplit
+from uuid import uuid4
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 
-from app.services.search import publication as pub
-from app.services.search import vector_sync
+from app.core.config import Settings
+from app.core.redis.connection import create_redis
+from app.core.search.events import changed, publish, search_transaction, stream_key
+from app.core.vector import prepare_row
+from app.services.search import streams, vector_sync
 from app.services.search.es_sync import _material_hash, _same_edition
+from tests.test_milvus_store import segment
 
 
-class SearchPublicationTests(TestCase):
-    now = datetime(2026, 12, 14, 12)
-
+class CommitTests(TestCase):
     def setUp(self):
-        self.engine = create_engine("sqlite://")
+        self.sender = Mock()
+        self.engine = create_engine(
+            "sqlite://", execution_options={"search_sender": self.sender}
+        )
         self.addCleanup(self.engine.dispose)
-        with self.engine.begin() as conn:
-            conn.exec_driver_sql("""CREATE TABLE sys_search_publication (
-                domain TEXT,tenant_id INTEGER,entity_id INTEGER,source_key TEXT,
-                observed_key TEXT,material_hash TEXT,source_generation INTEGER,
-                generation INTEGER,withdrawn INTEGER,es_status TEXT,vector_status TEXT,
-                es_generation INTEGER DEFAULT 0,vector_generation INTEGER DEFAULT 0,
-                vector_count INTEGER,failures INTEGER,retry_at DATETIME,last_error TEXT,
-                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-                PRIMARY KEY (domain,tenant_id,entity_id))""")
-            conn.exec_driver_sql("""CREATE TABLE sys_talent_search_refresh (
-                talent_id INTEGER PRIMARY KEY, generation INTEGER, applied_generation INTEGER,
-                vector_applied_generation INTEGER)""")
-            conn.exec_driver_sql(
-                "INSERT INTO sys_talent_search_refresh VALUES(1,3,0,0)"
-            )
 
-    def stage(
-        self,
-        generation,
-        *,
-        withdraw=False,
-        count=1,
-        enabled=True,
-        ack=True,
-        domain="talent",
-    ):
-        items = pub.stage(
-            self.engine,
-            domain,
-            {}
-            if withdraw
-            else {1: {"source_key": str(generation), "vector_count": count}},
-            {1} if withdraw else set(),
-            generation,
-            {1: 3},
-            {1: "material"},
-        )
-        if ack:
-            pub.acknowledge_es(self.engine, items, enabled=enabled)
-        return items[0]
+    def test_only_after_successful_commit_and_coalesced(self):
+        order = []
+        event.listen(self.engine, "commit", lambda c: order.append("commit"))
+        self.sender.side_effect = lambda changes: order.append(changes)
+        with search_transaction(self.engine) as conn:
+            changed(conn, "job", 1)
+            changed(conn, "talent", 1)
+            changed(conn, "job", 1)
+            self.assertFalse(order)
+        self.assertEqual(order, ["commit", {("job", 1), ("talent", 1)}])
 
-    def record(self, domain="talent"):
+    def test_rollback_and_commit_failure_do_not_leak_into_pooled_connections(self):
         with self.engine.connect() as conn:
-            return pub.records(conn, domain, [1])[1]
+            with self.assertRaises(ValueError), search_transaction(conn):
+                changed(conn, "talent", 1)
+                raise ValueError
+            with search_transaction(conn):
+                pass
+        event.listen(self.engine, "commit", Mock(side_effect=ValueError()))
+        with self.assertRaises(ValueError), search_transaction(self.engine) as conn:
+            changed(conn, "job", 1)
+        self.sender.assert_not_called()
 
-    def due(self, delta=0):
-        with self.engine.connect() as c:
-            return pub.pending(c, self.now + timedelta(seconds=delta), 20)
+    def test_redis_failure_cannot_undo_a_successful_write(self):
+        self.sender.side_effect = RuntimeError("secret")
+        with (
+            self.assertLogs("app.core.search.events") as logs,
+            search_transaction(self.engine) as conn,
+        ):
+            conn.exec_driver_sql("CREATE TABLE t(id)")
+            conn.exec_driver_sql("INSERT INTO t VALUES (1)")
+            changed(conn, "job", 1)
+        self.assertNotIn("secret", str(logs.output))
+        with self.engine.connect() as conn:
+            self.assertEqual(conn.exec_driver_sql("SELECT id FROM t").scalar(), 1)
 
-    def test_only_refreshed_es_editions_enable_async_publication(self):
-        item = self.stage(7, ack=False)
-        self.assertFalse(self.due())
-        pub.acknowledge_es(self.engine, [item], enabled=True)
-        self.assertEqual(self.due()[0].generation, 7)
-        with self.engine.connect() as c:
-            self.assertEqual(
-                c.exec_driver_sql(
-                    "SELECT applied_generation,vector_applied_generation FROM sys_talent_search_refresh"
-                ).one(),
-                (3, 0),
-            )
-        self.stage(8, enabled=False)
-        self.assertFalse(self.due())
-        self.assertEqual(self.record().vector_status, "disabled")
 
-    def test_retries_keep_the_lexical_edition_and_never_store_exception_text(self):
-        self.stage(2)
-        old = self.record()
-        with self.engine.begin() as c:
-            pub.failed(c, old, self.now, RuntimeError("secret source text"))
-        row = self.record()
-        self.assertEqual(
-            (row.es_status, row.es_generation, row.vector_status, row.last_error),
-            ("ready", 2, "failed", "RuntimeError"),
+class ConsumerTests(TestCase):
+    def setUp(self):
+        self.settings = Settings(
+            _env_file=None,
+            recommendation_es_prefix="test",
+            redis_url="redis://localhost",
+            elasticsearch_url="local",
+            vector_index_enabled=True,
         )
-        self.assertEqual(self.due(9), [])
-        self.assertEqual(self.due(10)[0].generation, 2)
-        with self.engine.begin() as c:
-            self.assertTrue(pub.complete(c, row))
-        self.assertEqual(self.record().vector_generation, 2)
-        self.assertIsNone(self.record().retry_at)
-
-    def test_dragging_old_ack_and_retry_cannot_resurrect_a_withdrawn_owner(self):
-        self.stage(2)
-        old = self.record()
-        self.stage(3, withdraw=True)
-        pub.acknowledge_es(self.engine, [old], enabled=True)
-        with self.engine.begin() as c:
-            self.assertFalse(pub.complete(c, old))
-            pub.failed(c, old, self.now, ValueError())
-        [current] = self.due()
-        self.assertTrue(current.withdrawn)
-        self.assertEqual(current.es_status, "withdrawn")
-        self.assertEqual(current.vector_count, 0)
-        with self.engine.begin() as c:
-            pub.complete(c, current)
-        self.assertEqual(self.record().vector_status, "withdrawn")
-
-    def test_equal_numeric_ids_are_disjoint_and_dirty_new_editions_stay_due(self):
-        item = self.stage(1, ack=False)
-        self.stage(4, domain="job")
-        with self.engine.begin() as c:
-            c.exec_driver_sql("UPDATE sys_talent_search_refresh SET generation=4")
-        pub.acknowledge_es(self.engine, [item], enabled=True)
-        with self.engine.begin() as c:
-            pub.complete(c, item)
-            self.assertEqual(
-                c.exec_driver_sql(
-                    "SELECT applied_generation,vector_applied_generation FROM sys_talent_search_refresh"
-                ).one(),
-                (0, 0),
-            )
-        self.assertEqual([r.domain for r in self.due()], ["job"])
-
-    def test_empty_publication_retires_only_older_rows_without_embedding(self):
-        self.stage(8, count=0)
-        v = Mock()
-        v.query.return_value = [
-            {"talent_id": 1, "generation": 7},
-            {"talent_id": 1, "generation": 9},
+        self.redis = self.enterContext(
+            patch.object(streams, "create_redis")
+        ).return_value.__enter__.return_value
+        self.pipe = self.redis.pipeline.return_value.__enter__.return_value
+        self.redis.xautoclaim.side_effect = [[b"0-0", [], []], [b"0-0", [], []]]
+        self.redis.xreadgroup.side_effect = [
+            [(b"test:search:job", [(b"1-0", {b"id": b"5"}), (b"2-0", {b"id": b"5"})])],
+            [],
         ]
-        counters = {"vector_owners": 0, "vector_scopes": 0, "deferred": 0}
-        vector_sync._deliver(self.engine, Mock(), v, "talent", 0, self.due(), counters)
-        v.upsert.assert_not_called()
-        v.withdraw.assert_called_once_with("talent", 0, 1, before=8)
-        self.assertEqual(self.record().vector_status, "empty")
-
-    def test_late_encoder_cannot_overwrite_a_superseding_edition(self):
-        self.stage(4)
-        vectors = Mock()
-
-        def finish_encoding(domain, rows, *, guard):
-            self.stage(5)
-            guard()
-            self.fail("stale publisher was allowed to write")
-
-        vectors.upsert.side_effect = finish_encoding
-        with (
-            patch.object(vector_sync, "source_inputs", return_value={1: [{}]}),
-            patch.object(vector_sync, "prepare_row", return_value={"id": "stable"}),
-            self.assertRaisesRegex(vector_sync.VectorError, "superseded"),
-        ):
-            vector_sync._deliver(
-                self.engine, Mock(), vectors, "talent", 0, self.due(), {}
-            )
-        vectors.withdraw.assert_not_called()
-        self.assertEqual(self.record().generation, 5)
-        self.assertEqual(self.record().vector_status, "pending")
-
-    def test_incomplete_detail_or_milvus_readback_is_never_acknowledged(self):
-        self.stage(4)
-        vectors = Mock()
-        counters = {"failed": 0}
-        with (
-            patch.object(vector_sync, "source_inputs", return_value={}),
-            patch.object(vector_sync, "database_now", return_value=self.now),
-            self.assertLogs(vector_sync.logger),
-        ):
-            vector_sync._deliver(
-                self.engine, Mock(), vectors, "talent", 0, self.due(), counters
-            )
-        self.assertEqual(self.record().vector_status, "failed")
-        vectors.upsert.assert_not_called()
-        vectors.query.return_value = []
-        vectors.upsert.return_value = 1
-        with (
-            patch.object(vector_sync, "source_inputs", return_value={1: [{}]}),
-            patch.object(vector_sync, "prepare_row", return_value={"id": "required"}),
-            self.assertRaises(vector_sync.VectorError),
-        ):
-            vector_sync._deliver(
-                self.engine, Mock(), vectors, "talent", 0, self.due(11), counters
-            )
-        self.assertEqual(self.record().vector_generation, 0)
-        vectors.withdraw.assert_not_called()
-
-    def test_repeated_missing_es_details_request_source_republication(self):
-        self.stage(4)
-        vectors = Mock()
-        with (
-            patch.object(vector_sync, "source_inputs", return_value={}),
-            patch.object(vector_sync, "database_now", return_value=self.now),
-            self.assertLogs(vector_sync.logger),
-        ):
-            for delay in (0, 11):
-                vector_sync._deliver(
-                    self.engine,
-                    Mock(),
-                    vectors,
-                    "talent",
-                    0,
-                    self.due(delay),
-                    {"failed": 0},
-                )
-        row = self.record()
-        self.assertEqual((row.es_status, row.vector_status), ("pending", "waiting"))
-        self.assertFalse(self.due(3600))
-        vectors.withdraw.assert_not_called()
-        self.stage(5)
-        self.assertEqual(self.due()[0].generation, 5)
-
-    def test_knowledge_only_recheck_preserves_receipt_if_material_unchanged(self):
-        self.stage(3)
-        pub.observe(self.engine, {1: self.record()}, {1: "new-input"})
-        current = self.record()
-        self.assertEqual(
-            (current.generation, current.source_key, current.observed_key),
-            (3, "3", "new-input"),
+        self.es = self.enterContext(
+            patch.object(streams.es_sync, "sync", return_value={})
         )
+        self.vector = self.enterContext(
+            patch.object(streams.vector_sync, "sync", return_value={})
+        )
+        self.pipe.execute.return_value = [2, 2]
+
+    def test_duplicate_owners_use_one_fresh_read_and_ack_both(self):
+        self.assertEqual(streams.consume(None, self.settings)["acknowledged"], 2)
+        self.es.assert_called_once_with(None, self.settings, domain="job", owners=[5])
+        self.vector.assert_called_once_with(
+            None, self.settings, domain="job", owners=[5]
+        )
+        self.pipe.xack.assert_called_once_with(
+            "test:search:job", streams.GROUP, b"1-0", b"2-0"
+        )
+
+    def test_vector_error_retains_pending(self):
+        self.vector.return_value = {"failed": 1}
+        self.assertEqual(streams.consume(None, self.settings)["deferred"], 2)
+        self.pipe.xack.assert_not_called()
+
+    def test_superseded_es_does_not_deliver(self):
+        self.es.return_value = {"es_deferred": 1}
+        streams.consume(None, self.settings)
+        self.vector.assert_not_called()
+        self.pipe.xack.assert_not_called()
+
+    def test_no_vector_backend(self):
+        self.settings.vector_index_enabled = False
+        streams.consume(None, self.settings)
+        self.vector.assert_not_called()
+        self.pipe.xack.assert_called_once()
+
+
+@skipUnless(os.getenv("SEARCH_REDIS_TEST") == "1", "Needs loopback Redis")
+class RedisTests(TestCase):
+    def test_real_retry_after_consumer_exit(self):
+        cfg = Settings(
+            recommendation_es_prefix="test_stream_" + uuid4().hex,
+            vector_index_enabled=True,
+        )
+        self.assertIn(
+            urlsplit(cfg.redis_url.get_secret_value()).hostname,
+            ("localhost", "127.0.0.1", "::1"),
+        )
+        redis = self.enterContext(create_redis(cfg))
+        key = stream_key(cfg, "talent")
+        self.addCleanup(redis.delete, key, stream_key(cfg, "job"))
+        publish(cfg, {("talent", 5)})
+        publish(cfg, {("talent", 5)})
+        with (
+            patch.object(streams.es_sync, "sync", return_value={}),
+            patch.object(
+                streams.vector_sync, "sync", return_value={"failed": 1}
+            ) as deliver,
+        ):
+            self.assertEqual(streams.consume(None, cfg)["deferred"], 2)
+            self.assertEqual(redis.xpending(key, streams.GROUP)["pending"], 2)
+            deliver.return_value = {}
+            with patch.object(streams, "RETRY_MS", 0):
+                self.assertEqual(streams.consume(None, cfg)["acknowledged"], 2)
+            self.assertEqual(redis.xpending(key, streams.GROUP)["pending"], 0)
+            self.assertEqual(redis.xlen(key), 0)
+
+
+class VectorDeliveryTests(TestCase):
+    def setUp(self):
+        self.store = Mock(settings=Settings(_env_file=None))
+        self.vectors = Mock()
+        self.doc = {
+            "talent_id": 1,
+            "tenant_id": 0,
+            "generation": 1,
+            "source_key": "abc",
+            "active": True,
+            "vector_count": 1,
+        }
+        self.row = prepare_row(self.store.settings, "talent", segment())
+        self.hit = {"_id": "0:1", "_source": self.doc, "found": True}
+        self.store.client.mget.return_value = {"docs": [self.hit]}
+        self.inputs = self.enterContext(
+            patch.object(vector_sync, "vector_inputs", return_value=[segment()])
+        )
+        self.counts = Counter()
+
+    def deliver(self):
+        vector_sync._deliver(self.store, self.vectors, "talent", [1], self.counts)
+
+    def test_unchanged_edition_skips_embedding(self):
+        self.vectors.query.return_value = [self.row]
+        self.deliver()
+        self.vectors.upsert.assert_not_called()
+        self.vectors.withdraw.assert_not_called()
+
+    def test_late_encoder_cannot_overwrite_new_generation(self):
+        self.vectors.query.return_value = []
+
+        def encode(domain, rows, *, guard):
+            self.hit["_source"] = self.doc | {"generation": 2}
+            guard()
+            self.fail("stale publication was allowed")
+
+        self.vectors.upsert.side_effect = encode
+        with self.assertRaisesRegex(vector_sync.VectorError, "superseded"):
+            self.deliver()
+
+    def test_incomplete_read_does_not_withdraw(self):
+        self.store.client.mget.return_value = {
+            "docs": [{"_id": "0:1", "error": "timeout"}]
+        }
+        with self.assertRaises(vector_sync.VectorError):
+            self.deliver()
+        self.vectors.withdraw.assert_not_called()
+
+    def test_orphan_is_removed_after_explicit_absence_and_verified(self):
+        self.store.client.mget.return_value = {"docs": [{"_id": "0:1", "found": False}]}
+        self.vectors.query.side_effect = [[self.row], []]
+        self.deliver()
+        self.vectors.withdraw.assert_called_once_with("talent", 0, 1, generation=1)
+        self.assertEqual(self.counts["vector_owners"], 1)
+
+    def test_readback_mismatch_is_never_accepted(self):
+        self.vectors.query.return_value = []
+        self.vectors.upsert.return_value = 1
+        with self.assertRaisesRegex(vector_sync.VectorError, "read-back"):
+            self.deliver()
+        self.assertFalse(self.counts)
+
+    def test_invalid_source_is_not_allowed_to_erase_vectors(self):
+        self.inputs.return_value = []
+        with self.assertRaises(vector_sync.VectorError):
+            self.deliver()
+        self.vectors.withdraw.assert_not_called()
+
+    def test_knowledge_only_recheck_preserves_editions(self):
         self.assertTrue(
             _same_edition(
                 {"status": 2, "facts_token": 3}, {"status": 2, "facts_token": 3}

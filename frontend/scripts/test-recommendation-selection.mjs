@@ -67,20 +67,23 @@ test('missing signals sort by how many are missing, then position, industry and 
   assert.deepEqual(
     recall.grouped.map(r => r.label),
     [
-      '三项均缺',
-      '缺岗位和行业',
-      '缺岗位和工作内容',
-      '缺行业和工作内容',
-      '仅缺岗位',
-      '仅缺行业',
-      '仅缺工作内容',
-      '三项均有',
+      '三类索引线索均无',
+      '岗位、行业均无索引线索',
+      '岗位、工作内容均无索引线索',
+      '行业、工作内容均无索引线索',
+      '仅岗位无索引线索',
+      '仅行业无索引线索',
+      '仅工作内容无索引线索',
+      '三类索引线索均有',
     ],
   )
   assert.deepEqual(
     recall.individual.map(r => r.label),
-    ['缺岗位', '缺行业', '缺工作内容', '三项均有'],
+    ['岗位无索引线索', '行业无索引线索', '工作内容无索引线索', '三类索引线索均有'],
   )
+  assert.match(recall.note, /通过硬条件预筛.*尚未进入资格核验/)
+  assert.match(recall.note, /不代表简历没写.*不代表是否符合本岗/)
+  assert.match(recall.individualNote, /人数不能相加/)
   const reversed = Object.fromEntries(Object.entries(missedSignals).reverse())
   assert.deepEqual(recallReasons({ missedSignals: reversed }), recall)
 })

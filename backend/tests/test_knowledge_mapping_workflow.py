@@ -13,12 +13,14 @@ from app.models.knowledge import (
     RESUME_MAPPING_SUBJECT,
     audit_kb_mapping_occurrence,
     audit_kb_mapping_review,
+    ops_kb_term_occurrence,
 )
 from app.models.resume import resume_skill
+from app.services.knowledge.ops_occurrence import sync as sync_operations
 from tests import test_resume_workflow
 
 RESUMES = "/v1/resumes"
-MAPPINGS = "/v1/knowledge/mappings"
+MAPPINGS = "/v1/knowledge/operations/mappings"
 
 
 @unittest.skipUnless(
@@ -32,7 +34,7 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
     delete_test_bucket = classmethod(fixture.delete_test_bucket.__func__)
     setUp = fixture.setUp
     envelope = fixture.envelope
-    structured = fixture.structured
+    upload_profile = fixture.upload_profile
     parse = fixture.parse
     wait_for = fixture.wait_for
     detail = fixture.detail
@@ -43,7 +45,7 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
         ids = []
         for _ in range(count):
             key = uuid4().hex
-            receipt = self.structured(
+            receipt = self.upload_profile(
                 f"mapping-review-{key}",
                 {
                     "basic": {"name": f"词条流程合成候选人 {key}"},
@@ -58,7 +60,8 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
         return drafts
 
     def page(self, resource, **query):
-        return self.envelope(self.client.get(f"{MAPPINGS}/{resource}", params=query))
+        base = "/v1/knowledge/management" if resource == "terms" else MAPPINGS
+        return self.envelope(self.client.get(f"{base}/{resource}", params=query))
 
     def occurrence(self, record, original, status="pending"):
         page = self.page(
@@ -96,7 +99,7 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
 
     def seed_skill(self):
         suffix = uuid4().hex
-        code = f"QA{suffix.upper()}"
+        code = f"SK{suffix[:10].upper()}"
         name = f"合成标准词 {suffix}"
         with self.engine.begin() as connection:
             connection.execute(
@@ -171,7 +174,7 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
         )
 
     def test_results_are_aggregates_without_personal_evidence(self):
-        base = "/v1/knowledge/governance"
+        base = "/v1/knowledge/operations"
         result = self.envelope(self.client.get(base + "/overview"))
         self.assertIn("catalogs", result)
         self.assertNotIn("original", str(result))
@@ -187,7 +190,7 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
                     "('110000', '北京市', NULL, 1), ('110105', '朝阳区', '110000', 3)"
                 )
             )
-        receipt = self.structured(
+        receipt = self.upload_profile(
             f"region-review-{uuid4().hex}",
             {
                 "basic": {
@@ -248,7 +251,7 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
                 publishAlias=True,
             )
         )
-        later_receipt = self.structured(
+        later_receipt = self.upload_profile(
             f"region-alias-{uuid4().hex}",
             {
                 "basic": {
@@ -264,7 +267,7 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
         from app.services.talent.profile.worker import ProfileWorker
 
         def create_profile(basic):
-            source = self.structured(
+            source = self.upload_profile(
                 f"ethnicity-review-{uuid4().hex}",
                 {"basic": {"name": f"民族词条合成候选人 {uuid4().hex}", **basic}},
             )
@@ -276,7 +279,7 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
             for _ in range(10):
                 worker.build(30)
                 portrait = self.envelope(
-                    self.client.get(f"/v1/talents/{resume['talentId']}/profile")
+                    self.client.get(f"/v1/talent-portraits/{resume['talentId']}")
                 )
                 if portrait["state"] == 2:
                     return portrait
@@ -387,7 +390,7 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
         code, label = self.seed_skill()
         selected = self.occurrence(draft, original)
         other_selected = self.occurrence(other_draft, original)
-        source_url = f"/v1/parsing/resumes/{draft['id']}/parse-tasks/{selected['parseTaskId']}/source"
+        source_url = f"/v1/parsing/records/resume/{draft['id']}/attempts/{selected['parseTaskId']}/source"
         evidence_before = self.envelope(self.client.get(source_url))
         request = self.request(
             "bind", selected, targetReference=code, publishAlias=True
@@ -468,7 +471,7 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
     def sources(self, resume_id):
         return self.envelope(
             self.client.get(
-                "/v1/knowledge/sources",
+                "/v1/knowledge/operations/sources",
                 params={
                     "catalog": "skill",
                     "subjectType": "resume",
@@ -476,6 +479,95 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
                 },
             )
         )["list"]
+
+    def test_judge_queue_filters_actual_method_and_groups_repeated_terms(self):
+        overview = "/v1/knowledge/operations/overview"
+        before = self.envelope(self.client.get(overview))
+        code, _ = self.seed_skill()
+        original = "模型队列合成词 " + uuid4().hex
+        records = self.create_resumes(original, count=4)
+        rows = [self.occurrence(record, original) for record in records]
+        o = audit_kb_mapping_occurrence
+        with self.engine.begin() as connection:
+            connection.execute(
+                text(
+                    "UPDATE kb_skill SET aliases = JSON_ARRAY('合成别名') WHERE concept_code = :code"
+                ),
+                {"code": code},
+            )
+            for row, method in zip(rows[:3], ["judge", "judge", "rule"], strict=True):
+                connection.execute(
+                    o.update()
+                    .where(o.c.id == int(row["id"]))
+                    .values(status="mapped", mapping_method=method, reference=code)
+                )
+            sync_operations(connection, ids=[int(row["id"]) for row in rows])
+        base = "/v1/knowledge/operations/sources"
+        params = {"termSummary": True, "catalog": "skill", "q": original}
+        result = self.envelope(
+            self.client.get(
+                base, params={**params, "status": "mapped", "method": "judge"}
+            )
+        )
+        self.assertEqual(result["total"], 1)
+        (item,) = result["list"]
+        self.assertEqual(
+            (item["count"], item["method"], item["reference"]), (2, "judge", code)
+        )
+        self.assertEqual(item["aliases"], ["合成别名"])
+        self.assertEqual(item["sourceCounts"], {"resume": 2})
+        direct = self.envelope(
+            self.client.get(
+                base, params={**params, "status": "mapped", "method": "direct"}
+            )
+        )
+        self.assertEqual(direct["total"], 1)
+        self.assertEqual(
+            (direct["list"][0]["count"], direct["list"][0]["method"]), (1, "rule")
+        )
+        pending = self.envelope(
+            self.client.get(base, params={**params, "status": "pending"})
+        )
+        self.assertEqual(pending["total"], 1)
+        self.assertEqual(pending["list"][0]["count"], 1)
+        self.assertEqual(pending["list"][0]["sourceCounts"], {"resume": 1})
+        self.assertEqual(pending["list"][0]["aliases"], [])
+        after = self.envelope(self.client.get(overview))
+        self.assertEqual(
+            after["judgeMappedOccurrences"] - before["judgeMappedOccurrences"], 2
+        )
+        self.assertEqual(
+            after["directMappedOccurrences"] - before["directMappedOccurrences"], 1
+        )
+
+    def test_term_detail_does_not_load_history_until_requested(self):
+        base = "/v1/knowledge/management"
+        result = self.envelope(
+            self.client.post(
+                base + "/directory",
+                json={
+                    "requestKey": str(uuid4()),
+                    "catalog": "skill",
+                    "term": {
+                        "label": "合成日志词 " + uuid4().hex,
+                        "qualifier": "SKILL",
+                    },
+                    "reason": "回归验证独立操作记录",
+                },
+            )
+        )
+        params = {"catalog": "skill", "reference": result["reference"]}
+        detail = self.envelope(self.client.get(base + "/entry", params=params))
+        self.assertNotIn("history", detail)
+        history = self.envelope(self.client.get(base + "/entry/history", params=params))
+        self.assertEqual(history[0]["action"], "create")
+        self.assertEqual(history[0]["reason"], "回归验证独立操作记录")
+        self.assertEqual(
+            self.client.get(
+                base + "/entry/history", params={**params, "reference": "不存在"}
+            ).status_code,
+            404,
+        )
 
     def test_direct_match_keeps_locator_outside_review_queue(self):
         code, label = self.seed_skill()
@@ -491,7 +583,8 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
         self.assertEqual(after["id"], item["id"])
         detail = self.envelope(
             self.client.get(
-                "/v1/knowledge/entry", params={"catalog": "skill", "reference": code}
+                "/v1/knowledge/management/entry",
+                params={"catalog": "skill", "reference": code},
             )
         )
         self.assertEqual(detail["counts"]["resume"], 1)
@@ -508,9 +601,10 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
                 .where(o.c.id.in_([int(row["id"]) for row in rows]))
                 .values(status="manual", issue_type="synonym", sense_key="a" * 64)
             )
+            sync_operations(c, ids=[int(row["id"]) for row in rows])
         page = self.envelope(
             self.client.get(
-                "/v1/knowledge/sources",
+                "/v1/knowledge/operations/sources",
                 params={
                     "grouped": True,
                     "q": original,
@@ -542,10 +636,139 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
         for record in records[1:]:
             self.assertEqual(self.sources(record["id"])[0]["status"], "manual")
 
+    def test_whole_group_resolves_all_pages_except_exclusions_with_stale_guard(self):
+        original = "整组审核合成词 " + uuid4().hex
+        records = self.create_resumes(original, count=4)
+        rows = [self.occurrence(record, original) for record in records]
+        sense, unrelated = uuid4().hex * 2, uuid4().hex * 2
+        o = audit_kb_mapping_occurrence
+        with self.engine.begin() as c:
+            c.execute(
+                o.update()
+                .where(o.c.id.in_([int(row["id"]) for row in rows[:3]]))
+                .values(status="manual", issue_type="synonym", sense_key=sense)
+            )
+            c.execute(
+                o.update()
+                .where(o.c.id == int(rows[3]["id"]))
+                .values(status="manual", issue_type="synonym", sense_key=unrelated)
+            )
+            sync_operations(c, ids=[int(row["id"]) for row in rows])
+        path = "/v1/knowledge/operations/sources"
+        params = {"catalog": "skill", "sense": sense, "status": "manual", "pageSize": 1}
+        page = self.envelope(
+            self.client.get(path, params={**params, "groupMembers": True})
+        )
+        self.assertEqual((page["total"], len(page["list"])), (3, 1))
+
+        def summary():
+            page = self.envelope(
+                self.client.get(
+                    path,
+                    params={
+                        **params,
+                        "grouped": True,
+                        "subjectId": records[0]["id"],
+                    },
+                )
+            )
+            self.assertEqual(len(page["list"]), 1)
+            return page["list"][0]
+
+        first = summary()
+        self.assertEqual((first["count"], first["groupCount"]), (1, 3))
+        body = self.request(
+            "ignore",
+            group={
+                "sense": sense,
+                "token": first["groupToken"],
+                "excludeIds": [rows[1]["id"]],
+            },
+        )
+        with self.engine.begin() as c:
+            c.execute(
+                o.update()
+                .where(o.c.id == int(rows[2]["id"]))
+                .values(context="已变更的合成上下文")
+            )
+        self.assertEqual(
+            self.client.post(f"{MAPPINGS}/decisions", json=body).status_code, 409
+        )
+        token = summary()["groupToken"]
+        self.assertNotEqual(token, first["groupToken"])
+        invalid = self.request(
+            "ignore",
+            group={
+                "sense": sense,
+                "token": token,
+                "excludeIds": [rows[3]["id"]],
+            },
+        )
+        self.assertEqual(
+            self.client.post(f"{MAPPINGS}/decisions", json=invalid).status_code, 409
+        )
+
+        body["group"]["token"] = token
+        done = self.decide(body)
+        self.assertEqual(done["applied"], 2)
+        self.assertEqual(self.decide(body), done)
+        self.assertEqual(
+            [self.sources(record["id"])[0]["status"] for record in records],
+            ["ignored", "manual", "ignored", "manual"],
+        )
+
+    def test_same_spelling_in_two_catalogs_is_reviewed_independently(self):
+        original = "同名导购 " + uuid4().hex
+        records = self.create_resumes(original, count=2)
+        rows = [self.occurrence(record, original) for record in records]
+        sense = uuid4().hex * 2
+        o = audit_kb_mapping_occurrence
+        with self.engine.begin() as c:
+            for row, catalog in zip(rows, ("skill", "position"), strict=True):
+                c.execute(
+                    o.update()
+                    .where(o.c.id == int(row["id"]))
+                    .values(
+                        catalog=catalog,
+                        status="manual",
+                        issue_type="synonym",
+                        sense_key=sense,
+                    )
+                )
+            sync_operations(c, ids=[int(row["id"]) for row in rows])
+        path = "/v1/knowledge/operations/sources"
+
+        def groups():
+            page = self.envelope(
+                self.client.get(
+                    path, params={"q": original, "grouped": 1, "status": "manual"}
+                )
+            )
+            return {row["catalog"]: row for row in page["list"]}
+
+        both = groups()
+        self.assertEqual(set(both), {"skill", "position"})
+        self.assertNotEqual(both["skill"]["groupToken"], both["position"]["groupToken"])
+        for catalog in ("skill", "position"):
+            self.assertEqual(
+                self.decide(
+                    self.request(
+                        "ignore",
+                        catalog=catalog,
+                        group={"sense": sense, "token": both[catalog]["groupToken"]},
+                    )
+                )["applied"],
+                1,
+            )
+            self.assertNotIn(catalog, groups())
+        self.assertEqual(groups(), {})
+
     def test_stale_revision_isolated_from_reopened_ignored_and_deferred_occurrences(
         self,
     ):
-        original = f"合成可重新处理词 {uuid4().hex}"
+        # A numeric run in a random hex UUID can be mistaken for a phone number.
+        letters = uuid4().hex.translate(str.maketrans("0123456789", "ghijklmnop"))
+        original = f"合成可重新处理词 {letters}"
         first, second, third = self.create_resumes(original, count=3)
         ignored = self.occurrence(first, original)
         deferred = self.occurrence(second, original)
@@ -617,6 +840,130 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
         self.assertEqual(latest["status"], ResumeStatus.REVIEW)
         self.assertIsNone(latest["confirmedAt"])
         self.assertEqual(self.skill_reference(latest), code)
+
+    def test_operational_row_keeps_alias_choice_and_target_name_snapshot(self):
+        original = f"运营原词 {uuid4().hex}"
+        (draft,) = self.create_resumes(original)
+        selected = self.occurrence(draft, original)
+        target, saved_label = self.seed_skill()
+        initial = self.request(
+            "bind",
+            selected,
+            targetReference=target,
+            selectedOnly=True,
+            publishAlias=True,
+        )
+        self.assertEqual(self.decide(initial)["applied"], 1)
+        self.assertEqual(self.aliases(target), [original])
+        with self.engine.begin() as c:
+            row = (
+                c.execute(
+                    select(ops_kb_term_occurrence).where(
+                        ops_kb_term_occurrence.c.id == int(selected["id"])
+                    )
+                )
+                .mappings()
+                .one()
+            )
+            self.assertEqual(
+                (row["status"], row["decision_action"], row["decision_source"]),
+                ("resolved", "bind", "manual"),
+            )
+            self.assertEqual(
+                (
+                    row["target_table"],
+                    row["target_ref"],
+                    row["target_name"],
+                    row["publish_alias"],
+                ),
+                ("kb_skill", target, saved_label, 1),
+            )
+            self.assertTrue(row["created_by"])
+            self.assertTrue(row["updated_by"])
+            c.execute(
+                text("UPDATE kb_skill SET concept_name=:new WHERE concept_code=:ref"),
+                {"new": f"已改名 {uuid4().hex}", "ref": target},
+            )
+            sync_operations(c, ids=[int(selected["id"])])
+        result = self.envelope(
+            self.client.get(
+                "/v1/knowledge/operations/sources",
+                params={"q": original, "status": "mapped"},
+            )
+        )
+        self.assertEqual(
+            [(item["targetName"], item["publishedAlias"]) for item in result["list"]],
+            [(saved_label, True)],
+        )
+        self.assertEqual(self.decide(initial)["applied"], 1)
+        self.assertEqual(self.aliases(target), [original])
+
+    def test_alias_conflict_rolls_back_the_binding_and_receipt(self):
+        original = f"合成冲突别名 {uuid4().hex}"
+        (draft,) = self.create_resumes(original)
+        selected = self.occurrence(draft, original)
+        existing, _ = self.seed_skill()
+        target, _ = self.seed_skill()
+        with self.engine.begin() as c:
+            c.execute(
+                text(
+                    "UPDATE kb_skill SET aliases=JSON_ARRAY(:alias) WHERE concept_code=:code"
+                ),
+                {"alias": original, "code": existing},
+            )
+        request = self.request(
+            "bind",
+            selected,
+            targetReference=target,
+            selectedOnly=True,
+            publishAlias=True,
+        )
+        reply = self.client.post(f"{MAPPINGS}/decisions", json=request)
+        self.assertEqual(reply.status_code, 409, reply.json())
+        with self.engine.connect() as c:
+            tracked = (
+                c.execute(
+                    select(ops_kb_term_occurrence).where(
+                        ops_kb_term_occurrence.c.id == int(selected["id"])
+                    )
+                )
+                .mappings()
+                .one()
+            )
+            self.assertEqual(
+                (tracked["status"], tracked["target_ref"], tracked["publish_alias"]),
+                ("pending_auto", None, 0),
+            )
+            self.assertIsNone(
+                c.scalar(
+                    select(audit_kb_mapping_review.c.id).where(
+                        audit_kb_mapping_review.c.request_key == request["requestKey"]
+                    )
+                )
+            )
+        self.assertEqual(self.aliases(target), [])
+
+    def test_ignored_summary_has_no_target(self):
+        original = f"运营可忽略词 {uuid4().hex}"
+        (draft,) = self.create_resumes(original)
+        selected = self.occurrence(draft, original)
+        self.assertEqual(self.decide(self.request("ignore", selected))["applied"], 1)
+        page = self.envelope(
+            self.client.get(
+                "/v1/knowledge/operations/sources",
+                params={"q": original, "status": "ignored", "termSummary": True},
+            )
+        )
+        (row,) = page["list"]
+        self.assertEqual(
+            (
+                row["decisionAction"],
+                row["targetTable"],
+                row["reference"],
+                row["publishedAlias"],
+            ),
+            ("ignore", None, None, False),
+        )
 
     def test_changing_a_source_retires_the_old_occurrence(self):
         suffix = uuid4().hex
@@ -731,12 +1078,16 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
         self.assertEqual((item["talentId"], item["original"]), (str(owner), token))
         self.assertIn(token, item["context"])
         before = self.detail(str(rid))["revision"]
-        decision = self.request(
-            "create",
-            item,
-            publishAlias=True,
-            newTerm={"label": standard, "qualifier": "TOOL"},
-        )
+        code = f"SK{uuid4().hex[:10].upper()}"
+        with self.engine.begin() as connection:
+            connection.execute(
+                text(
+                    "INSERT INTO kb_skill (concept_code, concept_name, skill_kind, aliases) "
+                    "VALUES (:code, :name, 'TOOL', JSON_ARRAY())"
+                ),
+                {"code": code, "name": standard},
+            )
+        decision = self.request("bind", item, publishAlias=True, targetReference=code)
         receipt = self.decide(decision)
         self.assertEqual((receipt["applied"], receipt["conflicts"]), (1, []))
         self.assertEqual(self.decide(decision), receipt)
@@ -769,7 +1120,7 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
 
         def portrait(doc):
             return self.envelope(
-                self.client.get(f"/v1/talents/{doc['talentId']}/profile")
+                self.client.get(f"/v1/talent-portraits/{doc['talentId']}")
             )
 
         def publish(doc):
@@ -829,7 +1180,7 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
         # decision. A new archive revision can observe the disabled target.
         self.envelope(
             self.client.post(
-                f"/v1/talents/{first['talentId']}/profile/rebuild",
+                f"/v1/talent-portraits/{first['talentId']}/rebuild",
                 json={
                     "expectedTalentVersion": rebuilt["talentVersion"],
                     "expectedProfileVersion": rebuilt["profileVersion"],

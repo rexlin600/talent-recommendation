@@ -9,7 +9,7 @@ from tempfile import SpooledTemporaryFile
 from time import monotonic, sleep
 from unittest.mock import patch
 from urllib.parse import urlsplit
-from uuid import uuid4
+from uuid import NAMESPACE_URL, uuid4, uuid5
 from zipfile import ZipFile
 
 from cryptography.fernet import Fernet
@@ -21,6 +21,7 @@ from app.apps.web.main import create_app
 from app.cli.object_storage_cli import ObjectStore
 from app.common.enums.resume_enums import ParseStatus, ResumeStatus
 from app.common.util.database_util import database_lock
+from app.common.util.resume_mapping_util import parse_structured_profile
 from app.core.config import Settings
 from app.core.database.engine import database_engine
 from app.dao.parsing.batches import add_progress
@@ -45,7 +46,7 @@ from app.models.resume import (
     resume_skill,
     resume_work_experience,
 )
-from app.schemas.resume.parsing import ParseOutcome
+from app.schemas.resume.parsing import ParseOutcome, ParseStageConsumption
 from app.schemas.resume.profile import ResumeProfile
 from app.schemas.resume.response import EvidenceItem
 
@@ -133,19 +134,48 @@ class ResumeWorkflowTests(unittest.TestCase):
             "projects": [{"workIndex": 0, "projectName": "测试项目"}],
         }
 
-    def structured(self, source_key, profile, *, want=202):
-        response = self.client.post(
-            BASE + "/structured",
-            json={
-                "channelCode": 201,
-                "ingestMethod": 2,
-                "sourceKey": source_key,
-                "profile": profile,
-                "authorized": True,
-                "identityMatchAllowed": False,
-            },
-        )
-        return self.envelope(response, want)
+    def upload_profile(self, source_key, profile, *, allowed=False):
+        """Upload real bytes and substitute only deterministic fixture parsing."""
+        outcome = parse_structured_profile(profile)
+        blob = outcome.raw_text.encode()
+        if not hasattr(self, "_fixture_parse_outcomes"):
+            self._fixture_parse_outcomes = {}
+            real_parse = self.service.parser.parse
+
+            def parse_fixture(record, task_id, data, **kwargs):
+                raw = record.get("reusable_raw_text")
+                key = data if data is not None else raw.encode() if raw else None
+                if key in self._fixture_parse_outcomes:
+                    result = self._fixture_parse_outcomes[key]
+                    now = datetime.now()
+                    result.parsing = ParseStageConsumption(
+                        started_at=now, finished_at=now
+                    )
+                    return result
+                return real_parse(record, task_id, data, **kwargs)
+
+            self.enterContext(
+                patch.object(self.service.parser, "parse", side_effect=parse_fixture)
+            )
+        self._fixture_parse_outcomes[blob] = outcome
+        result = self.envelope(
+            self.client.post(
+                "/v1/files/uploads/resume",
+                data={
+                    "metadata": json.dumps(
+                        {
+                            "batchKey": str(uuid5(NAMESPACE_URL, source_key)),
+                            "channelCode": 201,
+                            "ingestMethod": 2,
+                            "identityMatchAllowed": allowed,
+                        }
+                    )
+                },
+                files={"files": ("fixture-profile.txt", blob, "text/plain")},
+            ),
+            202,
+        )["items"][0]
+        return result | {"taskId": self.detail(result["resumeId"])["latestTask"]["id"]}
 
     def detail(self, resume_id):
         response = self.client.get(f"{BASE}/{resume_id}")
@@ -172,8 +202,8 @@ class ResumeWorkflowTests(unittest.TestCase):
             else {"mode": "new"}
         )
         return self.envelope(
-            self.client.post(
-                f"{BASE}/{data['id']}/review",
+            self.client.put(
+                f"{BASE}/{data['id']}/profile",
                 json={
                     "expectedRevision": data["revision"],
                     "decision": "confirm",
@@ -192,18 +222,22 @@ class ResumeWorkflowTests(unittest.TestCase):
         }
         if action in review:
             extra = {**extra, "decision": review[action]}
-            action = "review"
+            action = "profile"
         root = (
-            "/v1/parsing/resumes"
+            "/v1/parsing/records/resume"
             if action in {"parse-tasks", "cancel-parse", "reparse-review"}
             else BASE
         )
-        path = f"{root}/{data['id']}/{action}"
+        route_action = "cancel" if action == "cancel-parse" else action
+        path = f"{root}/{data['id']}/{route_action}"
+        if action == "talent-recheck":
+            path = f"/v1/talents/resume-ownership/{data['id']}/recheck"
         if action == "parse-tasks":
             path = f"/v1/parsing/records/{data['id']}/retry"
             extra = {**extra, "purpose": "resume"}
         return self.envelope(
-            self.client.post(
+            self.client.request(
+                "PUT" if action == "profile" else "POST",
                 path,
                 json={
                     "expectedRevision": data["revision"],
@@ -314,7 +348,7 @@ class ResumeWorkflowTests(unittest.TestCase):
         attempts = self.attempts(resume_id)
         self.assertEqual([row["status"] for row in attempts], [ParseStatus.SUCCEEDED])
         evidence = self.client.get(
-            f"/v1/parsing/resumes/{resume_id}/parse-tasks/{attempts[0]['id']}/evidence"
+            f"/v1/parsing/records/resume/{resume_id}/attempts/{attempts[0]['id']}/evidence"
         )
         self.assertIn("no-store", evidence.headers["Cache-Control"])
         self.envelope(evidence)
@@ -371,7 +405,7 @@ class ResumeWorkflowTests(unittest.TestCase):
         self.assertEqual(draft["profile"]["links"], [])
         task_id = draft["latestTask"]["id"]
         response = self.client.get(
-            f"/v1/parsing/resumes/{resume_id}/parse-tasks/{task_id}/evidence"
+            f"/v1/parsing/records/resume/{resume_id}/attempts/{task_id}/evidence"
         )
         self.assertNotIn(phone, response.text)
         evidence = self.envelope(response)
@@ -420,7 +454,7 @@ class ResumeWorkflowTests(unittest.TestCase):
         resume_id = item["resumeId"]
         (draft,) = self.parse([resume_id])
         task_id = draft["profileParseTaskId"]
-        base = f"/v1/parsing/resumes/{resume_id}/parse-tasks/{task_id}"
+        base = f"/v1/parsing/records/resume/{resume_id}/attempts/{task_id}"
 
         def source(**params):
             response = self.client.get(base + "/source", params=params)
@@ -480,18 +514,18 @@ class ResumeWorkflowTests(unittest.TestCase):
         self.assertEqual(historical, response)
         self.assertIn("留存末尾 manually_changed", historical["rawText"])
         self.assertEqual(source(maskContacts="true"), masked)
-        pending = self.structured(
+        pending = self.upload_profile(
             f"source-other-{uuid4()}", {"basic": {"name": "另一简历"}}
         )
         self.envelope(
             self.client.get(
-                f"/v1/parsing/resumes/{resume_id}/parse-tasks/{pending['taskId']}/source"
+                f"/v1/parsing/records/resume/{resume_id}/attempts/{pending['taskId']}/source"
             ),
             404,
         )
         self.envelope(
             self.client.get(
-                f"/v1/parsing/resumes/{pending['resumeId']}/parse-tasks/{pending['taskId']}/source"
+                f"/v1/parsing/records/resume/{pending['resumeId']}/attempts/{pending['taskId']}/source"
             ),
             404,
         )
@@ -523,7 +557,7 @@ class ResumeWorkflowTests(unittest.TestCase):
         )
         data = self.envelope(
             self.client.get(
-                f"/v1/parsing/resumes/{resume_id}/parse-tasks/{task_id}/source"
+                f"/v1/parsing/records/resume/{resume_id}/attempts/{task_id}/source"
             )
         )
         self.assertEqual(data["evidence"], [])
@@ -531,7 +565,7 @@ class ResumeWorkflowTests(unittest.TestCase):
         self.assertTrue(data["textTruncated"])
         masked = self.envelope(
             self.client.get(
-                f"/v1/parsing/resumes/{resume_id}/parse-tasks/{task_id}/source",
+                f"/v1/parsing/records/resume/{resume_id}/attempts/{task_id}/source",
                 params={"maskContacts": "true"},
             )
         )
@@ -561,7 +595,7 @@ class ResumeWorkflowTests(unittest.TestCase):
         )
         resume_id, task_id = receipt["resumeId"], receipt["taskId"]
         self.assertTrue(self.attempts(resume_id)[0]["hasSnapshot"])
-        path = f"/v1/parsing/resumes/{resume_id}/parse-tasks/{task_id}/source"
+        path = f"/v1/parsing/records/resume/{resume_id}/attempts/{task_id}/source"
         masked = self.envelope(self.client.get(path, params={"maskContacts": "true"}))
         self.assertEqual(masked["rawText"], raw.replace(phone, "****"))
         self.assertEqual(masked["evidence"], [])
@@ -599,7 +633,7 @@ class ResumeWorkflowTests(unittest.TestCase):
         claimed = self.service.archive.claim(
             int(resume_id), int(task_id), "file-worker", 360
         )
-        path = f"/v1/parsing/resumes/{resume_id}/parse-tasks/{task_id}/source"
+        path = f"/v1/parsing/records/resume/{resume_id}/attempts/{task_id}/source"
 
         def fail_after_checkpoint(source):
             checkpoint = self.service.parse_source(
@@ -760,7 +794,7 @@ class ResumeWorkflowTests(unittest.TestCase):
         resume_id = item["resumeId"]
         (draft,) = self.parse([resume_id])
         task_id = draft["latestTask"]["id"]
-        base = f"/v1/parsing/resumes/{resume_id}/parse-tasks/{task_id}"
+        base = f"/v1/parsing/records/resume/{resume_id}/attempts/{task_id}"
 
         def gender(data):
             return next(
@@ -902,7 +936,7 @@ class ResumeWorkflowTests(unittest.TestCase):
         self.assertEqual(automatic["profile"], first["profile"])
         latest = self.envelope(
             self.client.get(
-                f"/v1/parsing/resumes/{resume_id}/parse-tasks/{automatic['latestTask']['id']}/source"
+                f"/v1/parsing/records/resume/{resume_id}/attempts/{automatic['latestTask']['id']}/source"
             )
         )
         self.assertIn("测试企业", latest["rawText"])
@@ -962,8 +996,8 @@ class ResumeWorkflowTests(unittest.TestCase):
     def test_lease_recovery_retries_then_cancel_blocks_the_old_attempt(self):
         key = f"workflow-lease-{uuid4()}"
         profile = self.profile("租约测试候选人")
-        first = self.structured(key, profile)
-        repeated = self.structured(key, profile)
+        first = self.upload_profile(key, profile)
+        repeated = self.upload_profile(key, profile)
         self.assertTrue(repeated["replayed"])
         self.assertEqual(repeated["resumeId"], first["resumeId"])
         self.assertEqual(repeated["taskId"], first["taskId"])
@@ -1138,7 +1172,7 @@ class ResumeWorkflowTests(unittest.TestCase):
             }
         )
         document = source.model_dump(mode="json", by_alias=True, exclude_unset=True)
-        receipt = self.structured(f"workflow-full-profile-{uuid4()}", document)
+        receipt = self.upload_profile(f"workflow-full-profile-{uuid4()}", document)
         resume_id = receipt["resumeId"]
         parsed = self.parse([resume_id])[0]
         self.assertEqual(parsed["latestTask"]["status"], ParseStatus.SUCCEEDED)
@@ -1200,7 +1234,7 @@ class ResumeWorkflowTests(unittest.TestCase):
         )
         evidence = self.envelope(
             self.client.get(
-                f"/v1/parsing/resumes/{resume_id}/parse-tasks/{receipt['taskId']}/evidence"
+                f"/v1/parsing/records/resume/{resume_id}/attempts/{receipt['taskId']}/evidence"
             )
         )
         paths = {
@@ -1362,7 +1396,7 @@ class ResumeWorkflowTests(unittest.TestCase):
                 },
             ],
         }
-        receipt = self.structured(f"workflow-summary-{uuid4()}", profile)
+        receipt = self.upload_profile(f"workflow-summary-{uuid4()}", profile)
         parsed = self.parse([receipt["resumeId"]])[0]
         draft_page = self.envelope(
             self.client.get(BASE, params={"q": name, "pageSize": 1})
@@ -1370,7 +1404,7 @@ class ResumeWorkflowTests(unittest.TestCase):
         self.assertEqual(draft_page["total"], 1)
         draft = draft_page["list"][0]
         self.assertIsNone(draft["confirmedAt"])
-        self.assertIsNone(draft["fileExtension"])
+        self.assertEqual(draft["fileExtension"], "txt")
         parsing = draft["parseConsumption"]
         self.assertGreaterEqual(
             datetime.fromisoformat(parsing["finishedAt"]),
@@ -1464,7 +1498,7 @@ class ResumeWorkflowTests(unittest.TestCase):
         ]
         profile["skills"] = [{"skillType": 1, "skillName": "交互设计"}]
         profile["certificates"] = [{"certificateName": "普通话证书"}]
-        receipt = self.structured(f"filter-{uuid4()}", profile)
+        receipt = self.upload_profile(f"filter-{uuid4()}", profile)
         resume_id = receipt["resumeId"]
         draft = self.parse([resume_id])[0]
 
@@ -1549,7 +1583,7 @@ class ResumeWorkflowTests(unittest.TestCase):
         task_id = draft["latestTask"]["id"]
         evidence = self.envelope(
             self.client.get(
-                f"/v1/parsing/resumes/{resume_id}/parse-tasks/{task_id}/evidence"
+                f"/v1/parsing/records/resume/{resume_id}/attempts/{task_id}/evidence"
             )
         )["evidence"]
         self.assertEqual(
@@ -1606,21 +1640,7 @@ class ResumeWorkflowTests(unittest.TestCase):
                 },
             ],
         }
-        receipt = self.structured(source_key, profile)
-        profile["basic"].update(
-            ethnicity="满族",
-            ethnicityRaw="汉",
-            currentLocation="广州",
-            currentLocationRaw="深圳",
-            totalWorkMonths=888,
-            workStartYearInferred=True,
-        )
-        profile["intents"][0].update(
-            expectedCity="深圳市", expectedCityRaw="[深圳]", expectedCityCode="440100"
-        )
-        self.assertEqual(
-            self.structured(source_key, profile)["resumeId"], receipt["resumeId"]
-        )
+        receipt = self.upload_profile(source_key, profile)
         resume_id = receipt["resumeId"]
         (draft,) = self.parse([resume_id])
 
@@ -1722,7 +1742,7 @@ class ResumeWorkflowTests(unittest.TestCase):
     def test_pagination_and_status_counts_include_review_and_confirmed_once(self):
         marker = uuid4().hex
         ids = [
-            self.structured(str(uuid4()), {"basic": {"name": marker + suffix}})[
+            self.upload_profile(str(uuid4()), {"basic": {"name": marker + suffix}})[
                 "resumeId"
             ]
             for suffix in ("甲", "乙", "丙")
@@ -1749,7 +1769,7 @@ class ResumeWorkflowTests(unittest.TestCase):
         self.assertCountEqual(seen, ids)
 
     def test_lease_recovery_end_of_attempt_budget_stays_failed(self):
-        captured = self.structured(
+        captured = self.upload_profile(
             f"workflow-expire-{uuid4()}",
             self.profile("最终尝试候选人"),
         )
@@ -1764,7 +1784,7 @@ class ResumeWorkflowTests(unittest.TestCase):
         )
 
     def test_transient_failure_recovers_only_latest_attempt(self):
-        captured = self.structured(
+        captured = self.upload_profile(
             f"workflow-transient-{uuid4()}",
             self.profile("暂时失败测试"),
         )
@@ -1803,7 +1823,7 @@ class ResumeWorkflowTests(unittest.TestCase):
         self.action(self.detail(str(resume_id)), "cancel-parse")
 
     def test_cloud_timeout_queues_retry_without_failing_the_resume(self):
-        captured = self.structured(
+        captured = self.upload_profile(
             f"workflow-cloud-timeout-{uuid4()}",
             self.profile("百炼重试候选人"),
         )
@@ -1870,7 +1890,7 @@ class ResumeWorkflowTests(unittest.TestCase):
         self.action(self.detail(resume_id), "cancel-parse")
 
     def test_cloud_retries_preserve_edit_saved_while_waiting(self):
-        captured = self.structured(
+        captured = self.upload_profile(
             f"workflow-cloud-edit-{uuid4()}", self.profile("百炼原件候选人")
         )
         resume_id, task_id = int(captured["resumeId"]), int(captured["taskId"])
@@ -1910,7 +1930,7 @@ class ResumeWorkflowTests(unittest.TestCase):
         self.assertEqual(self.attempts(resume_id)[0]["status"], ParseStatus.SUCCEEDED)
 
     def test_recovery_adopts_legacy_cloud_timeout_past_attempt_limit(self):
-        captured = self.structured(
+        captured = self.upload_profile(
             f"workflow-legacy-cloud-{uuid4()}", self.profile("旧超时记录候选人")
         )
         resume_id, task_id = int(captured["resumeId"]), int(captured["taskId"])
@@ -1954,7 +1974,7 @@ class ResumeWorkflowTests(unittest.TestCase):
         payload = self.profile("技能样例") | {
             "skills": [{"skillName": "Excel", "skillType": 2}]
         }
-        captured = self.structured(f"skill-proof-{uuid4()}", payload)
+        captured = self.upload_profile(f"skill-proof-{uuid4()}", payload)
         resume_id, task_id = int(captured["resumeId"]), int(captured["taskId"])
         archive = self.service.archive
         claim = archive.claim(resume_id, task_id, "skill-fixture", 360)
@@ -1975,7 +1995,7 @@ class ResumeWorkflowTests(unittest.TestCase):
         self.assertEqual(current["profile"]["skills"][0]["proficiencyCode"], 3)
         evidence = self.envelope(
             self.client.get(
-                f"/v1/parsing/resumes/{resume_id}/parse-tasks/{task_id}/evidence"
+                f"/v1/parsing/records/resume/{resume_id}/attempts/{task_id}/evidence"
             )
         )["evidence"]
         self.assertIn(
@@ -1984,7 +2004,7 @@ class ResumeWorkflowTests(unittest.TestCase):
         )
 
     def test_late_parse_completion_preserves_manual_edit_and_rejects_wrong_owner(self):
-        captured = self.structured(
+        captured = self.upload_profile(
             f"workflow-draft-{uuid4()}",
             self.profile("原件候选人"),
         )
@@ -2031,7 +2051,7 @@ class ResumeWorkflowTests(unittest.TestCase):
         self.assertIsNone(after["confirmedAt"])
         source = self.envelope(
             self.client.get(
-                f"/v1/parsing/resumes/{resume_id}/parse-tasks/{task_id}/source"
+                f"/v1/parsing/records/resume/{resume_id}/attempts/{task_id}/source"
             )
         )
         self.assertEqual(source["rawText"], raw)

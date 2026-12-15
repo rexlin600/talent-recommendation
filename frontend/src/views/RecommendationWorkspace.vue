@@ -1,5 +1,14 @@
 <script setup lang="ts">
-import { Aim, ArrowLeft, ArrowRight, Briefcase, Document, Search, User } from '@element-plus/icons-vue'
+import {
+  Aim,
+  ArrowLeft,
+  ArrowRight,
+  Briefcase,
+  Document,
+  Refresh,
+  Search,
+  User,
+} from '@element-plus/icons-vue'
 import { computed, defineAsyncComponent, nextTick, provide, ref, watch } from 'vue'
 import { jobStatuses } from '../api/jobs'
 import RecordLink, { openRecordKey, type RecordLocation } from '../components/management/RecordLink.vue'
@@ -23,6 +32,10 @@ const {
   loadingList,
   loadingResult,
   listError,
+  syncingProjects,
+  syncNotice,
+  syncError,
+  syncProjects,
   resultError,
   refreshMessage,
   page,
@@ -109,9 +122,21 @@ function selectProject(id: string) {
       >
         <header class="panel-heading">
           <h2 id="project-heading"><Briefcase aria-hidden="true" />招聘中的项目</h2>
-          <span v-if="!loadingList && !listError" class="list-count"
-            >{{ total }} 个{{ appliedQuery ? '结果' : '项目' }}</span
-          >
+          <div class="project-heading-actions">
+            <span v-if="!loadingList && !listError" class="list-count">
+              {{ total }} 个{{ appliedQuery ? '结果' : '项目' }}
+            </span>
+            <button
+              class="text-button"
+              type="button"
+              :disabled="syncingProjects"
+              title="从业务数据库同步岗位到搜索索引"
+              @click="syncProjects"
+            >
+              <Refresh aria-hidden="true" />
+              {{ syncingProjects ? '正在同步…' : '同步岗位' }}
+            </button>
+          </div>
         </header>
         <div id="project-picker">
           <form class="project-search" role="search" @submit.prevent="search">
@@ -127,6 +152,8 @@ function selectProject(id: string) {
               <Search aria-hidden="true" />
             </button>
           </form>
+          <p v-if="syncError" class="rail-message" role="alert">{{ syncError }}</p>
+          <p v-else-if="syncNotice" class="rail-message" role="status">{{ syncNotice }}</p>
           <p v-if="loadingList" class="rail-message" role="status">正在读取招聘项目…</p>
           <div v-else-if="listError" class="rail-message" role="alert">
             {{ listError }}
@@ -135,7 +162,11 @@ function selectProject(id: string) {
           <div v-else-if="!projects.length" class="rail-message">
             <strong>{{ appliedQuery ? '没有找到相关项目' : '暂无招聘中的项目' }}</strong>
             <p>
-              {{ appliedQuery ? '试试其他岗位名称或企业。' : '招聘状态为「招聘中」的岗位会出现在这里。' }}
+              {{
+                appliedQuery
+                  ? '试试其他岗位名称或企业。'
+                  : '招聘状态为「招聘中」的岗位会出现在这里。如岗位刚更新，可点击上方「同步岗位」。'
+              }}
             </p>
             <button v-if="appliedQuery" class="text-button" type="button" @click="clearSearch">
               清除搜索
@@ -291,8 +322,7 @@ function selectProject(id: string) {
       <TalentArchive
         v-else-if="drawer.name === 'talents'"
         :id="drawer.query.id"
-        :initial-tab="drawer.query.tab ?? 'portrait'"
-        :initial-job-id="drawer.query.job ?? selectedId"
+        initial-tab="archive"
         @close="closeDrawer"
         @changed="recordsChanged = true"
       />
@@ -594,5 +624,18 @@ function selectProject(id: string) {
   .picking .candidate-panel {
     display: none;
   }
+}
+.project-heading-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.project-heading-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
 }
 </style>

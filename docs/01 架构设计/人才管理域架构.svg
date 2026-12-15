@@ -581,7 +581,7 @@
     <text x="1607" y="3055" class="life-small">1. 锁内复查人才资格、主简历、有效补充与待办资格，重算输入摘要。来源变更时丢弃本轮，相同输入可复用已发布结果。</text>
     <text x="1607" y="3095" class="life-small">2. 归并规则、模型和共同产出的信号和发现。将依据写入 talent_portrait_evidence，引用同一画像版本。</text>
     <text x="1607" y="3135" class="life-small">3. 同版保存画像、来源清单、摘要与词库版本。历史补全只重算有效来源，保留原模型证据与人工采纳。</text>
-    <text x="1607" y="3175" class="life-small">4. 同事务登记变更与撤回。人才域按画像版本发布检索数据，ES 与 Milvus 分别确认。选岗时复查授权、来源修订和发布代次。</text>
+    <text x="1607" y="3175" class="life-small">4. 事务提交后通知检索任务。人才域按画像版本更新 ES，核对同代 Milvus 向量。选岗时复查授权、来源修订和发布代次。</text>
     <text x="1607" y="3225" class="detail-title" fill="#275B73">正式落表</text>
     <text x="1730" y="3225" class="life-code">talent_portrait　·　talent_portrait_signal　·　talent_portrait_finding　·　talent_portrait_evidence</text>
   </g>
@@ -641,7 +641,7 @@
     <text x="1607" y="3667" class="life-small">talentSearchRefresh 按人更新 ES 的 talent 文档，保存画像、已采纳来源、意向、授权及同版证据。管理可见与可推荐分别判断。</text>
     <text x="1607" y="3701" class="life-small">experiences 内嵌任职与项目，保存本人职责、业务、成果与原文位置。区分自述、实践与技术环境，项目可关联所属任职。</text>
     <text x="1607" y="3735" class="life-small">vectorSearchRefresh 向 talent_vector_v2 写入整段经历。一段有效任职或项目一行，按范围、发布代次和输入摘要回查 ES。</text>
-    <text x="1607" y="3769" class="life-small">sys_search_publication 按租户与人才记录 ES 和向量进度。按代次处理撤回和失败重试。过期或已撤销的材料不能用于匹配。</text>
+    <text x="1607" y="3769" class="life-small">事务提交后发送 Redis Streams 消息。searchStreamConsume 按人才 ID 同步最新版本，XXL-JOB 定时补齐遗漏并清理撤回数据。</text>
     <text x="1607" y="3803" class="life-small">管理端可查看待更新或已撤下的状态。推荐时核对当版画像及证据，技能等级、时长必须来自同一项披露。现居地与目标城市分别确认。</text>
   </g>
   <g id="portrait-design-links" data-graph-role="reserved" data-graph-bounds="40,3901,3646,3959">

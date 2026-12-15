@@ -25,12 +25,11 @@ from app.services.knowledge.management import receipt
 from app.services.knowledge.mapping_catalog import (
     catalog_transaction,
     create_term,
-    publish_alias,
     resolve_target,
 )
+from app.services.knowledge.ops_occurrence import sync as sync_operations
 from app.services.knowledge.skill_review import current_skill_sources
 from app.services.knowledge.term_groups import ACTOR, _business
-from app.services.knowledge.vocabulary import NOISE
 from app.services.resume.dictionary import _links
 from app.services.resume.mapping_index import occurrence_values
 
@@ -193,7 +192,6 @@ def _term(c, settings, decision, live, revision):
     jobs = defaultdict(dict)
     people = set()
     created = None
-    alias = False
     related = None
     for a in decision.results:
         v = a.verdict
@@ -202,10 +200,15 @@ def _term(c, settings, decision, live, revision):
         note = v.reason
         q = [set(r.qualifiers) for r in a.rows]
         drafts = {r.draft for r in a.rows if r.draft}
-        if action == "IGNORE" and term.label not in NOISE:
+        if action == "ALIAS":
+            action = "BIND"
+        if action == "IGNORE":
             # Model agreement alone cannot discard a plausible requirement/skill.
             action = "UNCERTAIN"
             note = "请核实这段原文是否确实没有独立含义"
+        if action == "CREATE" and cat == "language":
+            # A new language concept requires a reviewed classification.
+            action, target, note = "UNCERTAIN", None, "请先确认语种，再新增语言词条"
         if action == "CREATE":
             if created is None:
                 created = create_term(
@@ -215,41 +218,26 @@ def _term(c, settings, decision, live, revision):
                 if cat == "skill":
                     c.execute(
                         text(
-                            "UPDATE kb_skill SET origin=IF(origin=4,2,origin),review_note=:n WHERE concept_code=:code AND updated_by=:actor"
+                            "UPDATE kb_skill SET origin=IF(origin=4,2,origin) WHERE concept_code=:code AND updated_by=:actor"
                         ),
-                        {"code": created, "actor": ACTOR, "n": note},
+                        {"code": created, "actor": ACTOR},
                     )
             target = created
-            if v.related and not related:
+            if v.related and not related and "related_json" in CATALOGS[cat].table.c:
                 _relation(c, cat, target, v.related)
                 related = v.related
                 counts["related"] += 1
-        if action == "ALIAS" and not alias:
-            publish_alias(c, cat, target, term.label, q, ACTOR)
-            counts["aliases"] += 1
-            alias = True
         if target:
             resolve_target(c, cat, target, q)
         if action == "UNCERTAIN":
             target = None
         for code in drafts:
-            if (
-                action == "ALIAS"
-                or (action == "BIND" and a.method == "rule")
-                or action == "IGNORE"
-            ):
+            if action == "BIND" and a.method == "rule":
                 c.execute(
                     text(
-                        "UPDATE kb_skill SET state=2,updated_by=:actor,review_note=:note WHERE concept_code=:code AND state=3 AND is_deleted=0"
+                        "UPDATE kb_skill SET state=2,updated_by=:actor WHERE concept_code=:code AND state=3 AND is_deleted=0"
                     ),
-                    {"actor": ACTOR, "note": note, "code": code},
-                )
-            elif action == "UNCERTAIN":
-                c.execute(
-                    text(
-                        "UPDATE kb_skill SET review_note=:note WHERE concept_code=:code AND state=3 AND is_deleted=0"
-                    ),
-                    {"note": note, "code": code},
+                    {"actor": ACTOR, "code": code},
                 )
         outcome = (
             suggestion(term, a)
@@ -264,7 +252,7 @@ def _term(c, settings, decision, live, revision):
                 action=action.lower(),
                 target=target,
                 source=method,
-                scope="catalog" if action in ("CREATE", "ALIAS") else "local",
+                scope="catalog" if action == "CREATE" else "local",
                 actor=ACTOR,
                 reason=note,
                 result={
@@ -273,6 +261,8 @@ def _term(c, settings, decision, live, revision):
                     "related": related,
                 },
             )
+        touched = []
+        applied = {}
         for r in a.rows:
             item = live[r.id]
             status = (
@@ -310,7 +300,16 @@ def _term(c, settings, decision, live, revision):
                     auto_revision=revision if status != "manual" else None,
                 )
             )
+            if action != "UNCERTAIN":
+                applied[r.id] = (
+                    "create" if action == "CREATE" else "bind",
+                    "judge" if method == "judge" else "direct",
+                    False,
+                    None,
+                )
+            touched.append(r.id)
             counts[status] += 1
+        sync_operations(c, ids=touched, actor=ACTOR, applied=applied)
     return counts, jobs, people
 
 

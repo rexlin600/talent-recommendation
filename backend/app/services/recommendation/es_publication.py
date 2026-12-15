@@ -221,9 +221,8 @@ class Publisher:
         if not self.enabled or not (self.started or self.rebuild):
             return
         if jobs is not None and self.prior is None and not self.rebuild:
-            # A different, smaller outbox batch can succeed while an interrupted
-            # vector or evidence publication is still pending. Do not reseal
-            # that generation on behalf of the interrupted writer.
+            # A targeted stream batch can complete before a previous full
+            # refresh recovers. Keep incomplete ES editions unsealed.
             pending = self.client.count(
                 index=[jobs, self.index], query={"term": {"source_key": "pending"}}
             )

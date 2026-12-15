@@ -5,10 +5,10 @@ from calendar import monthrange
 from contextlib import ExitStack
 from datetime import date
 from itertools import batched
+from time import time_ns
 from uuid import uuid4
 
 from elasticsearch import ApiError, TransportError
-from elasticsearch.helpers import scan
 from sqlalchemy import select
 
 from app.common.util.database_util import database_lock, database_now
@@ -22,7 +22,6 @@ from app.core.search.indices import (
     owner_id,
 )
 from app.models.job import job
-from app.models.system import sys_talent_search_refresh
 from app.models.talent import talent
 from app.services.job import search as job_search
 from app.services.job.search.documents import JOB_MAPPING, job_document
@@ -36,7 +35,6 @@ from app.services.recommendation.es_gate_refresh import refresh_due
 from app.services.recommendation.es_store import RecommendationStore
 from app.services.recommendation.es_windows import FEEDBACK_MAPPING, WINDOW_MAPPING
 from app.services.search import es_delta
-from app.services.search import publication as outbox
 from app.services.talent import search as talent_search
 from app.services.talent.search.documents import TALENT_MAPPING, talent_documents
 
@@ -68,9 +66,10 @@ def _add_birth_bounds(doc, today):
         doc.update(born_from=low.isoformat(), born_to=high.isoformat())
 
 
-def _versions(client, index, ids=None):
+def _versions(client, index, ids):
     cols = [
         "source_key",
+        "sync_meta",
         "proof_key",
         "facts_token",
         "portrait_token",
@@ -82,22 +81,15 @@ def _versions(client, index, ids=None):
         "resume_id",
         "ready",
     ]
-    if ids is not None:
-        docs = {}
-        for batch in batched(ids, 500):
-            items = client.mget(
-                index=index, ids=list(map(document_id, batch)), source_includes=cols
-            )["docs"]
-            if len(items) != len(batch) or any("error" in d for d in items):
-                raise RuntimeError("Incomplete read of published versions")
-            docs.update(
-                {owner_id(d["_id"]): d["_source"] for d in items if d.get("found")}
-            )
-        return docs
-    return {
-        owner_id(hit["_id"]): hit["_source"]
-        for hit in scan(client, index=index, query={"_source": cols}, size=500)
-    }
+    docs = {}
+    for batch in batched(ids, 500):
+        items = client.mget(
+            index=index, ids=list(map(document_id, batch)), source_includes=cols
+        )["docs"]
+        if len(items) != len(batch) or any("error" in d for d in items):
+            raise RuntimeError("Incomplete read of published versions")
+        docs.update({owner_id(d["_id"]): d["_source"] for d in items if d.get("found")})
+    return docs
 
 
 def _check_targets(client, targets):
@@ -122,6 +114,7 @@ def business_mappings():
         "generation": {"type": "long"},
         "proof_key": {"type": "keyword"},
         "vector_count": {"type": "integer"},
+        "sync_meta": {"type": "object", "enabled": False},
     }
     return (
         _mapping(JOB_MAPPING, **job_search.MAIN_PROPERTIES, **common),
@@ -156,6 +149,14 @@ def _targets(store, rebuild):
             raise RuntimeError(
                 "Upgrade legacy domain aliases with sync_recommendation_es --rebuild"
             )
+        # Upgrade existing strict mappings in place. Missing metadata triggers
+        # one document refresh, with no need to drop aliases or history.
+        for index, info in client.indices.get_mapping(index=list(targets)).items():
+            if "sync_meta" not in info["mappings"]["properties"]:
+                client.indices.put_mapping(
+                    index=index,
+                    properties={"sync_meta": {"type": "object", "enabled": False}},
+                )
         return targets, targets
     for name, mapping in (
         (store.windows, WINDOW_MAPPING),
@@ -236,21 +237,19 @@ def source_page(conn, domain, after, size, *, store=None):
         ids.update(
             _search_ids(store, domain, {"range": {f"{domain}_id": {"gt": after}}}, size)
         )
-    q = outbox.c
-    ids.update(
-        conn.scalars(
-            select(q.entity_id)
-            .where(
-                q.domain == domain,
-                q.tenant_id == 0,
-                q.entity_id > after,
-                q.es_status != "withdrawn",
-            )
-            .order_by(q.entity_id)
-            .limit(size)
-        )
-    )
     return sorted(ids)[:size]
+
+
+def _pages(conn, domain, size, store, owners):
+    if owners is not None:
+        yield from batched(sorted(set(owners)), size)
+        return
+    after = 0
+    while ids := source_page(conn, domain, after, size, store=store):
+        yield ids
+        if len(ids) < size:
+            return
+        after = ids[-1]
 
 
 def _keys(conn, domain, ids, store, *, live=None):
@@ -282,6 +281,7 @@ def _compose(conn, store, domain, keys, generation, gate_catalog):
             doc = docs.setdefault(
                 owner, {"talent_id": owner, "tenant_id": 0, "active": False}
             )
+            doc["source_generation"] = doc.get("generation", 0)
             doc.update(generation=generation, source_key=key)
             if doc["active"]:
                 _add_birth_bounds(doc, store.today)
@@ -315,16 +315,6 @@ def _compose(conn, store, domain, keys, generation, gate_catalog):
     return docs
 
 
-def _published(row, doc):
-    return bool(
-        row
-        and doc
-        and row["es_status"] == "ready"
-        and row["source_key"] == doc.get("source_key")
-        and row["es_generation"] == doc.get("generation")
-    )
-
-
 def _material_hash(domain, doc, format_key):
     # Compare actual rewritten terms, requirements, bound evidence and vector
     # inputs. An unrelated catalog release alone must not invalidate the entire
@@ -335,6 +325,7 @@ def _material_hash(domain, doc, format_key):
             "proof_key",
             "source_key",
             "rank_input",
+            "sync_meta",
         }
         if domain == "job":
             skip.add("lexicon_version")
@@ -366,32 +357,25 @@ def _project(
     client = store.client
     pos = 0 if domain == "job" else 1
     main = physical[pos]
-    existing = outbox.records(conn, domain, ids)
     keys = _keys(conn, domain, ids, store)
     previous = {} if rebuild else _versions(client, main, ids)
-    removed = (
-        set(previous) | {i for i, v in existing.items() if v.es_status != "withdrawn"}
-    ) - keys.keys()
+    removed = previous.keys() - keys.keys()
     changed = {
         i: key
         for i, key in keys.items()
-        if rebuild
-        or not _published(existing.get(i), previous.get(i))
-        or (existing[i].get("observed_key") or existing[i].source_key) != key
+        if i not in previous
+        or not previous[i].get("source_key")
+        or not previous[i].get("generation")
+        or previous[i].get("sync_meta", {}).get("observed_key") != key
     }
     if not changed and not removed:
-        return []
-    generation = outbox.next_generation(existing)
-    generations = {}
-    if domain == "talent":
-        q = sys_talent_search_refresh.c
-        generations = dict(
-            conn.execute(
-                select(q.talent_id, q.generation).where(q.talent_id.in_(ids))
-            ).all()
-        )
-        if not rebuild and changed:
-            _seed_incremental_catalog(store, catalog)
+        return
+    generation = max(
+        time_ns() // 1000,
+        1 + max((v.get("generation", 0) for v in previous.values()), default=0),
+    )
+    if domain == "talent" and not rebuild and changed:
+        _seed_incremental_catalog(store, catalog)
     docs = (
         _compose(conn, store, domain, changed, generation, catalog) if changed else {}
     )
@@ -412,30 +396,35 @@ def _project(
             for i in stale:
                 del docs[i]
             counters["es_deferred"] += len(stale)
-    if domain == "talent":
-        for owner, doc in docs.items():
-            doc["source_generation"] = generations.get(owner, 0)
     fmt = es_delta.projection_format(store.settings)
-    hashes = {i: _material_hash(domain, doc, fmt) for i, doc in docs.items()}
-    same = {
-        i: keys[i]
-        for i in docs
-        if _published(existing.get(i), previous.get(i))
-        and existing[i].get("material_hash") == hashes[i]
-    }
-    if same:
-        outbox.observe(conn.engine, existing, same)
-        for i in same:
-            del docs[i]
-        counters["es_reused"] = counters.get("es_reused", 0) + len(same)
-    items = outbox.stage(
-        conn.engine, domain, docs, removed, generation, generations, hashes
-    )
+    same = {}
+    for i, doc in docs.items():
+        digest = _material_hash(domain, doc, fmt)
+        doc["sync_meta"] = {"observed_key": keys[i], "material_hash": digest}
+        if (
+            previous.get(i, {}).get("source_key")
+            and previous[i].get("generation")
+            and previous[i].get("sync_meta", {}).get("material_hash") == digest
+        ):
+            same[i] = doc["sync_meta"]
+    for i in same:
+        del docs[i]
     owners = set(docs) | removed
-    if not owners:
-        return []
+    if not owners and not same:
+        return
     if pos:
-        publication.touch(owners)
+        publication.touch(owners | same.keys())
+    if same:
+        # Keep the published source/proof pair and the vector generation stable.
+        for i, meta in same.items():
+            client.update(
+                index=main,
+                id=document_id(i),
+                doc={"sync_meta": meta},
+                require_alias=True,
+            )
+        _refresh(client, main)
+        counters["es_reused"] = counters.get("es_reused", 0) + len(same)
     if not rebuild:
         # Withdraw changed business versions first, but avoid a visibility
         # gap during vocabulary-only updates. Readers check the generation.
@@ -461,10 +450,9 @@ def _project(
     field = "experiences" if pos else "duties"
     counters["es_" + field] += sum(len(d[field]) for d in docs.values())
     counters["es_withdrawn"] += len(removed)
-    return items
 
 
-def _sync(engine, store, *, rebuild, limit=None, domain=None):
+def _sync(engine, store, *, rebuild, limit=None, domain=None, owners=None):
     client = store.client
     aliases, physical = _targets(store, rebuild)
     publication = es_publication.Publisher(client, physical[1], rebuild=rebuild)
@@ -480,8 +468,6 @@ def _sync(engine, store, *, rebuild, limit=None, domain=None):
         ),
         0,
     )
-    enabled = store.settings.vector_index_enabled
-    pending = []
     with engine.connect().execution_options(isolation_level="REPEATABLE READ") as conn:
         conn.exec_driver_sql("START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY")
         store.today = database_now(conn).date()
@@ -493,11 +479,14 @@ def _sync(engine, store, *, rebuild, limit=None, domain=None):
             store.settings.recommendation_es_batch_size,
         )
         for kind in ("job", "talent") if rebuild or not domain else (domain,):
-            after = 0
-            while ids := source_page(
-                conn, kind, after, size, store=None if rebuild else store
+            for ids in _pages(
+                conn,
+                kind,
+                size,
+                None if rebuild else store,
+                None if rebuild else owners,
             ):
-                items = _project(
+                _project(
                     conn,
                     store,
                     kind,
@@ -508,15 +497,8 @@ def _sync(engine, store, *, rebuild, limit=None, domain=None):
                     catalog=catalog,
                     publication=publication,
                 )
-                if rebuild:
-                    pending.extend(items)
-                else:
-                    if items:
-                        outbox.acknowledge_es(engine, items, enabled=enabled)
+                if not rebuild:
                     conn.rollback()
-                after = ids[-1]
-                if len(ids) < size:
-                    break
     if rebuild:
         _refresh(client, list(physical))
         for index, key in zip(physical, totals, strict=True):
@@ -531,8 +513,6 @@ def _sync(engine, store, *, rebuild, limit=None, domain=None):
             dict(zip(aliases, physical, strict=True)),
             retire=_legacy_aliases(store),
         )
-        # Only hand the new generation to Milvus after both aliases are visible.
-        outbox.acknowledge_es(engine, pending, enabled=enabled)
         logger.info(
             "ES publication switched jobs=%d talents=%d experiences=%d withdrawals=%d",
             counters["es_jobs"],
@@ -541,7 +521,7 @@ def _sync(engine, store, *, rebuild, limit=None, domain=None):
             counters["es_withdrawn"],
         )
     elif domain != "job":
-        if limit:
+        if limit and owners is None:
             try:
                 counters.update(
                     refresh_due(store, store.today, limit, publication=publication)
@@ -549,18 +529,31 @@ def _sync(engine, store, *, rebuild, limit=None, domain=None):
             except Exception as exc:  # noqa: BLE001 - complete successful owner publications
                 logger.warning("Daily gate refresh deferred (%s)", type(exc).__name__)
                 counters["es_gate_failed"] = 1
-        if not publication.started:
+        if not publication.started and owners is None:
             publication.recover()
         publication.finish(jobs=store.jobs)
     return counters
 
 
-def sync(engine, settings, *, rebuild=False, limit=None, domain=None):
+def sync(
+    engine,
+    settings,
+    *,
+    rebuild=False,
+    limit=None,
+    domain=None,
+    allow_bootstrap=True,
+    owners=None,
+):
+    if owners is not None and not domain:
+        raise ValueError("Targeted ES delivery requires a domain")
     if domain not in ("talent", "job", None):
         raise ValueError("Unknown domain")
     with ExitStack() as locks, create_elasticsearch(settings) as client:
         store = RecommendationStore(client.options(request_timeout=60), settings)
         cold = not client.indices.exists_alias(name=store.jobs)
+        if cold and not allow_bootstrap:
+            raise RuntimeError("Job index is not initialized")
         # Always take the same order for startup, rebuild and manual reconciliation.
         # Incremental jobs can now publish independent aliases at the same time.
         scopes = ("job", "talent") if (cold or rebuild or not domain) else (domain,)
@@ -572,7 +565,9 @@ def sync(engine, settings, *, rebuild=False, limit=None, domain=None):
             rebuild = not any(
                 client.indices.exists_alias(name=a) for a in (store.jobs, store.talents)
             )
-        return _sync(engine, store, rebuild=rebuild, limit=limit, domain=domain)
+        return _sync(
+            engine, store, rebuild=rebuild, limit=limit, domain=domain, owners=owners
+        )
 
 
 class PublicationBusy(RuntimeError):

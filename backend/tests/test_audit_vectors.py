@@ -1,4 +1,4 @@
-"""Offline tests of the read-only three-way reconciliation and bounded publisher."""
+"""Offline tests of the read-only ES/Milvus reconciliation and bounded publisher."""
 
 import json
 from types import SimpleNamespace
@@ -15,22 +15,23 @@ from tools.sync_vectors import deliver
 class VectorAuditTests(TestCase):
     def setUp(self):
         self.settings = Settings(_env_file=None)
-        self.receipt = {
-            "entity_id": 1,
+        self.doc = {
+            "tenant_id": 0,
+            "talent_id": 1,
+            "active": True,
             "generation": 1,
-            "es_generation": 1,
-            "vector_generation": 1,
-            "es_status": "ready",
-            "vector_status": "ready",
             "vector_count": 1,
-            "withdrawn": False,
         }
+        self.enterContext(
+            patch(
+                "app.services.search.vector_sync.vector_inputs",
+                return_value=[segment()],
+            )
+        )
         self.row = prepare_row(self.settings, "talent", segment())
 
-    def compare(self, *rows, receipt=None):
-        result = _compare(
-            self.settings, "talent", [receipt or self.receipt], {1: [segment()]}, rows
-        )
+    def compare(self, *rows, doc=None):
+        result = _compare(self.settings, "talent", {1: doc or self.doc}, rows)
         self.assertNotIn("SQL", json.dumps(result))
         return result
 
@@ -49,40 +50,31 @@ class VectorAuditTests(TestCase):
             self.assertTrue(failed(mismatch))
             self.assertEqual(mismatch["provenance_mismatch"], 1)
 
-    def test_equal_counts_cannot_mask_old_generation_or_unacknowledged_inputs(self):
+    def test_equal_counts_cannot_mask_old_generation_or_missing_inputs(self):
         stale = prepare_row(self.settings, "talent", segment(generation=0))
-        report = self.compare(stale, receipt=self.receipt | {"vector_generation": 0})
+        report = self.compare(stale)
         self.assertEqual(report["provenance_mismatch"], 1)
-        self.assertEqual(report["unacknowledged"], 1)
         self.assertTrue(failed(report))
-        report = self.compare(self.row, receipt=self.receipt | {"vector_count": 2})
+        report = self.compare(self.row, doc=self.doc | {"vector_count": 2})
         self.assertEqual(report["source_mismatch"], 1)
 
     def test_withdrawal_requires_no_live_rows(self):
-        removed = self.receipt | {
-            "es_status": "withdrawn",
-            "vector_status": "withdrawn",
-            "vector_count": 0,
-            "withdrawn": True,
-        }
-        self.assertFalse(failed(_compare(self.settings, "talent", [removed], {}, [])))
-        self.assertTrue(
-            failed(_compare(self.settings, "talent", [removed], {}, [self.row]))
-        )
+        self.assertFalse(failed(_compare(self.settings, "talent", {}, [])))
+        self.assertTrue(failed(_compare(self.settings, "talent", {}, [self.row])))
 
     def test_orphan_scopes_and_concurrent_edits(self):
-        connection, vectors = Mock(), Mock()
+        vectors = Mock()
         store = SimpleNamespace(settings=self.settings)
-        connection.execute.return_value.mappings.return_value = [self.receipt]
+        self.enterContext(patch("tools.audit_vectors.indexed_owners", return_value=[1]))
         vectors.manifest.return_value = {"known": (1,), "unknown": (2,)}
         vectors.query.return_value = [self.row]
-        with patch("tools.audit_vectors.source_inputs", return_value={1: [segment()]}):
-            report = audit(connection, store, vectors, "talent")
+        with patch("tools.audit_vectors.documents", return_value={1: self.doc}):
+            report = audit(store, vectors, "talent")
             self.assertEqual(report["orphan_scopes"], 1)
             self.assertTrue(failed(report))
             vectors.manifest.side_effect = [{}, {"changed": (2,)}]
             with self.assertRaisesRegex(RuntimeError, "changed during"):
-                audit(connection, store, vectors, "talent")
+                audit(store, vectors, "talent")
         vectors.ensure.assert_not_called()
         vectors.withdraw.assert_not_called()
         vectors.upsert.assert_not_called()
@@ -101,7 +93,7 @@ class SyncVectorsTests(TestCase):
             deliver(None, settings, limit=2, batches=5)["vector_owners"], 3
         )
         self.assertEqual(worker.call_count, 2)
-        worker.assert_called_with(None, settings, limit=2)
+        worker.assert_called_with(None, settings, limit=2, max_changes=2)
 
     @patch("tools.sync_vectors.sync")
     def test_disabled_or_unavailable_delivery_is_never_silent(self, worker):

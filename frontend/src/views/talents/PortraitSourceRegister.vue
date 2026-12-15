@@ -3,16 +3,20 @@ import { originalFileHref } from '../../api/files'
 import RecordLink from '../../components/management/RecordLink.vue'
 import { computed } from 'vue'
 import { resumeChannelLabels, resumeIngestMethodLabels } from '../../api/resumes'
-import type { TalentDetail } from '../../api/talents'
+import type { TalentSource } from '../../api/talents'
 import RecordTime from '../../components/management/RecordTime.vue'
 import ResumeOriginalPreview from '../resumes/ResumeOriginalPreview.vue'
 import { formatResumeFileSize } from '../resumes/resumePresentation'
 
-const props = defineProps<{ detail: TalentDetail; primaryResumeId?: string }>()
-const primary = computed(() => props.detail.sources.find(source => source.resumeId === props.primaryResumeId))
+const props = defineProps<{
+  talentId: string
+  sources: TalentSource[]
+  primaryResumeId?: string
+}>()
+const primary = computed(() => props.sources.find(source => source.resumeId === props.primaryResumeId))
 
 function toResume(id: string) {
-  return { name: 'resumes' as const, query: { id, fromTalent: props.detail.id } }
+  return { name: 'resumes' as const, query: { id, fromTalent: props.talentId } }
 }
 </script>
 
@@ -67,9 +71,9 @@ function toResume(id: string) {
   </section>
   <section class="detail-section resume-sources" aria-label="简历列表">
     <h3>
-      简历列表 <small>{{ detail.sources.length }} 份</small>
+      简历列表 <small>{{ sources.length }} 份</small>
     </h3>
-    <p v-if="!detail.sources.length" class="secondary">暂无关联简历</p>
+    <p v-if="!sources.length" class="secondary">暂无关联简历</p>
     <div v-else class="detail-table-wrap" role="region" aria-label="关联简历表格滚动区" tabindex="0">
       <table class="detail-table resume-sources-table" aria-label="关联简历列表">
         <thead>
@@ -83,7 +87,7 @@ function toResume(id: string) {
           </tr>
         </thead>
         <tbody>
-          <tr v-for="source in detail.sources" :key="source.resumeId">
+          <tr v-for="source in sources" :key="source.resumeId">
             <td class="source-name">
               <RecordLink :to="toResume(source.resumeId)">{{
                 source.fileName || '简历 #' + source.resumeId

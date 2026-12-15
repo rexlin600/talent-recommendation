@@ -20,7 +20,11 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.exc import DBAPIError
 
 from app.common.util.database_util import actor_fields, one
+from app.common.util.language_kind import canonical_language_kind
+from app.common.util.language_recruitment import normalize_language_tags, recruitment_tags
+from app.common.util.knowledge_code import PREFIXES, code_pattern, concept_code
 from app.common.util.resume_text_util import resume_lookup_key, resume_text
+from app.core.search.events import search_transaction
 from app.dao.knowledge.catalog import (
     active_terms,
     catalog_table,
@@ -50,14 +54,8 @@ from app.services.resume.dictionary import (
 
 Qualifiers = Sequence[set[str] | None]
 
-_CODE_FORMATS = {
-    "position": r"ZW[0-9]{6}",
-    "industry": r"HY[0-9]{6}",
-    "function": r"[A-Z0-9]{8}",
-    "major": r"[A-Z0-9]{8}",
-    "company": r"[A-Z0-9]{18}",
-    "language": r"(?:lang-[a-z]{2,3}|(?:[a-z0-9]+-){0,2}[0-9]+)",
-}
+_CODE_FORMATS = {catalog: code_pattern(catalog) for catalog in PREFIXES}
+_CODE_FORMATS["company"] = r"[A-Z0-9]{18}"
 _SKILL_KINDS = {"SKILL", "TOOL", "METHOD", "EXPERIENCE", "CONDITION"}
 _MISSING_TARGET_REASONS = {
     "company": "补齐统一社会信用代码后核对企业词条",
@@ -95,7 +93,7 @@ def catalog_transaction(connection: Connection, catalog: str | None):
     acquired = False
     name = None
     try:
-        with connection.begin():
+        with search_transaction(connection):
             if catalog is not None:
                 spec, _, _ = catalog_table(catalog)
                 schema = connection.engine.url.database or ""
@@ -395,28 +393,18 @@ def _choose_qualifier(
 
 
 def _generate_code(connection, catalog, kb, code_column: str) -> str:
-    if catalog in {"position", "industry", "function", "major"}:
-        prefix = {
-            "position": "ZW",
-            "industry": "HY",
-            "function": "FN",
-            "major": "MA",
-        }[catalog]
-        code = kb.c[code_column]
-        previous = connection.scalar(
-            select(code)
-            .where(func.regexp_like(code, "^" + prefix + "[0-9]{6}$", "c"))
-            .order_by(code.desc())
-            .limit(1)
-            .with_for_update()
-        )
-        number = int(previous[2:]) + 1 if previous else 1
-        if number > 999999:
-            raise resume_conflict("可自动分配的词条编码已用完")
-        return f"{prefix}{number:06d}"
-    if catalog == "language":
-        return f"manual-{uuid4().int}"
-    return f"manual-{uuid4().hex}"
+    if catalog == "school":
+        return f"manual-{uuid4().hex}"
+    for _ in range(5):
+        code = concept_code(catalog)
+        if (
+            connection.scalar(
+                select(kb.c.id).where(kb.c[code_column] == code).with_for_update()
+            )
+            is None
+        ):
+            return code
+    raise resume_conflict("词条编码冲突，请重试")
 
 
 def _save_term(connection, kb, values: dict):
@@ -461,6 +449,26 @@ def create_term(
     if catalog != "certificate" and new_term.certificate_type is not None:
         raise _invalid("当前词库不接受证书类型")
     values = {spec.label: label, **actor_fields(actor)}
+    if catalog == "language":
+        kind = canonical_language_kind(new_term.language_kind)
+        tag = new_term.language_tag
+        if new_term.language_tags is not None:
+            try:
+                legacy_tag = normalize_language_tags(new_term.language_tags)[0]
+            except ValueError as exc:
+                raise _invalid(str(exc)) from exc
+            if tag and tag != legacy_tag:
+                raise _invalid("语种标签不一致")
+            tag = tag or legacy_tag
+        if not tag and kind:
+            tag = recruitment_tags("", kind)[0]
+        if not tag:
+            raise _invalid("请选择有效的语种")
+        if kind == "地区称谓" and tag != "方言":
+            raise _invalid("检索用称谓归到方言")
+        values.update(language_tag=tag, lookup_only=int(kind == "地区称谓"))
+    elif any(x is not None for x in (new_term.language_kind, new_term.language_tags, new_term.language_tag)):
+        raise _invalid("只有语言词条接受语种")
     if spec.qualifier:
         values[spec.qualifier] = qualifier
     if catalog == "certificate":
@@ -498,8 +506,6 @@ def create_term(
             raise _invalid("新增岗位需要选择启用的行业")
         industry = resolve_target(connection, "industry", new_term.industry_code, ())
         values["industry_json"] = [industry]
-    if catalog == "industry":
-        values["review_status"] = 1
     if code_column:
         code = code or _generate_code(connection, catalog, kb, code_column)
         values[code_column] = code

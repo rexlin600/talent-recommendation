@@ -95,7 +95,7 @@ def skill_candidates(connection, query):
         filters.append(kb.c.concept_name.contains(query.q.strip(), autoescape=True))
     if query.kind:
         filters.append(kb.c.skill_kind == query.kind)
-    if query.state == 3:
+    if query.state == 3 and (query.manual_only or not query.include_unlinked):
         states = ("manual",) if query.manual_only else ("pending", "manual")
         filters.append(
             select(src.concept_code)
@@ -119,7 +119,6 @@ def skill_candidates(connection, query):
             kb.c.concept_name,
             kb.c.skill_kind,
             kb.c.state,
-            kb.c.review_note,
             counts.c.jobs,
             counts.c.talents,
         )
@@ -161,7 +160,6 @@ def skill_candidates(connection, query):
     items = [
         SkillCandidate(
             code=r.concept_code,
-            review_note=r.review_note,
             label=r.concept_name,
             state=r.state,
             kind=r.skill_kind,
@@ -204,7 +202,6 @@ def decide_skill(connection, code, body, actor):
         "state": state,
         "skill_kind": kind,
         "updated_by": actor,
-        "review_note": "人工审核",
     }
     if body.action == "approve":
         changes["catalog_revision"] = next_revision(connection, kb)
@@ -262,7 +259,7 @@ def decide_skill(connection, code, body, actor):
     from app.services.knowledge.management import receipt
     from app.services.knowledge.skill_mappings import resolve_mentions
 
-    applied = resolve_mentions(connection, code, target, "人工审核")
+    applied = resolve_mentions(connection, code, target, "人工审核", actor=actor)
     receipt(
         connection,
         catalog="skill",

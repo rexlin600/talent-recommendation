@@ -10,9 +10,6 @@ from ._metadata import (
     catalog_revision_column,
     metadata,
     origin_column,
-    related_json_column,
-    relation_rules_column,
-    standard_code_column,
     state_column,
 )
 
@@ -35,27 +32,8 @@ kb_company = Table(
     ),
     Column("industry_json", mysql.JSON(none_as_null=True), comment="所属行业编码"),
     Column("main_business", mysql.TEXT(), comment="主营业务"),
-    Column(
-        "fortune_cn_year", mysql.SMALLINT(unsigned=True), comment="财富中国500强年度"
-    ),
-    Column(
-        "fortune_cn_rank", mysql.SMALLINT(unsigned=True), comment="财富中国500强名次"
-    ),
-    Column(
-        "fortune_global_year",
-        mysql.SMALLINT(unsigned=True),
-        comment="财富世界500强年度",
-    ),
-    Column(
-        "fortune_global_rank",
-        mysql.SMALLINT(unsigned=True),
-        comment="财富世界500强名次",
-    ),
     state_column(),
     *audit_columns(),
-    standard_code_column(),
-    related_json_column(),
-    relation_rules_column(),
     catalog_revision_column(),
     comment="公司主数据",
     **MYSQL_TABLE_OPTIONS,

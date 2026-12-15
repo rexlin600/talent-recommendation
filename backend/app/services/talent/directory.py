@@ -22,9 +22,10 @@ from app.common.util.project_industry_context import employer_nature_label
 from app.common.util.resume_contact_mask import ResumeContactMask
 from app.common.util.resume_education_order import education_recency_order
 from app.common.util.resume_profile_util import redact_resume_text
+from app.core.search.events import changed, search_transaction
 from app.dao.system.operations import write_operation_log
+from app.dao.talent import construction
 from app.dao.talent.contact_preferences import consent_at, consent_status
-from app.dao.talent.search import mark_search_dirty
 from app.dao.talent.sources import (
     confirmed_resume,
     primary_resume_city,
@@ -47,16 +48,22 @@ from app.models.talent import (
     talent_portrait_signal,
     talent_resume,
 )
+from app.schemas.common.response import Page
+from app.schemas.resume.response import TalentOption
 from app.schemas.talent.directory import (
     TalentDetail,
     TalentDirectorySearch,
     TalentList,
+    TalentPageRequest,
     TalentSource,
     TalentSummary,
     UpdateTalentDirectory,
 )
 from app.services.talent.profile.facet_projection import FACET_FACT
-from app.services.talent.profile.visibility import published_previews
+from app.services.talent.profile.visibility import (
+    current_publications,
+    published_previews,
+)
 
 _MASK = ResumeContactMask([])
 _INTENT_PREVIEW_FIELDS = (
@@ -240,8 +247,9 @@ def _visible_talents():
     )
 
 
-def _summary(row, preview=None):
+def _summary(row, preview=None, *, current=None):
     published = preview or {}
+    is_current = bool(preview) if current is None else current
     primary = row["primary_resume_id"]
     term = canonical_catalog_entry(
         row["expected_position_concept_code"], row["frozen_positions"] or {}
@@ -262,7 +270,7 @@ def _summary(row, preview=None):
                 if row["state"] == TalentState.ACTIVE and primary
                 else ProfileState.WITHDRAWN
             )
-            if row["profile_state"] == ProfileState.AVAILABLE and not preview
+            if row["profile_state"] == ProfileState.AVAILABLE and not is_current
             else row["profile_state"],
             "profile_highlights": published.get("highlights", []),
             "industries": visible_industries
@@ -281,7 +289,7 @@ def _summary(row, preview=None):
             "total_work_years": float(
                 (Decimal(months) / 12).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
             )
-            if preview and months is not None
+            if is_current and months is not None
             else None,
             "primary_resume_id": str(primary) if primary is not None else None,
             "updated_at": api_time(row["updated_at"]),
@@ -410,11 +418,68 @@ def _published_filter(
     return case((current, published), else_=legacy_value)
 
 
-def list_talents(engine: Engine, params: TalentDirectorySearch) -> TalentList:
+def list_simple_talents(
+    engine: Engine, params: TalentPageRequest
+) -> Page[TalentOption]:
+    """分页读取可以关联的人才，保留租户、状态和搜索范围。"""
+    t, basic = talent.c, resume_basic.c
+    source = primary_resume_source()
+    location = primary_resume_city(
+        basic.current_city_code, basic.current_location_raw, basic.current_location
+    )
+    filters = list(_visible_talents())
+    if params.linkable_only:
+        filters.append(construction.available_talent())
+    if params.state is not None:
+        filters.append(t.state == params.state)
+    if params.q:
+        lookup = [
+            basic.name.contains(params.q, autoescape=True),
+            location.contains(params.q, autoescape=True),
+        ]
+        if (
+            params.q.isascii()
+            and params.q.isdecimal()
+            and len(params.q) <= 19
+            and int(params.q) < 2**63
+        ):
+            lookup.append(t.id == int(params.q))
+        filters.append(or_(*lookup))
+    with engine.connect() as connection:
+        total = connection.scalar(
+            select(func.count()).select_from(source).where(*filters)
+        )
+        rows = connection.execute(
+            select(t.id, basic.name, location.label("current_location"))
+            .select_from(source)
+            .where(*filters)
+            .order_by(basic.name, t.id)
+            .offset(params.offset)
+            .limit(params.page_size)
+        ).mappings()
+        return Page[TalentOption].from_request(
+            params,
+            [
+                TalentOption(
+                    id=str(row["id"]),
+                    name=row["name"],
+                    current_location=row["current_location"],
+                )
+                for row in rows
+            ],
+            total,
+        )
+
+
+def list_talents(
+    engine: Engine, params: TalentDirectorySearch, *, linkable_only: bool = False
+) -> TalentList:
     t = talent.c
     source = directory_resume_source()
     location, expected_city = _directory_cities()
     filters = _directory_filters(params, location, expected_city)
+    if linkable_only:
+        filters.append(construction.available_talent())
     visible = _select_summary(source, (location, expected_city)).where(*filters)
     if params.state is not None:
         visible = visible.where(t.state == params.state)
@@ -461,8 +526,26 @@ def get_talent(engine: Engine, talent_id: int) -> TalentDetail:
         )
         if row is None:
             raise BusinessError(ErrorCode.NOT_FOUND, "人才档案不存在")
+        current = talent_id in current_publications(
+            connection, [row], for_directory=True, sources_only=True
+        )
+        return TalentDetail(
+            **_summary(row, current=current).model_dump(),
+            birth_year=row["birth_year"],
+            birth_month=row["birth_month"],
+            job_search_status_source=row["job_search_status_source"],
+            job_search_status_at=api_time(row["job_search_status_at"]),
+            contact_consent_status=row["contact_consent_status"],
+            contact_consent_at=api_time(row["contact_consent_at"]),
+            do_not_contact=bool(row["do_not_contact"]),
+            retention_until=row["retention_until"],
+        )
+
+
+def get_talent_resumes(engine: Engine, talent_id: int) -> list[TalentSource]:
+    with engine.connect() as connection:
+        primary = _visible_primary(connection, talent_id)
         r, b = resume.c, talent_resume.c
-        primary = row["primary_resume_id"]
         sources = connection.execute(
             _select_sources(
                 r.id,
@@ -481,45 +564,54 @@ def get_talent(engine: Engine, talent_id: int) -> TalentDetail:
             .where(b.talent_id == talent_id)
             .order_by((r.id == primary).desc(), r.id.desc())
         )
-        return TalentDetail(
-            **_summary(
-                row,
-                published_previews(connection, [row]).get(talent_id),
-            ).model_dump(),
-            birth_year=row["birth_year"],
-            birth_month=row["birth_month"],
-            job_search_status_source=row["job_search_status_source"],
-            job_search_status_at=api_time(row["job_search_status_at"]),
-            contact_consent_status=row["contact_consent_status"],
-            contact_consent_at=api_time(row["contact_consent_at"]),
-            do_not_contact=bool(row["do_not_contact"]),
-            retention_until=row["retention_until"],
-            sources=[
-                TalentSource(
-                    resume_id=str(source.id),
-                    file_name=_MASK.text(source.file_name),
-                    file_extension=source.file_extension,
-                    size_bytes=source.size_bytes,
-                    sha256=source.sha256,
-                    status=source.status,
-                    revision=source.revision,
-                    is_primary=source.id == primary,
-                    channel_code=source.channel_code,
-                    ingest_method=source.ingest_method,
-                    updated_by=source.updated_by,
-                    updated_at=api_time(source.updated_at),
-                    file_available=bool(source.file_id),
-                )
-                for source in sources
-            ],
+        return [
+            TalentSource(
+                resume_id=str(source.id),
+                file_name=_MASK.text(source.file_name),
+                file_extension=source.file_extension,
+                size_bytes=source.size_bytes,
+                sha256=source.sha256,
+                status=source.status,
+                revision=source.revision,
+                is_primary=source.id == primary,
+                channel_code=source.channel_code,
+                ingest_method=source.ingest_method,
+                updated_by=source.updated_by,
+                updated_at=api_time(source.updated_at),
+                file_available=bool(source.file_id),
+            )
+            for source in sources
+        ]
+
+
+def _visible_primary(connection, talent_id):
+    row = one(
+        connection,
+        select(talent.c.id, resume.c.id.label("primary_resume_id"))
+        .select_from(primary_resume_source())
+        .where(*_visible_talents(), talent.c.id == talent_id),
+    )
+    if row is None:
+        raise BusinessError(ErrorCode.NOT_FOUND, "人才档案不存在")
+    return row["primary_resume_id"]
+
+
+def evidence_sources(connection, talent_id):
+    """Read filenames for current evidence links, not resume metadata or content."""
+    _visible_primary(connection, talent_id)
+    rows = connection.execute(
+        _select_sources(resume.c.id, resume.c.file_name).where(
+            talent_resume.c.talent_id == talent_id
         )
+    ).all()
+    return {str(row.id): _MASK.text(row.file_name) for row in rows}
 
 
 def update_talent_directory(
     engine: Engine, talent_id: int, body: UpdateTalentDirectory, actor: str
 ) -> TalentDetail:
     t = talent.c
-    with engine.begin() as connection:
+    with search_transaction(engine) as connection:
         current = one(
             connection,
             select(talent)
@@ -561,7 +653,7 @@ def update_talent_directory(
                     version=t.version + 1,
                 )
             )
-            mark_search_dirty(connection, talent_id)
+            changed(connection, "talent", talent_id)
             write_operation_log(
                 connection,
                 "talent",

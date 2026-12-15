@@ -39,15 +39,15 @@ def direct_relations(c):
     edges = {}
     for cat, spec in CATALOGS.items():
         fields = relation_fields(cat)
-        cols = list(fields) + ["relation_rules"]
+        cols = list(fields)
+        if "relation_rules" in spec.table.c:
+            cols.append("relation_rules")
         if c.dialect.name != "mysql":
             if not db.has_table(spec.name):
                 continue
             columns = {x["name"] for x in db.get_columns(spec.name)}
             cols = [x for x in cols if x in columns]
         where = "state=1 AND is_deleted=0"
-        if cat == "industry":
-            where += " AND review_status<>2"
         for row in c.execute(
             text(
                 f"SELECT {','.join([spec.reference, *cols])} FROM {spec.name} WHERE {where}"
@@ -73,7 +73,10 @@ def direct_relations(c):
                         kind,
                         target,
                         str(dest),
-                        kind in ("EQUIVALENT", "BROADER"),
+                        # These hierarchies guide browsing and recall, never
+                        # certify a candidate's mandatory qualification.
+                        kind == "EQUIVALENT"
+                        or (kind == "BROADER" and cat not in {"position", "skill"}),
                     )
                     edges[edge.key] = edge
             for rule in catalog_array(row.get("relation_rules")):

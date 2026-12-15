@@ -3,6 +3,7 @@ import os
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
+from hashlib import sha256
 from threading import Barrier
 from unittest.mock import Mock, patch
 from uuid import uuid4
@@ -16,7 +17,7 @@ from app.common.constants.job_constants import (
     JOB_CLOUD_PARSER_VERSION,
     MAX_JOB_TEXT,
 )
-from app.common.enums.job_enums import JobParseStatus, JobQualityStatus
+from app.common.enums.job_enums import JobIngestMethod, JobParseStatus, JobQualityStatus
 from app.common.util.database_util import database_now
 from app.core.config import Settings
 from app.core.database.engine import database_engine
@@ -78,6 +79,77 @@ class JobImportTests(unittest.TestCase):
         provider = Mock()
         with patch("app.services.job.worker.JobCloud", return_value=provider):
             return JobWorker(intake), provider
+
+    def test_shared_job_cancel_and_review_on_mysql(self):
+        batch = self.intake.upload_batch(
+            uuid4().hex,
+            [
+                UploadFile(
+                    io.BytesIO(
+                        "招聘岗位：现场协调员\n岗位职责：负责排班和交接。".encode()
+                    ),
+                    filename="协调员.txt",
+                )
+            ],
+        )
+        item = batch["items"][0]
+        job_id, source_id, task_id = map(
+            int, (item["job_id"], item["source_id"], item["id"])
+        )
+        base = f"/v1/parsing/records/job/{job_id}"
+        self.assertEqual(self.worker.dispatch(1, 180, task_id=task_id)["succeeded"], 1)
+        with patch.object(JobDAO, "source_attempts", side_effect=AssertionError):
+            originals = self.http.get(base + "/history", params={"view": "sources"})
+        self.assertEqual(originals.status_code, 200, originals.text)
+        [original] = originals.json()["data"]
+        self.assertEqual(original["id"], str(source_id))
+        self.assertIn("现场协调员", original["jdText"])
+        self.assertEqual(original["attempts"], [])
+        [history] = self.http.get(base + "/history").json()["data"]
+        self.assertTrue(history["attempts"][0]["snapshot"]["parsedJson"])
+        with self.engine.begin() as connection:
+            dao = JobDAO(connection)
+            head = dao.get(job_id, lock=True)
+            self.assertEqual(head.parse_snapshot_id, task_id)
+            dao.save_current(
+                job_id, head.change_token, "test", fields={"title": "人工修正标题"}
+            )
+        retry_id = int(self.intake.retry(job_id, source_id)["task_id"])
+        self.assertEqual(self.worker.dispatch(1, 180, task_id=retry_id)["succeeded"], 1)
+        with self.engine.connect() as connection:
+            self.assertEqual(JobDAO(connection).get(job_id).title, "人工修正标题")
+        review = self.http.get(base + "/reparse-review")
+        self.assertEqual(review.status_code, 200, review.text)
+        data = review.json()["data"]
+        self.assertEqual(data["taskId"], str(retry_id))
+        self.assertIn("title", [change["field"] for change in data["changes"]])
+        applied = self.http.post(
+            base + "/reparse-review",
+            json={
+                "taskId": str(retry_id),
+                "expectedEditToken": data["editToken"],
+                "decision": "apply",
+            },
+        )
+        self.assertEqual(applied.status_code, 200, applied.text)
+        with self.engine.connect() as connection:
+            self.assertEqual(JobDAO(connection).get(job_id).parse_snapshot_id, retry_id)
+        self.assertEqual(self.http.get(base + "/reparse-review").status_code, 404)
+        next_id = int(self.intake.retry(job_id, source_id)["task_id"])
+        for _ in range(2):
+            cancel = self.http.post(base + "/cancel", json={"taskId": str(next_id)})
+            self.assertEqual(cancel.status_code, 200, cancel.text)
+        self.assertEqual(self.worker.dispatch(1, 180, task_id=next_id)["claimed"], 0)
+        running_id = int(self.intake.retry(job_id, source_id)["task_id"])
+        claimed = self.worker._claim("late-worker", 180, None, running_id)
+        self.assertIsNotNone(claimed)
+        response = self.http.post(base + "/cancel", json={"taskId": str(running_id)})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(self.worker._parse(claimed, "late-worker"), "deferred")
+        with self.engine.connect() as connection:
+            row = JobDAO(connection).latest_source_attempt(job_id, source_id)
+            self.assertEqual(row.status, JobParseStatus.CANCELLED)
+            self.assertEqual(JobDAO(connection).get(job_id).parse_snapshot_id, retry_id)
 
     def test_model_runs_after_text_checkpoint_and_manual_retry_reuses_it(self):
         worker, provider = self.cloud_worker()
@@ -380,13 +452,15 @@ class JobImportTests(unittest.TestCase):
         self.assertEqual(first["profile"]["plannedHeadcount"], 20)
         self.assertEqual(first["job"]["openHeadcount"], 12)
         self.assertEqual(first["job"]["headcountChangeNote"], "首次登记")
-        edit = self.http.patch(
-            f"{url}/recruiting",
+        edit = self.http.put(
+            f"{url}/facts",
             json={
                 "editToken": first["job"]["editToken"],
-                "status": 1,
-                "openHeadcount": 4,
-                "headcountChangeNote": "已核对缺口",
+                "recruiting": {
+                    "status": 1,
+                    "openHeadcount": 4,
+                    "headcountChangeNote": "已核对缺口",
+                },
             },
         )
         self.assertEqual(edit.status_code, 200, edit.text)
@@ -432,44 +506,46 @@ class JobImportTests(unittest.TestCase):
         self.assertEqual(source["jdText"], raw)
         self.assertEqual(source["attempts"][0]["snapshot"]["id"], retry["task_id"])
 
-    def test_selecting_an_original_parses_it_instead_of_restoring_old_facts(self):
-        first_raw = "岗位名称：网络工程师\n岗位职责：维护办公网络。"
-        created = self.http.post(
-            "/v1/jobs",
-            json={
-                "requestKey": uuid4().hex,
-                "profile": {"title": "旧人工岗位名"},
-                "jdText": first_raw,
-            },
+    def test_historical_originals_remain_viewable_without_switching_sources(self):
+        raw = "岗位名称：网络工程师\n岗位职责：维护办公网络。"
+        key = uuid4().hex
+        first = self.http.post(
+            "/v1/jobs/paste", json={"requestKey": key, "text": raw}
         ).json()["data"]
-        url = f"/v1/jobs/{created['job']['id']}"
-        replacement = self.http.post(
-            f"{url}/sources",
-            json={
-                "requestKey": uuid4().hex,
-                "editToken": created["job"]["editToken"],
-                "profile": {"title": "当前人工岗位名"},
-            },
-        ).json()["data"]
-        source_id = created["selectedSourceId"]
-        chosen = self.http.post(
-            f"{url}/sources/{source_id}/select",
-            json={"editToken": replacement["job"]["editToken"]},
+        second_raw = "岗位名称：实施工程师\n岗位职责：交付办公网络。"
+        with self.engine.begin() as conn:
+            second = JobDAO(conn).ingest(
+                "text-paste",
+                key,
+                "2",
+                sha256(second_raw.encode()).hexdigest(),
+                JobIngestMethod.MANUAL,
+                self.intake.parser_version,
+                self.intake.actor,
+                jd_text=second_raw,
+            )
+        job_id = first["jobId"]
+        url = f"/v1/jobs/{job_id}"
+        current = self.http.get(url).json()["data"]
+        originals = self.http.get(
+            f"/v1/parsing/records/job/{job_id}/history", params={"view": "sources"}
         )
-        self.assertEqual(chosen.status_code, 200, chosen.text)
-        self.assertEqual(chosen.json()["data"]["profile"]["title"], "当前人工岗位名")
-        latest = self.http.get(url).json()["data"]
-        self.assertEqual(latest["profile"]["title"], "网络工程师")
-        self.assertEqual(latest["selectedSourceId"], source_id)
-        self.assertNotEqual(
-            latest["profile"]["parseSnapshotId"], created["profile"]["parseSnapshotId"]
-        )
-        sources = self.http.get(
-            url.replace("/v1/jobs/", "/v1/parsing/records/job/") + "/history"
-        ).json()["data"]
-        self.assertEqual(len(sources), 2)
+        self.assertEqual(originals.status_code, 200, originals.text)
         self.assertEqual(
-            next(row for row in sources if row["selected"])["jdText"], first_raw
+            {row["jdText"] for row in originals.json()["data"]}, {raw, second_raw}
+        )
+        original = self.http.get(
+            f"/v1/files/originals/job/{job_id}", params={"sourceId": first["sourceId"]}
+        )
+        self.assertEqual(original.content, raw.encode())
+        retired = self.http.post(
+            f"{url}/sources/{second['source_id']}/select",
+            json={"editToken": current["job"]["editToken"]},
+        )
+        self.assertEqual(retired.status_code, 404, retired.text)
+        self.assertEqual(
+            self.http.get(url).json()["data"]["selectedSourceId"],
+            current["selectedSourceId"],
         )
 
     def test_file_text_is_visible_before_fault_and_retry_uses_checkpoint(self):

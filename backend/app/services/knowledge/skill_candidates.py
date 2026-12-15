@@ -7,11 +7,13 @@ from hashlib import sha256
 from sqlalchemy import delete, or_, select, update
 from sqlalchemy.dialects.mysql import insert
 
+from app.common.util.knowledge_code import concept_code
 from app.common.util.resume_profile_util import redact_resume_text
 from app.common.util.resume_text_util import resume_lookup_key
 from app.dao.knowledge.catalog import catalog_table
 from app.models.knowledge import audit_kb_mapping_occurrence as occurrence
 from app.services.knowledge.mentions import extract_mentions
+from app.services.knowledge.ops_occurrence import sync as sync_operations
 from app.services.knowledge.skill_terms import DENIAL
 from app.services.resume.dictionary import _catalog_entries
 from app.services.talent.profile.dimensions import skill_mentions
@@ -197,8 +199,7 @@ def publish_skill_candidates(connection, subject, owner, observations, actor):
     if pending:
         rows = [
             {
-                "concept_code": "extracted-"
-                + sha256(resume_lookup_key(item.name).encode()).hexdigest()[:32],
+                "concept_code": concept_code("skill", resume_lookup_key(item.name)),
                 "concept_name": item.name,
                 "skill_kind": item.kind,
                 "state": 3,
@@ -217,6 +218,11 @@ def publish_skill_candidates(connection, subject, owner, observations, actor):
             connection.execute(insert(kb).on_duplicate_key_update(id=kb.c.id), missing)
             for name, code, state in _existing(connection, kb, missing):
                 refs[resume_lookup_key(name)] = {code} if state != 2 else set()
+            # A key collision must not silently drop a mention or bind it to a different skill.
+            if any(
+                resume_lookup_key(row["concept_name"]) not in refs for row in missing
+            ):
+                raise ValueError("抽取技能编码冲突，请核对技能名称和已有编码")
     sources = {}
     for key, item in evidence.items():
         codes = refs.get(key, ())
@@ -305,8 +311,11 @@ def publish_skill_candidates(connection, subject, owner, observations, actor):
         connection.execute(
             update(occurrence).where(fields.id.in_(retired)).values(is_active=False)
         )
+        sync_operations(connection, ids=retired, actor=actor)
     if additions:
-        connection.execute(occurrence.insert(), additions)
+        from app.services.knowledge.locators import publish
+
+        publish(connection, additions, actor=actor)
     removed = {path.removeprefix("mention.") for path in previous}
     if removed:
         connection.execute(

@@ -126,36 +126,6 @@ class PastedResume(ApiModel):
         return value
 
 
-class StructuredIntake(ApiModel):
-    """结构化简历及其接入信息。"""
-
-    channel_code: ResumeChannel = Field(description="简历接入渠道编码")
-    ingest_method: IngestMethod = Field(description="获取原始材料的接入方式")
-    source_key: Annotated[
-        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=256)
-    ] = Field(description="来源系统内识别记录的稳定键")
-    source_url: str | None = Field(
-        default=None,
-        max_length=1024,
-        pattern=r"(?i)^https?://[^\s]+$",
-        description="来源链接",
-    )
-    fetched_at: datetime | None = Field(
-        default=None, description="从渠道取得内容的时间 手动导入取登记时间 UTC+08:00"
-    )
-    profile: ResumeProfile = Field(description="结构化档案内容")
-    authorized: Authorized = Field(description="是否已获得相应操作许可")
-    identity_match_allowed: bool = Field(
-        default=True, strict=True, description="该简历是否参与自动人才身份比对"
-    )
-
-    @model_validator(mode="after")
-    def valid_time(self):
-        if self.fetched_at is not None and self.fetched_at.utcoffset() is None:
-            raise ValueError("时间须包含时区")
-        return self
-
-
 class SaveResume(ApiModel):
     """按修订号保存简历档案。"""
 

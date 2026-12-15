@@ -122,7 +122,7 @@ class ConfirmedReparseTests(unittest.TestCase):
     def retained_source(self, resume_id, task_id):
         return self.envelope(
             self.client.get(
-                f"/v1/parsing/resumes/{resume_id}/parse-tasks/{task_id}/source"
+                f"/v1/parsing/records/resume/{resume_id}/attempts/{task_id}/source"
             )
         )
 
@@ -131,7 +131,7 @@ class ConfirmedReparseTests(unittest.TestCase):
         for _ in range(30):
             worker.build(30)
             data = self.envelope(
-                self.client.get(f"/v1/talents/{doc['talentId']}/profile")
+                self.client.get(f"/v1/talent-portraits/{doc['talentId']}")
             )
             if data["state"] == 2:
                 return data
@@ -514,7 +514,12 @@ class ConfirmedReparseTests(unittest.TestCase):
         self.assertEqual(archived["talentId"], first["talentId"])
         self.assertEqual(archived["confirmedAt"], first["confirmedAt"])
         self.assertTrue(
-            any(item["action"] == "保留当前档案并入库" for item in archived["history"])
+            any(
+                item["action"] == "保留当前档案并入库"
+                for item in self.envelope(
+                    self.client.get(f"/v1/operation-records/resume/{archived['id']}")
+                )
+            )
         )
 
     def test_failed_reparse_keeps_confirmed_archive_available(self):
@@ -544,7 +549,7 @@ class ConfirmedReparseTests(unittest.TestCase):
                 ),
             )
             expected_tasks[field] = doc["latestTask"]["attemptNo"]
-        url = f"/v1/parsing/resumes/{first['id']}/reparse-review"
+        url = f"/v1/parsing/records/resume/{first['id']}/reparse-review"
         review = self.envelope(self.client.get(url))
         self.assertEqual(review["revision"], doc["revision"])
         self.assertEqual(review["taskId"], doc["latestTask"]["id"])
@@ -593,7 +598,9 @@ class ConfirmedReparseTests(unittest.TestCase):
             any(
                 item["action"] == "完成重新解析冲突复核"
                 and "采用本次解析结果 1 项" in item["reason"]
-                for item in updated["history"]
+                for item in self.envelope(
+                    self.client.get(f"/v1/operation-records/resume/{updated['id']}")
+                )
             )
         )
         self.envelope(self.client.post(url, json=body), 409)

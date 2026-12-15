@@ -533,7 +533,7 @@ def _family(kb, catalog, reference):
         term = entries.get(current)
         if not term:
             break
-        standard = term.get("standard_code")
+        standard = term.get("canonical_ref") or term.get("standard_code")
         if standard and standard != current:
             current = standard
         elif term.get("level_no") == 1 and not term.get("parent_code"):

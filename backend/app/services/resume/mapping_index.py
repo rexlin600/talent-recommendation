@@ -9,6 +9,7 @@ from app.common.constants.resume_constants import SEMANTIC_OCCURRENCE_PREFIX
 from app.common.util.resume_profile_util import redact_resume_text
 from app.common.util.resume_text_util import resume_lookup_key
 from app.models.knowledge import RESUME_MAPPING_SUBJECT, audit_kb_mapping_occurrence
+from app.services.knowledge.ops_occurrence import sync as sync_operations
 from app.services.resume.dictionary import _links, _source_value
 
 _CONTEXT_FIELDS = {
@@ -20,7 +21,7 @@ _CONTEXT_FIELDS = {
 }
 
 
-def occurrence_values(profile):
+def occurrence_values(profile, *, keep_originals=False):
     secrets = tuple(
         contact.value for contact in profile.contacts if len(contact.value.strip()) >= 4
     )
@@ -37,6 +38,7 @@ def occurrence_values(profile):
             else getattr(link.item, field)
             for field in _CONTEXT_FIELDS.get(section, ())
         ]
+        source_text = " / ".join(filter(None, context_values)) or (link.original or "")
         context = (
             redact_resume_text(" / ".join(filter(None, context_values)), secrets) or ""
         )
@@ -48,6 +50,16 @@ def occurrence_values(profile):
         yield {
             "path": link.path,
             "source_field": link.source_field,
+            **(
+                {
+                    "_ops_originals": {
+                        "source": source_text[:256],
+                        "term": (link.original or "")[:192],
+                    }
+                }
+                if keep_originals
+                else {}
+            ),
             "catalog": link.catalog,
             "original": original[:192],
             "term_key": key,
@@ -105,13 +117,19 @@ def reviewed_references(connection, resume_id, profile):
 
 
 def sync_resume_mappings(
-    connection, resume_id, profile, *, parse_task_id=None, backfill_parse_task_id=None
+    connection,
+    resume_id,
+    profile,
+    *,
+    parse_task_id=None,
+    backfill_parse_task_id=None,
+    actor="system:kb",
 ):
     """Keep directly matched fields, unresolved fields and applicable decisions under the parent résumé lock."""
     table = audit_kb_mapping_occurrence
     previous = _active_occurrences(connection, resume_id, lock=True)
     additions, retired = [], []
-    for current in occurrence_values(profile):
+    for current in occurrence_values(profile, keep_originals=True):
         prior = previous.pop(current["path"], None)
         if prior is not None and (
             not same_occurrence(prior, current)
@@ -147,8 +165,9 @@ def sync_resume_mappings(
         connection.execute(
             update(table).where(table.c.id.in_(retired)).values(is_active=False)
         )
+        sync_operations(connection, ids=retired, actor=actor)
     if additions:
         from app.services.knowledge.locators import publish
 
-        publish(connection, additions)
+        publish(connection, additions, actor=actor)
     return len(additions)

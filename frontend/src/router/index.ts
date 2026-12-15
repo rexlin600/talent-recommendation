@@ -8,7 +8,8 @@ const managementViews = {
   talents: () => import('../views/talents/TalentWorkspace.vue'),
   jobs: () => import('../views/jobs/JobWorkspace.vue'),
   recommendations: () => import('../views/RecommendationWorkspace.vue'),
-  knowledge: () => import('../views/knowledge/MappingWorkspace.vue'),
+  'knowledge-management': () => import('../views/knowledge/KnowledgeManagement.vue'),
+  knowledge: () => import('../views/knowledge/KnowledgeOperations.vue'),
 } as const
 
 export const router = createRouter({
@@ -19,7 +20,13 @@ export const router = createRouter({
   },
   routes: [
     { path: '/', redirect: { name: 'resumes' } },
-    { path: '/knowledge', redirect: to => ({ name: 'knowledge', query: to.query }) },
+    { path: '/knowledge', redirect: to => ({ name: 'knowledge-mappings', query: to.query }) },
+    {
+      path: '/knowledge/mappings',
+      name: 'knowledge-mappings',
+      component: () => import('../views/knowledge/MappingWorkspace.vue'),
+      meta: { title: '词条映射审核', group: '运营治理', management: true },
+    },
     ...workspaceGroups.flatMap(({ title: group, items }) =>
       items.map(({ name, path, title, icon }) => ({
         name,
@@ -43,6 +50,13 @@ export const router = createRouter({
 // A valid incoming job link already identifies the requested selection.
 // Start the live request while Vue fetches the workspace JS and styles.
 router.beforeEach((to, from) => {
+  if (to.name === 'knowledge-mappings') {
+    const view = to.query.view
+    if (view === 'directory') return { name: 'knowledge-management', query: to.query }
+    if (!Object.keys(to.query).length || view === 'governance' || view === 'sources' || view === 'decisions') {
+      return { name: 'knowledge', query: to.query }
+    }
+  }
   if (to.name === 'recommendations' && from.name !== to.name) startEntry(to.meta, to.query)
   else cancelDocument()
 })

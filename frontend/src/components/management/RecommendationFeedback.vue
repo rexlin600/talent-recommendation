@@ -118,6 +118,7 @@ function requirementName(id: string) {
     <div class="feedback-heading">
       <slot name="heading" />
       <div v-if="!readonly && (allowFit || requirements.length)" class="feedback-entry">
+        <slot name="actions" />
         <div v-if="allowFit" class="feedback-options" role="group" aria-label="反馈评价">
           <button
             v-for="value in quickVerdicts"
@@ -132,7 +133,6 @@ function requirementName(id: string) {
           </button>
         </div>
         <button v-else type="button" class="text-button" :disabled="saving" @click="start()">记录反馈</button>
-        <slot name="actions" />
       </div>
     </div>
     <span v-if="latestFit?.verdict" class="feedback-verdict"

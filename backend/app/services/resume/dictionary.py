@@ -221,8 +221,6 @@ def _catalog_entries(
         columns.append(column(catalog.qualifier))
     if catalog is _REGION_CATALOG:
         columns.append(column("parent_code"))
-    if catalog is CATALOGS["industry"]:
-        columns.append(column("review_status"))
     kb = table(catalog.name, *columns)
     names = set(names) | {
         name
@@ -257,8 +255,6 @@ def _catalog_entries(
     if not conditions:
         return []
     stmt = select(kb).where(kb.c.is_deleted == 0, kb.c.state == 1, or_(*conditions))
-    if catalog is CATALOGS["industry"]:
-        stmt = stmt.where(kb.c.review_status != 2)
     return connection.execute(stmt).mappings().all()
 
 

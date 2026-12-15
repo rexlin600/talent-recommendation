@@ -340,6 +340,26 @@ class TalentPortrait(ApiModel):
     message: str | None = Field(default=None, description="可向用户展示的提示信息")
 
 
+class TalentEvidenceView(ApiModel):
+    """来源与字段证据标签的当前画像证据，不返回其他标签明细。"""
+
+    state: ProfileState = Field(description="当前人才画像状态")
+    profile_version: int = Field(description="当前生效的人才画像版本")
+    message: str | None = Field(default=None, description="无法读取已发布画像时的说明")
+    dimensions: list[ProfileDimension] = Field(description="各维度的字段证据")
+    risk_assessment: ProfileRiskAssessment | None = Field(
+        default=None, description="风险检查项与判定依据"
+    )
+    risks: list[ProfileFinding] = Field(description="已识别的风险依据")
+    model_assistance: ProfileAssistance | None = Field(
+        default=None, description="辅助模型生成的复核建议及其证据"
+    )
+    tags: list[ProfileTag] = Field(description="有来源依据的画像标签")
+    source_names: dict[RecordId, str | None] = Field(
+        description="当前可访问的关联简历名称，以简历 ID 为键"
+    )
+
+
 class RebuildPortrait(ApiModel):
     """按当前来源申请重新生成画像。"""
 

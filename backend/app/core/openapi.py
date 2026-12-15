@@ -1,9 +1,11 @@
 """Web 与 RPC 共用一套 OpenAPI 描述及 Scalar 文档入口。"""
 
+import json
 from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse
+from fastapi.routing import iter_route_contexts
 from scalar_fastapi import AgentScalarConfig, get_scalar_api_reference
 
 from app.common.constants.http_constants import REQUEST_ID_HEADER
@@ -13,15 +15,16 @@ from app.schemas.common.response import ApiResponse, Page
 TAGS = {
     "系统": "进程存活与依赖就绪检查。",
     "文件管理": "统一上传、预览和下载业务文件。",
+    "操作记录": "按档案类型查询简历与岗位的操作审计记录。",
     "解析管理": "查看解析批次、原文与证据，管理解析任务。",
-    "简历管理": "接入文件与正文、解析复核、维护档案及人才归属。",
-    "岗位管理": "维护岗位来源、发布状态、岗位画像与招聘条件。",
-    "人才管理": "查询人才档案、修订主简历、核对画像证据和岗位要求。",
-    "人才推荐": "查询实时推荐、管理推荐窗口与席位反馈。",
-    "知识库运营": "维护标准词、追溯业务来源并处理待审词对。",
-    "词条映射审核": "查看原词出处，审核原词到标准词的映射。",
-    "技能词库审核": "核对候选技能来源，确认、合并或停用技能。",
-    "地区词库": "查询可用行政区划。",
+    "简历管理": "录入正文、查询与维护简历档案并处理入库复核。",
+    "岗位管理": "维护岗位档案与来源。",
+    "岗位画像": "生成、读取和校准岗位画像与招聘条件。",
+    "人才管理": "查询与维护人才档案、修订主简历并管理简历归属。",
+    "人才画像": "查询和重建人才画像，审核补充事实。",
+    "人才推荐": "查询招聘岗位、查看实时推荐并提交反馈。",
+    "知识库管理": "查询与维护标准词条、词库目录和行政区划。",
+    "知识库运营": "查看自动审核、业务映射，并处理人工审核与决策。",
 }
 _RESPONSE_DESCRIPTIONS = {
     "201": "已创建，返回新记录。",
@@ -86,18 +89,42 @@ class DocumentedAPI(FastAPI):
         return schema
 
 
+def documented_operation_ranks(app: FastAPI) -> dict[str, int]:
+    """Keep the route declaration sequence across grouped OpenAPI path items."""
+    return {
+        f"{method.lower()} {route.path_format}": index
+        for index, route in enumerate(iter_route_contexts(app.routes))
+        if route.include_in_schema
+        for method in route.methods
+    }
+
+
 def register_docs(app: FastAPI, *, rpc: bool) -> None:
     """文档入口不进入业务契约，反向代理部署时保留应用挂载路径。"""
 
     @app.get("/docs", include_in_schema=False)
     async def docs(request: Request) -> HTMLResponse:
         prefix = request.scope.get("root_path", "").rstrip("/")
-        return get_scalar_api_reference(
+        response = get_scalar_api_reference(
             openapi_url=f"{prefix}{app.openapi_url}",
             title=app.title,
             agent=AgentScalarConfig(disabled=True),
             telemetry=False,
             with_default_fonts=False,
+            overrides={"operationsSorter": "__route_declaration_order__"},
+        )
+        # The Python helper serializes the config as JSON; a Scalar sorter is JS.
+        ranks = json.dumps(documented_operation_ranks(app)).replace("<", r"\u003c")
+        sorter = (
+            "(() => {"
+            f"const ranks = {ranks};"
+            "const rank = ({method, path}) => ranks[method.toLowerCase() + ' ' + path]"
+            " ?? Number.MAX_SAFE_INTEGER;"
+            "return (a, b) => rank(a) - rank(b);"
+            "})()"
+        )
+        return HTMLResponse(
+            response.body.decode().replace('"__route_declaration_order__"', sorter, 1)
         )
 
     if not rpc:

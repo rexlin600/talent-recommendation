@@ -9,6 +9,7 @@ from pydantic import (
     model_validator,
 )
 
+from app.common.util.knowledge_code import code_pattern
 from app.schemas.common.identifiers import RecordId
 from app.schemas.common.model import (
     ApiModel,
@@ -188,7 +189,7 @@ class Education(Dated):
     school_name: Name | None = Field(default=None, description="院校名称")
     major_name: Name | None = Field(default=None, description="专业名称")
     major_concept_code: str | None = Field(
-        default=None, max_length=8, description="标准专业编码"
+        default=None, pattern=code_pattern("major"), description="标准专业编码"
     )
     degree_name: str | None = Field(default=None, max_length=80, description="学位名称")
     education_level: Literal[1, 2, 3, 4, 5, 6] | None = Field(
@@ -216,7 +217,9 @@ class Intent(ApiModel):
     is_primary: bool = Field(default=False, description="是否为主要记录")
     expected_title: Name | None = Field(default=None, description="期望职位")
     expected_position_concept_code: str | None = Field(
-        default=None, pattern=r"^ZW[0-9]{6}$", description="期望岗位对应的标准职位编码"
+        default=None,
+        pattern=code_pattern("position"),
+        description="期望岗位对应的标准职位编码",
     )
     expected_city: str | None = Field(
         default=None, max_length=128, description="期望城市对应的地区知识库标准名称"
@@ -231,13 +234,17 @@ class Intent(ApiModel):
         default=None, max_length=128, description="期望行业"
     )
     expected_industry_concept_code: str | None = Field(
-        default=None, pattern=r"^HY[0-9]{6}$", description="期望行业对应的标准行业编码"
+        default=None,
+        pattern=code_pattern("industry"),
+        description="期望行业对应的标准行业编码",
     )
     expected_function: str | None = Field(
         default=None, max_length=128, description="简历所述期望职能名称"
     )
     expected_function_concept_code: str | None = Field(
-        default=None, pattern=r"^[0-9A-Z]{8}$", description="期望职能对应的标准职能编码"
+        default=None,
+        pattern=code_pattern("function"),
+        description="期望职能对应的标准职能编码",
     )
     expected_job_type: Literal[1, 2, 3, 4] | None = Field(
         default=None,
@@ -320,20 +327,22 @@ class Work(Dated):
     company_name: Name | None = Field(default=None, description="企业名称")
     position_title: Name | None = Field(default=None, description="职位名称")
     position_concept_code: str | None = Field(
-        default=None, pattern=r"^ZW[0-9]{6}$", description="该段任职对应的标准职位编码"
+        default=None,
+        pattern=code_pattern("position"),
+        description="该段任职对应的标准职位编码",
     )
     role_name: Name | None = Field(default=None, description="角色名称")
     industry_name: str | None = Field(
         default=None, max_length=128, description="行业名称"
     )
     industry_concept_code: str | None = Field(
-        default=None, pattern=r"^HY[0-9]{6}$", description="归一后的行业编码"
+        default=None, pattern=code_pattern("industry"), description="归一后的行业编码"
     )
     function_name: str | None = Field(
         default=None, max_length=128, description="该段经历所述的实际职能名称"
     )
     function_concept_code: str | None = Field(
-        default=None, pattern=r"^[0-9A-Z]{8}$", description="标准职能编码"
+        default=None, pattern=code_pattern("function"), description="标准职能编码"
     )
     employment_type: Literal[1, 2, 3, 4, 5] | None = Field(
         default=None,
@@ -362,20 +371,22 @@ class Project(Dated):
     company_name: Name | None = Field(default=None, description="企业名称")
     position_title: Name | None = Field(default=None, description="职位名称")
     position_concept_code: str | None = Field(
-        default=None, pattern=r"^ZW[0-9]{6}$", description="该段任职对应的标准职位编码"
+        default=None,
+        pattern=code_pattern("position"),
+        description="该段任职对应的标准职位编码",
     )
     role_name: Name | None = Field(default=None, description="角色名称")
     industry_name: str | None = Field(
         default=None, max_length=128, description="行业名称"
     )
     industry_concept_code: str | None = Field(
-        default=None, pattern=r"^HY[0-9]{6}$", description="归一后的行业编码"
+        default=None, pattern=code_pattern("industry"), description="归一后的行业编码"
     )
     function_name: str | None = Field(
         default=None, max_length=128, description="该段经历所述的实际职能名称"
     )
     function_concept_code: str | None = Field(
-        default=None, pattern=r"^[0-9A-Z]{8}$", description="标准职能编码"
+        default=None, pattern=code_pattern("function"), description="标准职能编码"
     )
     responsibilities: LongText | None = Field(default=None, description="职责")
     project_content: LongText | None = Field(default=None, description="项目内容")
@@ -451,7 +462,9 @@ class Language(ApiModel):
         default=None, max_length=64, description="原文标注的语言能力维度"
     )
     concept_code: str | None = Field(
-        default=None, max_length=64, description="引用的标准知识词条编码"
+        default=None,
+        pattern=code_pattern("language"),
+        description="引用的标准知识词条编码",
     )
     proficiency_code: int = Field(
         default=0,
@@ -471,7 +484,9 @@ class Skill(ApiModel):
     skill_type: Literal[1, 2] = Field(description="技能类别")
     skill_name: RequiredName = Field(description="技能或工具名称")
     concept_code: str | None = Field(
-        default=None, max_length=64, description="引用的标准知识词条编码"
+        default=None,
+        pattern=code_pattern("skill"),
+        description="引用的标准知识词条编码",
     )
     proficiency_code: int = Field(
         default=0,

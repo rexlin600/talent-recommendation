@@ -21,6 +21,7 @@ from app.services.job.portrait.occupational_terms import (
     typed_qualification,
 )
 from app.services.job.portrait.rules import normalized_label, strip_leading_recency
+from app.services.knowledge.ops_occurrence import sync as sync_operations
 from app.services.resume.dictionary import _catalog_entries
 
 _CATALOG_BY_KIND = {
@@ -262,6 +263,9 @@ def sync_job_portrait_occurrences(
     }
     if previous:
         connection.execute(update(table).where(*active).values(is_active=False))
+        sync_operations(
+            connection, ids=[row["id"] for row in previous], actor=actor or "system:kb"
+        )
     rows = []
     for item in occurrences:
         facet = FACETS.get(item.get("facet_code"))
@@ -310,6 +314,10 @@ def sync_job_portrait_occurrences(
                 "source_field": source_field[:128],
                 "catalog": catalog,
                 "original": original,
+                "_ops_originals": {
+                    "source": (proof.get("quote") or item["label"])[:256],
+                    "term": item["label"][:192],
+                },
                 "term_key": term_key[:512],
                 "qualifiers": list(qualifiers),
                 "context": redact_resume_text(proof.get("quote") or "")[:256],
@@ -326,6 +334,7 @@ def sync_job_portrait_occurrences(
                         "suggestion_json",
                     )
                 },
+                "_ops_inherit": inherited["id"] if inherited else None,
                 "review_id": inherited["review_id"] if inherited else None,
                 "auto_revision": inherited.get("auto_revision") if inherited else None,
                 "review_note": inherited.get("review_note") if inherited else None,
@@ -335,4 +344,4 @@ def sync_job_portrait_occurrences(
     if rows:
         from app.services.knowledge.locators import publish
 
-        publish(connection, rows)
+        publish(connection, rows, actor=actor or "system:kb")

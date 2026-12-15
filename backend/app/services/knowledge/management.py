@@ -4,8 +4,11 @@ import json
 from hashlib import sha256
 from uuid import uuid4
 
-from sqlalchemy import select, text
+from sqlalchemy import select, text, update
+from sqlalchemy.dialects import mysql
 
+from app.common.util.language_kind import canonical_language_kind
+from app.common.util.language_recruitment import normalize_language_tags
 from app.common.util.knowledge_util import catalog_array
 from app.common.util.resume_profile_util import redact_resume_text
 from app.common.util.resume_text_util import resume_lookup_key as key
@@ -87,11 +90,11 @@ def _check_links(c, cat, ref, current, updates):
             continue
         if any(
             rule["relation"] == fields[field][0] and rule["catalog"] == target
-            for rule in catalog_array(current["relation_rules"])
+            for rule in catalog_array(current.get("relation_rules"))
         ):
             # A removed judge link must not reappear via an override.
             rules = changes.get(
-                "relation_rules", catalog_array(current["relation_rules"])
+                "relation_rules", catalog_array(current.get("relation_rules"))
             )
             changes["relation_rules"] = [
                 r
@@ -145,7 +148,14 @@ def change(c, body, actor):
     cat, ref = body.catalog, body.reference
     spec, kb, _ = catalog_table(cat)
     request = str(body.request_key)
-    fingerprint = digest(body.model_dump(mode="json"))
+    payload = body.model_dump(mode="json")
+    if body.description is None:
+        payload.pop("description", None)
+    if body.language_tags is None:
+        payload.pop("language_tags", None)
+    if body.language_tag is None:
+        payload.pop("language_tag", None)
+    fingerprint = digest(payload)
     with catalog_transaction(c, cat):
         a = audit.c
         prior = c.execute(
@@ -176,7 +186,27 @@ def change(c, body, actor):
             raise resume_conflict("词库已变化，请刷新详情再确认")
         if row["state"] == 3:
             raise _invalid("请先在候选决策中确认技能")
+        if body.description is not None and (
+            cat not in {"position", "industry", "function", "language"} or body.action != "edit"
+        ):
+            raise _invalid("描述仅可在编辑岗位、行业、职能或语言词条时修改")
         changes = {}
+        if body.language_tags is not None or body.language_tag is not None:
+            if cat != "language" or body.action != "edit":
+                raise _invalid("仅可在编辑语言词条时修改语种标签")
+            tag = body.language_tag
+            if body.language_tags is not None:
+                try:
+                    legacy_tag = normalize_language_tags(body.language_tags)[0]
+                except ValueError as exc:
+                    raise _invalid(str(exc)) from exc
+                if tag and tag != legacy_tag:
+                    raise _invalid("语种标签不一致")
+                tag = tag or legacy_tag
+            if row["lookup_only"] and tag != "方言":
+                raise _invalid("这条词仅作为方言称谓检索，须保留方言标签")
+            if tag != row["language_tag"]:
+                changes["language_tag"] = tag
         if body.action in ("enable", "disable"):
             changes["state"] = 1 if body.action == "enable" else 2
             if changes["state"] == row["state"]:
@@ -188,8 +218,6 @@ def change(c, body, actor):
                         for r in _matching_entries(c, spec, kb, key(n))
                     ):
                         raise _invalid("启用后名称或别名会与已有词条冲突")
-                if cat == "industry" and row["review_status"] == 2:
-                    changes["review_status"] = 1
                 for field, (_, target) in relation_fields(cat).items():
                     for dest in (
                         catalog_array(row[field])
@@ -198,6 +226,14 @@ def change(c, body, actor):
                     ):
                         resolve_target(c, target, str(dest), [])
             if changes["state"] == 2:
+                if cat == "function" and c.scalar(
+                    text("SELECT 1 FROM kb_function WHERE state=1 AND is_deleted=0 "
+                         "AND JSON_CONTAINS(relation_rules, JSON_OBJECT("
+                         "'ref',:ref,'catalog','function','relation','EQUIVALENT',"
+                         "'canonical',JSON_EXTRACT('true','$'),'enabled',JSON_EXTRACT('true','$'))) LIMIT 1"),
+                    {"ref": ref},
+                ):
+                    raise _invalid("仍有启用的职能归一到本词，请先处理归一引用")
                 for source, s in CATALOGS.items():
                     for field, (_, target) in relation_fields(source).items():
                         if target != cat:
@@ -223,7 +259,7 @@ def change(c, body, actor):
                 c, cat, ref, row, {"standard_code": body.relations["standard_code"]}
             )
         else:
-            changes = _check_links(c, cat, ref, row, body.relations)
+            changes.update(_check_links(c, cat, ref, row, body.relations))
             label = body.label or row[spec.label]
             aliases = (
                 catalog_array(row["aliases"])
@@ -241,6 +277,10 @@ def change(c, body, actor):
                     for r in _matching_entries(c, spec, kb, key(n))
                 ):
                     raise _invalid("名称或别名与其他启用词条冲突")
+            if body.description is not None and (body.description or None) != row.get(
+                "description"
+            ):
+                changes["description"] = body.description or None
             if label != row[spec.label]:
                 changes[spec.label] = label
             if aliases != catalog_array(row["aliases"]):
@@ -290,10 +330,133 @@ def write_changes(c, cat, ref, row, changes, actor):
     return result
 
 
+# Only business fields may be supplied. Identity, audit and generated fields
+# continue to be owned by create_term and the existing review workflows.
+_CREATE_FIELDS = {
+    "position": {"level_no", "source", "description"},
+    "industry": {"level_no", "source", "description"},
+    "function": {"level_no", "description"},
+    "skill": {"level_no", "description"},
+    "language": {"description"},
+    "certificate": {"validity_months", "validity_days", "usage_scope"},
+    "major": {"level_no"},
+    "company": {
+        "main_business",
+    },
+    "school": {
+        "country_code",
+        "province_code",
+        "city_code",
+        "school_category",
+        "school_level",
+        "is_985",
+        "is_211",
+        "is_double",
+        "qs_rank",
+        "qs_year",
+    },
+}
+
+
+def _create_attributes(cat, table, attributes):
+    values = {}
+    for name, value in attributes.items():
+        if name not in _CREATE_FIELDS.get(cat, ()):
+            raise _invalid("此词库不接受该业务属性")
+        column_type = table.c[name].type
+        if isinstance(column_type, (mysql.TINYINT, mysql.SMALLINT)):
+            bounds = {
+                "source": (10, 44),
+                "usage_scope": (1, 2),
+                "validity_days": (1, 65535),
+                "level_no": (1, 255),
+            }
+            low, high = (
+                (0, 1)
+                if name.startswith("is_")
+                else bounds.get(
+                    name, (0, 255 if isinstance(column_type, mysql.TINYINT) else 65535)
+                )
+            )
+            if name == "source" and cat in {"position", "industry"}:
+                if type(value) is not int or not (low <= value <= high or value == 100):
+                    raise _invalid("来源须为 10 至 44 的渠道编码或 100（其他）")
+            elif type(value) is not int or not low <= value <= high:
+                raise _invalid(f"{name} 须为 {low} 至 {high} 的整数")
+        else:
+            if not isinstance(value, str):
+                raise _invalid(f"{name} 须为文本")
+            value = value.strip()
+            maximum = column_type.length or 16000
+            if not value or len(value) > maximum:
+                raise _invalid(f"{name} 须为 1 至 {maximum} 个字符")
+            if name == "country_code":
+                value = value.upper()
+                if len(value) != 2 or not value.isascii() or not value.isalpha():
+                    raise _invalid("国家或地区须用两位字母代码")
+        values[name] = value
+    if cat == "certificate" and {"validity_months", "validity_days"} <= values.keys():
+        raise _invalid("证书有效期只能按月或按天填写一项")
+    return values
+
+
+def _create_extras(c, cat, ref, body, attributes, actor):
+    spec, kb, _ = catalog_table(cat)
+    row = (
+        c.execute(select(kb).where(kb.c[spec.reference] == reference_value(spec, ref)))
+        .mappings()
+        .one()
+    )
+    relations = dict(body.relations)
+    if cat == "major" and "school_json" in relations:
+        codes = []
+        school, school_table, _ = catalog_table("school")
+        for target in dict.fromkeys(relations.pop("school_json")):
+            resolved = resolve_target(c, "school", target, ())
+            code = c.scalar(
+                select(school_table.c.school_code).where(
+                    school_table.c[school.reference]
+                    == reference_value(school, resolved)
+                )
+            )
+            if not code:
+                raise _invalid("开设院校不存在")
+            codes.append(code)
+        attributes["school_json"] = codes
+    attributes.update(_check_links(c, cat, ref, row, relations))
+    aliases = {}
+    for alias in body.aliases:
+        normalized = key(alias)
+        if not normalized:
+            raise _invalid("别名不能为空")
+        if normalized == key(body.term.label):
+            continue
+        if any(
+            str(match[spec.reference]) != ref
+            for match in _matching_entries(c, spec, kb, normalized)
+        ):
+            raise _invalid("别名与已有标准词条冲突")
+        aliases.setdefault(normalized, alias)
+    if aliases:
+        attributes["aliases"] = list(aliases.values())
+    attributes.update(origin=4, updated_by=actor)
+    c.execute(update(kb).where(kb.c.id == row["id"]).values(**attributes))
+
+
 def create(c, body, actor):
     from app.services.knowledge.mapping_catalog import create_term
 
-    fingerprint = digest(body.model_dump(mode="json"))
+    snapshot = body.model_dump(
+        mode="json",
+        exclude={name for name in ("aliases", "attributes", "relations") if not getattr(body, name)},
+    )
+    if body.term.language_kind is None:
+        snapshot["term"].pop("language_kind", None)
+    if body.term.language_tags is None:
+        snapshot["term"].pop("language_tags", None)
+    if body.term.language_tag is None:
+        snapshot["term"].pop("language_tag", None)
+    fingerprint = digest(snapshot)
     with catalog_transaction(c, body.catalog):
         a = audit.c
         prior = c.execute(
@@ -312,12 +475,23 @@ def create(c, body, actor):
             {"name": body.term.label},
         ):
             raise _invalid("该名称已有待审技能，请从技能候选处理对应来源")
-        ref = create_term(c, body.catalog, body.term, (), actor)
-        spec = CATALOGS[body.catalog]
-        c.execute(
-            text(f"UPDATE {spec.name} SET origin=4 WHERE {spec.reference}=:ref"),
-            {"ref": ref},
-        )
+        _, table, _ = catalog_table(body.catalog)
+        raw_attributes = dict(body.attributes)
+        term = body.term
+        if body.catalog == "language" and "language_kind" in raw_attributes:
+            kind = raw_attributes.pop("language_kind")
+            kind = canonical_language_kind(kind) if isinstance(kind, str) else None
+            if not kind or (term.language_kind and canonical_language_kind(term.language_kind) != kind):
+                raise _invalid("语种设置不一致")
+            term = term.model_copy(update={"language_kind": kind})
+        attributes = _create_attributes(body.catalog, table, raw_attributes)
+        if body.catalog == "position" and body.relations.get("industry_json"):
+            selected = body.relations["industry_json"][0]
+            if term.industry_code and term.industry_code != selected:
+                raise _invalid("首选行业与所属行业不一致")
+            term = term.model_copy(update={"industry_code": selected})
+        ref = create_term(c, body.catalog, term, (), actor)
+        _create_extras(c, body.catalog, ref, body, attributes, actor)
         result = {"reference": ref, "version": current_lexicon_version(c)}
         receipt(
             c,

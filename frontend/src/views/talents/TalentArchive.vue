@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { talentPortraitApi } from '../../api/talentPortrait'
 import { computed, nextTick, onBeforeUnmount, provide, ref, toRaw, useId, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Refresh } from '@element-plus/icons-vue'
@@ -10,6 +11,8 @@ import {
   talentProfileStatus,
   talentStateLabel,
   type TalentDetail,
+  type TalentSource,
+  type TalentEvidenceView,
   type TalentPortrait,
 } from '../../api/talents'
 import RecordDrawer from '../../components/management/RecordDrawer.vue'
@@ -33,14 +36,13 @@ import ResumeReadProfile from '../resumes/ResumeReadProfile.vue'
 import { resumeInlineEdit } from '../resumes/resumeInlineEdit'
 import { resumeChapterForSection, resumeSummaryWorkDuration } from '../resumes/resumePresentation'
 import { isResumeTagSection, resumeCredentialSections, resumeSkillSections } from '../resumes/resumeTagFields'
-import PortraitSupplements from './PortraitSupplements.vue'
 import PortraitAssistance from './PortraitAssistance.vue'
 import PortraitTags from './PortraitTags.vue'
+import PortraitSupplements from './PortraitSupplements.vue'
 import { sharedPortraitDimensions, sharedRiskDimension } from '../../domain/sharedPortrait'
 import PortraitReader from './PortraitReader.vue'
 import PortraitDimensionFacts from './PortraitDimensionFacts.vue'
 import PortraitFindings from './PortraitFindings.vue'
-import PortraitJobFit from './PortraitJobFit.vue'
 import PortraitSections from './PortraitSections.vue'
 import PortraitSourceRegister from './PortraitSourceRegister.vue'
 import TalentBasicCard from './TalentBasicCard.vue'
@@ -56,28 +58,24 @@ import {
   type PortraitLabelEditing,
 } from './portraitLabelFields'
 
-const props = defineProps<{ id: string; initialTab?: 'portrait' | 'comparison'; initialJobId?: string }>()
+const props = defineProps<{ id: string; initialTab?: 'archive' | 'portrait' }>()
 const emit = defineEmits<{ close: []; changed: [] }>()
 const detail = ref<TalentDetail>()
 const portrait = ref<TalentPortrait>()
+const linkedResumes = ref<TalentSource[]>()
+const evidenceView = ref<TalentEvidenceView>()
+const tabError = ref('')
+provide(
+  'talentEvidenceSources',
+  computed(() => evidenceView.value?.sourceNames ?? {}),
+)
 const primaryResume = ref<{
   record: ResumeDetail
   workDuration?: string
   mappingReview: ReturnType<typeof summarizeResumeDictionary>
   unmatchedFields: ReadonlySet<string>
 }>()
-const primaryResumeId = computed(
-  () =>
-    detail.value?.sources.find(source => source.isPrimary)?.resumeId ??
-    detail.value?.primaryResumeId ??
-    undefined,
-)
-const basicCardProps = computed(() => ({
-  portrait: portrait.value,
-  primaryResumeId: primaryResumeId.value,
-  workDuration: primaryResume.value?.workDuration,
-  mappingReview: primaryResume.value?.mappingReview,
-}))
+const primaryResumeId = computed(() => detail.value?.primaryResumeId ?? undefined)
 const error = ref('')
 const profileError = ref('')
 const missing = ref(false)
@@ -85,22 +83,23 @@ const refresh = ref(0)
 const route = useRoute()
 const router = useRouter()
 const panelId = useId()
-type Tab = 'portrait' | 'resumes' | 'comparison' | 'sources'
+type Tab = 'archive' | 'portrait' | 'resumes' | 'supplements' | 'sources'
 // Embedded archives own their tab. In talent management the URL still owns it.
 const localTab = ref<Tab | undefined>(props.initialTab)
 const tab = computed<Tab>(() => {
   if (localTab.value) return localTab.value
   const value = route.query.tab
   if (value === 'facts' || value === 'resumes') return 'resumes'
-  return value === 'sources' || value === 'comparison' ? value : 'portrait'
-})
-const comparisonJob = computed(() => {
-  const id = localTab.value ? props.initialJobId : route.query.job
-  return typeof id === 'string' && /^[1-9]\d{0,18}$/.test(id) ? id : undefined
+  return value === 'sources' || value === 'portrait' || value === 'supplements' ? value : 'archive'
 })
 const dossier = ref<HTMLElement>()
-const supplementOpen = ref(false)
-const scrollPositions: Record<Tab, number> = { portrait: 0, resumes: 0, comparison: 0, sources: 0 }
+const scrollPositions: Record<Tab, number> = {
+  archive: 0,
+  portrait: 0,
+  resumes: 0,
+  supplements: 0,
+  sources: 0,
+}
 type SourceTarget = {
   chapter: string
   title: string
@@ -374,10 +373,10 @@ async function saveSource(addition?: { section: ResumeCollection; entry: ResumeE
   sourceBusy.value = true
   sourceError.value = ''
   try {
-    const saved = await talentApi.updatePrimaryResume(
+    const saved = await talentApi.save(
       active.talentId,
-      active.resumeId,
       {
+        resumeId: active.resumeId,
         expectedTalentVersion: active.version,
         expectedRevision: active.revision,
         reason: active.mode === 'labels' ? '修订画像标签来源' : '人工修订',
@@ -408,9 +407,10 @@ function cachePrimary(resume: ResumeDetail) {
     unmatchedFields: new Set(dictionaryRows.filter(item => !item.matched).map(item => item.sourceField)),
   }
 }
-function sourceSaved(resume: ResumeDetail, active: SourceEdit) {
+function sourceSaved(updated: TalentDetail, active: SourceEdit) {
   closeSource()
-  cachePrimary(resume)
+  detail.value = updated
+  primaryResume.value = undefined
   portrait.value = undefined
   sourceNotice.value =
     active.mode === 'labels'
@@ -432,8 +432,9 @@ function chooseTab(value: Tab) {
     return
   }
   const query = { ...route.query }
-  if (value !== 'portrait') query.tab = value
+  if (value !== 'archive') query.tab = value
   else delete query.tab
+  delete query.job
   void router.replace({ name: 'talents', query })
 }
 watch(tab, async (next, previous) => {
@@ -454,15 +455,12 @@ const conflict = ref(false)
 let mutation: AbortController | undefined
 const canRebuild = computed(
   () =>
-    detail.value?.state === 1 && portrait.value?.primaryResumeId && [2, 4, 6].includes(portrait.value.state),
+    tab.value === 'portrait' &&
+    detail.value?.state === 1 &&
+    portrait.value?.primaryResumeId &&
+    [2, 4, 6].includes(portrait.value.state),
 )
 const published = computed(() => (portrait.value?.state === 2 ? portrait.value : undefined))
-const dimensions = computed(() =>
-  sharedPortraitDimensions.map(dimension => ({
-    ...dimension,
-    facts: published.value?.dimensions?.find(facts => facts.key === dimension.key),
-  })),
-)
 const evidenceChapters = [...sharedPortraitDimensions, sharedRiskDimension]
 const riskLabels = { triggered: '已识别', not_triggered: '未命中', insufficient: '资料不足' } as const
 watch(
@@ -473,14 +471,16 @@ watch(
     conflict.value = false
     actionError.value = ''
     notice.value = ''
+    scrollPositions.archive = 0
     scrollPositions.portrait = 0
     scrollPositions.resumes = 0
-    scrollPositions.comparison = 0
+    scrollPositions.supplements = 0
     scrollPositions.sources = 0
     sourceRequest?.abort()
     sourceBusy.value = false
     closeSource(false)
-    supplementOpen.value = false
+    linkedResumes.value = undefined
+    evidenceView.value = undefined
     directoryEditing.value = false
     sourceNotice.value = undefined
   },
@@ -496,48 +496,95 @@ watch(
       primaryResume.value = undefined
     }
     error.value = ''
-    profileError.value = ''
     missing.value = false
-    await Promise.all([
-      talentApi
-        .detail(id, request.signal)
-        .then(async data => {
-          if (request.signal.aborted) return
-          detail.value = data
-          const resumeId = primaryResumeId.value
-          if (primaryResume.value?.record.id !== resumeId) primaryResume.value = undefined
-          if (!resumeId) return
-          const resume = await resumeApi.detail(resumeId, request.signal).catch(() => undefined)
-          if (request.signal.aborted || !resume) return
-          cachePrimary(resume)
-        })
-        .catch(cause => {
-          if (request.signal.aborted) return
-          missing.value = cause instanceof ApiError && cause.status === 404
-          if (missing.value) {
-            detail.value = undefined
-            portrait.value = undefined
-            primaryResume.value = undefined
-          }
-          if (!missing.value) error.value = talentErrorMessage(cause, '无法读取这份人才档案，请重新加载。')
-        }),
-      talentApi
-        .profile(id, request.signal)
-        .then(data => {
-          if (!request.signal.aborted) portrait.value = data
-        })
-        .catch(cause => {
-          if (!request.signal.aborted)
-            profileError.value = talentErrorMessage(cause, '无法读取画像，请重新加载。')
-        }),
-    ])
+    try {
+      const data = await talentApi.detail(id, request.signal)
+      if (!request.signal.aborted) detail.value = data
+    } catch (cause) {
+      if (request.signal.aborted) return
+      missing.value = cause instanceof ApiError && cause.status === 404
+      if (missing.value) {
+        detail.value = undefined
+        portrait.value = undefined
+        primaryResume.value = undefined
+      } else {
+        error.value = talentErrorMessage(cause, '无法读取这份人才档案，请重新加载。')
+      }
+    }
   },
   { immediate: true },
 )
+
+const readsPortrait = computed(() => tab.value === 'portrait')
+watch(
+  [() => props.id, refresh, readsPortrait, () => detail.value?.id],
+  async ([id, , active, loadedId], _, cleanup) => {
+    if (!active || loadedId !== id) return
+    const request = new AbortController()
+    cleanup(() => request.abort())
+    profileError.value = ''
+    try {
+      const data = await talentPortraitApi.profile(id, request.signal)
+      if (!request.signal.aborted) portrait.value = data
+    } catch (cause) {
+      if (!request.signal.aborted)
+        profileError.value = talentErrorMessage(cause, '无法读取画像，请重新加载。')
+    }
+  },
+  { immediate: true },
+)
+
+const readsPrimaryResume = readsPortrait
+watch(
+  [() => props.id, refresh, readsPrimaryResume, primaryResumeId, () => detail.value?.id],
+  async ([id, , active, resumeId, loadedId], _, cleanup) => {
+    if (loadedId !== id) return
+    if (primaryResume.value?.record.id !== resumeId) primaryResume.value = undefined
+    if (!active || !resumeId) return
+    const request = new AbortController()
+    cleanup(() => request.abort())
+    const resume = await resumeApi.detail(resumeId, request.signal).catch(() => undefined)
+    if (!request.signal.aborted && resume) cachePrimary(resume)
+  },
+  { immediate: true },
+)
+
+watch(
+  [() => props.id, refresh, tab, () => detail.value?.id],
+  async ([id, , active, loadedId], _, cleanup) => {
+    if (active !== 'resumes' && active !== 'sources') return
+    if (loadedId !== id) return
+    const request = new AbortController()
+    cleanup(() => request.abort())
+    tabError.value = ''
+    try {
+      if (active === 'resumes') {
+        const data = await talentApi.linkedResumes(id, request.signal)
+        if (!request.signal.aborted) linkedResumes.value = data
+      } else {
+        const data = await talentApi.evidence(id, request.signal)
+        if (!request.signal.aborted) evidenceView.value = data
+      }
+    } catch (cause) {
+      if (!request.signal.aborted)
+        tabError.value = talentErrorMessage(cause, '本页数据读取失败，请重新加载。')
+    }
+  },
+  { immediate: true },
+)
+const publishedEvidence = computed(() => (evidenceView.value?.state === 2 ? evidenceView.value : undefined))
+const sourceDimensions = computed(() =>
+  sharedPortraitDimensions.map(dimension => ({
+    ...dimension,
+    facts: publishedEvidence.value?.dimensions.find(facts => facts.key === dimension.key),
+  })),
+)
+
 onBeforeUnmount(() => {
   mutation?.abort()
   sourceRequest?.abort()
 })
+
 function reload() {
   if (conflict.value) portrait.value = undefined
   conflict.value = false
@@ -553,7 +600,7 @@ async function rebuild() {
   actionError.value = ''
   notice.value = ''
   try {
-    const result = await talentApi.rebuild(
+    const result = await talentPortraitApi.rebuild(
       id,
       {
         expectedTalentVersion: portrait.value.talentVersion,
@@ -576,6 +623,7 @@ async function rebuild() {
 }
 
 function refreshArchive() {
+  evidenceView.value = undefined
   reload()
   emit('changed')
 }
@@ -597,6 +645,15 @@ function refreshArchive() {
     <template v-if="detail" #tabs>
       <button
         type="button"
+        :disabled="formOpen && tab !== 'archive'"
+        :aria-pressed="tab === 'archive'"
+        :aria-controls="panelId + '-archive'"
+        @click="chooseTab('archive')"
+      >
+        人才档案
+      </button>
+      <button
+        type="button"
         :disabled="formOpen && tab !== 'portrait'"
         :aria-pressed="tab === 'portrait'"
         :aria-controls="panelId + '-portrait'"
@@ -615,12 +672,12 @@ function refreshArchive() {
       </button>
       <button
         type="button"
-        :disabled="formOpen && tab !== 'comparison'"
-        :aria-pressed="tab === 'comparison'"
-        :aria-controls="panelId + '-comparison'"
-        @click="chooseTab('comparison')"
+        :disabled="formOpen && tab !== 'supplements'"
+        :aria-pressed="tab === 'supplements'"
+        :aria-controls="panelId + '-supplements'"
+        @click="chooseTab('supplements')"
       >
-        岗位对照
+        补充事实
       </button>
       <button
         type="button"
@@ -637,7 +694,17 @@ function refreshArchive() {
         <p v-if="sourceNotice && !sourceNotice.chapter" class="profile-note" role="status">
           {{ sourceNotice.text }}
         </p>
-        <template v-if="tab === 'portrait'">
+        <template v-if="tab === 'archive'">
+          <TalentBasicCard :detail="detail" :primary-resume-id="primaryResumeId" />
+          <TalentDirectoryFacts
+            :detail="detail"
+            :locked="busy"
+            @saved="directorySaved"
+            @reload="reload"
+            @editing="directoryEditing = $event"
+          />
+        </template>
+        <template v-else-if="tab === 'portrait'">
           <p v-if="profileError" class="inline-error profile-note" role="alert">
             {{ profileError }} <button type="button" class="text-button" @click="reload">重新加载</button>
           </p>
@@ -681,13 +748,6 @@ function refreshArchive() {
               </p>
             </template>
           </ResumeReadProfile>
-          <TalentDirectoryFacts
-            :detail="detail"
-            :locked="Boolean(sourceEdit) || busy"
-            @saved="directorySaved"
-            @reload="reload"
-            @editing="directoryEditing = $event"
-          />
           <section v-if="published" class="detail-section portrait-strengths" aria-label="个人优势">
             <h3>个人优势</h3>
             <ul v-if="published.strengths?.length">
@@ -783,57 +843,47 @@ function refreshArchive() {
             </template>
           </ResumeEntryDialog>
         </template>
-        <PortraitSourceRegister
-          v-else-if="tab === 'resumes'"
-          :detail="detail"
-          :primary-resume-id="primaryResumeId"
-        />
-        <template v-else-if="tab === 'comparison'">
-          <section class="detail-section related-basics" aria-label="岗位要求对照">
-            <header class="comparison-person">
-              <h3>岗位要求对照</h3>
-              <span>{{ detail.name || '人才' }} · #{{ id }}</span>
-            </header>
-            <PortraitJobFit
-              v-if="published"
-              :talent-id="id"
-              :profile-version="published.profileVersion"
-              :initial-job-id="comparisonJob"
-              @refresh="reload"
-            />
-            <p v-else class="secondary">人才画像发布后可进行岗位对照。</p>
-          </section>
+        <template v-else-if="tab === 'resumes'">
+          <p v-if="tabError" class="inline-error profile-note" role="alert">
+            {{ tabError }} <button type="button" class="text-button" @click="reload">重新加载</button>
+          </p>
+          <PortraitSourceRegister
+            v-else-if="linkedResumes"
+            :talent-id="id"
+            :sources="linkedResumes"
+            :primary-resume-id="primaryResumeId"
+          />
+          <p v-else class="profile-note" role="status">正在读取关联简历…</p>
+        </template>
+        <template v-else-if="tab === 'supplements'">
+          <PortraitSupplements
+            v-if="detail.state === 1 && primaryResumeId"
+            :key="id"
+            :talent-id="id"
+            @changed="refreshArchive"
+          />
+          <p v-else class="profile-note" role="status">
+            {{
+              detail.state !== 1
+                ? '当前档案状态不支持审核补充事实。'
+                : '设定主简历并确认另一份关联简历后，即可核对补充事实。'
+            }}
+          </p>
         </template>
         <template v-else>
-          <TalentBasicCard class="source-summary" :detail="detail" v-bind="basicCardProps" />
-          <div
-            v-if="detail.state === 1 && detail.sources.some(source => !source.isPrimary)"
-            class="supplement-action"
+          <section
+            v-if="publishedEvidence && !tabError"
+            class="portrait-source-evidence"
+            aria-label="本版画像证据"
           >
-            <button
-              type="button"
-              class="register-button"
-              :aria-expanded="supplementOpen"
-              @click="supplementOpen = !supplementOpen"
-            >
-              {{ supplementOpen ? '收起补充事实' : '管理补充事实' }}
-            </button>
-            <PortraitSupplements
-              v-if="supplementOpen"
-              :key="id"
-              :talent-id="id"
-              @changed="refreshArchive()"
-            />
-          </div>
-          <section v-if="published" class="portrait-source-evidence" aria-label="本版画像证据">
-            <p class="secondary">画像版本 {{ published.profileVersion }} · 证据覆盖等级 1–5 级</p>
+            <p class="secondary">画像版本 {{ publishedEvidence.profileVersion }} · 证据覆盖等级 1–5 级</p>
             <PortraitSections
-              :key="id + '-' + published.profileVersion"
+              :key="id + '-' + publishedEvidence.profileVersion"
               :chapters="evidenceChapters"
               directory-label="画像证据目录"
               chapter-group-label="七维事实与风险提示"
             >
-              <template v-for="dimension in dimensions" #[dimension.key]>
+              <template v-for="dimension in sourceDimensions" #[dimension.key]>
                 <p class="coverage-level">
                   证据覆盖
                   {{ dimension.facts?.score == null ? '—（暂无证据）' : dimension.facts.score + ' 级' }}
@@ -845,10 +895,12 @@ function refreshArchive() {
                 />
               </template>
               <template #risk>
-                <template v-if="published.riskAssessment?.checks.length">
-                  <p class="coverage-level">评估日 {{ published.riskAssessment.assessedOn }} · 供人工核实</p>
+                <template v-if="publishedEvidence.riskAssessment?.checks.length">
+                  <p class="coverage-level">
+                    评估日 {{ publishedEvidence.riskAssessment.assessedOn }} · 供人工核实
+                  </p>
                   <details
-                    v-for="check in published.riskAssessment.checks"
+                    v-for="check in publishedEvidence.riskAssessment.checks"
                     :key="check.key"
                     class="risk-check"
                   >
@@ -866,31 +918,32 @@ function refreshArchive() {
                   </details>
                 </template>
                 <PortraitFindings
-                  v-else-if="published.risks?.length"
-                  :findings="published.risks"
+                  v-else-if="publishedEvidence.risks?.length"
+                  :findings="publishedEvidence.risks"
                   :detail="detail"
                 />
                 <p v-else class="coverage-level">本版暂无风险核对记录。</p>
               </template>
             </PortraitSections>
             <section
-              v-if="published.modelAssistance?.items?.length"
+              v-if="publishedEvidence.modelAssistance?.items?.length"
               class="detail-section supplemental-review"
             >
               <h3>模型辅助复核</h3>
-              <PortraitAssistance :assistance="published.modelAssistance" :detail="detail" />
+              <PortraitAssistance :assistance="publishedEvidence.modelAssistance" :detail="detail" />
             </section>
-            <section v-if="published.tags?.length" class="detail-section supplemental-review">
+            <section v-if="publishedEvidence.tags?.length" class="detail-section supplemental-review">
               <h3>画像标签记录</h3>
-              <PortraitTags :portrait="published" />
+              <PortraitTags :tags="publishedEvidence.tags" />
             </section>
           </section>
-          <p v-else-if="profileError" class="inline-error profile-note" role="alert">
-            {{ profileError }} <button type="button" class="text-button" @click="reload">重新加载</button>
+          <p v-else-if="tabError" class="inline-error profile-note" role="alert">
+            {{ tabError }} <button type="button" class="text-button" @click="reload">重新加载</button>
           </p>
-          <p v-else-if="portrait" class="profile-note">
-            {{ portrait.message || '当前暂无已发布的画像证据。' }}
+          <p v-else-if="evidenceView" class="profile-note">
+            {{ evidenceView.message || '当前暂无已发布的画像证据。' }}
           </p>
+          <p v-else class="profile-note" role="status">正在读取来源与字段证据…</p>
         </template>
       </div>
     </div>
@@ -969,15 +1022,6 @@ function refreshArchive() {
   margin-block-end: var(--section-gap);
   padding: 7px 10px;
 }
-.comparison-person {
-  display: flex;
-  align-items: baseline;
-  gap: 9px;
-}
-.comparison-person span {
-  color: var(--quiet);
-  font-size: var(--font-size-meta);
-}
 .related-basics h3 {
   margin: 0 0 5px;
   color: var(--accent);
@@ -998,9 +1042,6 @@ function refreshArchive() {
 }
 .empty-message {
   color: var(--quiet);
-}
-.supplement-action {
-  margin-top: 12px;
 }
 .portrait-source-evidence {
   margin-top: var(--section-gap);

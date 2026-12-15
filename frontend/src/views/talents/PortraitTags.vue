@@ -2,13 +2,12 @@
 import { computed } from 'vue'
 import type { TalentPortrait } from '../../api/talents'
 
-const props = defineProps<{ portrait?: TalentPortrait }>()
-
 type Tag = NonNullable<TalentPortrait['tags']>[number]
+const props = defineProps<{ tags: Tag[] }>()
 const occupationalTypes = new Set([2, 3, 4, 5, 6, 7, 11, 12, 13, 17, 18, 19, 20])
 const categories = computed(() => {
   const groups = new Map<number, { type: number; name: string; tags: Map<string, Tag> }>()
-  for (const tag of props.portrait?.tags ?? []) {
+  for (const tag of props.tags) {
     if (!occupationalTypes.has(tag.tagType)) continue
     const group = groups.get(tag.tagType) ?? {
       type: tag.tagType,
@@ -48,7 +47,7 @@ const categories = computed(() => {
       </div>
     </dl>
   </div>
-  <p v-else class="portrait-empty">暂无岗位画像标签</p>
+  <p v-else class="portrait-empty">暂无人才画像标签</p>
 </template>
 
 <style scoped>

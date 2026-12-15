@@ -1,203 +1,188 @@
-"""Deliver the exact ES semantic inputs, independently of ES availability at query time."""
+"""Reconcile Milvus with the visible ES edition, with or without Redis."""
 
 import logging
-from collections import defaultdict
-from hashlib import sha256
-from itertools import batched
+from collections import Counter
+from itertools import islice
 
-from sqlalchemy import select
+from elasticsearch.helpers import scan
 
-from app.common.util.database_util import database_lock, database_now
+from app.common.util.database_util import database_lock
 from app.core.search.connection import create_elasticsearch
+from app.core.search.events import DOMAINS
 from app.core.search.indices import SearchStore, document_id, owner_id
 from app.core.vector import VectorError, VectorStore, prepare_row
-from app.services.search import publication as outbox
+from app.services.search.es_sync import _check_targets
 from app.services.search.vector_inputs import vector_inputs
 
 logger = logging.getLogger(__name__)
 
 
-def source_inputs(store, domain, tenant, items):
-    """Rebuild the exact ES inputs for this generation. Withdrawals need no text."""
-    expected = {r["entity_id"]: r for r in items if r["vector_count"]}
-    if not expected:
-        return {}
-    main = store.jobs if domain == "job" else store.talents
-    hits = store.client.mget(
-        index=main, ids=[document_id(i, tenant) for i in expected]
-    )["docs"]
-    result = {}
-    for hit in hits:
-        i = owner_id(hit["_id"], tenant)
-        doc = hit.get("_source") or {}
-        if (
-            doc.get(f"{domain}_id") != i
-            or doc.get("tenant_id") != tenant
-            or not doc.get("active" if domain == "talent" else "ready")
-            or not all(
-                doc.get(k) == expected[i][k]
-                for k in ("source_key", "generation", "vector_count")
-            )
-        ):
-            continue
-        rows = list(vector_inputs(domain, doc))
-        if all(
-            r["input_hash"] == sha256(r["embedding_text"].encode()).hexdigest()
-            for r in rows
-        ):
-            result[i] = rows
-    return result
+def _index(store, domain):
+    return store.jobs if domain == "job" else store.talents
 
 
-def _current(engine, domain, tenant, items):
-    c = outbox.c
-    with engine.connect() as conn:
-        current = dict(
-            conn.execute(
-                select(c.entity_id, c.generation).where(
-                    c.domain == domain,
-                    c.tenant_id == tenant,
-                    c.entity_id.in_([r["entity_id"] for r in items]),
-                    c.es_generation == c.generation,
-                    c.vector_status.in_(("pending", "failed")),
-                )
-            ).all()
-        )
-    return [r for r in items if current.get(r["entity_id"]) == r["generation"]]
+def indexed_owners(store, domain, tenant=0):
+    """Include documents with zero scopes so revoked material is checked too."""
+    for hit in scan(
+        store.client,
+        index=_index(store, domain),
+        query={"query": {"term": {"tenant_id": tenant}}, "_source": False},
+        allow_partial_search_results=False,
+        size=500,
+    ):
+        yield owner_id(hit["_id"], tenant)
 
 
-def _reject(engine, items, exc, counters, *, missing_source=False):
-    logger.warning(
-        "Milvus delivery failed domain=%s owners=%d missing_source=%s exception=%s",
-        items[0]["domain"],
-        len(items),
-        missing_source,
-        type(exc).__name__,
+def documents(store, domain, owners, tenant=0, *, versions_only=False):
+    ids = [document_id(i, tenant) for i in owners]
+    fields = ["tenant_id", f"{domain}_id", "generation", "source_key", "vector_count"]
+    response = store.client.mget(
+        index=_index(store, domain),
+        ids=ids,
+        realtime=False,
+        **({"source_includes": fields} if versions_only else {}),
     )
-    with engine.begin() as conn:
-        now = database_now(conn)
-        for row in items:
-            outbox.failed(conn, row, now, exc, missing_source=missing_source)
-    counters["failed"] += len(items)
+    docs = {}
+    for key, hit in zip(ids, response["docs"], strict=True):
+        # Never treat a partial read or shard error as a withdrawal.
+        if hit.get("_id") != key or "error" in hit or "found" not in hit:
+            raise VectorError("Incomplete ES vector source page")
+        if not hit["found"]:
+            continue
+        owner = owner_id(key, tenant)
+        doc = hit["_source"]
+        if (
+            doc.get("tenant_id") != tenant
+            or doc.get(f"{domain}_id") != owner
+            or not doc.get("generation")
+            or not doc.get("source_key")
+            or doc.get("vector_count", -1) < 0
+        ):
+            raise VectorError("Invalid ES vector source")
+        docs[owner] = doc
+    return docs
 
 
-def _deliver(engine, store, vectors, domain, tenant, items, counters):
-    valid = _current(engine, domain, tenant, items)
-    counters["deferred"] = counters.get("deferred", 0) + len(items) - len(valid)
-    items = valid
-    groups = source_inputs(store, domain, tenant, items)
-    ready = []
-    batch = []
-    identities = {}
-    for row in items:
-        scopes = groups.get(row["entity_id"], [])
-        if len(scopes) != row["vector_count"]:
-            _reject(
-                engine,
-                [row],
-                VectorError("Missing current semantic input"),
-                counters,
-                missing_source=True,
-            )
-            continue
-        try:
-            ids = {
-                r["id"]: r
-                for r in (prepare_row(store.settings, domain, s) for s in scopes)
-            }
-            if len(ids) != len(scopes):
-                raise VectorError("Duplicate semantic input")
-        except VectorError as exc:
-            _reject(engine, [row], exc, counters)
-            continue
-        ready.append(row)
-        batch.extend(scopes)
-        identities.update(ids)
-    if not ready:
+def expected_rows(settings, domain, docs):
+    expected = {}
+    for doc in docs.values():
+        if doc["vector_count"] and not doc.get(
+            "active" if domain == "talent" else "ready"
+        ):
+            raise VectorError("Ineligible semantic source")
+        scopes = list(vector_inputs(domain, doc))
+        if len(scopes) != doc["vector_count"]:
+            raise VectorError("Incomplete semantic input")
+        for scope in scopes:
+            row = prepare_row(settings, domain, scope)
+            if row["id"] in expected:
+                raise VectorError("Duplicate scope identity")
+            expected[row["id"]] = row
+    return expected
+
+
+def matches(expected, actual):
+    return all(actual.get(key) == value for key, value in expected.items())
+
+
+def _deliver(store, vectors, domain, owners, counters):
+    docs = documents(store, domain, owners)
+    expected = expected_rows(store.settings, domain, docs)
+    actual = {r["id"]: r for r in vectors.query(domain, 0, owners)}
+    different = {
+        k for k, row in expected.items() if not matches(row, actual.get(k, {}))
+    }
+    extra = actual.keys() - expected.keys()
+    if not different and not extra:
         return
+    owner_key = f"{domain}_id"
+    # Retire only observed generations. If a corrupt extra scope shares a
+    # generation with a good scope, restore that entire owner in the same pass.
+    retire = {(actual[k][owner_key], actual[k]["generation"]) for k in extra}
+    rewrite = {
+        owner for owner, gen in retire if docs.get(owner, {}).get("generation") == gen
+    }
+    batch = [
+        row
+        for k, row in expected.items()
+        if k in different or row[owner_key] in rewrite
+    ]
+    affected = {owner for owner, _ in retire} | {row[owner_key] for row in batch}
 
-    # Encoding may outlive a new ES publication. Check again immediately
-    # before each write because every edition reuses the same row keys.
     def guard():
-        if len(_current(engine, domain, tenant, ready)) != len(ready):
-            raise VectorError("Publication was superseded during embedding")
+        live = documents(store, domain, affected, versions_only=True)
+        for owner in affected:
+            for field in ("generation", "source_key", "vector_count"):
+                if live.get(owner, {}).get(field) != docs.get(owner, {}).get(field):
+                    raise VectorError("ES edition superseded during vector delivery")
 
+    if rewrite:
+        guard()
+        for owner, generation in retire:
+            if owner in rewrite and generation == docs[owner]["generation"]:
+                vectors.withdraw(domain, 0, owner, generation=generation)
     if batch and vectors.upsert(domain, batch, guard=guard) != len(batch):
         raise VectorError("Milvus delivery incomplete")
-    owners = {item["entity_id"]: item for item in ready}
-    found = vectors.query(domain, tenant, list(owners))
-    current = set()
-    old = set()
-    for v in found:
-        owner = v[f"{domain}_id"]
-        generation = owners[owner]["generation"]
-        if v["generation"] == generation:
-            expected = identities.get(v["id"])
-            if not expected or any(v.get(k) != value for k, value in expected.items()):
-                raise VectorError("Milvus read-back mismatch")
-            current.add(v["id"])
-        elif v["generation"] < generation:
-            old.add(owner)
-    if current != identities.keys():
+    guard()
+    for owner, generation in retire:
+        if generation != docs.get(owner, {}).get("generation"):
+            vectors.withdraw(domain, 0, owner, generation=generation)
+    found = vectors.query(domain, 0, owners)
+    if (
+        len(found) != len(expected)
+        or {r["id"] for r in found} != expected.keys()
+        or any(not matches(expected[row["id"]], row) for row in found)
+    ):
         raise VectorError("Milvus read-back mismatch")
-    for owner in old:
-        vectors.withdraw(domain, tenant, owner, before=owners[owner]["generation"])
-    superseded = []
-    with engine.begin() as conn:
-        for item in ready:
-            if outbox.complete(conn, item):
-                counters["vector_owners"] += 1
-                counters["vector_scopes"] += item["vector_count"]
-            else:
-                superseded.append(item)
-    # A concurrent new edition supersedes only this generation. Its own
-    # scopes must never be removed by the late writer.
-    for item in superseded:
-        vectors.withdraw(
-            domain, tenant, item["entity_id"], generation=item["generation"]
-        )
-        counters["deferred"] += 1
+    guard()
+    counters["vector_owners"] += len(affected)
+    counters["vector_scopes"] += len(batch)
 
 
-def sync(engine, settings, limit=32):
+def sync(engine, settings, limit=32, *, domain=None, owners=None, max_changes=None):
     if (
         not settings.vector_index_enabled
         or not settings.elasticsearch_url
         or not settings.recommendation_es_prefix
     ):
         return {}
+    if owners is not None and domain not in DOMAINS:
+        raise ValueError("Targeted vector delivery requires a domain")
     with database_lock(engine, "milvus-publication") as acquired:
         if not acquired:
             return {"deferred": 1}
-        with engine.connect() as conn:
-            pending = outbox.pending(conn, database_now(conn), limit)
-        counters = {
-            "vector_owners": 0,
-            "vector_scopes": 0,
-            "failed": 0,
-            "deferred": 0,
-        }
-        if not pending:
-            return counters
-        grouped = defaultdict(list)
-        for row in pending:
-            grouped[(row.domain, row.tenant_id)].append(row)
+        counters = Counter(vector_owners=0, vector_scopes=0, failed=0, deferred=0)
         with create_elasticsearch(settings) as client, VectorStore(settings) as vectors:
             store = SearchStore(client.options(request_timeout=60), settings)
+            _check_targets(store.client, (store.jobs, store.talents))
             vectors.ensure()
-            for (domain, tenant), items in grouped.items():
-                for group in batched(items, 32):
+            for kind in (domain,) if domain else DOMAINS:
+                if owners is None:
+                    # Scan BOTH stores. A hard deletion or lost stream must
+                    # not leave Milvus-only owners behind indefinitely.
+                    ids = vectors.owner_ids(kind, 0)
+                    ids.update(indexed_owners(store, kind))
+                else:
+                    ids = set(owners)
+                remaining = iter(sorted(ids))
+                while True:
+                    size = (
+                        limit
+                        if max_changes is None
+                        else min(limit, max_changes - counters["vector_owners"])
+                    )
+                    if size <= 0:
+                        return dict(counters)
+                    page = list(islice(remaining, size))
+                    if not page:
+                        break
                     try:
-                        _deliver(
-                            engine, store, vectors, domain, tenant, group, counters
+                        _deliver(store, vectors, kind, page, counters)
+                    except Exception as exc:  # noqa: BLE001 - isolate independent batches for retry
+                        logger.warning(
+                            "Milvus reconciliation failed (%s, %s)",
+                            kind,
+                            type(exc).__name__,
                         )
-                    except Exception as exc:  # noqa: BLE001 - retry the failed group independently
-                        _reject(engine, group, exc, counters)
-        logger.info(
-            "Milvus delivery owners=%d scopes=%d failed=%d deferred=%d",
-            counters["vector_owners"],
-            counters["vector_scopes"],
-            counters["failed"],
-            counters["deferred"],
-        )
-        return counters
+                        counters["failed"] += len(page)
+        return dict(counters)

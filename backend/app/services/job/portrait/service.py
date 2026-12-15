@@ -12,6 +12,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.cli.bailian_cli import BailianClient
 from app.common.util.database_util import database_now
 from app.core.config import Settings
+from app.core.search.events import search_transaction
 from app.dao.job.portrait import JobPortraitDAO
 from app.exception.errors import MissingSetting
 from app.prompts.job import read_prompt
@@ -85,7 +86,7 @@ class JobPortraitWorker:
         raise InvalidPortraitOutput("岗位画像模型响应不可用")
 
     def _finish(self, claimed, **values):
-        with self.write_engine.begin() as connection:
+        with search_transaction(self.write_engine) as connection:
             return JobPortraitDAO(connection).finish(claimed, **values)
 
     def _run(self, claimed, deadline):

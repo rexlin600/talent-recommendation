@@ -99,7 +99,7 @@ docker compose exec -T elasticsearch sh -ec 'curl -fsS -u "$ELASTICSEARCH_USERNA
 
 启动服务前，确认 `DATABASE_URL` 指向已就绪的业务库。表结构由部署人员手工执行 SQL 维护。已有库仍使用原来的 `RESUME_DATA_KEY`。涉及旧简历数据时，按对应步骤进行备份、迁移和核对。[迁移与运维步骤](<docs/02 功能设计/简历管理/design/03-并发与故障恢复.md#从旧简历表迁移>)
 
-启动 Web 和 Task 后，执行 `uv --directory backend run --locked python -m app.apps.task.install_resume_jobs`。新装的简历解析和回收、人才画像、岗位处理、知识审核和刷新、各域 ES 发布、Milvus 投递默认启用。百炼临时文件清理按需运行。重复安装保留既有任务的调度和启停状态。
+启动 Web 和 Task 后，执行 `uv --directory backend run --locked python -m app.apps.task.install_resume_jobs`。新装的简历解析和回收、人才画像、岗位处理、知识审核和刷新、Redis Streams 消费、各域 ES 对账和 Milvus 补偿默认启用。百炼临时文件清理按需运行。重复安装保留既有任务的调度和启停状态。
 
 ## 连接云端服务
 
@@ -184,7 +184,10 @@ test -f frontend/.env || (umask 077; cp frontend/.env.example frontend/.env)
 
 - 后端各层按职责建立业务目录，统一使用 `resume`、`talent`、`job`、`recommendation` 和 `knowledge` 等领域名。以岗位为例，请求模型、数据库实体、数据访问、路由和业务逻辑分别位于 `app/schemas/job/`、`app/models/job/`、`app/dao/job/`、`app/apps/web/api/job/` 和 `app/services/job/`。
 - 各领域的 HTTP 路由在 `app/apps/web/api/<领域>/routes.py`，由 `app/apps/web/api/router.py` 统一注册。内部 RPC 路由在 `app/apps/rpc/api/`，任务处理器在 `app/apps/task/jobs/`。
+- 各领域接口按新增、查询、更新、删除、业务动作排列；分页查询放在详情之前，反馈、复核和重建等动作放在后面。按业务语义分类，不按 HTTP 方法机械排序；Scalar 文档与后端路由声明共用同一顺序。
 - 公共常量、枚举和工具分别放在 `app/common/constants/`、`app/common/enums/`、`app/common/util/`。模块按职责分别使用 `<purpose>_constants.py`、`<purpose>_enums.py`、`<purpose>_util.py` 命名。服务层组织业务流程和事务，查询投影由 DAO 维护。
+- 人才工作台按标签按需读取：档案用 `GET /v1/talents/{id}`，关联简历用 `GET /v1/talents/{id}/resumes`，当前画像来源证据用 `GET /v1/talents/{id}/evidence`，画像本身走独立画像模块。档案状态和主简历修订共用 `PATCH /v1/talents/{id}`，保留相应版本与归属校验；更新后只返回档案。简历选人使用 `GET /v1/talents?view=simple&linkableOnly=true`。 「补充事实」是关联简历旁的独立标签，打开才查询，按已确认的非主简历分组显示候选；采纳或撤销后由画像任务重新生成，并在画像证据中保留实际采纳的来源。
+- 运营治理下的「知识库管理」维护标准词条（`/v1/knowledge/management/*`）；「知识库运营」查看待匹配和 Judge 已归一词条，并核对待人工决策的问题（`/v1/knowledge/operations/*`）。前端分别从 `/knowledge/management` 和 `/knowledge/operations` 进入。
 - 知识库的标准词表按表名分别映射，目录通过 `app/models/knowledge/catalog.py` 关联实体和业务引用。目录可见范围由服务层确定，数据访问层使用同一范围查询列表、详情和来源。
 - 数据库实体放在 `app/models/<领域>/`，每张表一个文件。实体文件声明字段、类型、默认值、键和索引，共用的审计字段与列定义放在 `app/models/table_columns.py`。
 - `app/core/config.py` 从环境变量和 `backend/.env` 读取配置。数据库引擎、Redis、搜索引擎、存储驱动和任务执行器按职责放在 `app/core/` 下各自的包中。Milvus 访问层在 `app/core/vector/`，百炼和对象存储封装在 `app/cli/`。
@@ -222,7 +225,7 @@ test -f frontend/.env || (umask 077; cp frontend/.env.example frontend/.env)
 3. [`3. schema_job.sql`](docs/schema/3.%20schema_job.sql) 建立岗位主表、当前档案和独立岗位画像。
 4. [`4. schema_recommend.sql`](docs/schema/4.%20schema_recommend.sql) 保留离线检索对照表和可迁移的历史窗口与评价。
 5. [`5. schema_kb.sql`](docs/schema/5.%20schema_kb.sql) 建立知识库词条、映射出现项和审核记录。
-6. [`6. common.sql`](docs/schema/6.%20common.sql) 建立共用的解析批次与快照、操作日志及人才检索同步队列。
+6. [`6. common.sql`](docs/schema/6.%20common.sql) 建立共用的解析批次、快照和操作日志。
 
 状态取值和工作台文案见[业务表字段与页面状态](docs/schema/README.md)，数据归属与验证要求见[档案与解析存储边界](docs/schema/档案与解析存储边界.md)。
 
@@ -270,7 +273,11 @@ test -f frontend/.env || (umask 077; cp frontend/.env.example frontend/.env)
 
 服务端对合格人选全局排序，最多展示前 500 人，按请求返回当页结果。ES 的窗口与反馈索引分别保存当页证据和评价凭证。
 
-先比较最强一段经历的职业相关等级和同段证据维数，再看优先条件与加分项命中数、各档优先级、职业细节及求职意向。专项岗位不能仅靠辅助职责入选。候选人卡片直接展示条件命中数、相关岗位与工作片段。点击推荐理由可以打开对应简历，点击「人岗对照」可以逐项查看匹配结果。同分时使用已通过版本核验的多路召回融合分，最后以人才 ID 稳定排序。对某人在本岗位提交整体「匹配」反馈后，实时列表在该岗位排除该人，按排名补位。「不匹配」和「信息不足」保留为评价。评测方法见[验收与真实数据评测](<docs/02 功能设计/以岗找人/验收与真实数据评测.md>)。取证口径与接口见[以岗找人](<docs/02 功能设计/以岗找人/README.md>)。
+先比较最强一段经历的职业相关等级和同段证据维数，再看优先条件与加分项命中数、各档优先级、职业细节及求职意向。专项岗位不能仅靠辅助职责入选。候选人卡片直接展示条件命中数、相关岗位与工作片段。点击推荐理由可以打开对应简历，点击候选人姓名可以打开其人才档案。同分时使用已通过版本核验的多路召回融合分，最后以人才 ID 稳定排序。对某人在本岗位提交整体「匹配」反馈后，实时列表在该岗位排除该人，按排名补位。「不匹配」和「信息不足」保留为评价。评测方法见[验收与真实数据评测](<docs/02 功能设计/以岗找人/验收与真实数据评测.md>)。取证口径与接口见[以岗找人](<docs/02 功能设计/以岗找人/README.md>)。
+
+「以岗找人」的「同步岗位」通过 `POST /v1/recommendations/desk-projects/refresh` 对已有岗位索引执行增量同步，完成后重读列表。它与定时同步共用岗位发布锁，不初始化或重建索引，也不刷新人才索引。同步失败会明确报告，不能把空列表当作已同步。
+
+人才和岗位写入成功后，通过 Redis Streams 通知检索任务。每个域使用独立的 Stream，只发送主体 ID。XXL-JOB 的 `searchStreamConsume` 默认每 5 秒读取变更，重新查询 MySQL，刷新 ES，按需写入并校验 Milvus。消息重复、漏发或 Redis 不可用时，`talentSearchRefresh` 和 `jobSearchRefresh` 默认每 5 分钟独立对账，`vectorSearchRefresh` 默认每 10 分钟核对 ES 和 Milvus。同步期间可能短暂读到旧版本。旧库的升级与检查步骤见[检索同步迁移](docs/schema/README.md#es-增量同步与重建)。
 
 首次部署和结构升级按[索引说明](docs/schema/README.md#es-增量同步与重建)准备表和配置。执行 `uv --directory backend run --locked python -m tools.sync_recommendation_es --rebuild`，等待定时任务完成投递后，执行 `uv --directory backend run --locked python -m tools.audit_vectors` 检查跨库代次、缺失和孤儿记录。
 
@@ -290,19 +297,21 @@ test -f frontend/.env || (umask 077; cp frontend/.env.example frontend/.env)
 | --- | --- |
 | 渠道、来源平台 | 简历 DDL 定义稳定数值和允许的组合，应用枚举按相同数值展示名称。具名渠道与平台同码，自动化渠道按所属平台填写，例如 402（58同城自动化）对应 203（58同城）。平台未知时使用 500。新增编码时同步更新 DDL 和枚举。 |
 | 解析状态、岗位招聘状态、匹配评价、接入方式、日期精度、学历层次、熟练度、计薪周期 | 应用定义稳定枚举，DDL 注明取值。跨流程共用的学历层次、熟练度等复用同一套代码定义。 |
-| 技能、语言、职位、行业、职能、院校专业 | 词典表依次为 `kb_skill`、`kb_language`、`kb_position`、`kb_industry`、`kb_function`、`kb_major`。工具、方法和经验归入技能。别名以字符串数组存于 `aliases`，同表层级用 `parent_code`，目录词条用 `standard_code` 归一到同表标准词条。职位的关联行业以 `kb_position.industry_json` 保存 `kb_industry.concept_code` 数组。 |
+| 技能、语言、职位、行业、职能、院校专业 | 词典表依次为 `kb_skill`、`kb_language`、`kb_position`、`kb_industry`、`kb_function`、`kb_major`。工具、方法和经验归入技能。别名以字符串数组存于 `aliases`，同表层级用 `parent_code`，保留 `standard_code` 的词库可归一到同表标准词条，职位和技能不维护该字段。职位的关联行业以 `kb_position.industry_json` 保存 `kb_industry.concept_code` 数组。 |
 | 公司、院校、证书 | 知识库在 `kb_company`、`kb_school`、`kb_certificate` 维护标准实体和 `aliases` 中的别名。简历和人才保留采集到的名称，确认匹配后填写主数据 ID。岗位保留用工单位名称，企业名录用于辅助行业归一。985、211、双一流从院校主表读取，个人取得证书的日期和到期日保存在简历证书明细。 |
 | 地区 | `kb_region` 保存县以上行政区划代码，编码规则同 GB/T 2260，分为省级、地级、县级三层，上级以 `parent_code` 关联。直辖市辖区和省、自治区直辖县级单位直接挂在省级条目下，不设占位条目。`aliases` 保存通行简称，同名简称只归层级最高的条目。[地区种子](docs/种子数据/11-地区_kb_region.sql) |
 
-标准职位使用 `ZW` 加六位数字流水号，标准行业使用 `HY` 加六位数字流水号。编码分配后固定。职位、行业只归属一个招聘渠道时填写 `source`，多渠道或未知时留空。渠道编号 `10` 对应 BOSS 直聘，`11` 对应 58 同城。职能和院校专业编码为 8 位，每位可用 `0–9` 或 `A–Z`。
+岗位 `ZW`、行业 `HY`、职能 `FN`、技能 `SK`、语言 `LA`、专业 `MA` 和证书 `CE` 使用 12 位编码。前两位标识知识库，后十位由大写字母和数字组成，编码分配后固定。专业使用 `major_code`，其余六类使用 `concept_code`。学校、地区、企业沿用 `school_code`、`region_code`、`company_code`。已有数据库参见[知识库编码迁移](docs/schema/README.md#知识库编码迁移)。
 
-职位一级为职位族，二级为具体职位。每个职位的 `industry_json` 至少包含一个启用的行业编码，表示该职位可适用的行业。一级职位族的行业集合取二级职位的并集。雇主实际所属行业仍按主营业务单独匹配。已确认同义的职位名和别名归到同一个职位编码。行业筛选可选择一级及其直接二级。[职位种子](docs/种子数据/04-职位_kb_position.sql) · [行业种子](docs/种子数据/05-行业_kb_industry.sql)
+职位的 `source` 必填：已知招聘渠道保留原编码，非招聘渠道或未知统一用 `100`（其他）。行业只归属一个招聘渠道时填写 `source`，否则留空。渠道编号 `10` 对应 BOSS 直聘，`11` 对应 58 同城。
 
-表结构就绪后，可运行 `backend/scripts/seed-kb.sh talent_recommendation` 向本地 Docker MySQL 导入初始化种子。脚本按依赖顺序导入，技能和经核验的企业行业条目可增量补入，其余基础表有数据时跳过。院校种子直接写入教育部历史名单对应的 985、211 工程属性。院校的 QS 年度与名次直接保存在 `kb_school`，企业的《财富》500 强年度与名次直接保存在 `kb_company`。技能种子覆盖 Java、Python 和 Microsoft Office，其他技能可由知识库运营从画像原词审核入库。[种子数据](docs/种子数据/) · [院校种子](docs/种子数据/08-院校名录_kb_school.sql) · [企业种子](docs/种子数据/07-企业名录_kb_company.sql)
+职位一级为职位族，二级为具体职位。每个职位的 `industry_json` 至少包含一个启用的行业编码，表示该职位可适用的行业。一级职位族的行业集合取二级职位的并集。雇主实际所属行业仍按主营业务单独匹配。已确认同义的职位名和别名归到同一个职位编码。行业筛选可选择一级及其直接二级。岗位描述是词库说明，不作为行业或推荐资格的证据；泛称和组合名称仅说明范围。职位层级只通过 `parent_code` 表示。技能层级只用于目录和召回，不能代替硬条件证据。证书有效期留空表示未知或随批次变化，不等于长期有效。[职位种子](docs/种子数据/04-职位_kb_position.sql) · [行业种子](docs/种子数据/05-行业_kb_industry.sql)
+
+表结构就绪后，可运行 `backend/scripts/seed-kb.sh talent_recommendation` 向本地 Docker MySQL 导入初始化种子。脚本按依赖顺序导入。每张知识库表只有一个种子文件，内含一条多行 INSERT；已有数据的表跳过，不覆盖现有库。院校种子直接写入教育部历史名单对应的 985、211 工程属性。院校的 QS 年度与名次直接保存在 `kb_school`，企业主营及行业信息保存在 `kb_company`。技能种子只初始化已启用的基础通用能力和常用工具，不带入岗位扩词候选。[种子数据](docs/种子数据/) · [院校种子](docs/种子数据/08-院校名录_kb_school.sql) · [企业种子](docs/种子数据/07-企业名录_kb_company.sql)
 
 简历档案保留原始名称。入库在启用的字典中核对标准名称或已维护的别名，能唯一确定词条时保存对应编号或编码。确认档案的「简历详情」页显示字典关联和未匹配项。[简历解析提示词](backend/app/prompts/resume/)
 
-`kb_language.concept_code` 由连字符分隔成最多三段，每段仅允许 ASCII 小写字母和数字。标准语种保留 `lang-<ISO 639 小写码>`（如 `lang-zh`、`lang-en`、`lang-yue`）。其余编码的末段仅允许数字，优先用区划码（如广州话 `lang-zh-440100`），无单一区划时使用 `0`。语言层级由 `parent_code` 指定。
+语言层级由 `parent_code` 指定。证书编码用于展示与查询，已有简历和人才档案仍使用 `kb_certificate.id` 关联证书。
 
 公司归一优先查本地公司和别名。接入企业查询 MCP 后，可按需核验企业登记信息，确认后关联本地 `kb_company.id`。同名且无法消歧时保留原始名称，公司 ID 留空。
 

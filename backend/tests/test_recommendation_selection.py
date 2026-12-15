@@ -51,6 +51,40 @@ class RecommendationSelectionTests(unittest.TestCase):
             f"{self.base}/jobs/{self.job}/select", json={"pageNo": 2, "pageSize": 20}
         )
 
+    def test_manual_sync_targets_existing_job_index_only_and_reports_failure(self):
+        from app.services.search import es_sync
+
+        path = self.base + "/desk-projects/refresh"
+        settings = self.client.app.state.recommendation_settings
+        settings.elasticsearch_url = "http://127.0.0.1:9200"
+        with (
+            patch.object(service, "database_engine") as engine,
+            patch.object(
+                es_sync,
+                "sync",
+                return_value={
+                    "es_jobs": 1,
+                    "es_withdrawn": 2,
+                    "es_deferred": 0,
+                },
+            ) as sync,
+        ):
+            response = self.client.post(path)
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(
+                response.json()["data"], {"updated": 1, "removed": 2, "deferred": 0}
+            )
+            sync.assert_called_once_with(
+                engine.return_value, settings, domain="job", allow_bootstrap=False
+            )
+            sync.side_effect = es_sync.PublicationBusy("job")
+            self.assertEqual(self.client.post(path).status_code, 409)
+            sync.side_effect = RuntimeError("private implementation detail")
+            failed = self.client.post(path)
+            self.assertEqual(failed.status_code, 503)
+            self.assertNotIn("private implementation detail", failed.text)
+            self.live.assert_not_called()
+
     def test_same_job_document_supplies_both_sides_of_one_selection(self):
         self.live.return_value = LiveRecommendationPage(
             id="9",

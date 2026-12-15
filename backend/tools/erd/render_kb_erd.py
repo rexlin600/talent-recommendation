@@ -30,37 +30,34 @@ CAPTIONS = {
     "kb_skill": "技能标准词与候选",
     "kb_language": "语种与方言",
     "kb_region": "地区知识库",
-    "audit_kb_mapping_review": "治理决定与幂等回执",
-    "audit_kb_mapping_occurrence": "词条出现项与处理状态",
+    "ops_kb_term_occurrence": "一行 = 一处词条出现项",
     "resume": "简历域 · 简历对象",
     "job": "岗位域 · 岗位对象",
     "talent": "人才域 · 人才对象",
-    "parse_snapshot": "共用域 · 简历解析快照",
 }
 FIELDS = {
-    "kb_position": "id concept_code concept_name aliases industry_json function_json parent_code standard_code level_no state",
-    "kb_industry": "id concept_code concept_name aliases parent_code level_no state review_status",
-    "kb_company": "id company_code company_name unified_code industry_json fortune_cn_year fortune_cn_rank fortune_global_year fortune_global_rank state is_deleted",
-    "kb_certificate": "id certificate_name certificate_type issuer_name validity_months usage_scope industry_json state",
+    "kb_position": "id concept_code concept_name source description aliases industry_json parent_code level_no state",
+    "kb_industry": "id concept_code concept_name source description aliases parent_code level_no related_json relation_rules state",
+    "kb_company": "id company_code company_name unified_code industry_json main_business state is_deleted",
+    "kb_certificate": "id concept_code certificate_name aliases certificate_type issuer_name validity_months validity_days usage_scope industry_json state",
     "kb_major": "id major_code major_name school_json catalog_kind parent_code level_no state",
     "kb_school": "id school_code school_name aliases school_category school_level is_985 is_211 is_double qs_rank qs_year state is_deleted",
-    "kb_function": "id concept_code concept_name aliases parent_code standard_code level_no state",
-    "kb_skill": "id concept_code concept_name aliases skill_kind review_note implies_json related_json parent_code level_no state is_deleted",
-    "kb_language": "id concept_code concept_name aliases language_kind parent_code level_no state",
+    "kb_function": "id concept_code concept_name description aliases parent_code related_json relation_rules level_no state",
+    "kb_skill": "id concept_code concept_name description aliases skill_kind implies_json related_json parent_code level_no state is_deleted",
+    "kb_language": "id concept_code concept_name description aliases language_tag lookup_only parent_code state",
     "kb_region": "id region_code region_name aliases parent_code level_no state",
-    "audit_kb_mapping_review": "id subject_type request_key request_hash catalog action decision_source decision_scope target_reference reason result created_by created_at",
-    "audit_kb_mapping_occurrence": "id subject_type subject_id source_resume_id job_portrait_token job_requirement_id job_requirement_term_id path source_field parse_task_id catalog original term_key status mapping_method issue_type sense_key suggestion_json reference review_id auto_revision review_note source_hash is_active active_key",
+    "ops_kb_term_occurrence": "id source_type source_id source_path source_text term_text term_text_masked catalog status status_reason decision_action decision_source target_table target_ref target_name publish_alias decided_at created_by created_at updated_by updated_at is_deleted",
     "resume": "id status",
     "job": "id",
     "talent": "id",
-    "parse_snapshot": "id instance_id",
 }
 NOTES = {
-    "kb_position": ("上级、归一目标引用本表编码。职能引用 kb_function。",),
-    "kb_industry": ("parent_code → 本表 concept_code",),
-    "kb_function": ("parent_code、standard_code → 本表 concept_code",),
-    "kb_major": ("parent_code → 本表 major_code",),
     "kb_skill": ("parent_code → 本表 concept_code",),
+    "kb_position": ("parent_code 为职位层级；industry_json 为适用行业。",),
+    "kb_industry": ("parent_code → 本表 concept_code",),
+    "kb_function": ("parent_code → 本表 concept_code；历史归一存于关系规则",),
+    "kb_major": ("parent_code → 本表 major_code",),
+    "kb_certificate": ("绑定使用主键 ID；同名证书需核对发证机构。",),
     "kb_language": ("parent_code → 本表 concept_code",),
     "kb_region": ("parent_code → 本表 region_code",),
 }
@@ -69,14 +66,8 @@ RELATED = {
     "school_json",
     "parent_code",
     "standard_code",
-    "parse_task_id",
-    "subject_id",
-    "source_resume_id",
-    "job_portrait_token",
-    "job_requirement_id",
-    "job_requirement_term_id",
-    "review_id",
-    "reference",
+    "source_id",
+    "target_ref",
     "related_json",
     "implies_json",
     "function_json",
@@ -159,7 +150,7 @@ class KnowledgeDiagram(Diagram):
                     "relation_rules",
                     "catalog_revision",
                 )
-                if f not in fields
+                if f in table.columns and f not in fields
             )
         if unknown := set(fields) - table.columns.keys():
             raise ValueError(f"{name}: invalid columns {sorted(unknown)}")
@@ -294,7 +285,7 @@ class KnowledgeDiagram(Diagram):
     <line x1="245" y1="{y}" x2="293" y2="{y}" class="json"/>
     <text x="304" y="{y + 4}" class="note">JSON 数组关联</text>
     <text x="760" y="{y + 4}" class="note">PK 主键 · UK 唯一键 · ? 允许为空 · 1 / 0..1 / 0..* 基数</text>
-    <text x="42" y="{y + 26}" class="source">字段定义见 docs/schema/5. schema_kb.sql · {sum(name.startswith(("kb_", "audit_kb_")) for name in FIELDS)} 张本域表与 4 张引用表 · 展示关键字段，业务字段说明可悬停查看</text>
+    <text x="42" y="{y + 26}" class="source">字段定义见 docs/schema/5. schema_kb.sql · {sum(name.startswith(("kb_", "ops_kb_")) for name in FIELDS)} 张本域表与 3 张引用表 · 展示关键字段，业务字段说明可悬停查看</text>
   </g>
 </svg>
 '''
@@ -303,8 +294,10 @@ class KnowledgeDiagram(Diagram):
 
 def render():
     tables = read_tables() | kb_schema()
-    own = {key for key in FIELDS if key.startswith(("kb_", "audit_kb_"))}
-    if own != {key for key in tables if key.startswith(("kb_", "audit_kb_"))}:
+    namespaces = ("kb_", "ops_kb_", "audit_kb_")
+    own = {key for key in FIELDS if key.startswith(namespaces)}
+    legacy = {"audit_kb_mapping_review", "audit_kb_mapping_occurrence"}
+    if own != {key for key in tables if key.startswith(namespaces)} - legacy:
         raise ValueError("The diagram coverage no longer matches the knowledge DDL")
     d = KnowledgeDiagram(
         "知识库 ER 图",
@@ -390,22 +383,18 @@ def render():
         1960,
         vocab_end - vocab_y,
         "能力与通用词典",
-        "10 类词条用 standard_code 表示等价归一，related_json 表示弱关联，relation_rules 记录例外。按词库修订号计算推荐扩展。",
+        "standard_code 表示同库等价；部分目录保留 related_json 弱关联与 relation_rules 例外。岗位只保留层级、行业关联和同库等价。",
         "teal",
     )
 
     review = "kb-review-and-sources"
     top = vocab_end + 21
-    review_card = d.node("audit_kb_mapping_review", 70, top + 72, 380, review, "amber")
-    occurrence = d.node(
-        "audit_kb_mapping_occurrence", 560, top + 72, 398, review, "amber"
-    )
+    occurrence = d.node("ops_kb_term_occurrence", 560, top + 72, 398, review, "amber")
     source_x, source_w = 1150, 338
     r = d.node("resume", source_x, top + 72, source_w, review, "gray")
     j = d.node("job", source_x, r.bottom + 19, source_w, review, "gray")
     t = d.node("talent", source_x, j.bottom + 19, source_w, review, "gray")
-    p = d.node("parse_snapshot", source_x, t.bottom + 28, source_w, review, "gray")
-    mapping_end = max(occurrence.bottom, p.bottom) + 28
+    mapping_end = max(occurrence.bottom, t.bottom) + 28
     d.group(
         review,
         40,
@@ -413,48 +402,39 @@ def render():
         1960,
         mapping_end - top,
         "词条映射审核与业务来源",
-        "业务来源保留原词及标准引用。同对象、同字段路径仅一条活动记录。目录维护与映射决定共用审计表。",
+        "单表记录一处词条的来源、状态和最终决定；目录和正式别名仍由各词库管理。",
         "amber",
     )
-    yy = review_card.y + 139
-    d.link(
-        review_card,
-        occurrence,
-        "review_id",
-        [(review_card.right, yy), (occurrence.x, yy)],
-        origin="0..1",
-        label=(505, yy + 18, "middle", "审核决定"),
-    )
+    by = top + 263
+    d.labels.append(f'''<g data-graph-role="reserved" data-graph-bounds="70 {by} 450 {by + 124}">
+      <rect x="70" y="{by}" width="380" height="124" rx="8" fill="#ffffff" stroke="#dbe2e9"/>
+      <text x="85" y="{by + 26}" class="section">正式知识库（上方十类目录）</text>
+      <text x="85" y="{by + 52}" class="note">target_table 选择对应正式 kb_* 表</text>
+      <text x="85" y="{by + 75}" class="note">target_ref 使用该库的编码或主键 ID</text>
+      <text x="85" y="{by + 98}" class="note">可选发布正式别名仍写目录 aliases</text>
+    </g>
+    <line x1="450" y1="{by + 62}" x2="{occurrence.x}" y2="{by + 62}" class="logic"/>
+    <text x="505" y="{by + 54}" class="note" text-anchor="middle">归一目标</text>''')
     for src, description in ((r, "简历"), (j, "岗位"), (t, "人才")):
         port_y = src.y + 38
         d.link(
             src,
             occurrence,
-            "subject_id",
+            "source_id",
             [(src.x, port_y), (occurrence.right, port_y)],
             label=(1054, port_y + 18, "middle", description + "来源"),
-            condition=f"subject_type={src.name}",
+            condition=f"source_type={src.name}",
         )
-    py = p.y + 22
-    d.link(
-        p,
-        occurrence,
-        "parse_task_id",
-        [(p.x, py), (occurrence.right, py)],
-        origin="0..1",
-        label=(1054, py + 18, "middle", "来源快照"),
-        condition="subject_type=resume",
-    )
     nx, ny = 1540, top + 72
     d.labels.append(f'''<g data-graph-role="reserved" data-graph-bounds="{nx} {ny} 1957 {ny + 186}">
       <rect x="{nx}" y="{ny}" width="417" height="186" rx="8" fill="#ffffff" stroke="#dbe2e9"/>
       <text x="{nx + 17}" y="{ny + 25}" class="section">读图提示</text>
-      <text x="{nx + 17}" y="{ny + 49}" class="note">业务对象由 subject_type 和 subject_id 共同确定。</text>
-      <text x="{nx + 17}" y="{ny + 73}" class="note">人才可引用证据简历，岗位可定位画像版本及条件子项。</text>
-      <text x="{nx + 17}" y="{ny + 97}" class="note">parse_task_id 是历史列名，此处保存解析快照 ID。</text>
-      <text x="{nx + 17}" y="{ny + 121}" class="note">mention. 路径表示画像技能原词，共用审核结果字段。</text>
-      <text x="{nx + 17}" y="{ny + 145}" class="note">自动处理保留结论与备注，人工复核关联 review_id。</text>
-      <text x="{nx + 17}" y="{ny + 169}" class="note">词条通过 catalog + reference 引用对应的知识库。</text>
+      <text x="{nx + 17}" y="{ny + 49}" class="note">业务对象由 source_type 和 source_id 共同确定。</text>
+      <text x="{nx + 17}" y="{ny + 73}" class="note">source_path 定位出现处；未授权不展示原文。</text>
+      <text x="{nx + 17}" y="{ny + 97}" class="note">已忽略不写目标；已归一保留名称快照。</text>
+      <text x="{nx + 17}" y="{ny + 121}" class="note">词库目标为应用层关联，不设物理外键。</text>
+      <text x="{nx + 17}" y="{ny + 145}" class="note">可选别名、绑定和运营回写同事务提交。</text>
+      <text x="{nx + 17}" y="{ny + 169}" class="note">历史审核表及运维兼容对象不在此图展开。</text>
     </g>''')
     return d.render()
 

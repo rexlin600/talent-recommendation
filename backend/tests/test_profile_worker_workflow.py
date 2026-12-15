@@ -1,4 +1,4 @@
-"""Follow a real structured intake through the build worker and the public web reads."""
+"""Follow a real file intake through the build worker and the public web reads."""
 
 import json
 import os
@@ -72,8 +72,8 @@ class ProfileLifecycleTests(unittest.TestCase):
         from app.services.talent.profile.worker import ProfileWorker
 
         terms = {
-            "智慧仓储试验": ("HY987641", "direct_business", 0.88),
-            "智慧诊疗试验": ("HY987642", "customer_industry", 0.78),
+            "智慧仓储试验": ("HY0000987641", "direct_business", 0.88),
+            "智慧诊疗试验": ("HY0000987642", "customer_industry", 0.78),
             "特种农艺机器人": (None, "project_context", 0.87),
         }
         with self.engine.begin() as conn:
@@ -91,21 +91,21 @@ class ProfileLifecycleTests(unittest.TestCase):
                 text(
                     "INSERT INTO kb_position "
                     "(concept_code, concept_name, industry_json, parent_code, level_no) VALUES "
-                    "('ZW987640', '智能仓储岗位', JSON_ARRAY('HY987641'), NULL, 1), "
-                    "('ZW987641', '仓储试验专员', JSON_ARRAY('HY987641'), 'ZW987640', 2)"
+                    "('ZW0000987640', '智能仓储岗位', JSON_ARRAY('HY0000987641'), NULL, 1), "
+                    "('ZW0000987641', '仓储试验专员', JSON_ARRAY('HY0000987641'), 'ZW0000987640', 2)"
                 ),
             )
             conn.execute(
                 text(
                     "INSERT INTO kb_skill (concept_code, concept_name, skill_kind) "
-                    "VALUES ('qa.boundary.delivery_tool', '验收核对台', 'TOOL')"
+                    "VALUES ('SKDELIVERY01', '验收核对台', 'TOOL')"
                 ),
             )
         self.addCleanup(
             self.delete_catalog_fixtures,
-            ("ZW987641", "ZW987640"),
-            ("HY987641", "HY987642"),
-            ("qa.boundary.delivery_tool",),
+            ("ZW0000987641", "ZW0000987640"),
+            ("HY0000987641", "HY0000987642"),
+            ("SKDELIVERY01",),
         )
         settings = self.settings.model_copy(
             update={
@@ -283,11 +283,13 @@ class ProfileLifecycleTests(unittest.TestCase):
         )
         worker = ProfileWorker(self.engine, "test", assistance=assistance)
         self.publish_owner(worker, owner)
-        portrait_url = f"/v1/talents/{owner}/profile"
+        portrait_url = f"/v1/talent-portraits/{owner}"
         portrait = self.envelope(self.client.get(portrait_url))
         self.assertEqual(portrait["state"], ProfileState.AVAILABLE)
         self.assertEqual(portrait_calls, ["experience"])
-        (review,) = portrait["modelAssistance"]["items"]
+        self.assertIsNone(portrait["modelAssistance"])
+        evidence = self.envelope(self.client.get(f"/v1/talents/{owner}/evidence"))
+        (review,) = evidence["modelAssistance"]["items"]
         self.assertEqual(review["category"], "catalog_mapping")
         self.assertIn("特种农艺机器人", review["title"])
         self.assertEqual(review["evidence"][0]["resumeId"], str(resume_id))
@@ -306,7 +308,7 @@ class ProfileLifecycleTests(unittest.TestCase):
                     item["confidence"],
                 )
                 for item in published["industryCandidates"]
-                if item["conceptCode"] in {"HY987641", "HY987642"}
+                if item["conceptCode"] in {"HY0000987641", "HY0000987642"}
             },
             {values for values in terms.values() if values[0]},
         )
@@ -318,9 +320,9 @@ class ProfileLifecycleTests(unittest.TestCase):
             {
                 item["conceptCode"]: item["evidence"][0]["confidence"]
                 for item in portrait["tags"]
-                if item.get("conceptCode") in {"HY987641", "HY987642"}
+                if item.get("conceptCode") in {"HY0000987641", "HY0000987642"}
             },
-            {"HY987641": 0.88, "HY987642": 0.78},
+            {"HY0000987641": 0.88, "HY0000987642": 0.78},
         )
         with self.engine.connect() as conn:
             self.assertEqual(
@@ -351,8 +353,10 @@ class ProfileLifecycleTests(unittest.TestCase):
                     .where(profile.talent_id == owner, signal.catalog_type == "skill")
                 )
             )
-        self.assertEqual(stored, {"HY987641": (None, 0.88), "HY987642": (None, 0.78)})
-        self.assertIn("qa.boundary.delivery_tool", capabilities)
+        self.assertEqual(
+            stored, {"HY0000987641": (None, 0.88), "HY0000987642": (None, 0.78)}
+        )
+        self.assertIn("SKDELIVERY01", capabilities)
 
         with self.engine.connect() as conn:
             profile_columns = conn.execute(
@@ -385,7 +389,7 @@ class ProfileLifecycleTests(unittest.TestCase):
         worker = ProfileWorker(self.engine, "test")
 
         def get(owner_id):
-            return self.envelope(self.client.get(f"/v1/talents/{owner_id}/profile"))
+            return self.envelope(self.client.get(f"/v1/talent-portraits/{owner_id}"))
 
         def checks(profile):
             return {
@@ -443,7 +447,7 @@ class ProfileLifecycleTests(unittest.TestCase):
         )
         worker = ProfileWorker(self.engine, "test", assistance=assistance)
         self.publish_owner(worker, owner)
-        path = f"/v1/talents/{owner}/profile"
+        path = f"/v1/talent-portraits/{owner}"
         result = self.envelope(self.client.get(path))
         self.assertEqual(result["state"], ProfileState.AVAILABLE)
         self.assertEqual(
@@ -452,7 +456,8 @@ class ProfileLifecycleTests(unittest.TestCase):
         )
         self.assertEqual(len(requests), 1)
         self.assertTrue(all(account.encode() not in payload for payload in requests))
-        suggestions = result["modelAssistance"]
+        evidence = self.envelope(self.client.get(f"/v1/talents/{owner}/evidence"))
+        suggestions = evidence["modelAssistance"]
         statuses = {run["task"]: run["status"] for run in suggestions["runs"]}
         self.assertEqual(
             statuses,
@@ -497,7 +502,7 @@ class ProfileLifecycleTests(unittest.TestCase):
                 200, json={"choices": [{"message": {"content": json.dumps(reply)}}]}
             )
 
-        path = f"/v1/talents/{owner}/profile"
+        path = f"/v1/talent-portraits/{owner}"
         self.publish_owner(ProfileWorker(self.engine, "test"), owner)
         previous = self.envelope(self.client.get(path))
         self.assertEqual(previous["strengths"][0]["title"], "具备核对交易流水经验")
@@ -525,45 +530,37 @@ class ProfileLifecycleTests(unittest.TestCase):
 
     def intake(self, work=None, **additional_profile):
         marker = uuid4().hex
-        receipt = self.envelope(
-            self.client.post(
-                "/v1/resumes/structured",
-                json={
-                    "sourceKey": marker,
-                    "channelCode": 201,
-                    "ingestMethod": 2,
-                    "authorized": True,
-                    "identityMatchAllowed": True,
-                    "profile": {
-                        "basic": {"name": "画像验收"},
-                        "contacts": [
-                            {"contactType": 2, "value": f"{marker}@example.invalid"}
-                        ],
-                        "skills": [
-                            {"skillType": 1, "skillName": "SQL", "proficiencyCode": 3}
-                        ],
-                        "work": work
-                        or [
-                            {
-                                "companyName": "合成公司",
-                                "positionTitle": "数据库工程师",
-                                "responsibilities": "使用SQL核对交易流水。",
-                                "workAchievements": "对账由两天缩短为三小时。",
-                            }
-                        ],
-                        "certificates": [
-                            {
-                                "certificateName": "合成测试资格",
-                                "validUntil": "2020-01-01",
-                            }
-                        ],
-                    }
-                    | additional_profile,
-                },
-            ),
-            202,
-        )
-        (doc,) = self.parse([receipt["resumeId"]])
+        profile = {
+            "basic": {"name": "画像验收"},
+            "contacts": [{"contactType": 2, "value": f"{marker}@example.invalid"}],
+            "skills": [{"skillType": 1, "skillName": "SQL", "proficiencyCode": 3}],
+            "work": work
+            or [
+                {
+                    "companyName": "合成公司",
+                    "positionTitle": "数据库工程师",
+                    "responsibilities": "使用SQL核对交易流水。",
+                    "workAchievements": "对账由两天缩短为三小时。",
+                }
+            ],
+            "certificates": [
+                {
+                    "certificateName": "合成测试资格",
+                    "validUntil": "2020-01-01",
+                }
+            ],
+        } | additional_profile
+        outcome = parse_structured_profile(profile)
+        (item,) = self.fixture.upload(
+            self,
+            [("talent-profile-fixture.txt", outcome.raw_text.encode(), "text/plain")],
+        )["items"]
+        # Exercise supported intake and the real archive worker while keeping
+        # extraction/mapping deterministic for these portrait tests.
+        with patch.object(self.service.parser, "parse", return_value=outcome):
+            (doc,) = self.parse([item["resumeId"]])
+        if doc["talentId"] is None:
+            doc = self.fixture.confirm(self, doc)
         self.assertIsNotNone(doc["talentId"])
         return int(doc["id"]), int(doc["talentId"])
 
@@ -604,7 +601,7 @@ class ProfileLifecycleTests(unittest.TestCase):
             ],
         )
         worker = ProfileWorker(self.engine, "test")
-        path = f"/v1/talents/{owner}/profile"
+        path = f"/v1/talent-portraits/{owner}"
 
         def publish():
             worker.build(200)
@@ -663,20 +660,22 @@ class ProfileLifecycleTests(unittest.TestCase):
         with self.engine.begin() as connection:
             connection.execute(
                 text("""
-                INSERT INTO kb_industry (concept_code, concept_name, source, aliases, review_status)
-                VALUES ('HY903900', '微雾设备制造', 10, JSON_ARRAY('微雾制造'), 1)
+                INSERT INTO kb_industry (concept_code, concept_name, source, aliases, state)
+                VALUES ('HY0000903900', '微雾设备制造', 10, JSON_ARRAY('微雾制造'), 1)
             """)
             )
             connection.execute(
                 text("""
                 INSERT INTO kb_position (concept_code, concept_name, aliases, industry_json, parent_code, level_no)
                 VALUES
-                    ('ZW903902', '微雾设备岗位', JSON_ARRAY(), JSON_ARRAY('HY903900'), NULL, 1),
-                    ('ZW903901', '微雾设备工程师', JSON_ARRAY('微雾设施调试员'), JSON_ARRAY('HY903900'), 'ZW903902', 2)
+                    ('ZW0000903902', '微雾设备岗位', JSON_ARRAY(), JSON_ARRAY('HY0000903900'), NULL, 1),
+                    ('ZW0000903901', '微雾设备工程师', JSON_ARRAY('微雾设施调试员'), JSON_ARRAY('HY0000903900'), 'ZW0000903902', 2)
             """)
             )
         self.addCleanup(
-            self.delete_catalog_fixtures, ("ZW903901", "ZW903902"), ("HY903900",)
+            self.delete_catalog_fixtures,
+            ("ZW0000903901", "ZW0000903902"),
+            ("HY0000903900",),
         )
         doc, owner = self.intake(
             work=[
@@ -700,18 +699,20 @@ class ProfileLifecycleTests(unittest.TestCase):
         )
         worker = ProfileWorker(self.engine, "test")
         worker.build(200)
-        portrait = self.envelope(self.client.get(f"/v1/talents/{owner}/profile"))
+        portrait = self.envelope(self.client.get(f"/v1/talent-portraits/{owner}"))
         facts = portrait["occupationalFacts"]
         work, project = facts["experiences"]
         for experience in (work, project):
             self.assertEqual(experience["source"]["resumeId"], str(doc))
             self.assertEqual(
-                experience["positionCandidates"][0]["conceptCode"], "ZW903901"
+                experience["positionCandidates"][0]["conceptCode"], "ZW0000903901"
             )
         (work_industry,) = work["industryCandidates"]
         self.assertIsNone(work_industry["conceptCode"])
         self.assertEqual(work_industry["name"], "待确认行业")
-        self.assertEqual(project["industryCandidates"][0]["conceptCode"], "HY903900")
+        self.assertEqual(
+            project["industryCandidates"][0]["conceptCode"], "HY0000903900"
+        )
         self.assertEqual(project["parentWork"]["recordId"], work["source"]["recordId"])
         self.assertEqual(facts["industryDurations"], [])
         with self.engine.connect() as connection:
@@ -727,7 +728,7 @@ class ProfileLifecycleTests(unittest.TestCase):
                     ),
                 )
             ).all()
-        self.assertIn("HY903900", codes)
+        self.assertIn("HY0000903900", codes)
 
     def test_risk_evidence_and_directory_follow_source_edit_and_rebuild(self):
         from app.services.talent.profile.worker import ProfileWorker
@@ -760,7 +761,7 @@ class ProfileLifecycleTests(unittest.TestCase):
         def publish():
             for _ in range(12):
                 worker.build(20)
-                data = self.envelope(self.client.get(path + "/profile"))
+                data = self.envelope(self.client.get(f"/v1/talent-portraits/{owner}"))
                 if data["state"] == 2 and data["riskAssessment"]:
                     return data
             self.fail("Eight-dimensional profile did not publish")
@@ -798,10 +799,10 @@ class ProfileLifecycleTests(unittest.TestCase):
                 )
             )
         self.assertEqual(verdict, "triggered")
-        self.assertEqual(
-            self.envelope(self.client.get(path))["profileRiskSummary"],
-            listing["profileRiskSummary"],
-        )
+        self.assertIsNone(self.envelope(self.client.get(path))["profileRiskSummary"])
+        evidence = self.envelope(self.client.get(f"{path}/evidence"))
+        self.assertEqual(evidence["riskAssessment"], first["riskAssessment"])
+        self.assertNotIn("occupationalFacts", evidence)
 
         # Rebuilding with the same sources keeps the version and the same verdicts.
         before = self.detail(str(doc))
@@ -861,8 +862,7 @@ class ProfileLifecycleTests(unittest.TestCase):
             ],
         )
         self.publish_owner(ProfileWorker(self.engine, "test"), owner)
-        path = f"/v1/talents/{owner}"
-        profile = self.envelope(self.client.get(path + "/profile"))
+        profile = self.envelope(self.client.get(f"/v1/talent-portraits/{owner}"))
         listed = self.envelope(self.client.get(f"/v1/talents?q={owner}"))["list"][0]
         checks = {item["key"]: item for item in profile["riskAssessment"]["checks"]}
         for key, expected in ((EDUCATION_OVERLAP_KEY, 1), (CAREER_OVERLAP_KEY, 2)):
@@ -921,7 +921,7 @@ class ProfileLifecycleTests(unittest.TestCase):
                     f.producer_key.in_(TIMELINE_RISK_PRODUCERS.values()),
                 )
             )
-        legacy = self.envelope(self.client.get(path + "/profile"))
+        legacy = self.envelope(self.client.get(f"/v1/talent-portraits/{owner}"))
         legacy_listed = self.envelope(self.client.get(f"/v1/talents?q={owner}"))[
             "list"
         ][0]
@@ -966,7 +966,7 @@ class ProfileLifecycleTests(unittest.TestCase):
                 .where(f.profile_id == profile_id, f.finding_type == 3)
                 .values(producer_key="career-risk-1")
             )
-        path = f"/v1/talents/{owner}/profile"
+        path = f"/v1/talent-portraits/{owner}"
         before = self.envelope(self.client.get(path))
         listed = self.envelope(self.client.get(f"/v1/talents?q={owner}"))["list"][0]
         self.assertIsNone(before["riskAssessment"])
@@ -989,7 +989,7 @@ class ProfileLifecycleTests(unittest.TestCase):
         def current_version():
             for _ in range(10):
                 worker.build(20)
-                data = self.envelope(self.client.get(f"/v1/talents/{owner}/profile"))
+                data = self.envelope(self.client.get(f"/v1/talent-portraits/{owner}"))
                 if data["state"] == 2:
                     return data
             self.fail("The source revision did not trigger an automatic publication")
@@ -1044,7 +1044,7 @@ class ProfileLifecycleTests(unittest.TestCase):
 
         worker = ProfileWorker(self.engine, "test")
         _doc, owner = self.intake()
-        path = f"/v1/talents/{owner}/profile"
+        path = f"/v1/talent-portraits/{owner}"
 
         def portrait():
             return self.envelope(self.client.get(path))
@@ -1124,7 +1124,7 @@ class ProfileLifecycleTests(unittest.TestCase):
         doc, owner = self.intake(work)
         worker = ProfileWorker(self.engine, "test")
         self.assertFalse(worker.build(100)["errors"])
-        path = "/v1/knowledge/mappings"
+        path = "/v1/knowledge/operations/mappings"
         rows = self.envelope(
             self.client.get(
                 path + "/occurrences",
@@ -1155,7 +1155,7 @@ class ProfileLifecycleTests(unittest.TestCase):
         worker.build(100)
         for talent_id in (owner, second):
             portrait = self.envelope(
-                self.client.get(f"/v1/talents/{talent_id}/profile")
+                self.client.get(f"/v1/talent-portraits/{talent_id}")
             )
             group = next(
                 d for d in portrait["dimensions"] if d["key"] == "skill_method"
@@ -1175,12 +1175,12 @@ class ProfileLifecycleTests(unittest.TestCase):
         )
         from app.services.talent.profile.worker import ProfileWorker
 
-        _, owner = self.intake()
+        primary, owner = self.intake()
         secondary, _ = self.intake()
         detail = self.detail(str(secondary))
         self.envelope(
             self.client.put(
-                f"/v1/resumes/{secondary}/talent",
+                f"/v1/talents/resume-ownership/{secondary}/link",
                 json={
                     "talentId": str(owner),
                     "expectedRevision": detail["revision"],
@@ -1188,12 +1188,33 @@ class ProfileLifecycleTests(unittest.TestCase):
                 },
             )
         )
-        path = f"/v1/talents/{owner}/profile/supplements"
-        choices = self.envelope(self.client.get(path))
+        path = f"/v1/talent-portraits/{owner}/supplements"
+        choices = self.envelope(self.client.get(path, params={"resumeId": secondary}))
+        self.assertTrue(choices)
+        self.assertEqual({row["resumeId"] for row in choices}, {str(secondary)})
+        self.assertEqual(
+            self.envelope(self.client.get(path, params={"resumeId": primary})), []
+        )
+        self.assertEqual(
+            self.envelope(
+                self.client.get(path, params={"resumeId": 9223372036854775806})
+            ),
+            [],
+        )
         source = next(
             row for row in choices if row["sourceType"] == "resume_certificate"
         )
-        decision = {k: v for k, v in source.items() if k not in {"label", "detail"}}
+        decision = {
+            key: source[key]
+            for key in (
+                "sourceType",
+                "resumeId",
+                "recordId",
+                "revision",
+                "contentHash",
+                "supplementId",
+            )
+        }
         request = decision | {"reason": "核对了证书信息", "adopt": True}
         adopted = self.envelope(self.client.post(path, json=request))
         self.assertIsNotNone(adopted["supplementId"])
@@ -1219,7 +1240,7 @@ class ProfileLifecycleTests(unittest.TestCase):
                 includes_supplement(value) for value in payload
             )
 
-        active_path = f"/v1/talents/{owner}/profile"
+        active_path = f"/v1/talent-portraits/{owner}"
         adopted_edition = self.envelope(self.client.get(active_path))
         with self.engine.connect() as connection:
             self.assertIn(source["revision"], connection.scalars(current_version).all())

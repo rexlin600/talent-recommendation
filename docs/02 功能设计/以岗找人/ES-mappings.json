@@ -1615,6 +1615,10 @@
         },
         "vector_count": {
           "type": "integer"
+        },
+        "sync_meta": {
+          "type": "object",
+          "enabled": false
         }
       }
     },
@@ -2279,6 +2283,10 @@
         },
         "vector_count": {
           "type": "integer"
+        },
+        "sync_meta": {
+          "type": "object",
+          "enabled": false
         }
       }
     },

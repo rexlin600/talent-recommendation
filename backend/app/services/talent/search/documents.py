@@ -13,7 +13,6 @@ from pydantic import TypeAdapter
 from sqlalchemy import select, tuple_
 
 from app.common.util.resume_response_util import _age_on
-from app.models.system import sys_talent_search_refresh
 from app.models.talent import talent_portrait_evidence, talent_portrait_signal
 from app.schemas.recommendation.workspace import RecommendationProfileSummary
 from app.services.recommendation.candidates import _profile_label, _visible_profiles
@@ -218,14 +217,6 @@ def talent_documents(connection, owners, today: date) -> dict[int, dict]:
         editions = [
             (p["profile_id"], p["profile_version"]) for p in publications.values()
         ]
-        queue = sys_talent_search_refresh.c
-        generations = dict(
-            connection.execute(
-                select(queue.talent_id, queue.generation).where(
-                    queue.talent_id.in_(publications.keys())
-                )
-            ).all()
-        )
         snapshots = {
             key: normalize_occupations(connection, facts)
             for key, facts in read_match_facts_batch(connection, editions).items()
@@ -264,7 +255,7 @@ def talent_documents(connection, owners, today: date) -> dict[int, dict]:
             documents[owner] = _encode_talent(
                 row,
                 publication,
-                generations.get(owner, 0),
+                row["version"],
                 snapshots[edition],
                 basics.get(resume),
                 cards[owner],

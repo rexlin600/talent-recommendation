@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { talentPortraitApi } from '../../api/talentPortrait'
 import { computed, defineAsyncComponent, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Link } from '@element-plus/icons-vue'
@@ -156,7 +157,7 @@ async function requestRebuild(row: TalentSummary) {
   rebuildNotice.value = ''
   rebuildError.value = ''
   try {
-    await talentApi.rebuild(
+    await talentPortraitApi.rebuild(
       row.id,
       {
         expectedTalentVersion: row.version,

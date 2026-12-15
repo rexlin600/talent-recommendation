@@ -116,7 +116,7 @@ async function load() {
   loading.value = true
   error.value = ''
   try {
-    const result = await parsingApi.reparseReview(props.resumeId, controller.signal)
+    const result = await parsingApi.reparseReview('resume', props.resumeId, controller.signal)
     if (controller.signal.aborted) return
     review.value = result
     revealedReview.value = undefined
@@ -144,7 +144,7 @@ async function toggleContacts() {
   revealing.value = true
   error.value = ''
   try {
-    const result = await parsingApi.reparseReview(props.resumeId, controller.signal, false)
+    const result = await parsingApi.reparseReview('resume', props.resumeId, controller.signal, false)
     if (controller.signal.aborted) return
     if (result.taskId !== review.value.taskId || result.revision !== review.value.revision) {
       stale.value = true
@@ -174,7 +174,7 @@ async function save() {
   error.value = ''
   saving.value = true
   try {
-    const result = await parsingApi.resolveReparseReview(props.resumeId, {
+    const result = await parsingApi.resolveReparseReview('resume', props.resumeId, {
       expectedRevision: review.value.revision,
       taskId: review.value.taskId,
       decisions: { ...choices.value },

@@ -29,10 +29,43 @@ from app.models.job import (
 from app.models.knowledge import audit_kb_mapping_occurrence
 from app.models.system import sys_operation_log
 from app.schemas.job.archive import JobPublishResult
+from app.services.job.intake import JobIntake
 from app.services.job.service import JobService
 
 
+def _recruiting_update(payload):
+    return {
+        "editToken": payload["editToken"],
+        "recruiting": {
+            key: value for key, value in payload.items() if key != "editToken"
+        },
+    }
+
+
 class JobPublishRouteTests(unittest.TestCase):
+    def test_parse_snapshot_query_keeps_job_tenant_and_attempt_scope(self):
+        connection = Mock()
+        dao = JobDAO(connection)
+        dao.snapshot(7281, job_id=9152)
+        statement = connection.execute.call_args.args[0]
+        sql = str(statement)
+        outer_where = sql.split("WHERE", 1)[1]
+        self.assertIn("parse_snapshot.instance_id =", outer_where)
+        self.assertIn("parse_snapshot.id =", outer_where)
+        self.assertIn("parse_snapshot.status =", outer_where)
+        self.assertIn("job.tenant_id =", outer_where)
+        self.assertIn("parse_task.tenant_id =", outer_where)
+        self.assertIsNotNone(
+            next(
+                (
+                    key
+                    for key, val in statement.compile().params.items()
+                    if key.startswith("job_id") and val == 9152
+                ),
+                None,
+            )
+        )
+
     def test_single_and_multiple_publish_share_route_and_dispatch_only_success(self):
         service = Mock()
         app = create_app(Mock(), job_service=service)
@@ -77,6 +110,7 @@ class JobAPIMySQLTests(unittest.TestCase):
             database_url=os.environ["RESUME_WORKFLOW_TEST_URL"],
             resume_data_key=Fernet.generate_key().decode(),
             job_portrait_model_enabled=False,
+            job_parser_cloud_enabled=False,
         )
         url = settings.require_database_url()
         self.assertIn(url.host, {"127.0.0.1", "localhost", "::1"})
@@ -87,7 +121,9 @@ class JobAPIMySQLTests(unittest.TestCase):
         self.addCleanup(self.engine.dispose)
         self.key = uuid4().hex
         self.addCleanup(self.remove_job)
-        job_service = JobService(self.engine, settings, intake=object())
+        job_service = JobService(
+            self.engine, settings, intake=JobIntake(self.engine, settings, store=Mock())
+        )
         self.job_service = job_service
         self.crypto = job_service.crypto
         self.client = self.enterContext(
@@ -101,7 +137,10 @@ class JobAPIMySQLTests(unittest.TestCase):
 
     def remove_job(self):
         with self.engine.begin() as conn:
-            owner = (job.c.source_system == "manual", job.c.source_job_key == self.key)
+            owner = (
+                job.c.source_system == "text-paste",
+                job.c.source_job_key == self.key,
+            )
             ids = select(job.c.id).where(*owner)
             batches = list(
                 conn.scalars(
@@ -157,13 +196,29 @@ class JobAPIMySQLTests(unittest.TestCase):
         self.assertEqual(response.headers["Cache-Control"], "no-store")
         return response.json()["data"]
 
+    def paste_and_save(self, payload):
+        title = payload["profile"]["title"]
+        text = payload.get("jdText") or f"招聘岗位：{title}\n岗位职责：处理日常业务。"
+        receipt = self.request(
+            "POST",
+            "/v1/jobs/paste",
+            code=202,
+            json={"requestKey": payload["requestKey"], "text": text},
+        )
+        path = f"/v1/jobs/{receipt['jobId']}"
+        draft = self.request("GET", path)
+        self.assertTrue(draft["job"]["hasArchive"])
+        return self.request(
+            "PUT",
+            path + "/facts",
+            json={key: payload[key] for key in ("profile", "details") if key in payload}
+            | {"editToken": draft["job"]["editToken"]},
+        )
+
     def test_archive_core_shape_addresses_and_stable_encrypted_contact(self):
         email = "fixture@example.invalid"
-        detail = self.request(
-            "POST",
-            "/v1/jobs",
-            code=201,
-            json={
+        detail = self.paste_and_save(
+            {
                 "requestKey": self.key,
                 "profile": {
                     "title": "质检员",
@@ -219,7 +274,7 @@ class JobAPIMySQLTests(unittest.TestCase):
                         }
                     ],
                 },
-            },
+            }
         )
         job_id = detail["job"]["id"]
         target = f"/v1/jobs/{job_id}"
@@ -315,27 +370,29 @@ class JobAPIMySQLTests(unittest.TestCase):
             },
         )
         updated = self.request(
-            "PATCH",
-            f"{target}/recruiting",
-            json={
-                "editToken": reordered["job"]["editToken"],
-                "status": 1,
-                "recruitingStartedOn": "2026-12-01",
-                "recruitingEndsOn": "2026-12-31",
-                "openHeadcount": 5,
-            },
+            "PUT",
+            target + "/facts",
+            json=_recruiting_update(
+                {
+                    "editToken": reordered["job"]["editToken"],
+                    "status": 1,
+                    "recruitingStartedOn": "2026-12-01",
+                    "recruitingEndsOn": "2026-12-31",
+                    "openHeadcount": 5,
+                }
+            ),
         )
         self.assertEqual(updated["job"]["recruitingEndsOn"], "2026-12-31")
         self.assertEqual(updated["job"]["openHeadcount"], 5)
 
-    def test_manual_lifecycle_edits_the_current_archive_in_place(self):
+    def test_pasted_job_lifecycle_edits_the_current_archive_in_place(self):
         url = "/v1/jobs"
         title = f"自动化验证职位 {self.key}"
         customer_name, source_job_no = f"验证客户 {self.key}", f"POS-{self.key}"
         responsibilities = "职责说明：" + "核验" * 110
         payload = {
             "requestKey": self.key,
-            "jdText": "具备结构化设计能力。",
+            "jdText": f"招聘岗位：{title}\n岗位职责：具备结构化设计能力。",
             "profile": {
                 "title": title,
                 "companyName": customer_name,
@@ -369,7 +426,7 @@ class JobAPIMySQLTests(unittest.TestCase):
                 ],
             },
         }
-        created = self.request("POST", url, code=201, json=payload)
+        created = self.paste_and_save(payload)
         job_id = created["job"]["id"]
         self.assertIsInstance(job_id, str)
         target = f"{url}/{job_id}"
@@ -443,14 +500,19 @@ class JobAPIMySQLTests(unittest.TestCase):
             params=filters | {"updatedTo": draft_item["updatedAt"]},
         )
         self.request("GET", url, code=422, params={"updatedFrom": "2026-12-01T00:00"})
-        replay = self.request("POST", url, code=201, json=payload)
-        self.assertEqual(replay["job"]["id"], job_id)
-        self.assertEqual(replay["profile"], created["profile"])
+        replay = self.request(
+            "POST",
+            url + "/paste",
+            code=202,
+            json={"requestKey": self.key, "text": payload["jdText"]},
+        )
+        self.assertEqual(replay["jobId"], job_id)
+        self.assertEqual(self.request("GET", target)["profile"], created["profile"])
         sources = self.request(
             "GET", target.replace("/v1/jobs/", "/v1/parsing/records/job/") + "/history"
         )
         self.assertEqual(len(sources), 1)
-        self.assertEqual(sources[0]["sourceSystem"], "manual")
+        self.assertEqual(sources[0]["sourceSystem"], "text-paste")
         self.assertEqual(sources[0]["sourceJobKey"], self.key)
         self.assertIsNone(sources[0]["sourceUpdatedAt"])
         self.assertIsNone(sources[0]["fileExtension"])
@@ -465,13 +527,15 @@ class JobAPIMySQLTests(unittest.TestCase):
             "POST", profile + "/confirm", code=404, json={"editToken": original_token}
         )
         active = self.request(
-            "PATCH",
-            target + "/recruiting",
-            json={
-                "editToken": original_token,
-                "status": 2,
-                "openHeadcount": 2,
-            },
+            "PUT",
+            target + "/facts",
+            json=_recruiting_update(
+                {
+                    "editToken": original_token,
+                    "status": 2,
+                    "openHeadcount": 2,
+                }
+            ),
         )
         self.assertEqual(active["job"]["status"], 2)
         self.assertEqual(active["job"]["openHeadcount"], 2)
@@ -480,14 +544,16 @@ class JobAPIMySQLTests(unittest.TestCase):
         self.assertIsNotNone(active["profile"]["confirmedAt"])
         self.assertEqual(active["job"]["editToken"], original_token + 1)
         self.request(
-            "PATCH",
-            target + "/recruiting",
+            "PUT",
+            target + "/facts",
             code=409,
-            json={
-                "editToken": original_token,
-                "status": 2,
-                "openHeadcount": 1,
-            },
+            json=_recruiting_update(
+                {
+                    "editToken": original_token,
+                    "status": 2,
+                    "openHeadcount": 1,
+                }
+            ),
         )
         results = self.request("GET", url, params={"q": self.key, "status": 2})
         self.assertEqual(results["total"], 1)
@@ -505,9 +571,11 @@ class JobAPIMySQLTests(unittest.TestCase):
             },
         )
         paused = self.request(
-            "PATCH",
-            target + "/recruiting",
-            json={"editToken": active["job"]["editToken"], "status": 3},
+            "PUT",
+            target + "/facts",
+            json=_recruiting_update(
+                {"editToken": active["job"]["editToken"], "status": 3}
+            ),
         )
         changed = self.request(
             "PUT",
@@ -566,16 +634,12 @@ class JobAPIMySQLTests(unittest.TestCase):
             )[0]["jdText"],
             payload["jdText"],
         )
-        activity = self.request("GET", target + "/history")
+        activity = self.request(
+            "GET", target.replace("/v1/jobs/", "/v1/operation-records/job/")
+        )
         self.assertEqual(
-            [row["action"] for row in activity],
-            [
-                "publish_job",
-                "edit_profile",
-                "update_recruiting",
-                "publish_job",
-                "create",
-            ],
+            [row["action"] for row in activity[:4]],
+            ["publish_job", "edit_profile", "update_recruiting", "publish_job"],
         )
 
     def publish_one(self, job_id, token, *, published=True):
@@ -594,15 +658,13 @@ class JobAPIMySQLTests(unittest.TestCase):
         service.settings.job_portrait_model_enabled = True
         service.settings.dashscope_api_key = SecretStr("test-provider-key")
         service.dispatch_portraits = Mock()
-        draft = self.request(
-            "POST",
-            "/v1/jobs",
-            code=201,
-            json={"requestKey": self.key, "profile": {"title": "待发布岗位"}},
+        draft = self.paste_and_save(
+            {"requestKey": self.key, "profile": {"title": "待发布岗位"}}
         )
         job_id = draft["job"]["id"]
         target = f"/v1/jobs/{job_id}"
-        facts, portrait = (target + suffix for suffix in ("/facts", "/portrait"))
+        facts = target + "/facts"
+        portrait = target.replace("/v1/jobs/", "/v1/job-portraits/")
         self.assertIsNone(self.request("GET", portrait))
         edited = self.request(
             "PUT",
@@ -644,8 +706,8 @@ class JobAPIMySQLTests(unittest.TestCase):
         service.dispatch_portraits.assert_called_once_with(int(job_id))
 
         self.request(
-            "POST",
-            target + "/sources",
+            "PUT",
+            target + "/facts",
             code=409,
             json={
                 "editToken": active["job"]["editToken"],
@@ -653,19 +715,23 @@ class JobAPIMySQLTests(unittest.TestCase):
             },
         )
         active = self.request(
-            "PATCH",
-            target + "/recruiting",
-            json={
-                "editToken": active["job"]["editToken"],
-                "status": 2,
-                "openHeadcount": 3,
-            },
+            "PUT",
+            target + "/facts",
+            json=_recruiting_update(
+                {
+                    "editToken": active["job"]["editToken"],
+                    "status": 2,
+                    "openHeadcount": 3,
+                }
+            ),
         )
         service.dispatch_portraits.assert_called_once_with(int(job_id))
         paused = self.request(
-            "PATCH",
-            target + "/recruiting",
-            json={"editToken": active["job"]["editToken"], "status": 3},
+            "PUT",
+            target + "/facts",
+            json=_recruiting_update(
+                {"editToken": active["job"]["editToken"], "status": 3}
+            ),
         )
         self.publish_one(job_id, paused["job"]["editToken"])
         resumed = self.request("GET", target)
@@ -676,9 +742,11 @@ class JobAPIMySQLTests(unittest.TestCase):
         )
 
         paused = self.request(
-            "PATCH",
-            target + "/recruiting",
-            json={"editToken": resumed["job"]["editToken"], "status": 3},
+            "PUT",
+            target + "/facts",
+            json=_recruiting_update(
+                {"editToken": resumed["job"]["editToken"], "status": 3}
+            ),
         )
         edited = self.request(
             "PUT",
@@ -717,6 +785,54 @@ class JobAPIMySQLTests(unittest.TestCase):
             self.assertGreater(connection.scalar(profile_facts), first_facts)
         service.dispatch_portraits.assert_called_once_with(int(job_id))
 
+    def test_save_updates_facts_and_recruiting_atomically(self):
+        draft = self.paste_and_save(
+            {"requestKey": self.key, "profile": {"title": "合并保存"}}
+        )
+        path = f"/v1/jobs/{draft['job']['id']}/facts"
+        self.request(
+            "PUT",
+            path,
+            code=422,
+            json={
+                "editToken": draft["job"]["editToken"],
+                "profile": {"title": "不能部分生效"},
+                "recruiting": {
+                    "status": 2,
+                    "recruitingStartedOn": "2027-05-01",
+                    "recruitingEndsOn": "2027-04-01",
+                },
+            },
+        )
+        self.assertEqual(self.request("GET", path.removesuffix("/facts")), draft)
+        active = self.request(
+            "PUT",
+            path,
+            json={
+                "editToken": draft["job"]["editToken"],
+                "profile": {"title": "保存并进入招聘中"},
+                "recruiting": {"status": 2, "openHeadcount": 3},
+            },
+        )
+        self.assertEqual(active["profile"]["title"], "保存并进入招聘中")
+        self.assertEqual(
+            (active["job"]["status"], active["job"]["openHeadcount"]), (2, 3)
+        )
+        paused = self.request(
+            "PUT",
+            path,
+            json={
+                "editToken": active["job"]["editToken"],
+                "profile": {"title": "暂停并修订"},
+                "recruiting": {"status": 3},
+            },
+        )
+        self.assertEqual(paused["profile"]["title"], "暂停并修订")
+        self.assertEqual(
+            (paused["job"]["status"], paused["job"]["openHeadcount"]), (3, 3)
+        )
+        self.assertFalse(paused["job"]["archiveConfirmed"])
+
     def test_consolidated_sections_and_recruiting_updates(self):
         # A fresh test database has no region dictionary. Do not depend on a
         # previous knowledge-mapping test to have created the two entries.
@@ -725,11 +841,8 @@ class JobAPIMySQLTests(unittest.TestCase):
                 "INSERT IGNORE INTO kb_region (region_code, region_name, parent_code, level_no) VALUES "
                 "('110000', '北京市', NULL, 1), ('110105', '朝阳区', '110000', 3)"
             )
-        detail = self.request(
-            "POST",
-            "/v1/jobs",
-            code=201,
-            json={
+        detail = self.paste_and_save(
+            {
                 "requestKey": self.key,
                 "profile": {
                     "title": f"结构化模块岗位 {self.key}",
@@ -744,7 +857,7 @@ class JobAPIMySQLTests(unittest.TestCase):
                 "details": {
                     "contacts": [{"sortOrder": 1, "contactType": 1, "name": "负责人"}]
                 },
-            },
+            }
         )
         job_id = detail["job"]["id"]
         target = f"/v1/jobs/{job_id}"
@@ -834,13 +947,15 @@ class JobAPIMySQLTests(unittest.TestCase):
             ({"headcountChangeNote": None}, None),
         ):
             detail = self.request(
-                "PATCH",
-                target + "/recruiting",
-                json={
-                    "status": 1,
-                    "editToken": detail["job"]["editToken"],
-                    **fields,
-                },
+                "PUT",
+                target + "/facts",
+                json=_recruiting_update(
+                    {
+                        "status": 1,
+                        "editToken": detail["job"]["editToken"],
+                        **fields,
+                    }
+                ),
             )
             self.assertEqual(detail["job"]["headcountChangeNote"], expected)
 
@@ -859,11 +974,8 @@ class JobAPIMySQLTests(unittest.TestCase):
     def test_inline_contact_rename_and_reorder_keep_channels_without_reading_secrets(
         self,
     ):
-        created = self.request(
-            "POST",
-            "/v1/jobs",
-            code=201,
-            json={
+        created = self.paste_and_save(
+            {
                 "requestKey": self.key,
                 "profile": {"title": "岗位编辑测试"},
                 "details": {
@@ -876,7 +988,7 @@ class JobAPIMySQLTests(unittest.TestCase):
                         }
                     ]
                 },
-            },
+            }
         )
         original = created["details"]["contacts"][0]
         self.assertTrue(original["hasPhone"] and original["hasWechat"])
@@ -902,14 +1014,11 @@ class JobAPIMySQLTests(unittest.TestCase):
         self.assertNotIn("wechat", contact)
         self.request("PUT", archive_path, json=patch, code=409)
 
-    def test_private_channels_are_write_only_and_manual_replacement_replays(self):
+    def test_private_channels_are_write_only_for_pasted_archives(self):
         phone, wechat = "+86 130 0000 0012", "job-contact-demo-only"
         contact = {"sortOrder": 1, "name": "约面联络", "phone": phone, "wechat": wechat}
-        created = self.request(
-            "POST",
-            "/v1/jobs",
-            code=201,
-            json={
+        created = self.paste_and_save(
+            {
                 "requestKey": self.key,
                 "profile": {
                     "title": "初版",
@@ -923,7 +1032,7 @@ class JobAPIMySQLTests(unittest.TestCase):
                         {"sortOrder": 1, "cityCode": "310000", "locationText": "上海市"}
                     ],
                 },
-            },
+            }
         )
         job_id = created["job"]["id"]
         url = f"/v1/jobs/{job_id}"
@@ -943,13 +1052,9 @@ class JobAPIMySQLTests(unittest.TestCase):
                 ).decode(),
                 phone,
             )
-            sources = dao.sources(int(job_id))
-            self.assertNotIn(
-                "phone",
-                sources[0].structured_content["details"]["contacts"][0],
-            )
             evidence = dao.source_attempts(int(job_id))[0].snapshot_parsed_json
-            self.assertNotIn("wechat", evidence["details"]["contacts"][0])
+            self.assertNotIn(phone, str(evidence))
+            self.assertNotIn(wechat, str(evidence))
 
         changed = self.request(
             "PUT",
@@ -971,32 +1076,3 @@ class JobAPIMySQLTests(unittest.TestCase):
         visible = changed["details"]["contacts"][0]
         self.assertTrue(visible["hasPhone"])
         self.assertFalse(visible["hasWechat"])
-
-        partial = self.request(
-            "POST",
-            url + "/sources",
-            json={
-                "requestKey": uuid4().hex,
-                "editToken": changed["job"]["editToken"],
-                "jdText": "只补充一条说明。",
-                "profile": {"title": "补录说明后的职位"},
-            },
-        )
-        self.assertEqual(partial["profile"]["salaryMin"], "10000.00")
-        self.assertEqual(partial["details"]["workAddresses"][0]["cityCode"], "310000")
-        self.assertEqual(partial["profile"]["qualificationText"], "具备流程设计经验。")
-        self.assertTrue(partial["details"]["contacts"][0]["hasPhone"])
-
-        replacement = {
-            "requestKey": uuid4().hex,
-            "editToken": partial["job"]["editToken"],
-            "profile": {"title": "人工补交", "qualificationText": None},
-            "details": {"contacts": [contact]},
-        }
-        first = self.request("POST", url + "/sources", json=replacement)
-        self.assertIsNone(first["profile"]["qualificationText"])
-        replay = self.request("POST", url + "/sources", json=replacement)
-        self.assertEqual(first["profile"], replay["profile"])
-        self.assertEqual(first["selectedSourceId"], replay["selectedSourceId"])
-        replacement["details"]["contacts"][0]["wechat"] = "changed-test-contact"
-        self.request("POST", url + "/sources", code=409, json=replacement)

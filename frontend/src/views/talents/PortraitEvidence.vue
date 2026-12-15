@@ -1,14 +1,16 @@
 <script setup lang="ts">
+import { inject, ref, type Ref } from 'vue'
 import RecordLink from '../../components/management/RecordLink.vue'
 import type { ProfileEvidence, TalentDetail } from '../../api/talents'
 import { sourceTypeLabels } from './sourceRegister'
 
-const props = defineProps<{
+defineProps<{
   evidence: (ProfileEvidence & { location?: string | null })[]
   detail: TalentDetail
 }>()
-function source(id: string) {
-  return props.detail.sources.find(row => row.resumeId === id)
+const sourceNames = inject<Ref<Record<string, string | null>>>('talentEvidenceSources', ref({}))
+function hasSource(id: string) {
+  return Object.hasOwn(sourceNames.value, id)
 }
 </script>
 
@@ -18,10 +20,10 @@ function source(id: string) {
       <q>{{ ref.snippet }}</q>
       <small>
         <RecordLink
-          v-if="source(ref.resumeId)"
+          v-if="hasSource(ref.resumeId)"
           :to="{ name: 'resumes', query: { id: ref.resumeId, fromTalent: detail.id } }"
         >
-          {{ source(ref.resumeId)?.fileName || '简历 #' + ref.resumeId }}
+          {{ sourceNames[ref.resumeId] || '简历 #' + ref.resumeId }}
         </RecordLink>
         <span v-else>简历 #{{ ref.resumeId }}</span>
         · 修订 {{ ref.revision }} · {{ sourceTypeLabels[ref.sourceType] }} #{{ ref.recordId }}

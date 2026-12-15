@@ -25,3 +25,21 @@ class RetryJobRequest(ApiModel):
 RetryParseRequest = Annotated[
     RetryResumeRequest | RetryJobRequest, Field(discriminator="purpose")
 ]
+
+
+class CancelJobParse(ApiModel):
+    """取消指定岗位的一次解析，不影响同岗的其他来源。"""
+
+    task_id: RecordId = Field(description="仅可取消待执行或执行中的解析尝试")
+
+
+class ResolveJobParseReview(ApiModel):
+    """决策前核对岗位版本和待复核的解析尝试。"""
+
+    task_id: RecordId = Field(description="待复核的解析尝试 ID")
+    expected_edit_token: Annotated[int, Field(ge=1)] = Field(
+        description="查看冲突时的岗位编辑版本"
+    )
+    decision: Literal["apply", "retain"] = Field(
+        description="采纳整次解析结果或保留当前档案"
+    )

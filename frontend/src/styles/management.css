@@ -1351,19 +1351,19 @@
     min-height: 36px;
     padding-inline: 7px;
   }
-  .register-overflow {
+  .register-overflow:where(:not(.horizontal-table)) {
     overflow: visible;
   }
-  .register-table,
-  .register-table tbody {
+  :where(.register-overflow:not(.horizontal-table)) .register-table,
+  :where(.register-overflow:not(.horizontal-table)) .register-table tbody {
     display: block;
     width: 100%;
     min-width: 0;
   }
-  .register-table colgroup {
+  :where(.register-overflow:not(.horizontal-table)) .register-table colgroup {
     display: none;
   }
-  .register-table thead {
+  :where(.register-overflow:not(.horizontal-table)) .register-table thead {
     position: absolute;
     inline-size: 1px;
     block-size: 1px;
@@ -1371,17 +1371,17 @@
     overflow: hidden;
     white-space: nowrap;
   }
-  .register-table thead :is(input, [tabindex]) {
+  :where(.register-overflow:not(.horizontal-table)) .register-table thead :is(input, [tabindex]) {
     visibility: hidden;
   }
-  .register-table tr {
+  :where(.register-overflow:not(.horizontal-table)) .register-table tr {
     position: relative;
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     padding: 8px 6px;
     border-block-start: 1px solid var(--rule);
   }
-  .register-table td {
+  :where(.register-overflow:not(.horizontal-table)) .register-table td {
     display: grid;
     align-content: start;
     gap: 3px;
@@ -1447,7 +1447,7 @@
     color: var(--quiet);
     font-size: var(--font-size-meta);
   }
-  .mobile-cell-label {
+  :where(.register-overflow:not(.horizontal-table)) .mobile-cell-label {
     display: block;
     color: var(--quiet);
     font-size: var(--font-size-meta);

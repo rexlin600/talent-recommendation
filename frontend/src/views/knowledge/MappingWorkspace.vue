@@ -17,7 +17,6 @@ import {
 } from '../../api/mappings'
 import { apiErrorMessage, type Page } from '../../api/client'
 import { evidenceFieldLabel } from '../resumes/resumeProfileFields'
-import KnowledgeHome from './KnowledgeHome.vue'
 import SkillCandidates from './SkillCandidates.vue'
 import MappingDecisionPanel from './MappingDecisionPanel.vue'
 import MappingEvidence from './MappingEvidence.vue'
@@ -25,11 +24,6 @@ import MappingEvidence from './MappingEvidence.vue'
 const route = useRoute()
 const router = useRouter()
 const queryText = (key: string) => (typeof route.query[key] === 'string' ? (route.query[key] as string) : '')
-const governanceView = computed(
-  () =>
-    !Object.keys(route.query).length ||
-    ['directory', 'sources', 'governance', 'decisions'].includes(queryText('view')),
-)
 const view = computed(() => (queryText('view') === 'resume' ? 'resume' : 'term'))
 const status = computed(() => {
   const selected = queryText('status')
@@ -123,7 +117,7 @@ let fieldRequest: AbortController | undefined
 
 function changeQuery(changes: Record<string, string | undefined>) {
   const query = { ...route.query, ...changes }
-  return router.replace({ name: 'knowledge', query })
+  return router.replace({ name: 'knowledge-mappings', query })
 }
 function filterBy(key: string, value: string) {
   selected.value = []
@@ -146,7 +140,7 @@ function resetFilters() {
   keyword.value = ''
   window.history.replaceState({ ...window.history.state, mappingSearch: '' }, '')
   receipt.value = undefined
-  void router.replace({ name: 'knowledge', query: { view: view.value } })
+  void router.replace({ name: 'knowledge-mappings', query: { view: view.value } })
 }
 watch(
   () => route.query.view,
@@ -162,7 +156,7 @@ watch(
   [groupQuery, reload],
   async ([params], _, cleanup) => {
     groupRequest?.abort()
-    if (governanceView.value || queryText('view') === 'skills') {
+    if (queryText('view') === 'skills') {
       groups.value = undefined
       return
     }
@@ -279,15 +273,14 @@ function pageLabel(page: number, total: number, size: number) {
 </script>
 
 <template>
-  <KnowledgeHome v-if="governanceView" />
-  <SkillCandidates v-else-if="queryText('view') === 'skills'" />
+  <SkillCandidates v-if="queryText('view') === 'skills'" />
   <section v-else class="management-page mapping-page">
     <header class="register-heading">
       <div class="workspace-title">
         <Collection class="workspace-heading-icon" aria-hidden="true" />
         <h1>词条映射审核</h1>
       </div>
-      <RouterLink class="text-button" :to="{ name: 'knowledge' }">知识库管理</RouterLink>
+      <RouterLink class="text-button" :to="{ name: 'knowledge' }">返回知识库运营</RouterLink>
       <RouterLink class="text-button" :to="{ query: { view: 'skills' } }">技能候选审核</RouterLink>
       <span v-if="groups" class="summary-count">
         <span

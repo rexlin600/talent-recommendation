@@ -102,9 +102,9 @@ const sourceFields: Record<string, string> = {
 }
 const experienceDictionary = [
   id('companyId', '标准公司编号', 'companyName', 'company'),
-  code('positionConceptCode', '标准岗位编码', 'positionTitle', 'position', 8, 'ZW[0-9]{6}'),
-  code('industryConceptCode', '标准行业编码', 'industryName', 'industry', 8, 'HY[0-9]{6}'),
-  code('functionConceptCode', '标准职能编码', 'functionName', 'function', 8, '[0-9A-Z]{8}'),
+  code('positionConceptCode', '标准岗位编码', 'positionTitle', 'position', 12, 'ZW[A-Z0-9]{10}'),
+  code('industryConceptCode', '标准行业编码', 'industryName', 'industry', 12, 'HY[A-Z0-9]{10}'),
+  code('functionConceptCode', '标准职能编码', 'functionName', 'function', 12, 'FN[A-Z0-9]{10}'),
 ]
 
 export const resumeProfileGroups: Group[] = [
@@ -188,7 +188,7 @@ export const resumeProfileGroups: Group[] = [
       },
       ...dates,
       id('schoolId', '标准院校编号', 'schoolName', 'school'),
-      code('majorConceptCode', '标准专业编码', 'majorName', 'major', 8),
+      code('majorConceptCode', '标准专业编码', 'majorName', 'major', 12, 'MA[A-Z0-9]{10}'),
       notes('coursework', '主修课程'),
       notes('activityDescription', '学习与校园经历'),
     ],
@@ -247,9 +247,23 @@ export const resumeProfileGroups: Group[] = [
       code('expectedCityCode', '期望城市行政区划代码', 'expectedCity', 'region', 6, '[0-9]{6}'),
       text('expectedIndustry', '期望行业', 128),
       text('expectedFunction', '期望职能', 128),
-      code('expectedPositionConceptCode', '标准岗位编码', 'expectedTitle', 'position', 8, 'ZW[0-9]{6}'),
-      code('expectedIndustryConceptCode', '标准行业编码', 'expectedIndustry', 'industry', 8, 'HY[0-9]{6}'),
-      code('expectedFunctionConceptCode', '标准职能编码', 'expectedFunction', 'function', 8, '[0-9A-Z]{8}'),
+      code('expectedPositionConceptCode', '标准岗位编码', 'expectedTitle', 'position', 12, 'ZW[A-Z0-9]{10}'),
+      code(
+        'expectedIndustryConceptCode',
+        '标准行业编码',
+        'expectedIndustry',
+        'industry',
+        12,
+        'HY[A-Z0-9]{10}',
+      ),
+      code(
+        'expectedFunctionConceptCode',
+        '标准职能编码',
+        'expectedFunction',
+        'function',
+        12,
+        'FN[A-Z0-9]{10}',
+      ),
       select('expectedJobType', '工作性质', choice('全职', '兼职', '实习', '不限')),
       select(
         'isPrimary',
@@ -302,7 +316,7 @@ export const resumeProfileGroups: Group[] = [
       select('archiveProficiencyCode', '熟练度', [[0, '未知'], ...choice('了解', '熟悉', '精通')], true),
       { key: 'yearsOfExperience', label: '使用年限', kind: 'decimal', maxLength: 5 },
       day('lastUsedDate', '最近使用日期'),
-      code('conceptCode', '标准技能编码', 'skillName', 'skill', 64),
+      code('conceptCode', '标准技能编码', 'skillName', 'skill', 12, 'SK[A-Z0-9]{10}'),
     ],
   },
   {
@@ -316,7 +330,7 @@ export const resumeProfileGroups: Group[] = [
       select('proficiencyCode', '熟练度', proficiency, true),
       text('proficiencyText', '等级或成绩原文', 64),
       day('validUntil', '到期日期'),
-      code('conceptCode', '标准语言编码', 'languageName', 'language', 64),
+      code('conceptCode', '标准语言编码', 'languageName', 'language', 12, 'LA[A-Z0-9]{10}'),
     ],
   },
   {

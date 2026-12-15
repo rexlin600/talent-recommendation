@@ -10,9 +10,6 @@ from ._metadata import (
     catalog_revision_column,
     metadata,
     origin_column,
-    related_json_column,
-    relation_rules_column,
-    standard_code_column,
     state_column,
 )
 
@@ -45,9 +42,6 @@ kb_region = Table(
     ),
     state_column(),
     *audit_columns(),
-    standard_code_column(),
-    related_json_column(),
-    relation_rules_column(),
     catalog_revision_column(),
     comment="地区知识库",
     **MYSQL_TABLE_OPTIONS,

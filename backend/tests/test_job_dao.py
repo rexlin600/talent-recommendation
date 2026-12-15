@@ -621,11 +621,10 @@ class JobDAOMySQLTests(unittest.TestCase):
         )
         self.assertIsNone(self.dao.read_attempt_input(retry).jd_text)
         self.assertEqual(self.dao.read_source(old_id).jd_text, "第一行\n第二行")
-        self.dao.select_source(job_id, old_id, head.change_token, self.actor)
         head = self.dao.get(job_id)
         self.assertEqual(
-            (head.current_input_id, head.jd_text, head.file_id, head.source_locator),
-            (old_id, "第一行\n第二行", "test-original", {"page": 1}),
+            (head.current_input_id, head.jd_text),
+            (newer["source_id"], "更新的职位原文"),
         )
         self.assertEqual(len(self.dao.sources(job_id)), 2)
 

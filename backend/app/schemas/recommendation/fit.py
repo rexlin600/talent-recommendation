@@ -1,11 +1,10 @@
-from typing import Annotated, Literal
+from typing import Literal
 
-from pydantic import Field, model_validator
+from pydantic import Field
 
 from app.schemas.common.identifiers import RecordId
-from app.schemas.common.model import ApiModel, RequiredName
+from app.schemas.common.model import ApiModel
 from app.schemas.job.portrait import (
-    JobOccupationalTarget,
     JobPortraitEvidence,
     PortraitPriority,
     PortraitTier,
@@ -15,60 +14,14 @@ from app.schemas.talent.profile import ProfileEvidence
 
 
 class JobOption(ApiModel):
-    """可供人才画像对照的招聘岗位。"""
+    """可供推荐检索的招聘岗位。"""
 
-    id: RecordId = Field(description="可供人才画像对照的招聘岗位的记录 ID")
+    id: RecordId = Field(description="可供推荐检索的招聘岗位的记录 ID")
     title: str = Field(description="展示标题")
     company: str | None = Field(default=None, description="任职企业名称")
     change_token: str | None = Field(
         default=None, description="当前岗位版本令牌，提交变更时用于并发校验"
     )
-
-
-class FitTarget(ApiModel):
-    """岗位条件对照目标。"""
-
-    expected_profile_version: int = Field(
-        ge=1, description="预期的人才画像版本，版本变更时需重新读取"
-    )
-
-
-class CatalogTarget(FitTarget):
-    """使用知识库编码的对照目标。"""
-
-    kind: Literal["catalog"] = Field(description="业务类别，具体取值由该项约束限定")
-    job_id: RecordId = Field(description="岗位 ID")
-    expected_change_token: str | None = Field(
-        default=None,
-        min_length=1,
-        max_length=32,
-        description="上次读取的岗位画像变更令牌，防止覆盖其他人的校准",
-    )
-
-
-class ManualTarget(FitTarget):
-    """手工指定的对照目标。"""
-
-    kind: Literal["manual"] = Field(description="业务类别，具体取值由该项约束限定")
-    title: RequiredName = Field(description="展示标题")
-    required: list[RequiredName] = Field(
-        max_length=30, description="是否必须满足此项要求"
-    )
-    preferred: list[RequiredName] = Field(
-        default_factory=list, max_length=30, description="优先条件"
-    )
-    bonus: list[RequiredName] = Field(
-        default_factory=list, max_length=30, description="加分条件"
-    )
-
-    @model_validator(mode="after")
-    def has_requirements(self):
-        if not (self.required or self.preferred or self.bonus):
-            raise ValueError("请至少填写一项岗位要求")
-        return self
-
-
-Target = Annotated[CatalogTarget | ManualTarget, Field(discriminator="kind")]
 
 
 FitState = Literal["supported", "partial", "gap", "unknown"]
@@ -167,26 +120,3 @@ class OccupationalMatch(OccupationalMatchEvidence):
     additional_matches: list[OccupationalMatchEvidence] = Field(
         default_factory=list, description="同一维度下其他可核验的匹配证据"
     )
-
-
-class JobComparison(ApiModel):
-    """当前人才画像与指定岗位的逐项对照结果。"""
-
-    occupational_target: JobOccupationalTarget | None = Field(
-        default=None, description="岗位目标职位、行业及工作场景"
-    )
-    occupational_matches: list[OccupationalMatch] = Field(
-        default_factory=list, description="各职业维度的匹配证据与判定"
-    )
-    title: str = Field(description="展示标题")
-    profile_version: int = Field(description="当前生效的人才画像版本")
-    job_change_token: str | None = Field(
-        default=None, description="对照时岗位画像的变更令牌"
-    )
-    facet_version: int | None = Field(
-        default=None, description="本次判定采用的特征维度版本"
-    )
-    lexicon_version: int | None = Field(
-        default=None, description="生成或核验本次结果时使用的知识库版本"
-    )
-    results: list[RequirementResult] = Field(description="各项条件的核验结果")

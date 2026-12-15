@@ -10,9 +10,6 @@ from ._metadata import (
     catalog_revision_column,
     metadata,
     origin_column,
-    related_json_column,
-    relation_rules_column,
-    standard_code_column,
     state_column,
 )
 
@@ -65,9 +62,6 @@ kb_school = Table(
     Column("qs_year", mysql.SMALLINT(unsigned=True), comment="QS 世界大学排名年度"),
     state_column(),
     *audit_columns(),
-    standard_code_column(),
-    related_json_column(),
-    relation_rules_column(),
     catalog_revision_column(),
     comment="院校主数据",
     **MYSQL_TABLE_OPTIONS,

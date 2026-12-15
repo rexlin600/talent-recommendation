@@ -2,6 +2,7 @@
 
 import os
 import unittest
+from types import SimpleNamespace
 from uuid import uuid4
 
 from sqlalchemy import text
@@ -9,12 +10,15 @@ from sqlalchemy import text
 from app.core.config import Settings
 from app.core.database.engine import database_engine
 from app.dao.knowledge.catalog import current_lexicon_version
-from app.schemas.knowledge.skill_candidates import SkillDecision
+from app.common.util.knowledge_code import concept_code
+from app.models.knowledge import CATALOGS
+from app.schemas.knowledge.skill_candidates import BatchSkillDecision, SkillCandidateQuery, SkillDecision
+from app.services.knowledge.service import KnowledgeService
 from app.services.knowledge.skill_candidates import (
     Observation,
     publish_skill_candidates,
 )
-from app.services.knowledge.skill_review import decide_skill
+from app.services.knowledge.skill_review import decide_skill, skill_candidates
 from app.services.knowledge.skill_terms import extract_skill_terms
 
 
@@ -86,6 +90,45 @@ class SkillPublicationMySQLTests(unittest.TestCase):
             text("SELECT concept_code FROM kb_skill WHERE concept_name=:name"),
             {"name": name},
         ).scalar()
+
+    def test_unlinked_pending_term_can_be_reviewed_without_propagating_to_profiles(self):
+        label = "无来源技能候选" + uuid4().hex[:10]
+        code = concept_code("skill", label)
+        kb = CATALOGS["skill"].table
+        self.c.execute(kb.insert().values(
+            concept_code=code, concept_name=label, skill_kind="METHOD", state=3,
+            origin=3, created_by=self.actor, updated_by=self.actor,
+        ))
+        query = SkillCandidateQuery(code=code, includeUnlinked=True)
+        page = skill_candidates(self.c, query)
+        self.assertEqual(page.total, 1)
+        self.assertEqual(page.items[0].sources, [])
+        self.assertEqual(skill_candidates(self.c, SkillCandidateQuery(code=code)).total, 0)
+        receipt = decide_skill(self.c, code, SkillDecision(action="approve"), self.actor)
+        self.assertEqual((receipt.state, receipt.jobs_updated, receipt.talents_queued), (1, 0, 0))
+        self.assertEqual(skill_candidates(self.c, query).total, 0)
+
+    def test_batch_only_accepts_explicit_pending_codes_and_preserves_conflicts(self):
+        kb = CATALOGS["skill"].table
+        labels = [f"批量审核测试{uuid4().hex[:12]}" for _ in range(3)]
+        codes = [concept_code("skill", label) for label in labels]
+        self.c.execute(kb.insert(), [
+            {"concept_code": code, "concept_name": label, "skill_kind": "METHOD",
+             "state": state, "origin": 3, "created_by": self.actor, "updated_by": self.actor}
+            for code, label, state in zip(codes, labels, (3, 1, 3), strict=True)
+        ])
+        self.c.commit()
+        service = KnowledgeService(self.engine, None, SimpleNamespace(actor=self.actor))
+        body = BatchSkillDecision(codes=codes[:2], action="reject")
+        result = service.review_skill_batch(body)
+        self.assertEqual(result.applied, 1)
+        self.assertEqual([conflict.code for conflict in result.conflicts], [codes[1]])
+        states = dict(self.c.execute(
+            kb.select().with_only_columns(kb.c.concept_code, kb.c.state).where(kb.c.concept_code.in_(codes))
+        ).tuples().all())
+        self.assertEqual([states[code] for code in codes], [2, 1, 3])
+        retried = service.review_skill_batch(body)
+        self.assertEqual(retried.applied, 0)
 
     def test_same_candidate_is_one_reviewable_term_with_two_witnesses(self):
         self.publish("job", self.name)
@@ -237,7 +280,7 @@ class SkillPublicationMySQLTests(unittest.TestCase):
                 2,
             )
         response = desk.client.post(
-            f"/v1/knowledge/skill-candidates/{code}/decisions",
+            f"/v1/knowledge/operations/skill-candidates/{code}/decisions",
             json={"action": "approve"},
         )
         result = desk.envelope(response)
@@ -260,7 +303,7 @@ class SkillPublicationMySQLTests(unittest.TestCase):
         def reviewed_sources():
             payload = desk.envelope(
                 desk.client.get(
-                    "/v1/knowledge/skill-candidates", params={"q": "Figma", "state": 1}
+                    "/v1/knowledge/operations/skill-candidates", params={"q": "Figma", "state": 1}
                 )
             )
             return next(row for row in payload["list"] if row["code"] == code)

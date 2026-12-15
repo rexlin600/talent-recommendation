@@ -1626,19 +1626,19 @@ class JobPortraitMySQLTests(unittest.TestCase):
             self.assertNotEqual(
                 dao.get(self.job_id).current_input_id, receipt["source_id"]
             )
-            with self.assertRaisesRegex(BusinessError, "暂停招聘"):
-                dao.select_source(
-                    self.job_id,
-                    receipt["source_id"],
-                    dao.get(self.job_id).change_token,
-                    self.actor,
-                )
             self.set_status(dao, JobStatus.PAUSED)
-            dao.select_source(
-                self.job_id,
-                receipt["source_id"],
-                dao.get(self.job_id).change_token,
+            incoming = dao.ingest(
+                "portrait-test",
+                self.key,
+                "3",
+                sha256(replacement.encode()).hexdigest(),
+                1,
+                "job-parse-test",
                 self.actor,
+                jd_text=replacement,
+            )
+            self.assertEqual(
+                dao.get(self.job_id).current_input_id, incoming["source_id"]
             )
             self.assertEqual(dao.get(self.job_id).jd_text, replacement)
 

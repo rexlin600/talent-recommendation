@@ -1,5 +1,5 @@
 <script setup lang="ts" generic="T extends { id: string }">
-import { computed, onBeforeUnmount, onMounted, ref, useId } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { ArrowLeft, ArrowRight, Files, Setting } from '@element-plus/icons-vue'
 
 type Column = {
@@ -30,6 +30,8 @@ const props = defineProps<{
   label: string
   busy?: boolean
   enforceMinWidths?: boolean
+  horizontalTable?: boolean
+  headerOnly?: boolean
 }>()
 const page = defineModel<number>('page', { required: true })
 const pageSize = defineModel<number>('pageSize', { required: true })
@@ -40,7 +42,7 @@ const storageKey = 'recruitment-table-' + props.tableId
 const defaults = (): Layout => ({
   order: props.columns.map(col => col.key),
   widths: {},
-  hidden: props.columns.filter(col => col.defaultHidden && !col.required).map(col => col.key),
+  hidden: props.headerOnly ? [] : props.columns.filter(col => col.defaultHidden && !col.required).map(col => col.key),
 })
 const layout = ref<Layout>(defaults())
 const settingsOpen = ref(false)
@@ -111,7 +113,7 @@ try {
   if (Array.isArray(saved?.order)) {
     const keys = defaults().order
     const order = [...new Set(saved.order.filter(key => keys.includes(key)))]
-    const hideable = new Set(props.columns.filter(column => !column.required).map(column => column.key))
+    const hideable = new Set(props.headerOnly ? [] : props.columns.filter(column => !column.required).map(column => column.key))
     const storedHidden = Array.isArray(saved.hidden) ? saved.hidden.filter(key => hideable.has(key)) : []
     // The previous layout stored every visible column in order and had no hidden field.
     layout.value.hidden = [
@@ -250,6 +252,14 @@ function toggleRows(ids: string[], checked: boolean) {
   selected.value = [...next]
 }
 
+watch(
+  () => props.rows,
+  () => {
+    if (props.horizontalTable) tableViewport.value?.scrollTo({ top: 0 })
+  },
+  { flush: 'post' },
+)
+
 function scrollTable(event: KeyboardEvent) {
   const viewport = tableViewport.value
   if (!viewport || viewport.scrollWidth <= viewport.clientWidth) return
@@ -260,7 +270,7 @@ function scrollTable(event: KeyboardEvent) {
 </script>
 
 <template>
-  <div class="register-caption">
+  <div v-if="!headerOnly" class="register-caption">
     <div v-if="selected?.length && $slots.selection" class="table-feedback">
       <slot name="selection" />
     </div>
@@ -283,7 +293,7 @@ function scrollTable(event: KeyboardEvent) {
     </div>
   </div>
 
-  <div v-show="settingsOpen" :id="settingsId" class="column-panel">
+  <div v-if="!headerOnly" v-show="settingsOpen" :id="settingsId" class="column-panel">
     <div class="column-panel-heading">
       <p>勾选要显示的列，使用箭头调序。</p>
       <button class="text-button" type="button" @click="reset">恢复默认</button>
@@ -336,7 +346,7 @@ function scrollTable(event: KeyboardEvent) {
   <div
     ref="tableViewport"
     class="register-overflow"
-    :class="{ 'resizing-table': resizing }"
+    :class="{ 'resizing-table': resizing, 'horizontal-table': horizontalTable }"
     tabindex="0"
     :aria-label="label + '表格滚动区域'"
     @keydown.self="scrollTable"
@@ -376,6 +386,7 @@ function scrollTable(event: KeyboardEvent) {
             draggable="true"
             :class="{ 'column-dragging': dragKey === column.key }"
             :data-column="column.key"
+            :aria-label="column.label"
             :data-drop-side="dropTarget?.key === column.key ? dropTarget.side : undefined"
             @dragstart="startDrag($event, column.key)"
             @dragover="dragOver($event, column.key)"
@@ -423,7 +434,7 @@ function scrollTable(event: KeyboardEvent) {
             </label>
           </td>
           <td v-for="column in columns" :key="column.key" role="cell" :data-column="column.key">
-            <span class="mobile-cell-label" aria-hidden="true">{{ column.label }}</span>
+            <span v-if="!horizontalTable" class="mobile-cell-label" aria-hidden="true">{{ column.label }}</span>
             <slot name="cell" :row="row" :column="column.key" />
           </td>
         </tr>
@@ -437,7 +448,8 @@ function scrollTable(event: KeyboardEvent) {
     <slot v-if="!busy" name="empty" />
   </div>
 
-  <footer class="register-pagination">
+  <slot v-if="$slots.pagination" name="pagination" />
+  <footer v-else class="register-pagination">
     <span>{{
       total
         ? '第 ' +

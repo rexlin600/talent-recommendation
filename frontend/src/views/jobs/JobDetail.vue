@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { originalFileHref } from '../../api/files'
 import { parsingApi } from '../../api/parsing'
+import { useOperationRecords } from '../../composables/useOperationRecords'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   jobApi,
@@ -9,7 +10,6 @@ import {
   jobPublishBlocker,
   jobQualityStatuses,
   jobStatuses,
-  type JobActivity,
   type JobDetail,
   type JobPortrait,
   type JobProfileInput,
@@ -19,16 +19,16 @@ import {
   type JobStatus,
 } from '../../api/jobs'
 import { ApiError } from '../../api/client'
-import DrawerActions from '../../components/management/DrawerActions.vue'
+import type { components } from '../../api/schema'
 import RecordDrawer from '../../components/management/RecordDrawer.vue'
 import RecordHistory from '../../components/management/RecordHistory.vue'
 import RecordStatus from '../../components/management/RecordStatus.vue'
 import RecordTime from '../../components/management/RecordTime.vue'
 import { occupationDimensions } from '../../domain/jobRequirementTiers'
 import { dateLabel } from '../../domain/recruitment'
-import JobCreateDialog from './JobCreateDialog.vue'
 import JobFieldEvidence from './JobFieldEvidence.vue'
 import JobProfilePanel from './JobProfilePanel.vue'
+import JobParseReviewPanel from './JobParseReviewPanel.vue'
 import JobPortraitPanel from './JobPortraitPanel.vue'
 import JobRecordFacts from './JobRecordFacts.vue'
 import {
@@ -107,13 +107,19 @@ onMounted(() => {
 onBeforeUnmount(() => portraitChannel?.close())
 const conditionEvidenceLoading = ref(false)
 const conditionEvidenceError = ref('')
-const action = ref<'edit' | 'add' | 'recruiting' | 'replace'>()
+const action = ref<'edit' | 'add' | 'recruiting'>()
 const data = ref<JobDetail>()
 const sources = ref<JobSource[]>([])
-const activity = ref<JobActivity[]>([])
 const selectedSourceId = ref('')
 const evidenceSourceId = ref('')
 const evidenceAttemptId = ref('')
+const showParseReview = ref(false)
+watch(
+  () => props.id,
+  () => {
+    showParseReview.value = false
+  },
+)
 const loading = ref(true)
 const busy = ref(false)
 const error = ref('')
@@ -121,13 +127,29 @@ const notice = ref('')
 const reload = ref(0)
 const recruitingDraft = ref<JobRecordFields>()
 const editor = ref<JobProfileInput>({ profile: {}, details: {} })
-const replacement = ref<{ id: string; editToken: number; profile: JobRecordFields; jdText: string }>()
 let actionToken: number
 let editBaseline: JobProfileInput
 const actionError = ref<HTMLElement>()
 const panel = ref<HTMLDivElement>()
-const activityError = ref('')
-const activityLoading = ref(false)
+const {
+  records: activity,
+  error: activityError,
+  loading: activityLoading,
+} = useOperationRecords(
+  'job',
+  () => props.id,
+  () => tab.value === 'logs',
+  reload,
+)
+const sourceLoading = ref(false)
+const sourceError = ref('')
+const sourcesView = computed(() =>
+  tab.value === 'source' ? 'sources' : ['evidence', 'logs'].includes(tab.value) ? 'history' : undefined,
+)
+const showPortraitEvidence = ref(false)
+watch(tab, value => {
+  if (value !== 'evidence') showPortraitEvidence.value = false
+})
 
 const profile = computed(() => data.value?.profile)
 const job = computed(() => data.value?.job)
@@ -188,17 +210,43 @@ const evidenceAttempt = computed(() => {
     attempts[0]
   )
 })
+const selectedParseEvidence = ref<components['schemas']['ParseEvidence']>()
+const parseReadError = ref('')
+const parseReadLoading = ref(false)
+
+watch(
+  [
+    tab,
+    () => props.id,
+    () => {
+      const attempt = tab.value === 'evidence' ? evidenceAttempt.value : undefined
+      return attempt?.snapshot ? attempt.id : undefined
+    },
+  ],
+  async ([activeTab, jobId, taskId], _previous, onCleanup) => {
+    const controller = new AbortController()
+    onCleanup(() => controller.abort())
+    selectedParseEvidence.value = undefined
+    parseReadError.value = ''
+    parseReadLoading.value = false
+    if (!taskId || activeTab !== 'evidence') return
+    parseReadLoading.value = true
+    try {
+      const value = await parsingApi.evidence('job', jobId, taskId, controller.signal)
+      if (!controller.signal.aborted) selectedParseEvidence.value = value
+    } catch (cause) {
+      if (!controller.signal.aborted) parseReadError.value = jobError(cause)
+    } finally {
+      if (!controller.signal.aborted) parseReadLoading.value = false
+    }
+  },
+  { immediate: true },
+)
 const parseState = computed(() => job.value?.latestParseStatus)
 const running = computed(() => parseState.value === 1 || parseState.value === 2)
 const recruiting = computed(() => job.value?.status === 2)
 const canEdit = computed(() => Boolean(job.value?.hasArchive) && !running.value && !recruiting.value)
 const canPublish = computed(() => job.value && !jobPublishBlocker(job.value))
-const sourceNeedsCorrection = computed(
-  () =>
-    !recruiting.value &&
-    !running.value &&
-    (parseState.value === 4 || job.value?.latestParseQualityStatus === 3),
-)
 const stateChoices = Object.entries(jobStatuses).map(
   ([value, label]) => [Number(value) as JobStatus, label] as const,
 )
@@ -211,18 +259,11 @@ const recruitingFields = computed<JobField[]>(() =>
         options: stateChoices.map(([value, label]) => [
           value,
           label,
-          (value === 2 && !recruiting.value) || (value === 1 && recruiting.value),
+          (value === 2 && !recruiting.value && !canPublish.value) || (value === 1 && recruiting.value),
         ]),
       }
     return field.key === 'openHeadcount' ? { ...field, max: 4294967295 } : field
   }),
-)
-const primaryAction = computed(() => {
-  if (canPublish.value) return { label: '发布', run: publishProfile }
-  return { label: '招聘状态', run: startRecruiting }
-})
-const hasMoreActions = computed(
-  () => primaryAction.value.run !== startRecruiting || sourceNeedsCorrection.value,
 )
 const activityLabels: Record<string, string> = {
   create: '录入岗位',
@@ -236,6 +277,8 @@ const activityLabels: Record<string, string> = {
   initialize_recruiting: '初始化招聘缺口',
   select_source: '选用岗位来源',
   replace_source: '补录岗位来源',
+  cancel_job_parse: '取消解析',
+  review_job_parse: '复核解析结果',
 }
 const history = computed(() => {
   const operations = activity.value.map(item => ({
@@ -269,34 +312,81 @@ const history = computed(() => {
 })
 
 watch(
-  reload,
-  (_, __, onCleanup) => {
+  [() => props.id, reload],
+  ([id], _, onCleanup) => {
     const controller = new AbortController()
     let timer: ReturnType<typeof setTimeout> | undefined
     onCleanup(() => {
       controller.abort()
       clearTimeout(timer)
     })
+    if (data.value?.job.id !== id) data.value = undefined
     loading.value = !data.value
     async function load(polling = false) {
-      const results = await Promise.allSettled([
-        jobApi.detail(props.id, controller.signal),
-        parsingApi.history('job', props.id, controller.signal),
-      ])
-      if (controller.signal.aborted) return
-      const [detail, sourceList] = results
-      loading.value = false
-      if (detail.status === 'fulfilled') {
+      try {
+        const detail = await jobApi.detail(id, controller.signal)
+        if (controller.signal.aborted) return
         const previous = data.value
-        data.value = detail.value
-        if (polling && previous?.job.latestParseStatus !== detail.value.job.latestParseStatus) emit('changed')
+        data.value = detail
+        error.value = ''
+        if (polling && previous?.job.latestParseStatus !== detail.job.latestParseStatus) emit('changed')
+      } catch (cause) {
+        if (!controller.signal.aborted) error.value = jobError(cause, '无法读取岗位详情。')
+      } finally {
+        if (!controller.signal.aborted) {
+          loading.value = false
+          if (running.value && tab.value === 'profile') {
+            timer = setTimeout(
+              () => {
+                if (tab.value === 'profile') void load(true)
+              },
+              error.value ? 5000 : 2500,
+            )
+          }
+        }
       }
-      if (sourceList.status === 'fulfilled') sources.value = sourceList.value
-      const failed = results.find(result => result.status === 'rejected')
-      error.value = failed ? jobError(failed.reason, '无法读取岗位详情。') : ''
-      if (running.value) timer = setTimeout(() => void load(true), failed ? 5000 : 2500)
     }
     void load()
+  },
+  { immediate: true },
+)
+
+watch(
+  [() => props.id, reload, sourcesView],
+  ([id, , view], previous, onCleanup) => {
+    if (previous?.[0] !== id) {
+      sources.value = []
+      selectedSourceId.value = ''
+      evidenceSourceId.value = ''
+      evidenceAttemptId.value = ''
+    }
+    sourceError.value = ''
+    sourceLoading.value = Boolean(view && !sources.value.length)
+    if (!view) return
+    const controller = new AbortController()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    onCleanup(() => {
+      controller.abort()
+      clearTimeout(timer)
+    })
+    async function loadSources() {
+      try {
+        const result = await (view === 'sources'
+          ? parsingApi.jobSources(id, controller.signal)
+          : parsingApi.history('job', id, controller.signal))
+        if (controller.signal.aborted) return
+        sources.value = result
+        sourceError.value = ''
+        if (result.some(source => source.attempts.some(item => item.status === 1 || item.status === 2))) {
+          timer = setTimeout(() => void loadSources(), 2500)
+        }
+      } catch (cause) {
+        if (!controller.signal.aborted) sourceError.value = jobError(cause, '无法读取来源和解析记录。')
+      } finally {
+        if (!controller.signal.aborted) sourceLoading.value = false
+      }
+    }
+    void loadSources()
   },
   { immediate: true },
 )
@@ -306,14 +396,15 @@ watch(
     () => props.id,
     reload,
     portraitReload,
+    showPortraitEvidence,
     () => job.value?.archiveConfirmed,
     () => job.value?.editToken,
     tab,
   ],
-  ([id, , , confirmed], _, onCleanup) => {
+  ([id, , , opened, confirmed], _, onCleanup) => {
     publishedPortrait.value = undefined
     conditionEvidenceError.value = ''
-    conditionEvidenceLoading.value = Boolean(confirmed) && tab.value === 'evidence'
+    conditionEvidenceLoading.value = opened && Boolean(confirmed) && tab.value === 'evidence'
     if (!conditionEvidenceLoading.value) return
     const controller = new AbortController()
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -343,25 +434,6 @@ watch(
   { immediate: true },
 )
 
-watch([tab, reload], ([current], _, onCleanup) => {
-  if (current !== 'logs') return
-  const controller = new AbortController()
-  onCleanup(() => controller.abort())
-  activityError.value = ''
-  activityLoading.value = true
-  void jobApi
-    .activity(props.id, controller.signal)
-    .then(rows => {
-      if (!controller.signal.aborted) activity.value = rows
-    })
-    .catch(cause => {
-      if (!controller.signal.aborted) activityError.value = jobError(cause, '无法读取操作记录。')
-    })
-    .finally(() => {
-      if (!controller.signal.aborted) activityLoading.value = false
-    })
-})
-
 function inlineBlock(key = editBlock.value) {
   return Array.from(panel.value?.querySelectorAll<HTMLElement>('[data-job-edit-block]') ?? []).find(
     element => element.dataset.jobEditBlock === key,
@@ -381,10 +453,18 @@ watch(editBlock, async value => {
 
 function changeTab(value: typeof tab.value) {
   if (inlineAction.value && value !== tab.value) closeAction()
+  const returningToProfile = value === 'profile' && tab.value !== value
   tab.value = value
+  if (returningToProfile) reload.value++
   notice.value = ''
   const scroller = panel.value?.closest('.drawer-body')
   if (scroller) scroller.scrollTop = 0
+}
+
+function parseReviewResolved() {
+  showParseReview.value = false
+  reload.value++
+  emit('changed')
 }
 
 function closeDrawer() {
@@ -485,24 +565,6 @@ function startRecruiting() {
   }
   action.value = 'recruiting'
   editBlock.value = 'recruiting:招聘状态与缺口'
-  error.value = ''
-}
-
-function startReplacement(event?: MouseEvent) {
-  const current = data.value
-  if (!current || busy.value || recruiting.value) return
-  if (event?.currentTarget instanceof HTMLElement) event.currentTarget.focus({ preventScroll: true })
-  const fields = copyJobFacts(current.profile)
-  fields.title ||= current.job.title
-  fields.companyName ||= current.job.companyName
-  fields.workCity ||= current.job.workCity
-  replacement.value = {
-    id: props.id,
-    editToken: current.job.editToken,
-    profile: fields,
-    jdText: originalText.value ?? '',
-  }
-  action.value = 'replace'
   error.value = ''
 }
 
@@ -614,25 +676,16 @@ function updateRecruiting() {
   }
   void mutate(
     () =>
-      jobApi.recruiting(props.id, {
-        editToken: actionToken,
-        status: current.status as JobStatus,
-        openHeadcount: current.openHeadcount as number | null,
-        recruitingStartedOn: current.recruitingStartedOn as string | null,
-        recruitingEndsOn: current.recruitingEndsOn as string | null,
+      jobApi.save(props.id, actionToken, {
+        recruiting: {
+          status: current.status as JobStatus,
+          openHeadcount: current.openHeadcount as number | null,
+          recruitingStartedOn: current.recruitingStartedOn as string | null,
+          recruitingEndsOn: current.recruitingEndsOn as string | null,
+        },
       }),
     '已更新招聘状态。',
   )
-}
-
-function sourceReplaced() {
-  closeAction()
-  selectedSourceId.value = ''
-  evidenceSourceId.value = ''
-  evidenceAttemptId.value = ''
-  changeTab('source')
-  reload.value++
-  emit('changed')
 }
 
 function sourceLabel(source: JobSource) {
@@ -681,34 +734,16 @@ function discardAndReload() {
       >
         {{ label }}
       </button>
-      <DrawerActions v-if="job" label="岗位操作" :disabled="busy || loading || inlineAction">
+      <div v-if="job && canPublish" class="job-publish-actions" role="group" aria-label="岗位操作">
         <button
           type="button"
           class="register-button primary"
           :disabled="busy || loading || inlineAction"
-          @click="primaryAction.run()"
+          @click="publishProfile"
         >
-          {{ primaryAction.label }}
+          发布
         </button>
-        <template v-if="hasMoreActions" #more>
-          <button
-            v-if="primaryAction.run !== startRecruiting"
-            type="button"
-            :disabled="busy || loading"
-            @click="startRecruiting"
-          >
-            招聘状态
-          </button>
-          <button
-            v-if="sourceNeedsCorrection"
-            type="button"
-            :disabled="busy || loading"
-            @click="startReplacement()"
-          >
-            补录岗位来源
-          </button>
-        </template>
-      </DrawerActions>
+      </div>
     </template>
     <div ref="panel" class="drawer-stack job-detail-content">
       <p v-if="error && !inlineAction" ref="actionError" class="register-warning" tabindex="-1" role="alert">
@@ -826,15 +861,6 @@ function discardAndReload() {
                   class="register-button record-original-download"
                   >下载原件</a
                 >
-                <button
-                  v-if="!recruiting"
-                  type="button"
-                  class="text-button"
-                  :disabled="busy"
-                  @click="startReplacement"
-                >
-                  补录岗位来源
-                </button>
               </div>
             </div>
             <label v-if="shownSource" class="form-field job-source-selector"
@@ -866,6 +892,9 @@ function discardAndReload() {
             <ul v-if="shownSource?.extractionWarnings?.length" class="secondary">
               <li v-for="warning in shownSource.extractionWarnings" :key="warning">{{ warning }}</li>
             </ul>
+            <p v-if="sourceLoading" class="secondary" role="status">正在读取岗位来源…</p>
+            <p v-else-if="sourceError" class="secondary" role="alert">{{ sourceError }}</p>
+            <p v-else-if="parseReadError" class="secondary" role="alert">{{ parseReadError }}</p>
             <div
               v-if="originalText?.trim()"
               class="record-original-text"
@@ -885,7 +914,17 @@ function discardAndReload() {
             <div class="detail-section-heading">
               <h3>字段与原文证据</h3>
               <div v-if="job.archiveConfirmed" class="job-summary-review" aria-label="岗位词条匹配">
-                <span v-if="mappingReview">已匹配 {{ mappingReview.matched }}/{{ mappingReview.total }}</span>
+                <button
+                  v-if="!showPortraitEvidence"
+                  type="button"
+                  class="text-button"
+                  @click="showPortraitEvidence = true"
+                >
+                  查看画像依据和词条匹配
+                </button>
+                <span v-else-if="mappingReview"
+                  >已匹配 {{ mappingReview.matched }}/{{ mappingReview.total }}</span
+                >
                 <span v-else-if="conditionEvidenceLoading" role="status">正在读取词条匹配…</span>
                 <button
                   v-else-if="conditionEvidenceError"
@@ -897,7 +936,7 @@ function discardAndReload() {
                 </button>
                 <RouterLink
                   :to="{
-                    name: 'knowledge',
+                    name: 'knowledge-mappings',
                     query: { jobId: id, view: 'term', subjectType: 'job', status: 'pending' },
                   }"
                   class="text-button"
@@ -929,7 +968,15 @@ function discardAndReload() {
                 </select>
               </label>
             </div>
-            <JobFieldEvidence v-if="evidenceAttempt?.snapshot" :snapshot="evidenceAttempt.snapshot" />
+            <JobFieldEvidence
+              v-if="evidenceAttempt?.snapshot"
+              :snapshot="evidenceAttempt.snapshot"
+              :evidence="selectedParseEvidence"
+              :loading="parseReadLoading"
+              :error="parseReadError"
+            />
+            <p v-else-if="sourceLoading" class="secondary" role="status">正在读取岗位来源…</p>
+            <p v-else-if="sourceError" class="secondary" role="alert">{{ sourceError }}</p>
             <p v-else class="secondary">
               {{ evidenceAttempt?.failureReason || '本次尝试暂无可用的解析快照。' }}
             </p>
@@ -981,29 +1028,13 @@ function discardAndReload() {
             <p v-else-if="activityError" class="register-warning" role="alert">{{ activityError }}</p>
             <RecordHistory v-else :history="history" />
           </section>
-          <p v-if="!sources.length" class="secondary">暂无来源和解析记录。</p>
+          <p v-if="sourceLoading" class="secondary" role="status">正在读取来源和解析记录…</p>
+          <p v-else-if="sourceError" class="secondary" role="alert">{{ sourceError }}</p>
+          <p v-else-if="!sources.length" class="secondary">暂无来源和解析记录。</p>
           <section v-for="source in sources" :key="source.id" class="detail-section">
             <div class="detail-section-heading job-source-heading">
               <h3>{{ sourceLabel(source) }}</h3>
               <span v-if="source.selected" class="record-tag">当前来源</span>
-              <button
-                v-else-if="
-                  !recruiting && (source.id === sourceForProfile?.id || source.jdText || source.originalUrl)
-                "
-                type="button"
-                class="text-button"
-                :disabled="busy"
-                @click="
-                  mutate(
-                    () => jobApi.selectSource(id, source.id, job!.editToken),
-                    source.id === sourceForProfile?.id
-                      ? '已选用该来源。'
-                      : '已选用来源，解析完成后更新岗位。',
-                  )
-                "
-              >
-                选为当前来源
-              </button>
               <button
                 v-if="!source.attempts.length && canRetry(source)"
                 type="button"
@@ -1042,6 +1073,28 @@ function discardAndReload() {
                   查看证据
                 </button>
                 <button
+                  v-if="attempt.status === 1 || attempt.status === 2"
+                  type="button"
+                  class="text-button"
+                  :disabled="busy"
+                  @click="
+                    mutate(
+                      () => parsingApi.cancelParse('job', id, { taskId: attempt.id }),
+                      '已取消该次解析。',
+                    )
+                  "
+                >
+                  取消解析
+                </button>
+                <button
+                  v-if="attempt.reviewPending"
+                  type="button"
+                  class="text-button"
+                  @click="showParseReview = true"
+                >
+                  查看解析冲突
+                </button>
+                <button
                   v-if="index === 0 && canRetry(source)"
                   type="button"
                   class="text-button"
@@ -1057,20 +1110,25 @@ function discardAndReload() {
                 </button>
               </li>
             </ul>
+            <JobParseReviewPanel
+              v-if="source.selected && showParseReview"
+              :job-id="id"
+              @close="showParseReview = false"
+              @resolved="parseReviewResolved"
+            />
           </section>
         </template>
       </template>
     </div>
   </RecordDrawer>
-  <JobCreateDialog
-    v-if="action === 'replace' && replacement"
-    :replacing="replacement"
-    @close="closeAction"
-    @created="sourceReplaced"
-  />
 </template>
 
 <style scoped>
+.job-publish-actions {
+  margin-inline-start: auto;
+  align-self: center;
+}
+
 .job-detail-summary {
   padding: 14px clamp(14px, 2.2%, 24px);
   border-radius: 10px;

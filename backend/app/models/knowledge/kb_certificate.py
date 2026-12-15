@@ -8,11 +8,9 @@ from app.models.table_columns import MYSQL_TABLE_OPTIONS, audit_columns, primary
 from ._metadata import (
     aliases_column,
     catalog_revision_column,
+    concept_code_check,
     metadata,
     origin_column,
-    related_json_column,
-    relation_rules_column,
-    standard_code_column,
     state_column,
 )
 
@@ -20,6 +18,12 @@ kb_certificate = Table(
     "kb_certificate",
     metadata,
     primary_id(comment="主键"),
+    Column(
+        "concept_code",
+        mysql.CHAR(12, collation="utf8mb4_bin"),
+        nullable=False,
+        comment="标准证书编码",
+    ),
     Column(
         "certificate_name", mysql.VARCHAR(192), nullable=False, comment="证书标准名称"
     ),
@@ -39,6 +43,7 @@ kb_certificate = Table(
         mysql.SMALLINT(unsigned=True),
         comment="标准有效期月数 0 长期有效、NULL 未知或因发证批次而异",
     ),
+    Column("validity_days", mysql.SMALLINT(unsigned=True), comment="不足整月或按天计的有效期"),
     Column(
         "usage_scope",
         mysql.TINYINT(unsigned=True),
@@ -46,14 +51,13 @@ kb_certificate = Table(
     ),
     Column("industry_json", mysql.JSON(none_as_null=True), comment="适用行业编码"),
     state_column(),
+    concept_code_check("certificate"),
     *audit_columns(),
-    standard_code_column(),
-    related_json_column(),
-    relation_rules_column(),
     catalog_revision_column(),
     comment="证书主数据",
     **MYSQL_TABLE_OPTIONS,
 )
+Index("uk_kb_certificate_code", kb_certificate.c.concept_code, unique=True)
 Index("idx_kb_certificate_revision", kb_certificate.c.catalog_revision)
 Index(
     "idx_kb_certificate_name",

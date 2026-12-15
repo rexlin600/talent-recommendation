@@ -299,25 +299,29 @@ class CareerRiskTests(unittest.TestCase):
                 ]["items"]
             )
 
-    def test_snapshot_includes_enabled_ancestor_and_canonical_families(self):
+    def test_position_snapshot_uses_enabled_ancestor_without_redirect(self):
         engine = create_engine("sqlite://")
         self.addCleanup(engine.dispose)
         with engine.begin() as connection:
             connection.exec_driver_sql(
                 "CREATE TABLE kb_position (id INTEGER, concept_code TEXT, concept_name TEXT, "
-                "state INTEGER,is_deleted INTEGER,level_no INTEGER,parent_code TEXT,standard_code TEXT)"
+                "state INTEGER,is_deleted INTEGER,level_no INTEGER,parent_code TEXT)"
             )
             connection.exec_driver_sql(
-                "INSERT INTO kb_position VALUES (1,'F','财务',1,0,1,NULL,NULL),"
-                "(2,'R','会计',1,0,2,'F',NULL),(3,'A','别名',1,0,2,'X','R'),"
-                "(4,'X','已停用',2,0,1,NULL,NULL)"
+                "INSERT INTO kb_position VALUES (1,'F','财务',1,0,1,NULL),"
+                "(2,'R','会计',1,0,2,'F'),(3,'A','旧职位',1,0,2,'X'),"
+                "(4,'X','已停用',2,0,1,NULL)"
             )
             frozen = _knowledge(
-                connection, {"resume_intent": [{"expected_position_concept_code": "A"}]}
+                connection,
+                {"resume_intent": [
+                    {"expected_position_concept_code": "R"},
+                    {"expected_position_concept_code": "A"},
+                ]},
             )
             self.assertEqual(set(frozen["position"]), {"A", "R", "F"})
             self.assertEqual(frozen["position"]["R"]["parent_code"], "F")
-            self.assertEqual(frozen["position"]["A"]["standard_code"], "R")
+            self.assertNotIn("standard_code", frozen["position"]["R"])
 
     def test_gaps_are_complete_uncovered_months_and_recompute_on_adoption(self):
         first = job(1, "A", "2023-01-01", "2024-03-01")

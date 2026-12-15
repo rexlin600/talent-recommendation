@@ -6,6 +6,7 @@ from uuid import UUID
 
 from pydantic import Field, StringConstraints, model_validator
 
+from app.common.util.knowledge_code import code_pattern
 from app.schemas.common.identifiers import RecordId
 from app.schemas.common.model import ApiModel, Reason, RequiredName
 from app.schemas.common.request import PageRequest
@@ -105,8 +106,13 @@ class NewTerm(ApiModel):
         default=None, description="区分同名标准词的限定值"
     )
     industry_code: str | None = Field(
-        default=None, pattern=r"^HY[0-9]{6}$", description="标准行业编码"
+        default=None, pattern=code_pattern("industry"), description="标准行业编码"
     )
+    language_tag: Literal["大语种", "小语种", "方言", "标准语"] | None = Field(
+        default=None, description="单选语种标签"
+    )
+    language_tags: list[str] | None = Field(default=None, min_length=1, max_length=1, description="每条词只保存一个语种标签")
+    language_kind: str | None = Field(default=None, min_length=1, max_length=32, description="语言词条的语种类别")
     certificate_type: int | None = Field(
         default=None,
         ge=1,
@@ -203,6 +209,18 @@ class MappingSelection(ApiModel):
     revision: int = Field(ge=0, description="当前记录修订号，更新时需校验")
 
 
+class MappingGroupScope(ApiModel):
+    """本次明确授权处理的整组词义和来源排除项。"""
+
+    sense: ShortText = Field(description="目录内的精确词义分组标识")
+    token: str = Field(
+        pattern=r"^[0-9a-f]{64}$", description="整组来源与修订的版本令牌"
+    )
+    exclude_ids: list[RecordId] = Field(
+        default_factory=list, max_length=2000, description="本次不处理的来源记录"
+    )
+
+
 class MappingDecision(ApiModel):
     """原词绑定、创建或跳过的审核决定。"""
 
@@ -212,7 +230,10 @@ class MappingDecision(ApiModel):
     )
     catalog: CatalogName = Field(description="业务所属的标准词库类别")
     items: list[MappingSelection] = Field(
-        min_length=1, max_length=200, description="本次选中并共同审核的映射来源"
+        max_length=200, description="逐项选择的映射来源；整组决定使用 group"
+    )
+    group: MappingGroupScope | None = Field(
+        default=None, description="整组审核范围，可排除具体来源"
     )
     target_reference: ShortText | None = Field(default=None, description="生效目标")
     new_term: NewTerm | None = Field(default=None, description="待创建的标准词信息")
@@ -224,6 +245,12 @@ class MappingDecision(ApiModel):
 
     @model_validator(mode="after")
     def valid_decision(self):
+        if bool(self.items) == bool(self.group):
+            raise ValueError("请选择逐项来源或整组词义，不能同时提交")
+        if self.group and len(set(self.group.exclude_ids)) != len(
+            self.group.exclude_ids
+        ):
+            raise ValueError("排除的来源记录不能重复")
         if len({item.id for item in self.items}) != len(self.items):
             raise ValueError("每个字段仅可提交一次")
         if (self.action == "bind") != bool(self.target_reference):
@@ -232,8 +259,8 @@ class MappingDecision(ApiModel):
             raise ValueError("新增并绑定时须填写新词条")
         if self.catalog == "region" and self.action == "create":
             raise ValueError("行政区划须绑定已登记的标准代码")
-        if self.publish_alias and self.action not in ("bind", "create"):
-            raise ValueError("只有新增或绑定时可登记别名")
+        if self.publish_alias and self.action != "bind":
+            raise ValueError("只有绑定现有词条时可登记别名")
         return self
 
 

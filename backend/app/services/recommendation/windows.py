@@ -33,7 +33,6 @@ from app.models.recommendation import (
     recommend_window,
     recommend_window_item,
 )
-from app.models.system import sys_talent_search_refresh
 from app.models.talent import talent
 from app.schemas.job.portrait import PORTRAIT_KIND_DIMENSIONS, canonical_portrait_tier
 from app.schemas.recommendation.workspace import (
@@ -183,28 +182,6 @@ def _verified_recall(connection, lanes, today, upper, *, channels=None):
     }
     if not owners:
         return []
-    indexed = {
-        hit["talent_id"]
-        for hits in lanes
-        for hit in hits
-        if hit.get("channel") != "skill" and hit["talent_id"] <= upper
-    }
-    queue = sys_talent_search_refresh.c
-    latest = (
-        {
-            row["talent_id"]: row
-            for row in connection.execute(
-                select(
-                    queue.talent_id,
-                    queue.generation,
-                    queue.applied_generation,
-                    queue.vector_applied_generation,
-                ).where(queue.talent_id.in_(indexed))
-            ).mappings()
-        }
-        if indexed
-        else {}
-    )
     rows = {row["id"]: row for row in candidate_rows(connection, today, owners=owners)}
     publications = current_publications(connection, rows.values(), for_directory=True)
     fusion = {}
@@ -222,19 +199,11 @@ def _verified_recall(connection, lanes, today, upper, *, channels=None):
             publication = publications.get(owner)
             if publication is None:
                 continue
-            if hit.get("channel") != "skill":
-                freshness = latest.get(owner)
-                channel = (
-                    "vector_applied_generation"
-                    if hit.get("channel") == "vector"
-                    else "applied_generation"
-                )
-                if (
-                    freshness is None
-                    or freshness["generation"] != hit["generation"]
-                    or freshness[channel] != hit["generation"]
-                ):
-                    continue
+            if (
+                hit.get("channel") != "skill"
+                and hit.get("generation") != row["version"]
+            ):
+                continue
             if hit.get("channel") == "vector" and (
                 hit.get("resume_id") != publication["published_resume_id"]
                 or hit.get("resume_revision")

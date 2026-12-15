@@ -94,12 +94,12 @@ text {font-family:"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;
 <g id="inputs" data-graph-role="container" data-graph-bounds="44 366 1070 890">
 <rect x="44" y="366" width="1026" height="524" rx="16" fill="#e6f4ee" stroke="#11695e" stroke-width="1.6" data-graph-role="container" fill-opacity=".5" stroke-dasharray="2 5"/>
 <text x="68" y="409" font-size="27" font-weight="740" fill="#11695e" text-anchor="start" class="">三种业务来源</text>
-<text x="1046" y="408" font-size="17" font-weight="550" fill="#11695e" text-anchor="end" class="code">audit_kb_mapping_occurrence</text>
+<text x="1046" y="408" font-size="17" font-weight="550" fill="#11695e" text-anchor="end" class="code">ops_kb_term_occurrence</text>
 </g>
 <g id="matching" data-graph-role="container" data-graph-bounds="1116 366 2260 890">
 <rect x="1116" y="366" width="1144" height="524" rx="16" fill="#f1ebfa" stroke="#694398" stroke-width="1.6" data-graph-role="container" fill-opacity=".5" stroke-dasharray="2 5"/>
 <text x="1140" y="409" font-size="27" font-weight="740" fill="#694398" text-anchor="start" class="">归一与消歧</text>
-<text x="2236" y="408" font-size="17" font-weight="550" fill="#694398" text-anchor="end" class="code">catalog + term_key</text>
+<text x="2236" y="408" font-size="17" font-weight="550" fill="#694398" text-anchor="end" class="code">词库 + 可验证的词义范围</text>
 </g>
 <g id="resume" data-graph-role="node" data-node-id="resume" data-graph-bounds="70 444 406 552" data-section="inputs">
 <rect x="70" y="444" width="336" height="108" rx="11" fill="#ffffff" stroke="#7bb5a9" stroke-width="1.6" />
@@ -247,7 +247,7 @@ text {font-family:"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;
 <g id="related" data-graph-role="node" data-node-id="related" data-graph-bounds="806 1342 1134 1458" data-section="publish">
 <rect x="806" y="1342" width="328" height="116" rx="11" fill="#ffffff" stroke="#93b692" stroke-width="1.6" />
 <text x="824" y="1375" font-size="22" font-weight="730" fill="#395f39" text-anchor="start" class="">近义关联</text>
-<text x="824" y="1406" font-size="18" font-weight="460" fill="#253a3b" text-anchor="start" class="">RELATED · 仅召回</text>
+<text x="824" y="1406" font-size="18" font-weight="460" fill="#253a3b" text-anchor="start" class="">RELATED · 仅召回，职位和证书库不适用</text>
 <text x="824" y="1441" font-size="16" font-weight="490" fill="#395f39" text-anchor="start" class="code">related_json</text>
 </g>
 <text x="70" y="1502" font-size="20" font-weight="720" fill="#395f39" text-anchor="start" class="">局部绑定</text>

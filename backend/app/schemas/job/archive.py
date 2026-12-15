@@ -33,6 +33,7 @@ from app.common.enums.job_enums import (
     RecruitmentPurpose,
     WorkMode,
 )
+from app.common.util.knowledge_code import code_pattern
 from app.schemas.common.identifiers import RecordId
 from app.schemas.common.model import ApiModel
 from app.schemas.common.request import PageRequest
@@ -61,7 +62,6 @@ Benefit = Annotated[
     ),
 ]
 Code = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9._-]{1,12}$")]
-Concept = Annotated[str, StringConstraints(max_length=8)]
 Text = Annotated[str, StringConstraints(max_length=16000)]
 Title = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=192)
@@ -105,8 +105,10 @@ class JobProfileFields(ApiModel):
     """岗位基本信息、招聘计划与缺口。"""
 
     title: Title | None = Field(default=None, description="展示标题")
-    title_concept_code: Concept | None = Field(
-        default=None, description="岗位名称归一后的标准职位编码"
+    title_concept_code: str | None = Field(
+        pattern=code_pattern("position"),
+        default=None,
+        description="岗位名称归一后的标准职位编码",
     )
     source_job_no: str | None = Field(
         default=None, max_length=128, description="来源岗位编号"
@@ -130,8 +132,8 @@ class JobProfileFields(ApiModel):
     salary_period: Literal[1, 2, 3, 4] | None = Field(
         default=None, description="计薪周期 1 按月、2 按年、3 按日、4 按小时、NULL 未知"
     )
-    industry_concept_code: Concept | None = Field(
-        default=None, description="归一后的行业编码"
+    industry_concept_code: str | None = Field(
+        pattern=code_pattern("industry"), default=None, description="归一后的行业编码"
     )
     industry_name: str | None = Field(
         default=None, max_length=192, description="行业名称"
@@ -488,26 +490,6 @@ class JobProfileInput(ApiModel):
     )
 
 
-class CreateJob(JobProfileInput):
-    """手工新建岗位草稿。"""
-
-    profile: JobProfileFields = Field(description="结构化档案内容")
-    jd_text: str | None = Field(
-        default=None, max_length=100_000, description="当前 JD 原文或完整提取检查点"
-    )
-    request_key: str | None = Field(
-        default=None,
-        pattern=r"^[A-Za-z0-9._-]{1,128}$",
-        description="本次操作的幂等键，重试同一请求时保持不变",
-    )
-
-    @model_validator(mode="after")
-    def require_title(self):
-        if self.profile.title is None:
-            raise ValueError("请填写岗位名称")
-        return self
-
-
 class PasteJob(ApiModel):
     """粘贴岗位原文并发起解析。"""
 
@@ -546,15 +528,7 @@ class JobEditRequest(ApiModel):
     )
 
 
-class EditJob(JobProfileInput, JobEditRequest):
-    """更新当前岗位档案。"""
-
-
-class ReplaceJobSource(CreateJob, JobEditRequest):
-    """以新来源创建岗位草稿。"""
-
-
-class UpdateRecruiting(JobEditRequest):
+class JobRecruitingChanges(ApiModel):
     """调整招聘状态和名额。"""
 
     status: JobStatus = Field(description="调整后的招聘状态")
@@ -567,6 +541,18 @@ class UpdateRecruiting(JobEditRequest):
     )
     recruiting_ends_on: date | None = Field(
         default=None, description="本轮招聘截止日期"
+    )
+
+
+class UpdateRecruiting(JobRecruitingChanges, JobEditRequest):
+    """带当前档案版本的招聘状态命令，供发布与档案保存共用。"""
+
+
+class EditJob(JobProfileInput, JobEditRequest):
+    """在同一事务中更新当前档案及招聘状态。"""
+
+    recruiting: JobRecruitingChanges | None = Field(
+        default=None, description="可选的招聘状态、缺口和日期修改；不传则不修改"
     )
 
 
@@ -722,6 +708,9 @@ class JobAttempt(ApiModel):
     finished_at: datetime | None = Field(description="本次处理完成时间")
     failure_code: str | None = Field(description="执行失败的原因编码")
     failure_reason: JobNotice | None = Field(description="失败原因的公开说明")
+    review_pending: bool = Field(
+        default=False, description="本次重新解析结果是否等待人工复核"
+    )
     snapshot: JobSnapshot | None = Field(description="本次解析保存的快照")
 
 

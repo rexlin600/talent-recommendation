@@ -21,7 +21,6 @@ from app.models.job import (
     job_portrait_requirement_term,
 )
 from app.models.resume import resume, resume_archive_state
-from app.models.system import sys_talent_search_refresh
 from app.models.talent import talent, talent_portrait
 from app.services.knowledge.skill_mappings import skill_mentions
 from app.services.recommendation.occupational_index import OCCUPATIONAL_INDEX_VERSION
@@ -138,7 +137,7 @@ def _job_keys(connection, ids=None, *, live=None):
 def _talent_keys(connection, today, ids=None, *, live=None):
     if ids is not None and not ids:
         return {}
-    t, p, q = talent.c, talent_portrait.c, sys_talent_search_refresh.c
+    t, p = talent.c, talent_portrait.c
     rows = connection.execute(
         select(
             t.id,
@@ -152,13 +151,8 @@ def _talent_keys(connection, today, ids=None, *, live=None):
             p.state.label("profile_state"),
             p.profile_version,
             p.next_recheck_on,
-            q.generation,
         )
-        .select_from(
-            talent.join(talent_portrait, p.talent_id == t.id).outerjoin(
-                sys_talent_search_refresh, q.talent_id == t.id
-            )
-        )
+        .select_from(talent.join(talent_portrait, p.talent_id == t.id))
         .where(can_recommend(today))
         .where(t.id.in_(ids) if ids is not None else True)
         .order_by(t.id)
@@ -175,7 +169,7 @@ def _talent_keys(connection, today, ids=None, *, live=None):
                 if live is not None:
                     live["talent", row["id"]] = {
                         "profile_version": row["profile_version"],
-                        "source_generation": row["generation"] or 0,
+                        "source_generation": row["version"],
                         "active": True,
                         "resume_id": row["primary_resume_id"],
                     }
@@ -198,14 +192,13 @@ def _talent_keys(connection, today, ids=None, *, live=None):
             t.job_search_status,
             t.resume_primary_id,
             resume_archive_state.c.revision,
-            q.generation,
             p.state.label("profile_state"),
             p.profile_version,
         )
         .select_from(
-            primary_resume_source()
-            .outerjoin(talent_portrait, and_(p.talent_id == t.id, p.is_deleted == 0))
-            .outerjoin(sys_talent_search_refresh, q.talent_id == t.id)
+            primary_resume_source().outerjoin(
+                talent_portrait, and_(p.talent_id == t.id, p.is_deleted == 0)
+            )
         )
         .where(
             t.tenant_id == 0,

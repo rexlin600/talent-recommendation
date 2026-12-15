@@ -56,6 +56,36 @@ class TalentDirectorySearch(TalentSearch):
         return self
 
 
+class TalentPageRequest(TalentDirectorySearch):
+    """人才分页查询，可选择完整目录或基础投影。"""
+
+    view: Literal["directory", "simple"] = Field(
+        default="directory", description="返回完整目录摘要或仅编号、姓名和所在地"
+    )
+    linkable_only: bool = Field(
+        default=False, description="只返回仍可用于简历归属的活跃人才"
+    )
+
+    @model_validator(mode="after")
+    def validate_simple_filters(self):
+        if self.view == "simple" and any(
+            getattr(self, name) is not None
+            for name in (
+                "city",
+                "school",
+                "company",
+                "position",
+                "expected_city",
+                "education_level",
+                "job_search_status",
+                "updated_from",
+                "updated_to",
+            )
+        ):
+            raise ValueError("简要查询仅支持关键词和人才状态筛选")
+        return self
+
+
 class ProfileFacet(ApiModel):
     """人才画像的单个筛选维度。"""
 
@@ -197,12 +227,11 @@ class TalentSource(ApiModel):
 
 
 class TalentDetail(TalentSummary):
-    """人才档案及有效关联简历。"""
+    """人才档案详情，不含其他标签的关联简历和来源证据。"""
 
     gender_code: int | None = Field(default=None, description="性别 1 男、2 女、3 未知")
     birth_year: int | None = Field(default=None, description="出生年份")
     birth_month: int | None = Field(default=None, description="出生月份")
-    sources: list[TalentSource] = Field(description="关联的业务来源列表")
     job_search_status_source: Literal[1, 2, 3] | None = Field(
         default=None,
         description="求职状态来源 1 候选人表达、2 人工确认、3 系统推断、空值表示未记录或不能确认",
@@ -251,6 +280,7 @@ class UpdateTalentDirectory(ApiModel):
 class UpdateTalentPrimaryResume(SaveResume):
     """从人才详情修改主简历的版本化请求。"""
 
+    resume_id: RecordId = Field(description="需要修改的当前主简历 ID")
     expected_talent_version: int = Field(
         strict=True, ge=0, le=4294967295, description="修改前的人才档案版本"
     )

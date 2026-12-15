@@ -7,7 +7,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.routing import APIRoute
 from pydantic import Json
 
-from app.apps.web.api.dependencies import get_job_service, get_resume_service
+from app.apps.web.api.document_dependencies import document_strategy
 from app.apps.web.api.files.job_upload import job_upload_handler
 from app.apps.web.api.files.resume_upload import resume_upload_handler
 from app.apps.web.api.parameters import DocumentPurpose
@@ -17,7 +17,7 @@ from app.schemas.common.response import ApiResponse, ErrorDetails
 from app.schemas.job.archive import JobBatch
 from app.schemas.resume.request import IntakeMetadata
 from app.schemas.resume.response import BatchDetail
-from app.services.job.intake import MAX_BATCH_FILES
+from app.services.documents.contracts import InvalidDocumentField
 
 
 def invalid_upload(
@@ -31,16 +31,17 @@ def invalid_upload(
 class FileUploadRoute(APIRoute):
     def get_route_handler(self):
         handler = super().get_route_handler()
-        resume = resume_upload_handler(handler)
-        job = job_upload_handler(handler)
+        guarded = {
+            "resume": resume_upload_handler(handler),
+            "job": job_upload_handler(handler),
+        }
 
         async def upload(request: Request):
             purpose = request.path_params.get("purpose")
-            if purpose == "resume":
-                return await resume(request)
-            if purpose == "job":
-                return await job(request)
-            raise invalid_upload("purpose", "不支持的上传用途", source="path")
+            guard = guarded.get(purpose)
+            if guard is None:
+                raise invalid_upload("purpose", "不支持的上传用途", source="path")
+            return await guard(request)
 
         return upload
 
@@ -86,21 +87,10 @@ def upload_files(
     ] = None,
 ) -> ApiResponse[BatchDetail | JobBatch]:
     """按用途接入简历或岗位文件，返回对应领域的解析批次。"""
-    if purpose == "resume":
-        if metadata is None:
-            raise invalid_upload("metadata", "请提供简历接入信息")
-        if batch_key is not None:
-            raise invalid_upload("batchKey", "简历批次标识应写在 metadata 中")
-        result = get_resume_service(request).upload_batch(metadata, files)
-    else:
-        if batch_key is None:
-            raise invalid_upload("batchKey", "请提供岗位批次标识")
-        if metadata is not None:
-            raise invalid_upload("metadata", "岗位上传不使用简历接入信息")
-        if len(files) > MAX_BATCH_FILES:
-            raise invalid_upload("files", f"岗位文件每批最多 {MAX_BATCH_FILES} 份")
-        intake = get_job_service(request).intake
-        receipt = intake.upload_batch(batch_key, files)
-        result = JobBatch.model_validate(receipt)
-        background.add_task(intake.kick, batch_id=int(result.id))
+    try:
+        result = document_strategy(request, purpose).upload(
+            files, metadata, batch_key, background.add_task
+        )
+    except InvalidDocumentField as error:
+        raise invalid_upload(error.field, error.message) from error
     return ApiResponse[BatchDetail | JobBatch].ok(result, request_id)

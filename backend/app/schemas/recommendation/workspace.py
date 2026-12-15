@@ -66,6 +66,14 @@ class RecommendationProjectSearch(PageRequest):
     search: str = Field(default="", max_length=128, description="按名称或关键词过滤")
 
 
+class JobIndexRefreshResult(ApiModel):
+    """工作台增量同步岗位索引的结果。"""
+
+    updated: int = Field(ge=0, description="已刷新到搜索索引的岗位数")
+    removed: int = Field(ge=0, description="已撤下的过期或不可见岗位数")
+    deferred: int = Field(ge=0, description="源数据并发变化、留待后续同步的岗位数")
+
+
 class RecommendationProject(ApiModel):
     """招聘项目及岗位画像就绪状态。"""
 

@@ -26,6 +26,7 @@ class TalentJobContractTests(unittest.TestCase):
                 "resumeSearchRefresh",
                 "jobSearchRefresh",
                 "vectorSearchRefresh",
+                "searchStreamConsume",
             ],
         )
         self.assertEqual(json.loads(SEARCH_REFRESH.default_params()), {"limit": 50})

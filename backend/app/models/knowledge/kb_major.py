@@ -8,11 +8,9 @@ from app.models.table_columns import MYSQL_TABLE_OPTIONS, audit_columns, primary
 from ._metadata import (
     aliases_column,
     catalog_revision_column,
+    concept_code_check,
     metadata,
     origin_column,
-    related_json_column,
-    relation_rules_column,
-    standard_code_column,
     state_column,
 )
 
@@ -22,7 +20,7 @@ kb_major = Table(
     primary_id(comment="主键"),
     Column(
         "major_code",
-        mysql.CHAR(8, collation="utf8mb4_bin"),
+        mysql.CHAR(12, collation="utf8mb4_bin"),
         nullable=False,
         comment="专业编码",
     ),
@@ -32,7 +30,7 @@ kb_major = Table(
     Column("catalog_kind", mysql.VARCHAR(32), comment="教育目录类别"),
     origin_column(),
     Column(
-        "parent_code", mysql.CHAR(8, collation="utf8mb4_bin"), comment="上级概念编码"
+        "parent_code", mysql.CHAR(12, collation="utf8mb4_bin"), comment="上级概念编码"
     ),
     Column(
         "level_no",
@@ -42,10 +40,8 @@ kb_major = Table(
         comment="层级",
     ),
     state_column(),
+    concept_code_check("major"),
     *audit_columns(),
-    standard_code_column(),
-    related_json_column(),
-    relation_rules_column(),
     catalog_revision_column(),
     comment="院校专业知识库",
     **MYSQL_TABLE_OPTIONS,

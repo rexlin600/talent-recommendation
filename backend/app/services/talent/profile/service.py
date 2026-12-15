@@ -14,6 +14,7 @@ from app.common.util.database_util import one
 from app.common.util.datetime_util import api_time
 from app.common.util.people_actions import people_actions
 from app.common.util.resume_contact_mask import ResumeContactMask
+from app.core.search.events import search_transaction
 from app.dao.system.operations import write_operation_log
 from app.dao.talent.construction import lock_talents, mark_profile_pending
 from app.dao.talent.profile import freeze_inputs
@@ -32,9 +33,14 @@ from app.schemas.talent.profile import (
     ProfileItem,
     ProfileRiskAssessment,
     RebuildPortrait,
+    TalentEvidenceView,
     TalentPortrait,
 )
-from app.services.talent.directory import _select_summary, _visible_talents
+from app.services.talent.directory import (
+    _select_summary,
+    _visible_talents,
+    evidence_sources,
+)
 from app.services.talent.profile.coverage import coverage_scores
 from app.services.talent.profile.dimensions import generate_dimensions
 from app.services.talent.profile.display import (
@@ -109,6 +115,7 @@ def _portrait_contents(
     *,
     region_paths=None,
     risk_items=None,
+    evidence_only=False,
 ) -> dict:
     """Shape the recomputed rules for the page; evidence revisions come from the stored manifest."""
     revisions = {
@@ -208,7 +215,7 @@ def _portrait_contents(
             label=row["label"],
             items=[feature(item) for item in row["items"]],
         )
-        for row in summary.get("feature_groups", [])
+        for row in (() if evidence_only else summary.get("feature_groups", []))
     }
     assessment = summary.get("risk_assessment")
     risk_assessment = None
@@ -234,6 +241,12 @@ def _portrait_contents(
                 if check["key"] in verdicts or check["key"] in TIMELINE_RISK_PRODUCERS
             ],
         )
+    if evidence_only:
+        return {
+            "dimensions": groups,
+            "risks": findings(summary["risks"]),
+            "risk_assessment": risk_assessment,
+        }
     return {
         **_career_display(publication),
         "facet_version": publication.get("facet_version"),
@@ -287,10 +300,33 @@ def _career_display(publication):
 
 def get_profile(engine: Engine, talent_id: int) -> TalentPortrait:
     with engine.connect() as connection:
-        return read_current_profile(connection, talent_id)
+        return read_current_profile(connection, talent_id, include_assistance=False)
 
 
-def read_current_profile(connection: Connection, talent_id: int) -> TalentPortrait:
+def get_profile_evidence(engine: Engine, talent_id: int) -> TalentEvidenceView:
+    with engine.connect() as connection:
+        profile = read_current_profile(connection, talent_id, evidence_only=True)
+        names = evidence_sources(connection, talent_id)
+    return TalentEvidenceView(
+        state=profile.state,
+        profile_version=profile.profile_version,
+        message=profile.message,
+        dimensions=profile.dimensions,
+        risks=profile.risks,
+        risk_assessment=profile.risk_assessment,
+        model_assistance=profile.model_assistance,
+        tags=profile.tags,
+        source_names=names,
+    )
+
+
+def read_current_profile(
+    connection: Connection,
+    talent_id: int,
+    *,
+    evidence_only=False,
+    include_assistance=True,
+) -> TalentPortrait:
     """Read the published facts and reconstruct their dimensions with the same catalog snapshot."""
     row = _row(connection, talent_id)
     response = _base(row)
@@ -321,7 +357,7 @@ def read_current_profile(connection: Connection, talent_id: int) -> TalentPortra
     region_paths = inputs["knowledge"].get("region_paths", {})
     manifest = publication["source_manifest"]
     strengths, risks, risk_items, assistance = published_findings(
-        connection, publication
+        connection, publication, include_assistance=include_assistance
     )
     contents = _portrait_contents(
         publication,
@@ -330,7 +366,21 @@ def read_current_profile(connection: Connection, talent_id: int) -> TalentPortra
         supplements,
         region_paths=region_paths,
         risk_items=risk_items,
+        evidence_only=evidence_only,
     )
+    contents["model_assistance"] = assistance
+    contents["tags"] = portrait_tags(
+        connection,
+        talent_id,
+        manifest,
+        dimensions,
+        summary,
+        supplements,
+    )
+    if evidence_only:
+        if publication.get("generator_version") == PROFILE_GENERATOR_VERSION:
+            contents["risks"] = risks
+        return response.model_copy(update=contents)
     scores = (publication.get("build_meta") or {}).get(
         "coverage_scores"
     ) or coverage_scores(inputs, dimensions)
@@ -352,15 +402,6 @@ def read_current_profile(connection: Connection, talent_id: int) -> TalentPortra
         if match_facts is not None
         else occupational_facts(inputs, dimensions, assessed_at)
     )
-    contents["model_assistance"] = assistance
-    contents["tags"] = portrait_tags(
-        connection,
-        talent_id,
-        manifest,
-        dimensions,
-        summary,
-        supplements,
-    )
     if publication.get("generator_version") != PROFILE_GENERATOR_VERSION:
         # The same frozen source can be rendered with the latest wording until the worker republishes it.
         contents["summary_text"] = _MASK.text(summary["summary_text"])
@@ -373,7 +414,7 @@ def read_current_profile(connection: Connection, talent_id: int) -> TalentPortra
 def rebuild_profile(
     engine: Engine, talent_id: int, request: RebuildPortrait, actor: str
 ) -> TalentPortrait:
-    with engine.begin() as connection:
+    with search_transaction(engine) as connection:
         lock_talents(connection, [talent_id])
         row = _row(connection, talent_id)
         response = _base(row)

@@ -1,547 +1,366 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="2820" height="2666" viewBox="0 0 2820 2666"
-    fill="#243638" role="img" aria-labelledby="diagram-title diagram-description" data-diagram-type="architecture" data-style-id="1"
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="2200" viewBox="0 0 1920 2200"
+    role="img" aria-labelledby="diagram-title diagram-description" data-diagram-type="architecture" data-style-id="1"
     data-quality-profile="showcase" data-min-node-gap="40" data-min-container-gutter="20"
     data-max-total-bends="8" data-max-bends-per-edge="2" data-max-route-stretch="1.35"
     data-max-bridged-crossings="0" data-min-label-clearance="4" data-min-segment-length="16">
-<title id="diagram-title">人才推荐管理域架构</title>
-<desc id="diagram-description">推荐域读取人才域和职位域发布的聚合文档。ES 按词项检索，Milvus 用一条整岗向量搜索任职和项目。按人合并，核实原文和硬性条件后排序，保存回执与反馈。</desc>
-  <defs>
-    <marker id="arrow-main" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="18" markerHeight="18" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1 L11 6 L1 11 Z" fill="#23484d"/></marker>
-    <marker id="arrow-teal" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1 L11 6 L1 11 Z" fill="#15756b"/></marker>
-    <marker id="arrow-violet" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1 L11 6 L1 11 Z" fill="#644598"/></marker>
-    <marker id="arrow-green" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1 L11 6 L1 11 Z" fill="#466847"/></marker>
-    <marker id="arrow-amber" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1 L11 6 L1 11 Z" fill="#8a5e24"/></marker>
-    <marker id="arrow-red" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1 L11 6 L1 11 Z" fill="#924e3d"/></marker>
-    <marker id="arrow-blue" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1 L11 6 L1 11 Z" fill="#326a7a"/></marker>
-    <marker id="arrow-rose" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1 L11 6 L1 11 Z" fill="#9e3363"/></marker>
-  </defs>
-  <style>
-    text {font-family:"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif}
-    .headline {font-size:53px;font-weight:780;letter-spacing:1.1px}
-    .headline-note {font-size:19px;fill:#53676b}
-    .step {font-family:"Bradley Hand","Chalkboard",sans-serif;font-size:25px;font-weight:700}
-    .stage-title {font-size:30px;font-weight:780}
-    .stage-detail {font-size:15.5px}
-    .panel-title {font-size:27px;font-weight:740}
-    .subheading {font-size:19px;font-weight:720}
-    .lane-title {font-size:16.5px;font-weight:720}
-    .column-label {font-size:15px;font-weight:710}
-    .detail {font-size:14.4px}
-    .small {font-size:13px}
-    .code {font:13.2px Menlo,Consolas,"PingFang SC",monospace}
-    .field-table {font:12.5px Menlo,Consolas,monospace}
-    .prompt-file {font:600 13.2px Menlo,Consolas,"PingFang SC",monospace;text-decoration:underline}
-    .prompt-path {font:600 16px Menlo,Consolas,"PingFang SC",monospace;text-decoration:underline}
-  </style>
-<style>.mono{font-family:Menlo,Consolas,"PingFang SC",monospace}</style>
-<rect x="0" y="0" width="2820" height="2666" rx="0" fill="#fffefd" stroke="none" stroke-width="1.4" data-graph-role="background"/>
-<g id="heading" data-graph-role="reserved" data-graph-bounds="42,13,1618,131">
-<path d="M51 82 Q270 90 530 81" fill="none" stroke="#e9d599" stroke-width="8" stroke-linecap="round" opacity=".8"/>
-<text x="48" y="72" font-size="52" fill="#243638" font-weight="780">人才推荐管理域架构</text>
-<text x="50" y="117" font-size="22" fill="#53676b" font-weight="460">选岗读取已发布的岗位和人才。ES 查条件与原词，Milvus 用整岗向量搜索工作和项目经历。入选前逐段核验原文。</text>
+<title id="diagram-title">以岗找人 · 召回与核验明细</title>
+<desc id="diagram-description">ES 检索关键词与受控词表。Milvus 用整岗查询搜索任职及项目，回查证据并核实版本，资格按原文判断。</desc>
+<defs>
+<marker id="arrow-main" markerWidth="16" markerHeight="16" markerUnits="userSpaceOnUse" viewBox="0 0 16 16" refX="15" refY="8" orient="auto"><path d="M1 1L15 8L1 15L4 8Z" fill="#21494c"/></marker>
+<marker id="arrow-terms" markerWidth="16" markerHeight="16" markerUnits="userSpaceOnUse" viewBox="0 0 16 16" refX="15" refY="8" orient="auto"><path d="M1 1L15 8L1 15L4 8Z" fill="#245e88"/></marker>
+<marker id="arrow-semantic" markerWidth="16" markerHeight="16" markerUnits="userSpaceOnUse" viewBox="0 0 16 16" refX="15" refY="8" orient="auto"><path d="M1 1L15 8L1 15L4 8Z" fill="#644399"/></marker>
+</defs>
+<style>
+  text {font-family:"PingFang SC","Noto Sans CJK SC","Microsoft YaHei","Helvetica Neue",sans-serif}
+  .latin {font-family:"Helvetica Neue",Arial,"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif}
+  .mono {font-family:Menlo,Consolas,"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",monospace}
+</style>
+<rect x="0" y="0" width="1920" height="2200" rx="0" fill="#fffefd" stroke="none" stroke-width="1.5" data-graph-role="background"/>
+<g id="heading" data-graph-role="reserved" data-graph-bounds="40,20,1880,104">
+<path d="M48 88Q252 94 474 87" fill="none" stroke="#e8cc82" stroke-width="7" stroke-linecap="round"/>
+<text x="44" y="74" text-anchor="start" font-size="48" font-weight="780" fill="#203a3b">以岗找人检索与核验</text>
+<text x="502" y="74" text-anchor="start" font-size="47" font-weight="750" fill="#126f64" class="latin">2.0</text>
+<rect x="605" y="35" width="128" height="46" rx="23.0" fill="#fbefd7" stroke="none" stroke-width="1.5"/>
+<text x="669.0" y="65.35" text-anchor="middle" font-size="21" font-weight="650" fill="#865810" data-text-width="118">通道明细</text>
+<a href="人才推荐管理域架构.svg#runtime-inputs"><text x="1876" y="69" text-anchor="end" font-size="25" font-weight="600" fill="#425f62">返回人才推荐管理域架构  ↗</text></a>
 </g>
-<g id="legend" data-graph-role="reserved" data-graph-bounds="1745,40,2770,120">
-<rect x="1760" y="58" width="188" height="40" rx="20" fill="#e9f2f1" stroke="none" stroke-width="1.4" />
-<path d="M1777 78 L1808 78" stroke="#23484d" fill="none" stroke-width="3" stroke-linecap="round"/>
-<text x="1820" y="85" font-size="18" fill="#23484d" font-weight="650">业务主线</text>
-<rect x="1964" y="58" width="188" height="40" rx="20" fill="#f8efd9" stroke="none" stroke-width="1.4" />
-<path d="M1981 78 L2012 78" stroke="#91651c" fill="none" stroke-width="3" stroke-linecap="round" stroke-dasharray="4 4"/>
-<text x="2024" y="85" font-size="18" fill="#91651c" font-weight="650">上游发布</text>
-<rect x="2168" y="58" width="188" height="40" rx="20" fill="#e4f3ef" stroke="none" stroke-width="1.4" />
-<path d="M2185 78 L2216 78" stroke="#15756b" fill="none" stroke-width="3" stroke-linecap="round" stroke-dasharray="4 4"/>
-<text x="2228" y="85" font-size="18" fill="#15756b" font-weight="650">过滤与召回</text>
-<rect x="2372" y="58" width="188" height="40" rx="20" fill="#eee9f9" stroke="none" stroke-width="1.4" />
-<path d="M2389 78 L2420 78" stroke="#644598" fill="none" stroke-width="3" stroke-linecap="round" stroke-dasharray="4 4"/>
-<text x="2432" y="85" font-size="18" fill="#644598" font-weight="650">核验与排序</text>
-<rect x="2576" y="58" width="188" height="40" rx="20" fill="#fbeae1" stroke="none" stroke-width="1.4" />
-<path d="M2593 78 L2624 78" stroke="#934c3c" fill="none" stroke-width="3" stroke-linecap="round" stroke-dasharray="4 4"/>
-<text x="2636" y="85" font-size="18" fill="#934c3c" font-weight="650">退出或重试</text>
+<!-- 01 过滤条件按业务顺序列示。 -->
+<g id="filter-region" data-graph-role="container" data-graph-bounds="40,122,1880,564">
+<rect x="41" y="123" width="1838" height="440" rx="19" fill="#f2f9f6" stroke="#92bfb2" stroke-width="1.6" stroke-dasharray="5 5"/>
 </g>
-<g id="publish" data-graph-role="node" data-graph-bounds="48,153,394,354" data-node-id="publish">
-<rect x="49" y="154" width="344" height="199" rx="9" fill="#f8efd9" stroke="#dcc79d" stroke-width="1.4" />
-<path d="M67 170q16 -4 37 -1" stroke="#91651c" stroke-width="5" stroke-linecap="round" fill="none"/>
-<text x="69" y="197" font-size="25" fill="#91651c" font-weight="700" class="step">01</text>
-<g transform="translate(71,211) scale(1.68)" fill="none" stroke="#91651c" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="M12 2a10 10 0 1 0 10 10 M12 7a5 5 0 1 0 5 5 M12 12l8-8 M18 4h3v3"/></g>
-<text x="128" y="246" font-size="30" fill="#243638" font-weight="755">业务域发布</text>
-<path d="M70 263 L372 263" stroke="#91651c" fill="none" stroke-width="0.9" stroke-linecap="round"/>
-<text x="71" y="286" font-size="17.5" fill="#243638" font-weight="460">简历、人才和职位各自更新</text>
-<text x="71" y="313" font-size="17.5" fill="#243638" font-weight="460">ES 每个主体一份聚合文档</text>
-<text x="71" y="340" font-size="17.5" fill="#243638" font-weight="460">人才按经历、职位按整岗编码</text>
+<g id="filter-heading" data-graph-role="reserved" data-graph-bounds="64,137,1856,185">
+<rect x="68" y="138" width="56" height="44" rx="10" fill="#126f64" stroke="none" stroke-width="1.5"/>
+<text x="96" y="168" text-anchor="middle" font-size="24" font-weight="700" fill="#ffffff" class="latin">01</text>
+<text x="142" y="170" text-anchor="start" font-size="31" font-weight="750" fill="#126f64">硬条件过滤</text>
+<text x="351" y="168" text-anchor="start" font-size="21" font-weight="470" fill="#425f62" data-text-width="1384">岗位在招且画像有效时，筛选当前租户已授权、在有效期内且本岗未匹配的人才。</text>
 </g>
-<g id="index" data-graph-role="node" data-graph-bounds="444,153,790,354" data-node-id="index">
-<rect x="445" y="154" width="344" height="199" rx="9" fill="#e3eff6" stroke="#aeccdc" stroke-width="1.4" />
-<path d="M463 170q16 -4 37 -1" stroke="#275b73" stroke-width="5" stroke-linecap="round" fill="none"/>
-<text x="465" y="197" font-size="25" fill="#275b73" font-weight="700" class="step">02</text>
-<g transform="translate(467,211) scale(1.68)" fill="none" stroke="#275b73" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="M3 7c0-5 18-5 18 0s-18 5-18 0 M3 7v10c0 5 18 5 18 0V7 M3 12c0 5 18 5 18 0"/></g>
-<text x="524" y="246" font-size="30" fill="#243638" font-weight="755">推荐域读取</text>
-<path d="M466 263 L768 263" stroke="#275b73" fill="none" stroke-width="0.9" stroke-linecap="round"/>
-<text x="467" y="286" font-size="17.5" fill="#243638" font-weight="460">查当前岗位与人才检索资料</text>
-<text x="467" y="313" font-size="17.5" fill="#243638" font-weight="460">读取 Milvus 岗位查询向量</text>
-<text x="467" y="340" font-size="17.5" fill="#243638" font-weight="460">核对来源、版本与可见性</text>
+<g id="prefilter" data-graph-role="node" data-graph-bounds="64,198,1856,540" data-node-id="prefilter">
+<rect x="65" y="199" width="1790" height="340" rx="12" fill="#ffffff" stroke="#a3d1c4" stroke-width="1.6"/>
+<rect x="66" y="200" width="1788" height="50" rx="10" fill="#e0f3ed" stroke="none" stroke-width="1.5"/>
+<rect x="66" y="226" width="1788" height="24" rx="0" fill="#e0f3ed" stroke="none" stroke-width="1.5"/>
+<text x="112" y="233" text-anchor="start" font-size="22" font-weight="700" fill="#126f64">顺序</text>
+<text x="280" y="233" text-anchor="start" font-size="22" font-weight="700" fill="#126f64">名称</text>
+<text x="610" y="233" text-anchor="start" font-size="22" font-weight="700" fill="#126f64">过滤依据</text>
+<g id="hard-rule-H1">
+<text x="134" y="282" text-anchor="middle" font-size="20" font-weight="680" fill="#126f64" class="mono">H1</text>
+<text x="280" y="282" text-anchor="start" font-size="22" font-weight="620" fill="#203a3b" data-text-width="295">性别与年龄</text>
+<text x="610" y="282" text-anchor="start" font-size="21" font-weight="400" fill="#203a3b" data-text-width="1210">按岗位明示要求核对，仅排除明确不符者。</text>
 </g>
-<path id="publish-to-index" data-edge-id="publish-to-index" data-source="publish" data-target="index" data-graph-role="edge" d="M 394,232 L 444,232" fill="none" stroke="#23484d" stroke-width="4" stroke-linecap="round" marker-end="url(#arrow-main)"/>
-<g id="filter" data-graph-role="node" data-graph-bounds="840,153,1186,354" data-node-id="filter">
-<rect x="841" y="154" width="344" height="199" rx="9" fill="#e4f3ef" stroke="#94cabe" stroke-width="1.4" />
-<path d="M859 170q16 -4 37 -1" stroke="#15756b" stroke-width="5" stroke-linecap="round" fill="none"/>
-<text x="861" y="197" font-size="25" fill="#15756b" font-weight="700" class="step">03</text>
-<g transform="translate(863,211) scale(1.68)" fill="none" stroke="#15756b" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="M12 2l9 4v6q0 6-9 10-9-4-9-10V6z M7.5 11.5l3 3 6-6"/></g>
-<text x="920" y="246" font-size="30" fill="#243638" font-weight="755">硬条件过滤</text>
-<path d="M862 263 L1164 263" stroke="#15756b" fill="none" stroke-width="0.9" stroke-linecap="round"/>
-<text x="863" y="286" font-size="17.5" fill="#243638" font-weight="460">读取当前岗位及本岗反馈</text>
-<text x="863" y="313" font-size="17.5" fill="#243638" font-weight="460">校验可见性，排除已匹配者</text>
-<text x="863" y="340" font-size="17.5" fill="#243638" font-weight="460">同版证据确认失败才排除</text>
+<g id="hard-rule-H2">
+<rect x="66" y="298" width="1788" height="48" rx="0" fill="#f5faf8" stroke="none" stroke-width="1.5"/>
+<text x="134" y="330" text-anchor="middle" font-size="20" font-weight="680" fill="#126f64" class="mono">H2</text>
+<text x="280" y="330" text-anchor="start" font-size="22" font-weight="620" fill="#203a3b" data-text-width="295">学历与总工龄</text>
+<text x="610" y="330" text-anchor="start" font-size="21" font-weight="400" fill="#203a3b" data-text-width="1210">按最高已毕业学历和去重后的工作月数，核对学历下限与工龄范围。</text>
 </g>
-<path id="index-to-filter" data-edge-id="index-to-filter" data-source="index" data-target="filter" data-graph-role="edge" d="M 790,232 L 840,232" fill="none" stroke="#23484d" stroke-width="4" stroke-linecap="round" marker-end="url(#arrow-main)"/>
-<g id="recall" data-graph-role="node" data-graph-bounds="1236,153,1582,354" data-node-id="recall">
-<rect x="1237" y="154" width="344" height="199" rx="9" fill="#e4f3ef" stroke="#94cabe" stroke-width="1.4" />
-<path d="M1255 170q16 -4 37 -1" stroke="#15756b" stroke-width="5" stroke-linecap="round" fill="none"/>
-<text x="1257" y="197" font-size="25" fill="#15756b" font-weight="700" class="step">04</text>
-<g transform="translate(1259,211) scale(1.68)" fill="none" stroke="#15756b" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="M4 4v3q0 5 5 5h7 M4 20v-3q0-5 5-5 M14 8l5 4-5 4"/></g>
-<text x="1316" y="246" font-size="30" fill="#243638" font-weight="755">并行召回</text>
-<path d="M1258 263 L1560 263" stroke="#15756b" fill="none" stroke-width="0.9" stroke-linecap="round"/>
-<text x="1259" y="286" font-size="17.5" fill="#243638" font-weight="460">ES 查职位、行业、工作内容</text>
-<text x="1259" y="313" font-size="17.5" fill="#243638" font-weight="460">关键词、标准技能并入候选</text>
-<text x="1259" y="340" font-size="17.5" fill="#243638" font-weight="460">Milvus 查工作和项目经历</text>
+<g id="hard-rule-H3">
+<text x="134" y="378" text-anchor="middle" font-size="20" font-weight="680" fill="#126f64" class="mono">H3</text>
+<text x="280" y="378" text-anchor="start" font-size="22" font-weight="620" fill="#203a3b" data-text-width="295">工作城市</text>
+<text x="610" y="378" text-anchor="start" font-size="21" font-weight="400" fill="#203a3b" data-text-width="1210">按在招工作地核对现居城市。多个地点符合其一即可，明确要求期望城市时再单独核实。</text>
 </g>
-<path id="filter-to-recall" data-edge-id="filter-to-recall" data-source="filter" data-target="recall" data-graph-role="edge" d="M 1186,232 L 1236,232" fill="none" stroke="#23484d" stroke-width="4" stroke-linecap="round" marker-end="url(#arrow-main)"/>
-<g id="evidence" data-graph-role="node" data-graph-bounds="1632,153,1978,354" data-node-id="evidence">
-<rect x="1633" y="154" width="344" height="199" rx="9" fill="#eee9f9" stroke="#c2b2df" stroke-width="1.4" />
-<path d="M1651 170q16 -4 37 -1" stroke="#644598" stroke-width="5" stroke-linecap="round" fill="none"/>
-<text x="1653" y="197" font-size="25" fill="#644598" font-weight="700" class="step">05</text>
-<g transform="translate(1655,211) scale(1.68)" fill="none" stroke="#644598" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="M3 5h9v14H3z M13 8h7v13h-7 M6 9h3 M6 13h3"/></g>
-<text x="1712" y="246" font-size="30" fill="#243638" font-weight="755">推荐资格核验</text>
-<path d="M1654 263 L1956 263" stroke="#644598" fill="none" stroke-width="0.9" stroke-linecap="round"/>
-<text x="1655" y="286" font-size="17.5" fill="#243638" font-weight="460">完整核验硬条件及组合要求</text>
-<text x="1655" y="313" font-size="17.5" fill="#243638" font-weight="460">语义证据每次按原文核实</text>
-<text x="1655" y="340" font-size="17.5" fill="#243638" font-weight="460">合格者计数，保留命中依据</text>
+<g id="hard-rule-H4">
+<rect x="66" y="394" width="1788" height="48" rx="0" fill="#f5faf8" stroke="none" stroke-width="1.5"/>
+<text x="134" y="426" text-anchor="middle" font-size="20" font-weight="680" fill="#126f64" class="mono">H4</text>
+<text x="280" y="426" text-anchor="start" font-size="22" font-weight="620" fill="#203a3b" data-text-width="295">出差要求</text>
+<text x="610" y="426" text-anchor="start" font-size="21" font-weight="400" fill="#203a3b" data-text-width="1210">核对出差意愿及每月可出差天数是否满足岗位要求。</text>
 </g>
-<path id="recall-to-evidence" data-edge-id="recall-to-evidence" data-source="recall" data-target="evidence" data-graph-role="edge" d="M 1582,232 L 1632,232" fill="none" stroke="#23484d" stroke-width="4" stroke-linecap="round" marker-end="url(#arrow-main)"/>
-<g id="ranking" data-graph-role="node" data-graph-bounds="2028,153,2374,354" data-node-id="ranking">
-<rect x="2029" y="154" width="344" height="199" rx="9" fill="#eee9f9" stroke="#c2b2df" stroke-width="1.4" />
-<path d="M2047 170q16 -4 37 -1" stroke="#644598" stroke-width="5" stroke-linecap="round" fill="none"/>
-<text x="2049" y="197" font-size="25" fill="#644598" font-weight="700" class="step">06</text>
-<g transform="translate(2051,211) scale(1.68)" fill="none" stroke="#644598" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="M3 19h4v-6H3z M10 19h4V9h-4z M17 19h4V4h-4z"/></g>
-<text x="2108" y="246" font-size="30" fill="#243638" font-weight="755">匹配排序</text>
-<path d="M2050 263 L2352 263" stroke="#644598" fill="none" stroke-width="0.9" stroke-linecap="round"/>
-<text x="2051" y="286" font-size="17.5" fill="#243638" font-weight="460">先比对岗等级与同段命中</text>
-<text x="2051" y="313" font-size="17.5" fill="#243638" font-weight="460">按排名上界决定后续评分</text>
-<text x="2051" y="340" font-size="17.5" fill="#243638" font-weight="460">按页末名次合并分片结果</text>
+<g id="hard-rule-H5">
+<text x="134" y="474" text-anchor="middle" font-size="20" font-weight="680" fill="#126f64" class="mono">H5</text>
+<text x="280" y="474" text-anchor="start" font-size="22" font-weight="620" fill="#203a3b" data-text-width="295">身份限制</text>
+<text x="610" y="474" text-anchor="start" font-size="21" font-weight="400" fill="#203a3b" data-text-width="1210">按当前身份核对岗位明示的实习生、应届生或在校生限制。</text>
 </g>
-<path id="evidence-to-ranking" data-edge-id="evidence-to-ranking" data-source="evidence" data-target="ranking" data-graph-role="edge" d="M 1978,232 L 2028,232" fill="none" stroke="#23484d" stroke-width="4" stroke-linecap="round" marker-end="url(#arrow-main)"/>
-<g id="display" data-graph-role="node" data-graph-bounds="2424,153,2770,354" data-node-id="display">
-<rect x="2425" y="154" width="344" height="199" rx="9" fill="#e8f2e5" stroke="#b4cbb0" stroke-width="1.4" />
-<path d="M2443 170q16 -4 37 -1" stroke="#446949" stroke-width="5" stroke-linecap="round" fill="none"/>
-<text x="2445" y="197" font-size="25" fill="#446949" font-weight="700" class="step">07</text>
-<g transform="translate(2447,211) scale(1.68)" fill="none" stroke="#446949" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="M2 4h20v16H2z M2 9h20 M7 13h4 M7 16h10"/></g>
-<text x="2504" y="246" font-size="30" fill="#243638" font-weight="755">分页与补位</text>
-<path d="M2446 263 L2748 263" stroke="#446949" fill="none" stroke-width="0.9" stroke-linecap="round"/>
-<text x="2447" y="286" font-size="17.5" fill="#243638" font-weight="460">最多 500 人，返回当前页</text>
-<text x="2447" y="313" font-size="17.5" fill="#243638" font-weight="460">实时复核版本，同步写回执</text>
-<text x="2447" y="340" font-size="17.5" fill="#243638" font-weight="460">本岗标记匹配后按序补位</text>
+<g id="hard-rule-H6">
+<rect x="66" y="490" width="1788" height="48" rx="0" fill="#f5faf8" stroke="none" stroke-width="1.5"/>
+<text x="134" y="522" text-anchor="middle" font-size="20" font-weight="680" fill="#126f64" class="mono">H6</text>
+<text x="280" y="522" text-anchor="start" font-size="22" font-weight="620" fill="#203a3b" data-text-width="295">其他必备条件</text>
+<text x="610" y="522" text-anchor="start" font-size="21" font-weight="400" fill="#203a3b" data-text-width="1210">按岗位原条款核对专业、证书、技能和专项经历，保留组合要求。</text>
 </g>
-<path id="ranking-to-display" data-edge-id="ranking-to-display" data-source="ranking" data-target="display" data-graph-role="edge" d="M 2374,232 L 2424,232" fill="none" stroke="#23484d" stroke-width="4" stroke-linecap="round" marker-end="url(#arrow-main)"/>
-<g id="ingestion" data-graph-role="container" data-graph-bounds="48,404,1000,1084">
-<rect x="49" y="405" width="950" height="678" rx="13" fill="#fcf8ee" stroke="#91651c" stroke-width="1.4" stroke-opacity=".65" stroke-dasharray="3 4" data-graph-role="decoration" data-owner="ingestion"/>
 </g>
-<g id="ingestion-heading" data-graph-role="reserved" data-graph-bounds="71,416,977,487">
-<text x="73" y="446" font-size="28" fill="#91651c" font-weight="745">01　上游发布  ·  各域维护数据和来源</text>
-<text x="73" y="476" font-size="18" fill="#4a6265" font-weight="460">简历域独立维护 ES 的 resume。确认归属后，人才域只使用有效主简历和已采纳的补充资料。</text>
+<g id="recall-and-verification" transform="translate(0 -304)">
+<!-- 02 两组召回相互独立。蓝色为词项，紫色为语义。 -->
+<g id="retrieval-region" data-graph-role="container" data-graph-bounds="40,900,1880,1780">
+<rect x="41" y="901" width="1838" height="878" rx="19" fill="#f5f8fb" stroke="#a2b8ca" stroke-width="1.6" stroke-dasharray="5 5"/>
 </g>
-<g id="job-trigger" data-graph-role="node" data-graph-bounds="72,505,498,790" data-node-id="job-trigger">
-<rect x="73" y="506" width="424" height="283" rx="9" fill="#fff" stroke="#dcc79d" stroke-width="1.4" />
-<g transform="translate(92,522) scale(1.05)" fill="none" stroke="#91651c" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="M4 7h16v13H4z M3 4h18v4H3z M9 12h6"/></g>
-<a href="职位管理域架构.svg#occupation-target"><text x="131" y="543" font-size="22" fill="#91651c" font-weight="725">职位域  ·  岗位与要求 ↗</text></a>
-<a href="知识库自动映射架构.svg"><text x="94" y="578" font-size="16.6" fill="#91651c" font-weight="460">职位与行业沿用已发布的标准词及别名 ↗</text></a>
-<text x="94" y="608" font-size="17.2" fill="#243638" font-weight="460">岗位发布或校准后保留三档条件和组合规则。</text>
-<text x="94" y="638" font-size="17.2" fill="#243638" font-weight="460">职责与条件内嵌在同一岗位文档。</text>
-<text x="94" y="668" font-size="17.2" fill="#243638" font-weight="460">标题、职责和有效经验语境形成一条向量。</text>
-<text x="94" y="698" font-size="17.2" fill="#243638" font-weight="460">保留原始引文、要求编号及人工校准结果。</text>
-<text x="94" y="728" font-size="17.2" fill="#243638" font-weight="460">区分职位职责与任职门槛，保留时长和等级。</text>
-<text x="94" y="758" font-size="17.2" fill="#243638" font-weight="460">停招、失效或未发布画像的岗位退出推荐。</text>
+<g id="dispatch" data-graph-role="node" data-graph-bounds="64,924,1856,1008" data-node-id="dispatch">
+<rect x="65" y="925" width="1790" height="82" rx="12" fill="#ffffff" stroke="#bfd0d9" stroke-width="1.6"/>
+<rect x="86" y="944" width="56" height="44" rx="10" fill="#21494c" stroke="none" stroke-width="1.5"/>
+<text x="114" y="974" text-anchor="middle" font-size="24" font-weight="700" fill="#ffffff" class="latin">02</text>
+<text x="160" y="976" text-anchor="start" font-size="31" font-weight="750" fill="#21494c">多路并行召回</text>
+<text x="404" y="974" text-anchor="start" font-size="22" font-weight="520" fill="#203a3b" data-text-width="1060">ES 查原词和已知关系，Milvus 查整段经历。任一路命中都可进入合并。</text>
+<rect x="1520" y="946" width="306" height="40" rx="20.0" fill="#e0f3ed" stroke="none" stroke-width="1.5"/>
+<text x="1673.0" y="973.35" text-anchor="middle" font-size="21" font-weight="650" fill="#126f64" data-text-width="296">共用预筛范围 P</text>
 </g>
-<g id="person-trigger" data-graph-role="node" data-graph-bounds="542,505,976,790" data-node-id="person-trigger">
-<rect x="543" y="506" width="432" height="283" rx="9" fill="#fff" stroke="#dcc79d" stroke-width="1.4" />
-<g transform="translate(562,522) scale(1.05)" fill="none" stroke="#91651c" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="M6 2h10l4 4v16H6z M15 2v5h5 M9 11h8 M9 15h8 M9 19h5"/></g>
-<a href="人才管理域架构.svg#profile-reader"><text x="601" y="543" font-size="22" fill="#91651c" font-weight="725">人才域  ·  画像与经历 ↗</text></a>
-<text x="564" y="578" font-size="17.2" fill="#243638" font-weight="460">以七维画像为主，补充同版简历事实。</text>
-<text x="564" y="608" font-size="17.2" fill="#243638" font-weight="460">按工作和项目保留雇主、本人职责和技能。</text>
-<text x="564" y="638" font-size="17.2" fill="#243638" font-weight="460">保留来源修订、补充采纳行和所属任职。</text>
-<text x="564" y="668" font-size="17.2" fill="#243638" font-weight="460">一段有效任职或一个有效项目生成一条向量。</text>
-<text x="564" y="698" font-size="17.2" fill="#243638" font-weight="460">相同文本按模型和编码版本复用嵌入。</text>
-<text x="564" y="728" font-size="17.2" fill="#243638" font-weight="460">撤权、过期及来源失效时撤回相关记录。</text>
-<text x="564" y="758" font-size="17.2" fill="#243638" font-weight="460">管理可查与允许推荐分别判断。</text>
+<path id="prefilter-to-dispatch" data-edge-id="prefilter-to-dispatch" data-source="prefilter" data-target="dispatch" data-graph-role="edge" d="M1576 844L1576 924" stroke="#21494c" stroke-width="3.6" stroke-linecap="round" fill="none" marker-end="url(#arrow-main)"><title>非空预筛范围 P</title></path>
+<g id="es-recall" data-graph-role="node" data-graph-bounds="64,1070,936,1756" data-node-id="es-recall">
+<rect x="65" y="1071" width="870" height="684" rx="12" fill="#ffffff" stroke="#a8c9e0" stroke-width="1.6"/>
+<rect x="66" y="1072" width="868" height="105" rx="11" fill="#e3f0fa" stroke="none" stroke-width="1.5"/>
+<rect x="66" y="1154" width="868" height="24" rx="0" fill="#e3f0fa" stroke="none" stroke-width="1.5"/>
+<g transform="translate(86,1089) scale(1.45833)" fill="none" stroke="#245e88" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6a9 3.7 0 1 0 18 0a9 3.7 0 1 0-18 0M3 6v12c0 5 18 5 18 0V6M3 12c0 5 18 5 18 0"/></g>
+<text x="134" y="1117" text-anchor="start" font-size="29" font-weight="750" fill="#245e88" class="latin">Elasticsearch</text>
+<path d="M338 1093L338 1119" stroke="#a8c9e0" stroke-width="2" fill="none" stroke-linecap="round"/>
+<text x="359" y="1116" text-anchor="start" font-size="25" font-weight="690" fill="#245e88">词项与全文召回</text>
+<rect x="770" y="1086" width="144" height="39" rx="19.5" fill="#245e88" stroke="none" stroke-width="1.5"/>
+<text x="842.0" y="1112.5" text-anchor="middle" font-size="20" font-weight="650" fill="#ffffff" data-text-width="134">命中集 E</text>
+<text x="88" y="1156" text-anchor="start" font-size="20" font-weight="500" fill="#203a3b" data-text-width="824">查询 talent 文档中的职业词、技能及内嵌经历 experiences，按人返回。</text>
+<text x="88" y="1212" text-anchor="start" font-size="20" font-weight="650" fill="#245e88" data-text-width="141">通道与维度</text>
+<text x="248" y="1212" text-anchor="start" font-size="20" font-weight="650" fill="#245e88" data-text-width="320">召回目的</text>
+<text x="583" y="1212" text-anchor="start" font-size="20" font-weight="650" fill="#245e88" data-text-width="332">岗位查询与人才证据</text>
+<path d="M86 1228L914 1228" stroke="#a8c9e0" stroke-width="1.35" fill="none" stroke-linecap="round"/>
+<g id="recall-E1">
+<rect x="66" y="1229" width="868" height="92" rx="0" fill="#f3f8fc" stroke="none" stroke-width="1.5"/>
+<text x="87" y="1282" text-anchor="start" font-size="18" font-weight="670" fill="#245e88" class="mono">E1</text>
+<text x="128" y="1283" text-anchor="start" font-size="21" font-weight="650" fill="#203a3b" data-text-width="108">职位职能</text>
+<text x="248" y="1265" text-anchor="start" font-size="21" font-weight="650" fill="#245e88" data-text-width="320">找回同岗及相邻职类的人才</text>
+<text x="248" y="1298" text-anchor="start" font-size="20" font-weight="400" fill="#203a3b" data-text-width="320">用词库别名统一职位的不同写法</text>
+<rect x="583" y="1244" width="27" height="27" rx="5" fill="#e3f0fa" stroke="none" stroke-width="1.5"/>
+<text x="596.5" y="1264" text-anchor="middle" font-size="17" font-weight="670" fill="#245e88">岗</text>
+<text x="620" y="1265" text-anchor="start" font-size="19.5" font-weight="420" fill="#203a3b" data-text-width="296">目标职位、职能编码</text>
+<rect x="583" y="1277" width="27" height="27" rx="5" fill="#e3f0fa" stroke="none" stroke-width="1.5"/>
+<text x="596.5" y="1297" text-anchor="middle" font-size="17" font-weight="670" fill="#245e88">人</text>
+<text x="620" y="1298" text-anchor="start" font-size="19.5" font-weight="420" fill="#203a3b" data-text-width="296">任职名称、别名和关联职类</text>
 </g>
-<g id="sync" data-graph-role="node" data-graph-bounds="72,834,976,1060" data-node-id="sync">
-<rect x="73" y="835" width="902" height="224" rx="9" fill="#f8efd9" stroke="#dcc79d" stroke-width="1.4" />
-<g transform="translate(92,851) scale(1.05)" fill="none" stroke="#91651c" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="M3 4h18v13h-9l-5 4v-4H3z M7 10l3 3 6-6"/></g>
-<text x="131" y="872" font-size="22" fill="#91651c" font-weight="725">按域异步交付  ·  sys_search_publication</text>
-<text x="94" y="907" font-size="17.5" fill="#243638" font-weight="460">resumeSearchRefresh 按简历 ID 和修订独立对账。知识库通过 MySQL 提供词条、别名及版本。</text>
-<text x="94" y="937" font-size="17.5" fill="#243638" font-weight="460">talentSearchRefresh 与 jobSearchRefresh 分别更新人才和职位的 ES 聚合文档。</text>
-<text x="94" y="967" font-size="17.5" fill="#243638" font-weight="460">vectorSearchRefresh 从同版文档重组整段输入，核对摘要，按业务域写入 Milvus。</text>
-<text x="94" y="997" font-size="17.5" fill="#243638" font-weight="460">按域、租户和对象核对来源。有效内容不变时沿用原版。ES 与向量分别确认代次，失败可重试。</text>
-<text x="94" y="1027" font-size="17.5" fill="#243638" font-weight="460">更新或撤回后清理失效版本。选岗不触发建库或编码，推荐域独立保存窗口与反馈。</text>
+<g id="recall-E2">
+<text x="87" y="1374" text-anchor="start" font-size="18" font-weight="670" fill="#245e88" class="mono">E2</text>
+<text x="128" y="1375" text-anchor="start" font-size="21" font-weight="650" fill="#203a3b" data-text-width="108">行业业务</text>
+<text x="248" y="1357" text-anchor="start" font-size="21" font-weight="650" fill="#245e88" data-text-width="320">覆盖上级与下属行业</text>
+<text x="248" y="1390" text-anchor="start" font-size="20" font-weight="400" fill="#203a3b" data-text-width="320">兼顾同类产品或渠道经验</text>
+<rect x="583" y="1336" width="27" height="27" rx="5" fill="#e3f0fa" stroke="none" stroke-width="1.5"/>
+<text x="596.5" y="1356" text-anchor="middle" font-size="17" font-weight="670" fill="#245e88">岗</text>
+<text x="620" y="1357" text-anchor="start" font-size="19.5" font-weight="420" fill="#203a3b" data-text-width="296">行业编码、产品、渠道</text>
+<rect x="583" y="1369" width="27" height="27" rx="5" fill="#e3f0fa" stroke="none" stroke-width="1.5"/>
+<text x="596.5" y="1389" text-anchor="middle" font-size="17" font-weight="670" fill="#245e88">人</text>
+<text x="620" y="1390" text-anchor="start" font-size="19.5" font-weight="420" fill="#203a3b" data-text-width="296">雇主行业、上下位行业与业务</text>
 </g>
-<path id="job-trigger-to-sync" data-edge-id="job-trigger-to-sync" data-source="job-trigger" data-target="sync" data-graph-role="edge" d="M 285,790 L 285,834" fill="none" stroke="#91651c" stroke-width="2" stroke-linecap="round" marker-end="url(#arrow-amber)"/>
-<path id="person-trigger-to-sync" data-edge-id="person-trigger-to-sync" data-source="person-trigger" data-target="sync" data-graph-role="edge" d="M 759,790 L 759,834" fill="none" stroke="#91651c" stroke-width="2" stroke-linecap="round" marker-end="url(#arrow-amber)"/>
-<g id="mapping" data-graph-role="container" data-graph-bounds="1044,404,2772,1084">
-<rect x="1045" y="405" width="1726" height="678" rx="13" fill="#f2f7fb" stroke="#275b73" stroke-width="1.4" stroke-opacity=".65" stroke-dasharray="3 4" data-graph-role="decoration" data-owner="mapping"/>
+<g id="recall-E3">
+<rect x="66" y="1413" width="868" height="92" rx="0" fill="#f3f8fc" stroke="none" stroke-width="1.5"/>
+<text x="87" y="1466" text-anchor="start" font-size="18" font-weight="670" fill="#245e88" class="mono">E3</text>
+<text x="128" y="1467" text-anchor="start" font-size="21" font-weight="650" fill="#203a3b" data-text-width="108">工作内容</text>
+<text x="248" y="1449" text-anchor="start" font-size="21" font-weight="650" fill="#245e88" data-text-width="320">跨职位查找同类工作经历</text>
+<text x="248" y="1482" text-anchor="start" font-size="20" font-weight="400" fill="#203a3b" data-text-width="320">按已知规则匹配动作和对象</text>
+<rect x="583" y="1428" width="27" height="27" rx="5" fill="#e3f0fa" stroke="none" stroke-width="1.5"/>
+<text x="596.5" y="1448" text-anchor="middle" font-size="17" font-weight="670" fill="#245e88">岗</text>
+<text x="620" y="1449" text-anchor="start" font-size="19.5" font-weight="420" fill="#203a3b" data-text-width="296">职责动作、业务对象</text>
+<rect x="583" y="1461" width="27" height="27" rx="5" fill="#e3f0fa" stroke="none" stroke-width="1.5"/>
+<text x="596.5" y="1481" text-anchor="middle" font-size="17" font-weight="670" fill="#245e88">人</text>
+<text x="620" y="1482" text-anchor="start" font-size="19.5" font-weight="420" fill="#203a3b" data-text-width="296">同一段经历中的动作与对象</text>
 </g>
-<g id="mapping-heading" data-graph-role="reserved" data-graph-bounds="1067,416,2749,487">
-<text x="1069" y="446" font-size="28" fill="#275b73" font-weight="745">02　推荐域读取  ·  两个上游聚合索引、两个回执与反馈索引、两个向量集合</text>
-<text x="1069" y="476" font-size="18" fill="#4a6265" font-weight="460">下表省略环境前缀。岗位嵌套职责与条件，人才嵌套经历。Milvus 用 scope_id 定位对象，用 generation 与 input_hash 核对版本和输入。</text>
+<g id="recall-E4">
+<text x="87" y="1558" text-anchor="start" font-size="18" font-weight="670" fill="#245e88" class="mono">E4</text>
+<text x="128" y="1559" text-anchor="start" font-size="21" font-weight="650" fill="#203a3b" data-text-width="108">关键词</text>
+<text x="248" y="1541" text-anchor="start" font-size="21" font-weight="650" fill="#245e88" data-text-width="320">补回画像或词库遗漏的经历</text>
+<text x="248" y="1574" text-anchor="start" font-size="20" font-weight="400" fill="#203a3b" data-text-width="320">用 BM25 直接检索原文</text>
+<rect x="583" y="1520" width="27" height="27" rx="5" fill="#e3f0fa" stroke="none" stroke-width="1.5"/>
+<text x="596.5" y="1540" text-anchor="middle" font-size="17" font-weight="670" fill="#245e88">岗</text>
+<text x="620" y="1541" text-anchor="start" font-size="19.5" font-weight="420" fill="#203a3b" data-text-width="296">职责和要求中的原词、短语</text>
+<rect x="583" y="1553" width="27" height="27" rx="5" fill="#e3f0fa" stroke="none" stroke-width="1.5"/>
+<text x="596.5" y="1573" text-anchor="middle" font-size="17" font-weight="670" fill="#245e88">人</text>
+<text x="620" y="1574" text-anchor="start" font-size="19.5" font-weight="420" fill="#203a3b" data-text-width="296">任职、项目和技能描述原文</text>
 </g>
-<g id="mapping-table" data-graph-role="reserved" data-graph-bounds="1068,505,2748,851">
-<rect x="1069" y="506" width="1678" height="344" rx="9" fill="#ffffff" stroke="#c1d8e5" stroke-width="1.4" />
-<rect x="1070" y="507" width="1676" height="43" rx="6" fill="#e2eef5" stroke="none" stroke-width="1.4" />
-<text x="1089" y="536" font-size="18.8" fill="#275b73" font-weight="712">ES 索引与内嵌字段</text>
-<text x="1394" y="536" font-size="18.8" fill="#275b73" font-weight="712">主要字段与数据内容</text>
-<text x="2143" y="536" font-size="18.8" fill="#275b73" font-weight="712">推荐时的用途</text>
-<text x="1089" y="571" font-size="18.8" fill="#275b73" font-weight="510" class="mono">job</text>
-<text x="1089" y="592" font-size="15.8" fill="#526d75" font-weight="460">一岗一份主档</text>
-<text x="1394" y="571" font-size="16.6" fill="#23484d" font-weight="510" class="mono">job_id · status · facts_token · portrait_token · portrait</text>
-<text x="1394" y="592" font-size="16.2" fill="#53676b" font-weight="460">画像、职业目标与条件，补充名称、企业、工作地址、排班和薪资</text>
-<text x="2143" y="569" font-size="17.5" fill="#243638" font-weight="640">核对在招状态、有效期和画像版本</text>
-<text x="2143" y="593" font-size="16.2" fill="#53676b" font-weight="460">从有效条件提取硬项、优先项和加分项</text>
-<path d="M1084 600 L2730 600" stroke="#d6e4e9" fill="none" stroke-width="1.2" stroke-linecap="round"/>
-<text x="1089" y="621" font-size="18.8" fill="#275b73" font-weight="510" class="mono">job.duties</text>
-<text x="1089" y="642" font-size="15.8" fill="#526d75" font-weight="460">同岗内嵌条件与职责</text>
-<text x="1394" y="621" font-size="16.6" fill="#23484d" font-weight="510" class="mono">duties[] · requirements[] · terms[] · input_state · input_hash</text>
-<text x="1394" y="642" font-size="16.2" fill="#53676b" font-weight="460">来源字段、条款原文、子项及等级，保留全部、任一与同段关系</text>
-<text x="2143" y="619" font-size="17.5" fill="#243638" font-weight="640">按原句定位目标任务与组合条件</text>
-<text x="2143" y="643" font-size="16.2" fill="#53676b" font-weight="460">整岗可编码时只发布一条查询向量</text>
-<path d="M1084 650 L2730 650" stroke="#d6e4e9" fill="none" stroke-width="1.2" stroke-linecap="round"/>
-<text x="1089" y="671" font-size="18.8" fill="#275b73" font-weight="510" class="mono">talent</text>
-<text x="1089" y="692" font-size="15.8" fill="#526d75" font-weight="460">一人一份主档</text>
-<text x="1394" y="671" font-size="16.6" fill="#23484d" font-weight="510" class="mono">talent_id · portrait · resume_sources · primary_resume_id · active</text>
-<text x="1394" y="692" font-size="16.2" fill="#53676b" font-weight="460">完整画像与同版证据、有效简历资料、现居、意向、职业词和状态</text>
-<text x="2143" y="669" font-size="17.5" fill="#243638" font-weight="640">核对租户、授权、可推荐性及硬性条件</text>
-<text x="2143" y="693" font-size="16.2" fill="#53676b" font-weight="460">按人才 ID 读取当版证据，确认来源未撤回</text>
-<path d="M1084 700 L2730 700" stroke="#d6e4e9" fill="none" stroke-width="1.2" stroke-linecap="round"/>
-<text x="1089" y="721" font-size="18.8" fill="#275b73" font-weight="510" class="mono">talent.experiences</text>
-<text x="1089" y="742" font-size="15.8" fill="#526d75" font-weight="460">每段经历一个对象</text>
-<text x="1394" y="721" font-size="16.6" fill="#23484d" font-weight="510" class="mono">scope_id · kind · parent_scope_id · source_refs · input_hash</text>
-<text x="1394" y="742" font-size="16.2" fill="#53676b" font-weight="460">雇主、职位、项目、本人实践、业务对象、技能与原文定位</text>
-<text x="2143" y="719" font-size="17.5" fill="#243638" font-weight="640">以关键词找经历，回查属于本人的同段事实</text>
-<text x="2143" y="743" font-size="16.2" fill="#53676b" font-weight="460">保留来源简历和采纳行，避免混用不同经历</text>
-<path d="M1084 750 L2730 750" stroke="#d6e4e9" fill="none" stroke-width="1.2" stroke-linecap="round"/>
-<text x="1089" y="771" font-size="18.8" fill="#275b73" font-weight="510" class="mono">recommend_window</text>
-<text x="1089" y="792" font-size="15.8" fill="#526d75" font-weight="460">每个展示窗口一条</text>
-<text x="1394" y="771" font-size="16.6" fill="#23484d" font-weight="510" class="mono">id · job_id · created_at · replacement_window_id</text>
-<text x="1394" y="792" font-size="16.2" fill="#53676b" font-weight="460">long / date　当页快照省略默认值，保留实际匹配依据</text>
-<text x="2143" y="769" font-size="17.5" fill="#243638" font-weight="640">含空页，实时校验后同步写入，用于反馈与追溯</text>
-<text x="2143" y="793" font-size="16.2" fill="#53676b" font-weight="460">保留岗位版、画像版和命中内容，选岗时实时计算名单</text>
-<path d="M1084 800 L2730 800" stroke="#d6e4e9" fill="none" stroke-width="1.2" stroke-linecap="round"/>
-<text x="1089" y="821" font-size="18.8" fill="#275b73" font-weight="510" class="mono">recommend_feedback</text>
-<text x="1089" y="842" font-size="15.8" fill="#526d75" font-weight="460">每个岗位与人才一条</text>
-<text x="1394" y="821" font-size="16.6" fill="#23484d" font-weight="510" class="mono">job_id · talent_id · verdict · reviewed_at</text>
-<text x="1394" y="842" font-size="16.2" fill="#53676b" font-weight="460">long / byte / date　receipts 保存反馈回执和请求键</text>
-<text x="2143" y="819" font-size="17.5" fill="#243638" font-weight="640">读取本岗最新整体反馈，幂等保存评价</text>
-<text x="2143" y="843" font-size="16.2" fill="#53676b" font-weight="460">标记匹配后立刻排除该人，其他岗位不受影响</text>
-<path d="M1370 513 L1370 840" stroke="#cbdfe7" fill="none" stroke-width="1.2" stroke-linecap="round"/>
-<path d="M2115 513 L2115 840" stroke="#cbdfe7" fill="none" stroke-width="1.2" stroke-linecap="round"/>
+<g id="recall-E5">
+<rect x="66" y="1597" width="868" height="92" rx="0" fill="#f3f8fc" stroke="none" stroke-width="1.5"/>
+<text x="87" y="1650" text-anchor="start" font-size="18" font-weight="670" fill="#245e88" class="mono">E5</text>
+<text x="128" y="1651" text-anchor="start" font-size="21" font-weight="650" fill="#203a3b" data-text-width="108">标准技能</text>
+<text x="248" y="1633" text-anchor="start" font-size="21" font-weight="650" fill="#245e88" data-text-width="320">按标准编码查找指定技能</text>
+<text x="248" y="1666" text-anchor="start" font-size="20" font-weight="400" fill="#203a3b" data-text-width="320">根据来源区分自述与实际使用</text>
+<rect x="583" y="1612" width="27" height="27" rx="5" fill="#e3f0fa" stroke="none" stroke-width="1.5"/>
+<text x="596.5" y="1632" text-anchor="middle" font-size="17" font-weight="670" fill="#245e88">岗</text>
+<text x="620" y="1633" text-anchor="start" font-size="19.5" font-weight="420" fill="#203a3b" data-text-width="296">已启用的标准技能编码</text>
+<rect x="583" y="1645" width="27" height="27" rx="5" fill="#e3f0fa" stroke="none" stroke-width="1.5"/>
+<text x="596.5" y="1665" text-anchor="middle" font-size="17" font-weight="670" fill="#245e88">人</text>
+<text x="620" y="1666" text-anchor="start" font-size="19.5" font-weight="420" fill="#203a3b" data-text-width="296">相同技能编码及其证据来源</text>
 </g>
-<g id="milvus" data-graph-role="reserved" data-graph-bounds="1068,870,2748,1060">
-<rect x="1069" y="871" width="1678" height="188" rx="9" fill="#e2eef5" stroke="#adcbdc" stroke-width="1.4"/>
-<text x="1089" y="903" font-size="20" fill="#275b73" font-weight="730">Milvus  ·  整岗查经历</text>
-<text x="1394" y="903" font-size="18.5" fill="#23484d" font-weight="630" class="mono">job_vector_v2  →  talent_vector_v2  ·  共有字段</text>
-<text x="2143" y="903" font-size="18.5" fill="#275b73" font-weight="715">各集合的来源和版本字段</text>
-<path d="M1084 918 H2730" stroke="#b5cedd" fill="none" stroke-width="1.2"/>
-<text x="1089" y="946" font-size="17.5" fill="#275b73" font-weight="640">FLOAT_VECTOR  ·  1,024 维</text>
-<text x="1089" y="976" font-size="16.5" fill="#365864">FLAT  /  COSINE</text>
-<text x="1089" y="1006" font-size="16.5" fill="#365864">按租户和模型版本隔离</text>
-<text x="1089" y="1036" font-size="16.5" fill="#365864">每行保留一份脱敏输入</text>
-<text x="1394" y="941" font-size="15.8" fill="#23484d" class="mono">id · tenant_id · scope_id · generation</text>
-<text x="1394" y="967" font-size="15.8" fill="#23484d" class="mono">input_hash · model_version · embedding_version</text>
-<text x="1394" y="993" font-size="15.8" fill="#23484d" class="mono">embedding_text · embedding</text>
-<text x="1394" y="1019" font-size="15.8" fill="#23484d" class="mono">主键只绑定域、租户、主体与范围，同一范围更新时覆盖原行。</text>
-<text x="1394" y="1045" font-size="15.8" fill="#23484d" class="mono">按代次和摘要回查 ES。超长或证据不足时保留 ES 检索。</text>
-<text x="2143" y="938" font-size="15.5" font-weight="690" fill="#275b73">岗位</text>
-<text x="2189" y="938" font-size="14.4" fill="#23484d" class="mono">job_id · facts_token · portrait_token</text>
-<text x="2189" y="958" font-size="14.4" fill="#23484d" class="mono">每个可编码岗位一行，采用 query 模式。</text>
-<text x="2189" y="978" font-size="14.4" fill="#23484d" class="mono">同一条输入涵盖岗位标题、职责和经验语境。</text>
-<text x="2143" y="1002" font-size="15.5" font-weight="690" fill="#275b73">人才</text>
-<text x="2189" y="1002" font-size="14.4" fill="#23484d" class="mono">talent_id · profile_version · scope_type</text>
-<text x="2189" y="1022" font-size="14.4" fill="#23484d" class="mono">每段有效经历一行，采用 document 模式。</text>
-<text x="2189" y="1042" font-size="14.4" fill="#23484d" class="mono">work 和 project 一起检索，保留各段证据。</text>
-<path d="M2143 985 H2728" stroke="#b5cedd" fill="none" stroke-width="1.1"/>
+<path d="M86 1690L914 1690" stroke="#a8c9e0" stroke-width="1.4" fill="none" stroke-linecap="round"/>
+<g transform="translate(87,1712) scale(0.91667)" fill="none" stroke="#245e88" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 12a9.5 9.5 0 1 1-19 0a9.5 9.5 0 1 1 19 0ZM12 11v5M12 7.5v.4"/></g>
+<text x="121" y="1730" text-anchor="start" font-size="19" font-weight="560" fill="#245e88" data-text-width="796">ES 必要索引不可用时返回错误，避免把检索失败当成无人符合。</text>
 </g>
-<g id="qualification" data-graph-role="container" data-graph-bounds="48,1128,774,2116">
-<rect x="49" y="1129" width="724" height="986" rx="13" fill="#f2f9f7" stroke="#15756b" stroke-width="1.4" stroke-opacity=".65" stroke-dasharray="3 4" data-graph-role="decoration" data-owner="qualification"/>
+<g id="vector-recall" data-graph-role="node" data-graph-bounds="984,1070,1856,1756" data-node-id="vector-recall">
+<rect x="985" y="1071" width="870" height="684" rx="12" fill="#ffffff" stroke="#cab8e7" stroke-width="1.6"/>
+<rect x="986" y="1072" width="868" height="105" rx="11" fill="#efe9fa" stroke="none" stroke-width="1.5"/>
+<rect x="986" y="1154" width="868" height="24" rx="0" fill="#efe9fa" stroke="none" stroke-width="1.5"/>
+<g transform="translate(1006,1089) scale(1.45833)" fill="none" stroke="#644399" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6a2.6 2.6 0 1 1-5.2 0a2.6 2.6 0 1 1 5.2 0ZM21.2 5a2.6 2.6 0 1 1-5.2 0a2.6 2.6 0 1 1 5.2 0ZM15 18.5a3 3 0 1 1-6 0a3 3 0 1 1 6 0ZM8 5.8l8-.6M6.6 8.4l4 7.3M17.4 7.4l-4 8.4"/></g>
+<text x="1054" y="1117" text-anchor="start" font-size="29" font-weight="750" fill="#644399" class="latin">Milvus</text>
+<path d="M1238 1093L1238 1119" stroke="#cab8e7" stroke-width="2" fill="none" stroke-linecap="round"/>
+<text x="1259" y="1116" text-anchor="start" font-size="25" font-weight="690" fill="#644399">整岗查工作与项目</text>
+<rect x="1690" y="1086" width="144" height="39" rx="19.5" fill="#644399" stroke="none" stroke-width="1.5"/>
+<text x="1762.0" y="1112.5" text-anchor="middle" font-size="20" font-weight="650" fill="#ffffff" data-text-width="134">命中集 V</text>
+<text x="1008" y="1156" text-anchor="start" font-size="20" font-weight="500" fill="#203a3b" data-text-width="824">从 job_vector_v2 取一条向量，在 talent_vector_v2 同时查任职与项目。</text>
+<text x="1008" y="1212" text-anchor="start" font-size="20" font-weight="650" fill="#644399" data-text-width="141">检索步骤</text>
+<text x="1168" y="1212" text-anchor="start" font-size="20" font-weight="650" fill="#644399" data-text-width="320">执行规则</text>
+<text x="1503" y="1212" text-anchor="start" font-size="20" font-weight="650" fill="#644399" data-text-width="332">岗位与经历的对应依据</text>
+<path d="M1006 1228L1834 1228" stroke="#cab8e7" stroke-width="1.35" fill="none" stroke-linecap="round"/>
+<g id="recall-V1">
+<rect x="986" y="1229" width="868" height="77" fill="#f8f6fc"/>
+<text x="1007" y="1274" text-anchor="start" font-size="18" font-weight="670" fill="#644399" class="mono">01</text>
+<text x="1048" y="1274" text-anchor="start" font-size="21" font-weight="650" fill="#203a3b" data-text-width="108">整岗输入</text>
+<text x="1168" y="1258" text-anchor="start" font-size="21" font-weight="650" fill="#644399" data-text-width="320">一岗一条查询向量</text>
+<text x="1168" y="1289" text-anchor="start" font-size="20" font-weight="400" fill="#203a3b" data-text-width="320">标题与职责合并去重</text>
+<rect x="1503" y="1237" width="27" height="27" rx="5" fill="#efe9fa" stroke="none" stroke-width="1.5"/>
+<text x="1516.5" y="1257" text-anchor="middle" font-size="17" font-weight="670" fill="#644399">岗</text>
+<text x="1540" y="1258" text-anchor="start" font-size="19.5" font-weight="420" fill="#203a3b" data-text-width="296">全部有效职责与经验语境</text>
+<rect x="1503" y="1268" width="27" height="27" rx="5" fill="#efe9fa" stroke="none" stroke-width="1.5"/>
+<text x="1516.5" y="1288" text-anchor="middle" font-size="17" font-weight="670" fill="#644399">人</text>
+<text x="1540" y="1289" text-anchor="start" font-size="19.5" font-weight="420" fill="#203a3b" data-text-width="296">每段经历单独参与检索</text>
 </g>
-<g id="qualification-heading" data-graph-role="reserved" data-graph-bounds="71,1140,751,1211">
-<text id="admission-policy" x="73" y="1170" font-size="28" fill="#15756b" font-weight="745">03　硬条件过滤层  ·  按同版证据排除确定失败者</text>
-<text x="73" y="1200" font-size="18" fill="#4a6265" font-weight="460">先查岗位和反馈，沿用 05 的硬项判定。版本不明时留给完整核验。</text>
+<g id="recall-V2">
+<text x="1007" y="1351" text-anchor="start" font-size="18" font-weight="670" fill="#644399" class="mono">02</text>
+<text x="1048" y="1351" text-anchor="start" font-size="21" font-weight="650" fill="#203a3b" data-text-width="108">版本核对</text>
+<text x="1168" y="1335" text-anchor="start" font-size="21" font-weight="650" fill="#644399" data-text-width="320">按租户核对岗位版</text>
+<text x="1168" y="1366" text-anchor="start" font-size="20" font-weight="400" fill="#203a3b" data-text-width="320">过期或错版时走 ES</text>
+<rect x="1503" y="1314" width="27" height="27" rx="5" fill="#efe9fa" stroke="none" stroke-width="1.5"/>
+<text x="1516.5" y="1334" text-anchor="middle" font-size="17" font-weight="670" fill="#644399">岗</text>
+<text x="1540" y="1335" text-anchor="start" font-size="19.5" font-weight="420" fill="#203a3b" data-text-width="296">事实版本、画像令牌与摘要</text>
+<rect x="1503" y="1345" width="27" height="27" rx="5" fill="#efe9fa" stroke="none" stroke-width="1.5"/>
+<text x="1516.5" y="1365" text-anchor="middle" font-size="17" font-weight="670" fill="#644399">人</text>
+<text x="1540" y="1366" text-anchor="start" font-size="19.5" font-weight="420" fill="#203a3b" data-text-width="296">同租户及同一嵌入空间</text>
 </g>
-<g id="eligibility" data-graph-role="node" data-graph-bounds="72,1231,750,1395" data-node-id="eligibility">
-<rect x="73" y="1232" width="676" height="162" rx="9" fill="#fff" stroke="#94cabe" stroke-width="1.4" />
-<g transform="translate(92,1248) scale(1.05)" fill="none" stroke="#15756b" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="M5 3l15 11-8 1-3 7z"/></g>
-<text x="131" y="1269" font-size="22" fill="#15756b" font-weight="725">有效范围  ·  bool.filter + must_not</text>
-<text x="94" y="1304" font-size="18" fill="#243638" font-weight="460">岗位在招且未过期，画像已发布。人才属于当前租户、可推荐。</text>
-<text x="94" y="1334" font-size="18" fill="#243638" font-weight="460">排除已过留存期、到复查日、撤回授权、本岗已标记匹配的人。</text>
-<text x="94" y="1364" font-size="18" fill="#243638" font-weight="460">来源修订或采纳关系不一致时，不使用旧版画像和经历。</text>
+<g id="recall-V3">
+<rect x="986" y="1383" width="868" height="77" fill="#f8f6fc"/>
+<text x="1007" y="1428" text-anchor="start" font-size="18" font-weight="670" fill="#644399" class="mono">03</text>
+<text x="1048" y="1428" text-anchor="start" font-size="21" font-weight="650" fill="#203a3b" data-text-width="108">近邻检索</text>
+<text x="1168" y="1412" text-anchor="start" font-size="21" font-weight="650" fill="#644399" data-text-width="320">工作和项目共同检索</text>
+<text x="1168" y="1443" text-anchor="start" font-size="20" font-weight="400" fill="#203a3b" data-text-width="320">按余弦相似度返回</text>
+<rect x="1503" y="1391" width="27" height="27" rx="5" fill="#efe9fa" stroke="none" stroke-width="1.5"/>
+<text x="1516.5" y="1411" text-anchor="middle" font-size="17" font-weight="670" fill="#644399">岗</text>
+<text x="1540" y="1412" text-anchor="start" font-size="19.5" font-weight="420" fill="#203a3b" data-text-width="296">已发布的整岗查询向量</text>
+<rect x="1503" y="1422" width="27" height="27" rx="5" fill="#efe9fa" stroke="none" stroke-width="1.5"/>
+<text x="1516.5" y="1442" text-anchor="middle" font-size="17" font-weight="670" fill="#644399">人</text>
+<text x="1540" y="1443" text-anchor="start" font-size="19.5" font-weight="420" fill="#203a3b" data-text-width="296">任职或项目的完整输入</text>
 </g>
-<g id="hard-fields" data-graph-role="node" data-graph-bounds="72,1439,750,1783" data-node-id="hard-fields">
-<rect x="73" y="1440" width="676" height="342" rx="9" fill="#e4f3ef" stroke="#94cabe" stroke-width="1.4" />
-<g transform="translate(92,1456) scale(1.05)" fill="none" stroke="#15756b" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="M12 2l9 4v6q0 6-9 10-9-4-9-10V6z M7.5 11.5l3 3 6-6"/></g>
-<text x="131" y="1477" font-size="22" fill="#15756b" font-weight="725">基础硬项  ·  仅提前排除确定不合格的人</text>
-<text x="94" y="1512" font-size="18" fill="#243638" font-weight="460">性别　按已确认记录排除明确不符者。性别、年龄未知时可保留。</text>
-<text x="94" y="1542" font-size="18" fill="#243638" font-weight="460">年龄　按查询日推算出生日期界限，整个出生区间不符才排除。</text>
-<text x="94" y="1572" font-size="18" fill="#243638" font-weight="460">学历　排除可比较的最高已毕业学历低于下限者。</text>
-<text x="94" y="1602" font-size="18" fill="#243638" font-weight="460">工龄　按累计工作月数核对硬性上下限，可放宽的上限只提示。</text>
-<text x="94" y="1632" font-size="18" fill="#243638" font-weight="460">正向硬项　同版证据能证明必要依据缺失才提前排除。</text>
-<text x="94" y="1662" font-size="18" fill="#243638" font-weight="460">所在地　有现居同城证据才通过，意向不能替代。</text>
-<text x="94" y="1692" font-size="18" fill="#243638" font-weight="460">多地　任一工作城市即可，明示区县才限区县。</text>
-<text x="94" y="1722" font-size="18" fill="#243638" font-weight="460">现居异地或缺证不通过，意向要求独立核验。</text>
-<text x="94" y="1752" font-size="18" fill="#243638" font-weight="460">预筛仅排除已证实冲突，地区精度不足交给 05 核实。</text>
+<g id="recall-V4">
+<text x="1007" y="1505" text-anchor="start" font-size="18" font-weight="670" fill="#644399" class="mono">04</text>
+<text x="1048" y="1505" text-anchor="start" font-size="21" font-weight="650" fill="#203a3b" data-text-width="108">范围回查</text>
+<text x="1168" y="1489" text-anchor="start" font-size="21" font-weight="650" fill="#644399" data-text-width="320">逐段回查 ES 原文</text>
+<text x="1168" y="1520" text-anchor="start" font-size="20" font-weight="400" fill="#203a3b" data-text-width="320">剔除错版或撤回经历</text>
+<rect x="1503" y="1468" width="27" height="27" rx="5" fill="#efe9fa" stroke="none" stroke-width="1.5"/>
+<text x="1516.5" y="1488" text-anchor="middle" font-size="17" font-weight="670" fill="#644399">岗</text>
+<text x="1540" y="1489" text-anchor="start" font-size="19.5" font-weight="420" fill="#203a3b" data-text-width="296">核对岗位标识和发布代次</text>
+<rect x="1503" y="1499" width="27" height="27" rx="5" fill="#efe9fa" stroke="none" stroke-width="1.5"/>
+<text x="1516.5" y="1519" text-anchor="middle" font-size="17" font-weight="670" fill="#644399">人</text>
+<text x="1540" y="1520" text-anchor="start" font-size="19.5" font-weight="420" fill="#203a3b" data-text-width="296">核对画像版、范围与摘要</text>
 </g>
-<g id="defer" data-graph-role="node" data-graph-bounds="72,1827,750,1977" data-node-id="defer">
-<rect x="73" y="1828" width="676" height="148" rx="9" fill="#fff" stroke="#aeccdc" stroke-width="1.4" />
-<g transform="translate(92,1844) scale(1.05)" fill="none" stroke="#275b73" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="M4 19l4-1 12-12-3-3L5 15z M14 6l4 4"/></g>
-<text x="131" y="1865" font-size="22" fill="#275b73" font-weight="725">是否需要召回  ·  在本次快照内确认</text>
-<text x="94" y="1900" font-size="18" fill="#243638" font-weight="460">位图确认无人满足必要条件才跳过。专项经历仍有机会时保留。</text>
-<text x="94" y="1930" font-size="18" fill="#243638" font-weight="460">位图失效、版本不符或无法证明时，回到完整检索与核验。</text>
+<g id="recall-V5">
+<rect x="986" y="1537" width="868" height="77" fill="#f8f6fc"/>
+<text x="1007" y="1582" text-anchor="start" font-size="18" font-weight="670" fill="#644399" class="mono">05</text>
+<text x="1048" y="1582" text-anchor="start" font-size="21" font-weight="650" fill="#203a3b" data-text-width="108">按人合并</text>
+<text x="1168" y="1566" text-anchor="start" font-size="21" font-weight="650" fill="#644399" data-text-width="320">取最佳有效经历分</text>
+<text x="1168" y="1597" text-anchor="start" font-size="20" font-weight="400" fill="#203a3b" data-text-width="320">保留其他有效命中依据</text>
+<rect x="1503" y="1545" width="27" height="27" rx="5" fill="#efe9fa" stroke="none" stroke-width="1.5"/>
+<text x="1516.5" y="1565" text-anchor="middle" font-size="17" font-weight="670" fill="#644399">岗</text>
+<text x="1540" y="1566" text-anchor="start" font-size="19.5" font-weight="420" fill="#203a3b" data-text-width="296">同一岗位只投一票</text>
+<rect x="1503" y="1576" width="27" height="27" rx="5" fill="#efe9fa" stroke="none" stroke-width="1.5"/>
+<text x="1516.5" y="1596" text-anchor="middle" font-size="17" font-weight="670" fill="#644399">人</text>
+<text x="1540" y="1597" text-anchor="start" font-size="19.5" font-weight="420" fill="#203a3b" data-text-width="296">多段相似度不相加</text>
 </g>
-<g id="not-ready" data-graph-role="node" data-graph-bounds="72,2021,750,2092" data-node-id="not-ready">
-<rect x="73" y="2022" width="676" height="69" rx="9" fill="#fbeae1" stroke="#e2b4a4" stroke-width="1.4" />
-<g transform="translate(92,2038) scale(1.05)" fill="none" stroke="#934c3c" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="M5 5l14 14 M19 5L5 19"/></g>
-<text x="131" y="2059" font-size="22" fill="#934c3c" font-weight="725">硬项无法执行 → 定位原条件，阻断推荐并提示校准</text>
+<g id="recall-V6">
+<text x="1007" y="1659" text-anchor="start" font-size="18" font-weight="670" fill="#644399" class="mono">06</text>
+<text x="1048" y="1659" text-anchor="start" font-size="21" font-weight="650" fill="#203a3b" data-text-width="108">资格核验</text>
+<text x="1168" y="1643" text-anchor="start" font-size="21" font-weight="650" fill="#644399" data-text-width="320">按条件核实同段证据</text>
+<text x="1168" y="1674" text-anchor="start" font-size="20" font-weight="400" fill="#203a3b" data-text-width="320">语义相似仅用于定位</text>
+<rect x="1503" y="1622" width="27" height="27" rx="5" fill="#efe9fa" stroke="none" stroke-width="1.5"/>
+<text x="1516.5" y="1642" text-anchor="middle" font-size="17" font-weight="670" fill="#644399">岗</text>
+<text x="1540" y="1643" text-anchor="start" font-size="19.5" font-weight="420" fill="#203a3b" data-text-width="296">组合关系、年限与等级</text>
+<rect x="1503" y="1653" width="27" height="27" rx="5" fill="#efe9fa" stroke="none" stroke-width="1.5"/>
+<text x="1516.5" y="1673" text-anchor="middle" font-size="17" font-weight="670" fill="#644399">人</text>
+<text x="1540" y="1674" text-anchor="start" font-size="19.5" font-weight="420" fill="#203a3b" data-text-width="296">本人活动、成果和技能实践</text>
 </g>
-<path id="eligibility-to-hard-fields" data-edge-id="eligibility-to-hard-fields" data-source="eligibility" data-target="hard-fields" data-graph-role="edge" d="M 410,1395 L 410,1439" fill="none" stroke="#15756b" stroke-width="2" stroke-linecap="round" marker-end="url(#arrow-teal)"/>
-<path id="hard-fields-to-defer" data-edge-id="hard-fields-to-defer" data-source="hard-fields" data-target="defer" data-graph-role="edge" d="M 410,1783 L 410,1827" fill="none" stroke="#15756b" stroke-width="2" stroke-linecap="round" marker-end="url(#arrow-teal)"/>
-<g id="retrieval" data-graph-role="container" data-graph-bounds="818,1128,1994,2116">
-<rect x="819" y="1129" width="1174" height="986" rx="13" fill="#f2f9f7" stroke="#15756b" stroke-width="1.4" stroke-opacity=".65" stroke-dasharray="3 4" data-graph-role="decoration" data-owner="retrieval"/>
+<path d="M1006 1690L1834 1690" stroke="#cab8e7" stroke-width="1.4" fill="none" stroke-linecap="round"/>
+<g transform="translate(1007,1712) scale(0.91667)" fill="none" stroke="#644399" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 12a9.5 9.5 0 1 1-19 0a9.5 9.5 0 1 1 19 0ZM12 11v5M12 7.5v.4"/></g>
+<text x="1041" y="1730" text-anchor="start" font-size="19" font-weight="560" fill="#644399" data-text-width="796">回执保留双方范围、代次和摘要。超时或服务异常时展示降级提示。</text>
 </g>
-<g id="retrieval-heading" data-graph-role="reserved" data-graph-bounds="841,1140,1971,1211">
-<text id="runtime-inputs" x="843" y="1170" font-size="28" fill="#15756b" font-weight="745">04　并行召回  ·  五路 ES 检索与一次整岗语义查询</text>
-<text x="843" y="1200" font-size="18" fill="#4a6265" font-weight="460">各路合并后与预筛范围相交。按人才去重，保留渠道、路内名次和不同经历的证据位置。</text>
+<path id="dispatch-to-es-recall" data-edge-id="dispatch-to-es-recall" data-source="dispatch" data-target="es-recall" data-graph-role="edge" d="M500 1008L500 1070" stroke="#245e88" stroke-width="3.6" stroke-linecap="round" fill="none" marker-end="url(#arrow-terms)"><title>用岗位检索词与标准编码查询人才</title></path>
+<path id="dispatch-to-vector-recall" data-edge-id="dispatch-to-vector-recall" data-source="dispatch" data-target="vector-recall" data-graph-role="edge" d="M1420 1008L1420 1070" stroke="#644399" stroke-width="3.6" stroke-linecap="round" fill="none" marker-end="url(#arrow-semantic)"><title>用分类型岗位向量查找同类经历</title></path>
+<g id="dispatch-to-es-recall-caption" data-graph-role="label" data-graph-bounds="518,1026,836,1052" data-owner="dispatch-to-es-recall">
+<text x="518" y="1046" text-anchor="start" font-size="19" font-weight="600" fill="#245e88" data-text-width="318">检索词与标准编码</text>
 </g>
-<g id="lane-1" data-graph-role="node" data-graph-bounds="842,1231,1165,1309" data-node-id="lane-1">
-<rect x="843" y="1232" width="321" height="76" rx="9" fill="#e4f3ef" stroke="#94cabe" stroke-width="1.4" />
-<g transform="translate(862,1243) scale(1.0)" fill="none" stroke="#15756b" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="M3 8h18v13H3z M8 8V4h8v4 M3 13q9 5 18 0 M10 14h4"/></g>
-<text x="898" y="1263" font-size="20" fill="#15756b" font-weight="735">01   岗位</text>
-<text x="862" y="1290" font-size="15.2" fill="#15756b" font-weight="510" class="mono">position_tokens</text>
+<g id="dispatch-to-vector-recall-caption" data-graph-role="label" data-graph-bounds="1438,1026,1780,1052" data-owner="dispatch-to-vector-recall">
+<text x="1438" y="1046" text-anchor="start" font-size="19" font-weight="600" fill="#644399" data-text-width="342">职位域发布的整岗查询向量</text>
 </g>
-<g id="lane-1-goal" data-graph-role="node" data-graph-bounds="1209,1231,1970,1309" data-node-id="lane-1-goal">
-<rect x="1210" y="1232" width="759" height="76" rx="9" fill="#fff" stroke="#94cabe" stroke-width="1.4" />
-<text x="1229" y="1262" font-size="19.3" fill="#203f44" font-weight="675">找同岗、同义职位和相近职类</text>
-<text x="1946" y="1262" font-size="17.5" fill="#15756b" font-weight="680" text-anchor="end">职位与职能　·　不截断</text>
-<text x="1229" y="1291" font-size="16.7" fill="#4b6266" font-weight="460">按 kb_position、kb_function 和同义表达查任职词，覆盖不同写法的开发、客服等职位。</text>
+<!-- 03 按人归并、按经历保留证据，再核验来源、硬性条件及职业关联。 -->
+<g id="verification-region" data-graph-role="container" data-graph-bounds="40,1812,1880,2424">
+<rect x="41" y="1813" width="1838" height="610" rx="19" fill="#fcf9f2" stroke="#d8ba83" stroke-width="1.6" stroke-dasharray="5 5"/>
 </g>
-<path id="lane-1-to-lane-1-goal" data-edge-id="lane-1-to-lane-1-goal" data-source="lane-1" data-target="lane-1-goal" data-graph-role="edge" d="M 1165,1270 L 1209,1270" fill="none" stroke="#15756b" stroke-width="2" stroke-linecap="round" marker-end="url(#arrow-teal)"/>
-<g id="lane-2" data-graph-role="node" data-graph-bounds="842,1350,1165,1428" data-node-id="lane-2">
-<rect x="843" y="1351" width="321" height="76" rx="9" fill="#e4f3ef" stroke="#94cabe" stroke-width="1.4" />
-<g transform="translate(862,1362) scale(1.0)" fill="none" stroke="#15756b" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="M3 20V9l6 3V7l6 4V4h4l2 16z M6 16h1 M11 16h1 M16 16h1"/></g>
-<text x="898" y="1382" font-size="20" fill="#15756b" font-weight="735">02   行业与业务</text>
-<text x="862" y="1409" font-size="15.2" fill="#15756b" font-weight="510" class="mono">industry_tokens · business_refs</text>
+<g id="merge" data-graph-role="node" data-graph-bounds="64,1836,1856,1948" data-node-id="merge">
+<rect x="65" y="1837" width="1790" height="110" rx="12" fill="#ffffff" stroke="#e6c992" stroke-width="1.6"/>
+<rect x="86" y="1870" width="56" height="44" rx="10" fill="#865810" stroke="none" stroke-width="1.5"/>
+<text x="114" y="1900" text-anchor="middle" font-size="24" font-weight="700" fill="#ffffff" class="latin">03</text>
+<text x="160" y="1902" text-anchor="start" font-size="31" font-weight="750" fill="#865810">合并与核验</text>
+<path d="M363 1861L363 1923" stroke="#e6c992" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<text x="398" y="1901" text-anchor="start" font-size="24" font-weight="640" fill="#203a3b">待核验人才</text>
+<text x="534" y="1901" text-anchor="start" font-size="27" font-weight="600" fill="#203a3b" class="latin">=</text>
+<rect x="572" y="1870" width="78" height="44" rx="22.0" fill="#e0f3ed" stroke="none" stroke-width="1.5"/>
+<text x="611.0" y="1900.4" text-anchor="middle" font-size="24" font-weight="650" fill="#126f64" data-text-width="68">P</text>
+<text x="666" y="1901" text-anchor="start" font-size="29" font-weight="600" fill="#21494c">∩</text>
+<text x="706" y="1900" text-anchor="start" font-size="28" font-weight="550" fill="#21494c" class="latin">(</text>
+<rect x="726" y="1870" width="78" height="44" rx="22.0" fill="#e3f0fa" stroke="none" stroke-width="1.5"/>
+<text x="765.0" y="1900.4" text-anchor="middle" font-size="24" font-weight="650" fill="#245e88" data-text-width="68">E</text>
+<text x="819" y="1901" text-anchor="start" font-size="29" font-weight="600" fill="#21494c">∪</text>
+<rect x="862" y="1870" width="78" height="44" rx="22.0" fill="#efe9fa" stroke="none" stroke-width="1.5"/>
+<text x="901.0" y="1900.4" text-anchor="middle" font-size="24" font-weight="650" fill="#644399" data-text-width="68">V</text>
+<text x="951" y="1900" text-anchor="start" font-size="28" font-weight="550" fill="#21494c" class="latin">)</text>
+<path d="M996 1861L996 1923" stroke="#e6c992" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<text x="1030" y="1883" text-anchor="start" font-size="21" font-weight="600" fill="#203a3b" data-text-width="799">合并两组结果，按人才 ID 去重后与预筛范围相交。</text>
+<text x="1030" y="1919" text-anchor="start" font-size="20" font-weight="400" fill="#425f62" data-text-width="799">保留各路名次、命中词、相似度和经历标识。同一人的不同经历分别核验。</text>
 </g>
-<g id="lane-2-goal" data-graph-role="node" data-graph-bounds="1209,1350,1970,1428" data-node-id="lane-2-goal">
-<rect x="1210" y="1351" width="759" height="76" rx="9" fill="#fff" stroke="#94cabe" stroke-width="1.4" />
-<text x="1229" y="1381" font-size="19.3" fill="#203f44" font-weight="675">找行业背景或产品、渠道线索</text>
-<text x="1946" y="1381" font-size="17.5" fill="#15756b" font-weight="680" text-anchor="end">行业上下位关系　·　不截断</text>
-<text x="1229" y="1410" font-size="16.7" fill="#4b6266" font-weight="460">按 kb_industry 查行业与上下位关系。客户或项目涉及银行，不能单独证明本人在银行任职。</text>
+<path id="es-recall-to-merge" data-edge-id="es-recall-to-merge" data-source="es-recall" data-target="merge" data-graph-role="edge" d="M500 1756L500 1836" stroke="#245e88" stroke-width="3.6" stroke-linecap="round" fill="none" marker-end="url(#arrow-terms)"><title>ES 命中集 E</title></path>
+<path id="vector-recall-to-merge" data-edge-id="vector-recall-to-merge" data-source="vector-recall" data-target="merge" data-graph-role="edge" d="M1420 1756L1420 1836" stroke="#644399" stroke-width="3.6" stroke-linecap="round" fill="none" marker-end="url(#arrow-semantic)"><title>语义命中集 V</title></path>
+<g id="source-check" data-graph-role="node" data-graph-bounds="64,2010,624,2256" data-node-id="source-check">
+<rect x="65" y="2011" width="558" height="244" rx="12" fill="#ffffff" stroke="#e6c992" stroke-width="1.6"/>
+<g transform="translate(87,2031) scale(1.41667)" fill="none" stroke="#865810" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2H5Q3 2 3 4v16q0 2 2 2h7M13 2v6h6l-6-6ZM7 8h2M7 12h3M19.5 15.5a4 4 0 1 1-8 0a4 4 0 1 1 8 0ZM18.5 18.5l3.5 3.5"/></g>
+<text x="135" y="2058" text-anchor="start" font-size="27" font-weight="700" fill="#865810" data-text-width="460">复核来源与版本</text>
+<path d="M89 2079L599 2079" stroke="#e6c992" stroke-width="1.25" fill="none" stroke-linecap="round"/>
+<text x="89" y="2114" text-anchor="start" font-size="21" font-weight="400" fill="#203a3b" data-text-width="510">复核授权、画像版本和来源简历修订号。</text>
+<text x="89" y="2149" text-anchor="start" font-size="21" font-weight="400" fill="#203a3b" data-text-width="510">用来源记录 ID 定位具体任职、项目或技能。</text>
+<text x="89" y="2184" text-anchor="start" font-size="21" font-weight="400" fill="#203a3b" data-text-width="510">逐段核对原文，剔除过期或无法追溯的命中。</text>
+<rect x="78" y="2202" width="532" height="41" rx="7" fill="#fbefd7" stroke="none" stroke-width="1.5"/>
+<g transform="translate(89,2212) scale(0.87500)" fill="none" stroke="#865810" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 12a9.5 9.5 0 1 1-19 0a9.5 9.5 0 1 1 19 0ZM12 11v5M12 7.5v.4"/></g>
+<text x="119" y="2229" text-anchor="start" font-size="19" font-weight="600" fill="#865810" data-text-width="485">授权已撤销或无有效证据时，排除。</text>
 </g>
-<path id="lane-2-to-lane-2-goal" data-edge-id="lane-2-to-lane-2-goal" data-source="lane-2" data-target="lane-2-goal" data-graph-role="edge" d="M 1165,1389 L 1209,1389" fill="none" stroke="#15756b" stroke-width="2" stroke-linecap="round" marker-end="url(#arrow-teal)"/>
-<g id="lane-3" data-graph-role="node" data-graph-bounds="842,1469,1165,1547" data-node-id="lane-3">
-<rect x="843" y="1470" width="321" height="76" rx="9" fill="#e4f3ef" stroke="#94cabe" stroke-width="1.4" />
-<g transform="translate(862,1481) scale(1.0)" fill="none" stroke="#15756b" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="M4 19l4-1 12-12-3-3L5 15z M14 6l4 4"/></g>
-<text x="898" y="1501" font-size="20" fill="#15756b" font-weight="735">03   工作内容</text>
-<text x="862" y="1528" font-size="15.2" fill="#15756b" font-weight="510" class="mono">work_content_tokens</text>
+<g id="hard-check" data-graph-role="node" data-graph-bounds="680,2010,1240,2256" data-node-id="hard-check">
+<rect x="681" y="2011" width="558" height="244" rx="12" fill="#ffffff" stroke="#e6c992" stroke-width="1.6"/>
+<g transform="translate(703,2031) scale(1.41667)" fill="none" stroke="#865810" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 21 6v5c0 5-4 9-9 11-5-2-9-6-9-11V6L12 2ZM8 11.5l2.8 3L16 9"/></g>
+<text x="751" y="2058" text-anchor="start" font-size="27" font-weight="700" fill="#865810" data-text-width="460">核验全部硬条件</text>
+<path d="M705 2079L1215 2079" stroke="#e6c992" stroke-width="1.25" fill="none" stroke-linecap="round"/>
+<text x="705" y="2114" text-anchor="start" font-size="21" font-weight="400" fill="#203a3b" data-text-width="510">按原条款核对「全部」「任一」和同段要求。</text>
+<text x="705" y="2149" text-anchor="start" font-size="21" font-weight="400" fill="#203a3b" data-text-width="510">城市按岗位约定核对，专项年限只算相关经历。</text>
+<text x="705" y="2184" text-anchor="start" font-size="21" font-weight="400" fill="#203a3b" data-text-width="510">技能同时限定等级与时长时，须由同一证据支持。</text>
+<rect x="694" y="2202" width="532" height="41" rx="7" fill="#fff0e9" stroke="none" stroke-width="1.5"/>
+<g transform="translate(705,2212) scale(0.87500)" fill="none" stroke="#93472e" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 12a9.5 9.5 0 1 1-19 0a9.5 9.5 0 1 1 19 0ZM8 12h8"/></g>
+<text x="735" y="2229" text-anchor="start" font-size="19" font-weight="600" fill="#93472e" data-text-width="485">必备项未通过或缺少证明时排除。</text>
 </g>
-<g id="lane-3-goal" data-graph-role="node" data-graph-bounds="1209,1469,1970,1547" data-node-id="lane-3-goal">
-<rect x="1210" y="1470" width="759" height="76" rx="9" fill="#fff" stroke="#94cabe" stroke-width="1.4" />
-<text x="1229" y="1500" font-size="19.3" fill="#203f44" font-weight="675">找职位名称不同、核心工作相似的人</text>
-<text x="1946" y="1500" font-size="17.5" fill="#15756b" font-weight="680" text-anchor="end">动作与对象　·　不截断</text>
-<text x="1229" y="1529" font-size="16.7" fill="#4b6266" font-weight="460">核对动作与对象，如本人处理投诉、设备巡检或检修。原文须能定位到具体经历。</text>
+<g id="occupation-check" data-graph-role="node" data-graph-bounds="1296,2010,1856,2256" data-node-id="occupation-check">
+<rect x="1297" y="2011" width="558" height="244" rx="12" fill="#ffffff" stroke="#e6c992" stroke-width="1.6"/>
+<g transform="translate(1319,2031) scale(1.41667)" fill="none" stroke="#865810" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a10 10 0 1 0 10 10M12 7a5 5 0 1 0 5 5M12 12 21 3M17 3h4v4"/></g>
+<text x="1367" y="2058" text-anchor="start" font-size="27" font-weight="700" fill="#865810" data-text-width="460">核验职业相关性</text>
+<path d="M1321 2079L1831 2079" stroke="#e6c992" stroke-width="1.25" fill="none" stroke-linecap="round"/>
+<text x="1321" y="2114" text-anchor="start" font-size="21" font-weight="400" fill="#203a3b" data-text-width="510">职位、行业或实际工作至少有一项相关且有据。</text>
+<text x="1321" y="2149" text-anchor="start" font-size="21" font-weight="400" fill="#203a3b" data-text-width="510">专项要求须在同段核实本人动作与业务对象。</text>
+<text x="1321" y="2184" text-anchor="start" font-size="21" font-weight="400" fill="#203a3b" data-text-width="510">区分雇主与客户、本人实操与团队业绩。</text>
+<rect x="1310" y="2202" width="532" height="41" rx="7" fill="#fff0e9" stroke="none" stroke-width="1.5"/>
+<g transform="translate(1321,2212) scale(0.87500)" fill="none" stroke="#93472e" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 12a9.5 9.5 0 1 1-19 0a9.5 9.5 0 1 1 19 0ZM8 12h8"/></g>
+<text x="1351" y="2229" text-anchor="start" font-size="19" font-weight="600" fill="#93472e" data-text-width="485">仅有相似词或自述、无相关职业证据时排除。</text>
 </g>
-<path id="lane-3-to-lane-3-goal" data-edge-id="lane-3-to-lane-3-goal" data-source="lane-3" data-target="lane-3-goal" data-graph-role="edge" d="M 1165,1508 L 1209,1508" fill="none" stroke="#15756b" stroke-width="2" stroke-linecap="round" marker-end="url(#arrow-teal)"/>
-<g id="lane-4" data-graph-role="node" data-graph-bounds="842,1588,1165,1666" data-node-id="lane-4">
-<rect x="843" y="1589" width="321" height="76" rx="9" fill="#e3eff6" stroke="#aeccdc" stroke-width="1.4" />
-<g transform="translate(862,1600) scale(1.0)" fill="none" stroke="#275b73" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="M10 3a7 7 0 1 1 0 14a7 7 0 1 1 0-14 M15 15l6 6"/></g>
-<text x="898" y="1620" font-size="20" fill="#275b73" font-weight="735">04   关键词</text>
-<text x="862" y="1647" font-size="15.2" fill="#275b73" font-weight="510" class="mono">signals · experiences</text>
+<path id="merge-to-source-check" data-edge-id="merge-to-source-check" data-source="merge" data-target="source-check" data-graph-role="edge" d="M344 1948L344 2010" stroke="#21494c" stroke-width="3.6" stroke-linecap="round" fill="none" marker-end="url(#arrow-main)"><title>按人才和经历取证</title></path>
+<path id="source-check-to-hard-check" data-edge-id="source-check-to-hard-check" data-source="source-check" data-target="hard-check" data-graph-role="edge" d="M624 2132L680 2132" stroke="#21494c" stroke-width="3.6" stroke-linecap="round" fill="none" marker-end="url(#arrow-main)"><title>来源与版本有效</title></path>
+<path id="hard-check-to-occupation-check" data-edge-id="hard-check-to-occupation-check" data-source="hard-check" data-target="occupation-check" data-graph-role="edge" d="M1240 2132L1296 2132" stroke="#21494c" stroke-width="3.6" stroke-linecap="round" fill="none" marker-end="url(#arrow-main)"><title>硬性条件通过</title></path>
+<g id="qualified" data-graph-role="node" data-graph-bounds="64,2318,1856,2400" data-node-id="qualified">
+<rect x="65" y="2319" width="1790" height="80" rx="12" fill="#e8f4e9" stroke="#abcdb2" stroke-width="1.6"/>
+<g transform="translate(89,2340) scale(1.58333)" fill="none" stroke="#366847" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 12a9.5 9.5 0 1 1-19 0a9.5 9.5 0 1 1 19 0ZM7.5 12l3 3 6-6"/></g>
+<text x="145" y="2369" text-anchor="start" font-size="28" font-weight="730" fill="#366847">合格人才</text>
+<path d="M300 2338L300 2380" stroke="#a7c8b1" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<text x="335" y="2367" text-anchor="start" font-size="22" font-weight="540" fill="#203a3b" data-text-width="942">按最强经历、同段证据和招聘偏好排序，展示命中条件与原文出处。</text>
+<text x="1826" y="2367" text-anchor="end" font-size="21" font-weight="650" fill="#366847" data-text-width="552">相似度用于定位经历，资格要靠原文证明。</text>
 </g>
-<g id="lane-4-goal" data-graph-role="node" data-graph-bounds="1209,1588,1970,1666" data-node-id="lane-4-goal">
-<rect x="1210" y="1589" width="759" height="76" rx="9" fill="#fff" stroke="#aeccdc" stroke-width="1.4" />
-<text x="1229" y="1619" font-size="19.3" fill="#203f44" font-weight="675">找未完全归一的实践与原词</text>
-<text x="1946" y="1619" font-size="17.5" fill="#275b73" font-weight="680" text-anchor="end">短语、实践与待审词  ·  不截断</text>
-<text x="1229" y="1648" font-size="16.7" fill="#4b6266" font-weight="460">按原词与短语查找职责、项目和技能实践，待审词不能充当已确认的标准技能。</text>
+<path id="occupation-check-to-qualified" data-edge-id="occupation-check-to-qualified" data-source="occupation-check" data-target="qualified" data-graph-role="edge" d="M1576 2256L1576 2318" stroke="#21494c" stroke-width="3.6" stroke-linecap="round" fill="none" marker-end="url(#arrow-main)"><title>核验通过</title></path>
+<g id="occupation-check-to-qualified-caption" data-graph-role="label" data-graph-bounds="1594,2273,1790,2299" data-owner="occupation-check-to-qualified">
+<text x="1594" y="2293" text-anchor="start" font-size="19" font-weight="600" fill="#366847" data-text-width="196">全部通过</text>
 </g>
-<path id="lane-4-to-lane-4-goal" data-edge-id="lane-4-to-lane-4-goal" data-source="lane-4" data-target="lane-4-goal" data-graph-role="edge" d="M 1165,1627 L 1209,1627" fill="none" stroke="#275b73" stroke-width="2" stroke-linecap="round" marker-end="url(#arrow-blue)"/>
-<g id="lane-5" data-graph-role="node" data-graph-bounds="842,1707,1165,1785" data-node-id="lane-5">
-<rect x="843" y="1708" width="321" height="76" rx="9" fill="#e3eff6" stroke="#aeccdc" stroke-width="1.4" />
-<g transform="translate(862,1719) scale(1.0)" fill="none" stroke="#275b73" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="M11 6l2-2a5 5 0 0 1 7 7l-3 3 M13 18l-2 2a5 5 0 0 1-7-7l3-3 M8 16l8-8"/></g>
-<text x="898" y="1739" font-size="20" fill="#275b73" font-weight="735">05   标准技能</text>
-<text x="862" y="1766" font-size="15.2" fill="#275b73" font-weight="510" class="mono">skills · practiced_skills</text>
+<g id="legend" data-graph-role="reserved" data-graph-bounds="48,2442,1872,2488">
+<path d="M50 2465L89 2465" stroke="#21494c" stroke-width="4" fill="none" stroke-linecap="round"/>
+<text x="102" y="2472" text-anchor="start" font-size="19" font-weight="640" fill="#21494c">推荐流程</text>
+<path d="M220 2465L259 2465" stroke="#245e88" stroke-width="4" fill="none" stroke-linecap="round"/>
+<text x="272" y="2472" text-anchor="start" font-size="19" font-weight="640" fill="#245e88">ES 词项召回</text>
+<path d="M420 2465L459 2465" stroke="#644399" stroke-width="4" fill="none" stroke-linecap="round"/>
+<text x="472" y="2472" text-anchor="start" font-size="19" font-weight="640" fill="#644399">向量语义召回</text>
+<text x="1870" y="2472" text-anchor="end" font-size="20" font-weight="500" fill="#425f62">来源核验  /  雇主行业与客户行业分开，同一经历要求不能跨任职或项目拼接证据。</text>
 </g>
-<g id="lane-5-goal" data-graph-role="node" data-graph-bounds="1209,1707,1970,1785" data-node-id="lane-5-goal">
-<rect x="1210" y="1708" width="759" height="76" rx="9" fill="#fff" stroke="#aeccdc" stroke-width="1.4" />
-<text x="1229" y="1738" font-size="19.3" fill="#203f44" font-weight="675">找使用相同技能或工具的人</text>
-<text x="1946" y="1738" font-size="17.5" fill="#275b73" font-weight="680" text-anchor="end">同码技能  ·  不截断</text>
-<text x="1229" y="1767" font-size="16.7" fill="#4b6266" font-weight="460">位图和 ES 均保留全部命中。技能数和实操数用于路内排序，等级和时长交给 05 核实。</text>
 </g>
-<path id="lane-5-to-lane-5-goal" data-edge-id="lane-5-to-lane-5-goal" data-source="lane-5" data-target="lane-5-goal" data-graph-role="edge" d="M 1165,1746 L 1209,1746" fill="none" stroke="#275b73" stroke-width="2" stroke-linecap="round" marker-end="url(#arrow-blue)"/>
-<g id="lane-6" data-graph-role="node" data-graph-bounds="842,1826,1165,2024" data-node-id="lane-6">
-<rect x="843" y="1827" width="321" height="196" rx="9" fill="#e3eff6" stroke="#aeccdc" stroke-width="1.4" />
-<g transform="translate(862,1838) scale(1.0)" fill="none" stroke="#275b73" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="M2 18l5-8 5 4 7-10 M3 20h18"/></g>
-<text x="898" y="1858" font-size="20" fill="#275b73" font-weight="735">06   语义近邻</text>
-<text x="862" y="1885" font-size="15.2" fill="#275b73" font-weight="510" class="mono">Milvus  ·  COSINE</text>
-<text x="862" y="1918" font-size="15.2" fill="#275b73" font-weight="510" class="mono">job_vector_v2</text>
-<text x="862" y="1945" font-size="15.2" fill="#275b73" font-weight="510" class="mono">talent_vector_v2</text>
-<text x="862" y="1975" font-size="15.2" fill="#275b73" font-weight="510" class="mono">work  /  project</text>
-<text x="862" y="2005" font-size="15.2" fill="#275b73" font-weight="510" class="mono">scope_id  /  input_hash</text>
-</g>
-<g id="lane-6-goal" data-graph-role="node" data-graph-bounds="1209,1826,1970,2024" data-node-id="lane-6-goal">
-<rect x="1210" y="1827" width="759" height="196" rx="9" fill="#fff" stroke="#aeccdc" stroke-width="1.4" />
-<text x="1229" y="1857" font-size="19.3" fill="#203f44" font-weight="675">找表述不同、职责或业务场景相近的经历</text>
-<text x="1946" y="1857" font-size="17.5" fill="#275b73" font-weight="680" text-anchor="end">整岗查询  ·  首轮最多 100 段</text>
-<text x="1229" y="1886" font-size="16.3" fill="#4b6266" font-weight="460">从 job_vector_v2 读取本岗当版向量，在 talent_vector_v2 中同时搜索任职与项目。</text>
-<text x="1229" y="1916" font-size="16.3" fill="#4b6266" font-weight="460">领域与技能用于描述工作语境。雇主行业、客户行业和团队技术环境分别保留。</text>
-<text x="1229" y="1946" font-size="16.3" fill="#4b6266" font-weight="460">首轮满额时可扩查，默认最多 400 段。取向量与两轮检索共用 320 ms。</text>
-<text x="1229" y="1976" font-size="16.3" fill="#4b6266" font-weight="460">保留两侧范围、版本和各段分数。同一人只按最佳有效经历计一次，超时显示降级。</text>
-<text x="1229" y="2006" font-size="16.3" fill="#4b6266" font-weight="460">逐条复查画像版本、证据摘要和采纳来源，回查同段原文，剔除不符的命中。</text>
-</g>
-<path id="lane-6-to-lane-6-goal" data-edge-id="lane-6-to-lane-6-goal" data-source="lane-6" data-target="lane-6-goal" data-graph-role="edge" d="M 1165,1925 L 1209,1925" fill="none" stroke="#275b73" stroke-width="2" stroke-linecap="round" marker-end="url(#arrow-blue)"/>
-<g id="union" data-graph-role="reserved" data-graph-bounds="842,2051,1970,2105">
-<a href="人才推荐管理域架构 2.0.svg#retrieval-region"><text x="844" y="2086" font-size="19" fill="#15756b" font-weight="690">查看各路召回目的、岗位查询和人才证据  ↗　　　　　　语义不可用时，保留通过核验的其他通道结果。</text></a>
-</g>
-<g id="proof" data-graph-role="container" data-graph-bounds="2038,1128,2772,2116">
-<rect x="2039" y="1129" width="732" height="986" rx="13" fill="#f7f4fb" stroke="#644598" stroke-width="1.4" stroke-opacity=".65" stroke-dasharray="3 4" data-graph-role="decoration" data-owner="proof"/>
-</g>
-<g id="proof-heading" data-graph-role="reserved" data-graph-bounds="2061,1140,2749,1211">
-<text x="2063" y="1170" font-size="28" fill="#644598" font-weight="745">05　推荐资格核验层  ·  硬条件与职业相关性</text>
-<text x="2063" y="1200" font-size="18" fill="#4a6265" font-weight="460">两关均通过才计入合格人数。优先项与加分项不作硬性要求。</text>
-</g>
-<g id="collect" data-graph-role="node" data-graph-bounds="2062,1231,2748,1392" data-node-id="collect">
-<rect x="2063" y="1232" width="684" height="159" rx="9" fill="#fff" stroke="#c2b2df" stroke-width="1.4" />
-<g transform="translate(2082,1248) scale(1.05)" fill="none" stroke="#644598" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="M4 4v3q0 5 5 5h7 M4 20v-3q0-5 5-5 M14 8l5 4-5 4"/></g>
-<text x="2121" y="1269" font-size="22" fill="#644598" font-weight="725">复用条件  ·  岗位、日期与证据同版</text>
-<text x="2084" y="1304" font-size="18" fill="#243638" font-weight="460">可复用硬项失败与常规核验结果。新语义经历可推翻常规未命中。</text>
-<text x="2084" y="1334" font-size="18" fill="#243638" font-weight="460">语义未通过仅在本次返回的经历、查询、名次与分数一致时复用。</text>
-<text x="2084" y="1364" font-size="18" fill="#243638" font-weight="460">语义通过须重新核实本人动作和对象。证据版本变化后重算。</text>
-</g>
-<g id="proof-hard" data-graph-role="node" data-graph-bounds="2062,1436,2748,1688" data-node-id="proof-hard">
-<rect x="2063" y="1437" width="684" height="250" rx="9" fill="#eee9f9" stroke="#c2b2df" stroke-width="1.4" />
-<g transform="translate(2082,1453) scale(1.05)" fill="none" stroke="#644598" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="M12 2l9 4v6q0 6-9 10-9-4-9-10V6z M7.5 11.5l3 3 6-6"/></g>
-<text x="2121" y="1474" font-size="22" fill="#644598" font-weight="725">第一关  ·  完整核验硬条件</text>
-<text x="2084" y="1509" font-size="17.5" fill="#243638" font-weight="460">性别、年龄与独立排除项仅拦明确冲突。所在地等正向硬项须有据。</text>
-<text x="2084" y="1539" font-size="17.5" fill="#243638" font-weight="460">复核学历、工龄与求职阶段。专业按 kb_major 查真实下属专业。</text>
-<text x="2084" y="1569" font-size="17.5" fill="#243638" font-weight="460">技能有最低等级和使用时长要求时，同一项披露必须同时达标。</text>
-<text x="2084" y="1599" font-size="17.5" fill="#243638" font-weight="460">专项工龄只计本人任职，重叠月去重。技能等级与时长不互相替代。</text>
-<text x="2084" y="1629" font-size="17.5" fill="#243638" font-weight="460">同段核验职位、行业、职责与日期，现居和意向各保留原始出处。</text>
-<text x="2084" y="1659" font-size="17.5" fill="#243638" font-weight="460">如客服专员可核实客服经历，普通客服不能反向证明银行客诉。</text>
-</g>
-<g id="proof-work" data-graph-role="node" data-graph-bounds="2062,1732,2748,1956" data-node-id="proof-work">
-<rect x="2063" y="1733" width="684" height="222" rx="9" fill="#fff" stroke="#c2b2df" stroke-width="1.4" />
-<g transform="translate(2082,1749) scale(1.05)" fill="none" stroke="#644598" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="M3 5h9v14H3z M13 8h7v13h-7 M6 9h3 M6 13h3"/></g>
-<text x="2121" y="1770" font-size="22" fill="#644598" font-weight="725">第二关  ·  核对岗位、行业或工作内容的关联</text>
-<text x="2084" y="1805" font-size="18" fill="#243638" font-weight="460">保留组合及同段限制，按简历修订和来源行区分雇主、项目与客户。</text>
-<text x="2084" y="1835" font-size="18" fill="#243638" font-weight="460">先查能证明职业关联的优先项与加分项。常规依据不足时核实语义经历。</text>
-<text x="2084" y="1865" font-size="18" fill="#243638" font-weight="460">否定表述、仅培训、团队代做及只提及工具均不能证明本人实操。</text>
-<text x="2084" y="1895" font-size="18" fill="#243638" font-weight="460">语义定位本人原文，核实动作与对象。本地模型仅择优，失败沿用规则。</text>
-<text x="2084" y="1925" font-size="18" fill="#243638" font-weight="460">如分拣核对拣货与订单，银行客诉核对金融场景与投诉处理。</text>
-</g>
-<g id="reject" data-graph-role="node" data-graph-bounds="2062,2000,2748,2092" data-node-id="reject">
-<rect x="2063" y="2001" width="684" height="90" rx="9" fill="#fbeae1" stroke="#e2b4a4" stroke-width="1.4" />
-<g transform="translate(2082,2017) scale(1.05)" fill="none" stroke="#934c3c" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="M5 5l14 14 M19 5L5 19"/></g>
-<text x="2121" y="2038" font-size="22" fill="#934c3c" font-weight="725">未通过  →  退出推荐</text>
-<text x="2084" y="2073" font-size="18" fill="#243638" font-weight="460">硬项不符或职业无关即退出。窗口不足 500 人时也不放宽条件。</text>
-</g>
-<path id="collect-to-proof-hard" data-edge-id="collect-to-proof-hard" data-source="collect" data-target="proof-hard" data-graph-role="edge" d="M 2405,1392 L 2405,1436" fill="none" stroke="#644598" stroke-width="2" stroke-linecap="round" marker-end="url(#arrow-violet)"/>
-<path id="proof-hard-to-proof-work" data-edge-id="proof-hard-to-proof-work" data-source="proof-hard" data-target="proof-work" data-graph-role="edge" d="M 2405,1688 L 2405,1732" fill="none" stroke="#644598" stroke-width="2" stroke-linecap="round" marker-end="url(#arrow-violet)"/>
-<path id="proof-work-to-reject" data-edge-id="proof-work-to-reject" data-source="proof-work" data-target="reject" data-graph-role="edge" d="M 2405,1956 L 2405,2000" fill="none" stroke="#934c3c" stroke-width="2" stroke-linecap="round" marker-end="url(#arrow-red)" stroke-dasharray="4 5"/>
-<g id="rank-panel" data-graph-role="container" data-graph-bounds="48,2160,1660,2618">
-<rect x="49" y="2161" width="1610" height="456" rx="13" fill="#f7f4fb" stroke="#644598" stroke-width="1.4" stroke-opacity=".65" stroke-dasharray="3 4" data-graph-role="decoration" data-owner="rank-panel"/>
-</g>
-<g id="rank-panel-heading" data-graph-role="reserved" data-graph-bounds="71,2172,1637,2243">
-<text x="73" y="2202" font-size="28" fill="#644598" font-weight="745">06　匹配排序层  ·  全部合格者计数，按需计算优先条件和加分项</text>
-<text x="73" y="2232" font-size="18" fill="#4a6265" font-weight="460">各分片保留前 K 人，K 为本页末位名次，最多 500。全部合格者计数。只有剩余条件全部命中仍进不了前 K 时，才跳过余下评分。</text>
-</g>
-<g id="rank-matrix" data-graph-role="reserved" data-graph-bounds="72,2255,1636,2594">
-<rect x="73" y="2256" width="1562" height="336" rx="9" fill="#ffffff" stroke="#d1c4e6" stroke-width="1.4" />
-<rect x="75" y="2257" width="1558" height="43" rx="5" fill="#ede7f7" stroke="none" stroke-width="1.4" />
-<text x="97" y="2286" font-size="18.4" fill="#644598" font-weight="704">顺位</text>
-<text x="198" y="2286" font-size="18.4" fill="#644598" font-weight="704">比较项</text>
-<text x="505" y="2286" font-size="18.4" fill="#644598" font-weight="704">排在前面的人</text>
-<text x="1134" y="2286" font-size="18.4" fill="#644598" font-weight="704">计算依据</text>
-<text x="102" y="2328" font-size="18" fill="#644598" font-weight="510" class="mono">01</text>
-<text x="198" y="2328" font-size="18.5" fill="#513d73" font-weight="695">职业等级与同段命中</text>
-<text x="505" y="2328" font-size="18.2" fill="#243638" font-weight="460">先比最高职业等级，再比单段经历命中的维度数</text>
-<text x="1134" y="2328" font-size="17.8" fill="#455c60" font-weight="460">S 高度对口 → A 经历对口 → B 相关 → C 相邻</text>
-<path d="M90 2341.7 L1616 2341.7" stroke="#e6dff1" fill="none" stroke-width="1.2" stroke-linecap="round"/>
-<text x="102" y="2369.7" font-size="18" fill="#644598" font-weight="510" class="mono">02</text>
-<text x="198" y="2369.7" font-size="18.5" fill="#513d73" font-weight="695">同城意向</text>
-<text x="505" y="2369.7" font-size="18.2" fill="#243638" font-weight="460">已核实居住地，再看求职意向是否也在当地</text>
-<text x="1134" y="2369.7" font-size="17.8" fill="#455c60" font-weight="460">仅在职业同档同强度时比较，未知不算命中</text>
-<path d="M90 2383.4 L1616 2383.4" stroke="#e6dff1" fill="none" stroke-width="1.2" stroke-linecap="round"/>
-<text x="102" y="2411.4" font-size="18" fill="#644598" font-weight="510" class="mono">03</text>
-<text x="198" y="2411.4" font-size="18.5" fill="#513d73" font-weight="695">优先条件与加分项</text>
-<text x="505" y="2411.4" font-size="18.2" fill="#243638" font-weight="460">先比较优先条件命中数，再比较加分项</text>
-<text x="1134" y="2411.4" font-size="17.8" fill="#455c60" font-weight="460">等级和时长均满足，同段组合每档只计一次</text>
-<path d="M90 2425.1 L1616 2425.1" stroke="#e6dff1" fill="none" stroke-width="1.2" stroke-linecap="round"/>
-<text x="102" y="2453.1" font-size="18" fill="#644598" font-weight="510" class="mono">04</text>
-<text x="198" y="2453.1" font-size="18.5" fill="#513d73" font-weight="695">命中条件的优先级</text>
-<text x="505" y="2453.1" font-size="18.2" fill="#243638" font-weight="460">先比优先项的高、中、低档，再比加分项各档</text>
-<text x="1134" y="2453.1" font-size="17.8" fill="#455c60" font-weight="460">按档比较命中数，未知不加分</text>
-<path d="M90 2466.8 L1616 2466.8" stroke="#e6dff1" fill="none" stroke-width="1.2" stroke-linecap="round"/>
-<text x="102" y="2494.8" font-size="18" fill="#644598" font-weight="510" class="mono">05</text>
-<text x="198" y="2494.8" font-size="18.5" fill="#513d73" font-weight="695">职业细节</text>
-<text x="505" y="2494.8" font-size="18.2" fill="#243638" font-weight="460">比较维度数、同岗程度、实际职责数和直接行业</text>
-<text x="1134" y="2494.8" font-size="17.8" fill="#455c60" font-weight="460">同岗优于相近职位，按原文核对</text>
-<path d="M90 2508.5 L1616 2508.5" stroke="#e6dff1" fill="none" stroke-width="1.2" stroke-linecap="round"/>
-<text x="102" y="2536.5" font-size="18" fill="#644598" font-weight="510" class="mono">06</text>
-<text x="198" y="2536.5" font-size="18.5" fill="#513d73" font-weight="695">求职意向</text>
-<text x="505" y="2536.5" font-size="18.2" fill="#243638" font-weight="460">其余意向优先一致，其次未知，最后为明确不同</text>
-<text x="1134" y="2536.5" font-size="17.8" fill="#455c60" font-weight="460">同一求职意向核对薪资、班次和到岗时间</text>
-<path d="M90 2550.2 L1616 2550.2" stroke="#e6dff1" fill="none" stroke-width="1.2" stroke-linecap="round"/>
-<text x="102" y="2578.2" font-size="18" fill="#644598" font-weight="510" class="mono">07</text>
-<text x="198" y="2578.2" font-size="18.5" fill="#513d73" font-weight="695">融合分与人才 ID</text>
-<text x="505" y="2578.2" font-size="18.2" fill="#243638" font-weight="460">关键词、技能、向量分别按 1 / (20 + 路内名次) 累加</text>
-<text x="1134" y="2578.2" font-size="17.8" fill="#455c60" font-weight="460">仅前 80 人计融合分，同分按人才 ID 升序</text>
-<path d="M173 2262 L173 2588" stroke="#ded5ec" fill="none" stroke-width="1.2" stroke-linecap="round"/>
-<path d="M475 2262 L475 2588" stroke="#ded5ec" fill="none" stroke-width="1.2" stroke-linecap="round"/>
-<path d="M1105 2262 L1105 2588" stroke="#ded5ec" fill="none" stroke-width="1.2" stroke-linecap="round"/>
-</g>
-<g id="return" data-graph-role="container" data-graph-bounds="1704,2160,2772,2618">
-<rect x="1705" y="2161" width="1066" height="456" rx="13" fill="#f4f8f2" stroke="#446949" stroke-width="1.4" stroke-opacity=".65" stroke-dasharray="3 4" data-graph-role="decoration" data-owner="return"/>
-</g>
-<g id="return-heading" data-graph-role="reserved" data-graph-bounds="1727,2172,2749,2243">
-<text x="1729" y="2202" font-size="28" fill="#446949" font-weight="745">07　展示与反馈  ·  首屏并行加载，反馈后实时补位</text>
-<text x="1729" y="2232" font-size="18" fill="#4a6265" font-weight="460">导航时并行加载工作台与选岗请求。未指定岗位先取项目列表。切岗和首屏均计时到完整名单上屏。</text>
-</g>
-<g id="page" data-graph-role="node" data-graph-bounds="1728,2258,2226,2404" data-node-id="page">
-<rect x="1729" y="2259" width="496" height="144" rx="9" fill="#fff" stroke="#b4cbb0" stroke-width="1.4" />
-<g transform="translate(1748,2275) scale(1.05)" fill="none" stroke="#446949" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="M2 4h20v16H2z M2 9h20 M7 13h4 M7 16h10"/></g>
-<text x="1787" y="2296" font-size="22" fill="#446949" font-weight="725">按排名取当前页</text>
-<text x="1750" y="2331" font-size="17.5" fill="#243638" font-weight="460">画像未就绪时只返回项目。就绪后实时取人。</text>
-<text x="1750" y="2361" font-size="17.5" fill="#243638" font-weight="460">最多 500 人，每页 20 人，只组装当前页。</text>
-<text x="1750" y="2391" font-size="17.5" fill="#243638" font-weight="460">卡片显示对岗等级、命中标签和相关经历。</text>
-</g>
-<g id="receipt" data-graph-role="node" data-graph-bounds="2268,2258,2748,2404" data-node-id="receipt">
-<rect x="2269" y="2259" width="478" height="144" rx="9" fill="#e8f2e5" stroke="#b4cbb0" stroke-width="1.4" />
-<g transform="translate(2288,2275) scale(1.05)" fill="none" stroke="#446949" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="M3 5h9v14H3z M13 8h7v13h-7 M6 9h3 M6 13h3"/></g>
-<text x="2327" y="2296" font-size="22" fill="#446949" font-weight="725">保存本次展示凭证</text>
-<text x="2290" y="2331" font-size="17.5" fill="#243638" font-weight="460">实时复核岗位、授权、反馈和证据版本。</text>
-<text x="2290" y="2361" font-size="17.5" fill="#243638" font-weight="460">空页同样复核，分开记录读取与写入耗时。</text>
-<text x="2290" y="2391" font-size="17.5" fill="#243638" font-weight="460">同步写入当页凭证，版本有变则刷新重算。</text>
-</g>
-<g id="verdict" data-graph-role="node" data-graph-bounds="2268,2446,2748,2592" data-node-id="verdict">
-<rect x="2269" y="2447" width="478" height="144" rx="9" fill="#fff" stroke="#b4cbb0" stroke-width="1.4" />
-<g transform="translate(2288,2463) scale(1.05)" fill="none" stroke="#446949" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="M3 4h18v13h-9l-5 4v-4H3z M7 10l3 3 6-6"/></g>
-<text x="2327" y="2484" font-size="22" fill="#446949" font-weight="725">记录岗位与人才的最新反馈</text>
-<text x="2290" y="2519" font-size="17.5" fill="#243638" font-weight="460">按岗位 ID 和人才 ID 更新反馈，重复提交按请求键去重。</text>
-<text x="2290" y="2549" font-size="17.5" fill="#243638" font-weight="460">「不匹配」「信息不足」仅记录评价。</text>
-<text x="2290" y="2579" font-size="17.5" fill="#243638" font-weight="460">条件级反馈单独保存，不影响整体准入。</text>
-</g>
-<g id="refill" data-graph-role="node" data-graph-bounds="1728,2446,2226,2592" data-node-id="refill">
-<rect x="1729" y="2447" width="496" height="144" rx="9" fill="#e8f2e5" stroke="#b4cbb0" stroke-width="1.4" />
-<g transform="translate(1748,2463) scale(1.05)" fill="none" stroke="#446949" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="M4 4v3q0 5 5 5h7 M4 20v-3q0-5 5-5 M14 8l5 4-5 4"/></g>
-<text x="1787" y="2484" font-size="22" fill="#446949" font-weight="725">反馈后重新预筛，按序补位</text>
-<text x="1750" y="2519" font-size="17.5" fill="#243638" font-weight="460">排除本岗已标记匹配者，其他岗位不受影响。</text>
-<text x="1750" y="2549" font-size="17.5" fill="#243638" font-weight="460">下一名符合条件的人进入当前 500 人窗口。</text>
-<text x="1750" y="2579" font-size="17.5" fill="#243638" font-weight="460">没有更多合格者时，窗口随之缩小。</text>
-</g>
-<path id="page-to-receipt" data-edge-id="page-to-receipt" data-source="page" data-target="receipt" data-graph-role="edge" d="M 2226,2331 L 2268,2331" fill="none" stroke="#446949" stroke-width="2" stroke-linecap="round" marker-end="url(#arrow-green)"/>
-<path id="receipt-to-verdict" data-edge-id="receipt-to-verdict" data-source="receipt" data-target="verdict" data-graph-role="edge" d="M 2508,2404 L 2508,2446" fill="none" stroke="#446949" stroke-width="2" stroke-linecap="round" marker-end="url(#arrow-green)"/>
-<path id="verdict-to-refill" data-edge-id="verdict-to-refill" data-source="verdict" data-target="refill" data-graph-role="edge" d="M 2268,2519 L 2226,2519" fill="none" stroke="#446949" stroke-width="2" stroke-linecap="round" marker-end="url(#arrow-green)"/>
-<path id="refill-to-page" data-edge-id="refill-to-page" data-source="refill" data-target="page" data-graph-role="edge" d="M 1977,2446 L 1977,2404" fill="none" stroke="#446949" stroke-width="2" stroke-dasharray="5 4" stroke-linecap="round" marker-end="url(#arrow-green)"/>
 </svg>

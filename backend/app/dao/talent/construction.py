@@ -25,8 +25,8 @@ from app.common.util.database_util import (
     inserted,
     one,
 )
+from app.core.search.events import changed, search_transaction
 from app.dao.resume.contacts import unpack_resume_contacts
-from app.dao.talent.search import mark_search_dirty
 from app.models.resume import (
     resume,
     resume_archive_source,
@@ -85,7 +85,7 @@ def matching_transaction(engine: Engine) -> Iterator[Connection]:
         locks = _IdentityLocks()
         info[_IDENTITY_LOCK_STATE] = locks
         try:
-            with connection.begin():
+            with search_transaction(connection):
                 yield connection
                 if locks.failed:
                     raise DatabaseTimeoutError(
@@ -672,30 +672,6 @@ def expire_candidates(connection, resume_id, candidate_ids, actor):
     )
 
 
-def decide_candidate(connection, resume_id, talent_id, status: MatchStatus, actor):
-    if status != MatchStatus.REJECTED:
-        raise ValueError("Use add_binding to confirm a candidate atomically")
-    c = talent_match_candidate.c
-    return bool(
-        connection.execute(
-            update(talent_match_candidate)
-            .where(
-                c.resume_id == resume_id,
-                c.talent_id == talent_id,
-                c.is_deleted == 0,
-                c.status == MatchStatus.PENDING,
-            )
-            .values(
-                status=status,
-                bind_type=CandidateBindType.MANUAL,
-                reviewed_by=actor,
-                reviewed_at=database_now(connection),
-                updated_by=actor,
-            )
-        ).rowcount
-    )
-
-
 def mark_revised_source_pending(connection, resume_id, actor):
     """Queue an existing portrait when its confirmed source receives a new revision."""
     binding = current_binding(connection, resume_id)
@@ -737,7 +713,7 @@ def mark_revised_source_pending(connection, resume_id, actor):
         )
     )
     if result.rowcount:
-        mark_search_dirty(connection, talent_id)
+        changed(connection, "talent", talent_id)
 
 
 def mark_profile_pending(connection, talent_id, actor):
@@ -751,7 +727,7 @@ def mark_profile_pending(connection, talent_id, actor):
             .where(p.talent_id == talent_id, p.is_deleted == 0)
             .values(state=ProfileState.WITHDRAWN, updated_by=actor)
         )
-        mark_search_dirty(connection, talent_id)
+        changed(connection, "talent", talent_id)
         return
     statement = mysql_insert(talent_portrait).values(
         talent_id=talent_id,
@@ -768,4 +744,4 @@ def mark_profile_pending(connection, talent_id, actor):
             updated_by=actor,
         )
     )
-    mark_search_dirty(connection, talent_id)
+    changed(connection, "talent", talent_id)

@@ -1,4 +1,4 @@
-"""Deliver pending talent and job vectors through the same worker as vectorSearchRefresh."""
+"""Reconcile talent and job vectors through the same worker as vectorSearchRefresh."""
 
 import argparse
 import json
@@ -18,7 +18,7 @@ def deliver(engine, settings, *, limit=32, batches=1):
         raise ValueError("Expected positive batch bounds")
     totals = Counter()
     for _ in range(batches):
-        result = sync(engine, settings, limit=limit)
+        result = sync(engine, settings, limit=limit, max_changes=limit)
         totals.update(result)
         if (
             result.get("failed")

@@ -7,6 +7,7 @@ from sqlalchemy import text, update
 from app.common.enums.resume_enums import ResumeStatus
 from app.common.util.resume_crypto_util import ResumeCrypto
 from app.common.util.resume_text_util import resume_lookup_key
+from app.core.search.events import search_transaction
 from app.dao.knowledge.catalog import current_lexicon_version
 from app.dao.resume.archive import ResumeDAO
 from app.dao.resume.profile import _COLLECTION_TABLES, read_profile
@@ -174,12 +175,12 @@ def process_changes(engine, settings, limit):
                     if domain == "resume":
                         state = next(iter(refresh_resume(engine, owner, crypto)))
                     elif domain == "job":
-                        with engine.begin() as c:
+                        with search_transaction(engine) as c:
                             state = JobPortraitDAO(c).refresh_skills(owner, ACTOR)
                     else:
                         state = worker.refresh_skills(owner)
                         if state == "skipped":
-                            with engine.begin() as c:
+                            with search_transaction(engine) as c:
                                 active = c.scalar(
                                     text(
                                         "select state from talent_portrait where talent_id=:id and is_deleted=0 for update"

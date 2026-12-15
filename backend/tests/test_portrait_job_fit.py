@@ -1,16 +1,10 @@
 import unittest
 from dataclasses import replace
-from datetime import date, datetime
+from datetime import date
 from types import SimpleNamespace
-from unittest.mock import MagicMock, patch
 
-from pydantic import ValidationError
-
-from app.exception.errors import BusinessError
-from app.schemas.recommendation.fit import CatalogTarget, ManualTarget
 from app.schemas.talent.occupational_facts import OccupationalFacts
 from app.schemas.talent.profile import ProfileEvidence
-from app.services.recommendation.job_comparison import compare_job
 from app.services.recommendation.job_fit import (
     Criterion,
     _skill_duration,
@@ -1620,16 +1614,6 @@ class JobFitRules(unittest.TestCase):
         self.assertEqual(len(text), 3)
         self.assertEqual(assess(text[-1], [], 70, date.today())[0], "gap")
 
-    def test_request_requires_at_least_one_non_blank_condition(self):
-        for rows in ([], [" "]):
-            with self.assertRaises(ValidationError):
-                ManualTarget(
-                    kind="manual",
-                    expected_profile_version=1,
-                    title="教师",
-                    required=rows,
-                )
-
     def test_qs_top_100_requires_an_exact_rank_and_an_edition_on_the_same_record(self):
         def school(
             rank="",
@@ -1857,154 +1841,3 @@ class JobFitRules(unittest.TestCase):
                 self.assertEqual(
                     assess(rule, evidence, None, date.today())[0], expected
                 )
-
-    @patch("app.services.recommendation.job_comparison.read_job_requirements")
-    @patch("app.services.recommendation.job_comparison.read_published_match_facts")
-    @patch(
-        "app.services.recommendation.job_comparison.current_publications",
-        return_value={1: {"profile_id": 1, "profile_version": 2}},
-    )
-    @patch(
-        "app.services.recommendation.job_comparison.database_now",
-        return_value=datetime(2026, 12, 8),
-    )
-    def test_catalog_comparison_exposes_current_occupational_targets_and_source(
-        self, clock, publications, snapshot, jobs
-    ):
-        proof = {
-            "source_table": "job_basic",
-            "source_id": "3",
-            "field": "title",
-            "quote": "仓库管理员",
-        }
-        signal = {"label": "仓库管理员", "concept_code": None, "evidence": proof}
-        jobs.return_value = (
-            {"title": "仓库管理员", "occupational_target": {"positions": [signal]}},
-            [],
-        )
-        person = self.occupation("work", position="仓库管理员")
-        person.total_work_months, person.work_evidence = None, []
-        snapshot.return_value = person
-        job = CatalogTarget(kind="catalog", expected_profile_version=2, job_id="3")
-        compared = compare_job(MagicMock(), 1, job)
-        self.assertEqual(
-            compared.occupational_target.positions[0].evidence.quote, "仓库管理员"
-        )
-        self.assertEqual(
-            [
-                (m.dimension, m.matched, m.evidence.record_id)
-                for m in compared.occupational_matches
-            ],
-            [("position", "仓库管理员", "23")],
-        )
-        other = self.occupation("work", position="医生")
-        other.total_work_months, other.work_evidence = None, []
-        snapshot.return_value = other
-        self.assertEqual(compare_job(MagicMock(), 1, job).occupational_matches, [])
-        manual = ManualTarget(
-            kind="manual",
-            title="仓库管理员",
-            expected_profile_version=2,
-            required=["Excel"],
-        )
-        self.assertIsNone(compare_job(MagicMock(), 1, manual).occupational_target)
-        optional = ManualTarget(
-            kind="manual",
-            title="仓库管理员",
-            expected_profile_version=2,
-            required=[],
-            bonus=["熟练使用 Excel"],
-        )
-        result = compare_job(MagicMock(), 1, optional).results
-        self.assertEqual([(row.required, row.tier) for row in result], [(False, "tag")])
-
-    @patch("app.services.recommendation.job_comparison.read_job_requirements")
-    @patch("app.services.recommendation.job_comparison.read_current_profile")
-    @patch(
-        "app.services.recommendation.job_comparison.read_published_match_facts",
-        return_value=None,
-    )
-    @patch(
-        "app.services.recommendation.job_comparison.current_publications",
-        return_value={1: {"profile_id": 1, "profile_version": 2}},
-    )
-    @patch(
-        "app.services.recommendation.job_comparison.database_now",
-        return_value=datetime(2026, 12, 8),
-    )
-    def test_legacy_skill_duplicates_are_preferences_with_distinct_thresholds(
-        self, clock, publications, snapshot, read, jobs
-    ):
-        read.return_value = SimpleNamespace(
-            state=2,
-            profile_version=2,
-            primary_resume_id="1",
-            feature_groups=[SimpleNamespace(items=[])],
-            occupational_facts=None,
-        )
-        target = CatalogTarget(kind="catalog", expected_profile_version=2, job_id="3")
-        for order in ((False, True), (True, False)):
-            rows = [catalog_row("Excel", required=value) for value in order]
-            rows.append(catalog_row("Excel", required=False, min_proficiency_code=3))
-            jobs.return_value = ({"title": "测试岗位"}, rows)
-            with self.subTest(order=order):
-                result = compare_job(MagicMock(), 1, target)
-                self.assertEqual(result.title, "测试岗位")
-                self.assertEqual(
-                    [(r.requirement, r.required) for r in result.results],
-                    [("Excel", False), ("Excel · 熟练", False)],
-                )
-
-    @patch("app.services.recommendation.job_comparison.read_current_profile")
-    @patch(
-        "app.services.recommendation.job_comparison.read_published_match_facts",
-        return_value=None,
-    )
-    @patch(
-        "app.services.recommendation.job_comparison.current_publications",
-        return_value={1: {"profile_id": 1, "profile_version": 2}},
-    )
-    @patch(
-        "app.services.recommendation.job_comparison.database_now",
-        return_value=datetime(2026, 12, 8),
-    )
-    def test_stale_unpublished_and_historical_facts_cannot_confirm_a_requirement(
-        self, clock, publications, snapshot, read
-    ):
-        target = ManualTarget(
-            kind="manual",
-            expected_profile_version=2,
-            title="教师",
-            required=["教师资格证", "Excel"],
-            preferred=["Excel"],
-        )
-        engine = MagicMock()
-        engine.connect.return_value.__enter__.return_value.scalar.return_value = None
-        portrait = SimpleNamespace(
-            state=2,
-            profile_version=2,
-            primary_resume_id="1",
-            feature_groups=[
-                SimpleNamespace(
-                    items=self.facts
-                    + [
-                        fact(
-                            "教师资格证",
-                            "credential",
-                            historical=True,
-                            name="教师资格证",
-                        )
-                    ]
-                )
-            ],
-        )
-        read.return_value = portrait
-        comparison = compare_job(engine, 1, target)
-        self.assertEqual(
-            [(r.state, r.required) for r in comparison.results],
-            [("unknown", False), ("supported", False)],
-        )
-        for state, version in ((2, 3), (3, 2), (6, 2)):
-            portrait.state, portrait.profile_version = state, version
-            with self.assertRaises(BusinessError):
-                compare_job(engine, 1, target)

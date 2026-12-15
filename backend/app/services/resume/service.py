@@ -64,6 +64,7 @@ class ResumeService:
         if name in {
             "search",
             "detail",
+            "activity",
             "attempts",
             "evidence",
             "save_profile",
@@ -72,11 +73,9 @@ class ResumeService:
             "confirm",
             "set_identity_match_permission",
             "recheck_talent",
-            "reject_match_candidate",
             "retain_review",
             "invalidate",
             "link_talent",
-            "talent_options",
             "retry",
             "cancel",
         }:
@@ -87,7 +86,6 @@ class ResumeService:
             "batches",
             "batch",
             "paste",
-            "ingest_structured",
             "original",
             "recover_intake",
         }:

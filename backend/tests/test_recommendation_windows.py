@@ -42,7 +42,7 @@ from app.models.resume import (
     resume_intent,
     resume_work_experience,
 )
-from app.models.system import sys_operation_log, sys_talent_search_refresh
+from app.models.system import sys_operation_log
 from app.models.talent import (
     talent,
     talent_contact_preference,
@@ -273,7 +273,7 @@ class RecommendationWindowMySQLTests(unittest.TestCase):
         self.names = [
             f"{prefix}{uuid4().hex[:10]}" for prefix in ("ProofTool", "ExtraTool")
         ]
-        self.codes = [f"T{uuid4().hex[:7].upper()}" for _ in self.names]
+        self.codes = [f"SK{uuid4().hex[:10].upper()}" for _ in self.names]
         self.owners = {}
         self.jobs = {}
         self.addCleanup(self.remove_fixtures)
@@ -384,11 +384,6 @@ class RecommendationWindowMySQLTests(unittest.TestCase):
             c.execute(
                 delete(talent_resume).where(
                     talent_resume.c.talent_id.in_(list(self.owners))
-                )
-            )
-            c.execute(
-                delete(sys_talent_search_refresh).where(
-                    sys_talent_search_refresh.c.talent_id.in_(list(self.owners))
                 )
             )
             c.execute(
@@ -1091,7 +1086,7 @@ class RecommendationWindowMySQLTests(unittest.TestCase):
                 dao.enqueue(job, 1, "fixture", self.marker)["change_token"],
                 updated["change_token"],
             )
-        current = self.envelope(self.client.get(f"/v1/jobs/{job}/portrait"))
+        current = self.envelope(self.client.get(f"/v1/job-portraits/{job}"))
         fields = {row["kind"]: row["entries"] for row in current["basicRequirements"]}
         [area] = fields["current_location"]
         self.assertEqual(
@@ -1105,7 +1100,7 @@ class RecommendationWindowMySQLTests(unittest.TestCase):
 
     def test_live_expected_city_calibration_accepts_either_source(self):
         job = self.job()
-        path = f"/v1/jobs/{job}/portrait"
+        path = f"/v1/job-portraits/{job}"
         live_path = f"/v1/recommendations/jobs/{job}/live"
 
         def live():
@@ -1149,7 +1144,7 @@ class RecommendationWindowMySQLTests(unittest.TestCase):
 
     def test_live_residence_and_travel_calibration_uses_confirmed_evidence(self):
         job = self.job()
-        path = f"/v1/jobs/{job}/portrait"
+        path = f"/v1/job-portraits/{job}"
         live_path = f"/v1/recommendations/jobs/{job}/live"
         current = self.envelope(self.client.get(path))
 
@@ -1237,7 +1232,7 @@ class RecommendationWindowMySQLTests(unittest.TestCase):
         other_industry = self.applicant(industry="酒店业", position="门店运营专员")
         preferred = self.applicant(industry="零售业", position="门店运营专员")
         unproven = self.applicant(industry="零售业", position=None)
-        path = f"/v1/jobs/{job}/portrait"
+        path = f"/v1/job-portraits/{job}"
 
         def calibrate(current, condition):
             return self.envelope(
@@ -1360,7 +1355,7 @@ class RecommendationWindowMySQLTests(unittest.TestCase):
     def test_remove_and_restore_source_only_requirement_requalifies_new_windows(self):
         job = self.job(manual_hard="不接受应届生")
         candidate = self.applicant()
-        path = f"/v1/jobs/{job}/portrait"
+        path = f"/v1/job-portraits/{job}"
         old = self.envelope(self.client.get(path))
         source = next(
             row for row in old["conditions"] if row["kind"] == "candidate_stage"
@@ -1431,7 +1426,7 @@ class RecommendationWindowMySQLTests(unittest.TestCase):
         self,
     ):
         job = self.job(editable_review=True)
-        path = f"/v1/jobs/{job}/portrait"
+        path = f"/v1/job-portraits/{job}"
         current = self.envelope(self.client.get(path))
         review = next(
             row for row in current["conditions"] if row["kind"] == "experience"
@@ -1480,7 +1475,7 @@ class RecommendationWindowMySQLTests(unittest.TestCase):
 
     def test_convert_review_condition_only_when_the_target_has_a_real_matcher(self):
         job = self.job(editable_review=True)
-        path = f"/v1/jobs/{job}/portrait"
+        path = f"/v1/job-portraits/{job}"
         current = self.envelope(self.client.get(path))
         review = next(
             row for row in current["conditions"] if row["kind"] == "experience"
@@ -1655,19 +1650,11 @@ class RecommendationWindowMySQLTests(unittest.TestCase):
         old_generation = self.applicant()
         old_profile = self.applicant()
         vector_lag = self.applicant()
-        q = sys_talent_search_refresh.c
         with self.engine.begin() as c:
             c.execute(
-                update(sys_talent_search_refresh)
-                .where(q.talent_id.in_(list(self.owners)))
-                .values(
-                    generation=10, applied_generation=10, vector_applied_generation=10
-                )
-            )
-            c.execute(
-                update(sys_talent_search_refresh)
-                .where(q.talent_id == vector_lag)
-                .values(vector_applied_generation=9)
+                update(talent)
+                .where(talent.c.id.in_(list(self.owners)))
+                .values(version=10)
             )
 
         def record(owner, generation=10, version=1, channel="lexical"):
@@ -1689,7 +1676,7 @@ class RecommendationWindowMySQLTests(unittest.TestCase):
         ]
         vector_hits = [
             record(old_profile, channel="vector") | {"resume_revision": 0},
-            record(vector_lag, channel="vector"),
+            record(vector_lag, generation=9, channel="vector"),
             record(current, channel="vector"),
         ]
         with patch.object(recommendation, "_BATCH_SIZE", 1):
@@ -2150,7 +2137,7 @@ class RecommendationWindowMySQLTests(unittest.TestCase):
             [int(item["talentId"]) for item in old_window["items"]], [ready]
         )
 
-        path = f"/v1/jobs/{job}/portrait"
+        path = f"/v1/job-portraits/{job}"
         original = self.envelope(self.client.get(path))
         minimum = next(
             row for row in original["conditions"] if row["kind"] == "work_years"
@@ -2239,7 +2226,7 @@ class RecommendationWindowMySQLTests(unittest.TestCase):
         self.assertEqual(
             [int(item["talentId"]) for item in opening["items"]], [both_tools, tenure]
         )
-        path = f"/v1/jobs/{job}/portrait"
+        path = f"/v1/job-portraits/{job}"
         original = self.envelope(self.client.get(path))
         with self.engine.begin() as connection:
             dao = JobPortraitDAO(connection)
@@ -2325,7 +2312,7 @@ class RecommendationWindowMySQLTests(unittest.TestCase):
                     line_no=3,
                 )
             )
-        path = f"/v1/jobs/{job}/portrait"
+        path = f"/v1/job-portraits/{job}"
         old = self.envelope(self.client.get(path))
         minimum = next(row for row in old["conditions"] if row["kind"] == "work_years")
         changed = self.envelope(
@@ -2354,7 +2341,7 @@ class RecommendationWindowMySQLTests(unittest.TestCase):
         job = self.job(min_years=None)
         same = self.applicant(practice="together")
         split = self.applicant(practice="separate")
-        path = f"/v1/jobs/{job}/portrait"
+        path = f"/v1/job-portraits/{job}"
         initial = self.envelope(self.client.get(path))
         rule = {
             "operator": "all",
@@ -2644,7 +2631,7 @@ class RecommendationWindowMySQLTests(unittest.TestCase):
         job = self.job()
         candidate = self.applicant(months=60)
         # The applicant has held this role, but the work record has no dates.
-        path = f"/v1/jobs/{job}/portrait"
+        path = f"/v1/job-portraits/{job}"
         current = self.envelope(self.client.get(path))
         self.envelope(
             self.client.put(
@@ -2661,21 +2648,6 @@ class RecommendationWindowMySQLTests(unittest.TestCase):
                 },
             )
         )
-        comparison = self.envelope(
-            self.client.post(
-                f"/v1/talents/{candidate}/profile/job-comparison",
-                json={
-                    "kind": "catalog",
-                    "jobId": str(job),
-                    "expectedProfileVersion": 1,
-                },
-            )
-        )
-        role = next(
-            row for row in comparison["results"] if "业务数据专员" in row["requirement"]
-        )
-        self.assertTrue(not role["required"] and role["evidence"])
-        self.assertEqual(role["state"], "partial")
         page = self.envelope(
             self.client.post(
                 f"/v1/recommendations/jobs/{job}/live",

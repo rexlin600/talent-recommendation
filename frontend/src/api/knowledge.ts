@@ -14,8 +14,100 @@ export const catalogs: Record<CatalogName, string> = {
   school: '学校',
   major: '专业',
 }
+const codePrefixes: Partial<Record<CatalogName, string>> = {
+  position: 'ZW',
+  industry: 'HY',
+  function: 'FN',
+  skill: 'SK',
+  language: 'LA',
+  major: 'MA',
+  certificate: 'CE',
+}
+
+export function entryCodeRule(catalog: CatalogName) {
+  if (catalog === 'company') return { pattern: '[0-9A-Z]{18}', length: 18, hint: '18 位统一社会信用代码' }
+  const prefix = codePrefixes[catalog]
+  if (!prefix) return undefined
+  return {
+    pattern: prefix + '[A-Z0-9]{10}',
+    length: 12,
+    hint: prefix + ' 开头，后接 10 位大写字母或数字，留空自动生成',
+  }
+}
+
+export function directoryCode(row: Directory['list'][number]) {
+  return String(row.fields.concept_code || row.fields.school_code || row.reference)
+}
+
+export const languageKinds = ["语言", "宏语言", "标准语", "方言区", "方言", "地区称谓"] as const
+export const languageTags = ["大语种", "小语种", "方言", "标准语"] as const
 export const states = ['', '启用', '停用', '待确认']
 export const origins = ['', '公开标准', '模型生成', '业务抽取', '人工维护']
+export type SkillKind = components['schemas']['SkillCandidate']['kind']
+export const skillKinds: Record<SkillKind, string> = {
+  SKILL: '专业技能',
+  TOOL: '工具',
+  METHOD: '方法',
+  EXPERIENCE: '经验',
+  CONDITION: '条件术语',
+}
+export const relationTypes: Record<string, string> = {
+  standard_code: 'EQUIVALENT',
+  parent_code: 'BROADER',
+  related_json: 'RELATED',
+  implies_json: 'IMPLIES',
+  industry_json: 'INDUSTRY_OF',
+  function_json: 'FUNCTION_OF',
+  school_json: 'OFFERED_BY',
+}
+export const relationLabels: Record<string, string> = {
+  EQUIVALENT: '等价',
+  BROADER: '从属',
+  RELATED: '关联',
+  IMPLIES: '蕴含',
+  INDUSTRY_OF: '关联行业',
+  FUNCTION_OF: '关联职能',
+  OFFERED_BY: '开设院校',
+}
+// Knowledge catalog source codes, distinct from résumé intake-channel codes.
+export const knowledgeChannelNames: Record<number, string> = {
+  10: 'BOSS 直聘',
+  11: '58 同城',
+  12: '智联招聘',
+  13: '鱼泡直聘',
+  14: '拉勾网',
+  15: '猎聘',
+  16: '前程无忧',
+  17: '赶集网',
+  18: 'Job Radar',
+  19: 'JobResearchHub',
+  20: '中华英才网',
+  21: '中智招聘网',
+  22: 'DAIJOB',
+  23: '店长直聘',
+  24: '597 直聘',
+  25: '中国公共招聘网',
+  26: '国聘',
+  27: '高校人才网',
+  28: '汇博招聘',
+  29: 'Indeed',
+  30: '卓博人才网',
+  31: '兼职猫',
+  32: '就业在线',
+  33: 'LinkedIn',
+  34: '脉脉',
+  35: 'MYNAVI',
+  36: '南方人才网',
+  37: '牛客',
+  38: '国家大学生就业服务平台',
+  39: '齐鲁人才网',
+  40: 'SEEK',
+  41: '实习僧',
+  42: '应届生求职网',
+  43: '一览英才网',
+  44: '智通直聘',
+}
+export const positionSourceNames: Record<number, string> = { ...knowledgeChannelNames, 100: '其他' }
 export const methods: Record<string, string> = {
   alias: '别名命中',
   name: '标准名称',
@@ -43,22 +135,17 @@ export const fields: Record<string, string> = {
   function_json: '适用职能',
   industry_json: '适用行业',
   school_json: '开设院校',
+  concept_code: '词条编码',
   school_code: '学校编码',
   skill_kind: '技能类别',
   source: '渠道编号',
   description: '释义',
   level_no: '层级',
-  review_note: '审核说明',
-  popularity: '常见度',
-  review_status: '审核状态',
-  language_kind: '语言类别',
+  language_tag: '语种',
+  search_aliases: '检索别名',
   company_code: '企业编码',
   unified_code: '统一社会信用代码',
   main_business: '主营业务',
-  fortune_cn_year: '财富中国年度',
-  fortune_cn_rank: '财富中国排名',
-  fortune_global_year: '财富世界年度',
-  fortune_global_rank: '财富世界排名',
   country_code: '国家或地区',
   province_code: '省级代码',
   city_code: '城市代码',
@@ -74,22 +161,15 @@ export const fields: Record<string, string> = {
   certificate_type: '证书类型',
   usage_scope: '适用范围',
   validity_months: '有效期（月）',
+  validity_days: '有效期（天，与月数二选一）',
 }
 export function showValue(k: string, v: Entry['fields'][string]) {
-  const codes: Record<string, string> = {
-    SKILL: '专业技能',
-    TOOL: '工具',
-    METHOD: '方法',
-    EXPERIENCE: '经历能力',
-    CONDITION: '条件术语',
-  }
   const enums: Record<string, string[]> = {
     certificate_type: ['', '职业资格', '专业认证', '其他证书'],
     usage_scope: ['', '通用', '特定行业'],
-    review_status: ['待审', '通过', '驳回'],
   }
   if (k.startsWith('is_')) return Number(v) ? '是' : '否'
-  if (k === 'skill_kind') return codes[String(v)] || v
+  if (k === 'skill_kind') return skillKinds[String(v) as SkillKind] || String(v)
   return enums[k]?.[Number(v)] || (Array.isArray(v) ? v.join('、') : String(v))
 }
 export type Change = components['schemas']['ChangeTerm']
@@ -97,21 +177,15 @@ export interface Reference {
   catalog: CatalogName
   reference: string
 }
+export type TermHistory = components['schemas']['TermHistory']
 export type Entry = components['schemas']['DirectoryDetail']
 export type Directory = components['schemas']['DirectoryResult']
-export type Source = components['schemas']['DirectorySource']
-export type Sources = components['schemas']['DirectorySources']
-export type PairAction = components['schemas']['ResolvePair']
-export type Pair = components['schemas']['PendingPair']
-export type Pairs = components['schemas']['PendingPairs']
 
 type Params = Record<string, string | number | undefined>
-const { get, send } = createApi('/v1/knowledge')
+const { get, send } = createApi('/v1/knowledge/management')
+export const createEntry = (data: components['schemas']['CreateEntry']) =>
+  send<components['schemas']['CreatedTerm']>('/directory', 'POST', data)
 export const query = <T>(path: string, params: Params, signal?: AbortSignal) =>
   get<T>(withQuery(path, params), signal)
 export const changeEntry = (body: Change) =>
   send<components['schemas']['ChangedTerm']>('/entry', 'POST', body)
-export const createEntry = (data: components['schemas']['CreateEntry']) =>
-  send<components['schemas']['CreatedTerm']>('/directory', 'POST', data)
-export const decidePair = (data: PairAction) =>
-  send<components['schemas']['PairReceipt']>('/pairs', 'POST', data)

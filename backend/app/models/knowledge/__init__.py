@@ -10,3 +10,4 @@ from .catalog import JOB_MAPPING_SUBJECT as JOB_MAPPING_SUBJECT
 from .catalog import RESUME_MAPPING_SUBJECT as RESUME_MAPPING_SUBJECT
 from .catalog import TALENT_MAPPING_SUBJECT as TALENT_MAPPING_SUBJECT
 from .catalog import Catalog as Catalog
+from .ops_kb_term_occurrence import ops_kb_term_occurrence as ops_kb_term_occurrence

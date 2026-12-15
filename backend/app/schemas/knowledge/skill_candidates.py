@@ -1,4 +1,4 @@
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import Field, model_validator
 
@@ -12,6 +12,9 @@ class SkillCandidateQuery(PageRequest, ApiModel):
     """技能候选的状态和关键词筛选条件。"""
 
     manual_only: bool = Field(default=False, description="是否仅查看待人工处理的条目")
+    include_unlinked: bool = Field(
+        default=False, description="待确认状态下同时列出没有当前画像来源的候选；仅待人工筛选优先"
+    )
     code: str | None = Field(
         default=None, max_length=64, description="标准词或业务类别编码"
     )
@@ -41,7 +44,6 @@ class SkillSource(ApiModel):
 class SkillCandidate(ApiModel):
     """待审核的技能词条及引用情况。"""
 
-    review_note: str | None = Field(default=None, description="最近一次审核的补充说明")
     code: str = Field(description="标准词或业务类别编码")
     label: str = Field(description="面向用户展示的名称")
     kind: SkillKind = Field(description="业务类别，具体取值由该项约束限定")
@@ -79,3 +81,22 @@ class SkillDecisionReceipt(ApiModel):
     target_code: str | None = Field(description="目标标准词的编码")
     jobs_updated: int = Field(description="已更新的岗位数量")
     talents_queued: int = Field(description="已进入画像刷新队列的人才数")
+
+
+class BatchSkillDecision(ApiModel):
+    """Explicit candidates selected by an operator, never an unbounded query."""
+
+    codes: list[Annotated[str, Field(pattern=r"^SK[A-Z0-9]{10}$")]] = Field(
+        min_length=1, max_length=100, description="本批选择的候选编码，最多 100 条"
+    )
+    action: Literal["approve", "reject"] = Field(description="采纳或停用")
+
+
+class SkillBatchConflict(ApiModel):
+    code: str
+    reason: str
+
+
+class BatchSkillDecisionReceipt(ApiModel):
+    applied: int
+    conflicts: list[SkillBatchConflict]

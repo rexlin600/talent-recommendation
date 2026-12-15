@@ -12,6 +12,8 @@ from fastapi.testclient import TestClient
 from app.apps.web.api.files.routes import router as file_router
 from app.apps.web.api.parsing.routes import router as parsing_router
 from app.apps.web.api.resume.routes import router
+from app.apps.web.api.talent.ownership import router as ownership_router
+from app.apps.web.api.talent.routes import router as talent_router
 from app.common.enums.resume_enums import ResumeChannel, ResumeStatus
 from app.core.http import create_http_app
 from app.exception.error_codes import ErrorCode
@@ -21,11 +23,9 @@ from app.schemas.resume.profile import ResumeProfile
 from app.schemas.resume.response import (
     BatchDetail,
     BatchSummary,
-    IntakeReceipt,
     ParseSource,
     ResumeDetail,
     ResumeList,
-    TalentOption,
 )
 from app.services.resume.intake import IntakeService
 
@@ -42,6 +42,8 @@ class ResumeContractTests(unittest.TestCase):
         api.include_router(router)
         api.include_router(file_router)
         api.include_router(parsing_router)
+        api.include_router(talent_router)
+        api.include_router(ownership_router)
         self.app = create_http_app("测试", api)
         self.service = Mock()
         self.app.state.resume_service = self.service
@@ -72,7 +74,7 @@ class ResumeContractTests(unittest.TestCase):
         self.assertEqual(self.service.retry.call_args.args[1].reason, "重新解析")
         self.assertEqual(
             self.client.post(
-                f"/v1/parsing/resumes/{BIG_ID}/cancel-parse",
+                f"/v1/parsing/records/resume/{BIG_ID}/cancel",
                 json={"expectedRevision": 7},
             ).status_code,
             422,
@@ -287,61 +289,16 @@ class ResumeContractTests(unittest.TestCase):
         )
         self.envelope(response, 413, ErrorCode.RESOURCE_LIMIT)
 
-    def test_structured_intake_validates_profile_and_received_timestamp(self):
-        self.service.ingest_structured.return_value = IntakeReceipt(
-            resume_id=BIG_ID, task_id="5", status=1, replayed=False
-        )
-        base = {
-            "channelCode": 201,
-            "ingestMethod": 2,
-            "sourceKey": " test-record ",
-            "fetchedAt": "2026-12-01T00:00:00Z",
-            "authorized": True,
-        }
-        profile = {
-            "work": [
-                {
-                    "companyName": "测试企业",
-                    "startDate": "2020-01-01",
-                    "startPrecision": 1,
-                }
-            ],
-            "projects": [{"workIndex": 0, "projectName": "测试项目"}],
-        }
-        data = self.envelope(
-            self.client.post(
-                BASE + "/structured",
-                json={**base, "profile": profile},
-            ),
-            202,
-        )
-        self.assertEqual(
-            data, {"resumeId": BIG_ID, "taskId": "5", "status": 1, "replayed": False}
-        )
-        model = self.service.ingest_structured.call_args.args[0]
-        self.assertEqual(
-            (model.source_key, model.profile.projects[0].work_index), ("test-record", 0)
-        )
-        for body in (
-            {**base, "authorized": False, "profile": profile},
-            {**base, "fetchedAt": "2026-12-01T00:00:00", "profile": profile},
-            {**base, "profile": {"projects": [{"workIndex": 0}]}},
-            {**base, "profile": {"work": [{"startDate": "2020-01-01"}]}},
-        ):
-            with self.subTest(body=body):
-                self.invalid(self.client.post(BASE + "/structured", json=body))
-        self.assertEqual(self.service.ingest_structured.call_count, 1)
-
     def test_revision_and_bigint_id_contract(self):
         self.service.confirm.return_value = self.detail()
-        path = f"{BASE}/{BIG_ID}/review"
+        path = f"{BASE}/{BIG_ID}/profile"
         body = {
             "expectedRevision": 0,
             "reason": "  已核对  ",
             "decision": "confirm",
             "talent": {"mode": "existing", "talentId": "2"},
         }
-        data = self.envelope(self.client.post(path, json=body), 200)
+        data = self.envelope(self.client.put(path, json=body), 200)
         resume_id, model = self.service.confirm.call_args.args
         self.assertEqual(
             (resume_id, model.expected_revision, model.reason),
@@ -356,8 +313,8 @@ class ResumeContractTests(unittest.TestCase):
                 self.assertIn(
                     ["path", "resume_id"],
                     self.invalid(
-                        self.client.post(
-                            f"{BASE}/{raw_id}/review",
+                        self.client.put(
+                            f"{BASE}/{raw_id}/profile",
                             json=body,
                         )
                     ),
@@ -371,27 +328,26 @@ class ResumeContractTests(unittest.TestCase):
             ("reason", "  "),
         ):
             with self.subTest(field=field, value=value):
-                self.assertIn(
-                    ["body", "confirm", field],
-                    self.invalid(
-                        self.client.post(
-                            path,
-                            json={**body, field: value},
-                        )
+                errors = self.invalid(
+                    self.client.put(path, json={**body, field: value})
+                )
+                self.assertTrue(
+                    any(
+                        p[0] == "body" and p[-2:] == ["confirm", field] for p in errors
                     ),
+                    errors,
                 )
         self.assertEqual(self.service.confirm.call_count, 1)
         self.service.confirm.side_effect = BusinessError(ErrorCode.VERSION_CONFLICT)
-        self.envelope(
-            self.client.post(path, json=body), 409, ErrorCode.VERSION_CONFLICT
-        )
+        self.envelope(self.client.put(path, json=body), 409, ErrorCode.VERSION_CONFLICT)
 
     def test_confirm_requires_a_known_talent_selection(self):
-        path = f"{BASE}/{BIG_ID}/review"
+        path = f"{BASE}/{BIG_ID}/profile"
         body = {"expectedRevision": 0, "reason": "核对", "decision": "confirm"}
-        self.assertIn(
-            ["body", "confirm", "talent"],
-            self.invalid(self.client.post(path, json=body)),
+        errors = self.invalid(self.client.put(path, json=body))
+        self.assertTrue(
+            any(p[0] == "body" and p[-2:] == ["confirm", "talent"] for p in errors),
+            errors,
         )
         for talent in (
             {"mode": "later"},
@@ -400,16 +356,16 @@ class ResumeContractTests(unittest.TestCase):
             {"mode": "new", "talentId": "2"},
         ):
             with self.subTest(talent=talent):
-                self.invalid(self.client.post(path, json={**body, "talent": talent}))
+                self.invalid(self.client.put(path, json={**body, "talent": talent}))
         self.service.confirm.assert_not_called()
         self.service.confirm.return_value = self.detail()
         self.envelope(
-            self.client.post(path, json={**body, "talent": {"mode": "new"}}), 200
+            self.client.put(path, json={**body, "talent": {"mode": "new"}}), 200
         )
         self.assertEqual(self.service.confirm.call_args.args[1].talent.mode, "new")
 
     def test_review_dispatches_non_confirm_decisions_and_rejects_extra_fields(self):
-        path = f"{BASE}/{BIG_ID}/review"
+        path = f"{BASE}/{BIG_ID}/profile"
         body = {"expectedRevision": 7, "reason": "  人工核对  "}
         for decision, method in (
             ("retain", self.service.retain_review),
@@ -418,7 +374,7 @@ class ResumeContractTests(unittest.TestCase):
             with self.subTest(decision=decision):
                 method.return_value = self.detail()
                 self.envelope(
-                    self.client.post(path, json={**body, "decision": decision}), 200
+                    self.client.put(path, json={**body, "decision": decision}), 200
                 )
                 resume_id, command = method.call_args.args
                 self.assertEqual(
@@ -426,14 +382,26 @@ class ResumeContractTests(unittest.TestCase):
                     (BIG_ID, 7, "人工核对"),
                 )
                 self.invalid(
-                    self.client.post(
+                    self.client.put(
                         path,
                         json={**body, "decision": decision, "talent": {"mode": "new"}},
                     )
                 )
                 method.assert_called_once()
-        self.invalid(self.client.post(path, json={**body, "decision": "unknown"}))
+        self.invalid(self.client.put(path, json={**body, "decision": "unknown"}))
         self.service.confirm.assert_not_called()
+
+    def test_save_does_not_allow_arbitrary_status_or_mixed_decisions(self):
+        body = {
+            "expectedRevision": 1,
+            "reason": "核对",
+            "profile": {"basic": {"name": "测试"}},
+        }
+        path = f"{BASE}/{BIG_ID}/profile"
+        self.invalid(self.client.put(path, json={**body, "status": 5}))
+        self.invalid(self.client.put(path, json={**body, "decision": "invalidate"}))
+        self.service.save_profile.assert_not_called()
+        self.service.invalidate.assert_not_called()
 
     def test_profile_edit_saves_current_data_and_parse_source_uses_task(self):
         path = f"{BASE}/{BIG_ID}/profile"
@@ -459,7 +427,7 @@ class ResumeContractTests(unittest.TestCase):
             (BIG_ID, 0, "当前简历"),
         )
         self.assertIn(
-            ["body", "profile"],
+            ["body", "SaveResume", "profile"],
             self.invalid(
                 self.client.put(path, json={"expectedRevision": 0, "reason": "修改"})
             ),
@@ -475,7 +443,7 @@ class ResumeContractTests(unittest.TestCase):
         )
         source = self.envelope(
             self.client.get(
-                f"/v1/parsing/resumes/{BIG_ID}/parse-tasks/7/source",
+                f"/v1/parsing/records/resume/{BIG_ID}/attempts/7/source",
                 params={"maskContacts": "true"},
             ),
             200,
@@ -490,25 +458,12 @@ class ResumeContractTests(unittest.TestCase):
         self.service.batches.return_value = Page[BatchSummary](
             items=[self.batch()], total=1, page_no=1, page_size=20
         )
-        self.service.talent_options.return_value = Page[TalentOption](
-            items=[TalentOption(id="2", name="测试人才", current_location="上海")],
-            total=1,
-            page_no=1,
-            page_size=20,
-        )
         self.assertEqual(
             self.envelope(self.client.get("/v1/parsing/batches/resume"), 200)["list"][
                 0
             ]["id"],
             "7",
         )
-        data = self.envelope(
-            self.client.get(BASE + "/talent-options", params={"q": "测试"}), 200
-        )
-        self.assertEqual(
-            data["list"], [{"id": "2", "name": "测试人才", "currentLocation": "上海"}]
-        )
-        self.assertEqual(self.service.talent_options.call_args.args[0].q, "测试")
         self.service.detail.assert_not_called()
         self.service.original.return_value = StreamingResponse(
             iter([b"binary ", b"data"]),

@@ -1,14 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
-import {
-  catalogs,
-  decidePair,
-  query,
-  type Pair,
-  type Reference,
-  type PairAction,
-  type Pairs,
-} from '../../api/knowledge'
+import { catalogs, type Reference } from '../../api/knowledge'
+import { decidePair, queryPairs, type Pair, type PairAction, type Pairs } from '../../api/governance'
 import { apiErrorMessage } from '../../api/client'
 defineEmits<{ open: [term: Reference] }>()
 const cat = ref(''),
@@ -31,11 +24,7 @@ watch(
     selection.value = []
     rows.value = undefined
     try {
-      const result = await query<Pairs>(
-        '/pairs',
-        { catalog: cat.value, pageNo: page.value, pageSize: 20 },
-        ctrl.signal,
-      )
+      const result = await queryPairs({ catalog: cat.value, pageNo: page.value, pageSize: 20 }, ctrl.signal)
       if (!ctrl.signal.aborted) {
         rows.value = result
         page.value = Math.min(page.value, Math.max(1, Math.ceil(result.total / 20)))
@@ -88,10 +77,14 @@ async function apply(items: Pair[], action: PairAction['action'], reverse = fals
       <option v-for="(label, key) in catalogs" :key="key" :value="key">{{ label }}</option>
     </select>
     <button
-      v-for="action in ['keep', 'related'] as const"
+      v-for="action in ['position', 'certificate'].includes(cat || '') ? (['keep'] as const) : (['keep', 'related'] as const)"
       :key="action"
       class="kb-link"
-      :disabled="busy || !selection.length"
+      :disabled="
+        busy ||
+        !selection.length ||
+        (action === 'related' && selection.some(item => ['position', 'certificate'].includes(item.catalog)))
+      "
       @click="apply(selection, action)"
     >
       {{ actions[action] }}（{{ selection.length }}）
@@ -127,8 +120,11 @@ async function apply(items: Pair[], action: PairAction['action'], reverse = fals
           </td>
           <td>{{ item.reason }}</td>
           <td>
+            <template v-if="!['position', 'certificate', 'skill'].includes(item.catalog)">
             <button class="kb-link" :disabled="busy" @click="apply([item], 'merge')">归一到 B</button>
             <button class="kb-link" :disabled="busy" @click="apply([item], 'merge', true)">归一到 A</button>
+            </template>
+            <small v-else>通过证书详情维护别名</small>
           </td>
         </tr>
       </tbody>

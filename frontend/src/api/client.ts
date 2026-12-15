@@ -90,7 +90,7 @@ export async function request<T>(path: string, init: RequestInit | undefined, pr
   )
 }
 
-export function withQuery(path: string, values: Record<string, string | number | null | undefined>) {
+export function withQuery(path: string, values: Record<string, string | number | boolean | null | undefined>) {
   const query = new URLSearchParams()
   for (const [key, value] of Object.entries(values)) {
     if (value != null && value !== '') query.set(key, String(value))

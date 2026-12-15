@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Search } from '@element-plus/icons-vue'
 import { computed, onBeforeUnmount, onMounted, ref, useId } from 'vue'
-import { resumeApi, type TalentOption } from '../../api/resumes'
+import { talentOwnershipApi, type TalentOption } from '../../api/talentOwnership'
 import { apiErrorMessage, type Page } from '../../api/client'
 
 defineProps<{ currentId?: string | null; busy: boolean }>()
@@ -36,7 +36,7 @@ async function load(page: number) {
   loading.value = true
   error.value = ''
   try {
-    const response = await resumeApi.talentOptions(submittedQuery, page, request.signal)
+    const response = await talentOwnershipApi.options(submittedQuery, page, request.signal)
     if (!request.signal.aborted) result.value = response
   } catch (cause) {
     if (!request.signal.aborted) error.value = apiErrorMessage(cause, '无法加载可关联人才，请重试。')

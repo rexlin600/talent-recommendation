@@ -53,14 +53,18 @@ def _record(cat, row):
 
 
 def _eligible(cat):
-    return "state=1 AND is_deleted=0 AND standard_code IS NULL" + (
-        " AND review_status<>2" if cat == "industry" else ""
+    columns = CATALOGS[cat].table.c
+    return (
+        "state=1 AND is_deleted=0"
+        + (" AND standard_code IS NULL" if "standard_code" in columns else "")
     )
 
 
 def _pairs(c, cat):
     spec = CATALOGS[cat]
-    cols = [spec.reference, spec.label, "aliases", "catalog_revision", "related_json"]
+    cols = [spec.reference, spec.label, "aliases", "catalog_revision"]
+    if "related_json" in spec.table.c:
+        cols.append("related_json")
     if cat in HIERARCHIES:
         cols.append("parent_code")
     if spec.qualifier:
@@ -80,7 +84,7 @@ def _pairs(c, cat):
             if isinstance(x, str)
         }:
             if len(k) >= 2:
-                buckets[k].append((item, catalog_array(row["related_json"])))
+                buckets[k].append((item, catalog_array(row.get("related_json"))))
     seen = set()
     for word, group in buckets.items():
         if len(group) < 2:
@@ -156,6 +160,14 @@ def adjudicate(settings, pair):
     reason = f"初判 {a.action}，{a.reason}。复核 {b.action}，{b.reason}"
     if a.action != b.action:
         return "uncertain", reason
+    columns = CATALOGS[cat].table.c
+    if a.action == "related" and "related_json" not in columns:
+        return "keep", reason + "。此词库不保存独立弱关联，两词保留独立。"
+    if a.action == "merge" and "standard_code" not in columns:
+        return (
+            "uncertain",
+            reason + "。此词库不支持等价合并，请按术语含义或实体身份核对别名。",
+        )
     # Entity identities, different branches and any expansion of hard gates require review.
     if a.action == "merge" or (
         a.action == "related"
@@ -208,6 +220,11 @@ def _save(c, pair, action, reason, *, body=None, actor=ACTOR):
         if prior["request_hash"] != key or prior["created_by"] != actor:
             raise resume_conflict("请求编号已使用")
         return prior["result"]
+    columns = CATALOGS[cat].table.c
+    if action == "related" and "related_json" not in columns:
+        raise resume_conflict("此词库不保存独立的相关关系")
+    if action == "merge" and "standard_code" not in columns:
+        raise resume_conflict("此词库不支持归一合并，请核对标准词条及别名")
     rows = _read_pair(c, pair, True)
     if not rows:
         raise resume_conflict("词条已变化，请重新核对")

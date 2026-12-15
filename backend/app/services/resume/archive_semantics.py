@@ -7,11 +7,11 @@ from collections.abc import Mapping
 from hashlib import sha256
 
 from pydantic.alias_generators import to_camel
-from sqlalchemy import String, column, select, table
+from sqlalchemy import JSON, String, column, select, table
 from sqlalchemy.engine import Connection
 
 from app.common.util.credential_privacy import mask_credential_identifiers
-from app.common.util.experience_catalog import canonical_catalog_entry
+from app.common.util.experience_catalog import canonical_catalog_entry, function_redirect
 from app.common.util.project_industry_context import (
     employer_nature_label,
     industry_alias_names,
@@ -61,7 +61,7 @@ _SKILL_USAGE = {
     "resume_self_reported": "self_reported_skill",
 }
 _SKILL_TYPES = {"SKILL", "TOOL", "METHOD"}
-_REDIRECT_CATALOGS = {"position", "function"}
+_REDIRECT_CATALOGS = {"function"}
 
 
 def _digest(value) -> str:
@@ -235,18 +235,18 @@ def _eligible_entries(connection, catalog, *, names=(), references=()):
             kb = table(
                 spec.name,
                 column(spec.reference, String),
-                column("standard_code", String),
+                column("relation_rules", JSON),
             )
             for row in connection.execute(
                 select(kb).where(kb.c[spec.reference].in_(sorted(entries)))
             ).mappings():
-                entries[str(row[spec.reference])].update(row)
+                entries[str(row[spec.reference])]["canonical_ref"] = function_redirect(row["relation_rules"])
         return entries
 
     entries = load(names=names, references=references)
     for _ in range(8):
         redirects = {
-            str(code) for row in entries.values() if (code := row.get("standard_code"))
+            str(code) for row in entries.values() if (code := row.get("canonical_ref"))
         } - entries.keys()
         if not redirects or not (more := load(references=redirects)):
             break

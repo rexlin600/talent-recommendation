@@ -1,24 +1,18 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import type { components } from '../../api/schema'
+import { skillKinds as kinds } from '../../api/knowledge'
 import { mappingApi } from '../../api/mappings'
 import { request, apiErrorMessage, withQuery } from '../../api/client'
 
 const props = defineProps<{ code?: string }>()
 type S = components['schemas']
 type Candidate = S['SkillCandidate']
-const kinds = {
-  SKILL: '专业技能',
-  TOOL: '工具',
-  METHOD: '方法',
-  EXPERIENCE: '经历能力',
-  CONDITION: '条件术语',
-} as const
 const initialSearch =
   typeof window.history.state?.mappingSearch === 'string'
     ? (window.history.state.mappingSearch as string)
     : ''
-const manual = ref(!props.code)
+const manual = ref(false)
 const kind = ref(''),
   state = ref(3),
   typed = ref(initialSearch),
@@ -29,40 +23,97 @@ const results = ref<S['Page_SkillCandidate_'] | null>(null),
   error = ref(''),
   message = ref(''),
   busy = ref(false)
-const batch = ref<Candidate[]>([])
+const batch = ref<string[]>([])
+const selecting = ref(false)
+let selectionRequest: AbortController | undefined
+const pageCodes = computed(() => results.value?.list.map(row => row.code) ?? [])
+const pageSelected = computed(
+  () => !!pageCodes.value.length && pageCodes.value.every(code => batch.value.includes(code)),
+)
+const selectedHere = computed(() => pageCodes.value.some(code => batch.value.includes(code)))
+function clearSelection() {
+  selectionRequest?.abort()
+  batch.value = []
+}
+onBeforeUnmount(() => selectionRequest?.abort())
+function togglePage(checked: boolean) {
+  const selected = new Set(batch.value)
+  for (const code of pageCodes.value) {
+    if (checked) selected.add(code)
+    else selected.delete(code)
+  }
+  batch.value = [...selected]
+}
 const pick = ref<Candidate | null>(null),
   action = ref<S['SkillDecision']['action']>('approve'),
   selectedKind = ref<Candidate['kind']>('SKILL')
 const targetQuery = ref(''),
   target = ref(''),
   targets = ref<S['StandardTerm'][]>([])
-const endpoint = '/v1/knowledge/skill-candidates'
-watch([manual, kind, state, search], () => {
-  page.value = 1
-})
+const endpoint = '/v1/knowledge/operations/skill-candidates'
+function queryCandidates(pageNo: number, pageSize: number, signal: AbortSignal) {
+  return request<S['Page_SkillCandidate_']>(
+    withQuery('', {
+      code: props.code,
+      kind: kind.value || undefined,
+      state: state.value,
+      manualOnly: state.value === 3 && manual.value ? 1 : undefined,
+      includeUnlinked: state.value === 3 && !manual.value ? 1 : undefined,
+      q: search.value || undefined,
+      pageNo,
+      pageSize,
+    }),
+    { signal },
+    endpoint,
+  )
+}
 watch(
-  [manual, kind, state, search, page, tick],
+  [manual, kind, state, search, () => props.code],
+  () => {
+    clearSelection()
+    page.value = 1
+  },
+  { flush: 'sync' },
+)
+async function selectFiltered() {
+  if (busy.value || selecting.value || !results.value?.total || state.value !== 3) return
+  const controller = new AbortController()
+  selectionRequest = controller
+  const expected = results.value.total
+  selecting.value = true
+  error.value = ''
+  try {
+    const codes = new Set<string>()
+    const size = 100
+    for (let number = 1; number <= Math.ceil(expected / size); number++) {
+      const result = await queryCandidates(number, size, controller.signal)
+      if (controller.signal.aborted) return
+      if (result.total !== expected) throw new Error('筛选结果有变化，请刷新后重新全选。')
+      for (const item of result.list) codes.add(item.code)
+    }
+    if (codes.size !== expected) throw new Error('筛选结果有变化，请刷新后重新全选。')
+    batch.value = [...codes]
+  } catch (e) {
+    if (!controller.signal.aborted) error.value = apiErrorMessage(e, '读取全部筛选结果失败')
+  } finally {
+    if (selectionRequest === controller) {
+      selectionRequest = undefined
+      selecting.value = false
+    }
+  }
+}
+watch(
+  [manual, kind, state, search, page, tick, () => props.code],
   async (_, __, cleanup) => {
     const abort = new AbortController()
     cleanup(() => abort.abort())
-    batch.value = []
     results.value = null
     error.value = ''
     pick.value = null
     try {
-      results.value = await request(
-        withQuery('', {
-          code: props.code,
-          kind: kind.value || undefined,
-          state: state.value,
-          manualOnly: state.value === 3 && manual.value ? 1 : undefined,
-          q: search.value || undefined,
-          pageNo: page.value,
-          pageSize: 12,
-        }),
-        { signal: abort.signal },
-        endpoint,
-      )
+      const data = await queryCandidates(page.value, 12, abort.signal)
+      if (abort.signal.aborted) return
+      results.value = data
       if (props.code && results.value?.list[0]) select(results.value.list[0])
       const last = Math.max(1, Math.ceil((results.value?.total || 0) / 12))
       if (page.value > last) page.value = last
@@ -99,32 +150,45 @@ watch([targetQuery, action, selectedKind], async (_, __, cleanup) => {
   }
 })
 async function decideBatch(value: 'approve' | 'reject') {
-  if (busy.value || !batch.value.length) return
+  if (selecting.value || busy.value || !batch.value.length) return
   const items = [...batch.value]
   const effect = value === 'approve' ? '按当前类型采纳' : '停用'
-  if (!window.confirm('确认' + effect + items.length + ' 个技能候选？' + items.map(x => x.label).join('、')))
-    return
+  if (!window.confirm('确认' + effect + '已选中的 ' + items.length + ' 个技能候选？')) return
   busy.value = true
   let applied = 0
   let issue = ''
+  const conflicts: { code: string; reason: string }[] = []
   try {
-    for (const row of items) {
-      await request<S['SkillDecisionReceipt']>(
-        '/' + encodeURIComponent(row.code) + '/decisions',
+    for (let i = 0; i < items.length; i += 100) {
+      const result = await request<{ applied: number; conflicts: { code: string; reason: string }[] }>(
+        '/batch-decisions',
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: value }),
+          body: JSON.stringify({ codes: items.slice(i, i + 100), action: value }),
         },
         endpoint,
       )
-      applied++
+      applied += result.applied
+      conflicts.push(...result.conflicts)
     }
   } catch (e) {
     issue = apiErrorMessage(e, '请刷新后核对未处理的词条')
   } finally {
     busy.value = false
-    message.value = '已处理 ' + applied + ' / ' + items.length + ' 个技能候选。' + issue
+    clearSelection()
+    const summary = conflicts
+      .slice(0, 3)
+      .map(row => row.code + '：' + row.reason)
+      .join('；')
+    message.value =
+      '已处理 ' +
+      applied +
+      ' / ' +
+      items.length +
+      ' 个技能候选。' +
+      (conflicts.length ? '未处理 ' + conflicts.length + ' 个。' + summary + '。' : '') +
+      issue
     tick.value++
   }
 }
@@ -154,6 +218,7 @@ async function decide() {
       ' 个岗位，' +
       result.talentsQueued +
       ' 个人才画像待重建'
+    clearSelection()
     tick.value++
   } catch (e) {
     error.value = apiErrorMessage(e, '技能候选操作失败')
@@ -163,15 +228,8 @@ async function decide() {
 }
 </script>
 <template>
-  <section class="management-page skills">
-    <header class="register-heading">
-      <div class="workspace-title"><h1>技能候选审核</h1></div>
-      <RouterLink class="text-button" :to="{ name: 'knowledge' }">运营总览</RouterLink>
-      <RouterLink class="text-button" :to="{ query: { view: 'term', catalog: 'skill' } }"
-        >查看词条映射</RouterLink
-      >
-    </header>
-    <form class="filters" @submit.prevent="search = typed.trim()">
+  <section class="management-page skills" aria-label="技能候选审核">
+    <form class="filters" @submit.prevent="!busy && (search = typed.trim())">
       <label
         >状态<select v-model="state">
           <option :value="3">待审核</option>
@@ -179,7 +237,7 @@ async function decide() {
           <option :value="2">已停用</option>
         </select></label
       >
-      <label v-if="state === 3"><input v-model="manual" type="checkbox" />仅待人工审核</label>
+      <label v-if="state === 3"><input v-model="manual" type="checkbox" />仅显示有待人工审核来源的词条</label>
       <label
         >技能类型<select v-model="kind">
           <option value="">全部类型</option>
@@ -190,18 +248,57 @@ async function decide() {
       <button class="register-button">搜索</button
       ><strong v-if="results">共 {{ results.total }} 个词条</strong>
     </form>
-    <div v-if="state === 3 && results?.list.length && !code" class="filters">
-      <button class="register-button" :disabled="busy || !batch.length" @click="decideBatch('approve')">
+    <div v-if="state === 3 && !code && (results?.list.length || batch.length)" class="filters">
+      <label>
+        <input
+          type="checkbox"
+          :checked="pageSelected"
+          :indeterminate.prop="selectedHere && !pageSelected"
+          :disabled="busy || selecting || !pageCodes.length"
+          @change="togglePage(($event.target as HTMLInputElement).checked)"
+        />
+        全选当前页
+      </label>
+      <button
+        class="text-button"
+        type="button"
+        :disabled="busy || selecting || !results?.total"
+        @click="selectFiltered"
+      >
+        {{ selecting ? '正在读取全部候选…' : '选择全部筛选结果（' + (results?.total ?? '—') + '）' }}
+      </button>
+      <button v-if="batch.length" class="text-button" type="button" :disabled="busy" @click="clearSelection">
+        清空选择
+      </button>
+      <strong>已选 {{ batch.length }} 个</strong>
+      <button
+        class="register-button"
+        :disabled="busy || selecting || !batch.length"
+        @click="decideBatch('approve')"
+      >
         批量采纳（{{ batch.length }}）
       </button>
-      <button class="text-button" :disabled="busy || !batch.length" @click="decideBatch('reject')">
+      <button
+        class="text-button"
+        :disabled="busy || selecting || !batch.length"
+        @click="decideBatch('reject')"
+      >
         停用所选
       </button>
     </div>
     <p v-if="message" role="status">{{ message }}</p>
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-if="!results && !error" role="status">正在读取技能候选…</p>
-    <p v-if="results && !results.list.length">暂无符合条件的技能词条。</p>
+    <p v-if="state === 3 && !manual" class="candidate-context">
+      这里列出待确认的技能词条，包括暂无当前画像来源的候选。没有原文证据时，请先核对词义再采纳或绑定。
+    </p>
+    <p v-if="results && !results.list.length">
+      {{
+        manual
+          ? '暂无带待人工审核来源的技能词条。可取消勾选，查看其他待确认候选。'
+          : '暂无符合条件的技能词条。'
+      }}
+    </p>
     <div v-if="results?.list.length" class="table-wrap">
       <table>
         <thead>
@@ -220,17 +317,22 @@ async function decide() {
                 <input
                   v-if="state === 3 && !code"
                   v-model="batch"
-                  :value="row"
+                  :value="row.code"
                   type="checkbox"
-                  :disabled="busy"
+                  :disabled="busy || selecting"
                   :aria-label="'选择' + row.label"
                 />
                 {{ row.label }}
-                <p v-if="row.reviewNote">{{ row.reviewNote }}</p>
               </td>
               <td>{{ kinds[row.kind] }}</td>
-              <td class="counts">岗位 {{ row.jobCount }}<br />人才 {{ row.talentCount }}</td>
+              <td class="counts">
+                <template v-if="row.jobCount || row.talentCount"
+                  >岗位 {{ row.jobCount }}<br />人才 {{ row.talentCount }}</template
+                >
+                <span v-else>暂无当前画像来源</span>
+              </td>
               <td>
+                <span v-if="!row.sources.length">—</span>
                 <div
                   v-for="source in pick?.code === row.code
                     ? row.sources
@@ -307,6 +409,10 @@ async function decide() {
   </section>
 </template>
 <style scoped>
+.candidate-context {
+  color: var(--quiet);
+  margin-block: 0;
+}
 .skills {
   display: flex;
   flex-direction: column;

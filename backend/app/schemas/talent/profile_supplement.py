@@ -34,6 +34,9 @@ class SupplementSourceKey(ApiModel):
 class SupplementCandidate(SupplementSourceKey):
     """可由其他简历补充的事实。"""
 
+    source_file_name: str | None = Field(
+        default=None, description="补充事实所属简历的脱敏文件名"
+    )
     label: str = Field(description="面向用户展示的名称")
     detail: str = Field(description="补充说明")
 

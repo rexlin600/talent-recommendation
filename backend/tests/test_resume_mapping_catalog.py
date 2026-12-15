@@ -139,9 +139,9 @@ class MappingCatalogMySQLTest(unittest.TestCase):
         connection.execute(
             text("""
                 INSERT INTO kb_skill(concept_code, concept_name, skill_kind, aliases, state)
-                VALUES ('QA_DISABLED', '合成停用词条', 'TOOL', NULL, 2),
-                       ('QA_AMBIGUOUS_1', '合成工具甲', 'TOOL', JSON_ARRAY('合成歧义词'), 1),
-                       ('QA_AMBIGUOUS_2', '合成工具乙', 'TOOL', JSON_ARRAY('合成歧义词'), 1)
+                VALUES ('SKQA00000001', '合成停用词条', 'TOOL', NULL, 2),
+                       ('SKQA00000002', '合成工具甲', 'TOOL', JSON_ARRAY('合成歧义词'), 1),
+                       ('SKQA00000003', '合成工具乙', 'TOOL', JSON_ARRAY('合成歧义词'), 1)
             """)
         )
         cases = (

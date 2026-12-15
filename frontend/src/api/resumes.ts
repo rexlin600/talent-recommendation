@@ -1,4 +1,4 @@
-import { createApi, withQuery, type Page } from './client'
+import { createApi, withQuery } from './client'
 import { uploadFiles } from './files'
 import type { components, operations } from './schema'
 
@@ -13,14 +13,11 @@ export type ParseEvidence = Schema['ParseEvidence']
 export type ParseSource = Schema['ParseSource']
 export type ReparseReview = Schema['ReparseReview']
 export type ReparseDecision = Schema['ResolveReparseReview']['decisions'][string]
-export type TalentOption = Schema['TalentOption']
 export type BatchDetail = Schema['BatchDetail']
 export type BatchSummary = Schema['BatchSummary']
 type IntakeMetadata = Omit<Schema['IntakeMetadata'], 'identityMatchAllowed'>
 export type IntakeReceipt = Schema['IntakeReceipt']
-type SaveResume = Schema['SaveResume']
-type ResumeAction = Schema['ResumeAction']
-export type MatchCandidate = Schema['MatchCandidate']
+type SaveResume = NonNullable<operations['saveResumeProfile']['requestBody']>['content']['application/json']
 export type ResumeSearch = NonNullable<operations['searchResumes']['parameters']['query']>
 const base = '/v1/resumes'
 const segment = (value: string) => encodeURIComponent(value)
@@ -78,24 +75,12 @@ export const resumeIngestMethodLabels: Record<Schema['IngestMethod'], string> = 
 const { get, send } = createApi(base)
 
 const resumePath = (id: string) => '/' + segment(id)
-const action = (id: string, name: string, body: ResumeAction) =>
-  send<ResumeDetail>(resumePath(id) + '/' + name, 'POST', body)
-
 export const resumeApi = {
   paste: (body: Schema['PastedResume']) => send<IntakeReceipt>('/paste', 'POST', body),
-  search: (filters: ResumeSearch, signal?: AbortSignal) => get<ResumeList>(withQuery('', filters), signal),
   uploadBatch(metadata: IntakeMetadata, files: readonly File[]) {
     return uploadFiles<BatchDetail>('resume', files, { metadata: JSON.stringify(metadata) })
   },
+  search: (filters: ResumeSearch, signal?: AbortSignal) => get<ResumeList>(withQuery('', filters), signal),
   detail: (id: string, signal?: AbortSignal) => get<ResumeDetail>(resumePath(id), signal),
   saveProfile: (id: string, body: SaveResume) => send<ResumeDetail>(resumePath(id) + '/profile', 'PUT', body),
-  review: (
-    id: string,
-    body: NonNullable<operations['reviewResume']['requestBody']>['content']['application/json'],
-  ) => send<ResumeDetail>(resumePath(id) + '/review', 'POST', body),
-  recheckTalent: (id: string, body: ResumeAction) => action(id, 'talent-recheck', body),
-  linkTalent: (id: string, body: Schema['LinkTalent']) =>
-    send<ResumeDetail>(resumePath(id) + '/talent', 'PUT', body),
-  talentOptions: (q: string, pageNo: number, signal?: AbortSignal) =>
-    get<Page<TalentOption>>(withQuery('/talent-options', { q, pageNo, pageSize: 10 }), signal),
 }

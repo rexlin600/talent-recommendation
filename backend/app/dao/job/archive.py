@@ -36,6 +36,7 @@ from app.common.util.database_util import (
     one,
 )
 from app.common.util.datetime_util import database_time
+from app.core.search.events import changed
 from app.dao.parsing.batches import add_progress
 from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError
@@ -435,13 +436,19 @@ class JobDAO:
             ).mappings()
         )
 
-    def source_by_version(self, job_id: int, version: str):
+    def source_snapshot_texts(self, job_id: int):
         t = job_parse_snapshot.c
-        return one(
-            self.connection,
-            self._latest_inputs().where(
-                t.job_id == job_id, t.source_version == version
-            ),
+        return list(
+            self.connection.execute(
+                select(t.input_id, t.raw_text)
+                .where(
+                    *self._task_scope(),
+                    t.job_id == job_id,
+                    t.status == JobParseStatus.SUCCEEDED,
+                    t.raw_text.is_not(None),
+                )
+                .order_by(t.input_id, t.attempt_no.desc())
+            ).mappings()
         )
 
     def source_attempts(self, job_id: int):
@@ -724,6 +731,7 @@ class JobDAO:
                 self._activate_input(
                     parent.id, source_id, metadata | {"jd_text": text}, actor
                 )
+            changed(self.connection, "job", parent.id)
             return {
                 "job_id": parent.id,
                 "source_id": source_id,
@@ -731,27 +739,11 @@ class JobDAO:
                 "batch_id": batch_id,
             }
 
-    def select_source(
-        self, job_id: int, source_id: int, edit_token: int, actor: str
-    ) -> bool:
-        parent = self._lock_job(job_id)
-        self._check_edit_token(parent, edit_token)
-        if parent.current_input_id == source_id:
-            return False
-        self.require_archive_editable(job_id)
-        source = self._lock_latest_input(job_id, source_id, prefer_current=False)
-        if source is None:
-            raise _conflict("来源不属于该岗位。")
-        self._activate_input(job_id, source_id, source, actor)
-        return True
-
-    def _lock_latest_input(self, job_id, input_id, *, prefer_current=True):
+    def _lock_latest_input(self, job_id, input_id):
         t = job_parse_snapshot.c
         return one(
             self.connection,
-            self._input_projection(
-                prefer_current=prefer_current, recover_historical_text=True
-            )
+            self._input_projection(prefer_current=True, recover_historical_text=True)
             .where(
                 t.job_id == job_id,
                 t.batch_type == ParseBatchType.JOB,
@@ -775,6 +767,8 @@ class JobDAO:
                 **{field: metadata.get(field) for field in _INPUT_FIELDS},
             )
         )
+
+        changed(self.connection, "job", job_id)
 
     def read_source(self, source_id: int):
         """Read current input from the job and historical inputs from their snapshots."""
@@ -1114,6 +1108,57 @@ class JobDAO:
             )
         return bool(result.rowcount)
 
+    def cancel_attempt(self, job_id: int, task_id: int, actor: str) -> bool:
+        self._lock_job(job_id)
+        t = job_parse_snapshot.c
+        scope = (*self._task_scope(), t.job_id == job_id, t.id == task_id)
+        attempt = one(self.connection, select(t.status).where(*scope).with_for_update())
+        if attempt is None:
+            raise BusinessError(ErrorCode.NOT_FOUND, "该岗位的解析任务不存在。")
+        if attempt.status == JobParseStatus.CANCELLED:
+            return False
+        if attempt.status not in (JobParseStatus.PENDING, JobParseStatus.RUNNING):
+            raise _conflict("只有待执行或执行中的解析任务可以取消。")
+        self.connection.execute(
+            update(job_parse_snapshot)
+            .where(*scope, t.status == attempt.status)
+            .values(
+                status=JobParseStatus.CANCELLED,
+                locked_by=None,
+                lease_expire_at=None,
+                finished_at=database_now(self.connection),
+                updated_by=actor,
+            )
+        )
+        add_progress(
+            self.connection, task_id, old=attempt.status, new=JobParseStatus.CANCELLED
+        )
+        return True
+
+    def latest_source_attempt(self, job_id: int, source_id: int):
+        t = job_parse_snapshot.c
+        return one(
+            self.connection,
+            select(job_parse_snapshot)
+            .where(*self._task_scope(), t.job_id == job_id, t.input_id == source_id)
+            .order_by(t.attempt_no.desc())
+            .limit(1),
+        )
+
+    def set_parse_review_decision(
+        self, task_id: int, payload: dict, actor: str
+    ) -> None:
+        t = job_parse_snapshot.c
+        self.connection.execute(
+            update(job_parse_snapshot)
+            .where(
+                *self._task_scope(),
+                t.id == task_id,
+                t.status == JobParseStatus.SUCCEEDED,
+            )
+            .values(parsed_json=payload, updated_by=actor)
+        )
+
     def expire_task(self, task_id: int, now: datetime, actor: str) -> bool:
         t = job_parse_snapshot.c
         result = self.connection.execute(
@@ -1141,16 +1186,16 @@ class JobDAO:
             )
         return bool(result.rowcount)
 
-    def snapshot(self, task_id: int):
+    def snapshot(self, task_id: int, *, job_id: int | None = None):
         t = job_parse_snapshot.c
-        return one(
-            self.connection,
-            select(job_parse_snapshot).where(
-                *self._task_scope(),
-                t.id == task_id,
-                t.status == JobParseStatus.SUCCEEDED,
-            ),
+        query = select(job_parse_snapshot).where(
+            *self._task_scope(),
+            t.id == task_id,
+            t.status == JobParseStatus.SUCCEEDED,
         )
+        if job_id is not None:
+            query = query.where(t.job_id == job_id)
+        return one(self.connection, query)
 
     def _snapshot_origin(self, job_id, snapshot_id):
         if snapshot_id is None:
@@ -1421,6 +1466,8 @@ class JobDAO:
             )
         )
 
+        changed(self.connection, "job", job_id)
+
     def invalidate_current_portrait(self, job_id: int, actor: str) -> bool:
         """Clear a published portrait derived from facts that are no longer current."""
         p = job_portrait.c
@@ -1448,6 +1495,8 @@ class JobDAO:
                 updated_by=actor,
             )
         )
+        if cleared.rowcount:
+            changed(self.connection, "job", job_id)
         return bool(cleared.rowcount)
 
     @staticmethod
@@ -1735,3 +1784,4 @@ class JobDAO:
                     **confirmation,
                 )
             )
+        changed(self.connection, "job", job_id)

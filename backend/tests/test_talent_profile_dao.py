@@ -13,7 +13,6 @@ from app.dao.talent import profile as dao
 from app.dao.talent.construction import mark_revised_source_pending
 from app.models import resume as r
 from app.models.knowledge import audit_kb_mapping_occurrence
-from app.models.system import sys_talent_search_refresh
 from app.models.talent import (
     talent,
     talent_portrait,
@@ -50,10 +49,10 @@ class ProfilePersistenceRules(unittest.TestCase):
             connection.exec_driver_sql(
                 "CREATE TABLE kb_industry (id INTEGER, concept_code TEXT, concept_name TEXT, "
                 "aliases JSON, state INTEGER, is_deleted INTEGER, level_no INTEGER, "
-                "parent_code TEXT, review_status INTEGER)"
+                "parent_code TEXT)"
             )
             connection.exec_driver_sql(
-                "INSERT INTO kb_industry VALUES (?, ?, ?, ?, 1, 0, 1, NULL, ?)",
+                "INSERT INTO kb_industry VALUES (?, ?, ?, ?, ?, 0, 1, NULL)",
                 [
                     (1, "HY000001", "半导体", '["共有领域"]', 1),
                     (2, "HY000002", "银行业", '["银行","共有领域"]', 1),
@@ -318,7 +317,6 @@ class PortraitDAOMySQLTests(unittest.TestCase):
             talent_portrait_evidence,
             talent_portrait_finding,
             talent_portrait_signal,
-            sys_talent_search_refresh,
             r.resume,
             r.resume_archive_state,
             r.resume_award,
@@ -365,12 +363,12 @@ class PortraitDAOMySQLTests(unittest.TestCase):
                 id=101,
                 resume_id=21,
                 skill_name="职业技能",
-                concept_code="skill-test",
+                concept_code="SKTEST000001",
                 skill_type=1,
             )
         )
         self.c.exec_driver_sql(
-            "INSERT INTO kb_skill(concept_code,concept_name,skill_kind) VALUES ('skill-test','标准技能','SKILL')"
+            "INSERT INTO kb_skill(concept_code,concept_name,skill_kind) VALUES ('SKTEST000001','标准技能','SKILL')"
         )
         self.c.execute(
             insert(r.resume_basic).values(
@@ -462,7 +460,7 @@ class PortraitDAOMySQLTests(unittest.TestCase):
         self.assertNotIn("name", basic)
         self.assertNotIn("political_status", basic)
         self.assertEqual(
-            frozen["knowledge"]["skill"]["skill-test"]["label"], "标准技能"
+            frozen["knowledge"]["skill"]["SKTEST000001"]["label"], "标准技能"
         )
         self.assertEqual(
             dao.input_digest(frozen), dao.input_digest(dao.freeze_inputs(self.c, 1))
@@ -598,19 +596,19 @@ class PortraitDAOMySQLTests(unittest.TestCase):
         )
         self.assertEqual(manifest["supplement_ids"], [7])
         self.c.exec_driver_sql(
-            "UPDATE kb_skill SET concept_name='后来审核的名称' WHERE concept_code='skill-test'"
+            "UPDATE kb_skill SET concept_name='后来审核的名称' WHERE concept_code='SKTEST000001'"
         )
         published = dao.freeze_inputs(self.c, 1, published_manifest=manifest)
         self.assertEqual(
-            published["knowledge"]["skill"]["skill-test"]["label"], "标准技能"
+            published["knowledge"]["skill"]["SKTEST000001"]["label"], "标准技能"
         )
         self.assertEqual(
-            dao.freeze_inputs(self.c, 1)["knowledge"]["skill"]["skill-test"]["label"],
+            dao.freeze_inputs(self.c, 1)["knowledge"]["skill"]["SKTEST000001"]["label"],
             "标准技能",
         )
         dao.refresh_resume_portrait_knowledge(self.c, 21)
         self.assertEqual(
-            dao.freeze_inputs(self.c, 1)["knowledge"]["skill"]["skill-test"]["label"],
+            dao.freeze_inputs(self.c, 1)["knowledge"]["skill"]["SKTEST000001"]["label"],
             "后来审核的名称",
         )
 

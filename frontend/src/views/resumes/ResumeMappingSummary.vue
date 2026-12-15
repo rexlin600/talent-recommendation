@@ -5,7 +5,7 @@ defineProps<{ resumeId: string; review?: { matched: number; total: number } }>()
 <template>
   <div class="resume-mapping-summary">
     <span v-if="review">已匹配 {{ review.matched }}/{{ review.total }}</span>
-    <RouterLink :to="{ name: 'knowledge', query: { resumeId, status: 'pending' } }" class="text-button">
+    <RouterLink :to="{ name: 'knowledge-mappings', query: { resumeId, status: 'pending' } }" class="text-button">
       查看词条审核
     </RouterLink>
   </div>

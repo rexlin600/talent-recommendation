@@ -92,7 +92,7 @@ def _live(connection, owner, documents):
     )
 
 
-def _candidate(table, row, revision, decisions):
+def _candidate(table, row, revision, decisions, file_name=None):
     digest = source_content_hash(table.name, row)
     values = [
         str(row[field]) for field in _LABELS[table.name] if row.get(field) is not None
@@ -107,15 +107,23 @@ def _candidate(table, row, revision, decisions):
         revision=revision,
         content_hash=digest.hex(),
         supplement_id=str(adoption) if adoption is not None else None,
+        source_file_name=_MASK.text(file_name),
         label=_MASK.text(values[0])[:192] if values else "未命名明细",
         detail=_MASK.text(" · ".join(values[1:]))[:500],
     )
 
 
-def list_supplements(connection, owner):
+def list_supplements(connection, owner, resume_id=None):
     documents = _sources(connection, owner)
+    if resume_id is not None:
+        documents = {resume_id: documents[resume_id]} if resume_id in documents else {}
     if not documents:
         return []
+    filenames = dict(
+        connection.execute(
+            select(resume.c.id, resume.c.file_name).where(resume.c.id.in_(documents))
+        ).all()
+    )
     by_source = {}
     for d in _live(connection, owner, documents):
         key = d["source_resume_id"], d["source_type"], d["source_record_id"]
@@ -131,7 +139,11 @@ def list_supplements(connection, owner):
             key = row["resume_id"], table.name, row["id"]
             result.append(
                 _candidate(
-                    table, row, documents[row["resume_id"]], by_source.get(key, ())
+                    table,
+                    row,
+                    documents[row["resume_id"]],
+                    by_source.get(key, ()),
+                    filenames.get(row["resume_id"]),
                 )
             )
     return result
@@ -140,12 +152,12 @@ def list_supplements(connection, owner):
 def decide_supplement(connection, owner, decision, actor):
     # Match the résumé-edit lock order (résumé, then owner), before taking a snapshot.
     rid = int(decision.resume_id)
-    connection.execute(
-        select(resume.c.id).where(resume.c.id == rid).with_for_update()
+    source = connection.execute(
+        select(resume.c.file_name).where(resume.c.id == rid).with_for_update()
     ).one_or_none()
     lock_talents(connection, [owner])
     documents = _sources(connection, owner)
-    if rid not in documents or documents[rid] != decision.revision:
+    if source is None or rid not in documents or documents[rid] != decision.revision:
         raise BusinessError(ErrorCode.VERSION_CONFLICT, "补充来源或修订已变化，请刷新")
     table = _TABLES[decision.source_type]
     row = (
@@ -166,7 +178,7 @@ def decide_supplement(connection, owner, decision, actor):
         for d in _live(connection, owner, [rid])
         if d["source_type"] == table.name and d["source_record_id"] == row["id"]
     ]
-    candidate = _candidate(table, row, documents[rid], decisions)
+    candidate = _candidate(table, row, documents[rid], decisions, source.file_name)
     if (
         decision.content_hash != candidate.content_hash
         or decision.supplement_id != candidate.supplement_id

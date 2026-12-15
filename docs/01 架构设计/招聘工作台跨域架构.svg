@@ -154,11 +154,11 @@
     <text x="96" y="865" class="foot-title">简历归属与修订</text>
     <text x="96" y="900" class="foot-body">resumeSearchRefresh 单独核对简历版本</text>
     <text x="96" y="929" class="foot-body">确认归属后由人才域选择有效来源</text>
-    <text x="690" y="865" class="foot-title">按领域更新 ES</text>
-    <text x="690" y="900" class="foot-body">talentSearchRefresh 维护人才及经历</text>
-    <text x="690" y="929" class="foot-body">jobSearchRefresh 维护岗位及条款</text>
+    <text x="690" y="865" class="foot-title">Redis Streams 触发增量同步</text>
+    <text x="690" y="900" class="foot-body">searchStreamConsume 读取最新业务数据</text>
+    <text x="690" y="929" class="foot-body">XXL-JOB 分域核对 MySQL 和 ES</text>
     <text x="1260" y="865" class="foot-title">向量发布与撤回</text>
-    <text x="1260" y="900" class="foot-body">vectorSearchRefresh 独立写入和重试</text>
-    <text x="1260" y="929" class="foot-body">sys_search_publication 记录两端进度</text>
+    <text x="1260" y="900" class="foot-body">ES 可见后投递，失败消息可重试</text>
+    <text x="1260" y="929" class="foot-body">vectorSearchRefresh 补齐并撤回旧向量</text>
   </g>
 </svg>

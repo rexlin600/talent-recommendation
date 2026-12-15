@@ -44,7 +44,9 @@ class AssistanceItem(ApiModel):
         min_length=1, max_length=4, description="原文依据及其来源定位"
     )
     concept_code: str | None = Field(
-        default=None, pattern=r"^(HY|ZW)[0-9]{6}$", description="引用的标准知识词条编码"
+        default=None,
+        pattern=r"^(HY|ZW)[A-Z0-9]{10}$",
+        description="引用的标准知识词条编码",
     )
 
 

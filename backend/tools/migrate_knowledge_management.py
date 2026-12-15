@@ -14,7 +14,7 @@ from app.services.knowledge.relations import direct_relations
 
 DDL = (
     Path(__file__).resolve().parents[2]
-    / "docs/schema/migrations/2026-12-14-knowledge-management.sql"
+    / "backend/tools/legacy_schema_sql/2026-12-14-knowledge-management.sql"
 )
 RETIRED = ("kb_concept_expansion", "kb_concept_edge", "kb_ethnicity", "kb_facet")
 
@@ -24,8 +24,11 @@ def migrate(engine, *, apply=False, retire=False):
         tables = set(inspect(c).get_table_names())
         if not set(RETIRED) & tables and all(
             spec.name in tables
-            and "relation_rules"
-            in {col["name"] for col in inspect(c).get_columns(spec.name)}
+            and (
+                spec.name in {"kb_position", "kb_certificate", "kb_skill"}
+                or "relation_rules"
+                in {col["name"] for col in inspect(c).get_columns(spec.name)}
+            )
             for spec in CATALOGS.values()
         ):
             print("当前库已使用主表关系，修订号", current_lexicon_version(c))

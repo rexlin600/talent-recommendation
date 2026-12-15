@@ -48,10 +48,17 @@ export const workspaceGroups = [
     title: '运营治理',
     items: [
       {
+        name: 'knowledge-management',
+        path: '/knowledge/management',
+        title: '知识库管理',
+        description: '查询、新增和维护标准词条。',
+        icon: Collection,
+      },
+      {
         name: 'knowledge',
-        path: '/knowledge/mappings',
+        path: '/knowledge/operations',
         title: '知识库运营',
-        description: '跟踪自动归一、待补证问题、模型用量与词库发布。',
+        description: '跟踪自动审核、核对业务映射并完成人工决策。',
         icon: Collection,
       },
       {

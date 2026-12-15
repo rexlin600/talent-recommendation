@@ -3,6 +3,7 @@ from types import SimpleNamespace as Row
 from unittest import TestCase
 from unittest.mock import Mock
 
+from app.common.util.knowledge_code import concept_code
 from app.services.knowledge.alignment import Option, Vocabulary
 from app.services.knowledge.fragments import compile_fields, experience_mentions
 from app.services.knowledge.governance import trusted_groups
@@ -12,7 +13,7 @@ from app.services.recommendation.job_fit import _skill
 
 class KnowledgeProjectionTests(TestCase):
     def test_proposal_must_be_trusted_unique_and_independently_observed(self):
-        code = "extracted-known"
+        code = concept_code("skill", "excel")
         row = {
             "concept_name": "Excel",
             "concept_code": code,
@@ -33,7 +34,10 @@ class KnowledgeProjectionTests(TestCase):
             {"concept_name": "Office"},
         ):
             self.assertFalse(list(trusted_groups([row | change], proof)))
-        duplicate = row | {"concept_code": "extracted-2", "aliases": ["MS Excel"]}
+        duplicate = row | {
+            "concept_code": concept_code("skill", "other"),
+            "aliases": ["MS Excel"],
+        }
         self.assertFalse(list(trusted_groups([row, duplicate], proof)))
 
     def test_advisory_model_cannot_invent_an_id_or_mix_qualifiers(self):

@@ -2,7 +2,7 @@
 import { parsingApi } from '../../api/parsing'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { type ParseEvidence } from '../../api/resumes'
-import { apiErrorMessage } from '../../api/client'
+import { ApiError, apiErrorMessage } from '../../api/client'
 import type { MappingOccurrence } from '../../api/mappings'
 
 const props = defineProps<{ item: MappingOccurrence }>()
@@ -20,11 +20,18 @@ async function load() {
   busy.value = true
   failed.value = ''
   try {
-    const data = await parsingApi.evidence(props.item.resumeId, props.item.parseTaskId, current.signal)
+    const data = await parsingApi.evidence(
+      'resume',
+      props.item.resumeId,
+      props.item.parseTaskId,
+      current.signal,
+    )
     if (!current.signal.aborted)
       evidence.value = data.evidence.filter(entry => entry.field === props.item.sourceField)
   } catch (error) {
-    if (!current.signal.aborted) failed.value = apiErrorMessage(error, '证据加载失败。')
+    if (current.signal.aborted) return
+    if (error instanceof ApiError && error.status === 404) evidence.value = []
+    else failed.value = apiErrorMessage(error, '证据加载失败。')
   } finally {
     if (!current.signal.aborted) busy.value = false
   }

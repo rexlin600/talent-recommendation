@@ -269,11 +269,6 @@
 .kb-state.state-3 {
   color: var(--candidate-orange);
 }
-.kb-refs {
-  font-variant-numeric: tabular-nums;
-  word-spacing: 4px;
-  white-space: nowrap;
-}
 .kb-clamp {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -421,4 +416,73 @@
   padding: 6px;
   border-radius: 5px;
   border: 1px solid var(--control-border);
+}
+
+.kb-term-overview {
+  display: grid;
+  gap: 14px;
+}
+.kb-term-overview section {
+  min-width: 0;
+  border-bottom: 1px solid var(--soft-rule);
+  padding-bottom: 10px;
+}
+.kb-term-overview h3 {
+  margin: 0 0 8px;
+  font-size: var(--font-size-subheading);
+}
+
+.kb-queue-summary {
+  margin: 0;
+  padding: 8px 16px;
+  color: var(--quiet);
+  font-size: var(--font-size-body);
+}
+
+/* Knowledge operations shares the same segmented view switch and search field. */
+.ops-view-switch {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  align-self: flex-start;
+  margin: 12px 14px 0;
+  padding: 3px;
+  border: 1px solid var(--soft-rule);
+  border-radius: 8px;
+  background: var(--desk);
+}
+.ops-view-switch button {
+  min-height: 32px;
+  padding: 4px 14px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--quiet);
+  font: inherit;
+  font-weight: var(--font-weight-semibold);
+  cursor: pointer;
+}
+.ops-view-switch button[aria-pressed='true'] {
+  border-color: var(--soft-rule);
+  background: var(--paper);
+  color: var(--accent);
+}
+.ops-view-switch button:hover:not(:disabled) {
+  color: var(--accent);
+}
+.kb-toolbar .ops-search {
+  flex: 0 1 310px;
+  width: 310px;
+  max-width: 100%;
+  min-width: min(200px, 100%);
+  min-height: 36px;
+  padding: 5px 10px;
+}
+@media (max-width: 720px) {
+  .kb-toolbar .ops-search {
+    flex: 1 1 200px;
+    width: auto;
+    min-width: min(160px, 100%);
+  }
 }

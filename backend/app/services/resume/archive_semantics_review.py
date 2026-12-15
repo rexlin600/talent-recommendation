@@ -19,6 +19,7 @@ from app.dao.talent.construction import (
 )
 from app.models.knowledge import RESUME_MAPPING_SUBJECT, audit_kb_mapping_occurrence
 from app.models.resume import resume, resume_archive_source, resume_archive_state
+from app.services.knowledge.ops_occurrence import sync as sync_operations
 from app.services.resume.archive_semantics import bind_reviewed_candidate
 
 _TABLES = {"resume_work_experience", "resume_project_experience"}
@@ -130,7 +131,7 @@ def sync_archive_semantic_occurrences(
     retired = []
     additions = []
     safe_name = (redact_resume_text(candidate_name) or "")[:128]
-    for _, _, values in _occurrence_rows(semantic, include_mapped=True):
+    for _, source_item, values in _occurrence_rows(semantic, include_mapped=True):
         previous = active.pop(values["path"], None)
         if (
             previous
@@ -156,6 +157,21 @@ def sync_archive_semantic_occurrences(
         additions.append(
             {
                 **values,
+                "_ops_originals": {
+                    "source": next(
+                        (
+                            e["snippet"][:256]
+                            for e in source_item.get("evidence", ())
+                            if e.get("snippet")
+                        ),
+                        values["context"],
+                    ),
+                    "term": (
+                        source_item.get("rawTerm")
+                        or source_item.get("lookupTerm")
+                        or values["original"]
+                    )[:192],
+                },
                 "subject_type": RESUME_MAPPING_SUBJECT,
                 "subject_id": resume_id,
                 "parse_task_id": parse_task_id,
@@ -168,6 +184,7 @@ def sync_archive_semantic_occurrences(
         connection.execute(
             update(table).where(table.c.id.in_(retired)).values(is_active=False)
         )
+        sync_operations(connection, ids=retired)
     if additions:
         from app.services.knowledge.locators import publish
 
@@ -317,6 +334,7 @@ def apply_archive_semantic_review(connection, job, actor):
         connection.execute(
             update(table).where(table.c.id == job["id"]).values(is_active=False)
         )
+        sync_operations(connection, ids=[job["id"]], actor=actor)
         return "skipped"
     experience, item = match
     review_results = semantic.setdefault("reviewResults", {})

@@ -33,17 +33,25 @@ class ResumeDictionaryTests(unittest.TestCase):
         }
         entries = {
             "kb_position": [
-                {"concept_code": "ZW000001", "concept_name": "采购助理", "aliases": []},
-                {"concept_code": "ZW000002", "concept_name": "采购专员", "aliases": []},
+                {
+                    "concept_code": "ZW0000000001",
+                    "concept_name": "采购助理",
+                    "aliases": [],
+                },
+                {
+                    "concept_code": "ZW0000000002",
+                    "concept_name": "采购专员",
+                    "aliases": [],
+                },
             ],
         }
-        reviewed = {"work.0.positionConceptCode": "ZW000002"}
+        reviewed = {"work.0.positionConceptCode": "ZW0000000002"}
         profile = self.normalize(source, entries, reviewed)
-        self.assertEqual(profile.work[0].position_concept_code, "ZW000002")
-        self.assertEqual(profile.projects[0].position_concept_code, "ZW000001")
+        self.assertEqual(profile.work[0].position_concept_code, "ZW0000000002")
+        self.assertEqual(profile.projects[0].position_concept_code, "ZW0000000001")
         entries["kb_position"].pop()
         profile = self.normalize(source, entries, reviewed)
-        self.assertEqual(profile.work[0].position_concept_code, "ZW000001")
+        self.assertEqual(profile.work[0].position_concept_code, "ZW0000000001")
 
     def test_ignored_review_suppresses_automatic_mapping_only_for_that_path(self):
         profile = self.normalize(
@@ -58,13 +66,13 @@ class ResumeDictionaryTests(unittest.TestCase):
             "kb_school": [{"id": 1, "school_name": "门业学院", "aliases": []}],
             "kb_major": [
                 {
-                    "major_code": "MA000001",
+                    "major_code": "MA0000000001",
                     "major_name": "工程及技术",
                     "aliases": ["工程技术"],
                     "catalog_kind": "高职专科",
                 },
                 {
-                    "major_code": "MA000002",
+                    "major_code": "MA0000000002",
                     "major_name": "工程技术",
                     "aliases": [],
                     "catalog_kind": "本科",
@@ -89,24 +97,24 @@ class ResumeDictionaryTests(unittest.TestCase):
         self.assertEqual(profile.education[0].school_id, "1")
         self.assertEqual(
             [item.major_concept_code for item in profile.education],
-            ["MA000001", "MA000002", None],
+            ["MA0000000001", "MA0000000002", None],
         )
 
     def test_conflicting_codes_ambiguity_and_existing_reference(self):
         entries = {
             "kb_position": [
                 {
-                    "concept_code": "ZW000001",
+                    "concept_code": "ZW0000000001",
                     "concept_name": "采购助理",
                     "aliases": ["采购专员助理"],
                 },
                 {
-                    "concept_code": "ZW000002",
+                    "concept_code": "ZW0000000002",
                     "concept_name": "行政助理",
                     "aliases": ["办公室助理"],
                 },
                 {
-                    "concept_code": "ZW000003",
+                    "concept_code": "ZW0000000003",
                     "concept_name": "综合助理",
                     "aliases": ["办公室助理"],
                 },
@@ -117,18 +125,18 @@ class ResumeDictionaryTests(unittest.TestCase):
                 "intents": [
                     {
                         "expectedTitle": "采购助理",
-                        "expectedPositionConceptCode": "ZW000002",
+                        "expectedPositionConceptCode": "ZW0000000002",
                     },
                     {"expectedTitle": "办公室助理"},
                     {
                         "expectedTitle": "办公室助理",
-                        "expectedPositionConceptCode": "ZW000003",
+                        "expectedPositionConceptCode": "ZW0000000003",
                     },
-                    {"expectedPositionConceptCode": "ZW000002"},
-                    {"expectedPositionConceptCode": "ZW000099"},
+                    {"expectedPositionConceptCode": "ZW0000000002"},
+                    {"expectedPositionConceptCode": "ZW0000000099"},
                     {
                         "expectedTitle": "完全不同的岗位",
-                        "expectedPositionConceptCode": "ZW000001",
+                        "expectedPositionConceptCode": "ZW0000000001",
                     },
                 ]
             },
@@ -136,7 +144,7 @@ class ResumeDictionaryTests(unittest.TestCase):
         )
         self.assertEqual(
             [item.expected_position_concept_code for item in profile.intents],
-            ["ZW000001", None, "ZW000003", "ZW000002", None, None],
+            ["ZW0000000001", None, "ZW0000000003", "ZW0000000002", None, None],
         )
 
     def test_explicit_education_choices_must_match_name_and_catalog(self):
@@ -147,14 +155,14 @@ class ResumeDictionaryTests(unittest.TestCase):
                         "schoolName": "合成大学",
                         "schoolId": "1",
                         "majorName": "行政管理",
-                        "majorConceptCode": "MA000002",
+                        "majorConceptCode": "MA0000000002",
                         "educationLevel": 3,
                     },
                     {
                         "schoolName": "另一所大学",
                         "schoolId": "1",
                         "majorName": "行政管理",
-                        "majorConceptCode": "MA000002",
+                        "majorConceptCode": "MA0000000002",
                         "educationLevel": 2,
                     },
                 ]
@@ -162,15 +170,15 @@ class ResumeDictionaryTests(unittest.TestCase):
         )
         reviewed = {
             "education.0.schoolId": None,
-            "education.0.majorConceptCode": "MA000001",
+            "education.0.majorConceptCode": "MA0000000001",
             "education.1.schoolId": None,
-            "education.1.majorConceptCode": "MA000003",
+            "education.1.majorConceptCode": "MA0000000003",
         }
         entries = {
             "kb_school": [{"id": 1, "school_name": "合成大学"}],
             "kb_major": [
                 {
-                    "major_code": "MA000002",
+                    "major_code": "MA0000000002",
                     "major_name": "行政管理",
                     "catalog_kind": "职业本科",
                 }
@@ -182,7 +190,7 @@ class ResumeDictionaryTests(unittest.TestCase):
                 selected_resume_education_terms(Mock(), profile, reviewed),
                 {
                     "education.0.schoolId": "1",
-                    "education.0.majorConceptCode": "MA000002",
+                    "education.0.majorConceptCode": "MA0000000002",
                 },
             )
 

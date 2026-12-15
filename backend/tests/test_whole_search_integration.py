@@ -18,9 +18,8 @@ from app.services.recommendation import es_live, milvus_live
 from app.services.recommendation.es_store import RecommendationStore
 from app.services.recommendation.funnel import FunnelCounts
 from app.services.search import es_sync, vector_sync
-from app.services.search import publication as outbox
 from app.services.talent.search.documents import _FACTS, talent_documents
-from tests import test_recommendation_windows, test_search_publication
+from tests import test_recommendation_windows
 
 
 @unittest.skipUnless(
@@ -35,9 +34,6 @@ class AggregateIntegrationTests(unittest.TestCase):
         source = test_recommendation_windows.RecommendationWindowMySQLTests()
         self.addCleanup(source.doCleanups)
         source.setUp()
-        queue = test_search_publication.SearchPublicationTests()
-        self.addCleanup(queue.doCleanups)
-        queue.setUp()
         prefix = "test_whole_" + uuid4().hex
         cfg = source.settings.model_copy(
             update={
@@ -98,12 +94,10 @@ class AggregateIntegrationTests(unittest.TestCase):
             for doc in batch.values():
                 doc["generation"] = generation
             removed = [key] if withdraw else []
-            items = outbox.stage(queue.engine, domain, batch, removed, generation, {})
             _write(es, index, batch, removed)
             es.indices.refresh(index=index)
-            outbox.acknowledge_es(queue.engine, items, enabled=True)
             counts = Counter()
-            vector_sync._deliver(queue.engine, store, vectors, domain, 0, items, counts)
+            vector_sync._deliver(store, vectors, domain, [key], counts)
             self.assertEqual(counts["vector_owners"], 1)
 
         def encode(settings, domain, texts):
@@ -154,3 +148,66 @@ class AggregateIntegrationTests(unittest.TestCase):
             publish("talent", 3, True)
             self.assertFalse(vectors.query("talent", 0, [tid]))
             self.assertFalse(store.get(store.talents, tid))
+
+            # Reconcile without any stream or receipt. Restore missing scopes
+            # and remove Milvus-only owners after a lost withdrawal.
+            _write(es, store.talents, docs["talent"])
+            es.indices.refresh(index=store.talents)
+            report = vector_sync.sync(source.engine, cfg, limit=1)
+            self.assertEqual(report["vector_owners"], 1)
+            self.assertEqual(report["failed"], 0)
+            _write(es, store.talents, {}, [tid])
+            es.indices.refresh(index=store.talents)
+            self.assertEqual(vector_sync.sync(source.engine, cfg)["vector_owners"], 1)
+            self.assertFalse(vectors.query("talent", 0, [tid]))
+            if os.getenv("SEARCH_REDIS_TEST") == "1":
+                self._stream_roundtrip(cfg, store, vectors, jid, tid)
+
+    def _stream_roundtrip(self, cfg, store, vectors, jid, tid):
+        from app.core.database.engine import database_engine
+        from app.core.redis.connection import create_redis
+        from app.core.search.events import changed, search_transaction, stream_key
+        from app.services.search.streams import consume
+        from tools.audit_vectors import audit, failed
+
+        self.assertIn(
+            urlsplit(cfg.redis_url.get_secret_value()).hostname,
+            ("localhost", "127.0.0.1", "::1"),
+        )
+        redis = self.enterContext(create_redis(cfg))
+        keys = [stream_key(cfg, d) for d in ("job", "talent")]
+        self.addCleanup(redis.delete, *keys)
+        engine = database_engine(cfg)
+        self.addCleanup(engine.dispose)
+        with search_transaction(engine) as conn:
+            changed(conn, "job", jid)
+            changed(conn, "talent", tid)
+            self.assertFalse(redis.exists(*keys))
+        self.assertEqual(redis.exists(*keys), 2)
+        self.assertEqual(consume(engine, cfg)["acknowledged"], 2)
+        self.assertEqual(store.get(store.talents, tid)["vector_count"], 2)
+        for domain in ("job", "talent"):
+            report = audit(store, vectors, domain)
+            self.assertFalse(failed(report), report)
+        self.assertEqual(vector_sync.sync(engine, cfg)["vector_owners"], 0)
+
+        # Exercise the real business transaction and lose the notification on
+        # purpose. The independent jobs must revoke the old evidence anyway.
+        from app.schemas.talent.directory import UpdateTalentDirectory
+        from app.services.talent.directory import update_talent_directory
+
+        version = store.get(store.talents, tid)["source_generation"]
+        update_talent_directory(
+            engine,
+            tid,
+            UpdateTalentDirectory(
+                expected_version=version, do_not_contact=True, reason="撤回测试授权"
+            ),
+            "test-stream-reconciliation",
+        )
+        self.assertEqual(redis.xlen(keys[1]), 1)
+        redis.delete(keys[1])
+        es_sync.sync(engine, cfg, domain="talent")
+        self.assertFalse(store.get(store.talents, tid)["active"])
+        self.assertEqual(vector_sync.sync(engine, cfg)["failed"], 0)
+        self.assertFalse(vectors.query("talent", 0, [tid]))

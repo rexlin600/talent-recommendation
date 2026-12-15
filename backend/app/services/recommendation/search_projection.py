@@ -97,6 +97,7 @@ def candidate_rows(
     statement = (
         select(
             t.id,
+            t.version,
             t.state,
             t.retention_until,
             t.resume_primary_id.label("primary_resume_id"),

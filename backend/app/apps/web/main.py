@@ -21,9 +21,12 @@ def _contains_resume_data(path: str) -> bool:
         for base in (
             "/v1/files",
             "/v1/parsing",
+            "/v1/operation-records",
             "/v1/resumes",
             "/v1/jobs",
+            "/v1/job-portraits",
             "/v1/talents",
+            "/v1/talent-portraits",
             "/v1/knowledge",
             "/v1/recommendations",
         )

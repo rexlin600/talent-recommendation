@@ -413,6 +413,9 @@ function selectTab(key: string) {
         </button>
       </template>
       <template v-else-if="person">
+        <button type="button" class="register-button primary" :disabled="busy" @click="enter('edit')">
+          编辑档案
+        </button>
         <button type="button" class="register-button" :disabled="busy" @click="enter('state')">
           {{ person.state === '活跃' ? '停用人才' : '启用人才' }}
         </button>
@@ -424,9 +427,6 @@ function selectTab(key: string) {
           @click="updateSources()"
         >
           更新画像
-        </button>
-        <button type="button" class="register-button primary" :disabled="busy" @click="enter('edit')">
-          编辑档案
         </button>
       </template>
     </template>

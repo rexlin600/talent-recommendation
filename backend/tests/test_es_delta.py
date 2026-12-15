@@ -134,7 +134,7 @@ class SourceVersionTests(unittest.TestCase):
         self.sql("UPDATE job SET is_deleted=2 WHERE id=2")
         self.assertEqual(set(keys()), {1})
 
-    def test_talent_visibility_expiry_and_vector_acknowledgement(self):
+    def test_talent_visibility_expiry_and_business_version(self):
         for statement in (
             (
                 "CREATE TABLE talent (id,tenant_id,version,updated_at,job_search_status,"
@@ -144,11 +144,9 @@ class SourceVersionTests(unittest.TestCase):
                 "CREATE TABLE talent_portrait (id,talent_id,state,profile_version,"
                 "next_recheck_on,is_deleted)"
             ),
-            "CREATE TABLE sys_talent_search_refresh (talent_id,generation,vector_applied_generation)",
             "CREATE TABLE talent_contact_preference (talent_id,consent_status)",
             "INSERT INTO talent VALUES (1,0,2,NULL,1,1,'2026-12-12',99,0,0)",
             "INSERT INTO talent_portrait VALUES (3,1,2,1,NULL,0)",
-            "INSERT INTO sys_talent_search_refresh VALUES (1,10,9)",
             "CREATE TABLE resume (id,is_deleted,status)",
             "CREATE TABLE resume_archive_state (resume_id,revision,confirmed_at)",
             "CREATE TABLE talent_resume (id,talent_id,resume_id,is_deleted)",
@@ -173,12 +171,8 @@ class SourceVersionTests(unittest.TestCase):
             original = keys()
             self.assertEqual(set(original), {1})
             self.assertEqual(keys(13), {})
-            self.sql(
-                "UPDATE sys_talent_search_refresh SET vector_applied_generation=10"
-            )
-            self.assertEqual(keys(), original)
             for statement in (
-                "UPDATE sys_talent_search_refresh SET generation=11",
+                "UPDATE talent SET version=3",
                 "UPDATE talent_portrait SET profile_version=2",
                 "UPDATE talent SET job_search_status=2",
             ):
@@ -196,6 +190,25 @@ class SourceVersionTests(unittest.TestCase):
 
 
 class ProjectionTaskTests(unittest.IsolatedAsyncioTestCase):
+    async def test_failed_job_publication_is_not_reported_as_scheduler_success(self):
+        handler = JobHandler(logger=Mock())
+        service = Mock()
+        with patch.object(
+            search_jobs.es_sync,
+            "refresh_changed",
+            side_effect=[
+                {"es_failed": 1, "failed": 1},
+                {"deferred": 1},
+                {"es_jobs": 1},
+            ],
+        ):
+            search_jobs.register_search_jobs(handler, service)
+            job = handler.get(search_jobs.JOB.name)
+            with self.assertRaisesRegex(RuntimeError, "检索任务执行失败"):
+                await job.start(2)
+            self.assertEqual(await job.start(2), "deferred=1")
+            self.assertEqual(await job.start(2), "es_jobs=1")
+
     async def test_independent_domain_and_vector_handlers(self):
         service = Mock()
         handler = JobHandler(logger=Mock())

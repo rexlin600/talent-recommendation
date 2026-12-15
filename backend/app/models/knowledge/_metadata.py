@@ -1,9 +1,19 @@
 """Shared metadata and column helpers for knowledge tables."""
 
-from sqlalchemy import Column, MetaData, text
+from sqlalchemy import CheckConstraint, Column, MetaData, text
 from sqlalchemy.dialects import mysql
 
+from app.common.util.knowledge_code import code_pattern
+
 metadata = MetaData()
+
+
+def concept_code_check(catalog: str) -> CheckConstraint:
+    column = "major_code" if catalog == "major" else "concept_code"
+    return CheckConstraint(
+        f"REGEXP_LIKE({column}, '{code_pattern(catalog)}', 'c')",
+        name=f"ck_kb_{catalog}_code",
+    ).ddl_if(dialect="mysql")
 
 
 def _ascii(length):

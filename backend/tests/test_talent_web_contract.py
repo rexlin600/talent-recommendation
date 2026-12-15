@@ -6,7 +6,7 @@ from uuid import uuid4
 
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
-from sqlalchemy import delete, insert
+from sqlalchemy import delete, event, insert
 
 from app.apps.web.main import create_app
 from app.common.enums.resume_enums import IngestMethod, ResumeChannel, ResumeStatus
@@ -24,21 +24,23 @@ from app.models.resume import (
     resume_work_experience,
 )
 from app.models.talent import talent, talent_resume
+from app.schemas.common.response import Page
 from app.schemas.resume.request import IdentityMatchPermission, ResumeAction
-from app.schemas.resume.response import MatchCandidate, ResumeDetail
+from app.schemas.resume.response import MatchCandidate, ResumeDetail, TalentOption
 from app.schemas.talent.directory import (
     TalentDetail,
     TalentDirectorySearch,
     TalentList,
+    TalentSource,
     TalentSummary,
 )
 
 RESUME_ID = str(2**63 - 1)
 TALENT_ID = str(2**63 - 2)
 RESUME = f"/v1/resumes/{RESUME_ID}"
-RECHECK = RESUME + "/talent-recheck"
-REJECT = RESUME + f"/match-candidates/{TALENT_ID}/reject"
-PERMISSION = RESUME + "/identity-match-permission"
+OWNERSHIP = f"/v1/talents/resume-ownership/{RESUME_ID}"
+RECHECK = OWNERSHIP + "/recheck"
+PERMISSION = OWNERSHIP + "/identity-match-permission"
 ACTION = {"expectedRevision": 7, "reason": "  人工复核  "}
 NOW = datetime(2026, 12, 2, tzinfo=UTC)
 PUBLIC_TALENT_FIELDS = {
@@ -132,13 +134,6 @@ class TalentWebContractTests(unittest.TestCase):
         cases = (
             ("POST", RECHECK, self.service.recheck_talent, ACTION, (RESUME_ID,)),
             (
-                "POST",
-                REJECT,
-                self.service.reject_match_candidate,
-                ACTION,
-                (RESUME_ID, TALENT_ID),
-            ),
-            (
                 "PUT",
                 PERMISSION,
                 self.service.set_identity_match_permission,
@@ -204,8 +199,8 @@ class TalentWebContractTests(unittest.TestCase):
                 )
                 self.assertIn(["body", key], result["fields"])
         result = self.envelope(
-            self.client.post(
-                RESUME + "/review",
+            self.client.put(
+                RESUME + "/profile",
                 json={
                     **ACTION,
                     "decision": "confirm",
@@ -215,8 +210,13 @@ class TalentWebContractTests(unittest.TestCase):
             422,
             ErrorCode.INVALID_REQUEST,
         )
-        self.assertIn(
-            ["body", "confirm", "talent", "existing", "talentId"], result["fields"]
+        self.assertTrue(
+            any(
+                p[0] == "body"
+                and p[-4:] == ["confirm", "talent", "existing", "talentId"]
+                for p in result["fields"]
+            ),
+            result,
         )
         self.service.recheck_talent.assert_not_called()
         self.service.set_identity_match_permission.assert_not_called()
@@ -230,16 +230,6 @@ class TalentWebContractTests(unittest.TestCase):
                     422,
                     ErrorCode.INVALID_REQUEST,
                 )
-                result = self.envelope(
-                    self.client.post(
-                        RESUME + f"/match-candidates/{talent_id}/reject",
-                        json=ACTION,
-                    ),
-                    422,
-                    ErrorCode.INVALID_REQUEST,
-                )
-                self.assertIn(["path", "talent_id"], result["fields"])
-        self.service.reject_match_candidate.assert_not_called()
         self.service.recheck_talent.side_effect = BusinessError(
             ErrorCode.VERSION_CONFLICT
         )
@@ -285,26 +275,24 @@ class TalentWebContractTests(unittest.TestCase):
             profile_state=ProfileState.UPDATE_PENDING,
             profile_version=3,
         )
-        detail = TalentDetail(
-            **summary.model_dump(),
-            sources=[
-                {
-                    "resume_id": RESUME_ID,
-                    "file_name": None,
-                    "file_extension": "pdf",
-                    "size_bytes": 2048,
-                    "sha256": "a" * 64,
-                    "is_primary": True,
-                    "status": ResumeStatus.PARSED,
-                    "revision": 7,
-                    "channel_code": ResumeChannel.BOSS,
-                    "ingest_method": IngestMethod.PLATFORM_DOWNLOAD,
-                    "updated_by": "operator",
-                    "updated_at": NOW,
-                    "file_available": True,
-                }
-            ],
-        )
+        detail = TalentDetail(**summary.model_dump())
+        sources = [
+            TalentSource(
+                resume_id=RESUME_ID,
+                file_name=None,
+                file_extension="pdf",
+                size_bytes=2048,
+                sha256="a" * 64,
+                is_primary=True,
+                status=ResumeStatus.PARSED,
+                revision=7,
+                channel_code=ResumeChannel.BOSS,
+                ingest_method=IngestMethod.PLATFORM_DOWNLOAD,
+                updated_by="operator",
+                updated_at=NOW,
+                file_available=True,
+            )
+        ]
         with (
             patch(
                 "app.services.talent.service.list_talents",
@@ -319,6 +307,9 @@ class TalentWebContractTests(unittest.TestCase):
             patch(
                 "app.services.talent.service.get_talent", return_value=detail
             ) as get_talent,
+            patch(
+                "app.services.talent.service.get_talent_resumes", return_value=sources
+            ) as linked_resumes,
         ):
             listing = self.envelope(
                 self.client.get(
@@ -335,7 +326,9 @@ class TalentWebContractTests(unittest.TestCase):
                 )
             )
             params = list_talents.call_args.args[1]
-            list_talents.assert_called_once_with(self.service.engine, params)
+            list_talents.assert_called_once_with(
+                self.service.engine, params, linkable_only=False
+            )
             self.assertIsInstance(params, TalentDirectorySearch)
             self.assertEqual((params.q, params.offset), ("测试", 20))
             self.assertEqual(
@@ -362,13 +355,15 @@ class TalentWebContractTests(unittest.TestCase):
             person = self.envelope(self.client.get(f"/v1/talents/{TALENT_ID}"))
             get_talent.assert_called_once_with(self.service.engine, int(TALENT_ID))
             self.assertEqual(person["primaryResumeId"], RESUME_ID)
+            self.assertNotIn("sources", person)
+            linked_resumes.assert_not_called()
             self.assertTrue({"genderCode", "birthYear", "birthMonth"}.issubset(person))
             self.assertEqual(
                 (person["profileState"], person["profileVersion"]),
                 (ProfileState.UPDATE_PENDING, 3),
             )
             self.assertEqual(
-                person["sources"],
+                self.envelope(self.client.get(f"/v1/talents/{TALENT_ID}/resumes")),
                 [
                     {
                         "resumeId": RESUME_ID,
@@ -421,9 +416,14 @@ class TalentWebContractTests(unittest.TestCase):
         for method, path in (
             ("get", "/v1/talents"),
             ("get", "/v1/talents/{talent_id}"),
-            ("post", "/v1/resumes/{resume_id}/talent-recheck"),
-            ("post", "/v1/resumes/{resume_id}/match-candidates/{talent_id}/reject"),
-            ("put", "/v1/resumes/{resume_id}/identity-match-permission"),
+            ("get", "/v1/talents/{talent_id}/resumes"),
+            ("get", "/v1/talents/{talent_id}/evidence"),
+            ("patch", "/v1/talents/{talent_id}"),
+            ("post", "/v1/talents/resume-ownership/{resume_id}/recheck"),
+            (
+                "put",
+                "/v1/talents/resume-ownership/{resume_id}/identity-match-permission",
+            ),
         ):
             with self.subTest(path=path):
                 operation = schema["paths"][path][method]
@@ -459,12 +459,63 @@ class TalentWebContractTests(unittest.TestCase):
         response = directory["responses"]["200"]["content"]["application/json"][
             "schema"
         ]
-        self.assertIn("TalentList", response["$ref"])
-        options = schema["paths"]["/v1/resumes/talent-options"]["get"]
-        self.assertEqual(
-            {parameter["name"] for parameter in options["parameters"]},
-            {"q", "pageNo", "pageSize"},
+        variants = schema["components"]["schemas"][response["$ref"].split("/")[-1]][
+            "properties"
+        ]["data"]["anyOf"]
+        self.assertTrue(any("TalentList" in item.get("$ref", "") for item in variants))
+        self.assertTrue(
+            any("TalentOption" in item.get("$ref", "") for item in variants)
         )
+        self.assertTrue(
+            {"view", "linkableOnly"}.issubset(
+                parameter["name"] for parameter in directory["parameters"]
+            )
+        )
+        self.assertNotIn("/v1/talents/resume-ownership/options", schema["paths"])
+
+    def test_simple_paging_uses_a_dedicated_projection_with_optional_eligibility(self):
+        response = Page[TalentOption](
+            items=[TalentOption(id="2", name="合成人才", current_location="上海")],
+            total=4,
+            page_no=2,
+            page_size=1,
+        )
+        with (
+            patch(
+                "app.services.talent.service.list_simple_talents", return_value=response
+            ) as simple,
+            patch("app.services.talent.service.list_talents") as directory,
+        ):
+            for linkable in ("true", "false"):
+                query = {
+                    "view": "simple",
+                    "linkableOnly": linkable,
+                    "q": "合成",
+                    "pageNo": 2,
+                    "pageSize": 1,
+                }
+                data = self.envelope(self.client.get("/v1/talents", params=query))
+                self.assertEqual(
+                    data,
+                    {
+                        "list": [
+                            {"id": "2", "name": "合成人才", "currentLocation": "上海"}
+                        ],
+                        "total": 4,
+                        "pageNo": 2,
+                        "pageSize": 1,
+                    },
+                )
+                params = simple.call_args.args[1]
+                self.assertEqual(params.q, "合成")
+                self.assertEqual(params.page_no, 2)
+                self.assertEqual(params.page_size, 1)
+                self.assertEqual(params.linkable_only, linkable == "true")
+            directory.assert_not_called()
+            invalid = self.client.get(
+                "/v1/talents", params={"view": "simple", "company": "合成"}
+            )
+            self.assertEqual(invalid.status_code, 422)
 
 
 @unittest.skipUnless(
@@ -607,6 +658,65 @@ class TalentDirectoryMySQLTests(unittest.TestCase):
         check_page([matches[0]], 2, state=1, pageNo=2, pageSize=1)
         for state in (TalentState.DISABLED, TalentState.ARCHIVED, TalentState.MERGED):
             check_page([matches[state]], 1, state=state)
+        statements = []
+
+        def capture(_conn, _cursor, statement, *_args):
+            statements.append(statement.lower())
+
+        event.listen(engine, "before_cursor_execute", capture)
+        try:
+            for linkable, ids in (
+                (False, matches + excluded[:3]),
+                (True, matches[:2] + excluded[:3]),
+            ):
+                response = client.get(
+                    "/v1/talents",
+                    params={
+                        "view": "simple",
+                        "linkableOnly": str(linkable),
+                        "q": marker,
+                    },
+                )
+                self.assertEqual(response.status_code, 200, response.text)
+                data = response.json()["data"]
+                self.assertEqual(data["total"], len(ids))
+                self.assertEqual(
+                    data["list"],
+                    [
+                        {
+                            "id": str(identifier),
+                            "name": marker,
+                            "currentLocation": "其他城市"
+                            if identifier == excluded[2]
+                            else "合成测试城",
+                        }
+                        for identifier in ids
+                    ],
+                )
+            page = client.get(
+                "/v1/talents",
+                params={
+                    "view": "simple",
+                    "linkableOnly": "true",
+                    "q": marker,
+                    "pageNo": 2,
+                    "pageSize": 1,
+                },
+            ).json()["data"]
+            self.assertEqual([r["id"] for r in page["list"]], [str(matches[1])])
+        finally:
+            event.remove(engine, "before_cursor_execute", capture)
+        self.assertTrue(statements)
+        for heavy_join in (
+            "talent_portrait",
+            "resume_work_experience",
+            "resume_education",
+            "resume_intent",
+        ):
+            self.assertFalse(
+                any(heavy_join in query for query in statements), heavy_join
+            )
+
         for identifier in hidden:
             response = client.get(f"/v1/talents/{identifier}")
             self.assertEqual(response.status_code, 404)

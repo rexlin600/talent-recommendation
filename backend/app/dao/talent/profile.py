@@ -14,7 +14,6 @@ from sqlalchemy import (
     cast,
     column,
     func,
-    inspect,
     or_,
     select,
     table,
@@ -29,6 +28,7 @@ from app.common.util.database_util import database_now, one
 from app.common.util.experience_catalog import (
     ExperienceClue,
     canonical_catalog_entry,
+    function_redirect,
     catalog_term_index,
     industry_clues,
     industry_pattern,
@@ -335,12 +335,6 @@ _SCHOOL_ATTRIBUTES = (
     "qs_rank",
     "qs_year",
 )
-_COMPANY_RANKS = (
-    "fortune_cn_rank",
-    "fortune_cn_year",
-    "fortune_global_rank",
-    "fortune_global_year",
-)
 
 
 def _read_catalog(
@@ -372,16 +366,15 @@ def _read_catalog(
     if name == "industry":
         keys.add("level_no")
     hierarchy_fields = {"level_no", "parent_code"} if hierarchy else set()
-    if hierarchy and name in {"position", "function"}:
-        hierarchy_fields.add("standard_code")
     keys.update(hierarchy_fields)
     extra = []
+    if hierarchy and name == "function":
+        extra.append(column("relation_rules", JSON))
     if name == "company" or related_industries:
         extra.append(column("industry_json", JSON))
     if name == "company":
         extra.append(column("aliases", JSON))
         keys.add("main_business")
-        keys.update(_COMPANY_RANKS)
     model = table(spec.name, *(column(key) for key in sorted(keys)), *extra)
     c = model.c
     rows = connection.execute(
@@ -402,9 +395,6 @@ def _read_catalog(
             item["industry_json"] = row["industry_json"]
         if name == "company":
             item["aliases"] = row["aliases"]
-            item.update(
-                {key: row[key] for key in _COMPANY_RANKS if row[key] is not None}
-            )
             business = _DIRECTORY_CONTACT_MASK.text(row["main_business"])
             if business:
                 safe_business = mask_credential_identifiers(business).strip()[:1200]
@@ -415,6 +405,8 @@ def _read_catalog(
         if name == "industry":
             item["level_no"] = row["level_no"]
         item.update({key: row[key] for key in hierarchy_fields})
+        if hierarchy and name == "function":
+            item["canonical_ref"] = function_redirect(row["relation_rules"])
         entries[ref] = item
     return entries
 
@@ -488,7 +480,6 @@ def _enabled_industry_rows(connection):
         column("aliases", JSON),
         column("state"),
         column("is_deleted"),
-        column("review_status"),
     ).c
     return (
         connection.execute(
@@ -497,7 +488,6 @@ def _enabled_industry_rows(connection):
             ).where(
                 industry.state == 1,
                 industry.is_deleted == 0,
-                industry.review_status != 2,
             )
         )
         .mappings()
@@ -806,19 +796,6 @@ def _knowledge(
                 connection, facts, refs, industry_index, pattern
             )
     related_catalogs = {"position"} if contextual_catalogs else set()
-    if (
-        contextual_catalogs
-        and any(
-            row.get("practice_skill_codes")
-            for source in (WORK, PROJECT)
-            for row in facts.get(source, ())
-        )
-        and any(
-            item["name"] == "industry_json"
-            for item in inspect(connection).get_columns(CATALOGS["skill"].name)
-        )
-    ):
-        related_catalogs.add("skill")
     for name, values in sorted(refs.items()):
         # A target comparison needs the enabled canonical families in this edition.
         hierarchy = name in {"industry", "position", "function"} and (
@@ -838,7 +815,7 @@ def _knowledge(
             while parents := {
                 code
                 for term in batch.values()
-                for key in ("parent_code", "standard_code")
+                for key in ("parent_code", "canonical_ref")
                 if (code := term.get(key)) and code not in queried
             }:
                 queried.update(parents)

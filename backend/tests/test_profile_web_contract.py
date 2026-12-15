@@ -26,7 +26,7 @@ _ACTION = {
     "expectedProfileVersion": 2,
     "reason": "  复核职业经历  ",
 }
-_URL = "/v1/talents/8/profile"
+_URL = "/v1/talent-portraits/8"
 _REF = {
     "source_resume_id": 5,
     "source_type": "resume_skill",
@@ -45,7 +45,7 @@ class ProfileWebContractTests(unittest.TestCase):
             "app.services.talent.service.get_profile",
             return_value=profile._base(_BASE),
         ) as get:
-            self.assertEqual(self.client.get("/v1/talents/00/profile").status_code, 422)
+            self.assertEqual(self.client.get("/v1/talent-portraits/00").status_code, 422)
             self.assertEqual(
                 self.client.get(_URL, params={"profileVersion": 1}).status_code, 422
             )

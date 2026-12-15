@@ -19,6 +19,7 @@ from app.common.util.database_util import actor_fields, database_now, inserted, 
 from app.common.util.datetime_util import api_time
 from app.common.util.portrait_version import newer_generator, supported_generator
 from app.common.util.work_pattern_util import is_simple_travel_condition
+from app.core.search.events import changed
 from app.dao.job.archive import JobDAO
 from app.dao.job.occupational_target import read_occupational_target
 from app.dao.job.requirements import (
@@ -1039,6 +1040,7 @@ class JobPortraitDAO:
                     .where(job_portrait.c.id == profile.id)
                     .values(lexicon_version=version, updated_by=actor)
                 )
+            changed(self.connection, "job", job_id)
             return "reused"
         token = uuid4().hex
         versions = self._publish_conditions(
@@ -1270,6 +1272,7 @@ class JobPortraitDAO:
                 **publication,
             )
         )
+        changed(self.connection, "job", profile.job_id)
         return outcome
 
     def _resolve_terms(self, conditions):
@@ -1334,6 +1337,7 @@ class JobPortraitDAO:
         # Binding an unchanged occurrence changes its reference, not its source evidence.
         if source_changed:
             self._publish_skill_sources(job_id, occurrences, actor)
+        changed(self.connection, "job", job_id)
         return versions
 
     def _publish_skill_sources(self, job_id, occurrences, actor):

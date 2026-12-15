@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 
+from app.common.util.knowledge_code import concept_code
 from app.common.util.resume_text_util import resume_lookup_key as key
 from app.services.knowledge.mentions import TRUSTED_SKILLS
 
@@ -27,7 +28,7 @@ def trusted_groups(rows, witnesses):
             and not r["aliases"]
             and r["skill_kind"] == kind.upper()
             and r["created_by"] == r["updated_by"]
-            and r["concept_code"].startswith("extracted-")
+            and r["concept_code"] == concept_code("skill", key(r["concept_name"]))
             for r in matches
         ):
             continue

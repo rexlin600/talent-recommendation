@@ -10,7 +10,7 @@ from app.models.knowledge import CATALOGS, Catalog
 _CODE_COLUMNS = {
     "school": "school_code",
     "company": "company_code",
-    "certificate": None,
+    "certificate": "concept_code",
 }
 
 
@@ -23,10 +23,7 @@ def catalog_table(name: str) -> tuple[Catalog, Table, str | None]:
 
 
 def active_terms(kb: Table) -> list[ColumnElement[bool]]:
-    filters = [kb.c.is_deleted == 0, kb.c.state == 1]
-    if "review_status" in kb.c:
-        filters.append(kb.c.review_status != 2)
-    return filters
+    return [kb.c.is_deleted == 0, kb.c.state == 1]
 
 
 def parse_term_id(value: str) -> int | None:

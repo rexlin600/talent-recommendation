@@ -70,16 +70,16 @@ HIERARCHIES = {
 # Foreign directories are explicit. Neither shared industry nor shared parent means
 # that two roles are interchangeable.
 def relation_fields(catalog: str) -> dict[str, tuple[str, str]]:
-    fields = {
-        "standard_code": ("EQUIVALENT", catalog),
-        "related_json": ("RELATED", catalog),
-    }
+    columns = CATALOGS[catalog].table.c
+    fields = {}
+    if "standard_code" in columns:
+        fields["standard_code"] = "EQUIVALENT", catalog
+    if "related_json" in columns:
+        fields["related_json"] = "RELATED", catalog
     if catalog in HIERARCHIES:
         fields["parent_code"] = "BROADER", catalog
     if catalog in ("position", "certificate", "company"):
         fields["industry_json"] = "INDUSTRY_OF", "industry"
-    if catalog == "position":
-        fields["function_json"] = "FUNCTION_OF", "function"
     if catalog == "skill":
         fields["implies_json"] = "IMPLIES", "skill"
     return fields

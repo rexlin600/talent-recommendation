@@ -11,8 +11,7 @@ TalentId = Annotated[RecordId, Path(description="人才 ID，使用十进制字�
 ResumeId = Annotated[RecordId, Path(description="简历 ID，使用十进制字符串")]
 ConditionId = Annotated[RecordId, Path(description="岗位画像条件 ID，使用十进制字符串")]
 BatchId = Annotated[RecordId, Path(description="接入批次 ID，使用十进制字符串")]
-JobSourceId = Annotated[RecordId, Path(description="岗位来源 ID，使用十进制字符串")]
-ParseTaskId = Annotated[RecordId, Path(description="简历解析任务 ID，使用十进制字符串")]
+ParseTaskId = Annotated[RecordId, Path(description="解析尝试 ID，使用十进制字符串")]
 WindowId = Annotated[RecordId, Path(description="推荐窗口 ID，使用十进制字符串")]
 
 DocumentPurpose = Literal["resume", "job"]

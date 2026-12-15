@@ -58,6 +58,23 @@ class TalentDAOMySQLTests(unittest.TestCase):
             line for line in lines if "ck_talent_match_" not in line
         ).replace(",\n)", "\n)")
 
+    @staticmethod
+    def seed_historical_rejection(connection, resume_id, talent_id):
+        c = talent_match_candidate.c
+        connection.execute(
+            update(talent_match_candidate)
+            .where(
+                c.resume_id == resume_id, c.talent_id == talent_id, c.is_deleted == 0
+            )
+            .values(
+                status=MatchStatus.REJECTED,
+                bind_type=CandidateBindType.MANUAL,
+                reviewed_by="reviewer",
+                reviewed_at=datetime(2026, 12, 1),
+                updated_by="reviewer",
+            )
+        )
+
     def test_all_talent_models_match_the_live_schema(self):
         inspector = inspect(self.connection)
         metadata = talent.metadata
@@ -88,20 +105,7 @@ class TalentDAOMySQLTests(unittest.TestCase):
         self.assertEqual(
             (reviewed["status"], expired["status"]), (MatchStatus.PENDING,) * 2
         )
-        self.assertTrue(
-            talent_construction.decide_candidate(
-                connection, resume_id, reviewed_owner, MatchStatus.REJECTED, "reviewer"
-            )
-        )
-        self.assertFalse(
-            talent_construction.decide_candidate(
-                connection,
-                resume_id,
-                reviewed_owner,
-                MatchStatus.REJECTED,
-                "another-reviewer",
-            )
-        )
+        self.seed_historical_rejection(connection, resume_id, reviewed_owner)
 
         talent_construction.refresh_candidates(
             connection, resume_id, [(reviewed_owner, 99, {})], "rule-2", "worker"
@@ -254,11 +258,7 @@ class TalentDAOMySQLTests(unittest.TestCase):
         talent_construction.refresh_candidates(
             connection, resume_id, [(first, 70, {})], "candidate-v3", "parser"
         )
-        self.assertTrue(
-            talent_construction.decide_candidate(
-                connection, resume_id, first, MatchStatus.REJECTED, "reviewer"
-            )
-        )
+        self.seed_historical_rejection(connection, resume_id, first)
         rebound = talent_construction.add_binding(
             connection,
             resume_id,
