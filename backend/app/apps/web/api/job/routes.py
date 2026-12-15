@@ -140,7 +140,7 @@ def get_batch(
     return ApiResponse[JobBatch].ok(JobBatch.model_validate(result), request_id)
 
 
-@router.post("/publish", operation_id="publishJobs", summary="批量发布岗位")
+@router.post("/publish", operation_id="publishJobs", summary="发布一个或多个岗位")
 def publish_jobs(
     body: PublishJobs,
     service: Service,
@@ -189,23 +189,6 @@ def edit(
 ) -> ApiResponse[JobDetail]:
     """按当前修订保存岗位资料，防止覆盖其他人的更新。"""
     return ApiResponse[JobDetail].ok(service.edit(int(job_id), body), request_id)
-
-
-@router.post(
-    "/{job_id}/publish", operation_id="publishJob", summary="发布岗位并提交画像构建"
-)
-def publish_job(
-    job_id: JobId,
-    body: JobEditRequest,
-    service: Service,
-    request_id: RequestId,
-    background: BackgroundTasks,
-) -> ApiResponse[JobDetail]:
-    """发布当前岗位，随后可查询岗位画像构建状态。"""
-    detail, queued = service.publish(int(job_id), body.edit_token)
-    if queued:
-        background.add_task(service.dispatch_portraits, int(job_id))
-    return ApiResponse[JobDetail].ok(detail, request_id)
 
 
 @router.get(
@@ -280,25 +263,6 @@ def delete_portrait_condition(
     """使用最新变更令牌移除指定条件，保留恢复入口。"""
     result = service.set_portrait_condition_enabled(
         int(job_id), int(condition_id), expected_change_token, enabled=False
-    )
-    return ApiResponse[JobPortraitView].ok(result, request_id)
-
-
-@router.post(
-    "/{job_id}/portrait/conditions/{condition_id}/restore",
-    operation_id="restoreJobPortraitCondition",
-    summary="恢复已从岗位画像移除的条件",
-)
-def restore_portrait_condition(
-    job_id: JobId,
-    condition_id: ConditionId,
-    expected_change_token: PortraitChangeToken,
-    service: Service,
-    request_id: RequestId,
-) -> ApiResponse[JobPortraitView]:
-    """以最新的变更令牌重新启用此前移除的条件。"""
-    result = service.set_portrait_condition_enabled(
-        int(job_id), int(condition_id), expected_change_token, enabled=True
     )
     return ApiResponse[JobPortraitView].ok(result, request_id)
 

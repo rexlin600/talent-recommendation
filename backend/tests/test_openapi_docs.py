@@ -62,3 +62,38 @@ class DocumentationTests(unittest.IsolatedAsyncioTestCase):
                         self.assert_documented(
                             response["headers"]["X-Request-ID"], name
                         )
+
+    def test_workbench_endpoint_surface_keeps_active_and_non_page_contracts(self):
+        paths = web.openapi()["paths"]
+        root = "/v1/recommendations"
+        for path in (
+            "/projects",
+            "/projects/{job_id}",
+            "/jobs",
+            "/history",
+            "/jobs/{job_id}/windows",
+            "/windows/{window_id}",
+            "/windows/{window_id}/refill",
+        ):
+            self.assertNotIn(root + path, paths)
+        for path, method in (
+            (root + "/desk-projects", "get"),
+            (root + "/jobs/{job_id}/select", "post"),
+            (root + "/jobs/{job_id}/live", "post"),
+            (root + "/windows/{window_id}/candidates/{talent_id}/feedback", "post"),
+            ("/v1/jobs/publish", "post"),
+            ("/v1/resumes/{resume_id}/review", "post"),
+            ("/v1/resumes/structured", "post"),
+            ("/v1/resumes/{resume_id}/identity-match-permission", "put"),
+            ("/v1/resumes/{resume_id}/match-candidates/{talent_id}/reject", "post"),
+            ("/v1/ready", "get"),
+        ):
+            self.assertIn(method, paths[path], path)
+        for path in (
+            "/v1/jobs/{job_id}/publish",
+            "/v1/jobs/{job_id}/portrait/conditions/{condition_id}/restore",
+            "/v1/resumes/{resume_id}/confirm",
+            "/v1/resumes/{resume_id}/retain-review",
+            "/v1/resumes/{resume_id}/invalidate",
+        ):
+            self.assertNotIn(path, paths)

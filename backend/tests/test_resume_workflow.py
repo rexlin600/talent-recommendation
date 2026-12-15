@@ -173,9 +173,10 @@ class ResumeWorkflowTests(unittest.TestCase):
         )
         return self.envelope(
             self.client.post(
-                f"{BASE}/{data['id']}/confirm",
+                f"{BASE}/{data['id']}/review",
                 json={
                     "expectedRevision": data["revision"],
+                    "decision": "confirm",
                     "talent": target,
                     "reason": "测试复核",
                 },
@@ -184,6 +185,14 @@ class ResumeWorkflowTests(unittest.TestCase):
         )
 
     def action(self, data, action, *, want=200, **extra):
+        review = {
+            "confirm": "confirm",
+            "retain-review": "retain",
+            "invalidate": "invalidate",
+        }
+        if action in review:
+            extra = {**extra, "decision": review[action]}
+            action = "review"
         return self.envelope(
             self.client.post(
                 f"{BASE}/{data['id']}/{action}",

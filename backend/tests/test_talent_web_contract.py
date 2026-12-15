@@ -205,16 +205,19 @@ class TalentWebContractTests(unittest.TestCase):
                 self.assertIn(["body", key], result["fields"])
         result = self.envelope(
             self.client.post(
-                RESUME + "/confirm",
+                RESUME + "/review",
                 json={
                     **ACTION,
+                    "decision": "confirm",
                     "talent": {"mode": "existing", "talentId": int(TALENT_ID)},
                 },
             ),
             422,
             ErrorCode.INVALID_REQUEST,
         )
-        self.assertIn(["body", "talent", "existing", "talentId"], result["fields"])
+        self.assertIn(
+            ["body", "confirm", "talent", "existing", "talentId"], result["fields"]
+        )
         self.service.recheck_talent.assert_not_called()
         self.service.set_identity_match_permission.assert_not_called()
         self.service.confirm.assert_not_called()

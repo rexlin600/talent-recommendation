@@ -9,7 +9,6 @@ import {
   jobStatuses,
   type JobList,
   type JobPasteReceipt,
-  type JobPublishResult,
   type JobStatus,
 } from '../../api/jobs'
 import FilterBar from '../../components/management/FilterBar.vue'
@@ -206,7 +205,7 @@ function showAllJobs() {
   active.value = ''
 }
 
-async function publishJobs(targets: JobRow[], batch = false) {
+async function publishJobs(targets: JobRow[]) {
   if (!targets.length || busy.value || publishing.value) return
   const ready: JobRow[] = []
   const skipped: PublicationIssue[] = []
@@ -222,14 +221,7 @@ async function publishJobs(targets: JobRow[], batch = false) {
   publishOutcome.value = undefined
   try {
     const payload = ready.map(row => ({ jobId: row.id, editToken: row.editToken }))
-    let outcomes: JobPublishResult[] = []
-    if (payload.length && batch) {
-      outcomes = await jobApi.publishMany(payload)
-    } else if (payload[0]) {
-      const { jobId, editToken } = payload[0]
-      await jobApi.publish(jobId, editToken)
-      outcomes = [{ jobId, published: true }]
-    }
+    const outcomes = payload.length ? await jobApi.publishMany(payload) : []
     const published = new Set(outcomes.filter(item => item.published).map(item => item.jobId))
     selected.value = selected.value.filter(id => !published.has(id))
     publishOutcome.value = {
@@ -314,7 +306,7 @@ async function publishJobs(targets: JobRow[], batch = false) {
             type="button"
             class="register-button"
             :disabled="busy || publishing || !selectedRows.length"
-            @click="publishJobs(selectedRows, true)"
+            @click="publishJobs(selectedRows)"
           >
             {{ publishing ? '发布中…' : '批量发布' }}
           </button>

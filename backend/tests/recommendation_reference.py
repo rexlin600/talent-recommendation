@@ -89,5 +89,8 @@ class SQLReference:
 
 def reference_app(*args, **kwargs):
     app = create_app(*args, **kwargs)
+    from tests.recommendation_legacy_routes import router
+
+    app.include_router(router, prefix="/v1")
     app.dependency_overrides[workspace] = SQLReference
     return app

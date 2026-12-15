@@ -28,7 +28,44 @@ from app.models.job import (
 )
 from app.models.knowledge import audit_kb_mapping_occurrence
 from app.models.system import sys_operation_log
+from app.schemas.job.archive import JobPublishResult
 from app.services.job.service import JobService
+
+
+class JobPublishRouteTests(unittest.TestCase):
+    def test_single_and_multiple_publish_share_route_and_dispatch_only_success(self):
+        service = Mock()
+        app = create_app(Mock(), job_service=service)
+        with TestClient(app) as client:
+            for rows in (
+                [JobPublishResult(job_id="1", published=True)],
+                [
+                    JobPublishResult(job_id="1", published=True),
+                    JobPublishResult(job_id="2", published=False, message="岗位已变更"),
+                ],
+            ):
+                with self.subTest(count=len(rows)):
+                    service.reset_mock()
+                    service.publish_many.return_value = (rows, [1])
+                    response = client.post(
+                        "/v1/jobs/publish",
+                        json={
+                            "jobs": [
+                                {"jobId": row.job_id, "editToken": 9} for row in rows
+                            ]
+                        },
+                    )
+                    self.assertEqual(response.status_code, 200)
+                    self.assertEqual(
+                        [(r["jobId"], r["published"]) for r in response.json()["data"]],
+                        [(r.job_id, r.published) for r in rows],
+                    )
+                    targets = service.publish_many.call_args.args[0].jobs
+                    self.assertEqual(
+                        [(t.job_id, t.edit_token) for t in targets],
+                        [(r.job_id, 9) for r in rows],
+                    )
+                    service.dispatch_published_portraits.assert_called_once_with([1])
 
 
 @unittest.skipUnless(
@@ -512,11 +549,8 @@ class JobAPIMySQLTests(unittest.TestCase):
                 "profile": {"title": "覆盖当前"},
             },
         )
-        detail = self.request(
-            "POST",
-            target + "/publish",
-            json={"editToken": changed["job"]["editToken"]},
-        )
+        self.publish_one(job_id, changed["job"]["editToken"])
+        detail = self.request("GET", target)
         self.assertEqual(detail["profile"]["title"], revised_title)
         self.assertTrue(detail["job"]["archiveConfirmed"])
         self.assertEqual(detail["job"]["status"], 2)
@@ -536,6 +570,17 @@ class JobAPIMySQLTests(unittest.TestCase):
             ],
         )
 
+    def publish_one(self, job_id, token, *, published=True):
+        results = self.request(
+            "POST",
+            "/v1/jobs/publish",
+            json={"jobs": [{"jobId": job_id, "editToken": token}]},
+        )
+        self.assertEqual(len(results), 1)
+        self.assertEqual(
+            (results[0]["jobId"], results[0]["published"]), (job_id, published)
+        )
+
     def test_publish_queues_the_current_facts_and_batch_keeps_per_job_results(self):
         service = self.job_service
         service.settings.job_portrait_model_enabled = True
@@ -549,9 +594,7 @@ class JobAPIMySQLTests(unittest.TestCase):
         )
         job_id = draft["job"]["id"]
         target = f"/v1/jobs/{job_id}"
-        facts, portrait, publish = (
-            target + suffix for suffix in ("/facts", "/portrait", "/publish")
-        )
+        facts, portrait = (target + suffix for suffix in ("/facts", "/portrait"))
         self.assertIsNone(self.request("GET", portrait))
         edited = self.request(
             "PUT",
@@ -566,18 +609,19 @@ class JobAPIMySQLTests(unittest.TestCase):
         service.dispatch_portraits.assert_not_called()
 
         token = edited["job"]["editToken"]
-        self.request("POST", publish, code=409, json={"editToken": token - 1})
+        self.publish_one(job_id, token - 1, published=False)
         with patch.object(
             JobPortraitDAO,
             "enqueue",
             side_effect=BusinessError(ErrorCode.VERSION_CONFLICT, "画像任务登记失败。"),
         ):
-            self.request("POST", publish, code=409, json={"editToken": token})
+            self.publish_one(job_id, token, published=False)
         self.assertEqual(self.request("GET", target), edited)
         self.assertIsNone(self.request("GET", portrait))
         service.dispatch_portraits.assert_not_called()
 
-        active = self.request("POST", publish, json={"editToken": token})
+        self.publish_one(job_id, token)
+        active = self.request("GET", target)
         self.assertEqual(active["job"]["status"], 2)
         self.assertTrue(active["job"]["archiveConfirmed"])
         self.assertIsNotNone(active["profile"]["confirmedAt"])
@@ -588,7 +632,7 @@ class JobAPIMySQLTests(unittest.TestCase):
         )
         with self.engine.connect() as connection:
             first_facts = connection.scalar(profile_facts)
-        self.request("POST", publish, json={"editToken": token})
+        self.publish_one(job_id, token)
         service.dispatch_portraits.assert_called_once_with(int(job_id))
 
         self.request(
@@ -615,9 +659,8 @@ class JobAPIMySQLTests(unittest.TestCase):
             target + "/recruiting",
             json={"editToken": active["job"]["editToken"], "status": 3},
         )
-        resumed = self.request(
-            "POST", publish, json={"editToken": paused["job"]["editToken"]}
-        )
+        self.publish_one(job_id, paused["job"]["editToken"])
+        resumed = self.request("GET", target)
         self.assertEqual(self.request("GET", portrait), first_portrait)
         self.assertEqual(resumed["job"]["openHeadcount"], 3)
         self.assertEqual(

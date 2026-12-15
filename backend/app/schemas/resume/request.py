@@ -241,6 +241,30 @@ class ConfirmResume(ResumeAction):
     ] = Field(description="人才档案")
 
 
+class ConfirmResumeReview(ConfirmResume):
+    """确认入库并保留归属选择。"""
+
+    decision: Literal["confirm"] = Field(description="确认入库并保留归属选择")
+
+
+class RetainResumeReview(ResumeAction):
+    """保留当前简历待复核。"""
+
+    decision: Literal["retain"] = Field(description="保留当前简历待复核")
+
+
+class InvalidateResumeReview(ResumeAction):
+    """标记当前简历无效。"""
+
+    decision: Literal["invalidate"] = Field(description="标记当前简历无效")
+
+
+ResumeReviewDecision = Annotated[
+    ConfirmResumeReview | RetainResumeReview | InvalidateResumeReview,
+    Field(discriminator="decision"),
+]
+
+
 class TalentSearch(PageRequest, ApiModel):
     """按关键词查询人才选项。"""
 

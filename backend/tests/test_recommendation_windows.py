@@ -279,7 +279,9 @@ class RecommendationWindowMySQLTests(unittest.TestCase):
         self.addCleanup(self.remove_fixtures)
         self.worker = ProfileWorker(self.engine, self.marker)
         self.archive = ArchiveService(self.engine, settings, self.marker)
-        job_service = JobService(self.engine, settings, intake=object())
+        job_service = self.job_service = JobService(
+            self.engine, settings, intake=object()
+        )
         self.client = self.enterContext(
             TestClient(
                 reference_app(
@@ -1405,12 +1407,9 @@ class RecommendationWindowMySQLTests(unittest.TestCase):
         self.assertEqual(
             [int(row["talentId"]) for row in reopened["items"]], [candidate]
         )
-        restored = self.envelope(
-            self.client.post(
-                f"{path}/conditions/{tombstone['id']}/restore",
-                params={"expectedChangeToken": removed["changeToken"]},
-            )
-        )
+        restored = self.job_service.set_portrait_condition_enabled(
+            int(job), int(tombstone["id"]), removed["changeToken"], enabled=True
+        ).model_dump(by_alias=True, mode="json")
         active = next(
             row for row in restored["conditions"] if row["kind"] == "candidate_stage"
         )

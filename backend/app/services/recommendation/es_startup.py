@@ -15,7 +15,7 @@ log = logging.getLogger(__name__)
 
 def _routes(app):
     # Match only: materialize lazy route contexts without invoking an endpoint.
-    path = "/v1/recommendations/jobs/1/live"
+    path = "/v1/recommendations/jobs/1/select"
     scope = {"type": "http", "method": "POST", "path": path, "root_path": ""}
     for route in app.router.routes:
         if route.matches(scope)[0] == Match.FULL:

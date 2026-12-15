@@ -936,15 +936,17 @@ async function submit(current: Action | undefined = mode.value, draft = form.val
       if (!targetTalent.value) return
       result = await resumeApi.linkTalent(id, { ...body, talentId: targetTalent.value.id })
     } else if (reviewDecision === 'keep' || reviewDecision === 'new') {
-      result = await resumeApi.confirm(id, { ...body, talent: { mode: reviewDecision } })
+      result = await resumeApi.review(id, { ...body, decision: 'confirm', talent: { mode: reviewDecision } })
     } else if (reviewDecision === 'existing') {
       if (!targetTalent.value) return
-      result = await resumeApi.confirm(id, {
+      result = await resumeApi.review(id, {
+        decision: 'confirm',
         ...body,
         talent: { mode: 'existing', talentId: targetTalent.value.id, fromCandidate: false },
       })
-    } else if (reviewDecision === 'invalid') result = await resumeApi.invalidate(id, body)
-    else result = await resumeApi.retainReview(id, body)
+    } else if (reviewDecision === 'invalid')
+      result = await resumeApi.review(id, { ...body, decision: 'invalidate' })
+    else result = await resumeApi.review(id, { ...body, decision: 'retain' })
     if (id !== props.resumeId) return
     row.value = result
     closeOperation()

@@ -14,7 +14,7 @@ import {
 type S = components['schemas']
 export type MatchWindow = S['LiveRecommendationPage']
 type Project = S['RecommendationProject']
-type ProjectDetail = S['RecommendationProjectDetail']
+type ProjectDetail = Project & { criteria?: MatchWindow['criteria'] }
 type ProjectPage = S['Page_RecommendationProject_']
 const base = '/v1/recommendations'
 const problem = (e: unknown) =>

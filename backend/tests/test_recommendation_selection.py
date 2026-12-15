@@ -116,7 +116,7 @@ class RecommendationSelectionTests(unittest.TestCase):
         self.live.assert_not_called()
         self.latest.assert_not_called()
 
-    def test_desk_list_skips_history_but_existing_api_keeps_it(self):
+    def test_desk_list_skips_history_and_legacy_api_is_not_registered(self):
         with patch.object(
             service.es_jobs, "list_projects", return_value=([self.project], 1)
         ):
@@ -125,4 +125,5 @@ class RecommendationSelectionTests(unittest.TestCase):
             self.assertIsNone(desk.json()["data"]["list"][0]["latestWindowId"])
             self.latest.assert_not_called()
             old = self.client.get(self.base + "/projects")
-            self.assertEqual(old.json()["data"]["list"][0]["latestWindowId"], "55")
+            self.assertEqual(old.status_code, 404)
+            self.latest.assert_not_called()

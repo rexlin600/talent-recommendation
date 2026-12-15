@@ -6,7 +6,6 @@ from typing import Any
 from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError
 from app.schemas.common.request import PageRequest
-from app.schemas.recommendation.fit import JobOption
 from app.schemas.recommendation.selection import (
     RecommendationSelection,
     RecommendationSelectionRequest,
@@ -15,11 +14,8 @@ from app.schemas.recommendation.workspace import (
     LiveRecommendationPage,
     RecommendationFeedback,
     RecommendationFeedbackInput,
-    RecommendationHistorySearch,
     RecommendationProject,
-    RecommendationProjectDetail,
     RecommendationProjectSearch,
-    RecommendationWindow,
 )
 from app.services.recommendation import (
     es_jobs,
@@ -36,16 +32,6 @@ class RecommendationWorkspace:
 
     def __init__(self, store: RecommendationStore) -> None:
         self.store = store
-
-    def projects(
-        self, params: RecommendationProjectSearch
-    ) -> tuple[list[dict[str, Any]], int]:
-        rows, total = self.desk_projects(params)
-        latest = es_windows.latest_windows(self.store, [int(row["id"]) for row in rows])
-        for row in rows:
-            if key := latest.get(int(row["id"])):
-                row["latest_window_id"] = str(key)
-        return rows, total
 
     def desk_projects(
         self, params: RecommendationProjectSearch
@@ -89,32 +75,8 @@ class RecommendationWorkspace:
             live.funnel.elapsed_ms = round((perf_counter() - started) * 1000)
         return RecommendationSelection(project=project, page=live, portrait_token=token)
 
-    def project(self, job_id: int) -> RecommendationProjectDetail:
-        result = es_jobs.get_project(self.store, job_id)
-        if key := es_windows.latest_windows(self.store, [job_id]).get(job_id):
-            result.latest_window_id = str(key)
-        return result
-
-    def jobs(self, search: str) -> list[JobOption]:
-        return es_jobs.list_jobs(self.store, search)
-
-    def history(
-        self, params: RecommendationHistorySearch
-    ) -> tuple[list[dict[str, Any]], int]:
-        return es_windows.list_history(self.store, params)
-
     def live_page(self, job_id: int, page: PageRequest) -> LiveRecommendationPage:
         return es_live.live_page(self.store, job_id, page)
-
-    def open_window(self, job_id: int, size: int) -> RecommendationWindow:
-        return es_live.open_window(self.store, job_id, size)
-
-    def read_window(
-        self, window_id: int, *, historical: bool = False, refill: bool = False
-    ) -> RecommendationWindow:
-        return es_windows.read_window(
-            self.store, window_id, historical=historical, refill=refill
-        )
 
     def feedback(
         self, window_id: int, talent_id: int, body: RecommendationFeedbackInput

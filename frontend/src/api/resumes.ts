@@ -113,10 +113,11 @@ export const resumeApi = {
   resolveReparseReview: (id: string, body: Schema['ResolveReparseReview']) =>
     send<ResumeDetail>(resumePath(id) + '/reparse-review', 'POST', body),
   saveProfile: (id: string, body: SaveResume) => send<ResumeDetail>(resumePath(id) + '/profile', 'PUT', body),
-  confirm: (id: string, body: Schema['ConfirmResume']) => action(id, 'confirm', body),
+  review: (
+    id: string,
+    body: NonNullable<operations['reviewResume']['requestBody']>['content']['application/json'],
+  ) => send<ResumeDetail>(resumePath(id) + '/review', 'POST', body),
   recheckTalent: (id: string, body: ResumeAction) => action(id, 'talent-recheck', body),
-  retainReview: (id: string, body: ResumeAction) => action(id, 'retain-review', body),
-  invalidate: (id: string, body: ResumeAction) => action(id, 'invalidate', body),
   linkTalent: (id: string, body: Schema['LinkTalent']) =>
     send<ResumeDetail>(resumePath(id) + '/talent', 'PUT', body),
   talentOptions: (q: string, pageNo: number, signal?: AbortSignal) =>

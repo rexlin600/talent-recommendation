@@ -20,13 +20,15 @@ from app.common.util.request_util import RequestId
 from app.schemas.common.request import PageRequest
 from app.schemas.common.response import ApiResponse, ErrorDetails, Page
 from app.schemas.resume.request import (
-    ConfirmResume,
+    ConfirmResumeReview,
     IdentityMatchPermission,
     IntakeMetadata,
+    InvalidateResumeReview,
     LinkTalent,
     PastedResume,
     ResolveReparseReview,
     ResumeAction,
+    ResumeReviewDecision,
     ResumeSearch,
     RetryResumeParse,
     SaveResume,
@@ -351,19 +353,25 @@ def save_resume_profile(
 
 
 @router.post(
-    "/{resume_id}/confirm",
-    operation_id="confirmResume",
-    summary="确认简历入库",
+    "/{resume_id}/review",
+    operation_id="reviewResume",
+    summary="提交简历复核决定",
     responses=ReviewErrors,
 )
-def confirm_resume(
+def review_resume(
     resume_id: ResumeId,
-    body: ConfirmResume,
+    body: ResumeReviewDecision,
     service: Service,
     request_id: RequestId,
 ) -> ApiResponse[ResumeDetail]:
-    """确认当前简历资料并执行入库校验。"""
-    return ApiResponse[ResumeDetail].ok(service.confirm(resume_id, body), request_id)
+    """按带类型的决定分派，保留复核校验和状态变化。"""
+    if isinstance(body, ConfirmResumeReview):
+        detail = service.confirm(resume_id, body)
+    elif isinstance(body, InvalidateResumeReview):
+        detail = service.invalidate(resume_id, body)
+    else:
+        detail = service.retain_review(resume_id, body)
+    return ApiResponse[ResumeDetail].ok(detail, request_id)
 
 
 @router.put(
@@ -419,36 +427,6 @@ def reject_resume_match_candidate(
     return ApiResponse[ResumeDetail].ok(
         service.reject_match_candidate(resume_id, talent_id, body), request_id
     )
-
-
-@router.post(
-    "/{resume_id}/retain-review",
-    operation_id="retainResumeReview",
-    summary="保留待复核",
-)
-def retain_resume_review(
-    resume_id: ResumeId,
-    body: ResumeAction,
-    service: Service,
-    request_id: RequestId,
-) -> ApiResponse[ResumeDetail]:
-    """将当前简历保留在待复核状态，供后续人工处理。"""
-    return ApiResponse[ResumeDetail].ok(
-        service.retain_review(resume_id, body), request_id
-    )
-
-
-@router.post(
-    "/{resume_id}/invalidate", operation_id="invalidateResume", summary="标记无效"
-)
-def invalidate_resume(
-    resume_id: ResumeId,
-    body: ResumeAction,
-    service: Service,
-    request_id: RequestId,
-) -> ApiResponse[ResumeDetail]:
-    """将简历置为无效，返回更新后的档案。"""
-    return ApiResponse[ResumeDetail].ok(service.invalidate(resume_id, body), request_id)
 
 
 @router.put(

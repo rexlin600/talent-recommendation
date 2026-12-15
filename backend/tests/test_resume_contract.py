@@ -327,10 +327,11 @@ class ResumeContractTests(unittest.TestCase):
 
     def test_revision_and_bigint_id_contract(self):
         self.service.confirm.return_value = self.detail()
-        path = f"{BASE}/{BIG_ID}/confirm"
+        path = f"{BASE}/{BIG_ID}/review"
         body = {
             "expectedRevision": 0,
             "reason": "  已核对  ",
+            "decision": "confirm",
             "talent": {"mode": "existing", "talentId": "2"},
         }
         data = self.envelope(self.client.post(path, json=body), 200)
@@ -349,7 +350,7 @@ class ResumeContractTests(unittest.TestCase):
                     ["path", "resume_id"],
                     self.invalid(
                         self.client.post(
-                            f"{BASE}/{raw_id}/confirm",
+                            f"{BASE}/{raw_id}/review",
                             json=body,
                         )
                     ),
@@ -364,7 +365,7 @@ class ResumeContractTests(unittest.TestCase):
         ):
             with self.subTest(field=field, value=value):
                 self.assertIn(
-                    ["body", field],
+                    ["body", "confirm", field],
                     self.invalid(
                         self.client.post(
                             path,
@@ -379,10 +380,11 @@ class ResumeContractTests(unittest.TestCase):
         )
 
     def test_confirm_requires_a_known_talent_selection(self):
-        path = f"{BASE}/{BIG_ID}/confirm"
-        body = {"expectedRevision": 0, "reason": "核对"}
+        path = f"{BASE}/{BIG_ID}/review"
+        body = {"expectedRevision": 0, "reason": "核对", "decision": "confirm"}
         self.assertIn(
-            ["body", "talent"], self.invalid(self.client.post(path, json=body))
+            ["body", "confirm", "talent"],
+            self.invalid(self.client.post(path, json=body)),
         )
         for talent in (
             {"mode": "later"},
@@ -398,6 +400,33 @@ class ResumeContractTests(unittest.TestCase):
             self.client.post(path, json={**body, "talent": {"mode": "new"}}), 200
         )
         self.assertEqual(self.service.confirm.call_args.args[1].talent.mode, "new")
+
+    def test_review_dispatches_non_confirm_decisions_and_rejects_extra_fields(self):
+        path = f"{BASE}/{BIG_ID}/review"
+        body = {"expectedRevision": 7, "reason": "  人工核对  "}
+        for decision, method in (
+            ("retain", self.service.retain_review),
+            ("invalidate", self.service.invalidate),
+        ):
+            with self.subTest(decision=decision):
+                method.return_value = self.detail()
+                self.envelope(
+                    self.client.post(path, json={**body, "decision": decision}), 200
+                )
+                resume_id, command = method.call_args.args
+                self.assertEqual(
+                    (resume_id, command.expected_revision, command.reason),
+                    (BIG_ID, 7, "人工核对"),
+                )
+                self.invalid(
+                    self.client.post(
+                        path,
+                        json={**body, "decision": decision, "talent": {"mode": "new"}},
+                    )
+                )
+                method.assert_called_once()
+        self.invalid(self.client.post(path, json={**body, "decision": "unknown"}))
+        self.service.confirm.assert_not_called()
 
     def test_profile_edit_saves_current_data_and_parse_source_uses_task(self):
         path = f"{BASE}/{BIG_ID}/profile"

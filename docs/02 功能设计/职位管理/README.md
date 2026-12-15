@@ -112,7 +112,7 @@
 
 在岗位画像中点击可编辑的条件值，原位置显示表单。编辑时可取消、保存或发起删除，删除前再次确认。岗位档案中的地区与简历使用相同的省市区联动选择器，可按名称搜索，也可逐级选择。原文与字段来源保留在专用页签。
 
-保存档案使用 `PUT /v1/jobs/{jobId}/facts`，校准画像使用 `PUT /v1/jobs/{jobId}/portrait` 并传入读取时返回的 `changeToken` 作为 `expectedChangeToken`。单个发布使用 `POST /v1/jobs/{jobId}/publish`，批量发布使用 `POST /v1/jobs/publish`。招聘状态接口进入「招聘中」时沿用同一发布逻辑。其余招聘状态和缺口变更通过 `PATCH /v1/jobs/{jobId}/recruiting` 更新。
+保存档案使用 `PUT /v1/jobs/{jobId}/facts`，校准画像使用 `PUT /v1/jobs/{jobId}/portrait` 并传入读取时返回的 `changeToken` 作为 `expectedChangeToken`。单个与批量发布统一使用 `POST /v1/jobs/publish`；单个发布传一条 `jobs`，返回逐项结果。招聘状态接口进入「招聘中」时沿用同一发布逻辑。其余招聘状态和缺口变更通过 `PATCH /v1/jobs/{jobId}/recruiting` 更新。
 
 ### 已有档案升级
 

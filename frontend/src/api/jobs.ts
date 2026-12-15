@@ -85,8 +85,6 @@ export const jobApi = {
   detail: (id: string, signal?: AbortSignal) => get<JobDetail>(jobPath(id), signal),
   save: (id: string, editToken: number, body: JobProfileInput) =>
     send<JobDetail>(factsPath(id), 'PUT', { ...body, editToken }),
-  publish: (id: string, editToken: number) =>
-    send<JobDetail>(jobPath(id) + '/publish', 'POST', { editToken }),
   publishMany: (jobs: JobPublishTarget[]) => send<JobPublishResult[]>('/publish', 'POST', { jobs }),
   portrait: (id: string, signal?: AbortSignal) => get<JobPortrait | null>(jobPath(id) + '/portrait', signal),
   requestPortrait: (id: string) => send<JobPortrait>(jobPath(id) + '/portrait', 'POST'),

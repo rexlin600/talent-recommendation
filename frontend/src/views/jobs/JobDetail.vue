@@ -16,6 +16,7 @@ import {
   type JobSource,
   type JobStatus,
 } from '../../api/jobs'
+import { ApiError } from '../../api/client'
 import DrawerActions from '../../components/management/DrawerActions.vue'
 import RecordDrawer from '../../components/management/RecordDrawer.vue'
 import RecordHistory from '../../components/management/RecordHistory.vue'
@@ -592,7 +593,10 @@ function saveProfile() {
 function publishProfile() {
   const current = job.value
   if (!current || !canPublish.value) return
-  void mutate(() => jobApi.publish(props.id, current.editToken), '岗位已发布，当前为招聘中。')
+  void mutate(async () => {
+    const [result] = await jobApi.publishMany([{ jobId: props.id, editToken: current.editToken }])
+    if (!result?.published) throw new ApiError(result?.message || '岗位发布失败，请重试。', 409)
+  }, '岗位已发布，当前为招聘中。')
 }
 
 function updateRecruiting() {
