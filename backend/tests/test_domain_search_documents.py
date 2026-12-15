@@ -7,11 +7,12 @@ from types import SimpleNamespace
 
 from sqlalchemy import create_engine
 
-from app.common.util.search_document import Redactor, vector_inputs
+from app.common.util.search_document import Redactor
 from app.core.vector.schema import prepare_row
 from app.models import resume as resume_models
 from app.models import talent as talent_models
 from app.services.job import search as jobs
+from app.services.search.vector_inputs import vector_inputs
 from app.services.talent import search as talents
 
 _SETTINGS = SimpleNamespace(

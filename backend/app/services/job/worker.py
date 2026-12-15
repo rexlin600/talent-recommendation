@@ -24,6 +24,7 @@ from app.models.job import (
     job_parse_task,
 )
 from app.models.parsing import ParseBatchType
+from app.services.job.archive_write import materialize_current
 from app.services.job.document import JobDocument, JobParseError
 from app.services.job.extraction import JobCloud, extract_job_document
 from app.services.job.knowledge import resolve_job_fields
@@ -289,7 +290,8 @@ class JobWorker:
                         reason="从首次接入的原文初始化当前缺口信息",
                         actor=owner,
                     )
-                dao.materialize_current(
+                materialize_current(
+                    dao,
                     head.id,
                     attempt.id,
                     owner,

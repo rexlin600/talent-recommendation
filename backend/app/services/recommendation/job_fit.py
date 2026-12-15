@@ -1,19 +1,20 @@
 """Compare individual job requirements with current, published occupational facts."""
 
+from __future__ import annotations
+
 import re
 import unicodedata
 from calendar import monthrange
 from collections import defaultdict
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, replace
 from dataclasses import field as dataclass_field
 from datetime import date
 from decimal import Decimal
 from functools import cached_property, lru_cache
 from time import perf_counter
+from typing import TYPE_CHECKING
 
-from sqlalchemy import select
-
-from app.common.enums.talent_enums import ProfileState
 from app.common.facets import (
     FACETS,
     QUALIFICATION,
@@ -21,26 +22,15 @@ from app.common.facets import (
     facet_for_job_kind,
 )
 from app.common.util.credential_privacy import mask_credential_identifiers
-from app.common.util.database_util import database_now
 from app.common.util.people_actions import MANAGEMENT, MENTORING, people_actions
 from app.common.util.region_util import regions_agree
 from app.common.util.residence_util import (
-    LOCAL,
     same_residence_name,
-    stated_expected_cities,
-    stated_residences,
 )
 from app.common.util.resume_text_util import resume_lookup_key
 from app.common.util.work_pattern_util import work_acceptance_options
-from app.dao.job.published import read_job_requirements
-from app.dao.knowledge.catalog import current_lexicon_version
-from app.exception.error_codes import ErrorCode
-from app.exception.errors import BusinessError
-from app.models.talent import talent, talent_portrait, talent_portrait_evidence
 from app.schemas.job.portrait import JobPortraitEvidence, canonical_portrait_tier
 from app.schemas.recommendation.fit import (
-    CatalogTarget,
-    JobComparison,
     RequirementResult,
     RequirementTermResult,
 )
@@ -49,11 +39,9 @@ from app.services.job.portrait.declarations import (
     DemographicRequirement,
     contains_review_declaration,
     demographic_requirement,
-    local_declarations,
 )
 from app.services.job.portrait.executable import exclusion_subject, match_exclusion
 from app.services.job.portrait.facts import MINIMUM_EDUCATION
-from app.services.job.portrait.knowledge import resolve_portrait_terms
 from app.services.job.portrait.occupational_terms import (
     career_subject,
     mentions_duration,
@@ -65,7 +53,6 @@ from app.services.job.portrait.rules import (
     candidate_stage_declaration,
     education_allowance,
     interview_relaxation_subject,
-    is_recommendation_condition,
     is_work_acceptance,
     published_hard_requirement,
     school_tiers,
@@ -76,7 +63,7 @@ from app.services.job.portrait.rules import (
     unrestricted_requirement,
 )
 from app.services.job.portrait.verification import Check, preference_check
-from app.services.knowledge.concepts import condition_reference, requirement_expansions
+from app.services.knowledge.concepts import condition_reference
 from app.services.knowledge.major_scope import major_key
 from app.services.knowledge.mentions import PROFICIENCY_CODES
 from app.services.knowledge.role_specializations import BROAD_ROLES, confirmed_practice
@@ -87,10 +74,8 @@ from app.services.knowledge.work_activities import (
 )
 from app.services.recommendation.demographic_qualification import (
     compare_demographic,
-    read_published_demographics,
 )
 from app.services.recommendation.opportunity import (
-    assess_opportunities,
     expected_city_evidence,
     work_acceptance_evidence,
 )
@@ -102,7 +87,6 @@ from app.services.recommendation.relevance import (
     experience_proof,
     industry_name_key,
     literal_position_covers,
-    occupation_relevance,
     related_role_practice,
     related_title_terms,
 )
@@ -112,10 +96,14 @@ from app.services.talent.profile.career import _months
 from app.services.talent.profile.credential_facts import (
     _validity as reported_credential_validity,
 )
-from app.services.talent.profile.facet_projection import read_published_match_facts
 from app.services.talent.profile.risk import date_bounds
-from app.services.talent.profile.service import read_current_profile
-from app.services.talent.profile.visibility import current_publications
+
+if TYPE_CHECKING:
+    from app.schemas.talent.profile import TalentPortrait
+    from app.services.recommendation.demographic_qualification import (
+        PublishedDemographics,
+    )
+    from app.services.talent.profile.facet_projection import PublishedMatchFacts
 
 _LEVELS = ("", "了解", "掌握", "熟练", "精通", "专家")
 _COARSE_EDUCATION = "高中及以下"
@@ -305,7 +293,7 @@ class Criterion:
     ref: str = ""
     experience_group: str | None = None
     tier: str | None = None
-    options: tuple["Criterion", ...] = ()
+    options: tuple[Criterion, ...] = ()
     priority: int = 2
     operator: str = "any"
     same_experience: bool = False
@@ -425,39 +413,6 @@ def manual_criterion(text, required):
             facet_code="SKILL.USED",
         )
     return Criterion(text, required, value, facet_code="MISC.NOTE")
-
-
-def manual_criteria(connection, target):
-    """Apply the same five fields to ad hoc comparisons as to published jobs."""
-    basic = []
-    for text in target.required:
-        declarations = [
-            (kind, label)
-            for kind, label, _, _ in local_declarations(text)
-            if kind in _DEMOGRAPHIC_FACETS
-        ]
-        places = stated_expected_cities(text, text) or stated_residences(text, text)
-        declarations.extend(
-            ("current_location", city) for city in places if city != LOCAL
-        )
-        if declarations:
-            basic.extend(
-                {"tier": "hard", "kind": kind, "label": label, "basis": "explicit"}
-                for kind, label in declarations
-            )
-            continue
-        entry = manual_criterion(text, False)
-        required = entry.kind in {"degree", "years"}
-        yield replace(
-            entry, required=required, tier="hard" if required else "preferred"
-        )
-    resolve_portrait_terms(
-        connection, [r for r in basic if r["kind"] == "current_location"]
-    )
-    yield from portrait_criteria(basic, enforce_published_hard=True)
-    for tier, texts in (("preferred", target.preferred), ("tag", target.bonus)):
-        for text in texts:
-            yield replace(manual_criterion(text, False), tier=tier)
 
 
 def catalog_criteria(header, rows, *, expansions=None, enforce_published_hard=False):
@@ -2647,57 +2602,6 @@ def _current_credential(item, as_of):
     return True
 
 
-def _published_career(connection, talent_id, profile_version):
-    profile = talent_portrait.c
-    return connection.execute(
-        select(profile.id, profile.total_work_months).where(
-            profile.talent_id == talent_id,
-            profile.profile_version == profile_version,
-            profile.state == ProfileState.AVAILABLE,
-            profile.is_deleted == 0,
-        )
-    ).first()
-
-
-def published_work_evidence(connection, profile_id, profile_version):
-    evidence = talent_portrait_evidence.c
-    rows = connection.execute(
-        select(
-            evidence.source_resume_id,
-            evidence.source_revision,
-            evidence.source_type,
-            evidence.source_record_id,
-            evidence.supplement_id,
-            evidence.redacted_snippet,
-        )
-        .where(
-            evidence.profile_id == profile_id,
-            evidence.profile_version == profile_version,
-            evidence.target_kind == "metric",
-            evidence.target_id == profile_id,
-            evidence.target_key == "total_work_months",
-            evidence.is_deleted == 0,
-        )
-        .order_by(evidence.id)
-    ).mappings()
-    return [
-        ProfileEvidence(
-            resume_id=str(row["source_resume_id"]),
-            revision=row["source_revision"],
-            source_type=row["source_type"],
-            record_id=str(row["source_record_id"]),
-            supplement_id=str(row["supplement_id"]) if row["supplement_id"] else None,
-            snippet=row["redacted_snippet"]
-            or (
-                "已确认简历的归档工龄"
-                if row["source_type"] == "resume_basic"
-                else "累计工龄采用的任职记录"
-            ),
-        )
-        for row in rows
-    ]
-
-
 def _experience_key(source):
     return source.resume_id, source.revision, source.source_type, source.record_id
 
@@ -3593,7 +3497,7 @@ class CompiledCriteria:
     groups: tuple[tuple[int, ...], ...]
 
 
-def compile_criteria(criteria):
+def compile_criteria(criteria: Iterable[Criterion]) -> CompiledCriteria:
     tasks, groups = {}, defaultdict(list)
     for rule in sorted(criteria, key=lambda r: (not r.required, r.tier == "tag")):
         if not rule.options and unrestricted_requirement(rule.text):
@@ -3614,19 +3518,19 @@ def compile_criteria(criteria):
 
 
 def compare_criteria(
-    portrait,
-    criteria,
-    months,
-    as_of,
+    portrait: TalentPortrait | PublishedMatchFacts,
+    criteria: Iterable[Criterion] | CompiledCriteria,
+    months: int | None,
+    as_of: date,
     *,
-    strict=False,
-    work_evidence=(),
-    job_header=None,
-    demographics=None,
-    practice_index=None,
-    prepared=None,
-    observe=None,
-):
+    strict: bool = False,
+    work_evidence: Sequence[ProfileEvidence] = (),
+    job_header: dict | None = None,
+    demographics: PublishedDemographics | None = None,
+    practice_index: dict | None = None,
+    prepared: ComparisonFacts | None = None,
+    observe: Callable[[Criterion, RequirementResult, float], None] | None = None,
+) -> list[RequirementResult]:
     context = prepared if prepared is not None else comparison_facts(portrait)
     facts, experiences = context.facts, context.experiences
     occupation = getattr(portrait, "occupational_facts", None)
@@ -3752,131 +3656,3 @@ def compare_criteria(
             seconds = perf_counter() - started + group_time.get(key, 0)
             observe(rule, results[-1], seconds * 1000)
     return results
-
-
-def compare_job(engine, talent_id, target):
-    with engine.connect() as connection:
-        t, p = talent.c, talent_portrait.c
-        candidates = connection.execute(
-            select(
-                t.id,
-                t.state,
-                t.resume_primary_id.label("primary_resume_id"),
-                p.state.label("profile_state"),
-                p.profile_version,
-            )
-            .select_from(talent.join(talent_portrait, t.id == p.talent_id))
-            .where(
-                t.id == talent_id,
-                t.tenant_id == 0,
-                t.is_deleted == 0,
-                p.is_deleted == 0,
-            )
-        ).mappings()
-        publication = current_publications(
-            connection, candidates, for_directory=True
-        ).get(talent_id)
-        if (
-            not publication
-            or publication["profile_version"] != target.expected_profile_version
-        ):
-            raise BusinessError(
-                ErrorCode.VERSION_CONFLICT, "人才画像已更新，请刷新后重新对照"
-            )
-        header = {}
-        if isinstance(target, CatalogTarget):
-            header, rows = read_job_requirements(
-                connection,
-                int(target.job_id),
-                expected_portrait_token=target.expected_change_token,
-            )
-            if header.get("portrait_token"):
-                rows = [row for row in rows if is_recommendation_condition(row)]
-            title = header["title"] or f"岗位 #{target.job_id}"
-            header["comparison_lexicon_version"] = current_lexicon_version(connection)
-            expansions = requirement_expansions(
-                connection, header["comparison_lexicon_version"], rows
-            )
-            criteria = list(
-                catalog_criteria(
-                    header, rows, expansions=expansions, enforce_published_hard=True
-                )
-            )
-        else:
-            title = target.title
-            criteria = list(manual_criteria(connection, target))
-        needs_duration = any(rule.needs_duration for rule in criteria)
-        version = publication["profile_version"]
-        snapshot = read_published_match_facts(
-            connection,
-            publication["profile_id"],
-            version,
-            include_work_evidence=needs_duration,
-        )
-        if snapshot is not None:
-            portrait, months, proof = (
-                snapshot,
-                snapshot.total_work_months,
-                snapshot.work_evidence,
-            )
-        else:
-            if publication.get("facet_version"):
-                raise BusinessError(
-                    ErrorCode.VERSION_CONFLICT, "当前画像缺少匹配事实，请重新发布画像"
-                )
-            portrait = read_current_profile(connection, talent_id)
-            if (
-                portrait.state != ProfileState.AVAILABLE
-                or portrait.profile_version != version
-            ):
-                raise BusinessError(
-                    ErrorCode.VERSION_CONFLICT, "人才画像已更新，请刷新后重新对照"
-                )
-            career = _published_career(connection, talent_id, version)
-            months = career.total_work_months if career else None
-            proof = (
-                published_work_evidence(connection, career.id, version)
-                if career and months is not None and needs_duration
-                else []
-            )
-        assessed_on = database_now(connection).date()
-        demographics = (
-            read_published_demographics(connection, publication)
-            if any(rule.needs_basic_facts for rule in criteria)
-            else None
-        )
-    results = compare_criteria(
-        portrait,
-        criteria,
-        months,
-        assessed_on,
-        strict=isinstance(target, CatalogTarget),
-        work_evidence=proof,
-        job_header=header,
-        demographics=demographics,
-    )
-    occupational_target = header.get("occupational_target")
-    occupational_matches = (
-        list(occupation_relevance(header, portrait, results).values())
-        if occupational_target is not None
-        else []
-    )
-    if isinstance(target, CatalogTarget) and header.get("portrait_token"):
-        results.extend(
-            assess_opportunities(
-                portrait,
-                header,
-                [row for row in rows if not published_hard_requirement(row)],
-                assessed_on,
-            ).results
-        )
-    return JobComparison(
-        occupational_target=occupational_target,
-        occupational_matches=occupational_matches,
-        title=title,
-        profile_version=version,
-        job_change_token=header.get("portrait_token"),
-        facet_version=header.get("facet_version"),
-        lexicon_version=header.get("comparison_lexicon_version"),
-        results=results,
-    )

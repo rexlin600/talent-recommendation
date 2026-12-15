@@ -10,13 +10,13 @@ from app.exception.errors import BusinessError
 from app.schemas.recommendation.fit import CatalogTarget, ManualTarget
 from app.schemas.talent.occupational_facts import OccupationalFacts
 from app.schemas.talent.profile import ProfileEvidence
+from app.services.recommendation.job_comparison import compare_job
 from app.services.recommendation.job_fit import (
     Criterion,
     _skill_duration,
     assess,
     catalog_criteria,
     compare_criteria,
-    compare_job,
     manual_criterion,
 )
 from app.services.recommendation.windows import _fit_intent, _search_input
@@ -1858,14 +1858,14 @@ class JobFitRules(unittest.TestCase):
                     assess(rule, evidence, None, date.today())[0], expected
                 )
 
-    @patch("app.services.recommendation.job_fit.read_job_requirements")
-    @patch("app.services.recommendation.job_fit.read_published_match_facts")
+    @patch("app.services.recommendation.job_comparison.read_job_requirements")
+    @patch("app.services.recommendation.job_comparison.read_published_match_facts")
     @patch(
-        "app.services.recommendation.job_fit.current_publications",
+        "app.services.recommendation.job_comparison.current_publications",
         return_value={1: {"profile_id": 1, "profile_version": 2}},
     )
     @patch(
-        "app.services.recommendation.job_fit.database_now",
+        "app.services.recommendation.job_comparison.database_now",
         return_value=datetime(2026, 12, 8),
     )
     def test_catalog_comparison_exposes_current_occupational_targets_and_source(
@@ -1918,18 +1918,18 @@ class JobFitRules(unittest.TestCase):
         result = compare_job(MagicMock(), 1, optional).results
         self.assertEqual([(row.required, row.tier) for row in result], [(False, "tag")])
 
-    @patch("app.services.recommendation.job_fit.read_job_requirements")
-    @patch("app.services.recommendation.job_fit.read_current_profile")
+    @patch("app.services.recommendation.job_comparison.read_job_requirements")
+    @patch("app.services.recommendation.job_comparison.read_current_profile")
     @patch(
-        "app.services.recommendation.job_fit.read_published_match_facts",
+        "app.services.recommendation.job_comparison.read_published_match_facts",
         return_value=None,
     )
     @patch(
-        "app.services.recommendation.job_fit.current_publications",
+        "app.services.recommendation.job_comparison.current_publications",
         return_value={1: {"profile_id": 1, "profile_version": 2}},
     )
     @patch(
-        "app.services.recommendation.job_fit.database_now",
+        "app.services.recommendation.job_comparison.database_now",
         return_value=datetime(2026, 12, 8),
     )
     def test_legacy_skill_duplicates_are_preferences_with_distinct_thresholds(
@@ -1955,17 +1955,17 @@ class JobFitRules(unittest.TestCase):
                     [("Excel", False), ("Excel · 熟练", False)],
                 )
 
-    @patch("app.services.recommendation.job_fit.read_current_profile")
+    @patch("app.services.recommendation.job_comparison.read_current_profile")
     @patch(
-        "app.services.recommendation.job_fit.read_published_match_facts",
+        "app.services.recommendation.job_comparison.read_published_match_facts",
         return_value=None,
     )
     @patch(
-        "app.services.recommendation.job_fit.current_publications",
+        "app.services.recommendation.job_comparison.current_publications",
         return_value={1: {"profile_id": 1, "profile_version": 2}},
     )
     @patch(
-        "app.services.recommendation.job_fit.database_now",
+        "app.services.recommendation.job_comparison.database_now",
         return_value=datetime(2026, 12, 8),
     )
     def test_stale_unpublished_and_historical_facts_cannot_confirm_a_requirement(

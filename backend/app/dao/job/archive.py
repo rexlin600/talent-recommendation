@@ -59,7 +59,6 @@ from app.models.job import (
 )
 from app.models.parsing import ParseBatchType
 from app.schemas.job.archive import JobSearch
-from app.services.job.portrait.knowledge import sync_job_portrait_occurrences
 
 _SOURCE_FIELDS = {
     "source_url",
@@ -1313,7 +1312,7 @@ class JobDAO:
         *,
         fields: Mapping,
         details: Mapping[str, Sequence[Mapping]] | None = None,
-    ) -> None:
+    ) -> bool:
         """Replace the current archive with the result of parsing its selected input."""
         with self.connection.begin_nested():
             head = self._lock_job(job_id)
@@ -1325,7 +1324,7 @@ class JobDAO:
             ):
                 raise _conflict("解析结果与当前来源不符或未通过校验。")
             if snapshot_id == head.parse_snapshot_id:
-                return
+                return False
             self.require_archive_editable(job_id)
             fields, details = self.normalize_profile_sections(fields, details)
             self._validate_profile(fields)
@@ -1338,6 +1337,7 @@ class JobDAO:
                 _DETAILS.keys(),
                 actor,
             )
+            return True
 
     def save_current(
         self,
@@ -1420,6 +1420,9 @@ class JobDAO:
                 **dict.fromkeys(_CONFIRMATION_FIELDS),
             )
         )
+
+    def invalidate_current_portrait(self, job_id: int, actor: str) -> bool:
+        """Clear a published portrait derived from facts that are no longer current."""
         p = job_portrait.c
         cleared = self.connection.execute(
             update(job_portrait)
@@ -1445,10 +1448,7 @@ class JobDAO:
                 updated_by=actor,
             )
         )
-        if cleared.rowcount:
-            sync_job_portrait_occurrences(
-                self.connection, job_id, None, [], actor=actor
-            )
+        return bool(cleared.rowcount)
 
     @staticmethod
     def _validate_profile(fields, previous=None):

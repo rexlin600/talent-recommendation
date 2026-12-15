@@ -42,6 +42,7 @@ from app.schemas.job.portrait import (
     JobPortraitView,
     UpdateJobPortrait,
 )
+from app.services.job.archive_write import materialize_current, save_current
 from app.services.job.portrait.facts import (
     InvalidPortraitOutput,
     PortraitOriginal,
@@ -1377,7 +1378,8 @@ class JobPortraitMySQLTests(unittest.TestCase):
                     raw_text="日常独立编写 SQL 查询。",
                 )
             )
-            dao.materialize_current(
+            materialize_current(
+                dao,
                 self.job_id,
                 receipt["task_id"],
                 self.actor,
@@ -1472,7 +1474,8 @@ class JobPortraitMySQLTests(unittest.TestCase):
 
             dao = JobDAO(connection)
             self.assertTrue(
-                dao.save_current(
+                save_current(
+                    dao,
                     self.job_id,
                     dao.get(self.job_id).change_token,
                     self.actor,
@@ -1670,7 +1673,8 @@ class JobPortraitMySQLTests(unittest.TestCase):
             with self.engine.begin() as connection:
                 dao = JobDAO(connection)
                 self.set_status(dao, JobStatus.PAUSED)
-                dao.save_current(
+                save_current(
+                    dao,
                     self.job_id,
                     dao.get(self.job_id).change_token,
                     self.actor,
@@ -1806,7 +1810,8 @@ class JobPortraitMySQLTests(unittest.TestCase):
         with self.engine.begin() as connection:
             dao = JobDAO(connection)
             self.set_status(dao, JobStatus.PAUSED)
-            dao.save_current(
+            save_current(
+                dao,
                 self.job_id,
                 dao.get(self.job_id).change_token,
                 self.actor,

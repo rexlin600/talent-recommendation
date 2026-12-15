@@ -7,7 +7,7 @@ from app.apps.web.main import app
 from app.dao.job.requirements import requirement_uses
 from app.schemas.recommendation.fit import ManualTarget
 from app.services.job.portrait.rules import selection_row
-from app.services.recommendation.job_fit import manual_criteria
+from app.services.recommendation.job_comparison import manual_criteria
 from app.services.recommendation.rule_policy import city_choice
 from app.services.recommendation.rules import expected_hard_ids, recommendation_criteria
 from tests.test_job_requirement_recompile import sourced

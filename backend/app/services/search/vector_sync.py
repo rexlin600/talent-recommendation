@@ -8,11 +8,11 @@ from itertools import batched
 from sqlalchemy import select
 
 from app.common.util.database_util import database_lock, database_now
-from app.common.util.search_document import vector_inputs
 from app.core.search.connection import create_elasticsearch
 from app.core.search.indices import SearchStore, document_id, owner_id
 from app.core.vector import VectorError, VectorStore, prepare_row
 from app.services.search import publication as outbox
+from app.services.search.vector_inputs import vector_inputs
 
 logger = logging.getLogger(__name__)
 

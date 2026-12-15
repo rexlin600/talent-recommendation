@@ -47,6 +47,7 @@ from app.schemas.job.portrait import (
     JobPortraitView,
     UpdateJobPortrait,
 )
+from app.services.job.archive_write import materialize_current, save_current
 from app.services.job.intake import JobIntake
 from app.services.job.knowledge import (
     job_standard_label,
@@ -237,7 +238,8 @@ class JobService:
                 if key in base["profile"]
             } | fields
             details = _inherited_details(base, set(details)) | details
-        dao.materialize_current(
+        materialize_current(
+            dao,
             job_id,
             task_id,
             self.actor,
@@ -407,7 +409,8 @@ class JobService:
             dao._check_edit_token(current, body.edit_token)
             base = dao.read_current_fact(job_id, include_recruiting_contacts=True)
             fields, details = self._archive_values(dao, job_id, body, base=base)
-            if dao.save_current(
+            if save_current(
+                dao,
                 job_id,
                 body.edit_token,
                 self.actor,

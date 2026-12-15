@@ -54,7 +54,6 @@ from app.services.recommendation.funnel import (
 from app.services.recommendation.job_fit import (
     compare_criteria,
     published_hard_requirement,
-    published_work_evidence,
     unrestricted_requirement,
 )
 from app.services.recommendation.kb_projection import normalize_occupations
@@ -91,7 +90,10 @@ from app.services.recommendation.search_projection import (
     lexical_candidates,
     skill_candidates,
 )
-from app.services.talent.profile.facet_projection import read_match_facts_batch
+from app.services.talent.profile.facet_projection import (
+    published_work_evidence,
+    read_match_facts_batch,
+)
 from app.services.talent.profile.service import read_current_profile
 from app.services.talent.profile.visibility import current_publications
 

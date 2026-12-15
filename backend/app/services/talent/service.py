@@ -22,7 +22,7 @@ from app.schemas.talent.profile_supplement import (
     SupplementCandidate,
     SupplementDecision,
 )
-from app.services.recommendation.job_fit import compare_job
+from app.services.recommendation.job_comparison import compare_job
 from app.services.resume.service import ResumeService
 from app.services.talent.directory import (
     get_talent,
