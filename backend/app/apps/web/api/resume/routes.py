@@ -83,7 +83,7 @@ Original = {
 }
 
 
-@router.get("", operation_id="searchResumes", summary="查询简历和状态数量")
+@router.get("", operation_id="searchResumes", summary="分页查询")
 def search_resumes(
     params: Annotated[ResumeSearch, Query()], service: Service, request_id: RequestId
 ) -> ApiResponse[ResumeList]:
@@ -94,7 +94,7 @@ def search_resumes(
 @router.post(
     "/batches",
     operation_id="uploadResumeBatch",
-    summary="批量接入简历文件",
+    summary="批量上传",
     status_code=202,
     responses={413: {"model": ApiResponse[ErrorDetails]}},
 )
@@ -120,7 +120,7 @@ def upload_resume_batch(
     )
 
 
-@router.get("/batches", operation_id="listResumeBatches", summary="分页查看接入批次")
+@router.get("/batches", operation_id="listResumeBatches", summary="分页查询批次")
 def list_resume_batches(
     page: Paging, service: Service, request_id: RequestId
 ) -> ApiResponse[Page[BatchSummary]]:
@@ -131,7 +131,7 @@ def list_resume_batches(
 @router.get(
     "/batches/{batch_id}",
     operation_id="getResumeBatch",
-    summary="查看接入批次及文件结果",
+    summary="查看批次详情",
 )
 def get_resume_batch(
     batch_id: BatchId,
@@ -145,7 +145,7 @@ def get_resume_batch(
 @router.post(
     "/paste",
     operation_id="pasteResume",
-    summary="粘贴简历正文并提交解析",
+    summary="粘贴录入",
     status_code=202,
 )
 def paste_resume(
@@ -164,7 +164,7 @@ def paste_resume(
 @router.post(
     "/structured",
     operation_id="ingestStructuredResume",
-    summary="接入单份结构化简历",
+    summary="接入结构化简历",
     status_code=202,
 )
 def ingest_structured_resume(
@@ -177,7 +177,7 @@ def ingest_structured_resume(
 @router.get(
     "/talent-options",
     operation_id="listResumeTalentOptions",
-    summary="查询可用于归属的活跃人才",
+    summary="查询人才选项",
 )
 def list_resume_talent_options(
     params: Annotated[TalentSearch, Query()], service: Service, request_id: RequestId
@@ -188,7 +188,7 @@ def list_resume_talent_options(
     )
 
 
-@router.get("/{resume_id}", operation_id="getResume", summary="查看简历档案")
+@router.get("/{resume_id}", operation_id="getResume", summary="查看详情")
 def get_resume(
     resume_id: ResumeId,
     service: Service,
@@ -201,7 +201,7 @@ def get_resume(
 @router.get(
     "/{resume_id}/original",
     operation_id="downloadResumeOriginal",
-    summary="下载或预览原件",
+    summary="预览或下载原件",
     response_class=StreamingResponse,
     responses=Original,
 )
@@ -219,7 +219,7 @@ def download_resume_original(
 @router.get(
     "/{resume_id}/parse-tasks",
     operation_id="listResumeParseTasks",
-    summary="查看解析尝试",
+    summary="查看解析记录",
 )
 def list_resume_parse_tasks(
     resume_id: ResumeId,
@@ -233,7 +233,7 @@ def list_resume_parse_tasks(
 @router.get(
     "/{resume_id}/parse-tasks/{task_id}/evidence",
     operation_id="getResumeParseEvidence",
-    summary="查看字段原文证据",
+    summary="查看字段证据",
 )
 def get_resume_parse_evidence(
     resume_id: ResumeId,
@@ -250,7 +250,7 @@ def get_resume_parse_evidence(
 @router.get(
     "/{resume_id}/parse-tasks/{task_id}/source",
     operation_id="getResumeParseSource",
-    summary="核对指定解析任务留存的原文和引文",
+    summary="查看解析原文",
 )
 def get_resume_parse_source(
     resume_id: ResumeId,
@@ -271,7 +271,7 @@ def get_resume_parse_source(
 @router.get(
     "/{resume_id}/reparse-review",
     operation_id="getReparseReview",
-    summary="读取待复核的重新解析冲突",
+    summary="查看解析冲突",
     responses=ReviewErrors,
 )
 def get_reparse_review(
@@ -291,7 +291,7 @@ def get_reparse_review(
 @router.post(
     "/{resume_id}/reparse-review",
     operation_id="resolveReparseReview",
-    summary="提交逐项解析复核结果并确认入库",
+    summary="提交冲突复核",
     responses=ReviewErrors,
 )
 def resolve_reparse_review(
@@ -309,7 +309,7 @@ def resolve_reparse_review(
 @router.post(
     "/{resume_id}/parse-tasks",
     operation_id="retryResumeParse",
-    summary="提交重新解析",
+    summary="重新解析",
     status_code=202,
 )
 def retry_resume_parse(
@@ -325,7 +325,7 @@ def retry_resume_parse(
 @router.post(
     "/{resume_id}/cancel-parse",
     operation_id="cancelResumeParse",
-    summary="取消当前解析",
+    summary="取消解析",
 )
 def cancel_resume_parse(
     resume_id: ResumeId,
@@ -338,7 +338,7 @@ def cancel_resume_parse(
 
 
 @router.put(
-    "/{resume_id}/profile", operation_id="saveResumeProfile", summary="保存简历资料"
+    "/{resume_id}/profile", operation_id="saveResumeProfile", summary="保存档案"
 )
 def save_resume_profile(
     resume_id: ResumeId,
@@ -355,7 +355,7 @@ def save_resume_profile(
 @router.post(
     "/{resume_id}/review",
     operation_id="reviewResume",
-    summary="提交简历复核决定",
+    summary="提交复核",
     responses=ReviewErrors,
 )
 def review_resume(
@@ -377,7 +377,7 @@ def review_resume(
 @router.put(
     "/{resume_id}/identity-match-permission",
     operation_id="setResumeIdentityMatchPermission",
-    summary="设置简历身份比对许可",
+    summary="设置比对许可",
     description="撤回许可会停止身份比对并关闭待审候选。已确认的档案归属继续有效。",
     responses=ReviewErrors,
 )
@@ -395,7 +395,7 @@ def set_resume_identity_match_permission(
 @router.post(
     "/{resume_id}/talent-recheck",
     operation_id="recheckResumeTalent",
-    summary="重新依据当前简历查找人才归属",
+    summary="重新匹配人才",
     description="基于当前修订与有效身份线索重新判断，并返回最新简历详情。",
     responses=ReviewErrors,
 )
@@ -413,7 +413,7 @@ def recheck_resume_talent(
 @router.post(
     "/{resume_id}/match-candidates/{talent_id}/reject",
     operation_id="rejectResumeMatchCandidate",
-    summary="拒绝待审的简历人才候选",
+    summary="拒绝匹配候选",
     responses=ReviewErrors,
 )
 def reject_resume_match_candidate(
@@ -430,7 +430,7 @@ def reject_resume_match_candidate(
 
 
 @router.put(
-    "/{resume_id}/talent", operation_id="linkResumeTalent", summary="人工关联人才"
+    "/{resume_id}/talent", operation_id="linkResumeTalent", summary="更改人才归属"
 )
 def link_resume_talent(
     resume_id: ResumeId,

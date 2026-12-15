@@ -22,7 +22,7 @@ router = APIRouter(
 )
 
 
-@router.get("/groups", operation_id="mappingGroups", summary="按简历或原词分组查询")
+@router.get("/groups", operation_id="mappingGroups", summary="查询审核分组")
 def groups(
     params: Annotated[MappingQuery, Query()], service: Service, request_id: RequestId
 ) -> ApiResponse[MappingGroups]:
@@ -33,7 +33,7 @@ def groups(
 @router.get(
     "/occurrences",
     operation_id="mappingOccurrences",
-    summary="查看原词的出现位置与解析来源",
+    summary="分页查询词条出现记录",
 )
 def occurrences(
     params: Annotated[MappingQuery, Query()], service: Service, request_id: RequestId
@@ -44,7 +44,7 @@ def occurrences(
     )
 
 
-@router.get("/terms", operation_id="mappingTerms", summary="搜索启用的知识库标准词条")
+@router.get("/terms", operation_id="mappingTerms", summary="搜索标准词条")
 def terms(
     params: Annotated[TermSearch, Query()], service: Service, request_id: RequestId
 ) -> ApiResponse[Page[StandardTerm]]:
@@ -55,7 +55,7 @@ def terms(
 @router.post(
     "/decisions",
     operation_id="decideMapping",
-    summary="提交简历字段或语义候选的词条审核决定",
+    summary="提交映射审核",
 )
 def decide(
     body: MappingDecision, service: Service, request_id: RequestId

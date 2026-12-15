@@ -8,7 +8,7 @@ from app.schemas.knowledge.region import RegionOption
 router = APIRouter(prefix="/knowledge", tags=["地区词库"])
 
 
-@router.get("/regions", operation_id="listRegions", summary="查询启用的行政区划选项")
+@router.get("/regions", operation_id="listRegions", summary="查询行政区划")
 def regions(service: Service, request_id: RequestId) -> ApiResponse[list[RegionOption]]:
     """返回可选择的行政区划，供地区条件录入和筛选使用。"""
     return ApiResponse[list[RegionOption]].ok(service.regions(), request_id)

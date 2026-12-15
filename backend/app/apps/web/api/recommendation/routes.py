@@ -25,7 +25,7 @@ router = APIRouter(prefix="/recommendations", tags=["人才推荐"])
 @router.get(
     "/desk-projects",
     operation_id="listRecommendationDeskProjects",
-    summary="分页查询招聘中的项目，不读取历史窗口",
+    summary="分页查询项目",
 )
 def desk_projects(
     params: Annotated[RecommendationProjectSearch, Query()],
@@ -42,7 +42,7 @@ def desk_projects(
 @router.post(
     "/jobs/{job_id}/select",
     operation_id="selectRecommendationProject",
-    summary="按同一岗位版本返回项目信息与实时推荐页，画像未就绪时仅返回项目信息",
+    summary="查看推荐结果",
 )
 def select_project(
     job_id: JobId,
@@ -59,7 +59,7 @@ def select_project(
 @router.post(
     "/jobs/{job_id}/live",
     operation_id="getLiveRecommendations",
-    summary="实时推荐硬性条件全部满足且职业经历相关的人才",
+    summary="获取实时推荐",
 )
 def live_page(
     job_id: JobId,
@@ -75,7 +75,7 @@ def live_page(
 @router.post(
     "/windows/{window_id}/candidates/{talent_id}/feedback",
     operation_id="recordRecommendationFeedback",
-    summary="记录该次推荐或某条条件的反馈",
+    summary="提交推荐反馈",
 )
 def candidate_feedback(
     window_id: WindowId,

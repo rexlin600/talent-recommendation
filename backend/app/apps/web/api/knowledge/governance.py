@@ -33,7 +33,7 @@ router = APIRouter(prefix="/knowledge", tags=["知识库运营"])
 @router.get(
     "/governance/overview",
     operation_id="knowledgeOverview",
-    summary="查看词库运营统计",
+    summary="查看运营概览",
     response_model_exclude_unset=True,
 )
 def overview(
@@ -46,7 +46,7 @@ def overview(
 @router.get(
     "/directory",
     operation_id="knowledgeDirectory",
-    summary="分页检索标准词条",
+    summary="分页查询词条",
     response_model_exclude_unset=True,
 )
 def list_directory(
@@ -59,7 +59,7 @@ def list_directory(
 @router.get(
     "/entry",
     operation_id="knowledgeEntry",
-    summary="读取标准词条详情及维护历史",
+    summary="查看词条详情",
     response_model_exclude_unset=True,
 )
 def entry(
@@ -77,7 +77,7 @@ def entry(
 @router.get(
     "/sources",
     operation_id="knowledgeSources",
-    summary="查询词条的业务来源",
+    summary="分页查询词条来源",
     response_model_exclude_unset=True,
 )
 def source_list(
@@ -90,7 +90,7 @@ def source_list(
 @router.post(
     "/entry",
     operation_id="changeKnowledgeEntry",
-    summary="变更标准词条",
+    summary="更新词条",
     response_model_exclude_unset=True,
 )
 def change_entry(
@@ -103,7 +103,7 @@ def change_entry(
 @router.post(
     "/directory",
     operation_id="createKnowledgeEntry",
-    summary="新建标准词条",
+    summary="新建词条",
     response_model_exclude_unset=True,
 )
 def create_entry(
@@ -116,7 +116,7 @@ def create_entry(
 @router.get(
     "/pairs",
     operation_id="knowledgePendingPairs",
-    summary="分页查询待审核词对",
+    summary="分页查询待审词对",
     response_model_exclude_unset=True,
 )
 def pairs(
@@ -129,7 +129,7 @@ def pairs(
 @router.post(
     "/pairs",
     operation_id="resolveKnowledgePair",
-    summary="提交词对审核结果",
+    summary="审核词对",
     response_model_exclude_unset=True,
 )
 def resolve_pair(

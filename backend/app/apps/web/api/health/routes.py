@@ -8,15 +8,13 @@ from app.schemas.health.response import HealthResponse
 router = APIRouter(tags=["系统"])
 
 
-@router.get("/health", operation_id="getHealth", summary="检查 API 进程存活")
+@router.get("/health", operation_id="getHealth", summary="健康检查")
 async def get_health(request_id: RequestId) -> HealthResponse:
     """仅检查进程是否响应，不访问数据库。"""
     return HealthResponse.ok(None, request_id)
 
 
-@router.get(
-    "/ready", operation_id="getReadiness", summary="检查 Web API 的 MySQL 是否可用"
-)
+@router.get("/ready", operation_id="getReadiness", summary="就绪检查")
 def get_readiness(
     service: Service, request_id: RequestId, response: Response
 ) -> HealthResponse:

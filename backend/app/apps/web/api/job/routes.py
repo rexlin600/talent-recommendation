@@ -53,7 +53,7 @@ router = APIRouter(
 Paging = Annotated[PageRequest, Query()]
 
 
-@router.get("", operation_id="searchJobs", summary="查询岗位和招聘状态数量")
+@router.get("", operation_id="searchJobs", summary="分页查询")
 def search_jobs(
     params: Annotated[JobSearch, Query()],
     service: Service,
@@ -63,7 +63,7 @@ def search_jobs(
     return ApiResponse[JobPage].ok(service.search(params), request_id)
 
 
-@router.post("", operation_id="createJob", summary="录入岗位草稿", status_code=201)
+@router.post("", operation_id="createJob", summary="新建岗位", status_code=201)
 def create_job(
     body: CreateJob, service: Service, request_id: RequestId
 ) -> ApiResponse[JobDetail]:
@@ -71,9 +71,7 @@ def create_job(
     return ApiResponse[JobDetail].ok(service.create(body), request_id)
 
 
-@router.post(
-    "/paste", operation_id="pasteJob", summary="粘贴岗位描述并提交解析", status_code=202
-)
+@router.post("/paste", operation_id="pasteJob", summary="粘贴录入", status_code=202)
 def paste_job(
     body: PasteJob, service: Service, request_id: RequestId, background: BackgroundTasks
 ) -> ApiResponse[JobPasteReceipt]:
@@ -85,7 +83,7 @@ def paste_job(
     )
 
 
-@router.get("/batches", operation_id="listJobBatches", summary="分页查看岗位解析批次")
+@router.get("/batches", operation_id="listJobBatches", summary="分页查询批次")
 def list_batches(
     page: Paging, service: Service, request_id: RequestId
 ) -> ApiResponse[Page[JobBatchSummary]]:
@@ -97,7 +95,7 @@ def list_batches(
 
 
 @router.post(
-    "/batches", operation_id="uploadJobBatch", summary="上传岗位文件", status_code=202
+    "/batches", operation_id="uploadJobBatch", summary="上传文件", status_code=202
 )
 def upload_batch(
     service: Service,
@@ -127,9 +125,7 @@ def upload_batch(
     return ApiResponse[JobBatch].ok(JobBatch.model_validate(result), request_id)
 
 
-@router.get(
-    "/batches/{batch_id}", operation_id="getJobBatch", summary="查看批次的解析结果"
-)
+@router.get("/batches/{batch_id}", operation_id="getJobBatch", summary="查看批次详情")
 def get_batch(
     batch_id: BatchId,
     service: Service,
@@ -140,7 +136,7 @@ def get_batch(
     return ApiResponse[JobBatch].ok(JobBatch.model_validate(result), request_id)
 
 
-@router.post("/publish", operation_id="publishJobs", summary="发布一个或多个岗位")
+@router.post("/publish", operation_id="publishJobs", summary="发布岗位")
 def publish_jobs(
     body: PublishJobs,
     service: Service,
@@ -154,7 +150,7 @@ def publish_jobs(
     return ApiResponse[list[JobPublishResult]].ok(results, request_id)
 
 
-@router.get("/{job_id}", operation_id="getJob", summary="查看当前岗位档案")
+@router.get("/{job_id}", operation_id="getJob", summary="查看详情")
 def get_job(
     job_id: JobId,
     service: Service,
@@ -164,9 +160,7 @@ def get_job(
     return ApiResponse[JobDetail].ok(service.detail(int(job_id)), request_id)
 
 
-@router.get(
-    "/{job_id}/history", operation_id="listJobActivity", summary="查看近期岗位管理操作"
-)
+@router.get("/{job_id}/history", operation_id="listJobActivity", summary="查看操作记录")
 def activity(
     job_id: JobId,
     service: Service,
@@ -179,7 +173,7 @@ def activity(
 @router.put(
     "/{job_id}/facts",
     operation_id="saveJobProfile",
-    summary="保存当前岗位档案",
+    summary="保存档案",
 )
 def edit(
     job_id: JobId,
@@ -191,9 +185,7 @@ def edit(
     return ApiResponse[JobDetail].ok(service.edit(int(job_id), body), request_id)
 
 
-@router.get(
-    "/{job_id}/portrait", operation_id="getJobPortrait", summary="读取独立岗位画像"
-)
+@router.get("/{job_id}/portrait", operation_id="getJobPortrait", summary="查看画像")
 def read_portrait(
     job_id: JobId,
     service: Service,
@@ -208,7 +200,7 @@ def read_portrait(
 @router.post(
     "/{job_id}/portrait",
     operation_id="requestJobPortrait",
-    summary="提交或重试岗位画像",
+    summary="生成画像",
 )
 def request_portrait(
     job_id: JobId,
@@ -225,7 +217,7 @@ def request_portrait(
 @router.put(
     "/{job_id}/portrait",
     operation_id="calibrateJobPortrait",
-    summary="校准并即时生效岗位画像",
+    summary="校准画像",
 )
 def calibrate_portrait(
     job_id: JobId,
@@ -251,7 +243,7 @@ PortraitChangeToken = Annotated[
 @router.delete(
     "/{job_id}/portrait/conditions/{condition_id}",
     operation_id="deleteJobPortraitCondition",
-    summary="移除当前版本中的岗位画像条件",
+    summary="移除画像条件",
 )
 def delete_portrait_condition(
     job_id: JobId,
@@ -270,7 +262,7 @@ def delete_portrait_condition(
 @router.patch(
     "/{job_id}/recruiting",
     operation_id="updateJobRecruiting",
-    summary="调整招聘状态与待招人数",
+    summary="更新招聘状态",
 )
 def update_recruiting(
     job_id: JobId,
@@ -289,7 +281,7 @@ def update_recruiting(
 @router.get(
     "/{job_id}/sources",
     operation_id="listJobSources",
-    summary="查看岗位原文和解析尝试",
+    summary="查看来源列表",
 )
 def list_sources(
     job_id: JobId,
@@ -303,7 +295,7 @@ def list_sources(
 @router.post(
     "/{job_id}/sources",
     operation_id="replaceJobSource",
-    summary="补交手工来源并创建岗位草稿",
+    summary="新增岗位来源",
 )
 def replace_source(
     job_id: JobId,
@@ -342,7 +334,7 @@ def select_source(
 @router.post(
     "/{job_id}/sources/{source_id}/retry",
     operation_id="retryJobParse",
-    summary="重新解析原始岗位来源",
+    summary="重新解析",
     status_code=202,
 )
 def retry(
@@ -361,7 +353,7 @@ def retry(
 @router.get(
     "/{job_id}/sources/{source_id}/original",
     operation_id="downloadJobOriginal",
-    summary="下载岗位来源文件",
+    summary="下载原件",
     response_class=Response,
     responses={
         200: {

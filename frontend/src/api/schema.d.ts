@@ -12,7 +12,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 检查 API 进程存活
+         * 健康检查
          * @description 仅检查进程是否响应，不访问数据库。
          */
         get: operations["getHealth"];
@@ -32,7 +32,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 检查 Web API 的 MySQL 是否可用
+         * 就绪检查
          * @description 通过数据库连接检查就绪状态，响应禁止缓存。
          */
         get: operations["getReadiness"];
@@ -52,7 +52,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 查询简历和状态数量
+         * 分页查询
          * @description 按筛选条件分页返回简历，并提供各状态下的数量。
          */
         get: operations["searchResumes"];
@@ -72,13 +72,13 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 分页查看接入批次
+         * 分页查询批次
          * @description 按页列出接入批次，可凭批次 ID 查询单份文件的处理结果。
          */
         get: operations["listResumeBatches"];
         put?: never;
         /**
-         * 批量接入简历文件
+         * 批量上传
          * @description 使用 multipart/form-data 提交多份文件和批次信息，返回批次接入结果。
          */
         post: operations["uploadResumeBatch"];
@@ -96,7 +96,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 查看接入批次及文件结果
+         * 查看批次详情
          * @description 使用批次 ID 核对接入进度和各文件的结果。
          */
         get: operations["getResumeBatch"];
@@ -118,7 +118,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * 粘贴简历正文并提交解析
+         * 粘贴录入
          * @description 提交简历正文和来源信息，解析完成后按简历 ID 查询。
          */
         post: operations["pasteResume"];
@@ -138,7 +138,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * 接入单份结构化简历
+         * 接入结构化简历
          * @description 提交已经结构化的单份简历及其接入信息。
          */
         post: operations["ingestStructuredResume"];
@@ -156,7 +156,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 查询可用于归属的活跃人才
+         * 查询人才选项
          * @description 按关键词和分页条件查找可供人工关联的人才。
          */
         get: operations["listResumeTalentOptions"];
@@ -176,7 +176,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 查看简历档案
+         * 查看详情
          * @description 按简历 ID 获取当前档案、处理状态及人才归属。
          */
         get: operations["getResume"];
@@ -196,7 +196,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 下载或预览原件
+         * 预览或下载原件
          * @description 默认下载原件，指定 preview 时按支持的格式预览。
          */
         get: operations["downloadResumeOriginal"];
@@ -216,13 +216,13 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 查看解析尝试
+         * 查看解析记录
          * @description 列出同一份简历的解析任务，可按任务 ID 继续核对原文。
          */
         get: operations["listResumeParseTasks"];
         put?: never;
         /**
-         * 提交重新解析
+         * 重新解析
          * @description 根据简历当前状态重新发起解析，提交成功后可查询任务进度。
          */
         post: operations["retryResumeParse"];
@@ -240,7 +240,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 查看字段原文证据
+         * 查看字段证据
          * @description 按简历和解析任务定位字段证据，可选择遮盖联系方式。
          */
         get: operations["getResumeParseEvidence"];
@@ -260,7 +260,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 核对指定解析任务留存的原文和引文
+         * 查看解析原文
          * @description 核对指定任务保存的原文与引文，默认遮盖联系方式。
          */
         get: operations["getResumeParseSource"];
@@ -280,13 +280,13 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 读取待复核的重新解析冲突
+         * 查看解析冲突
          * @description 查看重新解析后需要人工裁决的字段差异。
          */
         get: operations["getReparseReview"];
         put?: never;
         /**
-         * 提交逐项解析复核结果并确认入库
+         * 提交冲突复核
          * @description 提交各处冲突的处理选择，确认后返回最新入库结果。
          */
         post: operations["resolveReparseReview"];
@@ -306,7 +306,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * 取消当前解析
+         * 取消解析
          * @description 请求停止当前解析任务，结果以返回的简历状态为准。
          */
         post: operations["cancelResumeParse"];
@@ -325,7 +325,7 @@ export interface paths {
         };
         get?: never;
         /**
-         * 保存简历资料
+         * 保存档案
          * @description 按当前修订保存人工修改的简历内容。
          */
         put: operations["saveResumeProfile"];
@@ -346,7 +346,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * 提交简历复核决定
+         * 提交复核
          * @description 按带类型的决定分派，保留复核校验和状态变化。
          */
         post: operations["reviewResume"];
@@ -365,7 +365,7 @@ export interface paths {
         };
         get?: never;
         /**
-         * 设置简历身份比对许可
+         * 设置比对许可
          * @description 撤回许可会停止身份比对并关闭待审候选。已确认的档案归属继续有效。
          */
         put: operations["setResumeIdentityMatchPermission"];
@@ -386,7 +386,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * 重新依据当前简历查找人才归属
+         * 重新匹配人才
          * @description 基于当前修订与有效身份线索重新判断，并返回最新简历详情。
          */
         post: operations["recheckResumeTalent"];
@@ -406,7 +406,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * 拒绝待审的简历人才候选
+         * 拒绝匹配候选
          * @description 排除本次待审的候选关系，保留人才档案。
          */
         post: operations["rejectResumeMatchCandidate"];
@@ -425,7 +425,7 @@ export interface paths {
         };
         get?: never;
         /**
-         * 人工关联人才
+         * 更改人才归属
          * @description 指定要关联的人才 ID 并提交本次归属决定。
          */
         put: operations["linkResumeTalent"];
@@ -444,13 +444,13 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 查询岗位和招聘状态数量
+         * 分页查询
          * @description 分页检索岗位，同时返回不同招聘状态的统计。
          */
         get: operations["searchJobs"];
         put?: never;
         /**
-         * 录入岗位草稿
+         * 新建岗位
          * @description 录入岗位资料并保存为草稿，后续可单独发布。
          */
         post: operations["createJob"];
@@ -470,7 +470,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * 粘贴岗位描述并提交解析
+         * 粘贴录入
          * @description 提交岗位描述文本，受理后可跟踪其解析状态。
          */
         post: operations["pasteJob"];
@@ -488,13 +488,13 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 分页查看岗位解析批次
+         * 分页查询批次
          * @description 按分页参数返回文件接入批次及其处理情况。
          */
         get: operations["listJobBatches"];
         put?: never;
         /**
-         * 上传岗位文件
+         * 上传文件
          * @description 使用 multipart/form-data 同时提交批次标识和岗位文件。
          */
         post: operations["uploadJobBatch"];
@@ -512,7 +512,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 查看批次的解析结果
+         * 查看批次详情
          * @description 按批次 ID 查看各份岗位文件的解析结果。
          */
         get: operations["getJobBatch"];
@@ -534,7 +534,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * 发布一个或多个岗位
+         * 发布岗位
          * @description 提交待发布的岗位清单，逐项查看处理结果。
          */
         post: operations["publishJobs"];
@@ -552,7 +552,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 查看当前岗位档案
+         * 查看详情
          * @description 按岗位 ID 读取最新资料、招聘状态及版本信息。
          */
         get: operations["getJob"];
@@ -572,7 +572,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 查看近期岗位管理操作
+         * 查看操作记录
          * @description 返回指定岗位近期的操作记录，供维护时核对。
          */
         get: operations["listJobActivity"];
@@ -593,7 +593,7 @@ export interface paths {
         };
         get?: never;
         /**
-         * 保存当前岗位档案
+         * 保存档案
          * @description 按当前修订保存岗位资料，防止覆盖其他人的更新。
          */
         put: operations["saveJobProfile"];
@@ -612,17 +612,17 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 读取独立岗位画像
+         * 查看画像
          * @description 读取岗位画像的当前状态、条件和变更令牌。
          */
         get: operations["getJobPortrait"];
         /**
-         * 校准并即时生效岗位画像
+         * 校准画像
          * @description 提交人工修订的画像条件，返回更新后的版本。
          */
         put: operations["calibrateJobPortrait"];
         /**
-         * 提交或重试岗位画像
+         * 生成画像
          * @description 为指定岗位提交画像构建请求，通过画像接口查看进度。
          */
         post: operations["requestJobPortrait"];
@@ -643,7 +643,7 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * 移除当前版本中的岗位画像条件
+         * 移除画像条件
          * @description 使用最新变更令牌移除指定条件，保留恢复入口。
          */
         delete: operations["deleteJobPortraitCondition"];
@@ -666,7 +666,7 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * 调整招聘状态与待招人数
+         * 更新招聘状态
          * @description 更新岗位招聘状态与待招人数，返回保存结果。
          */
         patch: operations["updateJobRecruiting"];
@@ -680,13 +680,13 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 查看岗位原文和解析尝试
+         * 查看来源列表
          * @description 按岗位查看可追溯的输入来源与各次解析结果。
          */
         get: operations["listJobSources"];
         put?: never;
         /**
-         * 补交手工来源并创建岗位草稿
+         * 新增岗位来源
          * @description 补录岗位内容作为新来源，并生成可编辑的草稿。
          */
         post: operations["replaceJobSource"];
@@ -726,7 +726,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * 重新解析原始岗位来源
+         * 重新解析
          * @description 对选定的岗位来源重新发起解析，保留来源以便追溯。
          */
         post: operations["retryJobParse"];
@@ -744,7 +744,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 下载岗位来源文件
+         * 下载原件
          * @description 按岗位和来源 ID 获取附件，响应体为文件内容。
          */
         get: operations["downloadJobOriginal"];
@@ -764,7 +764,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 查询人才档案
+         * 分页查询
          * @description 按管理条件分页检索人才，返回当前页与总数。
          */
         get: operations["listTalents"];
@@ -784,7 +784,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 查看人才及其有效关联简历
+         * 查看详情
          * @description 按人才 ID 获取档案和当前有效的关联简历。
          */
         get: operations["getTalent"];
@@ -794,7 +794,7 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * 原地修改人才管理字段
+         * 更新人才档案
          * @description 保存人才管理信息，返回修改后的档案。
          */
         patch: operations["updateTalentDirectory"];
@@ -809,7 +809,7 @@ export interface paths {
         };
         get?: never;
         /**
-         * 在人才详情中修订当前主简历
+         * 更新主简历
          * @description 按人才 ID 与简历 ID 定位当前主简历并提交修订。
          */
         put: operations["updateTalentPrimaryResume"];
@@ -828,7 +828,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 查看当前人才画像与来源证据
+         * 查看画像
          * @description 获取当前画像及支持画像结论的来源信息。
          */
         get: operations["getTalentProfile"];
@@ -850,7 +850,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * 请求重新生成人才画像
+         * 重建画像
          * @description 提交画像重建请求，后续可查询生成进度和结果。
          */
         post: operations["rebuildTalentProfile"];
@@ -868,7 +868,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 查询可用于对照的招聘中已确认岗位
+         * 查询岗位选项
          * @description 按关键词查找可用于当前人才画像对照的岗位。
          */
         get: operations["portraitJobOptions"];
@@ -890,7 +890,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * 按当前人才画像逐条核对指定岗位要求
+         * 岗位对照
          * @description 以当前画像核对所选岗位，返回每条要求的匹配情况。
          */
         post: operations["comparePortraitJob"];
@@ -908,13 +908,13 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 查看其他简历可补充的事实
+         * 查看补充事实
          * @description 查看来自其他关联简历、可补充到当前画像的事实。
          */
         get: operations["listProfileSupplements"];
         put?: never;
         /**
-         * 采纳或撤销一条补充事实
+         * 审核补充事实
          * @description 提交单条补充事实的采纳或撤销决定。
          */
         post: operations["reviewProfileSupplement"];
@@ -932,7 +932,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 分页查询招聘中的项目，不读取历史窗口
+         * 分页查询项目
          * @description 返回工作台项目列表，历史窗口需通过历史接口查询。
          */
         get: operations["listRecommendationDeskProjects"];
@@ -954,7 +954,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * 按同一岗位版本返回项目信息与实时推荐页，画像未就绪时仅返回项目信息
+         * 查看推荐结果
          * @description 同步读取所选岗位和实时推荐，画像未就绪时保留项目信息。
          */
         post: operations["selectRecommendationProject"];
@@ -974,7 +974,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * 实时推荐硬性条件全部满足且职业经历相关的人才
+         * 获取实时推荐
          * @description 按岗位和分页参数读取实时匹配结果，不创建固定推荐窗口。
          */
         post: operations["getLiveRecommendations"];
@@ -994,7 +994,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * 记录该次推荐或某条条件的反馈
+         * 提交推荐反馈
          * @description 按窗口与人才 ID 记录反馈，支持对单条推荐条件反馈。
          */
         post: operations["recordRecommendationFeedback"];
@@ -1012,7 +1012,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 按简历或原词分组查询
+         * 查询审核分组
          * @description 按分组维度和审核状态查找需要核对的业务原词。
          */
         get: operations["mappingGroups"];
@@ -1032,7 +1032,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 查看原词的出现位置与解析来源
+         * 分页查询词条出现记录
          * @description 定位原词在业务档案中的字段、上下文与解析来源。
          */
         get: operations["mappingOccurrences"];
@@ -1052,7 +1052,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 搜索启用的知识库标准词条
+         * 搜索标准词条
          * @description 按词库和关键词检索可用于绑定的标准词。
          */
         get: operations["mappingTerms"];
@@ -1074,7 +1074,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * 提交简历字段或语义候选的词条审核决定
+         * 提交映射审核
          * @description 针对选定来源提交映射决定和审核依据。
          */
         post: operations["decideMapping"];
@@ -1092,7 +1092,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 查询启用的行政区划选项
+         * 查询行政区划
          * @description 返回可选择的行政区划，供地区条件录入和筛选使用。
          */
         get: operations["listRegions"];
@@ -1112,7 +1112,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 查询画像抽取的技能候选和来源
+         * 分页查询技能候选
          * @description 按条件查看待处理技能及其在画像中的来源。
          */
         get: operations["skillCandidates"];
@@ -1134,7 +1134,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * 审核、合并或停用技能候选
+         * 审核技能候选
          * @description 通过候选编码提交审核动作及对应的目标信息。
          */
         post: operations["reviewSkillCandidate"];
@@ -1152,7 +1152,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 查看词库运营统计
+         * 查看运营概览
          * @description 按审核状态与词库汇总当前来源的处理进度。
          */
         get: operations["knowledgeOverview"];
@@ -1172,13 +1172,13 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 分页检索标准词条
+         * 分页查询词条
          * @description 按词库和筛选条件查询标准词，同时返回各目录的规模。
          */
         get: operations["knowledgeDirectory"];
         put?: never;
         /**
-         * 新建标准词条
+         * 新建词条
          * @description 在指定词库新增标准词，返回引用及更新后的知识库版本。
          */
         post: operations["createKnowledgeEntry"];
@@ -1196,13 +1196,13 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 读取标准词条详情及维护历史
+         * 查看词条详情
          * @description 按词库和引用读取关系、历史与当前修订号。
          */
         get: operations["knowledgeEntry"];
         put?: never;
         /**
-         * 变更标准词条
+         * 更新词条
          * @description 根据修订号提交维护操作，返回受影响字段的前后值。
          */
         post: operations["changeKnowledgeEntry"];
@@ -1220,7 +1220,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 查询词条的业务来源
+         * 分页查询词条来源
          * @description 按词条或原词条件检索业务出处，可选择分组显示。
          */
         get: operations["knowledgeSources"];
@@ -1240,13 +1240,13 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 分页查询待审核词对
+         * 分页查询待审词对
          * @description 只展示仍待处理且两侧词条版本有效的候选词对。
          */
         get: operations["knowledgePendingPairs"];
         put?: never;
         /**
-         * 提交词对审核结果
+         * 审核词对
          * @description 提交词对判定，发生变更时同时返回字段差异和知识库版本。
          */
         post: operations["resolveKnowledgePair"];
@@ -13475,7 +13475,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 检查 API 进程存活的结果。 */
+            /** @description 健康检查的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -13574,7 +13574,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 检查 Web API 的 MySQL 是否可用的结果。 */
+            /** @description 就绪检查的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -13716,7 +13716,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 查询简历和状态数量的结果。 */
+            /** @description 分页查询的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -13820,7 +13820,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 分页查看接入批次的结果。 */
+            /** @description 分页查询批次的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -14037,7 +14037,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 查看接入批次及文件结果的结果。 */
+            /** @description 查看批次详情的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -14351,7 +14351,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 查询可用于归属的活跃人才的结果。 */
+            /** @description 查询人才选项的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -14453,7 +14453,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 查看简历档案的结果。 */
+            /** @description 查看详情的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -14667,7 +14667,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 查看解析尝试的结果。 */
+            /** @description 查看解析记录的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -14878,7 +14878,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 查看字段原文证据的结果。 */
+            /** @description 查看字段证据的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -14985,7 +14985,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 核对指定解析任务留存的原文和引文的结果。 */
+            /** @description 查看解析原文的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -15090,7 +15090,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 读取待复核的重新解析冲突的结果。 */
+            /** @description 查看解析冲突的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -15197,7 +15197,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description 提交逐项解析复核结果并确认入库的结果。 */
+            /** @description 提交冲突复核的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -15304,7 +15304,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description 取消当前解析的结果。 */
+            /** @description 取消解析的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -15411,7 +15411,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description 保存简历资料的结果。 */
+            /** @description 保存档案的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -15511,14 +15511,14 @@ export interface operations {
             };
             cookie?: never;
         };
-        /** @description 提交简历复核决定 */
+        /** @description 提交复核 */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ConfirmResumeReview"] | components["schemas"]["RetainResumeReview"] | components["schemas"]["InvalidateResumeReview"];
             };
         };
         responses: {
-            /** @description 提交简历复核决定的结果。 */
+            /** @description 提交复核的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -15625,7 +15625,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description 设置简历身份比对许可的结果。 */
+            /** @description 设置比对许可的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -15732,7 +15732,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description 重新依据当前简历查找人才归属的结果。 */
+            /** @description 重新匹配人才的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -15841,7 +15841,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description 拒绝待审的简历人才候选的结果。 */
+            /** @description 拒绝匹配候选的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -15948,7 +15948,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description 人工关联人才的结果。 */
+            /** @description 更改人才归属的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -16066,7 +16066,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 查询岗位和招聘状态数量的结果。 */
+            /** @description 分页查询的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -16378,7 +16378,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 分页查看岗位解析批次的结果。 */
+            /** @description 分页查询批次的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -16584,7 +16584,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 查看批次的解析结果的结果。 */
+            /** @description 查看批次详情的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -16688,7 +16688,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description 发布一个或多个岗位的结果。 */
+            /** @description 发布岗位的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -16790,7 +16790,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 查看当前岗位档案的结果。 */
+            /** @description 查看详情的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -16892,7 +16892,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 查看近期岗位管理操作的结果。 */
+            /** @description 查看操作记录的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -16999,7 +16999,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description 保存当前岗位档案的结果。 */
+            /** @description 保存档案的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -17101,7 +17101,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 读取独立岗位画像的结果。 */
+            /** @description 查看画像的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -17208,7 +17208,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description 校准并即时生效岗位画像的结果。 */
+            /** @description 校准画像的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -17310,7 +17310,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 提交或重试岗位画像的结果。 */
+            /** @description 生成画像的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -17417,7 +17417,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 移除当前版本中的岗位画像条件的结果。 */
+            /** @description 移除画像条件的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -17524,7 +17524,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description 调整招聘状态与待招人数的结果。 */
+            /** @description 更新招聘状态的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -17626,7 +17626,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 查看岗位原文和解析尝试的结果。 */
+            /** @description 查看来源列表的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -17733,7 +17733,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description 补交手工来源并创建岗位草稿的结果。 */
+            /** @description 新增岗位来源的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -18176,7 +18176,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 查询人才档案的结果。 */
+            /** @description 分页查询的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -18278,7 +18278,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 查看人才及其有效关联简历的结果。 */
+            /** @description 查看详情的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -18385,7 +18385,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description 原地修改人才管理字段的结果。 */
+            /** @description 更新人才档案的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -18494,7 +18494,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description 在人才详情中修订当前主简历的结果。 */
+            /** @description 更新主简历的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -18596,7 +18596,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 查看当前人才画像与来源证据的结果。 */
+            /** @description 查看画像的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -18703,7 +18703,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description 请求重新生成人才画像的结果。 */
+            /** @description 重建画像的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -18808,7 +18808,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 查询可用于对照的招聘中已确认岗位的结果。 */
+            /** @description 查询岗位选项的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -18908,14 +18908,14 @@ export interface operations {
             };
             cookie?: never;
         };
-        /** @description 按当前人才画像逐条核对指定岗位要求 */
+        /** @description 岗位对照 */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CatalogTarget"] | components["schemas"]["ManualTarget"];
             };
         };
         responses: {
-            /** @description 按当前人才画像逐条核对指定岗位要求的结果。 */
+            /** @description 岗位对照的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -19017,7 +19017,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 查看其他简历可补充的事实的结果。 */
+            /** @description 查看补充事实的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -19124,7 +19124,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description 采纳或撤销一条补充事实的结果。 */
+            /** @description 审核补充事实的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -19230,7 +19230,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 分页查询招聘中的项目，不读取历史窗口的结果。 */
+            /** @description 分页查询项目的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -19337,7 +19337,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description 按同一岗位版本返回项目信息与实时推荐页，画像未就绪时仅返回项目信息的结果。 */
+            /** @description 查看推荐结果的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -19444,7 +19444,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description 实时推荐硬性条件全部满足且职业经历相关的人才的结果。 */
+            /** @description 获取实时推荐的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -19553,7 +19553,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description 记录该次推荐或某条条件的反馈的结果。 */
+            /** @description 提交推荐反馈的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -19677,7 +19677,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 按简历或原词分组查询的结果。 */
+            /** @description 查询审核分组的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -19801,7 +19801,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 查看原词的出现位置与解析来源的结果。 */
+            /** @description 分页查询词条出现记录的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -19911,7 +19911,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 搜索启用的知识库标准词条的结果。 */
+            /** @description 搜索标准词条的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -20015,7 +20015,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description 提交简历字段或语义候选的词条审核决定的结果。 */
+            /** @description 提交映射审核的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -20114,7 +20114,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 查询启用的行政区划选项的结果。 */
+            /** @description 查询行政区划的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -20228,7 +20228,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 查询画像抽取的技能候选和来源的结果。 */
+            /** @description 分页查询技能候选的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -20335,7 +20335,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description 审核、合并或停用技能候选的结果。 */
+            /** @description 审核技能候选的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -20434,7 +20434,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 查看词库运营统计的结果。 */
+            /** @description 查看运营概览的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -20548,7 +20548,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 分页检索标准词条的结果。 */
+            /** @description 分页查询词条的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -20652,7 +20652,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description 新建标准词条的结果。 */
+            /** @description 新建词条的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -20756,7 +20756,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 读取标准词条详情及维护历史的结果。 */
+            /** @description 查看词条详情的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -20860,7 +20860,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description 变更标准词条的结果。 */
+            /** @description 更新词条的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -20982,7 +20982,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 查询词条的业务来源的结果。 */
+            /** @description 分页查询词条来源的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -21088,7 +21088,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 分页查询待审核词对的结果。 */
+            /** @description 分页查询待审词对的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -21192,7 +21192,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description 提交词对审核结果的结果。 */
+            /** @description 审核词对的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */

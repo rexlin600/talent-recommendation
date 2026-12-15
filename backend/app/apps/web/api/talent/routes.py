@@ -29,7 +29,7 @@ router = APIRouter(
 )
 
 
-@router.get("", operation_id="listTalents", summary="查询人才档案")
+@router.get("", operation_id="listTalents", summary="分页查询")
 def search(
     params: Annotated[TalentDirectorySearch, Query()],
     service: Service,
@@ -42,7 +42,7 @@ def search(
 @router.get(
     "/{talent_id}",
     operation_id="getTalent",
-    summary="查看人才及其有效关联简历",
+    summary="查看详情",
     responses={
         404: {"model": ApiResponse[ErrorDetails], "description": "人才档案不存在"}
     },
@@ -57,7 +57,7 @@ def detail(
 
 
 @router.patch(
-    "/{talent_id}", operation_id="updateTalentDirectory", summary="原地修改人才管理字段"
+    "/{talent_id}", operation_id="updateTalentDirectory", summary="更新人才档案"
 )
 def patch_directory(
     talent_id: TalentId,
@@ -74,7 +74,7 @@ def patch_directory(
 @router.put(
     "/{talent_id}/primary-resume/{resume_id}/profile",
     operation_id="updateTalentPrimaryResume",
-    summary="在人才详情中修订当前主简历",
+    summary="更新主简历",
 )
 def revise_primary(
     talent_id: TalentId,
@@ -92,7 +92,7 @@ def revise_primary(
 @router.get(
     "/{talent_id}/profile",
     operation_id="getTalentProfile",
-    summary="查看当前人才画像与来源证据",
+    summary="查看画像",
     responses={404: {"model": ApiResponse[ErrorDetails]}},
 )
 def profile(
@@ -108,7 +108,7 @@ def profile(
 @router.post(
     "/{talent_id}/profile/rebuild",
     operation_id="rebuildTalentProfile",
-    summary="请求重新生成人才画像",
+    summary="重建画像",
     responses={
         404: {"model": ApiResponse[ErrorDetails]},
         409: {"model": ApiResponse[ErrorDetails]},
@@ -129,7 +129,7 @@ def rebuild(
 @router.get(
     "/{talent_id}/profile/job-options",
     operation_id="portraitJobOptions",
-    summary="查询可用于对照的招聘中已确认岗位",
+    summary="查询岗位选项",
 )
 def job_options(
     talent_id: TalentId,
@@ -148,7 +148,7 @@ def job_options(
 @router.post(
     "/{talent_id}/profile/job-comparison",
     operation_id="comparePortraitJob",
-    summary="按当前人才画像逐条核对指定岗位要求",
+    summary="岗位对照",
     responses={
         404: {"model": ApiResponse[ErrorDetails]},
         409: {"model": ApiResponse[ErrorDetails]},
@@ -169,7 +169,7 @@ def job_comparison(
 @router.get(
     "/{talent_id}/profile/supplements",
     operation_id="listProfileSupplements",
-    summary="查看其他简历可补充的事实",
+    summary="查看补充事实",
 )
 def supplements(
     talent_id: TalentId,
@@ -185,7 +185,7 @@ def supplements(
 @router.post(
     "/{talent_id}/profile/supplements",
     operation_id="reviewProfileSupplement",
-    summary="采纳或撤销一条补充事实",
+    summary="审核补充事实",
 )
 def review_supplement(
     talent_id: TalentId,

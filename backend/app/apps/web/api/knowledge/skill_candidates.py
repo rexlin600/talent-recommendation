@@ -15,7 +15,7 @@ from app.schemas.knowledge.skill_candidates import (
 router = APIRouter(prefix="/knowledge/skill-candidates", tags=["技能词库审核"])
 
 
-@router.get("", operation_id="skillCandidates", summary="查询画像抽取的技能候选和来源")
+@router.get("", operation_id="skillCandidates", summary="分页查询技能候选")
 def list_skills(
     query: Annotated[SkillCandidateQuery, Query()],
     service: Service,
@@ -28,7 +28,7 @@ def list_skills(
 @router.post(
     "/{code}/decisions",
     operation_id="reviewSkillCandidate",
-    summary="审核、合并或停用技能候选",
+    summary="审核技能候选",
 )
 def review(
     code: Annotated[str, Path(description="待审核的技能候选编码")],
