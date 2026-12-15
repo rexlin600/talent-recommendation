@@ -117,7 +117,7 @@ class ResumeWorkflowTests(unittest.TestCase):
     def upload(self, files, *, batch_key=None, want=202):
         key = batch_key or str(uuid4())
         response = self.client.post(
-            BASE + "/batches",
+            "/v1/files/uploads/resume",
             data={
                 "metadata": json.dumps({"batchKey": key, "identityMatchAllowed": False})
             },
@@ -328,7 +328,7 @@ class ResumeWorkflowTests(unittest.TestCase):
         }
         batch = self.envelope(
             self.client.post(
-                BASE + "/batches",
+                "/v1/files/uploads/resume",
                 data={
                     "metadata": json.dumps(
                         {"batchKey": str(uuid4()), "identityMatchAllowed": True}
@@ -784,7 +784,7 @@ class ResumeWorkflowTests(unittest.TestCase):
         with database_lock(self.engine, "resume-intake") as acquired:
             self.assertTrue(acquired)
             response = self.client.post(
-                BASE + "/batches",
+                "/v1/files/uploads/resume",
                 headers={"Content-Type": "multipart/form-data; boundary=test-boundary"},
                 content=unconsumed_multipart(),
             )
@@ -817,7 +817,7 @@ class ResumeWorkflowTests(unittest.TestCase):
                 base_url="http://test",
             ) as client:
                 return await client.post(
-                    BASE + "/batches",
+                    "/v1/files/uploads/resume",
                     content=multipart(),
                     headers={
                         "Content-Type": "multipart/form-data; boundary=test-boundary"

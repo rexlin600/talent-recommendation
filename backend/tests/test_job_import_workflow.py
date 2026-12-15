@@ -207,7 +207,7 @@ class JobImportTests(unittest.TestCase):
 
         def upload(text):
             return self.http.post(
-                "/v1/jobs/batches",
+                "/v1/files/uploads/job",
                 data={"batchKey": key},
                 files=[
                     ("files", ("职位.csv", tabular, "text/csv")),
@@ -542,7 +542,7 @@ class JobImportTests(unittest.TestCase):
         raw = f"{first_lines}\n{'补' * MAX_JOB_TEXT}\n{tail}"
         original = raw.encode("utf-8")
         response = self.http.post(
-            "/v1/jobs/batches",
+            "/v1/files/uploads/job",
             data={"batchKey": uuid4().hex},
             files=[("files", ("长正文.txt", original, "text/plain"))],
         )

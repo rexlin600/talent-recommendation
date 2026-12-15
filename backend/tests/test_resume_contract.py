@@ -9,6 +9,7 @@ from fastapi import APIRouter
 from fastapi.responses import StreamingResponse
 from fastapi.testclient import TestClient
 
+from app.apps.web.api.file_upload import router as file_router
 from app.apps.web.api.resume.routes import router
 from app.common.enums.resume_enums import ResumeChannel, ResumeStatus
 from app.core.http import create_http_app
@@ -28,6 +29,7 @@ from app.schemas.resume.response import (
 from app.services.resume.intake import IntakeService
 
 BASE = "/v1/resumes"
+UPLOAD = "/v1/files/uploads/resume"
 NOW = datetime(2026, 12, 1, 0, tzinfo=UTC)
 BATCH_KEY = UUID("00000000-0000-4000-8000-000000000001")
 BIG_ID = str(2**63 - 1)
@@ -37,6 +39,7 @@ class ResumeContractTests(unittest.TestCase):
     def setUp(self):
         api = APIRouter(prefix="/v1")
         api.include_router(router)
+        api.include_router(file_router)
         self.app = create_http_app("测试", api)
         self.service = Mock()
         self.app.state.resume_service = self.service
@@ -209,7 +212,7 @@ class ResumeContractTests(unittest.TestCase):
             with self.subTest(count=count):
                 data = self.envelope(
                     self.client.post(
-                        BASE + "/batches",
+                        UPLOAD,
                         data=form,
                         files=[item] * count,
                     ),
@@ -223,7 +226,7 @@ class ResumeContractTests(unittest.TestCase):
                     ["body", "files"],
                     self.invalid(
                         self.client.post(
-                            BASE + "/batches",
+                            UPLOAD,
                             files=[("metadata", (None, form["metadata"]))]
                             + [item] * count,
                         )
@@ -235,7 +238,7 @@ class ResumeContractTests(unittest.TestCase):
         self.service.upload_batch.return_value = self.batch()
         self.envelope(
             self.client.post(
-                BASE + "/batches",
+                UPLOAD,
                 data={
                     "metadata": json.dumps(
                         {"batchKey": str(BATCH_KEY), "authorized": True}
@@ -263,7 +266,7 @@ class ResumeContractTests(unittest.TestCase):
             with self.subTest(metadata=metadata):
                 fields = self.invalid(
                     self.client.post(
-                        BASE + "/batches",
+                        UPLOAD,
                         data={"metadata": metadata},
                         files=[item],
                     )
@@ -274,7 +277,7 @@ class ResumeContractTests(unittest.TestCase):
     def test_multipart_resource_limit_failure_uses_error_envelope(self):
         self.service.upload_batch.side_effect = BusinessError(ErrorCode.RESOURCE_LIMIT)
         response = self.client.post(
-            BASE + "/batches",
+            UPLOAD,
             data={"metadata": json.dumps({"batchKey": str(BATCH_KEY)})},
             files=[("files", ("synthetic.txt", b"test text", "text/plain"))],
         )
@@ -641,7 +644,7 @@ class ResumeContractTests(unittest.TestCase):
             "/{resume_id}/restore",
         ):
             self.assertNotIn(BASE + retired, paths)
-        upload = paths[BASE + "/batches"]["post"]
+        upload = paths["/v1/files/uploads/{purpose}"]["post"]
         multipart = upload["requestBody"]["content"]["multipart/form-data"]["schema"][
             "$ref"
         ]
@@ -649,7 +652,7 @@ class ResumeContractTests(unittest.TestCase):
         self.assertEqual(
             (properties["files"]["minItems"], properties["files"]["maxItems"]), (1, 100)
         )
-        self.assertEqual(properties["metadata"]["contentMediaType"], "application/json")
+        self.assertIn("application/json", json.dumps(properties["metadata"]))
         binary = {"schema": {"type": "string", "format": "binary"}}
         original = paths[BASE + "/{resume_id}/original"]["get"]
         self.assertEqual(

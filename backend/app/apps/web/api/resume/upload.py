@@ -6,7 +6,6 @@ from hashlib import sha256
 
 from fastapi import Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.routing import APIRoute
 from starlette.formparsers import MultiPartException, MultiPartParser
 
 from app.common.constants.resume_constants import UPLOAD_MAX_BYTES, UPLOAD_MAX_FILES
@@ -70,77 +69,69 @@ class ResumeMultipartParser(MultiPartParser):
         self.complete = True
 
 
-class ResumeUploadRoute(APIRoute):
-    def get_route_handler(self):
-        route_handler = super().get_route_handler()
-        if self.endpoint.__name__ != "upload_resume_batch":
-            return route_handler
-
-        async def upload(request: Request):
-            guard = getattr(request.app.state, "resume_upload_guard", None)
-            if guard is None:
-                return await route_handler(request)
-            content_type = (
-                request.headers.get("content-type", "")
-                .partition(";")[0]
-                .strip()
-                .lower()
+def resume_upload_handler(route_handler):
+    async def upload(request: Request):
+        guard = getattr(request.app.state, "resume_upload_guard", None)
+        if guard is None:
+            return await route_handler(request)
+        content_type = (
+            request.headers.get("content-type", "").partition(";")[0].strip().lower()
+        )
+        if content_type != "multipart/form-data":
+            raise RequestValidationError(
+                [
+                    {
+                        "loc": ("body", "files"),
+                        "msg": "上传必须使用 multipart/form-data",
+                        "type": "value_error",
+                    }
+                ]
             )
-            if content_type != "multipart/form-data":
-                raise RequestValidationError(
-                    [
-                        {
-                            "loc": ("body", "files"),
-                            "msg": "上传必须使用 multipart/form-data",
-                            "type": "value_error",
-                        }
-                    ]
+        length = request.headers.get("content-length", "")
+        if (
+            length.isascii()
+            and length.isdecimal()
+            and (
+                len(length.lstrip("0")) > 18
+                or int(length.lstrip("0") or "0") > MAX_BODY_BYTES
+            )
+        ):
+            raise BusinessError(ErrorCode.RESOURCE_LIMIT)
+        with guard():
+            async with aclosing(bounded_body(request)) as stream:
+                parser = ResumeMultipartParser(
+                    request.headers,
+                    stream,
+                    max_files=UPLOAD_MAX_FILES,
+                    max_fields=1,
+                    max_part_size=16 * 1024,
                 )
-            length = request.headers.get("content-length", "")
-            if (
-                length.isascii()
-                and length.isdecimal()
-                and (
-                    len(length.lstrip("0")) > 18
-                    or int(length.lstrip("0") or "0") > MAX_BODY_BYTES
-                )
-            ):
-                raise BusinessError(ErrorCode.RESOURCE_LIMIT)
-            with guard():
-                async with aclosing(bounded_body(request)) as stream:
-                    parser = ResumeMultipartParser(
-                        request.headers,
-                        stream,
-                        max_files=UPLOAD_MAX_FILES,
-                        max_fields=1,
-                        max_part_size=16 * 1024,
-                    )
-                    try:
-                        form = await parser.parse()
-                    except MultiPartException:
-                        raise RequestValidationError(
-                            [
-                                {
-                                    "loc": ("body", "files"),
-                                    "msg": "上传文件数量或表单格式有误",
-                                    "type": "value_error",
-                                }
-                            ]
-                        ) from None
                 try:
-                    if not getattr(parser, "complete", False):
-                        raise RequestValidationError(
-                            [
-                                {
-                                    "loc": ("body", "files"),
-                                    "msg": "上传传输不完整",
-                                    "type": "value_error",
-                                }
-                            ]
-                        )
-                    request._form = form
-                    return await route_handler(request)
-                finally:
-                    await form.close()
+                    form = await parser.parse()
+                except MultiPartException:
+                    raise RequestValidationError(
+                        [
+                            {
+                                "loc": ("body", "files"),
+                                "msg": "上传文件数量或表单格式有误",
+                                "type": "value_error",
+                            }
+                        ]
+                    ) from None
+            try:
+                if not getattr(parser, "complete", False):
+                    raise RequestValidationError(
+                        [
+                            {
+                                "loc": ("body", "files"),
+                                "msg": "上传传输不完整",
+                                "type": "value_error",
+                            }
+                        ]
+                    )
+                request._form = form
+                return await route_handler(request)
+            finally:
+                await form.close()
 
-        return upload
+    return upload

@@ -82,6 +82,9 @@ class DocumentationTests(unittest.IsolatedAsyncioTestCase):
             (root + "/jobs/{job_id}/live", "post"),
             (root + "/windows/{window_id}/candidates/{talent_id}/feedback", "post"),
             ("/v1/jobs/publish", "post"),
+            ("/v1/files/uploads/{purpose}", "post"),
+            ("/v1/jobs/batches", "get"),
+            ("/v1/resumes/batches", "get"),
             ("/v1/resumes/{resume_id}/review", "post"),
             ("/v1/resumes/structured", "post"),
             ("/v1/resumes/{resume_id}/identity-match-permission", "put"),
@@ -97,3 +100,5 @@ class DocumentationTests(unittest.IsolatedAsyncioTestCase):
             "/v1/resumes/{resume_id}/invalidate",
         ):
             self.assertNotIn(path, paths)
+        for path in ("/v1/jobs/batches", "/v1/resumes/batches"):
+            self.assertNotIn("post", paths[path])

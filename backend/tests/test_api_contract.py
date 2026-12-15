@@ -59,8 +59,8 @@ class ApiContractTests(unittest.IsolatedAsyncioTestCase):
             schema["paths"]["/v1/resumes"]["get"]["operationId"], "searchResumes"
         )
         self.assertEqual(
-            schema["paths"]["/v1/resumes/batches"]["post"]["operationId"],
-            "uploadResumeBatch",
+            schema["paths"]["/v1/files/uploads/{purpose}"]["post"]["operationId"],
+            "uploadFiles",
         )
 
     async def test_readiness_tracks_database_outage_and_recovery(self):

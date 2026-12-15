@@ -1,5 +1,6 @@
 from fastapi import APIRouter
 
+from app.apps.web.api.file_upload import router as file_router
 from app.apps.web.api.health.routes import router as health_router
 from app.apps.web.api.job.routes import router as job_router
 from app.apps.web.api.knowledge.governance import router as governance_router
@@ -14,6 +15,7 @@ from app.apps.web.api.talent.routes import router as talent_router
 
 api_router = APIRouter(prefix="/v1")
 api_router.include_router(health_router)
+api_router.include_router(file_router)
 api_router.include_router(resume_router)
 api_router.include_router(job_router)
 api_router.include_router(talent_router)

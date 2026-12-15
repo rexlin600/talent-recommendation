@@ -6,6 +6,7 @@ export interface Page<T> {
 }
 
 const services: Record<string, string> = {
+  files: '文件',
   resumes: '简历',
   jobs: '岗位',
   talents: '人才',

@@ -1,4 +1,5 @@
 import { createApi, withQuery, type Page } from './client'
+import { uploadFiles } from './files'
 import type { components, operations } from './schema'
 
 type Schema = components['schemas']
@@ -75,7 +76,7 @@ export const resumeIngestMethodLabels: Record<Schema['IngestMethod'], string> = 
   5: '其他',
 }
 
-const { get, send, upload } = createApi(base)
+const { get, send } = createApi(base)
 
 const resumePath = (id: string) => '/' + segment(id)
 const action = (id: string, name: string, body: ResumeAction) =>
@@ -88,10 +89,7 @@ export const resumeApi = {
     get<Page<BatchSummary>>(withQuery('/batches', { pageNo, pageSize }), signal),
   batch: (id: string, signal?: AbortSignal) => get<BatchDetail>('/batches/' + segment(id), signal),
   uploadBatch(metadata: IntakeMetadata, files: readonly File[]) {
-    const form = new FormData()
-    form.set('metadata', JSON.stringify(metadata))
-    for (const file of files) form.append('files', file)
-    return upload<BatchDetail>('/batches', form)
+    return uploadFiles<BatchDetail>('resume', files, { metadata: JSON.stringify(metadata) })
   },
   detail: (id: string, signal?: AbortSignal) => get<ResumeDetail>(resumePath(id), signal),
   attempts: (id: string, signal?: AbortSignal) =>

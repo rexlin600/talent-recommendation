@@ -19,6 +19,7 @@ def _contains_resume_data(path: str) -> bool:
     return any(
         path == base or path.startswith(base + "/")
         for base in (
+            "/v1/files",
             "/v1/resumes",
             "/v1/jobs",
             "/v1/talents",

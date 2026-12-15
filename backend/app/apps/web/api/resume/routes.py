@@ -3,18 +3,12 @@ from typing import Annotated
 from fastapi import (
     APIRouter,
     BackgroundTasks,
-    File,
-    Form,
     Query,
-    UploadFile,
 )
 from fastapi.responses import Response, StreamingResponse
-from pydantic import Json
 
 from app.apps.web.api.dependencies import ResumeServiceDependency as Service
 from app.apps.web.api.parameters import BatchId, ParseTaskId, ResumeId, TalentId
-from app.apps.web.api.resume.upload import ResumeUploadRoute
-from app.common.constants.resume_constants import UPLOAD_MAX_FILES
 from app.common.enums.resume_enums import ResumeStatus
 from app.common.util.request_util import RequestId
 from app.schemas.common.request import PageRequest
@@ -22,7 +16,6 @@ from app.schemas.common.response import ApiResponse, ErrorDetails, Page
 from app.schemas.resume.request import (
     ConfirmResumeReview,
     IdentityMatchPermission,
-    IntakeMetadata,
     InvalidateResumeReview,
     LinkTalent,
     PastedResume,
@@ -52,7 +45,6 @@ router = APIRouter(
     prefix="/resumes",
     tags=["简历管理"],
     responses={422: {"model": ApiResponse[ErrorDetails]}},
-    route_class=ResumeUploadRoute,
 )
 
 
@@ -89,35 +81,6 @@ def search_resumes(
 ) -> ApiResponse[ResumeList]:
     """按筛选条件分页返回简历，并提供各状态下的数量。"""
     return ApiResponse[ResumeList].ok(service.search(params), request_id)
-
-
-@router.post(
-    "/batches",
-    operation_id="uploadResumeBatch",
-    summary="批量上传",
-    status_code=202,
-    responses={413: {"model": ApiResponse[ErrorDetails]}},
-)
-def upload_resume_batch(
-    service: Service,
-    request_id: RequestId,
-    files: Annotated[
-        list[UploadFile],
-        File(
-            description="待接入的简历文件，按上传顺序逐份处理",
-            min_length=1,
-            max_length=UPLOAD_MAX_FILES,
-        ),
-    ],
-    metadata: Annotated[
-        Json[IntakeMetadata],
-        Form(description="批次接入信息的 JSON 字符串"),
-    ],
-) -> ApiResponse[BatchDetail]:
-    """使用 multipart/form-data 提交多份文件和批次信息，返回批次接入结果。"""
-    return ApiResponse[BatchDetail].ok(
-        service.upload_batch(metadata, files), request_id
-    )
 
 
 @router.get("/batches", operation_id="listResumeBatches", summary="分页查询批次")

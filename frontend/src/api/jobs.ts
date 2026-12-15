@@ -1,4 +1,5 @@
 import { createApi, withQuery } from './client'
+import { uploadFiles } from './files'
 import type { components, operations } from './schema'
 import { parseStatusLabels } from './resumes'
 
@@ -70,7 +71,7 @@ const factsPath = (id: string) => jobPath(id) + '/facts'
 export const jobError = (error: unknown, fallback = '岗位操作未完成，请重试。') =>
   error instanceof Error && error.name !== 'AbortError' ? error.message : fallback
 
-const { get, send, upload } = createApi(base)
+const { get, send } = createApi(base)
 
 export const jobApi = {
   paste: (body: Schema['PasteJob']) => send<JobPasteReceipt>('/paste', 'POST', body),
@@ -106,10 +107,7 @@ export const jobApi = {
     get<Schema['Page_JobBatchSummary_']>(withQuery('/batches', { pageNo, pageSize }), signal),
   batch: (id: string, signal?: AbortSignal) => get<JobBatch>('/batches/' + segment(id), signal),
   upload(files: File[], batchKey: string) {
-    const form = new FormData()
-    for (const file of files) form.append('files', file)
-    form.set('batchKey', batchKey)
-    return upload<JobBatch>('/batches', form)
+    return uploadFiles<JobBatch>('job', files, { batchKey })
   },
 }
 

@@ -12,6 +12,7 @@ from app.schemas.common.response import ApiResponse, Page
 
 TAGS = {
     "系统": "进程存活与依赖就绪检查。",
+    "文件管理": "统一上传简历和岗位文件。",
     "简历管理": "接入文件与正文、解析复核、维护档案及人才归属。",
     "岗位管理": "维护岗位来源、发布状态、岗位画像与招聘条件。",
     "人才管理": "查询人才档案、修订主简历、核对画像证据和岗位要求。",
@@ -34,8 +35,7 @@ _RESPONSE_DESCRIPTIONS = {
     "503": "服务或所依赖的组件暂不可用。",
 }
 _GENERATED_MODELS = {
-    "Body_uploadJobBatch": "岗位文件及调用方批次标识。",
-    "Body_uploadResumeBatch": "简历文件及批次接入信息。",
+    "Body_uploadFiles": "按用途提交文件；简历传接入信息，岗位传批次标识。",
     "JsonValue": "可序列化的 JSON 值，包括对象、数组、标量和空值。",
 }
 

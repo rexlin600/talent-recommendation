@@ -6,15 +6,11 @@ from urllib.parse import quote
 from fastapi import (
     APIRouter,
     BackgroundTasks,
-    File,
-    Form,
     Query,
-    UploadFile,
 )
 from fastapi.responses import Response
 
 from app.apps.web.api.dependencies import JobServiceDependency as Service
-from app.apps.web.api.job.upload import JobUploadRoute
 from app.apps.web.api.parameters import BatchId, ConditionId, JobId, JobSourceId
 from app.common.util.file_util import upload_name
 from app.common.util.request_util import RequestId
@@ -40,12 +36,10 @@ from app.schemas.job.archive import (
     UpdateRecruiting,
 )
 from app.schemas.job.portrait import JobPortraitView, UpdateJobPortrait
-from app.services.job.intake import MAX_BATCH_FILES
 
 router = APIRouter(
     prefix="/jobs",
     tags=["岗位管理"],
-    route_class=JobUploadRoute,
     responses={422: {"model": ApiResponse[ErrorDetails]}},
 )
 
@@ -92,37 +86,6 @@ def list_batches(
     return ApiResponse[Page[JobBatchSummary]].ok(
         Page[JobBatchSummary].model_validate(result), request_id
     )
-
-
-@router.post(
-    "/batches", operation_id="uploadJobBatch", summary="上传文件", status_code=202
-)
-def upload_batch(
-    service: Service,
-    request_id: RequestId,
-    background: BackgroundTasks,
-    files: Annotated[
-        list[UploadFile],
-        File(
-            description="待接入的岗位文件，按上传顺序逐份处理",
-            min_length=1,
-            max_length=MAX_BATCH_FILES,
-        ),
-    ],
-    batch_key: Annotated[
-        str,
-        Form(
-            alias="batchKey",
-            description="调用方提供的批次标识，用于识别重复提交",
-            min_length=1,
-            max_length=128,
-        ),
-    ],
-) -> ApiResponse[JobBatch]:
-    """使用 multipart/form-data 同时提交批次标识和岗位文件。"""
-    result = service.intake.upload_batch(batch_key, files)
-    background.add_task(service.intake.kick, batch_id=int(result["id"]))
-    return ApiResponse[JobBatch].ok(JobBatch.model_validate(result), request_id)
 
 
 @router.get("/batches/{batch_id}", operation_id="getJobBatch", summary="查看批次详情")
