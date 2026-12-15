@@ -9,7 +9,8 @@ from fastapi import APIRouter
 from fastapi.responses import StreamingResponse
 from fastapi.testclient import TestClient
 
-from app.apps.web.api.file_upload import router as file_router
+from app.apps.web.api.files.routes import router as file_router
+from app.apps.web.api.parsing.routes import router as parsing_router
 from app.apps.web.api.resume.routes import router
 from app.common.enums.resume_enums import ResumeChannel, ResumeStatus
 from app.core.http import create_http_app
@@ -40,6 +41,7 @@ class ResumeContractTests(unittest.TestCase):
         api = APIRouter(prefix="/v1")
         api.include_router(router)
         api.include_router(file_router)
+        api.include_router(parsing_router)
         self.app = create_http_app("测试", api)
         self.service = Mock()
         self.app.state.resume_service = self.service
@@ -62,14 +64,16 @@ class ResumeContractTests(unittest.TestCase):
         self.service.retry.return_value = self.detail()
         self.envelope(
             self.client.post(
-                BASE + f"/{BIG_ID}/parse-tasks", json={"expectedRevision": 7}
+                f"/v1/parsing/records/{BIG_ID}/retry",
+                json={"purpose": "resume", "expectedRevision": 7},
             ),
             202,
         )
         self.assertEqual(self.service.retry.call_args.args[1].reason, "重新解析")
         self.assertEqual(
             self.client.post(
-                BASE + f"/{BIG_ID}/cancel-parse", json={"expectedRevision": 7}
+                f"/v1/parsing/resumes/{BIG_ID}/cancel-parse",
+                json={"expectedRevision": 7},
             ).status_code,
             422,
         )
@@ -471,7 +475,8 @@ class ResumeContractTests(unittest.TestCase):
         )
         source = self.envelope(
             self.client.get(
-                f"{BASE}/{BIG_ID}/parse-tasks/7/source", params={"maskContacts": "true"}
+                f"/v1/parsing/resumes/{BIG_ID}/parse-tasks/7/source",
+                params={"maskContacts": "true"},
             ),
             200,
         )
@@ -492,7 +497,10 @@ class ResumeContractTests(unittest.TestCase):
             page_size=20,
         )
         self.assertEqual(
-            self.envelope(self.client.get(BASE + "/batches"), 200)["list"][0]["id"], "7"
+            self.envelope(self.client.get("/v1/parsing/batches/resume"), 200)["list"][
+                0
+            ]["id"],
+            "7",
         )
         data = self.envelope(
             self.client.get(BASE + "/talent-options", params={"q": "测试"}), 200
@@ -507,7 +515,7 @@ class ResumeContractTests(unittest.TestCase):
             media_type="application/octet-stream",
             headers={"Content-Disposition": 'attachment; filename="original.pdf"'},
         )
-        response = self.client.get(f"{BASE}/{BIG_ID}/original")
+        response = self.client.get(f"/v1/files/originals/resume/{BIG_ID}")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.headers["Content-Type"], "application/octet-stream")
         self.assertIn("original.pdf", response.headers["Content-Disposition"])
@@ -526,7 +534,7 @@ class ResumeContractTests(unittest.TestCase):
         store.open.side_effect = lambda key, data=content: BytesIO(data)
         intake = IntakeService(MagicMock(), Mock(resume_object_prefix="resume"), store)
         self.app.state.resume_service = intake
-        path = f"{BASE}/{BIG_ID}/original"
+        path = f"/v1/files/originals/resume/{BIG_ID}"
         with patch("app.services.resume.intake.ResumeDAO") as dao:
             dao.return_value.get.return_value = {
                 "file_id": "original",
@@ -586,7 +594,7 @@ class ResumeContractTests(unittest.TestCase):
         self.app.state.resume_service = IntakeService(
             MagicMock(), Mock(resume_object_prefix="resume"), store
         )
-        path = f"{BASE}/{BIG_ID}/original"
+        path = f"/v1/files/originals/resume/{BIG_ID}"
         email = (
             b"From: candidate@example.test\r\nMIME-Version: 1.0\r\n"
             b"Content-Type: text/plain; charset=utf-8\r\n\r\n"
@@ -654,9 +662,10 @@ class ResumeContractTests(unittest.TestCase):
         )
         self.assertIn("application/json", json.dumps(properties["metadata"]))
         binary = {"schema": {"type": "string", "format": "binary"}}
-        original = paths[BASE + "/{resume_id}/original"]["get"]
+        original = paths["/v1/files/originals/{purpose}/{record_id}"]["get"]
         self.assertEqual(
-            {p["name"] for p in original["parameters"]}, {"resume_id", "preview"}
+            {p["name"] for p in original["parameters"]},
+            {"purpose", "record_id", "sourceId", "preview"},
         )
         original_content = original["responses"]["200"]["content"]
         self.assertEqual(original_content["application/octet-stream"], binary)

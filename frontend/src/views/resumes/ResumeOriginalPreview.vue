@@ -1,7 +1,7 @@
 <script setup lang="ts">
+import { originalFileHref } from '../../api/files'
 import { Close, Document, FullScreen, ScaleToOriginal } from '@element-plus/icons-vue'
 import { computed, ref, useId } from 'vue'
-import { resumeApi } from '../../api/resumes'
 
 const props = defineProps<{ resumeId: string; fileName?: string; label?: string }>()
 
@@ -15,7 +15,7 @@ const headingId = useId()
 const isPdf = computed(() => /\.pdf$/i.test(props.fileName || ''))
 const isImage = computed(() => /\.(?:bmp|gif|jpe?g|png)$/i.test(props.fileName || ''))
 const pdfUnavailable = computed(() => isPdf.value && navigator.pdfViewerEnabled === false)
-const previewHref = computed(() => resumeApi.originalPreviewHref(props.resumeId))
+const previewHref = computed(() => originalFileHref({ purpose: 'resume', id: props.resumeId }, true))
 const previewMessage = computed(
   () => previewError.value || (pdfUnavailable.value ? '当前浏览器无法在线预览 PDF，可下载原件后查看。' : ''),
 )
@@ -85,7 +85,7 @@ function onImageError() {
           <div class="drawer-controls">
             <a
               class="register-button original-preview-download"
-              :href="resumeApi.originalHref(resumeId)"
+              :href="originalFileHref({ purpose: 'resume', id: resumeId })"
               download
               >下载原件</a
             >

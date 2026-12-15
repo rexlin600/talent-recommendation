@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { originalFileHref } from '../../api/files'
+import { parsingApi } from '../../api/parsing'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   jobApi,
@@ -279,7 +281,7 @@ watch(
     async function load(polling = false) {
       const results = await Promise.allSettled([
         jobApi.detail(props.id, controller.signal),
-        jobApi.sources(props.id, controller.signal),
+        parsingApi.history('job', props.id, controller.signal),
       ])
       if (controller.signal.aborted) return
       const [detail, sourceList] = results
@@ -808,8 +810,19 @@ function discardAndReload() {
               <h3>岗位原文</h3>
               <div class="job-detail-states">
                 <a
+                  v-if="
+                    shownSource?.originalUrl &&
+                    /^(pdf|png|jpe?g|gif|bmp|txt)$/i.test(shownSource.fileExtension?.replace(/^\./, '') ?? '')
+                  "
+                  :href="originalFileHref({ purpose: 'job', id: id, sourceId: shownSource.id }, true)"
+                  class="register-button"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  >预览原件</a
+                >
+                <a
                   v-if="shownSource?.originalUrl"
-                  :href="jobApi.originalHref(id, shownSource.id)"
+                  :href="originalFileHref({ purpose: 'job', id: id, sourceId: shownSource.id })"
                   class="register-button record-original-download"
                   >下载原件</a
                 >
@@ -996,7 +1009,12 @@ function discardAndReload() {
                 type="button"
                 class="text-button"
                 :disabled="busy"
-                @click="mutate(() => jobApi.retry(id, source.id), '已提交重新解析。')"
+                @click="
+                  mutate(
+                    () => parsingApi.retry<'job'>(id, { purpose: 'job', sourceId: source.id }),
+                    '已提交重新解析。',
+                  )
+                "
               >
                 重新解析
               </button>
@@ -1028,7 +1046,12 @@ function discardAndReload() {
                   type="button"
                   class="text-button"
                   :disabled="busy"
-                  @click="mutate(() => jobApi.retry(id, source.id), '已提交重新解析。')"
+                  @click="
+                    mutate(
+                      () => parsingApi.retry<'job'>(id, { purpose: 'job', sourceId: source.id }),
+                      '已提交重新解析。',
+                    )
+                  "
                 >
                   重新解析
                 </button>

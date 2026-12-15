@@ -1,7 +1,7 @@
 <script setup lang="ts">
+import { parsingApi } from '../../api/parsing'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import {
-  resumeApi,
   resumeChannelLabels,
   resumeStatusLabels,
   type BatchDetail,
@@ -69,7 +69,7 @@ async function load(background = false) {
   error.value = ''
   try {
     if (id) {
-      const result = await resumeApi.batch(id, controller.signal)
+      const result = await parsingApi.batch('resume', id, controller.signal)
       if (request === controller) {
         const receipt = immediateReceipt.value
         const currentItems = new Map(result.items.map(item => [item.ordinal, item]))
@@ -90,7 +90,7 @@ async function load(background = false) {
         }
       }
     } else {
-      const result = await resumeApi.batches(requestedPage, pageSize, controller.signal)
+      const result = await parsingApi.batches('resume', requestedPage, pageSize, controller.signal)
       if (request === controller) {
         records.value = result.list
         total.value = result.total

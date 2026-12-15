@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import { parsingApi } from '../../api/parsing'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { resumeApi, type ParseEvidence } from '../../api/resumes'
+import { type ParseEvidence } from '../../api/resumes'
 import { apiErrorMessage } from '../../api/client'
 import type { MappingOccurrence } from '../../api/mappings'
 
@@ -19,7 +20,7 @@ async function load() {
   busy.value = true
   failed.value = ''
   try {
-    const data = await resumeApi.evidence(props.item.resumeId, props.item.parseTaskId, current.signal)
+    const data = await parsingApi.evidence(props.item.resumeId, props.item.parseTaskId, current.signal)
     if (!current.signal.aborted)
       evidence.value = data.evidence.filter(entry => entry.field === props.item.sourceField)
   } catch (error) {

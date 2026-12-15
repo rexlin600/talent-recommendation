@@ -909,7 +909,7 @@ class TalentConstructionTests(unittest.TestCase):
         def upload():
             return self.envelope(
                 self.client.post(
-                    RESUMES + "/batches", data={"metadata": metadata}, files=files
+                    "/v1/files/uploads/resume", data={"metadata": metadata}, files=files
                 ),
                 202,
             )
@@ -919,7 +919,9 @@ class TalentConstructionTests(unittest.TestCase):
         self.assertEqual(first["talentOutcome"], "new")
         self.assertIsNone(second["talentId"])
         self.confirm(second, talent_id=known["talentId"])
-        detail = self.envelope(self.client.get(f"{RESUMES}/batches/{batch['id']}"))
+        detail = self.envelope(
+            self.client.get(f"/v1/parsing/batches/resume/{batch['id']}")
+        )
         self.assertEqual(
             [(r["talentOutcome"], r["talentId"]) for r in detail["items"]],
             [("new", first["talentId"]), ("existing", known["talentId"])],
@@ -937,7 +939,9 @@ class TalentConstructionTests(unittest.TestCase):
             ("existing", target["talentId"]),
         )
         self.action(moved, "invalidate")
-        detail = self.envelope(self.client.get(f"{RESUMES}/batches/{batch['id']}"))
+        detail = self.envelope(
+            self.client.get(f"/v1/parsing/batches/resume/{batch['id']}")
+        )
         invalid = detail["items"][0]
         self.assertEqual(
             (

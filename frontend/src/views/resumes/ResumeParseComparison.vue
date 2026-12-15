@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import { parsingApi } from '../../api/parsing'
 import { ArrowLeft, Close } from '@element-plus/icons-vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId } from 'vue'
-import { resumeApi, type ReparseDecision, type ReparseReview, type ResumeDetail } from '../../api/resumes'
+import { type ReparseDecision, type ReparseReview, type ResumeDetail } from '../../api/resumes'
 import { ApiError, apiErrorMessage } from '../../api/client'
 import ResumeContactVisibility from './ResumeContactVisibility.vue'
 import { evidenceFieldLabel, evidenceValueLabel, resumeProfileGroups } from './resumeProfileFields'
@@ -115,7 +116,7 @@ async function load() {
   loading.value = true
   error.value = ''
   try {
-    const result = await resumeApi.reparseReview(props.resumeId, controller.signal)
+    const result = await parsingApi.reparseReview(props.resumeId, controller.signal)
     if (controller.signal.aborted) return
     review.value = result
     revealedReview.value = undefined
@@ -143,7 +144,7 @@ async function toggleContacts() {
   revealing.value = true
   error.value = ''
   try {
-    const result = await resumeApi.reparseReview(props.resumeId, controller.signal, false)
+    const result = await parsingApi.reparseReview(props.resumeId, controller.signal, false)
     if (controller.signal.aborted) return
     if (result.taskId !== review.value.taskId || result.revision !== review.value.revision) {
       stale.value = true
@@ -173,7 +174,7 @@ async function save() {
   error.value = ''
   saving.value = true
   try {
-    const result = await resumeApi.resolveReparseReview(props.resumeId, {
+    const result = await parsingApi.resolveReparseReview(props.resumeId, {
       expectedRevision: review.value.revision,
       taskId: review.value.taskId,
       decisions: { ...choices.value },

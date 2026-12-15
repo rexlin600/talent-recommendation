@@ -121,7 +121,9 @@ class ConfirmedReparseTests(unittest.TestCase):
 
     def retained_source(self, resume_id, task_id):
         return self.envelope(
-            self.client.get(f"/v1/resumes/{resume_id}/parse-tasks/{task_id}/source")
+            self.client.get(
+                f"/v1/parsing/resumes/{resume_id}/parse-tasks/{task_id}/source"
+            )
         )
 
     def published(self, doc):
@@ -542,7 +544,7 @@ class ConfirmedReparseTests(unittest.TestCase):
                 ),
             )
             expected_tasks[field] = doc["latestTask"]["attemptNo"]
-        url = f"/v1/resumes/{first['id']}/reparse-review"
+        url = f"/v1/parsing/resumes/{first['id']}/reparse-review"
         review = self.envelope(self.client.get(url))
         self.assertEqual(review["revision"], doc["revision"])
         self.assertEqual(review["taskId"], doc["latestTask"]["id"])

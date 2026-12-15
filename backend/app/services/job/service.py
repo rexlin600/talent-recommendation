@@ -704,7 +704,7 @@ class JobService:
                         file_extension=row.file_extension,
                         size_bytes=idstr(row.size_bytes),
                         selected=row.id == parent.current_input_id,
-                        original_url=f"/v1/jobs/{job_id}/sources/{row.id}/original"
+                        original_url=f"/v1/files/originals/job/{job_id}?sourceId={row.id}"
                         if row.file_id or row.jd_text
                         else None,
                         attempts=attempts[row.id],

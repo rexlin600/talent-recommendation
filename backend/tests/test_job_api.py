@@ -240,7 +240,9 @@ class JobAPIMySQLTests(unittest.TestCase):
         contact, other = detail["details"]["contacts"]
         self.assertTrue(contact["hasEmail"])
         self.assertNotIn(email, str(detail))
-        source = self.request("GET", f"{target}/sources")
+        source = self.request(
+            "GET", target.replace("/v1/jobs/", "/v1/parsing/records/job/") + "/history"
+        )
         self.assertNotIn(email, str(source))
         with self.engine.connect() as connection:
             raw = connection.scalar(
@@ -444,7 +446,9 @@ class JobAPIMySQLTests(unittest.TestCase):
         replay = self.request("POST", url, code=201, json=payload)
         self.assertEqual(replay["job"]["id"], job_id)
         self.assertEqual(replay["profile"], created["profile"])
-        sources = self.request("GET", target + "/sources")
+        sources = self.request(
+            "GET", target.replace("/v1/jobs/", "/v1/parsing/records/job/") + "/history"
+        )
         self.assertEqual(len(sources), 1)
         self.assertEqual(sources[0]["sourceSystem"], "manual")
         self.assertEqual(sources[0]["sourceJobKey"], self.key)
@@ -556,7 +560,11 @@ class JobAPIMySQLTests(unittest.TestCase):
         self.assertEqual(detail["job"]["status"], 2)
         self.assertNotIn("profileVersion", detail)
         self.assertEqual(
-            self.request("GET", target + "/sources")[0]["jdText"], payload["jdText"]
+            self.request(
+                "GET",
+                target.replace("/v1/jobs/", "/v1/parsing/records/job/") + "/history",
+            )[0]["jdText"],
+            payload["jdText"],
         )
         activity = self.request("GET", target + "/history")
         self.assertEqual(

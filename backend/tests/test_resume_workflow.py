@@ -193,9 +193,18 @@ class ResumeWorkflowTests(unittest.TestCase):
         if action in review:
             extra = {**extra, "decision": review[action]}
             action = "review"
+        root = (
+            "/v1/parsing/resumes"
+            if action in {"parse-tasks", "cancel-parse", "reparse-review"}
+            else BASE
+        )
+        path = f"{root}/{data['id']}/{action}"
+        if action == "parse-tasks":
+            path = f"/v1/parsing/records/{data['id']}/retry"
+            extra = {**extra, "purpose": "resume"}
         return self.envelope(
             self.client.post(
-                f"{BASE}/{data['id']}/{action}",
+                path,
                 json={
                     "expectedRevision": data["revision"],
                     "reason": "测试处理",
@@ -206,7 +215,9 @@ class ResumeWorkflowTests(unittest.TestCase):
         )
 
     def attempts(self, resume_id):
-        return self.envelope(self.client.get(f"{BASE}/{resume_id}/parse-tasks"))
+        return self.envelope(
+            self.client.get(f"/v1/parsing/records/resume/{resume_id}/history")
+        )
 
     def wait_for(self, fetch, condition):
         deadline = monotonic() + 12
@@ -288,10 +299,12 @@ class ResumeWorkflowTests(unittest.TestCase):
         self.upload(
             [("original.txt", b"changed", "text/plain")], batch_key=key, want=409
         )
-        listed = self.envelope(self.client.get(f"{BASE}/batches/{first['id']}"))
+        listed = self.envelope(
+            self.client.get(f"/v1/parsing/batches/resume/{first['id']}")
+        )
         self.assertEqual(listed["items"][0]["resumeId"], resume_id)
 
-        original_response = self.client.get(f"{BASE}/{resume_id}/original")
+        original_response = self.client.get(f"/v1/files/originals/resume/{resume_id}")
         self.assertEqual(original_response.status_code, 200)
         self.assertEqual(original_response.content, SYNTHETIC_TEXT)
         self.assertIn("original.txt", original_response.headers["Content-Disposition"])
@@ -301,7 +314,7 @@ class ResumeWorkflowTests(unittest.TestCase):
         attempts = self.attempts(resume_id)
         self.assertEqual([row["status"] for row in attempts], [ParseStatus.SUCCEEDED])
         evidence = self.client.get(
-            f"{BASE}/{resume_id}/parse-tasks/{attempts[0]['id']}/evidence"
+            f"/v1/parsing/resumes/{resume_id}/parse-tasks/{attempts[0]['id']}/evidence"
         )
         self.assertIn("no-store", evidence.headers["Cache-Control"])
         self.envelope(evidence)
@@ -357,7 +370,9 @@ class ResumeWorkflowTests(unittest.TestCase):
         self.assertEqual(draft["profile"]["work"][0]["companyName"], "示例公司")
         self.assertEqual(draft["profile"]["links"], [])
         task_id = draft["latestTask"]["id"]
-        response = self.client.get(f"{BASE}/{resume_id}/parse-tasks/{task_id}/evidence")
+        response = self.client.get(
+            f"/v1/parsing/resumes/{resume_id}/parse-tasks/{task_id}/evidence"
+        )
         self.assertNotIn(phone, response.text)
         evidence = self.envelope(response)
         self.assertTrue(any("个人作品" in w for w in evidence["warnings"]))
@@ -405,7 +420,7 @@ class ResumeWorkflowTests(unittest.TestCase):
         resume_id = item["resumeId"]
         (draft,) = self.parse([resume_id])
         task_id = draft["profileParseTaskId"]
-        base = f"{BASE}/{resume_id}/parse-tasks/{task_id}"
+        base = f"/v1/parsing/resumes/{resume_id}/parse-tasks/{task_id}"
 
         def source(**params):
             response = self.client.get(base + "/source", params=params)
@@ -470,13 +485,13 @@ class ResumeWorkflowTests(unittest.TestCase):
         )
         self.envelope(
             self.client.get(
-                f"{BASE}/{resume_id}/parse-tasks/{pending['taskId']}/source"
+                f"/v1/parsing/resumes/{resume_id}/parse-tasks/{pending['taskId']}/source"
             ),
             404,
         )
         self.envelope(
             self.client.get(
-                f"{BASE}/{pending['resumeId']}/parse-tasks/{pending['taskId']}/source"
+                f"/v1/parsing/resumes/{pending['resumeId']}/parse-tasks/{pending['taskId']}/source"
             ),
             404,
         )
@@ -507,14 +522,16 @@ class ResumeWorkflowTests(unittest.TestCase):
             )
         )
         data = self.envelope(
-            self.client.get(f"{BASE}/{resume_id}/parse-tasks/{task_id}/source")
+            self.client.get(
+                f"/v1/parsing/resumes/{resume_id}/parse-tasks/{task_id}/source"
+            )
         )
         self.assertEqual(data["evidence"], [])
         self.assertEqual(data["rawText"], original)
         self.assertTrue(data["textTruncated"])
         masked = self.envelope(
             self.client.get(
-                f"{BASE}/{resume_id}/parse-tasks/{task_id}/source",
+                f"/v1/parsing/resumes/{resume_id}/parse-tasks/{task_id}/source",
                 params={"maskContacts": "true"},
             )
         )
@@ -544,11 +561,11 @@ class ResumeWorkflowTests(unittest.TestCase):
         )
         resume_id, task_id = receipt["resumeId"], receipt["taskId"]
         self.assertTrue(self.attempts(resume_id)[0]["hasSnapshot"])
-        path = f"{BASE}/{resume_id}/parse-tasks/{task_id}/source"
+        path = f"/v1/parsing/resumes/{resume_id}/parse-tasks/{task_id}/source"
         masked = self.envelope(self.client.get(path, params={"maskContacts": "true"}))
         self.assertEqual(masked["rawText"], raw.replace(phone, "****"))
         self.assertEqual(masked["evidence"], [])
-        original = self.client.get(f"{BASE}/{resume_id}/original")
+        original = self.client.get(f"/v1/files/originals/resume/{resume_id}")
         self.assertEqual(original.content, raw.encode("utf-8"))
 
         archive = self.service.archive
@@ -582,7 +599,7 @@ class ResumeWorkflowTests(unittest.TestCase):
         claimed = self.service.archive.claim(
             int(resume_id), int(task_id), "file-worker", 360
         )
-        path = f"{BASE}/{resume_id}/parse-tasks/{task_id}/source"
+        path = f"/v1/parsing/resumes/{resume_id}/parse-tasks/{task_id}/source"
 
         def fail_after_checkpoint(source):
             checkpoint = self.service.parse_source(
@@ -605,8 +622,9 @@ class ResumeWorkflowTests(unittest.TestCase):
         self.assertEqual(self.envelope(self.client.get(path))["rawText"], raw)
         retry = self.envelope(
             self.client.post(
-                f"{BASE}/{resume_id}/parse-tasks",
+                f"/v1/parsing/records/{resume_id}/retry",
                 json={
+                    "purpose": "resume",
                     "expectedRevision": detail["revision"],
                     "reason": "验证原文重试",
                 },
@@ -627,7 +645,8 @@ class ResumeWorkflowTests(unittest.TestCase):
             self.detail(resume_id)["latestTask"]["status"], ParseStatus.SUCCEEDED
         )
         self.assertEqual(
-            self.client.get(f"{BASE}/{resume_id}/original").content, raw.encode()
+            self.client.get(f"/v1/files/originals/resume/{resume_id}").content,
+            raw.encode(),
         )
 
     def test_docx_native_text_survives_cloud_failure_without_short_circuiting_retry(
@@ -694,8 +713,9 @@ class ResumeWorkflowTests(unittest.TestCase):
 
         retry = self.envelope(
             self.client.post(
-                f"{BASE}/{resume_id}/parse-tasks",
+                f"/v1/parsing/records/{resume_id}/retry",
                 json={
+                    "purpose": "resume",
                     "expectedRevision": detail["revision"],
                     "reason": "重新完整转写",
                 },
@@ -740,7 +760,7 @@ class ResumeWorkflowTests(unittest.TestCase):
         resume_id = item["resumeId"]
         (draft,) = self.parse([resume_id])
         task_id = draft["latestTask"]["id"]
-        base = f"{BASE}/{resume_id}/parse-tasks/{task_id}"
+        base = f"/v1/parsing/resumes/{resume_id}/parse-tasks/{task_id}"
 
         def gender(data):
             return next(
@@ -825,7 +845,9 @@ class ResumeWorkflowTests(unittest.TestCase):
                 )
 
         with (
-            patch("app.apps.web.api.resume.upload.MAX_BODY_BYTES", len(prefix) + 8),
+            patch(
+                "app.apps.web.api.files.resume_upload.MAX_BODY_BYTES", len(prefix) + 8
+            ),
             patch(
                 "starlette.formparsers.SpooledTemporaryFile", side_effect=allocate_spool
             ),
@@ -840,7 +862,7 @@ class ResumeWorkflowTests(unittest.TestCase):
 
     def test_size_limit_uses_actual_part_bytes_and_reports_oversize_per_item(self):
         with (
-            patch("app.apps.web.api.resume.upload.UPLOAD_MAX_BYTES", 8),
+            patch("app.apps.web.api.files.resume_upload.UPLOAD_MAX_BYTES", 8),
             patch("app.common.util.resume_upload_util.UPLOAD_MAX_BYTES", 8),
         ):
             batch = self.upload(
@@ -854,7 +876,8 @@ class ResumeWorkflowTests(unittest.TestCase):
         self.assertEqual(rejected["errorCode"], "FILE_TOO_LARGE")
         resume_id = accepted["resumeId"]
         self.assertEqual(
-            self.client.get(f"{BASE}/{resume_id}/original").content, b"12345678"
+            self.client.get(f"/v1/files/originals/resume/{resume_id}").content,
+            b"12345678",
         )
         self.action(self.detail(resume_id), "cancel-parse")
 
@@ -879,7 +902,7 @@ class ResumeWorkflowTests(unittest.TestCase):
         self.assertEqual(automatic["profile"], first["profile"])
         latest = self.envelope(
             self.client.get(
-                f"{BASE}/{resume_id}/parse-tasks/{automatic['latestTask']['id']}/source"
+                f"/v1/parsing/resumes/{resume_id}/parse-tasks/{automatic['latestTask']['id']}/source"
             )
         )
         self.assertIn("测试企业", latest["rawText"])
@@ -1177,7 +1200,7 @@ class ResumeWorkflowTests(unittest.TestCase):
         )
         evidence = self.envelope(
             self.client.get(
-                f"{BASE}/{resume_id}/parse-tasks/{receipt['taskId']}/evidence"
+                f"/v1/parsing/resumes/{resume_id}/parse-tasks/{receipt['taskId']}/evidence"
             )
         )
         paths = {
@@ -1525,7 +1548,9 @@ class ResumeWorkflowTests(unittest.TestCase):
             )
         task_id = draft["latestTask"]["id"]
         evidence = self.envelope(
-            self.client.get(f"{BASE}/{resume_id}/parse-tasks/{task_id}/evidence")
+            self.client.get(
+                f"/v1/parsing/resumes/{resume_id}/parse-tasks/{task_id}/evidence"
+            )
         )["evidence"]
         self.assertEqual(
             next(
@@ -1949,7 +1974,9 @@ class ResumeWorkflowTests(unittest.TestCase):
         current = self.detail(str(resume_id))
         self.assertEqual(current["profile"]["skills"][0]["proficiencyCode"], 3)
         evidence = self.envelope(
-            self.client.get(f"{BASE}/{resume_id}/parse-tasks/{task_id}/evidence")
+            self.client.get(
+                f"/v1/parsing/resumes/{resume_id}/parse-tasks/{task_id}/evidence"
+            )
         )["evidence"]
         self.assertIn(
             {"field": "skills.0.proficiencyCode", "quote": line, "location": "第 1 页"},
@@ -2003,7 +2030,9 @@ class ResumeWorkflowTests(unittest.TestCase):
         self.assertEqual(after["profile"], saved["profile"])
         self.assertIsNone(after["confirmedAt"])
         source = self.envelope(
-            self.client.get(f"{BASE}/{resume_id}/parse-tasks/{task_id}/source")
+            self.client.get(
+                f"/v1/parsing/resumes/{resume_id}/parse-tasks/{task_id}/source"
+            )
         )
         self.assertEqual(source["rawText"], raw)
         self.assertNotIn(
@@ -2057,7 +2086,7 @@ class ResumeWorkflowTests(unittest.TestCase):
         self.assertEqual(batch["rejectedCount"], 0)
         resume_ids = [record["resumeId"] for record in batch["items"]]
         for resume_id, (_, content, _) in zip(resume_ids, originals, strict=True):
-            response = self.client.get(f"{BASE}/{resume_id}/original")
+            response = self.client.get(f"/v1/files/originals/resume/{resume_id}")
             self.assertEqual(response.status_code, 200)
             self.assertTrue(response.content == content, "Original file bytes changed.")
         for result in self.parse(resume_ids):

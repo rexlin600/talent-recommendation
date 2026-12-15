@@ -5,10 +5,9 @@ from fastapi import (
     BackgroundTasks,
     Query,
 )
-from fastapi.responses import Response, StreamingResponse
 
 from app.apps.web.api.dependencies import ResumeServiceDependency as Service
-from app.apps.web.api.parameters import BatchId, ParseTaskId, ResumeId, TalentId
+from app.apps.web.api.parameters import ResumeId, TalentId
 from app.common.enums.resume_enums import ResumeStatus
 from app.common.util.request_util import RequestId
 from app.schemas.common.request import PageRequest
@@ -19,23 +18,15 @@ from app.schemas.resume.request import (
     InvalidateResumeReview,
     LinkTalent,
     PastedResume,
-    ResolveReparseReview,
     ResumeAction,
     ResumeReviewDecision,
     ResumeSearch,
-    RetryResumeParse,
     SaveResume,
     StructuredIntake,
     TalentSearch,
 )
 from app.schemas.resume.response import (
-    BatchDetail,
-    BatchSummary,
     IntakeReceipt,
-    ParseAttempt,
-    ParseEvidence,
-    ParseSource,
-    ReparseReview,
     ResumeDetail,
     ResumeList,
     TalentOption,
@@ -53,26 +44,6 @@ ReviewErrors = {
     404: {"model": ApiResponse[ErrorDetails]},
     409: {"model": ApiResponse[ErrorDetails]},
 }
-Binary = {"schema": {"type": "string", "format": "binary"}}
-Original = {
-    200: {
-        "content": {
-            "application/octet-stream": Binary,
-            **dict.fromkeys(
-                (
-                    "application/pdf",
-                    "image/jpeg",
-                    "image/png",
-                    "image/gif",
-                    "image/bmp",
-                ),
-                Binary,
-            ),
-            "text/html": {"schema": {"type": "string"}},
-            "text/plain": {"schema": {"type": "string"}},
-        }
-    }
-}
 
 
 @router.get("", operation_id="searchResumes", summary="分页查询")
@@ -81,28 +52,6 @@ def search_resumes(
 ) -> ApiResponse[ResumeList]:
     """按筛选条件分页返回简历，并提供各状态下的数量。"""
     return ApiResponse[ResumeList].ok(service.search(params), request_id)
-
-
-@router.get("/batches", operation_id="listResumeBatches", summary="分页查询批次")
-def list_resume_batches(
-    page: Paging, service: Service, request_id: RequestId
-) -> ApiResponse[Page[BatchSummary]]:
-    """按页列出接入批次，可凭批次 ID 查询单份文件的处理结果。"""
-    return ApiResponse[Page[BatchSummary]].ok(service.batches(page), request_id)
-
-
-@router.get(
-    "/batches/{batch_id}",
-    operation_id="getResumeBatch",
-    summary="查看批次详情",
-)
-def get_resume_batch(
-    batch_id: BatchId,
-    service: Service,
-    request_id: RequestId,
-) -> ApiResponse[BatchDetail]:
-    """使用批次 ID 核对接入进度和各文件的结果。"""
-    return ApiResponse[BatchDetail].ok(service.batch(batch_id), request_id)
 
 
 @router.post(
@@ -159,145 +108,6 @@ def get_resume(
 ) -> ApiResponse[ResumeDetail]:
     """按简历 ID 获取当前档案、处理状态及人才归属。"""
     return ApiResponse[ResumeDetail].ok(service.detail(resume_id), request_id)
-
-
-@router.get(
-    "/{resume_id}/original",
-    operation_id="downloadResumeOriginal",
-    summary="预览或下载原件",
-    response_class=StreamingResponse,
-    responses=Original,
-)
-def download_resume_original(
-    resume_id: ResumeId,
-    service: Service,
-    preview: Annotated[bool, Query(description="在浏览器预览原件")] = False,
-) -> Response:
-    """默认下载原件，指定 preview 时按支持的格式预览。"""
-    if preview:
-        return service.original(resume_id, preview=True)
-    return service.original(resume_id)
-
-
-@router.get(
-    "/{resume_id}/parse-tasks",
-    operation_id="listResumeParseTasks",
-    summary="查看解析记录",
-)
-def list_resume_parse_tasks(
-    resume_id: ResumeId,
-    service: Service,
-    request_id: RequestId,
-) -> ApiResponse[list[ParseAttempt]]:
-    """列出同一份简历的解析任务，可按任务 ID 继续核对原文。"""
-    return ApiResponse[list[ParseAttempt]].ok(service.attempts(resume_id), request_id)
-
-
-@router.get(
-    "/{resume_id}/parse-tasks/{task_id}/evidence",
-    operation_id="getResumeParseEvidence",
-    summary="查看字段证据",
-)
-def get_resume_parse_evidence(
-    resume_id: ResumeId,
-    task_id: ParseTaskId,
-    service: Service,
-    request_id: RequestId,
-) -> ApiResponse[ParseEvidence]:
-    """按简历和解析任务定位字段证据，可选择遮盖联系方式。"""
-    return ApiResponse[ParseEvidence].ok(
-        service.evidence(resume_id, task_id), request_id
-    )
-
-
-@router.get(
-    "/{resume_id}/parse-tasks/{task_id}/source",
-    operation_id="getResumeParseSource",
-    summary="查看解析原文",
-)
-def get_resume_parse_source(
-    resume_id: ResumeId,
-    task_id: ParseTaskId,
-    service: Service,
-    request_id: RequestId,
-    mask_contacts: Annotated[
-        bool, Query(alias="maskContacts", description="是否遮盖原文中的联系方式")
-    ] = False,
-) -> ApiResponse[ParseSource]:
-    """核对指定任务保存的原文与引文，默认遮盖联系方式。"""
-    return ApiResponse[ParseSource].ok(
-        service.parse_source(resume_id, task_id, mask_contacts=mask_contacts),
-        request_id,
-    )
-
-
-@router.get(
-    "/{resume_id}/reparse-review",
-    operation_id="getReparseReview",
-    summary="查看解析冲突",
-    responses=ReviewErrors,
-)
-def get_reparse_review(
-    resume_id: ResumeId,
-    service: Service,
-    request_id: RequestId,
-    mask_contacts: Annotated[
-        bool, Query(alias="maskContacts", description="是否遮盖原文中的联系方式")
-    ] = True,
-) -> ApiResponse[ReparseReview]:
-    """查看重新解析后需要人工裁决的字段差异。"""
-    return ApiResponse[ReparseReview].ok(
-        service.reparse_review(resume_id, mask_contacts=mask_contacts), request_id
-    )
-
-
-@router.post(
-    "/{resume_id}/reparse-review",
-    operation_id="resolveReparseReview",
-    summary="提交冲突复核",
-    responses=ReviewErrors,
-)
-def resolve_reparse_review(
-    resume_id: ResumeId,
-    body: ResolveReparseReview,
-    service: Service,
-    request_id: RequestId,
-) -> ApiResponse[ResumeDetail]:
-    """提交各处冲突的处理选择，确认后返回最新入库结果。"""
-    return ApiResponse[ResumeDetail].ok(
-        service.resolve_reparse_review(resume_id, body), request_id
-    )
-
-
-@router.post(
-    "/{resume_id}/parse-tasks",
-    operation_id="retryResumeParse",
-    summary="重新解析",
-    status_code=202,
-)
-def retry_resume_parse(
-    resume_id: ResumeId,
-    body: RetryResumeParse,
-    service: Service,
-    request_id: RequestId,
-) -> ApiResponse[ResumeDetail]:
-    """根据简历当前状态重新发起解析，提交成功后可查询任务进度。"""
-    return ApiResponse[ResumeDetail].ok(service.retry(resume_id, body), request_id)
-
-
-@router.post(
-    "/{resume_id}/cancel-parse",
-    operation_id="cancelResumeParse",
-    summary="取消解析",
-)
-def cancel_resume_parse(
-    resume_id: ResumeId,
-    body: ResumeAction,
-    service: Service,
-    request_id: RequestId,
-) -> ApiResponse[ResumeDetail]:
-    """请求停止当前解析任务，结果以返回的简历状态为准。"""
-    return ApiResponse[ResumeDetail].ok(service.cancel(resume_id, body), request_id)
 
 
 @router.put(

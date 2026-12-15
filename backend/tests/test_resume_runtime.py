@@ -11,7 +11,10 @@ from unittest.mock import MagicMock, patch
 from starlette.datastructures import Headers
 from starlette.formparsers import MultiPartException
 
-from app.apps.web.api.resume.upload import MAX_PART_HEADER_BYTES, ResumeMultipartParser
+from app.apps.web.api.files.resume_upload import (
+    MAX_PART_HEADER_BYTES,
+    ResumeMultipartParser,
+)
 from app.apps.web.main import ResumeAccessLogFilter
 from app.schemas.resume.parsing import ParseOutcome
 from app.services.resume.service import ResumeService

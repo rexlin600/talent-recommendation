@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { originalFileHref } from '../../api/files'
+import { parsingApi } from '../../api/parsing'
 import { Close, DocumentChecked, Link, Warning } from '@element-plus/icons-vue'
 import { computed, nextTick, onUnmounted, provide, ref, toRaw, useId, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -541,7 +543,7 @@ async function loadPanel(quiet = false) {
     panelError.value = ''
   }
   try {
-    const response = await resumeApi.attempts(props.resumeId, request.signal)
+    const response = await parsingApi.history('resume', props.resumeId, request.signal)
     if (request.signal.aborted) return
     const requestedId = mappingFocus.value?.task
     const related = response.find(
@@ -592,7 +594,7 @@ async function loadEvidence(quiet = false) {
   try {
     const task = attemptId.value
     if (!task) return
-    const response = await resumeApi.source(props.resumeId, task, request.signal, true)
+    const response = await parsingApi.source(props.resumeId, task, request.signal, true)
     if (
       response.attemptId !== task ||
       typeof response.contactsMaskedInEvidence !== 'boolean' ||
@@ -628,7 +630,7 @@ async function toggleSourceContacts() {
   const controller = new AbortController()
   sourceContactRequest.value = controller
   try {
-    const result = await resumeApi.source(props.resumeId, task, controller.signal)
+    const result = await parsingApi.source(props.resumeId, task, controller.signal)
     if (controller.signal.aborted || task !== attemptId.value) return
     if (result.attemptId !== task) throw new Error('解析任务已更换，请重新核对。')
     unmaskedSource.value = result
@@ -929,8 +931,9 @@ async function submit(current: Action | undefined = mode.value, draft = form.val
         profile: draft,
         reviewedParseTaskId: reviewedTask.value || undefined,
       })
-    else if (current === 'retry') result = await resumeApi.retryParse(id, body)
-    else if (current === 'cancel') result = await resumeApi.cancelParse(id, body)
+    else if (current === 'retry')
+      result = await parsingApi.retry<'resume'>(id, { ...body, purpose: 'resume' })
+    else if (current === 'cancel') result = await parsingApi.cancelParse(id, body)
     else if (current === 'recheck') result = await resumeApi.recheckTalent(id, body)
     else if (current === 'link') {
       if (!targetTalent.value) return
@@ -985,7 +988,7 @@ async function downloadOriginal() {
   error.value = ''
   message.value = ''
   try {
-    const response = await fetch(resumeApi.originalHref(id), { cache: 'no-store' })
+    const response = await fetch(originalFileHref({ purpose: 'resume', id: id }), { cache: 'no-store' })
     if (!response.ok) {
       const body = await response.json().catch(() => null)
       throw new ApiError(body?.msg || '原件暂时无法下载，请重试。', response.status)

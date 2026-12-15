@@ -1,35 +1,28 @@
 """HTTP endpoints for the job management workbench."""
 
 from typing import Annotated
-from urllib.parse import quote
 
 from fastapi import (
     APIRouter,
     BackgroundTasks,
     Query,
 )
-from fastapi.responses import Response
 
 from app.apps.web.api.dependencies import JobServiceDependency as Service
-from app.apps.web.api.parameters import BatchId, ConditionId, JobId, JobSourceId
-from app.common.util.file_util import upload_name
+from app.apps.web.api.parameters import ConditionId, JobId, JobSourceId
 from app.common.util.request_util import RequestId
 from app.schemas.common.request import PageRequest
-from app.schemas.common.response import ApiResponse, ErrorDetails, Page
+from app.schemas.common.response import ApiResponse, ErrorDetails
 from app.schemas.job.archive import (
     CreateJob,
     EditJob,
     JobActivity,
-    JobBatch,
-    JobBatchSummary,
     JobDetail,
     JobEditRequest,
     JobPage,
     JobPasteReceipt,
     JobPublishResult,
-    JobRetry,
     JobSearch,
-    JobSource,
     PasteJob,
     PublishJobs,
     ReplaceJobSource,
@@ -75,28 +68,6 @@ def paste_job(
     return ApiResponse[JobPasteReceipt].ok(
         JobPasteReceipt.model_validate(result), request_id
     )
-
-
-@router.get("/batches", operation_id="listJobBatches", summary="分页查询批次")
-def list_batches(
-    page: Paging, service: Service, request_id: RequestId
-) -> ApiResponse[Page[JobBatchSummary]]:
-    """按分页参数返回文件接入批次及其处理情况。"""
-    result = service.intake.list_batches(page.page_no, page.page_size)
-    return ApiResponse[Page[JobBatchSummary]].ok(
-        Page[JobBatchSummary].model_validate(result), request_id
-    )
-
-
-@router.get("/batches/{batch_id}", operation_id="getJobBatch", summary="查看批次详情")
-def get_batch(
-    batch_id: BatchId,
-    service: Service,
-    request_id: RequestId,
-) -> ApiResponse[JobBatch]:
-    """按批次 ID 查看各份岗位文件的解析结果。"""
-    result = service.intake.batch(int(batch_id))
-    return ApiResponse[JobBatch].ok(JobBatch.model_validate(result), request_id)
 
 
 @router.post("/publish", operation_id="publishJobs", summary="发布岗位")
@@ -241,20 +212,6 @@ def update_recruiting(
     return ApiResponse[JobDetail].ok(detail, request_id)
 
 
-@router.get(
-    "/{job_id}/sources",
-    operation_id="listJobSources",
-    summary="查看来源列表",
-)
-def list_sources(
-    job_id: JobId,
-    service: Service,
-    request_id: RequestId,
-) -> ApiResponse[list[JobSource]]:
-    """按岗位查看可追溯的输入来源与各次解析结果。"""
-    return ApiResponse[list[JobSource]].ok(service.sources(int(job_id)), request_id)
-
-
 @router.post(
     "/{job_id}/sources",
     operation_id="replaceJobSource",
@@ -292,55 +249,3 @@ def select_source(
     if task_id is not None:
         background.add_task(service.intake.kick, task_id=task_id)
     return ApiResponse[JobDetail].ok(detail, request_id)
-
-
-@router.post(
-    "/{job_id}/sources/{source_id}/retry",
-    operation_id="retryJobParse",
-    summary="重新解析",
-    status_code=202,
-)
-def retry(
-    job_id: JobId,
-    source_id: JobSourceId,
-    service: Service,
-    request_id: RequestId,
-    background: BackgroundTasks,
-) -> ApiResponse[JobRetry]:
-    """对选定的岗位来源重新发起解析，保留来源以便追溯。"""
-    result = service.intake.retry(int(job_id), int(source_id))
-    background.add_task(service.intake.kick, task_id=int(result["task_id"]))
-    return ApiResponse[JobRetry].ok(JobRetry.model_validate(result), request_id)
-
-
-@router.get(
-    "/{job_id}/sources/{source_id}/original",
-    operation_id="downloadJobOriginal",
-    summary="下载原件",
-    response_class=Response,
-    responses={
-        200: {
-            "content": {
-                "application/octet-stream": {
-                    "schema": {"type": "string", "format": "binary"}
-                }
-            }
-        }
-    },
-)
-def download(
-    job_id: JobId,
-    source_id: JobSourceId,
-    service: Service,
-) -> Response:
-    """按岗位和来源 ID 获取附件，响应体为文件内容。"""
-    content, name = service.intake.original(int(job_id), int(source_id))
-    return Response(
-        content,
-        media_type="application/octet-stream",
-        headers={
-            "Content-Disposition": f"attachment; filename*=UTF-8''{quote(upload_name(name), safe='')}",
-            "Cache-Control": "no-store",
-            "X-Content-Type-Options": "nosniff",
-        },
-    )

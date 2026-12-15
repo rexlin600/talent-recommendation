@@ -1,6 +1,6 @@
 """Shared multipart entry point; domain admission and processing remain separate."""
 
-from typing import Annotated, Literal
+from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, File, Form, Path, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
@@ -8,8 +8,9 @@ from fastapi.routing import APIRoute
 from pydantic import Json
 
 from app.apps.web.api.dependencies import get_job_service, get_resume_service
-from app.apps.web.api.job.upload import job_upload_handler
-from app.apps.web.api.resume.upload import resume_upload_handler
+from app.apps.web.api.files.job_upload import job_upload_handler
+from app.apps.web.api.files.resume_upload import resume_upload_handler
+from app.apps.web.api.parameters import DocumentPurpose
 from app.common.constants.resume_constants import UPLOAD_MAX_FILES
 from app.common.util.request_util import RequestId
 from app.schemas.common.response import ApiResponse, ErrorDetails
@@ -17,8 +18,6 @@ from app.schemas.job.archive import JobBatch
 from app.schemas.resume.request import IntakeMetadata
 from app.schemas.resume.response import BatchDetail
 from app.services.job.intake import MAX_BATCH_FILES
-
-UploadPurpose = Literal["resume", "job"]
 
 
 def invalid_upload(
@@ -47,8 +46,6 @@ class FileUploadRoute(APIRoute):
 
 
 router = APIRouter(
-    prefix="/files",
-    tags=["文件管理"],
     route_class=FileUploadRoute,
     responses={422: {"model": ApiResponse[ErrorDetails]}},
 )
@@ -62,7 +59,7 @@ router = APIRouter(
     responses={413: {"model": ApiResponse[ErrorDetails]}},
 )
 def upload_files(
-    purpose: Annotated[UploadPurpose, Path(description="文件用途：简历或岗位")],
+    purpose: Annotated[DocumentPurpose, Path(description="文件用途：简历或岗位")],
     request: Request,
     request_id: RequestId,
     background: BackgroundTasks,

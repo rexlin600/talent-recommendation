@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { parsingApi } from '../../api/parsing'
 import { Close, Document, UploadFilled } from '@element-plus/icons-vue'
 import { computed, ref, watch } from 'vue'
 import {
@@ -119,12 +120,12 @@ watch(
     async function load(polling = false) {
       try {
         if (active === 'history') {
-          const result = await jobApi.batches(number, historySize, controller.signal)
+          const result = await parsingApi.batches('job', number, historySize, controller.signal)
           if (controller.signal.aborted) return
           history.value = result.list
           historyTotal.value = result.total
         } else {
-          const result = await jobApi.batch(id, controller.signal)
+          const result = await parsingApi.batch('job', id, controller.signal)
           if (controller.signal.aborted) return
           const previous = batch.value
           batch.value = result
@@ -211,7 +212,7 @@ async function retry(jobId?: string | null, sourceId?: string | null) {
   busy.value = true
   error.value = ''
   try {
-    await jobApi.retry(jobId, sourceId)
+    await parsingApi.retry<'job'>(jobId, { purpose: 'job', sourceId })
     reload.value++
     emit('changed')
   } catch (cause) {

@@ -387,9 +387,7 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
         code, label = self.seed_skill()
         selected = self.occurrence(draft, original)
         other_selected = self.occurrence(other_draft, original)
-        source_url = (
-            f"{RESUMES}/{draft['id']}/parse-tasks/{selected['parseTaskId']}/source"
-        )
+        source_url = f"/v1/parsing/resumes/{draft['id']}/parse-tasks/{selected['parseTaskId']}/source"
         evidence_before = self.envelope(self.client.get(source_url))
         request = self.request(
             "bind", selected, targetReference=code, publishAlias=True

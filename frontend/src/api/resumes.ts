@@ -9,7 +9,6 @@ export type ResumeItem = Schema['ResumeItem']
 export type ResumeList = Schema['ResumeList']
 export type ResumeDetail = Schema['ResumeDetail']
 export type ResumeProfile = Schema['ResumeProfile-Input']
-type ParseAttempt = Schema['ParseAttempt']
 export type ParseEvidence = Schema['ParseEvidence']
 export type ParseSource = Schema['ParseSource']
 export type ReparseReview = Schema['ReparseReview']
@@ -85,31 +84,10 @@ const action = (id: string, name: string, body: ResumeAction) =>
 export const resumeApi = {
   paste: (body: Schema['PastedResume']) => send<IntakeReceipt>('/paste', 'POST', body),
   search: (filters: ResumeSearch, signal?: AbortSignal) => get<ResumeList>(withQuery('', filters), signal),
-  batches: (pageNo = 1, pageSize = 10, signal?: AbortSignal) =>
-    get<Page<BatchSummary>>(withQuery('/batches', { pageNo, pageSize }), signal),
-  batch: (id: string, signal?: AbortSignal) => get<BatchDetail>('/batches/' + segment(id), signal),
   uploadBatch(metadata: IntakeMetadata, files: readonly File[]) {
     return uploadFiles<BatchDetail>('resume', files, { metadata: JSON.stringify(metadata) })
   },
   detail: (id: string, signal?: AbortSignal) => get<ResumeDetail>(resumePath(id), signal),
-  attempts: (id: string, signal?: AbortSignal) =>
-    get<ParseAttempt[]>(resumePath(id) + '/parse-tasks', signal),
-  evidence: (id: string, taskId: string, signal?: AbortSignal) =>
-    get<ParseEvidence>(resumePath(id) + '/parse-tasks/' + segment(taskId) + '/evidence', signal),
-  source: (id: string, taskId: string, signal?: AbortSignal, maskContacts = false) =>
-    get<ParseSource>(
-      withQuery(resumePath(id) + '/parse-tasks/' + segment(taskId) + '/source', {
-        maskContacts: maskContacts ? 'true' : undefined,
-      }),
-      signal,
-    ),
-  reparseReview: (id: string, signal?: AbortSignal, maskContacts = true) =>
-    get<ReparseReview>(
-      withQuery(resumePath(id) + '/reparse-review', { maskContacts: String(maskContacts) }),
-      signal,
-    ),
-  resolveReparseReview: (id: string, body: Schema['ResolveReparseReview']) =>
-    send<ResumeDetail>(resumePath(id) + '/reparse-review', 'POST', body),
   saveProfile: (id: string, body: SaveResume) => send<ResumeDetail>(resumePath(id) + '/profile', 'PUT', body),
   review: (
     id: string,
@@ -120,8 +98,4 @@ export const resumeApi = {
     send<ResumeDetail>(resumePath(id) + '/talent', 'PUT', body),
   talentOptions: (q: string, pageNo: number, signal?: AbortSignal) =>
     get<Page<TalentOption>>(withQuery('/talent-options', { q, pageNo, pageSize: 10 }), signal),
-  retryParse: (id: string, body: ResumeAction) => action(id, 'parse-tasks', body),
-  cancelParse: (id: string, body: ResumeAction) => action(id, 'cancel-parse', body),
-  originalHref: (id: string) => base + resumePath(id) + '/original',
-  originalPreviewHref: (id: string) => base + withQuery(resumePath(id) + '/original', { preview: 'true' }),
 }

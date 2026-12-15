@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import { originalFileHref } from '../../api/files'
 import RecordLink from '../../components/management/RecordLink.vue'
 import { computed } from 'vue'
-import { resumeApi, resumeChannelLabels, resumeIngestMethodLabels } from '../../api/resumes'
+import { resumeChannelLabels, resumeIngestMethodLabels } from '../../api/resumes'
 import type { TalentDetail } from '../../api/talents'
 import RecordTime from '../../components/management/RecordTime.vue'
 import ResumeOriginalPreview from '../resumes/ResumeOriginalPreview.vue'
@@ -100,7 +101,10 @@ function toResume(id: string) {
                   :file-name="source.fileName ?? undefined"
                   label="预览原件"
                 />
-                <a class="register-button" :href="resumeApi.originalHref(source.resumeId)" download
+                <a
+                  class="register-button"
+                  :href="originalFileHref({ purpose: 'resume', id: source.resumeId })"
+                  download
                   >下载原件</a
                 >
               </div>

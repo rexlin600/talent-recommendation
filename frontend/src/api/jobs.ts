@@ -98,14 +98,8 @@ export const jobApi = {
     ),
   recruiting: (id: string, body: Schema['UpdateRecruiting']) =>
     send<JobDetail>(jobPath(id) + '/recruiting', 'PATCH', body),
-  sources: (id: string, signal?: AbortSignal) => get<JobSource[]>(jobPath(id) + '/sources', signal),
-  retry: (id: string, sourceId: string) => send(sourcePath(id, sourceId) + '/retry', 'POST'),
   selectSource: (id: string, sourceId: string, editToken: number) =>
     send<JobDetail>(sourcePath(id, sourceId) + '/select', 'POST', { editToken }),
-  originalHref: (id: string, sourceId: string) => base + sourcePath(id, sourceId) + '/original',
-  batches: (pageNo = 1, pageSize = 10, signal?: AbortSignal) =>
-    get<Schema['Page_JobBatchSummary_']>(withQuery('/batches', { pageNo, pageSize }), signal),
-  batch: (id: string, signal?: AbortSignal) => get<JobBatch>('/batches/' + segment(id), signal),
   upload(files: File[], batchKey: string) {
     return uploadFiles<JobBatch>('job', files, { batchKey })
   },

@@ -1,4 +1,4 @@
-import { createApi } from './client'
+import { createApi, withQuery } from './client'
 
 const { upload } = createApi('/v1/files')
 
@@ -13,3 +13,12 @@ export const uploadFiles = <T>(
   for (const file of files) form.append('files', file)
   return upload<T>(`/uploads/${purpose}`, form)
 }
+
+export const originalFileHref = (
+  source: { purpose: 'resume'; id: string } | { purpose: 'job'; id: string; sourceId: string },
+  preview = false,
+) =>
+  withQuery(`/v1/files/originals/${source.purpose}/${encodeURIComponent(source.id)}`, {
+    sourceId: source.purpose === 'job' ? source.sourceId : undefined,
+    preview: preview ? 'true' : undefined,
+  })

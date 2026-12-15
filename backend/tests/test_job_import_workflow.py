@@ -218,7 +218,7 @@ class JobImportTests(unittest.TestCase):
         first = upload(jd)
         self.assertIn(first.status_code, (200, 201, 202), first.text)
         batch_id = first.json()["data"]["id"]
-        receipt = self.http.get(f"/v1/jobs/batches/{batch_id}").json()["data"]
+        receipt = self.http.get(f"/v1/parsing/batches/job/{batch_id}").json()["data"]
         self.assertEqual(receipt["counts"]["succeeded"], 3)
         self.assertEqual(len(self.objects.objects), 2)
         ids = {row["jobId"] for row in receipt["items"]}
@@ -237,7 +237,7 @@ class JobImportTests(unittest.TestCase):
         self.assertEqual(rows["后端工程师"]["salary_max"], 20000)
         item = receipt["items"][0]
         original = self.http.get(
-            f"/v1/jobs/{item['jobId']}/sources/{item['sourceId']}/original"
+            f"/v1/files/originals/job/{item['jobId']}?sourceId={item['sourceId']}"
         )
         self.assertEqual(original.content, tabular)
         self.assertIn("attachment", original.headers["content-disposition"])
@@ -334,7 +334,9 @@ class JobImportTests(unittest.TestCase):
             self.assertEqual(blank.status_code, 422)
 
         url = f"/v1/jobs/{receipt['jobId']}"
-        [pending] = self.http.get(f"{url}/sources").json()["data"]
+        [pending] = self.http.get(
+            url.replace("/v1/jobs/", "/v1/parsing/records/job/") + "/history"
+        ).json()["data"]
         self.assertEqual(pending["jdText"], raw)
         self.assertEqual(pending["attempts"][0]["status"], JobParseStatus.PENDING)
         self.assertIsNone(pending["attempts"][0]["snapshot"])
@@ -346,7 +348,9 @@ class JobImportTests(unittest.TestCase):
         self.assertEqual(
             self.http.get(url).json()["data"]["profile"]["title"], "数据工程师"
         )
-        [completed] = self.http.get(f"{url}/sources").json()["data"]
+        [completed] = self.http.get(
+            url.replace("/v1/jobs/", "/v1/parsing/records/job/") + "/history"
+        ).json()["data"]
         self.assertEqual(completed["attempts"][0]["snapshot"]["rawText"], raw)
 
     def test_blocked_paste_keeps_original_text(self):
@@ -355,7 +359,9 @@ class JobImportTests(unittest.TestCase):
             "/v1/jobs/paste", json={"requestKey": uuid4().hex, "text": raw}
         )
         job_id = response.json()["data"]["jobId"]
-        [source] = self.http.get(f"/v1/jobs/{job_id}/sources").json()["data"]
+        [source] = self.http.get(f"/v1/parsing/records/job/{job_id}/history").json()[
+            "data"
+        ]
         self.assertEqual(source["jdText"], raw)
         self.assertEqual(
             source["attempts"][0]["snapshot"]["qualityStatus"], JobQualityStatus.BLOCKED
@@ -384,7 +390,10 @@ class JobImportTests(unittest.TestCase):
             },
         )
         self.assertEqual(edit.status_code, 200, edit.text)
-        retry = self.http.post(f"{url}/sources/{receipt['sourceId']}/retry")
+        retry = self.http.post(
+            f"/v1/parsing/records/{receipt['jobId']}/retry",
+            json={"purpose": "job", "sourceId": receipt["sourceId"]},
+        )
         self.assertEqual(retry.status_code, 202, retry.text)
         after_retry = self.http.get(url).json()["data"]["job"]
         self.assertEqual(after_retry["openHeadcount"], 4)
@@ -417,7 +426,9 @@ class JobImportTests(unittest.TestCase):
             current["profile"]["parseSnapshotId"],
             originals["profile"]["parseSnapshotId"],
         )
-        [source] = self.http.get(f"{url}/sources").json()["data"]
+        [source] = self.http.get(
+            url.replace("/v1/jobs/", "/v1/parsing/records/job/") + "/history"
+        ).json()["data"]
         self.assertEqual(source["jdText"], raw)
         self.assertEqual(source["attempts"][0]["snapshot"]["id"], retry["task_id"])
 
@@ -453,7 +464,9 @@ class JobImportTests(unittest.TestCase):
         self.assertNotEqual(
             latest["profile"]["parseSnapshotId"], created["profile"]["parseSnapshotId"]
         )
-        sources = self.http.get(f"{url}/sources").json()["data"]
+        sources = self.http.get(
+            url.replace("/v1/jobs/", "/v1/parsing/records/job/") + "/history"
+        ).json()["data"]
         self.assertEqual(len(sources), 2)
         self.assertEqual(
             next(row for row in sources if row["selected"])["jdText"], first_raw
@@ -465,7 +478,7 @@ class JobImportTests(unittest.TestCase):
             uuid4().hex, [UploadFile(io.BytesIO(raw.encode()), filename="检测.txt")]
         )
         original = receipt["items"][0]
-        path = f"/v1/jobs/{original['job_id']}/sources"
+        path = f"/v1/parsing/records/job/{original['job_id']}/history"
         observed = []
 
         def faulty_structuring(_document):
@@ -493,7 +506,10 @@ class JobImportTests(unittest.TestCase):
 
         # Reformatting can succeed from the saved extraction even if the file is offline.
         self.objects.objects.clear()
-        retry = self.http.post(f"{path}/{original['source_id']}/retry")
+        retry = self.http.post(
+            f"/v1/parsing/records/{original['job_id']}/retry",
+            json={"purpose": "job", "sourceId": str(original["source_id"])},
+        )
         self.assertEqual(retry.status_code, 202, retry.text)
         [recovered] = self.http.get(path).json()["data"]
         self.assertEqual(recovered["jdText"], raw)
@@ -526,7 +542,7 @@ class JobImportTests(unittest.TestCase):
         ):
             result = self.worker.dispatch(1, 180, task_id=task_id)
         self.assertEqual(result["deferred"], 1)
-        path = f"/v1/jobs/{original['job_id']}/sources"
+        path = f"/v1/parsing/records/job/{original['job_id']}/history"
         [source] = self.http.get(path).json()["data"]
         self.assertEqual(source["jdText"], raw)
         self.assertIsNone(source["attempts"][0]["snapshot"])
@@ -548,7 +564,9 @@ class JobImportTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 202, response.text)
         job_id = response.json()["data"]["items"][0]["jobId"]
-        [source] = self.http.get(f"/v1/jobs/{job_id}/sources").json()["data"]
+        [source] = self.http.get(f"/v1/parsing/records/job/{job_id}/history").json()[
+            "data"
+        ]
         self.assertEqual(source["jdText"], raw)
         self.assertTrue(source["jdText"].endswith(tail))
         self.assertEqual(self.http.get(source["originalUrl"]).content, original)
@@ -617,5 +635,5 @@ class JobImportTests(unittest.TestCase):
                 {item["id"] for item in receipt["items"]},
             )
             self.assertTrue(all(item.parse_task_id == batch.id for item in items))
-        history = self.http.get("/v1/jobs/batches").json()["data"]["list"]
+        history = self.http.get("/v1/parsing/batches/job").json()["data"]["list"]
         self.assertEqual(sum(row["id"] == receipt["id"] for row in history), 1)

@@ -1005,8 +1005,9 @@ class ProfileLifecycleTests(unittest.TestCase):
         self.assertEqual(current_version()["profileVersion"], 1)
         queued = self.envelope(
             self.client.post(
-                f"/v1/resumes/{doc}/parse-tasks",
+                f"/v1/parsing/records/{doc}/retry",
                 json={
+                    "purpose": "resume",
                     "expectedRevision": before["revision"],
                     "reason": "验证保留已确认档案时的画像更新",
                 },

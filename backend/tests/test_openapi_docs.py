@@ -83,8 +83,11 @@ class DocumentationTests(unittest.IsolatedAsyncioTestCase):
             (root + "/windows/{window_id}/candidates/{talent_id}/feedback", "post"),
             ("/v1/jobs/publish", "post"),
             ("/v1/files/uploads/{purpose}", "post"),
-            ("/v1/jobs/batches", "get"),
-            ("/v1/resumes/batches", "get"),
+            ("/v1/files/originals/{purpose}/{record_id}", "get"),
+            ("/v1/parsing/batches/{purpose}", "get"),
+            ("/v1/parsing/batches/{purpose}/{batch_id}", "get"),
+            ("/v1/parsing/records/{purpose}/{record_id}/history", "get"),
+            ("/v1/parsing/records/{record_id}/retry", "post"),
             ("/v1/resumes/{resume_id}/review", "post"),
             ("/v1/resumes/structured", "post"),
             ("/v1/resumes/{resume_id}/identity-match-permission", "put"),
@@ -100,5 +103,11 @@ class DocumentationTests(unittest.IsolatedAsyncioTestCase):
             "/v1/resumes/{resume_id}/invalidate",
         ):
             self.assertNotIn(path, paths)
-        for path in ("/v1/jobs/batches", "/v1/resumes/batches"):
-            self.assertNotIn("post", paths[path])
+        for path in (
+            "/v1/parsing/resumes/{resume_id}/parse-tasks",
+            "/v1/parsing/jobs/{job_id}/sources/{source_id}/retry",
+            "/v1/jobs/batches",
+            "/v1/resumes/batches",
+            "/v1/resumes/{resume_id}/original",
+        ):
+            self.assertNotIn(path, paths)

@@ -64,6 +64,190 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/files/originals/{purpose}/{record_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 预览或下载原件
+         * @description 通过所属档案读取原件，保持来源归属校验；不允许按存储键直接访问。
+         */
+        get: operations["readOriginalFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/parsing/batches/{purpose}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 分页查询批次
+         * @description 按业务类型分页读取解析批次及处理状态。
+         */
+        get: operations["listParseBatches"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/parsing/batches/{purpose}/{batch_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 查看批次详情
+         * @description 按业务类型和批次 ID 查询文件、任务与处理结果。
+         */
+        get: operations["getParseBatch"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/parsing/resumes/{resume_id}/parse-tasks/{task_id}/evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 查看字段证据
+         * @description 按简历和解析任务定位字段证据，可选择遮盖联系方式。
+         */
+        get: operations["getResumeParseEvidence"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/parsing/resumes/{resume_id}/parse-tasks/{task_id}/source": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 查看解析原文
+         * @description 核对指定任务保存的原文与引文，按请求选择是否遮盖联系方式。
+         */
+        get: operations["getResumeParseSource"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/parsing/resumes/{resume_id}/reparse-review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 查看解析冲突
+         * @description 查看重新解析后需要人工裁决的字段差异。
+         */
+        get: operations["getReparseReview"];
+        put?: never;
+        /**
+         * 提交冲突复核
+         * @description 提交各处冲突的处理选择，确认后返回最新入库结果。
+         */
+        post: operations["resolveReparseReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/parsing/resumes/{resume_id}/cancel-parse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 取消解析
+         * @description 请求停止当前解析任务，结果以返回的简历状态为准。
+         */
+        post: operations["cancelResumeParse"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/parsing/records/{purpose}/{record_id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 查看解析记录
+         * @description 按类型读取同一档案的解析历史，岗位保留来源与各次解析的归属。
+         */
+        get: operations["getParseHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/parsing/records/{record_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 重新解析
+         * @description 按用途重新解析：简历核对修订号，岗位核对档案与来源的关联。
+         */
+        post: operations["retryParse"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/resumes": {
         parameters: {
             query?: never;
@@ -76,46 +260,6 @@ export interface paths {
          * @description 按筛选条件分页返回简历，并提供各状态下的数量。
          */
         get: operations["searchResumes"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/resumes/batches": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * 分页查询批次
-         * @description 按页列出接入批次，可凭批次 ID 查询单份文件的处理结果。
-         */
-        get: operations["listResumeBatches"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/resumes/batches/{batch_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * 查看批次详情
-         * @description 使用批次 ID 核对接入进度和各文件的结果。
-         */
-        get: operations["getResumeBatch"];
         put?: never;
         post?: never;
         delete?: never;
@@ -198,134 +342,6 @@ export interface paths {
         get: operations["getResume"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/resumes/{resume_id}/original": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * 预览或下载原件
-         * @description 默认下载原件，指定 preview 时按支持的格式预览。
-         */
-        get: operations["downloadResumeOriginal"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/resumes/{resume_id}/parse-tasks": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * 查看解析记录
-         * @description 列出同一份简历的解析任务，可按任务 ID 继续核对原文。
-         */
-        get: operations["listResumeParseTasks"];
-        put?: never;
-        /**
-         * 重新解析
-         * @description 根据简历当前状态重新发起解析，提交成功后可查询任务进度。
-         */
-        post: operations["retryResumeParse"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/resumes/{resume_id}/parse-tasks/{task_id}/evidence": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * 查看字段证据
-         * @description 按简历和解析任务定位字段证据，可选择遮盖联系方式。
-         */
-        get: operations["getResumeParseEvidence"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/resumes/{resume_id}/parse-tasks/{task_id}/source": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * 查看解析原文
-         * @description 核对指定任务保存的原文与引文，默认遮盖联系方式。
-         */
-        get: operations["getResumeParseSource"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/resumes/{resume_id}/reparse-review": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * 查看解析冲突
-         * @description 查看重新解析后需要人工裁决的字段差异。
-         */
-        get: operations["getReparseReview"];
-        put?: never;
-        /**
-         * 提交冲突复核
-         * @description 提交各处冲突的处理选择，确认后返回最新入库结果。
-         */
-        post: operations["resolveReparseReview"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/resumes/{resume_id}/cancel-parse": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * 取消解析
-         * @description 请求停止当前解析任务，结果以返回的简历状态为准。
-         */
-        post: operations["cancelResumeParse"];
         delete?: never;
         options?: never;
         head?: never;
@@ -496,46 +512,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/jobs/batches": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * 分页查询批次
-         * @description 按分页参数返回文件接入批次及其处理情况。
-         */
-        get: operations["listJobBatches"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/jobs/batches/{batch_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * 查看批次详情
-         * @description 按批次 ID 查看各份岗位文件的解析结果。
-         */
-        get: operations["getJobBatch"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/jobs/publish": {
         parameters: {
             query?: never;
@@ -691,11 +667,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * 查看来源列表
-         * @description 按岗位查看可追溯的输入来源与各次解析结果。
-         */
-        get: operations["listJobSources"];
+        get?: never;
         put?: never;
         /**
          * 新增岗位来源
@@ -722,46 +694,6 @@ export interface paths {
          * @description 按岗位 ID 和来源 ID 选用已有内容。
          */
         post: operations["selectJobSource"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/jobs/{job_id}/sources/{source_id}/retry": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * 重新解析
-         * @description 对选定的岗位来源重新发起解析，保留来源以便追溯。
-         */
-        post: operations["retryJobParse"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/jobs/{job_id}/sources/{source_id}/original": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * 下载原件
-         * @description 按岗位和来源 ID 获取附件，响应体为文件内容。
-         */
-        get: operations["downloadJobOriginal"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1273,33 +1205,6 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
-         * ApiResponse[BatchDetail]
-         * @description 统一响应，成功时返回业务数据，失败时附带错误码和可公开的说明。
-         */
-        ApiResponse_BatchDetail_: {
-            /** @description 请求结果，ok 表示成功，error 表示失败 */
-            status: components["schemas"]["ResponseStatus"];
-            /**
-             * Msg
-             * @description 面向调用方的结果提示
-             */
-            msg: string;
-            /** @description 成功时为业务结果，失败时可包含参数错误和重试提示 */
-            data: components["schemas"]["BatchDetail"] | null;
-            /** @description 八位业务错误码，成功时为空 */
-            errorCode: components["schemas"]["ErrorCode"] | null;
-            /**
-             * Errormsg
-             * @description 失败时与提示信息一致，成功时为空
-             */
-            errorMsg: string | null;
-            /**
-             * Requestid
-             * @description 服务端生成的请求追踪标识，与响应头 X-Request-ID 一致
-             */
-            requestId: string;
-        };
-        /**
          * ApiResponse[ChangedTerm]
          * @description 统一响应，成功时返回业务数据，失败时附带错误码和可公开的说明。
          */
@@ -1516,33 +1421,6 @@ export interface components {
             requestId: string;
         };
         /**
-         * ApiResponse[JobBatch]
-         * @description 统一响应，成功时返回业务数据，失败时附带错误码和可公开的说明。
-         */
-        ApiResponse_JobBatch_: {
-            /** @description 请求结果，ok 表示成功，error 表示失败 */
-            status: components["schemas"]["ResponseStatus"];
-            /**
-             * Msg
-             * @description 面向调用方的结果提示
-             */
-            msg: string;
-            /** @description 成功时为业务结果，失败时可包含参数错误和重试提示 */
-            data: components["schemas"]["JobBatch"] | null;
-            /** @description 八位业务错误码，成功时为空 */
-            errorCode: components["schemas"]["ErrorCode"] | null;
-            /**
-             * Errormsg
-             * @description 失败时与提示信息一致，成功时为空
-             */
-            errorMsg: string | null;
-            /**
-             * Requestid
-             * @description 服务端生成的请求追踪标识，与响应头 X-Request-ID 一致
-             */
-            requestId: string;
-        };
-        /**
          * ApiResponse[JobComparison]
          * @description 统一响应，成功时返回业务数据，失败时附带错误码和可公开的说明。
          */
@@ -1678,33 +1556,6 @@ export interface components {
             requestId: string;
         };
         /**
-         * ApiResponse[JobRetry]
-         * @description 统一响应，成功时返回业务数据，失败时附带错误码和可公开的说明。
-         */
-        ApiResponse_JobRetry_: {
-            /** @description 请求结果，ok 表示成功，error 表示失败 */
-            status: components["schemas"]["ResponseStatus"];
-            /**
-             * Msg
-             * @description 面向调用方的结果提示
-             */
-            msg: string;
-            /** @description 成功时为业务结果，失败时可包含参数错误和重试提示 */
-            data: components["schemas"]["JobRetry"] | null;
-            /** @description 八位业务错误码，成功时为空 */
-            errorCode: components["schemas"]["ErrorCode"] | null;
-            /**
-             * Errormsg
-             * @description 失败时与提示信息一致，成功时为空
-             */
-            errorMsg: string | null;
-            /**
-             * Requestid
-             * @description 服务端生成的请求追踪标识，与响应头 X-Request-ID 一致
-             */
-            requestId: string;
-        };
-        /**
          * ApiResponse[LiveRecommendationPage]
          * @description 统一响应，成功时返回业务数据，失败时附带错误码和可公开的说明。
          */
@@ -1772,60 +1623,6 @@ export interface components {
             msg: string;
             /** @description 成功时为业务结果，失败时可包含参数错误和重试提示 */
             data: components["schemas"]["MappingReceipt"] | null;
-            /** @description 八位业务错误码，成功时为空 */
-            errorCode: components["schemas"]["ErrorCode"] | null;
-            /**
-             * Errormsg
-             * @description 失败时与提示信息一致，成功时为空
-             */
-            errorMsg: string | null;
-            /**
-             * Requestid
-             * @description 服务端生成的请求追踪标识，与响应头 X-Request-ID 一致
-             */
-            requestId: string;
-        };
-        /**
-         * ApiResponse[Page[BatchSummary]]
-         * @description 统一响应，成功时返回业务数据，失败时附带错误码和可公开的说明。
-         */
-        ApiResponse_Page_BatchSummary__: {
-            /** @description 请求结果，ok 表示成功，error 表示失败 */
-            status: components["schemas"]["ResponseStatus"];
-            /**
-             * Msg
-             * @description 面向调用方的结果提示
-             */
-            msg: string;
-            /** @description 成功时为业务结果，失败时可包含参数错误和重试提示 */
-            data: components["schemas"]["Page_BatchSummary_"] | null;
-            /** @description 八位业务错误码，成功时为空 */
-            errorCode: components["schemas"]["ErrorCode"] | null;
-            /**
-             * Errormsg
-             * @description 失败时与提示信息一致，成功时为空
-             */
-            errorMsg: string | null;
-            /**
-             * Requestid
-             * @description 服务端生成的请求追踪标识，与响应头 X-Request-ID 一致
-             */
-            requestId: string;
-        };
-        /**
-         * ApiResponse[Page[JobBatchSummary]]
-         * @description 统一响应，成功时返回业务数据，失败时附带错误码和可公开的说明。
-         */
-        ApiResponse_Page_JobBatchSummary__: {
-            /** @description 请求结果，ok 表示成功，error 表示失败 */
-            status: components["schemas"]["ResponseStatus"];
-            /**
-             * Msg
-             * @description 面向调用方的结果提示
-             */
-            msg: string;
-            /** @description 成功时为业务结果，失败时可包含参数错误和重试提示 */
-            data: components["schemas"]["Page_JobBatchSummary_"] | null;
             /** @description 八位业务错误码，成功时为空 */
             errorCode: components["schemas"]["ErrorCode"] | null;
             /**
@@ -2410,6 +2207,96 @@ export interface components {
             requestId: string;
         };
         /**
+         * ApiResponse[Union[Page[BatchSummary], Page[JobBatchSummary]]]
+         * @description 统一响应，成功时返回业务数据，失败时附带错误码和可公开的说明。
+         */
+        ApiResponse_Union_Page_BatchSummary___Page_JobBatchSummary___: {
+            /** @description 请求结果，ok 表示成功，error 表示失败 */
+            status: components["schemas"]["ResponseStatus"];
+            /**
+             * Msg
+             * @description 面向调用方的结果提示
+             */
+            msg: string;
+            /**
+             * Data
+             * @description 成功时为业务结果，失败时可包含参数错误和重试提示
+             */
+            data: components["schemas"]["Page_BatchSummary_"] | components["schemas"]["Page_JobBatchSummary_"] | null;
+            /** @description 八位业务错误码，成功时为空 */
+            errorCode: components["schemas"]["ErrorCode"] | null;
+            /**
+             * Errormsg
+             * @description 失败时与提示信息一致，成功时为空
+             */
+            errorMsg: string | null;
+            /**
+             * Requestid
+             * @description 服务端生成的请求追踪标识，与响应头 X-Request-ID 一致
+             */
+            requestId: string;
+        };
+        /**
+         * ApiResponse[Union[ResumeDetail, JobRetry]]
+         * @description 统一响应，成功时返回业务数据，失败时附带错误码和可公开的说明。
+         */
+        ApiResponse_Union_ResumeDetail__JobRetry__: {
+            /** @description 请求结果，ok 表示成功，error 表示失败 */
+            status: components["schemas"]["ResponseStatus"];
+            /**
+             * Msg
+             * @description 面向调用方的结果提示
+             */
+            msg: string;
+            /**
+             * Data
+             * @description 成功时为业务结果，失败时可包含参数错误和重试提示
+             */
+            data: components["schemas"]["ResumeDetail"] | components["schemas"]["JobRetry"] | null;
+            /** @description 八位业务错误码，成功时为空 */
+            errorCode: components["schemas"]["ErrorCode"] | null;
+            /**
+             * Errormsg
+             * @description 失败时与提示信息一致，成功时为空
+             */
+            errorMsg: string | null;
+            /**
+             * Requestid
+             * @description 服务端生成的请求追踪标识，与响应头 X-Request-ID 一致
+             */
+            requestId: string;
+        };
+        /**
+         * ApiResponse[Union[list[ParseAttempt], list[JobSource]]]
+         * @description 统一响应，成功时返回业务数据，失败时附带错误码和可公开的说明。
+         */
+        ApiResponse_Union_list_ParseAttempt___list_JobSource___: {
+            /** @description 请求结果，ok 表示成功，error 表示失败 */
+            status: components["schemas"]["ResponseStatus"];
+            /**
+             * Msg
+             * @description 面向调用方的结果提示
+             */
+            msg: string;
+            /**
+             * Data
+             * @description 成功时为业务结果，失败时可包含参数错误和重试提示
+             */
+            data: components["schemas"]["ParseAttempt"][] | components["schemas"]["JobSource"][] | null;
+            /** @description 八位业务错误码，成功时为空 */
+            errorCode: components["schemas"]["ErrorCode"] | null;
+            /**
+             * Errormsg
+             * @description 失败时与提示信息一致，成功时为空
+             */
+            errorMsg: string | null;
+            /**
+             * Requestid
+             * @description 服务端生成的请求追踪标识，与响应头 X-Request-ID 一致
+             */
+            requestId: string;
+        };
+        /**
          * ApiResponse[list[JobActivity]]
          * @description 统一响应，成功时返回业务数据，失败时附带错误码和可公开的说明。
          */
@@ -2486,66 +2373,6 @@ export interface components {
              * @description 成功时为业务结果，失败时可包含参数错误和重试提示
              */
             data: components["schemas"]["JobPublishResult"][] | null;
-            /** @description 八位业务错误码，成功时为空 */
-            errorCode: components["schemas"]["ErrorCode"] | null;
-            /**
-             * Errormsg
-             * @description 失败时与提示信息一致，成功时为空
-             */
-            errorMsg: string | null;
-            /**
-             * Requestid
-             * @description 服务端生成的请求追踪标识，与响应头 X-Request-ID 一致
-             */
-            requestId: string;
-        };
-        /**
-         * ApiResponse[list[JobSource]]
-         * @description 统一响应，成功时返回业务数据，失败时附带错误码和可公开的说明。
-         */
-        ApiResponse_list_JobSource__: {
-            /** @description 请求结果，ok 表示成功，error 表示失败 */
-            status: components["schemas"]["ResponseStatus"];
-            /**
-             * Msg
-             * @description 面向调用方的结果提示
-             */
-            msg: string;
-            /**
-             * Data
-             * @description 成功时为业务结果，失败时可包含参数错误和重试提示
-             */
-            data: components["schemas"]["JobSource"][] | null;
-            /** @description 八位业务错误码，成功时为空 */
-            errorCode: components["schemas"]["ErrorCode"] | null;
-            /**
-             * Errormsg
-             * @description 失败时与提示信息一致，成功时为空
-             */
-            errorMsg: string | null;
-            /**
-             * Requestid
-             * @description 服务端生成的请求追踪标识，与响应头 X-Request-ID 一致
-             */
-            requestId: string;
-        };
-        /**
-         * ApiResponse[list[ParseAttempt]]
-         * @description 统一响应，成功时返回业务数据，失败时附带错误码和可公开的说明。
-         */
-        ApiResponse_list_ParseAttempt__: {
-            /** @description 请求结果，ok 表示成功，error 表示失败 */
-            status: components["schemas"]["ResponseStatus"];
-            /**
-             * Msg
-             * @description 面向调用方的结果提示
-             */
-            msg: string;
-            /**
-             * Data
-             * @description 成功时为业务结果，失败时可包含参数错误和重试提示
-             */
-            data: components["schemas"]["ParseAttempt"][] | null;
             /** @description 八位业务错误码，成功时为空 */
             errorCode: components["schemas"]["ErrorCode"] | null;
             /**
@@ -11974,10 +11801,26 @@ export interface components {
             decision: "retain";
         };
         /**
-         * RetryResumeParse
-         * @description 再次提交简历解析的版本与原因。
+         * RetryJobRequest
+         * @description 按已关联的来源重新解析岗位。
          */
-        RetryResumeParse: {
+        RetryJobRequest: {
+            /**
+             * @description 重新解析岗位 (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            purpose: "job";
+            /**
+             * Sourceid
+             * @description 属于该岗位的来源 ID
+             */
+            sourceId: string;
+        };
+        /**
+         * RetryResumeRequest
+         * @description 按当前修订重新解析简历。
+         */
+        RetryResumeRequest: {
             /**
              * Expectedrevision
              * @description 上次读取的档案修订号，保存时用于冲突检测
@@ -11989,6 +11832,11 @@ export interface components {
              * @default 重新解析
              */
             reason: string;
+            /**
+             * @description 重新解析简历 (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            purpose: "resume";
         };
         /**
          * SaveResume
@@ -13813,780 +13661,20 @@ export interface operations {
             };
         };
     };
-    searchResumes: {
+    readOriginalFile: {
         parameters: {
             query?: {
-                /** @description 页码，从 1 开始 */
-                pageNo?: number;
-                /** @description 每页记录数，最多 100 条 */
-                pageSize?: number;
-                /** @description 按姓名、任职公司、任职岗位查找，完整手机号按规范化后的精确值查询 */
-                q?: string | null;
-                /** @description 仅返回该处理状态的简历 */
-                status?: components["schemas"]["ResumeStatus"] | null;
-                /** @description 简历接入渠道编码 */
-                channelCode?: components["schemas"]["ResumeChannel"] | null;
-                /** @description 仅筛选已归属人才的求职状态 */
-                jobSearchStatus?: number | null;
-                /** @description 所在城市名称或检索条件 */
-                city?: string | null;
-                /** @description 学历层次 1 高中及以下、2 大专、3 本科、4 硕士、5 博士、6 其他、空值表示未记录或不能确认 */
-                educationLevel?: number | null;
-                /** @description 最低工作年限，单位为年 */
-                minWorkYears?: number | null;
-                /** @description 毕业或就读院校 */
-                school?: string | null;
-                /** @description 所学专业名称 */
-                major?: string | null;
-                /** @description 按工作经历中的公司名称筛选 */
-                company?: string | null;
-                /** @description 岗位名称 */
-                position?: string | null;
-                /** @description 期望职位 */
-                expectedTitle?: string | null;
-                /** @description 期望城市对应的地区知识库标准名称 */
-                expectedCity?: string | null;
-                /** @description 期望薪资和计薪方式 */
-                salary?: string | null;
-                /** @description 技能名称 */
-                skill?: string | null;
-                /** @description 项目名称 */
-                project?: string | null;
-                /** @description 证书或资质名称 */
-                certificate?: string | null;
-                /** @description 解析完成时间范围起点 */
-                parsedFrom?: string | null;
-                /** @description 解析完成时间范围终点 */
-                parsedTo?: string | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description 分页查询的结果。 */
-            200: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ResumeList_"];
-                };
-            };
-            /** @description 请求格式错误或业务输入无效。 */
-            400: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 当前操作未获许可。 */
-            403: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 请求的业务记录或文件不存在。 */
-            404: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 当前状态或记录版本冲突，请重新读取后确认。 */
-            409: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 参数校验失败，字段位置见 data.fields。 */
-            422: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 服务内部异常，排查时请提供 requestId。 */
-            500: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 服务或所依赖的组件暂不可用。 */
-            503: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-        };
-    };
-    listResumeBatches: {
-        parameters: {
-            query?: {
-                /** @description 页码，从 1 开始 */
-                pageNo?: number;
-                /** @description 每页记录数，最多 100 条 */
-                pageSize?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description 分页查询批次的结果。 */
-            200: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_Page_BatchSummary__"];
-                };
-            };
-            /** @description 请求格式错误或业务输入无效。 */
-            400: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 当前操作未获许可。 */
-            403: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 请求的业务记录或文件不存在。 */
-            404: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 当前状态或记录版本冲突，请重新读取后确认。 */
-            409: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 参数校验失败，字段位置见 data.fields。 */
-            422: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 服务内部异常，排查时请提供 requestId。 */
-            500: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 服务或所依赖的组件暂不可用。 */
-            503: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-        };
-    };
-    getResumeBatch: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description 接入批次 ID，使用十进制字符串 */
-                batch_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description 查看批次详情的结果。 */
-            200: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_BatchDetail_"];
-                };
-            };
-            /** @description 请求格式错误或业务输入无效。 */
-            400: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 当前操作未获许可。 */
-            403: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 请求的业务记录或文件不存在。 */
-            404: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 当前状态或记录版本冲突，请重新读取后确认。 */
-            409: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 参数校验失败，字段位置见 data.fields。 */
-            422: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 服务内部异常，排查时请提供 requestId。 */
-            500: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 服务或所依赖的组件暂不可用。 */
-            503: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-        };
-    };
-    pasteResume: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** @description 直接粘贴的简历原文和来源。 */
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PastedResume"];
-            };
-        };
-        responses: {
-            /** @description 已受理，后续处理结果请通过对应的任务或批次查询。 */
-            202: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_IntakeReceipt_"];
-                };
-            };
-            /** @description 请求格式错误或业务输入无效。 */
-            400: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 当前操作未获许可。 */
-            403: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 请求的业务记录或文件不存在。 */
-            404: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 当前状态或记录版本冲突，请重新读取后确认。 */
-            409: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 参数校验失败，字段位置见 data.fields。 */
-            422: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 服务内部异常，排查时请提供 requestId。 */
-            500: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 服务或所依赖的组件暂不可用。 */
-            503: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-        };
-    };
-    ingestStructuredResume: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** @description 结构化简历及其接入信息。 */
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["StructuredIntake"];
-            };
-        };
-        responses: {
-            /** @description 已受理，后续处理结果请通过对应的任务或批次查询。 */
-            202: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_IntakeReceipt_"];
-                };
-            };
-            /** @description 请求格式错误或业务输入无效。 */
-            400: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 当前操作未获许可。 */
-            403: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 请求的业务记录或文件不存在。 */
-            404: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 当前状态或记录版本冲突，请重新读取后确认。 */
-            409: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 参数校验失败，字段位置见 data.fields。 */
-            422: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 服务内部异常，排查时请提供 requestId。 */
-            500: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 服务或所依赖的组件暂不可用。 */
-            503: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-        };
-    };
-    listResumeTalentOptions: {
-        parameters: {
-            query?: {
-                /** @description 页码，从 1 开始 */
-                pageNo?: number;
-                /** @description 每页记录数，最多 100 条 */
-                pageSize?: number;
-                /** @description 按当前目录支持的字段执行关键词检索 */
-                q?: string | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description 查询人才选项的结果。 */
-            200: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_Page_TalentOption__"];
-                };
-            };
-            /** @description 请求格式错误或业务输入无效。 */
-            400: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 当前操作未获许可。 */
-            403: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 请求的业务记录或文件不存在。 */
-            404: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 当前状态或记录版本冲突，请重新读取后确认。 */
-            409: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 参数校验失败，字段位置见 data.fields。 */
-            422: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 服务内部异常，排查时请提供 requestId。 */
-            500: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 服务或所依赖的组件暂不可用。 */
-            503: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-        };
-    };
-    getResume: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description 简历 ID，使用十进制字符串 */
-                resume_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description 查看详情的结果。 */
-            200: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ResumeDetail_"];
-                };
-            };
-            /** @description 请求格式错误或业务输入无效。 */
-            400: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 当前操作未获许可。 */
-            403: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 请求的业务记录或文件不存在。 */
-            404: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 当前状态或记录版本冲突，请重新读取后确认。 */
-            409: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 参数校验失败，字段位置见 data.fields。 */
-            422: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 服务内部异常，排查时请提供 requestId。 */
-            500: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 服务或所依赖的组件暂不可用。 */
-            503: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-        };
-    };
-    downloadResumeOriginal: {
-        parameters: {
-            query?: {
-                /** @description 在浏览器预览原件 */
+                /** @description 岗位原件必填：岗位来源 ID */
+                sourceId?: string | null;
+                /** @description 是否预览受支持的文件格式 */
                 preview?: boolean;
             };
             header?: never;
             path: {
-                /** @description 简历 ID，使用十进制字符串 */
-                resume_id: string;
+                /** @description 原件所属的业务类型 */
+                purpose: "resume" | "job";
+                /** @description 简历或岗位 ID */
+                record_id: string;
             };
             cookie?: never;
         };
@@ -14689,19 +13777,24 @@ export interface operations {
             };
         };
     };
-    listResumeParseTasks: {
+    listParseBatches: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description 页码，从 1 开始 */
+                pageNo?: number;
+                /** @description 每页记录数，最多 100 条 */
+                pageSize?: number;
+            };
             header?: never;
             path: {
-                /** @description 简历 ID，使用十进制字符串 */
-                resume_id: string;
+                /** @description 批次归属：简历或岗位 */
+                purpose: "resume" | "job";
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description 查看解析记录的结果。 */
+            /** @description 分页查询批次的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -14709,7 +13802,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponse_list_ParseAttempt__"];
+                    "application/json": components["schemas"]["ApiResponse_Union_Page_BatchSummary___Page_JobBatchSummary___"];
                 };
             };
             /** @description 请求格式错误或业务输入无效。 */
@@ -14791,32 +13884,29 @@ export interface operations {
             };
         };
     };
-    retryResumeParse: {
+    getParseBatch: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                /** @description 简历 ID，使用十进制字符串 */
-                resume_id: string;
+                /** @description 批次归属：简历或岗位 */
+                purpose: "resume" | "job";
+                /** @description 接入批次 ID，使用十进制字符串 */
+                batch_id: string;
             };
             cookie?: never;
         };
-        /** @description 再次提交简历解析的版本与原因。 */
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RetryResumeParse"];
-            };
-        };
+        requestBody?: never;
         responses: {
-            /** @description 已受理，后续处理结果请通过对应的任务或批次查询。 */
-            202: {
+            /** @description 查看批次详情的结果。 */
+            200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
                     "X-Request-ID"?: string;
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponse_ResumeDetail_"];
+                    "application/json": components["schemas"]["ApiResponse_Union_BatchDetail__JobBatch__"];
                 };
             };
             /** @description 请求格式错误或业务输入无效。 */
@@ -15339,6 +14429,775 @@ export interface operations {
         };
         responses: {
             /** @description 取消解析的结果。 */
+            200: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ResumeDetail_"];
+                };
+            };
+            /** @description 请求格式错误或业务输入无效。 */
+            400: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 当前操作未获许可。 */
+            403: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 请求的业务记录或文件不存在。 */
+            404: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 当前状态或记录版本冲突，请重新读取后确认。 */
+            409: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 参数校验失败，字段位置见 data.fields。 */
+            422: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 服务内部异常，排查时请提供 requestId。 */
+            500: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 服务或所依赖的组件暂不可用。 */
+            503: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+        };
+    };
+    getParseHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 批次归属：简历或岗位 */
+                purpose: "resume" | "job";
+                /** @description 简历或岗位 ID */
+                record_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 查看解析记录的结果。 */
+            200: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_Union_list_ParseAttempt___list_JobSource___"];
+                };
+            };
+            /** @description 请求格式错误或业务输入无效。 */
+            400: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 当前操作未获许可。 */
+            403: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 请求的业务记录或文件不存在。 */
+            404: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 当前状态或记录版本冲突，请重新读取后确认。 */
+            409: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 参数校验失败，字段位置见 data.fields。 */
+            422: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 服务内部异常，排查时请提供 requestId。 */
+            500: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 服务或所依赖的组件暂不可用。 */
+            503: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+        };
+    };
+    retryParse: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 简历或岗位 ID */
+                record_id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 重新解析 */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetryResumeRequest"] | components["schemas"]["RetryJobRequest"];
+            };
+        };
+        responses: {
+            /** @description 已受理，后续处理结果请通过对应的任务或批次查询。 */
+            202: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_Union_ResumeDetail__JobRetry__"];
+                };
+            };
+            /** @description 请求格式错误或业务输入无效。 */
+            400: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 当前操作未获许可。 */
+            403: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 请求的业务记录或文件不存在。 */
+            404: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 当前状态或记录版本冲突，请重新读取后确认。 */
+            409: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 参数校验失败，字段位置见 data.fields。 */
+            422: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 服务内部异常，排查时请提供 requestId。 */
+            500: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 服务或所依赖的组件暂不可用。 */
+            503: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+        };
+    };
+    searchResumes: {
+        parameters: {
+            query?: {
+                /** @description 页码，从 1 开始 */
+                pageNo?: number;
+                /** @description 每页记录数，最多 100 条 */
+                pageSize?: number;
+                /** @description 按姓名、任职公司、任职岗位查找，完整手机号按规范化后的精确值查询 */
+                q?: string | null;
+                /** @description 仅返回该处理状态的简历 */
+                status?: components["schemas"]["ResumeStatus"] | null;
+                /** @description 简历接入渠道编码 */
+                channelCode?: components["schemas"]["ResumeChannel"] | null;
+                /** @description 仅筛选已归属人才的求职状态 */
+                jobSearchStatus?: number | null;
+                /** @description 所在城市名称或检索条件 */
+                city?: string | null;
+                /** @description 学历层次 1 高中及以下、2 大专、3 本科、4 硕士、5 博士、6 其他、空值表示未记录或不能确认 */
+                educationLevel?: number | null;
+                /** @description 最低工作年限，单位为年 */
+                minWorkYears?: number | null;
+                /** @description 毕业或就读院校 */
+                school?: string | null;
+                /** @description 所学专业名称 */
+                major?: string | null;
+                /** @description 按工作经历中的公司名称筛选 */
+                company?: string | null;
+                /** @description 岗位名称 */
+                position?: string | null;
+                /** @description 期望职位 */
+                expectedTitle?: string | null;
+                /** @description 期望城市对应的地区知识库标准名称 */
+                expectedCity?: string | null;
+                /** @description 期望薪资和计薪方式 */
+                salary?: string | null;
+                /** @description 技能名称 */
+                skill?: string | null;
+                /** @description 项目名称 */
+                project?: string | null;
+                /** @description 证书或资质名称 */
+                certificate?: string | null;
+                /** @description 解析完成时间范围起点 */
+                parsedFrom?: string | null;
+                /** @description 解析完成时间范围终点 */
+                parsedTo?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 分页查询的结果。 */
+            200: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ResumeList_"];
+                };
+            };
+            /** @description 请求格式错误或业务输入无效。 */
+            400: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 当前操作未获许可。 */
+            403: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 请求的业务记录或文件不存在。 */
+            404: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 当前状态或记录版本冲突，请重新读取后确认。 */
+            409: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 参数校验失败，字段位置见 data.fields。 */
+            422: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 服务内部异常，排查时请提供 requestId。 */
+            500: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 服务或所依赖的组件暂不可用。 */
+            503: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+        };
+    };
+    pasteResume: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 直接粘贴的简历原文和来源。 */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PastedResume"];
+            };
+        };
+        responses: {
+            /** @description 已受理，后续处理结果请通过对应的任务或批次查询。 */
+            202: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_IntakeReceipt_"];
+                };
+            };
+            /** @description 请求格式错误或业务输入无效。 */
+            400: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 当前操作未获许可。 */
+            403: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 请求的业务记录或文件不存在。 */
+            404: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 当前状态或记录版本冲突，请重新读取后确认。 */
+            409: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 参数校验失败，字段位置见 data.fields。 */
+            422: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 服务内部异常，排查时请提供 requestId。 */
+            500: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 服务或所依赖的组件暂不可用。 */
+            503: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+        };
+    };
+    ingestStructuredResume: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 结构化简历及其接入信息。 */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StructuredIntake"];
+            };
+        };
+        responses: {
+            /** @description 已受理，后续处理结果请通过对应的任务或批次查询。 */
+            202: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_IntakeReceipt_"];
+                };
+            };
+            /** @description 请求格式错误或业务输入无效。 */
+            400: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 当前操作未获许可。 */
+            403: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 请求的业务记录或文件不存在。 */
+            404: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 当前状态或记录版本冲突，请重新读取后确认。 */
+            409: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 参数校验失败，字段位置见 data.fields。 */
+            422: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 服务内部异常，排查时请提供 requestId。 */
+            500: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 服务或所依赖的组件暂不可用。 */
+            503: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+        };
+    };
+    listResumeTalentOptions: {
+        parameters: {
+            query?: {
+                /** @description 页码，从 1 开始 */
+                pageNo?: number;
+                /** @description 每页记录数，最多 100 条 */
+                pageSize?: number;
+                /** @description 按当前目录支持的字段执行关键词检索 */
+                q?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 查询人才选项的结果。 */
+            200: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_Page_TalentOption__"];
+                };
+            };
+            /** @description 请求格式错误或业务输入无效。 */
+            400: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 当前操作未获许可。 */
+            403: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 请求的业务记录或文件不存在。 */
+            404: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 当前状态或记录版本冲突，请重新读取后确认。 */
+            409: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 参数校验失败，字段位置见 data.fields。 */
+            422: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 服务内部异常，排查时请提供 requestId。 */
+            500: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 服务或所依赖的组件暂不可用。 */
+            503: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+        };
+    };
+    getResume: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 简历 ID，使用十进制字符串 */
+                resume_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 查看详情的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -16398,212 +16257,6 @@ export interface operations {
             };
         };
     };
-    listJobBatches: {
-        parameters: {
-            query?: {
-                /** @description 页码，从 1 开始 */
-                pageNo?: number;
-                /** @description 每页记录数，最多 100 条 */
-                pageSize?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description 分页查询批次的结果。 */
-            200: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_Page_JobBatchSummary__"];
-                };
-            };
-            /** @description 请求格式错误或业务输入无效。 */
-            400: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 当前操作未获许可。 */
-            403: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 请求的业务记录或文件不存在。 */
-            404: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 当前状态或记录版本冲突，请重新读取后确认。 */
-            409: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 参数校验失败，字段位置见 data.fields。 */
-            422: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 服务内部异常，排查时请提供 requestId。 */
-            500: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 服务或所依赖的组件暂不可用。 */
-            503: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-        };
-    };
-    getJobBatch: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description 接入批次 ID，使用十进制字符串 */
-                batch_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description 查看批次详情的结果。 */
-            200: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_JobBatch_"];
-                };
-            };
-            /** @description 请求格式错误或业务输入无效。 */
-            400: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 当前操作未获许可。 */
-            403: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 请求的业务记录或文件不存在。 */
-            404: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 当前状态或记录版本冲突，请重新读取后确认。 */
-            409: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 参数校验失败，字段位置见 data.fields。 */
-            422: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 服务内部异常，排查时请提供 requestId。 */
-            500: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 服务或所依赖的组件暂不可用。 */
-            503: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-        };
-    };
     publishJobs: {
         parameters: {
             query?: never;
@@ -17544,108 +17197,6 @@ export interface operations {
             };
         };
     };
-    listJobSources: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description 岗位 ID，使用十进制字符串 */
-                job_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description 查看来源列表的结果。 */
-            200: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_list_JobSource__"];
-                };
-            };
-            /** @description 请求格式错误或业务输入无效。 */
-            400: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 当前操作未获许可。 */
-            403: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 请求的业务记录或文件不存在。 */
-            404: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 当前状态或记录版本冲突，请重新读取后确认。 */
-            409: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 参数校验失败，字段位置见 data.fields。 */
-            422: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 服务内部异常，排查时请提供 requestId。 */
-            500: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 服务或所依赖的组件暂不可用。 */
-            503: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-        };
-    };
     replaceJobSource: {
         parameters: {
             query?: never;
@@ -17781,214 +17332,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponse_JobDetail_"];
-                };
-            };
-            /** @description 请求格式错误或业务输入无效。 */
-            400: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 当前操作未获许可。 */
-            403: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 请求的业务记录或文件不存在。 */
-            404: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 当前状态或记录版本冲突，请重新读取后确认。 */
-            409: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 参数校验失败，字段位置见 data.fields。 */
-            422: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 服务内部异常，排查时请提供 requestId。 */
-            500: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 服务或所依赖的组件暂不可用。 */
-            503: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-        };
-    };
-    retryJobParse: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description 岗位 ID，使用十进制字符串 */
-                job_id: string;
-                /** @description 岗位来源 ID，使用十进制字符串 */
-                source_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description 已受理，后续处理结果请通过对应的任务或批次查询。 */
-            202: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_JobRetry_"];
-                };
-            };
-            /** @description 请求格式错误或业务输入无效。 */
-            400: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 当前操作未获许可。 */
-            403: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 请求的业务记录或文件不存在。 */
-            404: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 当前状态或记录版本冲突，请重新读取后确认。 */
-            409: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 参数校验失败，字段位置见 data.fields。 */
-            422: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 服务内部异常，排查时请提供 requestId。 */
-            500: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-            /** @description 服务或所依赖的组件暂不可用。 */
-            503: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
-                };
-            };
-        };
-    };
-    downloadJobOriginal: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description 岗位 ID，使用十进制字符串 */
-                job_id: string;
-                /** @description 岗位来源 ID，使用十进制字符串 */
-                source_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description 文件内容，文件名见 Content-Disposition。 */
-            200: {
-                headers: {
-                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
-                    "X-Request-ID"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/octet-stream": string;
                 };
             };
             /** @description 请求格式错误或业务输入无效。 */
