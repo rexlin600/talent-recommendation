@@ -1,5 +1,6 @@
 import { markRaw } from 'vue'
 import { createRouter, createWebHistory } from 'vue-router'
+import { abortEntry, cancelDocument, startEntry } from '../views/recommendations/liveSelection'
 import { workspaceGroups } from './workspaces'
 
 const managementViews = {
@@ -23,7 +24,9 @@ export const router = createRouter({
       items.map(({ name, path, title, icon }) => ({
         name,
         path,
-        component: managementViews[name as keyof typeof managementViews] ?? (() => import('../views/WorkspaceView.vue')),
+        component:
+          managementViews[name as keyof typeof managementViews] ??
+          (() => import('../views/WorkspaceView.vue')),
         props: name in managementViews ? undefined : { title, icon: markRaw(icon) },
         meta: { title, icon: markRaw(icon), group, management: name in managementViews },
       })),
@@ -37,6 +40,14 @@ export const router = createRouter({
   ],
 })
 
-router.afterEach((to) => {
+// A valid incoming job link already identifies the requested selection.
+// Start the live request while Vue fetches the workspace JS and styles.
+router.beforeEach((to, from) => {
+  if (to.name === 'recommendations' && from.name !== to.name) startEntry(to.meta, to.query)
+  else cancelDocument()
+})
+router.onError((_, to) => abortEntry(to.meta))
+router.afterEach((to, _, failure) => {
+  if (failure) abortEntry(to.meta)
   document.title = `${to.meta.title} · 人才发现工作台`
 })

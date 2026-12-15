@@ -4,6 +4,9 @@ from datetime import datetime
 from unittest.mock import MagicMock, Mock, patch
 from uuid import uuid4
 
+from cryptography.fernet import Fernet
+from pydantic import SecretStr
+
 from app.common.enums.resume_enums import ResumeStatus
 from app.common.util.resume_crypto_util import ResumeCrypto
 from app.common.util.resume_profile_util import (
@@ -13,7 +16,8 @@ from app.common.util.resume_profile_util import (
 )
 from app.core.config import Settings
 from app.core.database.engine import database_engine
-from app.dao.resume import ResumeDAO
+from app.dao.resume.archive import ResumeDAO
+from app.dao.resume.profile import read_profile
 from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError, MissingSetting
 from app.models.resume import resume_education
@@ -23,8 +27,6 @@ from app.schemas.resume.request import ResumeAction, SaveResume
 from app.schemas.resume.response import EvidenceItem
 from app.services.resume.archive import ArchiveService
 from app.services.resume.service import ResumeService
-from cryptography.fernet import Fernet
-from pydantic import SecretStr
 
 
 class ResumeArchiveUnitTests(unittest.TestCase):
@@ -68,6 +70,13 @@ class ResumeArchiveUnitTests(unittest.TestCase):
             rows if table is resume_education else []
         )
         self.assertEqual(archive.current_profile(dao, {"id": 7}), profile)
+        for record_id, row in zip((32, 19, 24), rows, strict=True):
+            row["id"] = record_id
+        record_ids = {}
+        self.assertEqual(
+            read_profile(dao, {"id": 7}, self.crypto, record_ids=record_ids), profile
+        )
+        self.assertEqual(record_ids["education"], ["32", "19", "24"])
 
     def test_confirmation_normalizes_and_deduplicates_contacts(self):
         profile = ResumeProfile.model_validate(

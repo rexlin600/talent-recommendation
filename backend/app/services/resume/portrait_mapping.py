@@ -5,7 +5,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from hashlib import sha256
 
-from sqlalchemy import func, insert, select, update
+from sqlalchemy import func, select, update
 
 from app.common.util.project_industry_context import industry_alias_names
 from app.common.util.resume_profile_util import redact_resume_text
@@ -58,6 +58,7 @@ def _previous(connection, talent_id, *, lock=False):
     query = select(occurrence).where(
         occurrence.c.subject_type == TALENT_MAPPING_SUBJECT,
         occurrence.c.subject_id == talent_id,
+        ~occurrence.c.path.startswith("mention."),
         occurrence.c.is_active.is_(True),
     )
     if lock:
@@ -78,7 +79,7 @@ def _shared_resume_fields(connection, candidates):
             o.subject_type == RESUME_MAPPING_SUBJECT,
             o.is_active.is_(True),
             o.subject_id.in_({term.source_resume_id for term in direct}),
-            o.status.in_(("pending", "deferred", "ignored")),
+            o.status.in_(("pending", "manual", "deferred", "ignored")),
         )
     ).mappings()
     # A mapped archive field already carries its reference. If that term later
@@ -99,8 +100,12 @@ def _shared_resume_fields(connection, candidates):
     for table_name, matches in by_table.items():
         certificate = table_name == "resume_certificate"
         c = resume_award.c if certificate else baseline_metadata.tables[table_name].c
-        record_id = func.coalesce(c.source_certificate_id, c.id) if certificate else c.id
-        type_filter = (c.kind == (2 if certificate else 1),) if c is resume_award.c else ()
+        record_id = (
+            func.coalesce(c.source_certificate_id, c.id) if certificate else c.id
+        )
+        type_filter = (
+            (c.kind == (2 if certificate else 1),) if c is resume_award.c else ()
+        )
         if "sort_no" not in c:
             for term, by_path in matches:
                 row = by_path.get(term.resume_field)
@@ -144,12 +149,18 @@ def resolve_portrait_terms(connection, talent_id, candidates, *, shared_origins=
         prior = previous.get(term.path)
         preferred = term.reference
         archive = archive_fields.get(term.path)
-        if archive and (not prior or not prior["review_id"]):
+        if archive and (
+            not prior or not (prior["review_id"] or prior.get("auto_revision"))
+        ):
             if shared_origins is not None:
                 shared_origins[term.path] = archive["id"]
             if archive["status"] == "ignored":
                 continue
-        elif prior and prior["source_hash"] == term.source_hash and prior["review_id"]:
+        elif (
+            prior
+            and prior["source_hash"] == term.source_hash
+            and (prior["review_id"] or prior.get("auto_revision"))
+        ):
             if prior["status"] == "ignored":
                 continue
             if prior["status"] == "mapped":
@@ -203,7 +214,7 @@ def resolve_portrait_terms(connection, talent_id, candidates, *, shared_origins=
 
 
 def sync_portrait_mappings(connection, talent_id, candidates, references, actor):
-    """Publish unresolved evidence and retire replaced occurrences in the caller's transaction."""
+    """Publish current evidence and retire replaced occurrences in the caller's transaction."""
     table = audit_kb_mapping_occurrence
     previous = _previous(connection, talent_id, lock=True)
     additions = []
@@ -222,8 +233,6 @@ def sync_portrait_mappings(connection, talent_id, candidates, references, actor)
             ):
                 continue
             retired.append(prior["id"])
-        if resolved is not None:
-            continue
         original = redact_resume_text(term.original)
         key = resume_lookup_key(original)
         if len(key) > 512:
@@ -241,7 +250,8 @@ def sync_portrait_mappings(connection, talent_id, candidates, references, actor)
                 "term_key": key,
                 "qualifiers": sorted(set(term.qualifiers)),
                 "context": (redact_resume_text(term.context) or "")[:256],
-                "status": "pending",
+                "status": "mapped" if resolved is not None else "pending",
+                "reference": str(resolved) if resolved is not None else None,
             }
         )
     retired.extend(row["id"] for row in previous.values())
@@ -250,4 +260,6 @@ def sync_portrait_mappings(connection, talent_id, candidates, references, actor)
             update(table).where(table.c.id.in_(retired)).values(is_active=False)
         )
     if additions:
-        connection.execute(insert(table), additions)
+        from app.services.knowledge.locators import publish
+
+        publish(connection, additions)

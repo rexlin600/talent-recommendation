@@ -61,17 +61,20 @@ class PaginationContractTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(response.json()["requestId"], "test-request")
 
         defaults = (await self.client.get("/pages")).json()["data"]
-        self.assertEqual(defaults, {"list": [1, 2, 3], "total": 3, "pageNo": 1, "pageSize": 20})
-        empty = (await self.client.get("/pages", params={"pageNo": 3, "pageSize": 2})).json()[
-            "data"
-        ]
+        self.assertEqual(
+            defaults, {"list": [1, 2, 3], "total": 3, "pageNo": 1, "pageSize": 20}
+        )
+        empty = (
+            await self.client.get("/pages", params={"pageNo": 3, "pageSize": 2})
+        ).json()["data"]
         self.assertEqual(empty, {"list": [], "total": 3, "pageNo": 3, "pageSize": 2})
 
     async def test_validation_and_business_errors_use_the_envelope(self):
         invalid = await self.client.get("/pages", params={"pageNo": 0, "pageSize": 101})
         self.assertEqual(invalid.status_code, 422, invalid.text)
         self.assertEqual(
-            invalid.json()["data"]["fields"], [["query", "pageNo"], ["query", "pageSize"]]
+            invalid.json()["data"]["fields"],
+            [["query", "pageNo"], ["query", "pageSize"]],
         )
         self.assertEqual(invalid.json()["errorCode"], 10000001)
 

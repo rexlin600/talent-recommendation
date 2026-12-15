@@ -52,8 +52,8 @@ from app.common.util.resume_upload_util import (
 from app.common.util.value_util import canonical, fingerprint
 from app.core.config import Settings
 from app.core.task.job_logging import log_job_step
-from app.dao.resume import ResumeDAO
-from app.dao.system import write_operation_log
+from app.dao.resume.archive import ResumeDAO
+from app.dao.system.operations import write_operation_log
 from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError
 from app.exception.resume_errors import ParseFailure
@@ -175,13 +175,19 @@ class IntakeService:
         self.actor = settings.resume_actor
         self._recovery_cursor: str | None = None
 
-    def _register_document(self, connection, *, batch_key=None, batch_label=None, **values) -> IntakeReceipt:
+    def _register_document(
+        self, connection, *, batch_key=None, batch_label=None, **values
+    ) -> IntakeReceipt:
         dao = ResumeDAO(connection)
         record = dao.insert_document(actor=self.actor, **values)
         task = resume_parse_task.c
         task_id = connection.scalar(
             select(task.id)
-            .where(task.resume_id == record["id"], task.is_deleted == 0, task.batch_type == ParseBatchType.RESUME)
+            .where(
+                task.resume_id == record["id"],
+                task.is_deleted == 0,
+                task.batch_type == ParseBatchType.RESUME,
+            )
             .order_by(task.attempt_no)
             .limit(1)
             .with_for_update()
@@ -192,7 +198,9 @@ class IntakeService:
             )
         replayed = task_id is not None or record["status"] != ResumeStatus.PENDING
         if not replayed:
-            task_id = dao.next_attempt(record["id"], self.actor, batch_key=batch_key, batch_label=batch_label)
+            task_id = dao.next_attempt(
+                record["id"], self.actor, batch_key=batch_key, batch_label=batch_label
+            )
             write_operation_log(
                 connection,
                 RESUME_DOMAIN,
@@ -228,6 +236,17 @@ class IntakeService:
             previous = self._uploaded_documents(connection, key)
             created_at = (
                 previous[0]["created_at"] if previous else database_now(connection)
+            )
+
+        if previous and "identity_match_allowed" not in params.model_fields_set:
+            # A retry with omitted settings uses the original batch's matching policy.
+            credentials = previous[0]["credentials"] or {}
+            params = params.model_copy(
+                update={
+                    "identity_match_allowed": credentials.get(
+                        "identityMatchAllowed", False
+                    )
+                }
             )
 
         previous_items = {self._ordinal(row): row for row in previous}
@@ -440,6 +459,7 @@ class IntakeService:
             "file_extension": "txt",
             "size_bytes": len(blob),
             "credentials": {"inputKind": "paste"},
+            "identity_match_allowed": True,
         }
         key = original_key(file_id, self.settings.resume_object_prefix)
         with self.admit_upload():

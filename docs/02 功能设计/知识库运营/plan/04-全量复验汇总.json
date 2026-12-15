@@ -1,0 +1,1262 @@
+{
+  "measured_at": "2026-12-14T13:00:24+08:00",
+  "policy": "kb-v3",
+  "baseline": {
+    "version": 4,
+    "originals": {
+      "job": {
+        "mismatch": 0,
+        "missing": 0,
+        "no_file": 0,
+        "rows": 270,
+        "verified": 270
+      },
+      "resume": {
+        "mismatch": 0,
+        "missing": 0,
+        "no_file": 0,
+        "rows": 808,
+        "verified": 808
+      }
+    },
+    "queue": {
+      "kb_skill_refresh": 0,
+      "sys_recommendation_change": 0
+    },
+    "catalog": {
+      "certificate": {
+        "enabled": 237,
+        "pending": 509,
+        "terms": 370
+      },
+      "company": {
+        "enabled": 19059,
+        "pending": 1685,
+        "terms": 1446
+      },
+      "ethnicity": {
+        "enabled": 56
+      },
+      "function": {
+        "enabled": 88,
+        "pending": 662,
+        "terms": 465
+      },
+      "industry": {
+        "enabled": 658,
+        "pending": 675,
+        "terms": 372
+      },
+      "language": {
+        "enabled": 3894,
+        "pending": 40,
+        "terms": 16
+      },
+      "major": {
+        "enabled": 2864,
+        "pending": 705,
+        "terms": 330
+      },
+      "position": {
+        "enabled": 11877,
+        "pending": 1312,
+        "terms": 1013
+      },
+      "region": {
+        "enabled": 3212,
+        "pending": 103,
+        "terms": 78
+      },
+      "school": {
+        "enabled": 3199,
+        "pending": 270,
+        "terms": 226
+      },
+      "skill": {
+        "enabled": 13,
+        "pending": 2024,
+        "terms": 1407
+      }
+    },
+    "pending": 7985,
+    "terms": 5723,
+    "coverage": {
+      "jobs": [
+        {
+          "catalog": "function",
+          "terms": 595,
+          "bound": 0,
+          "graded": 0,
+          "jobs_bound": 0
+        },
+        {
+          "catalog": "industry",
+          "terms": 421,
+          "bound": 94,
+          "graded": 0,
+          "jobs_bound": 71
+        },
+        {
+          "catalog": "position",
+          "terms": 341,
+          "bound": 137,
+          "graded": 0,
+          "jobs_bound": 120
+        },
+        {
+          "catalog": "skill",
+          "terms": 1129,
+          "bound": 39,
+          "graded": 247,
+          "jobs_bound": 21
+        }
+      ],
+      "talents": {
+        "facts": 999,
+        "bound": 171,
+        "graded": 370,
+        "graded_people": 157,
+        "bound_people": 81
+      },
+      "resumes": {
+        "skills": 507,
+        "bound": 134,
+        "graded": 284
+      },
+      "derived": {
+        "confirmed": 715,
+        "with_evidence": 92,
+        "mentions": 157,
+        "graded_mentions": 145
+      },
+      "skill_review": {
+        "job": 1090,
+        "resume": 418,
+        "talent": 516
+      },
+      "function_suggestions": 53,
+      "skill_states": {
+        "1": 13,
+        "2": 1,
+        "3": 2395
+      }
+    },
+    "status": {
+      "ARBITRATING": 1,
+      "COMPLETED": 2,
+      "MODEL_PENDING": 2861,
+      "READY": 1,
+      "RETRY": 10,
+      "WAITING_EVIDENCE": 5724
+    }
+  },
+  "current": {
+    "version": 8,
+    "originals": {
+      "job": {
+        "mismatch": 0,
+        "missing": 0,
+        "no_file": 0,
+        "rows": 270,
+        "verified": 270
+      },
+      "resume": {
+        "mismatch": 0,
+        "missing": 0,
+        "no_file": 0,
+        "rows": 808,
+        "verified": 808
+      }
+    },
+    "queue": {
+      "kb_skill_refresh": 0,
+      "sys_recommendation_change": 0
+    },
+    "catalog": {
+      "certificate": {
+        "enabled": 237,
+        "pending": 509,
+        "terms": 370
+      },
+      "company": {
+        "enabled": 19059,
+        "pending": 1685,
+        "terms": 1446
+      },
+      "ethnicity": {
+        "enabled": 56
+      },
+      "function": {
+        "enabled": 88,
+        "pending": 659,
+        "terms": 464
+      },
+      "industry": {
+        "enabled": 658,
+        "pending": 675,
+        "terms": 372
+      },
+      "language": {
+        "enabled": 3894,
+        "pending": 40,
+        "terms": 16
+      },
+      "major": {
+        "enabled": 2864,
+        "pending": 705,
+        "terms": 330
+      },
+      "position": {
+        "enabled": 11877,
+        "pending": 965,
+        "terms": 726
+      },
+      "region": {
+        "enabled": 3212,
+        "pending": 103,
+        "terms": 78
+      },
+      "school": {
+        "enabled": 3199,
+        "pending": 270,
+        "terms": 226
+      },
+      "skill": {
+        "enabled": 20,
+        "pending": 2001,
+        "terms": 1399
+      }
+    },
+    "pending": 7612,
+    "terms": 5427,
+    "coverage": {
+      "jobs": [
+        {
+          "catalog": "function",
+          "terms": 595,
+          "bound": 0,
+          "graded": 0,
+          "jobs_bound": 0
+        },
+        {
+          "catalog": "industry",
+          "terms": 421,
+          "bound": 94,
+          "graded": 0,
+          "jobs_bound": 71
+        },
+        {
+          "catalog": "position",
+          "terms": 341,
+          "bound": 137,
+          "graded": 0,
+          "jobs_bound": 120
+        },
+        {
+          "catalog": "skill",
+          "terms": 1129,
+          "bound": 46,
+          "graded": 247,
+          "jobs_bound": 23
+        }
+      ],
+      "talents": {
+        "facts": 999,
+        "bound": 185,
+        "graded": 370,
+        "graded_people": 157,
+        "bound_people": 86
+      },
+      "resumes": {
+        "skills": 507,
+        "bound": 143,
+        "graded": 284
+      },
+      "derived": {
+        "confirmed": 715,
+        "with_evidence": 92,
+        "mentions": 157,
+        "graded_mentions": 145
+      },
+      "skill_review": {
+        "job": 1083,
+        "resume": 409,
+        "talent": 509
+      },
+      "function_suggestions": 53,
+      "skill_states": {
+        "1": 20,
+        "2": 1,
+        "3": 2388
+      }
+    },
+    "status": {
+      "COMPLETED": 358,
+      "SUPERSEDED": 13,
+      "WAITING_EVIDENCE": 8228
+    }
+  },
+  "unchanged": {
+    "source": {
+      "count": 808,
+      "equal": true
+    },
+    "jobs": {
+      "count": 270,
+      "equal": true
+    },
+    "skills": {
+      "count": 553,
+      "equal": true
+    },
+    "owners": {
+      "count": 670,
+      "equal": true
+    },
+    "job_conditions": {
+      "count": 6568,
+      "equal": true
+    },
+    "human": {
+      "count": 0,
+      "equal": true
+    }
+  },
+  "publication": {
+    "first_write": "2026-12-14 12:38:53.593000",
+    "last_write": "2026-12-14 12:51:06.466000",
+    "entries_added": 363,
+    "executed_added": 356,
+    "batches_added": 19
+  },
+  "completed": [
+    {
+      "catalog": "function",
+      "action": "IGNORE",
+      "source": "A",
+      "decisions": 1,
+      "ledger_entries": 3
+    },
+    {
+      "catalog": "industry",
+      "action": "BIND",
+      "source": "A",
+      "decisions": 2,
+      "ledger_entries": 40
+    },
+    {
+      "catalog": "position",
+      "action": "BIND",
+      "source": "A",
+      "decisions": 343,
+      "ledger_entries": 346
+    },
+    {
+      "catalog": "position",
+      "action": "BIND",
+      "source": "D",
+      "decisions": 1,
+      "ledger_entries": 1
+    },
+    {
+      "catalog": "skill",
+      "action": "APPROVE",
+      "source": "D",
+      "decisions": 7,
+      "ledger_entries": 7
+    },
+    {
+      "catalog": "skill",
+      "action": "BIND",
+      "source": "D",
+      "decisions": 4,
+      "ledger_entries": 6
+    }
+  ],
+  "approved": [
+    {
+      "action": "APPROVE",
+      "label": "ArcGIS",
+      "qualifiers": [
+        "TOOL"
+      ],
+      "provenance": 3,
+      "job_evidence": 1,
+      "person_evidence": 2
+    },
+    {
+      "action": "APPROVE",
+      "label": "Maven",
+      "qualifiers": [
+        "TOOL"
+      ],
+      "provenance": 2,
+      "job_evidence": 1,
+      "person_evidence": 1
+    },
+    {
+      "action": "APPROVE",
+      "label": "Mybatis",
+      "qualifiers": [
+        "SKILL"
+      ],
+      "provenance": 4,
+      "job_evidence": 3,
+      "person_evidence": 1
+    },
+    {
+      "action": "APPROVE",
+      "label": "Spring",
+      "qualifiers": [
+        "SKILL"
+      ],
+      "provenance": 3,
+      "job_evidence": 2,
+      "person_evidence": 1
+    },
+    {
+      "action": "APPROVE",
+      "label": "Vue",
+      "qualifiers": [
+        "SKILL"
+      ],
+      "provenance": 2,
+      "job_evidence": 1,
+      "person_evidence": 1
+    },
+    {
+      "action": "APPROVE",
+      "label": "交互设计",
+      "qualifiers": [
+        "SKILL"
+      ],
+      "provenance": 2,
+      "job_evidence": 1,
+      "person_evidence": 1
+    },
+    {
+      "action": "APPROVE",
+      "label": "数据库设计",
+      "qualifiers": [
+        "SKILL"
+      ],
+      "provenance": 2,
+      "job_evidence": 1,
+      "person_evidence": 1
+    }
+  ],
+  "waiting": [
+    {
+      "reason": "证据不足",
+      "cases_waiting": 4645
+    },
+    {
+      "reason": "等待可信目录或实体标识",
+      "cases_waiting": 2042
+    },
+    {
+      "reason": "不向模型发送该类原词",
+      "cases_waiting": 661
+    },
+    {
+      "reason": "未核实发证机构",
+      "cases_waiting": 320
+    },
+    {
+      "reason": "同名、限定或停用冲突",
+      "cases_waiting": 267
+    },
+    {
+      "reason": "等待硬条件的确定性证据",
+      "cases_waiting": 140
+    },
+    {
+      "reason": "等待可信目录",
+      "cases_waiting": 45
+    },
+    {
+      "reason": "缺少可验证的等价写法或独立分类",
+      "cases_waiting": 40
+    },
+    {
+      "reason": "全局动作的独立复核不一致",
+      "cases_waiting": 24
+    },
+    {
+      "reason": "同名异写候选需先消歧",
+      "cases_waiting": 12
+    },
+    {
+      "reason": "缺少岗位与人才独立正向举证",
+      "cases_waiting": 9
+    },
+    {
+      "reason": "禁止凭模型拒绝有效原词",
+      "cases_waiting": 6
+    },
+    {
+      "reason": "未引用有效证据",
+      "cases_waiting": 5
+    },
+    {
+      "reason": "复核不能消解歧义",
+      "cases_waiting": 4
+    },
+    {
+      "reason": "非标准行业简称缺少明确的行业上下文",
+      "cases_waiting": 3
+    },
+    {
+      "reason": "存在未排除反例",
+      "cases_waiting": 2
+    },
+    {
+      "reason": "存在未验证的来源",
+      "cases_waiting": 2
+    },
+    {
+      "reason": "原文描述专业或客户，不能认定雇主行业",
+      "cases_waiting": 1
+    }
+  ],
+  "model_calls": {
+    "baseline_excluded": 97,
+    "total": {
+      "requests": 7763,
+      "metered": 7753,
+      "tokens_reported": 8564651,
+      "unknown_reservations": 54467,
+      "first_call": "2026-12-14 12:28:41.625000",
+      "last_call": "2026-12-14 12:51:34.121000"
+    },
+    "by_stage": [
+      {
+        "stage": "arbitrate",
+        "status": "FAILED",
+        "requests": 11,
+        "different_cases": 9,
+        "metered": 7,
+        "tokens_reported": 11207
+      },
+      {
+        "stage": "arbitrate",
+        "status": "OK",
+        "requests": 1235,
+        "different_cases": 1230,
+        "metered": 1235,
+        "tokens_reported": 1836116
+      },
+      {
+        "stage": "primary",
+        "status": "FAILED",
+        "requests": 34,
+        "different_cases": 27,
+        "metered": 28,
+        "tokens_reported": 50742
+      },
+      {
+        "stage": "primary",
+        "status": "OK",
+        "requests": 5129,
+        "different_cases": 5092,
+        "metered": 5129,
+        "tokens_reported": 5149163
+      },
+      {
+        "stage": "verify",
+        "status": "FAILED",
+        "requests": 5,
+        "different_cases": 3,
+        "metered": 5,
+        "tokens_reported": 5398
+      },
+      {
+        "stage": "verify",
+        "status": "OK",
+        "requests": 1349,
+        "different_cases": 1341,
+        "metered": 1349,
+        "tokens_reported": 1512025
+      }
+    ]
+  },
+  "on_file_category": {
+    "decisions": 343,
+    "occurrences": 346,
+    "verified_files": 177,
+    "joined_title": 325,
+    "title_only": 21,
+    "original_agree": 346,
+    "current_reference_agree": 346,
+    "both_agree": 346
+  },
+  "independent_human_labels": {
+    "cases": 8586,
+    "executed": 358,
+    "unresolved": 8228,
+    "manual": 0,
+    "holdout": 0,
+    "predictions": 0,
+    "precision": null,
+    "mismerge": null,
+    "duplicate": null,
+    "false_ignore": null
+  },
+  "job_replay": {
+    "skill": {
+      "rows": 45,
+      "agree": 42,
+      "disagree": 0,
+      "abstain": 3
+    },
+    "position": {
+      "rows": 137,
+      "agree": 125,
+      "disagree": 0,
+      "abstain": 12
+    },
+    "industry": {
+      "rows": 54,
+      "agree": 44,
+      "disagree": 0,
+      "abstain": 10
+    }
+  },
+  "cross_file_agreement_only": {
+    "files_read": 390011,
+    "duplicate_or_business_file": 1091,
+    "ambiguous_or_insufficient_titles": 779,
+    "unanimous_titles": 75,
+    "with_suffix": 44,
+    "title_only": 37,
+    "no_unique_code": 7,
+    "labels": 81,
+    "holdout": 81,
+    "predictions": 43,
+    "disagreements": 4
+  },
+  "protected_rollback": {
+    "before": [
+      8,
+      403,
+      358,
+      20
+    ],
+    "after": [
+      8,
+      403,
+      358,
+      20
+    ],
+    "refused": "存在已发布引用，需要核查后补偿"
+  },
+  "recommendation": {
+    "es_before": {
+      "active_profiles": 670,
+      "audited_jobs": 270,
+      "base_extra": 0,
+      "base_missing": 0,
+      "combined_extra": 0,
+      "combined_misses": 0,
+      "combined_missing": 0,
+      "distinct_qualified_people": 41,
+      "es_base": 180900,
+      "es_combined": 2312,
+      "es_fallback": 0,
+      "es_hard": 36847,
+      "es_industry": 1861,
+      "es_occupation": 13453,
+      "es_position": 8064,
+      "es_qualified": 59,
+      "es_work_content": 6200,
+      "evidence_mismatches": 0,
+      "fallback_extra": 0,
+      "fallback_missing": 0,
+      "fallback_pairs": 0,
+      "funnel_mismatches": 0,
+      "hard_exact": 1221,
+      "hard_extra": 0,
+      "hard_misses": 0,
+      "hard_missing": 0,
+      "industry_extra": 0,
+      "industry_missing": 0,
+      "job_input_mismatches": 0,
+      "jobs_with_results": 22,
+      "matched_exclusions": 0,
+      "missing_facts": 0,
+      "occupation_exact": 11426,
+      "occupation_extra": 0,
+      "occupation_misses": 0,
+      "occupation_missing": 0,
+      "position_extra": 0,
+      "position_missing": 0,
+      "qualified_extra": 0,
+      "qualified_missing": 0,
+      "ready_jobs": 270,
+      "reference_base": 180900,
+      "reference_combined": 2312,
+      "reference_fallback": 0,
+      "reference_hard": 36847,
+      "reference_industry": 1861,
+      "reference_occupation": 13453,
+      "reference_position": 8064,
+      "reference_qualified": 59,
+      "reference_work_content": 6200,
+      "work_content_extra": 0,
+      "work_content_missing": 0
+    },
+    "es_after": {
+      "active_profiles": 670,
+      "audited_jobs": 270,
+      "base_extra": 0,
+      "base_missing": 0,
+      "combined_extra": 0,
+      "combined_misses": 0,
+      "combined_missing": 0,
+      "distinct_qualified_people": 42,
+      "es_base": 180900,
+      "es_combined": 2311,
+      "es_fallback": 0,
+      "es_hard": 36847,
+      "es_industry": 1861,
+      "es_occupation": 13452,
+      "es_position": 7988,
+      "es_qualified": 60,
+      "es_work_content": 6200,
+      "evidence_mismatches": 0,
+      "fallback_extra": 0,
+      "fallback_missing": 0,
+      "fallback_pairs": 0,
+      "funnel_mismatches": 0,
+      "hard_exact": 1222,
+      "hard_extra": 0,
+      "hard_misses": 0,
+      "hard_missing": 0,
+      "industry_extra": 0,
+      "industry_missing": 0,
+      "job_input_mismatches": 0,
+      "jobs_with_results": 22,
+      "matched_exclusions": 0,
+      "missing_facts": 0,
+      "occupation_exact": 11385,
+      "occupation_extra": 0,
+      "occupation_misses": 0,
+      "occupation_missing": 0,
+      "position_extra": 0,
+      "position_missing": 0,
+      "qualified_extra": 0,
+      "qualified_missing": 0,
+      "ready_jobs": 270,
+      "reference_base": 180900,
+      "reference_combined": 2311,
+      "reference_fallback": 0,
+      "reference_hard": 36847,
+      "reference_industry": 1861,
+      "reference_occupation": 13452,
+      "reference_position": 7988,
+      "reference_qualified": 60,
+      "reference_work_content": 6200,
+      "work_content_extra": 0,
+      "work_content_missing": 0
+    },
+    "route_check": {
+      "active_profiles": 670,
+      "audited_jobs": 270,
+      "base_extra": 0,
+      "base_missing": 0,
+      "combined_extra": 0,
+      "combined_misses": 0,
+      "combined_missing": 0,
+      "distinct_qualified_people": 42,
+      "es_base": 180900,
+      "es_combined": 2311,
+      "es_fallback": 0,
+      "es_hard": 36847,
+      "es_industry": 1861,
+      "es_occupation": 13452,
+      "es_position": 7988,
+      "es_qualified": 60,
+      "es_work_content": 6200,
+      "evidence_mismatches": 0,
+      "fallback_extra": 0,
+      "fallback_missing": 0,
+      "fallback_pairs": 0,
+      "funnel_mismatches": 0,
+      "hard_exact": 1222,
+      "hard_extra": 0,
+      "hard_misses": 0,
+      "hard_missing": 0,
+      "industry_extra": 0,
+      "industry_missing": 0,
+      "job_input_mismatches": 0,
+      "jobs_with_results": 22,
+      "matched_exclusions": 0,
+      "missing_facts": 0,
+      "occupation_exact": 11385,
+      "occupation_extra": 0,
+      "occupation_misses": 0,
+      "occupation_missing": 0,
+      "position_extra": 0,
+      "position_missing": 0,
+      "qualified_extra": 0,
+      "qualified_missing": 0,
+      "ready_jobs": 270,
+      "reference_base": 180900,
+      "reference_combined": 2311,
+      "reference_fallback": 0,
+      "reference_hard": 36847,
+      "reference_industry": 1861,
+      "reference_occupation": 13452,
+      "reference_position": 7988,
+      "reference_qualified": 60,
+      "reference_work_content": 6200,
+      "routes_business": 54,
+      "routes_candidates": 11281,
+      "routes_direct_industry": 282,
+      "routes_hard_rejected": 10857,
+      "routes_industry_channels": 336,
+      "routes_industry_eligible_channels": 5,
+      "routes_industry_exclusive": 0,
+      "routes_industry_hard_channels": 322,
+      "routes_industry_occupation_channels": 9,
+      "routes_lexical_channels": 4295,
+      "routes_lexical_eligible_channels": 56,
+      "routes_lexical_exclusive": 1,
+      "routes_lexical_hard_channels": 4132,
+      "routes_lexical_occupation_channels": 107,
+      "routes_occupation_rejected": 361,
+      "routes_position_channels": 1450,
+      "routes_position_eligible_channels": 47,
+      "routes_position_exclusive": 0,
+      "routes_position_hard_channels": 1400,
+      "routes_position_occupation_channels": 3,
+      "routes_practice_count": 361,
+      "routes_practice_qualified": 8,
+      "routes_practice_ref_count": 173,
+      "routes_qualified": 63,
+      "routes_semantic_added": 3,
+      "routes_skill_channels": 200,
+      "routes_skill_eligible_channels": 0,
+      "routes_skill_exclusive": 0,
+      "routes_skill_hard_channels": 199,
+      "routes_skill_hint": 52,
+      "routes_skill_hint_qualified": 0,
+      "routes_skill_occupation_channels": 1,
+      "routes_skill_ready": 30,
+      "routes_skill_ref_count": 64,
+      "routes_supplemental": 9103,
+      "routes_supplemental_qualified": 4,
+      "routes_top20_bitmap_count": 268,
+      "routes_top20_checked": 524,
+      "routes_top20_early_hard_count": 0,
+      "routes_top20_early_occupation_count": 189,
+      "routes_top20_early_score_count": 0,
+      "routes_top20_fact_hit_count": 524,
+      "routes_top20_plan_hit_count": 270,
+      "routes_top20_proof_count": 0,
+      "routes_top20_proof_mismatches": 0,
+      "routes_top20_rank_input_count": 524,
+      "routes_top20_reused": 0,
+      "routes_top20_scored_count": 63,
+      "routes_top500_bitmap_count": 268,
+      "routes_top500_checked": 3,
+      "routes_top500_early_hard_count": 0,
+      "routes_top500_early_occupation_count": 189,
+      "routes_top500_early_score_count": 0,
+      "routes_top500_fact_hit_count": 3,
+      "routes_top500_plan_hit_count": 270,
+      "routes_top500_proof_count": 0,
+      "routes_top500_proof_mismatches": 0,
+      "routes_top500_rank_input_count": 3,
+      "routes_top500_reused": 521,
+      "routes_top500_scored_count": 3,
+      "routes_vector_channels": 9230,
+      "routes_vector_degraded": 13,
+      "routes_vector_eligible_channels": 54,
+      "routes_vector_exclusive": 2,
+      "routes_vector_expansions": 138,
+      "routes_vector_hard_channels": 8868,
+      "routes_vector_occupation_channels": 308,
+      "routes_vector_queries": 1226,
+      "routes_vector_succeeded": 1195,
+      "routes_work_content_channels": 631,
+      "routes_work_content_eligible_channels": 17,
+      "routes_work_content_exclusive": 0,
+      "routes_work_content_hard_channels": 603,
+      "routes_work_content_occupation_channels": 11,
+      "work_content_extra": 0,
+      "work_content_missing": 0
+    },
+    "ranking": {
+      "jobs": 270,
+      "before": 61,
+      "after": 63,
+      "nonempty_before": 23,
+      "nonempty_after": 23,
+      "pre_unavailable": 1,
+      "post_partial": 9,
+      "membership_changes": 2,
+      "order_changes": 7,
+      "new": 2,
+      "removed": 0,
+      "common": 61,
+      "evidence_changes": 24,
+      "evidence_affected": 24,
+      "pre_ok": 266,
+      "post_ok": 261,
+      "pre_partial": 3
+    },
+    "impacted": {
+      "industry": {
+        "jobs": 20,
+        "before": 0,
+        "after": 0,
+        "order_changes": 0
+      },
+      "function": {
+        "jobs": 3,
+        "before": 0,
+        "after": 0,
+        "order_changes": 0
+      },
+      "skill": {
+        "jobs": 1,
+        "before": 0,
+        "after": 0,
+        "order_changes": 0
+      },
+      "position": {
+        "talents": 177,
+        "before": 35,
+        "jobs_before": 16,
+        "after": 37,
+        "jobs_after": 16,
+        "others_order_changes": 0,
+        "others_proof_changes": 0
+      }
+    },
+    "vector_before": {
+      "current_applied_mismatch": 0,
+      "owners": 670,
+      "published": 670,
+      "published_with_vectors": 626,
+      "expected_slots": 1845,
+      "remote_slots": 1845,
+      "slot_mismatch_owners": 0
+    },
+    "vector_after": {
+      "current_applied_mismatch": 0,
+      "owners": 670,
+      "published": 670,
+      "published_with_vectors": 626,
+      "expected_slots": 1851,
+      "remote_slots": 1851,
+      "slot_mismatch_owners": 0
+    },
+    "before_vs_initial_after": {
+      "focus": {
+        "same_request": true,
+        "samples": 18,
+        "same_counts": 18,
+        "same_order": 0,
+        "paired_order": 0,
+        "status": [
+          {
+            "ok": 18
+          },
+          {
+            "ok": 18
+          }
+        ],
+        "latency_ms": [
+          [
+            150.6,
+            170.4
+          ],
+          [
+            130.8,
+            158.9
+          ]
+        ]
+      },
+      "mix": {
+        "same_request": true,
+        "samples": 20,
+        "same_counts": 20,
+        "same_order": 14,
+        "paired_order": 14,
+        "status": [
+          {
+            "ok": 14,
+            "skipped": 6
+          },
+          {
+            "ok": 14,
+            "skipped": 6
+          }
+        ],
+        "latency_ms": [
+          [
+            119.3,
+            179.2
+          ],
+          [
+            114.0,
+            189.8
+          ]
+        ]
+      },
+      "concurrent": {
+        "same_request": true,
+        "samples": 32,
+        "same_counts": 32,
+        "same_order": 14,
+        "paired_order": 14,
+        "status": [
+          {
+            "ok": 24,
+            "skipped": 6,
+            "partial": 2
+          },
+          {
+            "ok": 22,
+            "skipped": 6,
+            "partial": 2,
+            "unavailable": 2
+          }
+        ],
+        "latency_ms": [
+          [
+            157.5,
+            289.7
+          ],
+          [
+            162.2,
+            335.5
+          ]
+        ]
+      }
+    },
+    "before_vs_final_after": {
+      "focus": {
+        "same_request": true,
+        "samples": 18,
+        "same_counts": 18,
+        "same_order": 0,
+        "paired_order": 0,
+        "status": [
+          {
+            "ok": 18
+          },
+          {
+            "ok": 18
+          }
+        ],
+        "latency_ms": [
+          [
+            150.6,
+            170.4
+          ],
+          [
+            140.5,
+            166.9
+          ]
+        ]
+      },
+      "mix": {
+        "same_request": true,
+        "samples": 20,
+        "same_counts": 20,
+        "same_order": 14,
+        "paired_order": 14,
+        "status": [
+          {
+            "ok": 14,
+            "skipped": 6
+          },
+          {
+            "ok": 14,
+            "skipped": 6
+          }
+        ],
+        "latency_ms": [
+          [
+            119.3,
+            179.2
+          ],
+          [
+            131.7,
+            253.7
+          ]
+        ]
+      },
+      "concurrent": {
+        "same_request": true,
+        "samples": 32,
+        "same_counts": 32,
+        "same_order": 14,
+        "paired_order": 14,
+        "status": [
+          {
+            "ok": 24,
+            "skipped": 6,
+            "partial": 2
+          },
+          {
+            "ok": 25,
+            "skipped": 6,
+            "partial": 1
+          }
+        ],
+        "latency_ms": [
+          [
+            157.5,
+            289.7
+          ],
+          [
+            157.6,
+            295.8
+          ]
+        ]
+      }
+    },
+    "final_repetition": {
+      "focus": {
+        "same_request": true,
+        "samples": 18,
+        "same_counts": 18,
+        "same_order": 18,
+        "paired_order": 18,
+        "status": [
+          {
+            "ok": 18
+          },
+          {
+            "ok": 18
+          }
+        ],
+        "latency_ms": [
+          [
+            140.5,
+            166.9
+          ],
+          [
+            128.2,
+            154.4
+          ]
+        ]
+      },
+      "mix": {
+        "same_request": true,
+        "samples": 20,
+        "same_counts": 20,
+        "same_order": 20,
+        "paired_order": 20,
+        "status": [
+          {
+            "ok": 14,
+            "skipped": 6
+          },
+          {
+            "ok": 13,
+            "skipped": 6,
+            "partial": 1
+          }
+        ],
+        "latency_ms": [
+          [
+            131.7,
+            253.7
+          ],
+          [
+            113.5,
+            236.7
+          ]
+        ]
+      },
+      "concurrent": {
+        "same_request": true,
+        "samples": 32,
+        "same_counts": 32,
+        "same_order": 32,
+        "paired_order": 32,
+        "status": [
+          {
+            "ok": 25,
+            "skipped": 6,
+            "partial": 1
+          },
+          {
+            "ok": 26,
+            "skipped": 6
+          }
+        ],
+        "latency_ms": [
+          [
+            157.6,
+            295.8
+          ],
+          [
+            162.7,
+            308.7
+          ]
+        ]
+      }
+    },
+    "frozen_neighbors": {
+      "queries": 46,
+      "succeeded": 46,
+      "degraded_jobs": 0,
+      "jobs_with_vectors": 10,
+      "requests": 32,
+      "nonempty": 22,
+      "counts_equal": 32,
+      "order_equal": 32,
+      "vector_equal": 32
+    },
+    "capacity_experiment": {
+      "16": {
+        "normal": 98,
+        "lookahead": 10,
+        "normal_miss": 7
+      },
+      "32": {
+        "normal": 99,
+        "lookahead": 8
+      }
+    },
+    "diagnostic_1500ms": {
+      "concurrent": {
+        "same_request": false,
+        "samples": 32,
+        "same_counts": 32,
+        "same_order": 31,
+        "paired_order": 31,
+        "paired_full_same": 23,
+        "paired_full": 23,
+        "latency_ms": [
+          [
+            124.8,
+            227.0
+          ],
+          [
+            159.4,
+            297.6
+          ]
+        ],
+        "status": [
+          {
+            "ok": 26,
+            "skipped": 6
+          },
+          {
+            "ok": 23,
+            "skipped": 6,
+            "unavailable": 2,
+            "partial": 1
+          }
+        ]
+      }
+    }
+  }
+}

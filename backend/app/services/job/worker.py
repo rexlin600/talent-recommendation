@@ -14,8 +14,8 @@ from app.common.enums.job_enums import (
     JobStatus,
 )
 from app.common.util.database_util import database_now
-from app.dao.job import JobDAO
-from app.dao.system import write_operation_log
+from app.dao.job.archive import JobDAO
+from app.dao.system.operations import write_operation_log
 from app.exception.errors import BusinessError, MissingSetting
 from app.exception.resume_errors import CloudError
 from app.models.job import (
@@ -160,11 +160,19 @@ class JobWorker:
                         attempt.id, instruction, payload
                     ),
                 )
-                result.snapshot["parsed_json"]["mapping"].update(
-                    provider="bailian",
-                    model=self.intake.settings.resume_mapping_model,
-                    version=self.intake.parser_version,
-                )
+                mapping = result.snapshot["parsed_json"]["mapping"]
+                mapping["version"] = self.intake.parser_version
+                if mapping["strategy"] == "spreadsheet_fields":
+                    mapping.update(
+                        provider="local",
+                        attemptedProvider="bailian",
+                        attemptedModel=self.intake.settings.resume_mapping_model,
+                    )
+                else:
+                    mapping.update(
+                        provider="bailian",
+                        model=self.intake.settings.resume_mapping_model,
+                    )
             finished = self._finish(attempt, owner, result)
         except CloudError as error:
             if error.code == "CLOUD_LEASE_ENDED":

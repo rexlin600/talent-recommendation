@@ -1,115 +1,277 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { ResumeApiError } from '../../api/resumes'
-import { talentApi, talentErrorMessage, talentStateLabel, talentJobSearchLabels, type TalentDetail, type UpdateTalentDirectory } from '../../api/talents'
+import ProfileAction from '../../components/management/ProfileAction.vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { ApiError } from '../../api/client'
+import {
+  talentApi,
+  talentErrorMessage,
+  talentJobSearchLabel,
+  talentJobSearchLabels,
+  talentStateLabel,
+  type TalentDetail,
+  type UpdateTalentDirectory,
+} from '../../api/talents'
 
 const props = defineProps<{ detail: TalentDetail; locked?: boolean }>()
 const emit = defineEmits<{ saved: [detail: TalentDetail]; reload: []; editing: [open: boolean] }>()
-type Editable = 'state' | 'jobSearchStatus' | 'doNotContact'
-const current = ref<Editable>()
-const draft = ref<number>()
-const reason = ref('')
+type DirectoryValues = { state: number; jobSearchStatus: number; doNotContact: number }
+type DirectoryEdit = { id: string; version: number; original: DirectoryValues; draft: DirectoryValues }
+const edit = ref<DirectoryEdit>()
 const notice = ref('')
 const error = ref('')
 const pending = ref(false)
 const conflict = ref(false)
+const editButton = ref<InstanceType<typeof ProfileAction>>()
+const cancelButton = ref<HTMLButtonElement>()
 let request: AbortController | undefined
-let capturedVersion = 0
-let capturedId = ''
 const canEdit = computed(() => [1, 2].includes(props.detail.state) && !props.locked)
-const rows = computed(() => [
-  { key: 'state', label: '档案状态', value: talentStateLabel(props.detail.state),
-    options: [[1, '正常'], [2, '停用']] as [number, string][], selected: props.detail.state },
-  { key: 'jobSearchStatus', label: '求职状态', value: talentJobSearchLabels[props.detail.jobSearchStatus ?? 0],
-    options: talentJobSearchLabels.map((label, index): [number, string] => [index, label]), selected: props.detail.jobSearchStatus ?? 0 },
-  { key: 'doNotContact', label: '禁止联系', value: props.detail.doNotContact ? '是' : '否',
-    options: [[0, '否'], [1, '是']] as [number, string][], selected: Number(Boolean(props.detail.doNotContact)) },
-] as const)
+const rows = computed(
+  () =>
+    [
+      {
+        key: 'state',
+        label: '档案状态',
+        value: talentStateLabel(props.detail.state),
+        options: [
+          [1, '正常'],
+          [2, '停用'],
+        ] as const,
+      },
+      {
+        key: 'jobSearchStatus',
+        label: '求职状态',
+        value: talentJobSearchLabel(props.detail.jobSearchStatus),
+        options: talentJobSearchLabels.map((label, index): [number, string] => [index, label]),
+      },
+      {
+        key: 'doNotContact',
+        label: '禁止联系',
+        value: props.detail.doNotContact ? '是' : '否',
+        options: [
+          [0, '否'],
+          [1, '是'],
+        ] as const,
+      },
+    ] as const,
+)
+const payload = computed<UpdateTalentDirectory | undefined>(() => {
+  if (!edit.value) return
+  const { draft, original, version } = edit.value
+  const state = draft.state === original.state ? undefined : (draft.state as 1 | 2)
+  const jobSearchStatus =
+    draft.jobSearchStatus === original.jobSearchStatus ? undefined : (draft.jobSearchStatus as 0 | 1 | 2 | 3)
+  const doNotContact = draft.doNotContact === original.doNotContact ? undefined : Boolean(draft.doNotContact)
+  if (state === undefined && jobSearchStatus === undefined && doNotContact === undefined) return
+  return { expectedVersion: version, reason: '人工修订', state, jobSearchStatus, doNotContact }
+})
 const sourceLabels = ['未登记', '候选人表达', '人工确认', '系统推断']
 const consentLabels = ['未知', '已同意', '已撤回']
-function dateText(value?: string | null) { return value?.slice(0, 10) || '未登记' }
-function start(key: Editable, value: number) {
-  if (!canEdit.value || pending.value) return
-  capturedId = props.detail.id; capturedVersion = props.detail.version
-  current.value = key; draft.value = value; notice.value = ''; reason.value = ''; error.value = ''; conflict.value = false
+function dateText(value?: string | null) {
+  return value?.slice(0, 10) || '未登记'
 }
-function reset() { current.value = undefined; error.value = ''; conflict.value = false }
-watch(current, field => emit('editing', Boolean(field)))
-watch(() => props.detail.id, () => { request?.abort(); reset(); pending.value = false; notice.value = '' })
-onBeforeUnmount(() => { request?.abort(); emit('editing', false) })
+function start() {
+  if (!canEdit.value || edit.value || pending.value) return
+  const { id, version, state, jobSearchStatus, doNotContact } = props.detail
+  const original = {
+    state,
+    jobSearchStatus: jobSearchStatus ?? 0,
+    doNotContact: Number(Boolean(doNotContact)),
+  }
+  edit.value = { id, version, original, draft: { ...original } }
+  notice.value = ''
+  void nextTick(() => cancelButton.value?.focus({ preventScroll: true }))
+}
+function reset(restoreFocus = true) {
+  edit.value = undefined
+  error.value = ''
+  conflict.value = false
+  if (restoreFocus) void nextTick(() => editButton.value?.$el.focus({ preventScroll: true }))
+}
+function cancelOnEscape(event: KeyboardEvent) {
+  if (!edit.value) return
+  event.preventDefault()
+  event.stopPropagation()
+  if (!pending.value) reset()
+}
+watch(
+  () => Boolean(edit.value),
+  open => emit('editing', open),
+)
+watch(
+  () => props.detail.id,
+  () => {
+    request?.abort()
+    reset(false)
+    pending.value = false
+    notice.value = ''
+  },
+)
+onBeforeUnmount(() => {
+  request?.abort()
+  emit('editing', false)
+})
 async function save() {
-  if (!current.value || draft.value == null || !reason.value.trim() || pending.value || conflict.value || !canEdit.value) return
-  const payload = { expectedVersion: capturedVersion, reason: reason.value.trim() } as UpdateTalentDirectory
-  if (current.value === 'state') payload.state = draft.value === 1 ? 1 : 2
-  if (current.value === 'doNotContact') payload.doNotContact = Boolean(draft.value)
-  if (current.value === 'jobSearchStatus') payload.jobSearchStatus = draft.value as 0 | 1 | 2 | 3
+  const active = edit.value
+  const changes = payload.value
+  if (!active || !changes || pending.value || conflict.value || !canEdit.value) return
   request = new AbortController()
   const signal = request.signal
-  pending.value = true; error.value = ''
+  pending.value = true
+  error.value = ''
   try {
-    const updated = await talentApi.updateDirectory(capturedId, payload, signal)
-    if (!signal.aborted) { reset(); notice.value = '已保存。'; emit('saved', updated) }
+    const updated = await talentApi.updateDirectory(active.id, changes, signal)
+    if (signal.aborted) return
+    reset()
+    notice.value = '已保存。'
+    emit('saved', updated)
   } catch (cause) {
     if (signal.aborted) return
-    conflict.value = cause instanceof ResumeApiError && cause.status === 409
+    conflict.value = cause instanceof ApiError && cause.status === 409
     error.value = talentErrorMessage(cause, '保存失败，请重试。')
   } finally {
     if (!signal.aborted) pending.value = false
   }
 }
+
+function discardAndReload() {
+  reset()
+  emit('reload')
+}
 </script>
 
 <template>
   <section class="detail-section talent-directory-facts" aria-label="人才管理字段">
-    <h3>人才管理字段</h3>
-    <dl>
-      <div v-for="row in rows" :key="row.key" class="directory-field">
-        <dt>{{ row.label }}</dt>
-        <dd>
-          <form v-if="current === row.key" class="directory-field-editor" @submit.prevent="save" @keydown.esc.stop.prevent="!pending && reset()">
-            <select v-model="draft" :aria-label="row.label" :disabled="pending">
+    <form @submit.prevent="save" @keydown.esc="cancelOnEscape">
+      <header class="detail-section-heading directory-heading">
+        <h3>档案管理</h3>
+        <div v-if="edit" class="directory-field-actions">
+          <button
+            ref="cancelButton"
+            class="register-button"
+            type="button"
+            :disabled="pending"
+            @click="reset()"
+          >
+            取消
+          </button>
+          <button
+            type="submit"
+            class="register-button primary"
+            :disabled="!payload || pending || conflict || !canEdit"
+          >
+            {{ pending ? '保存中…' : '保存' }}
+          </button>
+        </div>
+        <ProfileAction v-else-if="canEdit" ref="editButton" label="编辑人才管理字段" @click="start" />
+      </header>
+      <dl>
+        <div v-for="row in rows" :key="row.key" class="directory-field" :class="{ editing: edit }">
+          <dt>{{ row.label }}</dt>
+          <dd>
+            <select v-if="edit" v-model="edit.draft[row.key]" :aria-label="row.label" :disabled="pending">
               <option v-for="[value, label] in row.options" :key="value" :value="value">{{ label }}</option>
             </select>
-            <label>修改说明<input v-model.trim="reason" required maxlength="1000" :disabled="pending" /></label>
-            <p v-if="row.key === 'doNotContact'" class="secondary">禁止联系的人才不会进入推荐。解除不会改变已记录的联系授权。</p>
-            <p v-if="row.key === 'state'" class="secondary">停用后，该档案不参与推荐。归档或合并不是此字段的编辑操作。</p>
-            <p v-if="error" class="inline-error" role="alert">{{ error }}
-              <button v-if="conflict" class="text-button" type="button" @click="reset(); emit('reload')">放弃本次修改并刷新</button>
-            </p>
-            <div class="directory-field-actions">
-              <button class="text-button" type="button" :disabled="pending" @click="reset">取消</button>
-              <button type="submit" class="register-button primary" :disabled="pending || conflict || !canEdit">{{ pending ? '保存中…' : '保存' }}</button>
-            </div>
-          </form>
-          <template v-else>{{ row.value }}
-            <button v-if="canEdit" class="text-button" type="button" :disabled="Boolean(current)" :aria-label="'编辑' + row.label" @click="start(row.key, row.selected)">编辑</button>
-          </template>
-        </dd>
+            <template v-else>{{ row.value }}</template>
+          </dd>
+        </div>
+        <div v-if="detail.jobSearchStatusSource || detail.jobSearchStatusAt" class="directory-field">
+          <dt>求职状态来源</dt>
+          <dd>
+            {{ sourceLabels[detail.jobSearchStatusSource ?? 0] }} · {{ dateText(detail.jobSearchStatusAt) }}
+          </dd>
+        </div>
+        <div class="directory-field">
+          <dt>联系授权</dt>
+          <dd>
+            {{ consentLabels[detail.contactConsentStatus ?? 0]
+            }}<template v-if="detail.contactConsentAt"> · {{ dateText(detail.contactConsentAt) }}</template>
+          </dd>
+        </div>
+        <div v-if="detail.retentionUntil" class="directory-field">
+          <dt>资料保留至</dt>
+          <dd>{{ dateText(detail.retentionUntil) }}</dd>
+        </div>
+        <div v-if="detail.lastActiveAt" class="directory-field">
+          <dt>最近活动</dt>
+          <dd>{{ dateText(detail.lastActiveAt) }}</dd>
+        </div>
+        <div class="directory-field">
+          <dt>档案建立</dt>
+          <dd>{{ dateText(detail.createdAt) }}</dd>
+        </div>
+      </dl>
+      <div v-if="edit" class="directory-field-feedback">
+        <p v-if="payload?.state === 2 || payload?.doNotContact" class="secondary">
+          停用或设为禁止联系的档案会从推荐中排除。
+        </p>
+        <p v-if="payload?.doNotContact !== undefined" class="secondary">联系授权独立记录。</p>
+        <p v-if="error" class="inline-error" role="alert">
+          {{ error }}
+          <button v-if="conflict" class="text-button" type="button" @click="discardAndReload()">
+            放弃本次修改并刷新
+          </button>
+        </p>
       </div>
-      <div class="directory-field"><dt>求职状态来源</dt><dd>{{ sourceLabels[detail.jobSearchStatusSource ?? 0] }} · {{ dateText(detail.jobSearchStatusAt) }}</dd></div>
-      <div class="directory-field"><dt>联系授权</dt><dd>{{ consentLabels[detail.contactConsentStatus ?? 0] }} · {{ dateText(detail.contactConsentAt) }}</dd></div>
-      <div class="directory-field"><dt>资料保留至</dt><dd>{{ dateText(detail.retentionUntil) }}</dd></div>
-      <div class="directory-field"><dt>最近活动</dt><dd>{{ dateText(detail.lastActiveAt) }}</dd></div>
-      <div class="directory-field"><dt>档案建立</dt><dd>{{ dateText(detail.createdAt) }}</dd></div>
-    </dl>
+    </form>
     <p v-if="notice" role="status" class="secondary">{{ notice }}</p>
   </section>
 </template>
 
 <style scoped>
-.talent-directory-facts { padding: 8px 10px; }
-.talent-directory-facts h3 { margin: 0 0 6px; }
-.talent-directory-facts dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 0 12px; margin: 0; }
-.directory-field {
-  min-width: 0; display: grid; grid-template-columns: min(42%, 86px) minmax(0, 1fr);
-  align-items: baseline; gap: 8px; border-block-end: 1px solid var(--soft-rule);
+.talent-directory-facts {
+  padding: 8px 10px;
 }
-.directory-field:has(form) { grid-column: 1 / -1; }
-.directory-field dt { padding: 5px 7px; align-self: stretch; background: var(--desk); color: var(--quiet); font-size: var(--font-size-meta); }
-.directory-field dd { min-width: 0; margin: 0; padding-block: 4px; overflow-wrap: anywhere; }
-.directory-field dd > .text-button { margin-inline-start: 4px; }
-.directory-field-editor { display: grid; gap: 5px; }
-.directory-field-editor input { width: 100%; }
-.directory-field-editor p { margin: 0; }
-.directory-field-actions { display: flex; gap: 4px 8px; }
+.talent-directory-facts h3 {
+  margin: 0;
+}
+.directory-heading {
+  min-block-size: var(--control-height);
+  align-items: center;
+  margin-block-end: 6px;
+}
+.talent-directory-facts dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 6px 12px;
+  margin: 0;
+}
+.directory-field {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: 9px;
+}
+.directory-field dt {
+  color: var(--quiet);
+  font-size: var(--font-size-meta);
+}
+.directory-field dd {
+  min-width: 0;
+  margin: 0;
+  font-weight: var(--font-weight-medium);
+  overflow-wrap: anywhere;
+}
+.directory-field.editing {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  margin-block-end: 6px;
+}
+.directory-field select {
+  inline-size: 100%;
+}
+.directory-field-feedback {
+  display: grid;
+  gap: 5px;
+}
+.directory-field-feedback:not(:empty) {
+  margin-block-start: 6px;
+}
+.directory-field-feedback p {
+  margin: 0;
+}
+.directory-field-actions {
+  display: flex;
+  gap: 4px 8px;
+}
 </style>

@@ -11,12 +11,15 @@ from uuid import uuid4
 from sqlalchemy import delete, select, update
 
 from app.common.enums.job_enums import JobQualityStatus, JobStatus
+from app.common.facets import facet_for_job_kind
 from app.common.util.database_util import database_now
+from app.common.util.work_pattern_util import work_acceptance_options
 from app.core.config import Settings
 from app.core.database.engine import database_engine
-from app.dao.job import JobDAO
-from app.dao.job_portrait import JobPortraitDAO, _recruiting_job
-from app.dao.system import write_operation_log
+from app.dao.job.archive import JobDAO
+from app.dao.job.portrait import JobPortraitDAO, _recruiting_job
+from app.dao.job.requirements import requirement_uses
+from app.dao.system.operations import write_operation_log
 from app.exception.errors import BusinessError
 from app.models.job import (
     JOB_ARCHIVE_FIELD_TABLES,
@@ -24,30 +27,34 @@ from app.models.job import (
     job_duty,
     job_parse_snapshot,
     job_parse_task,
-    job_qualification,
-)
-from app.models.job_portrait import (
     job_portrait,
     job_portrait_requirement,
     job_portrait_requirement_evidence,
     job_portrait_requirement_term,
+    job_qualification,
 )
 from app.models.knowledge import audit_kb_mapping_occurrence
 from app.models.system import sys_operation_log
-from app.schemas.job_portrait import (
+from app.schemas.job.portrait import (
     PORTRAIT_DIMENSIONS,
     PORTRAIT_KIND_DIMENSIONS,
     JobPortraitState,
     JobPortraitView,
     UpdateJobPortrait,
 )
-from app.services.job.portrait import JobPortraitWorker
-from app.services.job.portrait_facts import (
+from app.services.job.portrait.facts import (
     InvalidPortraitOutput,
     PortraitOriginal,
     prepare_portrait_inputs,
+    revalidate_publication,
     validated_conditions,
 )
+from app.services.job.portrait.rules import (
+    condition_metadata,
+    project_conditions,
+    published_hard_requirement,
+)
+from app.services.job.portrait.service import JobPortraitWorker
 
 _FIELD_SOURCE_IDS = {"job_duty": 19, "job_qualification": 21}
 
@@ -70,6 +77,272 @@ def _response(payload, *, phrase="SQL", tier="required", group="facts", kind="to
 
 
 class JobPortraitEvidenceTests(unittest.TestCase):
+    def test_prerequisite_experience_keeps_its_scope_and_work_history_evidence(self):
+        source = prepare_portrait_inputs(
+            {
+                "title": "销售岗",
+                "industry_name": "饮料",
+                "qualification_text": "相关岗位/行业经验：有\n硬性要求：必须负责过客户拜访\n"
+                "加分项：有终端路线拜访经验，熟悉 Excel\n任职要求：曾担任销售经理\n"
+                "快消品、饮料行业门店拜访/终端销售经验优先\n"
+                "1年以上快消品、饮料门店拜访经验优先\n需具备3年客户拜访经验",
+            },
+            {},
+            field_source_ids={"job_basic": 5, **_FIELD_SOURCE_IDS},
+        )
+        rows = project_conditions(validated_conditions(source, '{"conditions":[]}'))
+        by_label = {r["label"]: r for r in rows}
+        self.assertEqual(by_label["必须负责过客户拜访"]["tier"], "hard")
+        self.assertEqual(by_label["有终端路线拜访经验"]["tier"], "preferred")
+        self.assertEqual(by_label["销售经理"]["tier"], "preferred")
+        self.assertEqual(by_label["Excel"]["tier"], "tag")
+        months = by_label["客户拜访"]
+        self.assertEqual(
+            (months["tier"], months["kind"], months["min_value"], months["unit"]),
+            ("hard", "experience", 3, "year"),
+        )
+        related = by_label["销售岗任职 或 饮料行业经历"]
+        self.assertEqual(
+            (related["tier"], related["rule"]["operator"]), ("preferred", "any")
+        )
+        self.assertEqual(
+            {t["kind"] for t in related["rule"]["terms"]}, {"role", "industry"}
+        )
+        self.assertEqual(
+            {p["field"] for p in related["evidence"]},
+            {"qualification_text", "title", "industry_name"},
+        )
+        scoped = by_label["快消品、饮料行业门店拜访/终端销售经验优先"]
+        self.assertEqual(
+            {t["label"] for t in scoped["rule"]["terms"]},
+            {
+                "快消品行业门店拜访",
+                "快消品行业终端销售",
+                "饮料行业门店拜访",
+                "饮料行业终端销售",
+            },
+        )
+        timed = by_label["1年以上快消品、饮料门店拜访经验优先"]
+        self.assertEqual(
+            [(t["label"], t["min_value"], t["unit"]) for t in timed["rule"]["terms"]],
+            [("快消品行业门店拜访", 1, "year"), ("饮料行业门店拜访", 1, "year")],
+        )
+        self.assertEqual(
+            (scoped["tier"], scoped["rule"]["operator"], timed["tier"]),
+            ("preferred", "any", "preferred"),
+        )
+
+    def test_candidate_work_acceptance_retains_whole_predicate_and_source_strength(
+        self,
+    ):
+        inputs = prepare_portrait_inputs(
+            {
+                "qualification_text": (
+                    "须接受夜班或轮班；必须接受在西安长期驻场；必须接受每月出差至少10天。\n"
+                    "必须接受出差，每月不少于10天。\n可以接受三班倒者优先。\n"
+                    "无需接受出差。\n须配合夜班人员提交记录。\n加分项：能接受夜班"
+                ),
+            },
+            {"job_work_time": [{"id": 7, "schedule_text": "夜班"}]},
+            field_source_ids=_FIELD_SOURCE_IDS,
+        )
+        proposal = _response(inputs.model_text(), phrase="轮班", kind="work_schedule")
+        rows = {
+            row["label"]: row
+            for row in project_conditions(validated_conditions(inputs, proposal))
+        }
+        hard = {label for label, row in rows.items() if published_hard_requirement(row)}
+        self.assertFalse(hard)
+        self.assertEqual(
+            {label for label in rows if label.startswith(("须接受", "必须接受"))},
+            {
+                "须接受夜班或轮班",
+                "必须接受在西安长期驻场",
+                "必须接受每月出差至少10天",
+                "必须接受出差，每月不少于10天",
+            },
+        )
+        for label in (text for text in rows if text.startswith(("须接受", "必须接受"))):
+            self.assertEqual(requirement_uses(rows[label]), (False, True, False))
+            self.assertEqual(rows[label]["evidence"][0]["quote"], label)
+        for label, tier in [
+            ("可以接受三班倒者优先", "preferred"),
+            ("能接受夜班", "tag"),
+        ]:
+            self.assertEqual(rows[label]["tier"], tier)
+            self.assertEqual(requirement_uses(rows[label]), (False, True, False))
+        self.assertEqual(requirement_uses(rows["夜班"]), (False, False, False))
+        self.assertEqual(condition_metadata(rows["夜班"])["use"], "opportunity")
+        self.assertEqual(
+            facet_for_job_kind("work_schedule", "必须接受在西安长期驻场"),
+            "INTENT.TRAVEL",
+        )
+
+    def test_work_acceptance_compares_only_the_bounds_stated_in_each_branch(self):
+        cases = [
+            (
+                "必须接受夜班和轮班",
+                ("all", [{"night_shift": True}, {"rotating_shift": True}]),
+            ),
+            (
+                "须夜班、轮班任选其一",
+                ("any", [{"night_shift": True}, {"rotating_shift": True}]),
+            ),
+            (
+                "必须接受每月出差至少10天",
+                ("all", [{"travel": True, "travel_days": 10}]),
+            ),
+            ("须驻场西安", ("all", [{"assignment": True, "unresolved": True}])),
+            (
+                "必须接受长期出差或轮班",
+                (
+                    "any",
+                    [{"travel": True, "unresolved": True}, {"rotating_shift": True}],
+                ),
+            ),
+            ("必须接受夜班或轮班和出差", ("all", [None])),
+            ("不要求接受夜班", None),
+            ("工作时间：夜班", None),
+            ("须配合出差人员", None),
+        ]
+        for label, expected in cases:
+            with self.subTest(label=label):
+                self.assertEqual(work_acceptance_options(label), expected)
+
+    def test_v23_work_pattern_upgrade_preserves_edited_and_disabled_evidence(self):
+        phrase = "必须接受夜班或轮班"
+        inputs = prepare_portrait_inputs(
+            {"qualification_text": phrase}, {}, field_source_ids=_FIELD_SOURCE_IDS
+        )
+        (anchor,) = validated_conditions(inputs, '{"conditions":[]}')
+        shortened = anchor | {"tier": "tag", "label": "夜班", "enabled": True}
+        (restored,) = revalidate_publication(inputs, [shortened])
+        self.assertEqual((restored["tier"], restored["label"]), ("hard", phrase))
+        for edit in [
+            shortened | {"enabled": False},
+            shortened
+            | {
+                "label": "轮班",
+                "tier": "preferred",
+                "adjustment": {
+                    "operation": "calibrated",
+                    "baseline": {"kind": "work_schedule", "label": "夜班"},
+                },
+            },
+        ]:
+            self.assertEqual(revalidate_publication(inputs, [edit]), [edit])
+
+        current = prepare_portrait_inputs(
+            {"qualification_text": "不要求夜班"},
+            {},
+            original=PortraitOriginal(9, "raw_text", "任职资格：" + phrase),
+            qualification_edited=True,
+            field_source_ids=_FIELD_SOURCE_IDS,
+        )
+        self.assertFalse(
+            any(
+                published_hard_requirement(r)
+                for r in revalidate_publication(current, [shortened])
+            )
+        )
+
+    def test_recruiter_wording_decides_eligibility_and_examples_remain_optional(self):
+        inputs = prepare_portrait_inputs(
+            {
+                "qualification_text": (
+                    "硬性要求：快消品经验\n其他要求：熟练使用办公软件及营销系统\n"
+                    "一定要有销售经验（例如地产销售经验），希望熟悉 Excel\n"
+                    "有一定的零售行业经验\n不一定要掌握 Python，但要求熟悉 SQL\n"
+                    "经验不限，有保险客诉经验优先。叉车证并非必需。最好有电工证。\n"
+                    "岗位职责：必须按时完成回访。\n"
+                    "优先条件：持有驾驶证\n加分项：掌握 Tableau"
+                ),
+            },
+            {},
+            field_source_ids=_FIELD_SOURCE_IDS,
+        )
+        proposal = _response(
+            inputs.model_text(), phrase="地产销售经验", kind="experience"
+        )
+        rows = validated_conditions(inputs, proposal)
+        by_tier = {
+            tier: {r["label"] for r in rows if r["tier"] == tier}
+            for tier in ("hard", "preferred", "tag")
+        }
+        self.assertEqual(by_tier["hard"], {"快消品经验", "销售", "SQL"})
+        self.assertTrue(
+            {"办公软件", "营销系统", "Excel", "零售", "持有驾驶证"}
+            <= by_tier["preferred"]
+        )
+        self.assertTrue({"Python", "叉车证"}.isdisjoint(r["label"] for r in rows))
+        self.assertIn("Tableau", by_tier["tag"])
+        self.assertTrue(
+            all(not requirement_uses(r)[0] for r in rows if r["tier"] != "hard")
+        )
+
+    def test_fixed_thresholds_require_positive_evidence_and_respect_a_preference(self):
+        def rows(text):
+            inputs = prepare_portrait_inputs(
+                {"qualification_text": text}, {}, field_source_ids=_FIELD_SOURCE_IDS
+            )
+            return validated_conditions(inputs, '{"conditions":[]}')
+
+        self.assertEqual(rows("学历不限，工龄无硬性要求"), [])
+        self.assertEqual(rows(""), [])
+        actual = rows("要求本科及以上，一定要有3年工作经验。工作年限5年以上优先。")
+        self.assertCountEqual(
+            [(r["kind"], r["tier"], r["min_value"]) for r in actual],
+            [
+                ("education", "hard", 3),
+                ("work_years", "hard", 3),
+                ("work_years", "preferred", 5),
+            ],
+        )
+
+    def test_version_upgrade_reevaluates_strength_preserving_edits_and_disables(self):
+        inputs = prepare_portrait_inputs(
+            {"qualification_text": "熟悉 Excel。熟练使用 SQL。希望掌握 Python。"},
+            {},
+            field_source_ids=_FIELD_SOURCE_IDS,
+        )
+        old = [
+            row | {"tier": "hard", "enabled": True}
+            for row in validated_conditions(inputs, '{"conditions":[]}')
+        ]
+        for row in old:
+            if row["label"] == "SQL":
+                row["adjustment"] = {"operation": "calibrated"}
+            elif row["label"] == "Python":
+                row["enabled"] = False
+        new = {r["label"]: r for r in revalidate_publication(inputs, old)}
+        self.assertEqual(new["Excel"]["tier"], "preferred")
+        self.assertEqual(requirement_uses(new["Excel"])[:2], (False, True))
+        self.assertEqual(new["SQL"]["tier"], "hard")
+        self.assertEqual(new["SQL"]["adjustment"], {"operation": "calibrated"})
+        self.assertEqual(requirement_uses(new["Python"]), (False, False, False))
+
+    def test_job_title_is_a_recall_signal_and_only_independent_evidence_can_add_a_bonus(
+        self,
+    ):
+        title = {"source_table": "job_basic", "field": "title", "quote": "销售专员"}
+        tag = {
+            "kind": "function",
+            "tier": "tag",
+            "label": "销售专员",
+            "basis": "inferred",
+            "use_rank": True,
+            "evidence": [title],
+        }
+        self.assertFalse(condition_metadata(tag)["use_rank"])
+        self.assertEqual(requirement_uses(tag), (False, False, True))
+        experience = {
+            "source_table": "job_qualification",
+            "field": "qualification_text",
+            "quote": "有销售专员经验者加分",
+        }
+        self.assertTrue(requirement_uses(tag | {"evidence": [title, experience]})[1])
+        self.assertEqual(requirement_uses(tag | {"label": "有"}), (False, False, False))
+
     def test_condition_catalog_uses_the_same_names_as_the_talent_portrait(self):
         self.assertEqual(
             [(item.key, item.label) for item in PORTRAIT_DIMENSIONS],
@@ -176,7 +449,7 @@ class JobPortraitEvidenceTests(unittest.TestCase):
             [
                 row["label"]
                 for row in rows
-                if row["tier"] == "tag" and row["kind"] == "business_domain"
+                if row["tier"] == "preferred" and row["kind"] == "business_domain"
             ],
             ["新能源业务", "光伏", "储能", "综合能源管理"],
         )
@@ -218,12 +491,12 @@ class JobPortraitEvidenceTests(unittest.TestCase):
             {
                 "大专及以上",
                 "必须持有叉车证",
-                "电工证或焊工证",
                 "必须有设备维护经验",
                 "应聘者必须具备夜间设备检修经验",
             },
         )
-        self.assertEqual(grouped["preferred"], {"协作沟通能力", "持有特种作业证"})
+        self.assertEqual(grouped["preferred"], {"协作沟通能力", "电工证或焊工证"})
+        self.assertIn("持有特种作业证", grouped["tag"])
         self.assertIn("PLC", grouped["tag"])
 
     def test_edited_qualification_keeps_raw_context_without_restoring_old_gates(self):
@@ -529,7 +802,7 @@ class JobPortraitEvidenceTests(unittest.TestCase):
         result = validated_conditions(source, json.dumps({"conditions": rows}))
         self.assertEqual(
             [(row["tier"], row["basis"]) for row in result],
-            [("preferred", "explicit"), ("tag", "inferred")],
+            [("tag", "inferred"), ("tag", "explicit")],
         )
 
     def test_preferences_and_sensitive_qualifiers_keep_distinct_tiers(self):
@@ -551,7 +824,221 @@ class JobPortraitEvidenceTests(unittest.TestCase):
                 (row["tier"], row["kind"])
                 for row in validated_conditions(source, '{"conditions":[]}')
             ],
-            [("hard", "education_mode"), ("preferred", "school_tier")],
+            [
+                ("hard", "education_mode"),
+                ("hard", "gender_declaration"),
+                ("hard", "age_declaration"),
+                ("preferred", "school_tier"),
+            ],
+        )
+
+    def test_candidate_terms_keep_scope_strength_alternatives_and_local_demographics(
+        self,
+    ):
+        from app.dao.job.requirements import requirement_uses
+        from app.services.recommendation.job_fit import portrait_criteria
+
+        source = prepare_portrait_inputs(
+            {
+                "qualification_text": (
+                    "现居城市：上海市\n行业要求：汽车行业\n岗位经验要求：3年以上销售经理经验\n"
+                    "必备技能：Python、SQL\n优先条件：熟悉 Excel\n加分项：熟练使用 Tableau\n"
+                    "任职要求：必须使用 Polars，或熟悉 Pandas\n"
+                    "硬性要求：仅限女性，需持有电工证\n年龄区间：20—35 岁"
+                )
+            },
+            {
+                "job_work_address": [
+                    {"id": 99, "work_city": "北京市", "city_code": "110100"}
+                ]
+            },
+            field_source_ids=_FIELD_SOURCE_IDS,
+        )
+        rows = validated_conditions(source, '{"conditions":[]}')
+        conditions = {(row["kind"], row["label"]): row for row in rows}
+        for key in (
+            ("industry", "汽车"),
+            ("current_location", "上海市"),
+            ("skill", "Python"),
+            ("skill", "SQL"),
+        ):
+            self.assertEqual(conditions[key]["tier"], "hard")
+        self.assertEqual(conditions[("role", "销售经理")]["min_value"], 3)
+        self.assertEqual(conditions[("work_city", "北京市")]["tier"], "tag")
+        self.assertEqual(conditions[("tool", "Excel")]["tier"], "preferred")
+        self.assertEqual(conditions[("tool", "Tableau")]["tier"], "tag")
+        alternatives = next(row["rule"] for row in rows if row.get("rule"))
+        self.assertEqual(alternatives["operator"], "any")
+        self.assertEqual(
+            {term["label"] for term in alternatives["terms"]}, {"Polars", "Pandas"}
+        )
+        self.assertNotIn("女性", source.model_text())
+        self.assertNotIn("35 岁", source.model_text())
+        self.assertTrue(
+            any(row["kind"] == "certificate" and row["tier"] == "hard" for row in rows)
+        )
+        declarations = [
+            row
+            for row in rows
+            if row["kind"] in {"age_declaration", "gender_declaration"}
+        ]
+        from app.services.job.portrait.declarations import local_declarations
+
+        self.assertEqual(
+            next(local_declarations("性别要求\t优先女"))[:3],
+            ("gender_declaration", "性别要求 女", "hard"),
+        )
+        self.assertEqual(len(declarations), 2)
+        self.assertTrue(
+            all(requirement_uses(row) == (True, False, False) for row in declarations)
+        )
+        self.assertEqual(
+            {
+                rule.facet_code
+                for rule in portrait_criteria(declarations, enforce_published_hard=True)
+            },
+            {"BASIC.AGE", "BASIC.GENDER"},
+        )
+
+    def test_examples_are_open_choices_and_context_is_not_a_gate(self):
+        lines = [
+            "熟练掌握至少一种主流前端框架，例如 React、VueJS 或其他 MVVM 框架",
+            "熟练使用 Webpack、Fis 等构建、工程化工具",
+            "具有一定的后端能力，熟悉 nodejs 等",
+            "熟练掌握React及其核心生态",
+            "熟悉至少一种主流状态管理库（如Redux）及UI组件库（如Ant Design, Material-UI）",
+            "掌握前端性能优化常用方法（如减少HTTP请求、代码压缩、资源优化）",
+            "热爱客服行业",
+            "需同时具备本地客情资源与行业经验",
+            "能在一周内熟悉公司框架进入实际项目开发",
+            "四川省以外的人不要",
+            "3年以上风控测试经验",
+        ]
+        inputs = prepare_portrait_inputs(
+            {"qualification_text": "\n".join(lines)},
+            {},
+            field_source_ids=_FIELD_SOURCE_IDS,
+        )
+        rows = validated_conditions(inputs, '{"conditions":[]}')
+        single = {
+            (r["kind"], r["label"])
+            for r in rows
+            if r["tier"] == "hard" and not r.get("rule")
+        }
+        self.assertTrue(
+            {
+                ("region_declaration", "四川省以外的人不要"),
+                ("experience", "风控测试"),
+            }
+            <= single
+        )
+        self.assertIn(("React", "preferred"), [(r["label"], r["tier"]) for r in rows])
+        self.assertFalse(
+            any(
+                label
+                in {
+                    "Webpack",
+                    "nodejs",
+                    "Redux",
+                    "资源优化",
+                    "热爱客服",
+                    "同时具备本地客情资源与",
+                    "公司框架进入实际项目开发",
+                }
+                for _, label in single
+            )
+        )
+        self.assertEqual(
+            next(r["min_value"] for r in rows if r["label"] == "风控测试"), 3
+        )
+        groups = {
+            r["label"]: {t["label"] for t in r["rule"]["terms"]}
+            for r in rows
+            if r.get("rule")
+        }
+        self.assertEqual(groups["后端能力"], {"后端能力", "nodejs"})
+        self.assertEqual(groups["构建、工程化工具"], {"工程化工具", "Webpack", "Fis"})
+        self.assertEqual(groups["状态管理库"], {"状态管理库", "Redux"})
+        self.assertEqual(groups["UI组件库"], {"UI组件库", "Ant Design", "Material-UI"})
+        self.assertIn("React", groups["前端框架"])
+        self.assertIn("前端性能优化常用方法", groups["前端性能优化常用方法"])
+
+    def test_named_skills_keep_proficiency_without_inventing_mandatory_wording(self):
+        lines = [
+            "1.前端开发经验丰富，前端基础扎实，熟练掌握 HTML、CSS、JavaScript等",
+            "熟悉语义化标签、响应式设计、动画等特性",
+            "精通Python、Go及Java等",
+            "熟练掌握至少一种主流前端框架，例如 React、VueJS 或其他 MVVM 框架",
+            "熟悉Webpack、Vite等前端构建工具",
+        ]
+        inputs = prepare_portrait_inputs(
+            {"qualification_text": "\n".join(lines)},
+            {},
+            field_source_ids=_FIELD_SOURCE_IDS,
+        )
+        rows = validated_conditions(inputs, '{"conditions":[]}')
+        single = {
+            r["label"]: r
+            for r in rows
+            if r["tier"] == "preferred" and not r.get("rule")
+        }
+        self.assertTrue(
+            {
+                "HTML",
+                "CSS",
+                "JavaScript",
+                "语义化标签",
+                "响应式设计",
+                "动画",
+                "Python",
+                "Go",
+                "Java",
+            }
+            <= single.keys()
+        )
+        self.assertTrue(
+            all(
+                single[n]["min_proficiency_code"] == 3
+                for n in ("HTML", "CSS", "JavaScript")
+            )
+        )
+        choices = {
+            r["label"]: {t["label"] for t in r["rule"]["terms"]}
+            for r in rows
+            if r.get("rule")
+        }
+        self.assertEqual(
+            choices["前端框架"], {"前端框架", "React", "VueJS", "MVVM 框架"}
+        )
+        self.assertEqual(choices["前端构建工具"], {"前端构建工具", "Webpack", "Vite"})
+        self.assertNotIn("前端基础", choices)
+        self.assertTrue(all("熟悉" not in label for label in choices))
+
+    def test_industry_and_role_bounds_follow_each_actual_alternative(self):
+        source = prepare_portrait_inputs(
+            {
+                "qualification_text": "必备汽车行业背景经验\n半年以上汽车行业经验\n零售或连锁行业5年以上经验\n"
+                "一年及以上销售经验\n1年及以上汽车行业或零部件检验检测行业销售经验"
+            },
+            {},
+            field_source_ids=_FIELD_SOURCE_IDS,
+        )
+        rows = validated_conditions(source, '{"conditions":[]}')
+        subjects = {(row["kind"], row["label"]): row for row in rows}
+        self.assertEqual(subjects[("industry", "汽车")]["min_value"], Decimal("0.5"))
+        self.assertEqual(subjects[("role", "销售")]["min_value"], 1)
+        self.assertNotIn(("industry", "半年以上汽车"), subjects)
+        choices = [r for r in rows if r.get("rule")]
+        self.assertEqual([r["rule"]["operator"] for r in choices], ["any", "any"])
+        self.assertEqual(
+            [
+                [(term["label"], term["min_value"]) for term in r["rule"]["terms"]]
+                for r in choices
+            ],
+            [
+                [("零售", 5), ("连锁", 5)],
+                [("汽车行业销售", 1), ("零部件检验检测行业销售", 1)],
+            ],
         )
 
     def test_education_allowance_preserves_source_wording_beside_degree(self):
@@ -619,12 +1106,20 @@ class JobPortraitEvidenceTests(unittest.TestCase):
         self.assertEqual(
             [(row["label"], row["tier"], row["basis"]) for row in result],
             [
+                ("必须使用 Polars，或熟悉 Pandas", "hard", "explicit"),
                 ("本科及以上", "hard", "explicit"),
                 ("博士及以上优先", "preferred", "explicit"),
                 ("Grafana", "preferred", "explicit"),
                 ("DuckDB", "tag", "inferred"),
-                ("Polars", "tag", "inferred"),
             ],
+        )
+        choice = next(row["rule"] for row in result if row.get("rule"))
+        self.assertEqual(choice["operator"], "any")
+        self.assertEqual(
+            {term["label"] for term in choice["terms"]}, {"Polars", "Pandas"}
+        )
+        self.assertFalse(
+            any(row["label"] == "Polars" and not row.get("rule") for row in result)
         )
         self.assertEqual(
             next(row["evidence"][0] for row in result if row["label"] == "DuckDB"),
@@ -689,7 +1184,7 @@ class JobPortraitEvidenceTests(unittest.TestCase):
         self.assertEqual(by_kind["salary"]["label"], "7000–9000元/月")
         self.assertEqual(by_kind["work_years"]["max_value"], Decimal("4.0"))
         self.assertEqual(by_kind["certificate"]["tier"], "hard")
-        self.assertEqual(by_kind["tool"]["tier"], "tag")
+        self.assertEqual(by_kind["tool"]["tier"], "preferred")
         self.assertEqual(by_kind["tool"]["min_proficiency_code"], 3)
         self.assertEqual(
             by_kind["responsibility_scope"]["label"], "带领 8 人仓储团队，优化日清流程"
@@ -751,7 +1246,7 @@ class JobPortraitEvidenceTests(unittest.TestCase):
         self.assertEqual(schedules[0]["evidence"][0]["quote"], schedule)
         self.assertEqual(
             [row["label"] for row in rows if row["tier"] == "preferred"],
-            ["有保险客诉经验优先"],
+            ["客服", "有保险客诉经验优先"],
         )
 
 
@@ -778,7 +1273,7 @@ class JobPortraitMySQLTests(unittest.TestCase):
         self.job_id = None
         self.enterContext(
             patch(
-                "app.dao.job_portrait._recruiting_job",
+                "app.dao.job.portrait._recruiting_job",
                 side_effect=lambda: _recruiting_job() & (job.c.id == self.job_id),
             )
         )
@@ -793,7 +1288,10 @@ class JobPortraitMySQLTests(unittest.TestCase):
             condition_ids = select(job_portrait_requirement.c.id).where(
                 job_portrait_requirement.c.job_profile_id.in_(owned_profiles)
             )
-            for table in (job_portrait_requirement_term, job_portrait_requirement_evidence):
+            for table in (
+                job_portrait_requirement_term,
+                job_portrait_requirement_evidence,
+            ):
                 connection.execute(
                     delete(table).where(table.c.requirement_id.in_(condition_ids))
                 )
@@ -914,7 +1412,7 @@ class JobPortraitMySQLTests(unittest.TestCase):
         with self.engine.begin() as connection:
             portraits = JobPortraitDAO(connection)
             current = portraits.current(self.job_id, ready_only=True)
-            for tier, use in (("hard", "qualification"), ("preferred", "ranking")):
+            for tier, use in (("preferred", "ranking"), ("tag", "recall")):
                 tool = next(
                     row for row in current["conditions"] if row["kind"] == "tool"
                 )
@@ -1027,6 +1525,9 @@ class JobPortraitMySQLTests(unittest.TestCase):
             dao = JobPortraitDAO(connection)
             failed = dao.current(self.job_id)
             self.assertEqual(failed["state"], JobPortraitState.FAILED)
+            self.assertEqual(
+                JobPortraitView.model_validate(failed).basic_requirements, []
+            )
             self.assertEqual(failed["failure_code"], "PORTRAIT_EVIDENCE_INVALID")
             self.assertIsNone(dao.current(self.job_id, ready_only=True))
             self.assertEqual(
@@ -1223,8 +1724,12 @@ class JobPortraitMySQLTests(unittest.TestCase):
                 [first["id"]],
             )
 
-    def test_refresh_keeps_previous_display_and_publishes_empty_coverage(self):
-        self.prepare_fact()
+    def test_generation_upgrade_revalidates_previous_evidence_without_provider_call(
+        self,
+    ):
+        self.prepare_fact(
+            additional_qualification="须接受在西安长期驻场。能接受夜班者优先。"
+        )
         previous = self.enqueue()
         with self.engine.begin() as connection:
             dao = JobPortraitDAO(connection)
@@ -1254,27 +1759,36 @@ class JobPortraitMySQLTests(unittest.TestCase):
             self.assertEqual(
                 dao.seed_current(previous["model_version"], self.actor, 1), 1
             )
-            refreshing = dao.current(self.job_id)
-            self.assertEqual(refreshing["change_token"], old["change_token"])
-            self.assertEqual(refreshing["conditions"], old["conditions"])
-            self.assertTrue(refreshing["refreshing"])
-            self.assertFalse(refreshing["coverage_complete"])
-
-            claimed = dao.claim(
-                self.actor,
-                previous["model_version"],
-                database_now(connection),
-                60,
-                job_id=self.job_id,
-            )
-            self.assertEqual(dao.finish(claimed, conditions=[]), "succeeded")
             current = JobPortraitView.model_validate(dao.current(self.job_id))
             self.assertEqual(current.id, str(previous["id"]))
             self.assertNotEqual(current.change_token, old["change_token"])
             self.assertEqual(current.state, JobPortraitState.READY)
             self.assertTrue(current.coverage_complete)
             self.assertFalse(current.refreshing)
-            self.assertEqual(current.conditions, [])
+            self.assertTrue(current.conditions)
+            self.assertTrue(all(item.evidence for item in current.conditions))
+            conditions = {
+                condition.label: condition for condition in current.conditions
+            }
+            assignment = conditions["须接受在西安长期驻场"]
+            self.assertFalse(assignment.required_for_recommendation)
+            self.assertFalse(assignment.use_gate)
+            self.assertTrue(assignment.use_rank)
+            self.assertEqual(assignment.facet_code, "INTENT.TRAVEL")
+            self.assertFalse(conditions["能接受夜班者优先"].required_for_recommendation)
+            self.assertTrue(conditions["能接受夜班者优先"].use_rank)
+            self.assertIsNone(
+                dao.claim(
+                    self.actor,
+                    previous["model_version"],
+                    database_now(connection),
+                    60,
+                    job_id=self.job_id,
+                )
+            )
+            self.assertEqual(
+                dao.seed_current(previous["model_version"], self.actor, 1), 0
+            )
             self.assertEqual(
                 [(group.key, group.label) for group in current.dimensions],
                 [(group.key, group.label) for group in PORTRAIT_DIMENSIONS],

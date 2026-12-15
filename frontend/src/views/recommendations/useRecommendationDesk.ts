@@ -1,18 +1,24 @@
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, shallowReactive, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { pageSize, refreshLive, selectLive, takeFirstPage } from './liveSelection'
 import type { components } from '../../api/schema'
-import { request, ResumeApiError, withQuery } from '../../api/resumes'
-import { projectOutsideList, recommendationTarget, windowFailure } from './projectSelection'
+import { request, ApiError, withQuery } from '../../api/client'
+import {
+  projectOutsideList,
+  recommendationTarget,
+  recordWindowFeedback,
+  candidatePageNumber,
+  validSelection,
+} from './projectSelection'
 
 type S = components['schemas']
-export type MatchWindow = S['RecommendationWindow']
-export type Project = S['RecommendationProject']
+export type MatchWindow = S['LiveRecommendationPage']
+type Project = S['RecommendationProject']
+type ProjectDetail = S['RecommendationProjectDetail']
 type ProjectPage = S['Page_RecommendationProject_']
 const base = '/v1/recommendations'
-const pageSize = 20
-const segment = encodeURIComponent
-const problem = (e: unknown) => e instanceof ResumeApiError && e.status > 0
-  ? e.message : '无法连接推荐服务，请检查连接后重试。'
+const problem = (e: unknown) =>
+  e instanceof ApiError && e.status > 0 ? e.message : '无法连接推荐服务，请检查连接后重试。'
 
 export function useRecommendationDesk() {
   const route = useRoute()
@@ -20,43 +26,61 @@ export function useRecommendationDesk() {
   const query = ref('')
   const appliedQuery = ref('')
   const projects = ref<Project[]>([])
-  const current = ref<Project>()
+  const current = ref<ProjectDetail>()
   const loadingList = ref(true)
   const listError = ref('')
   const total = ref(0)
   const page = ref(1)
   const pages = computed(() => Math.max(1, Math.ceil(total.value / pageSize)))
-  const result = ref<MatchWindow>()
-  const target = computed(() => recommendationTarget(route.query.job, route.query.window, route.query.historical))
+  // The receipt's evidence is immutable. Only row feedback and the page itself change.
+  const result = shallowRef<MatchWindow>()
+  const target = computed(() =>
+    recommendationTarget(route.query.job, route.query.window, route.query.historical),
+  )
   const invalidLink = computed(() => target.value.type === 'invalid')
-  const selectedId = computed(() => target.value.type === 'project' ? target.value.id : undefined)
-  const outsideList = computed(() => projectOutsideList(selectedId.value, projects.value, loadingList.value, listError.value))
+  const selectedId = computed(() => (target.value.type === 'project' ? target.value.id : undefined))
+  const outsideList = computed(() =>
+    projectOutsideList(selectedId.value, projects.value, loadingList.value, listError.value),
+  )
   const loadingResult = ref(false)
+  const refreshMessage = ref('')
+  let portraitToken: string | null | undefined
   const resultError = ref('')
-  const updated = ref(false)
+  const candidatePage = computed(() => candidatePageNumber(route.query.candidatePage))
+  const candidatePages = computed(() => Math.max(1, Math.ceil((result.value?.total ?? 0) / pageSize)))
   let listRequest: AbortController | undefined
   let detailRequest: AbortController | undefined
-  let poll: ReturnType<typeof setInterval> | undefined
   let channel: BroadcastChannel | undefined
-  let checking = false
-  const readWindow = (id: string, signal: AbortSignal) =>
-    request<MatchWindow>('/windows/' + segment(id), { signal }, base)
-  const readProject = (id: string, signal: AbortSignal) => request<Project>('/projects/' + segment(id), { signal }, base)
-  function choose(id: string, replace = false) {
+  let correctedPage: { jobId: string; page: number } | undefined
+  async function choose(id: string, replace = false) {
     const target = { name: 'recommendations', query: { job: id } }
+    if (selectedId.value === id && candidatePage.value === 1) {
+      return loadSelected()
+    }
     return replace ? router.replace(target) : router.push(target)
   }
   async function loadList(nextPage = page.value, search = appliedQuery.value) {
     listRequest?.abort()
-    const ctl = listRequest = new AbortController()
+    const entry = takeFirstPage(route.meta)
+    const initial = nextPage === 1 && !search ? entry : undefined
+    if (!initial) entry?.controller.abort()
+    const ctl = (listRequest = initial?.controller ?? new AbortController())
     loadingList.value = true
     listError.value = ''
     appliedQuery.value = search
     try {
-      const data = await request<ProjectPage>(withQuery('/projects', { search, pageNo: nextPage, pageSize }), { signal: ctl.signal }, base)
+      const data = await (initial?.response ??
+        request<ProjectPage>(
+          withQuery('/desk-projects', { search, pageNo: nextPage, pageSize }),
+          { signal: ctl.signal },
+          base,
+        ))
       if (ctl.signal.aborted) return
       const last = Math.max(1, Math.ceil(data.total / pageSize))
-      if (nextPage > last) { await loadList(last, search); return }
+      if (nextPage > last) {
+        await loadList(last, search)
+        return
+      }
       projects.value = data.list
       total.value = data.total
       page.value = data.pageNo
@@ -64,102 +88,185 @@ export function useRecommendationDesk() {
         await choose(data.list[0]!.id, true)
       }
     } catch (e) {
-      if (!ctl.signal.aborted) { listError.value = problem(e); projects.value = []; total.value = 0 }
+      if (!ctl.signal.aborted) {
+        listError.value = problem(e)
+        projects.value = []
+        total.value = 0
+      }
     } finally {
       if (!ctl.signal.aborted) loadingList.value = false
     }
   }
-  function search() { return loadList(1, query.value.trim()) }
-  function clearSearch() { query.value = ''; return loadList(1, '') }
-
-  function accept(data: MatchWindow, requested?: string) {
-    if (data.archived) throw new ResumeApiError('推荐结果已失效，请重新选择项目。', 409)
-    result.value = data
-    if (requested && requested !== data.id) updated.value = true
+  function search() {
+    return loadList(1, query.value.trim())
   }
-  async function loadSelected() {
+  function clearSearch() {
+    query.value = ''
+    return loadList(1, '')
+  }
+
+  function turnPage(next: number) {
+    return router.push({ query: { ...route.query, candidatePage: next > 1 ? String(next) : undefined } })
+  }
+
+  function refreshSelected() {
+    return loadSelected(true)
+  }
+
+  async function loadSelected(refresh = false) {
     detailRequest?.abort()
-    const ctl = detailRequest = new AbortController()
+    refreshMessage.value = ''
     const selection = target.value
-    current.value = undefined
-    result.value = undefined
+    const requestedPage = candidatePage.value
+    if (selection.type !== 'project' || current.value?.id !== selection.id) {
+      current.value = undefined
+      result.value = undefined
+      portraitToken = undefined
+    }
     resultError.value = ''
-    updated.value = false
     loadingResult.value = selection.type !== 'none'
     if (selection.type === 'none') return
+    if (selection.type === 'invalid') {
+      resultError.value = selection.message
+      loadingResult.value = false
+      return
+    }
+    const previous = result.value
+    const { controller: ctl, response } = refresh
+      ? refreshLive(selection.id, requestedPage, message => {
+          refreshMessage.value = previous ? message + '当前显示上次结果。' : message
+        })
+      : selectLive(route.meta, selection.id, requestedPage)
+    detailRequest = ctl
     try {
-      if (selection.type === 'invalid') throw new ResumeApiError(selection.message, 400)
-      const project = await readProject(selection.id, ctl.signal)
-      if (ctl.signal.aborted) return
-      if (project.id !== selection.id) throw new ResumeApiError('读取到的项目与所选项目不一致。', 409)
-      current.value = project
-      const visibleIndex = projects.value.findIndex(item => item.id === project.id)
-      if (visibleIndex >= 0) projects.value[visibleIndex] = project
-      if (project.ready && project.latestWindowId) {
-        const data = await readWindow(project.latestWindowId, ctl.signal)
-        if (ctl.signal.aborted) return
-        if (data.jobId !== project.id) throw new ResumeApiError('推荐窗口与所选项目不一致，请重新加载。', 409)
-        accept(data, project.latestWindowId)
+      const { project, page: data, portraitToken: version } = await response
+      if (ctl.signal.aborted || selectedId.value !== selection.id || candidatePage.value !== requestedPage)
+        return
+      if (!validSelection(selection.id, project, data)) {
+        throw new ApiError('返回的推荐结果与当前招聘项目不一致。', 409)
+      }
+      const updated = portraitToken && portraitToken !== version
+      portraitToken = version
+      current.value = { ...project, criteria: data?.criteria }
+      const index = projects.value.findIndex(item => item.id === project.id)
+      if (index >= 0) projects.value[index] = project
+      if (!data) {
+        result.value = undefined
+        return
+      }
+      result.value = { ...data, items: data.items.map(row => shallowReactive(row)) }
+      if (refresh) {
+        const time = new Date().toLocaleTimeString('zh-CN', { hour12: false })
+        const same =
+          previous &&
+          previous.pageNo === data.pageNo &&
+          previous.items.length === data.items.length &&
+          previous.items.every((row, i) => row.talentId === data.items[i]?.talentId)
+        const change =
+          previous?.total !== data.total
+            ? `推荐 ${data.total} 人`
+            : same
+              ? '本页人选及顺序未变'
+              : '本页人选或顺序已更新'
+        refreshMessage.value = `${time} ${updated ? '已应用新画像' : '已刷新'} · ${change}`
+      }
+      if (data.pageNo !== requestedPage) {
+        correctedPage = { jobId: data.jobId, page: data.pageNo }
+        // A prefetched response can correct the page before the legacy query cleanup finishes.
+        await router.replace({
+          query: {
+            ...route.query,
+            list: undefined,
+            pendingPage: undefined,
+            candidatePage: data.pageNo > 1 ? String(data.pageNo) : undefined,
+          },
+        })
       }
     } catch (e) {
-      if (!ctl.signal.aborted) resultError.value = problem(e)
+      if (ctl.signal.aborted) return
+      refreshMessage.value = ''
+      result.value = undefined
+      resultError.value = problem(e)
     } finally {
       if (!ctl.signal.aborted) loadingResult.value = false
     }
   }
-  watch(() => [route.query.job, route.query.window, route.query.historical], loadSelected, { immediate: true })
 
-  async function changeWindow(action: 'generate' | 'refresh' | 'refill', automatic = false) {
-    const project = current.value
-    const previous = result.value
-    if (loadingResult.value || (automatic && checking) || !project ||
-      (action === 'generate' ? !project.ready : !previous)) return
-    if (automatic) checking = true
-    else { loadingResult.value = true; resultError.value = '' }
-    detailRequest?.abort()
-    const ctl = detailRequest = new AbortController()
-    try {
-      const data = action === 'generate'
-        ? await request<MatchWindow>('/jobs/' + segment(project.id) + '/windows', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}', signal: ctl.signal,
-          }, base)
-        : action === 'refill'
-          ? await request<MatchWindow>('/windows/' + segment(previous!.id) + '/refill', { method: 'POST', signal: ctl.signal }, base)
-          : await readWindow(previous!.id, ctl.signal)
-      if (ctl.signal.aborted) return
-      if (data.jobId !== project.id) throw new ResumeApiError('推荐窗口与所选项目不一致，请重新加载。', 409)
-      accept(data, previous?.id)
-    } catch (e) {
-      if (!ctl.signal.aborted) {
-        const disposition = windowFailure(e instanceof ResumeApiError ? e.status : undefined, automatic)
-        if (disposition === 'invalidate') {
-          // Do not let a confirmed stale window keep exposing names or feedback.
-          result.value = undefined
-          current.value = undefined
-          updated.value = false
-          void loadList()
-        }
-        if (disposition !== 'retain') resultError.value = problem(e)
+  // Keep links saved before the single-list change on the same job and recommendation page.
+  watch(
+    [() => route.query.list, () => route.query.pendingPage],
+    ([list, oldPage]) => {
+      if (route.name === 'recommendations' && (list !== undefined || oldPage !== undefined)) {
+        void router.replace({ query: { ...route.query, list: undefined, pendingPage: undefined } })
       }
-    } finally {
-      if (automatic) checking = false
-      else if (!ctl.signal.aborted) loadingResult.value = false
+    },
+    { immediate: true },
+  )
+
+  watch(
+    [selectedId, invalidLink, () => route.query.window, () => route.query.historical, candidatePage],
+    () => {
+      const correction = correctedPage
+      correctedPage = undefined
+      if (correction && correction.jobId === selectedId.value && correction.page === candidatePage.value)
+        return
+      void loadSelected()
+    },
+    { immediate: true },
+  )
+
+  function addFeedback(record: S['RecommendationFeedback'], windowId: string, talentId: string) {
+    const data = result.value
+    if (!data || data.id !== windowId || data.jobId !== selectedId.value) return
+    if (record.kind === 'fit' && record.verdict === 1) {
+      const index = data.items.findIndex(row => row.talentId === talentId)
+      if (index < 0) return
+      result.value = { ...data, items: data.items.filter((_, i) => i !== index), total: data.total - 1 }
+      void loadSelected()
+    } else {
+      recordWindowFeedback(data, windowId, talentId, record)
     }
   }
-  function pollVisible() { if (!document.hidden) void changeWindow('refresh', true) }
+
   onMounted(() => {
     void loadList()
-    poll = setInterval(pollVisible, 6000)
-    document.addEventListener('visibilitychange', pollVisible)
     if (typeof BroadcastChannel !== 'undefined') {
       channel = new BroadcastChannel('job-portrait-updated')
-      channel.onmessage = e => { if (e.data === current.value?.id && !loadingResult.value) void loadSelected() }
+      channel.onmessage = e => {
+        if (e.data === selectedId.value) void refreshSelected()
+      }
     }
   })
   onUnmounted(() => {
-    listRequest?.abort(); detailRequest?.abort(); channel?.close(); clearInterval(poll)
-    document.removeEventListener('visibilitychange', pollVisible)
+    listRequest?.abort()
+    detailRequest?.abort()
+    channel?.close()
   })
-  return { query, appliedQuery, projects, current, result, selectedId, outsideList, invalidLink, loadingList, loadingResult,
-    listError, resultError, page, pages, total, updated, choose, search, clearSearch, loadList, loadSelected, changeWindow }
+  return {
+    query,
+    appliedQuery,
+    projects,
+    current,
+    result,
+    selectedId,
+    outsideList,
+    invalidLink,
+    loadingList,
+    loadingResult,
+    listError,
+    resultError,
+    refreshMessage,
+    page,
+    pages,
+    total,
+    candidatePages,
+    choose,
+    search,
+    clearSearch,
+    loadList,
+    loadSelected,
+    refreshSelected,
+    turnPage,
+    addFeedback,
+  }
 }

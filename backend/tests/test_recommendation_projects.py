@@ -1,13 +1,13 @@
 """Exercise the recruiting sidebar via the real FastAPI routes and a synthetic DB."""
 
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, event, text
 from sqlalchemy.pool import StaticPool
 
-from app.apps.web.main import create_app
+from tests.recommendation_reference import reference_app
 
 
 class RecommendationProjectAPITests(unittest.TestCase):
@@ -23,11 +23,15 @@ class RecommendationProjectAPITests(unittest.TestCase):
         self.addCleanup(self.engine.dispose)
         with self.engine.begin() as db:
             for ddl in (
+                "CREATE TABLE job_duty (id INTEGER PRIMARY KEY, job_id INTEGER, responsibilities JSON, summary_text TEXT, is_deleted INTEGER DEFAULT 0)",
+                "CREATE TABLE job_work_content (id INTEGER PRIMARY KEY, job_id INTEGER, content_items JSON, content_summary TEXT, is_deleted INTEGER DEFAULT 0)",
+                "CREATE TABLE parse_snapshot (id INTEGER PRIMARY KEY, instance_id INTEGER, batch_type INTEGER, status INTEGER, input_text TEXT, raw_text TEXT, is_deleted INTEGER DEFAULT 0)",
                 """CREATE TABLE job (id INTEGER PRIMARY KEY, tenant_id INTEGER DEFAULT 0,
                     facts_token INTEGER DEFAULT 2, parse_snapshot_id INTEGER DEFAULT 1,
                     confirmed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, valid_until TIMESTAMP,
                     is_deleted INTEGER DEFAULT 0)""",
                 """CREATE TABLE job_basic (id INTEGER PRIMARY KEY, job_id INTEGER UNIQUE, title TEXT,
+                    title_concept_code TEXT, industry_name TEXT, industry_concept_code TEXT,
                     company_name TEXT, status INTEGER DEFAULT 2, planned_headcount INTEGER, open_headcount INTEGER,
                     is_deleted INTEGER DEFAULT 0)""",
                 """CREATE TABLE job_portrait (id INTEGER PRIMARY KEY, job_id INTEGER UNIQUE,
@@ -37,8 +41,13 @@ class RecommendationProjectAPITests(unittest.TestCase):
                     job_facts_token INTEGER, replacement_window_id INTEGER, is_deleted INTEGER DEFAULT 0)""",
             ):
                 db.exec_driver_sql(ddl)
+        self.read_requirements = self.enterContext(
+            patch(
+                "app.dao.job.published.read_job_requirements_version", return_value=[]
+            )
+        )
         self.client = self.enterContext(
-            TestClient(create_app(Mock(engine=self.engine)))
+            TestClient(reference_app(Mock(engine=self.engine)))
         )
 
     def add_job(self, db, identity, *, title="演示岗位", company="样例企业"):
@@ -55,6 +64,38 @@ class RecommendationProjectAPITests(unittest.TestCase):
             ),
             {"id": identity},
         )
+
+    def basic_requirements(self, **entries):
+        return [
+            {"kind": kind, "entries": entries.get(kind, [])}
+            for kind in (
+                "gender",
+                "age",
+                "education",
+                "work_years",
+                "expected_city",
+                "current_location",
+            )
+        ]
+
+    def title_target(self, title):
+        return {
+            "positions": [
+                {
+                    "label": title,
+                    "conceptCode": None,
+                    "evidence": {
+                        "sourceTable": "job_basic",
+                        "sourceId": "1",
+                        "field": "title",
+                        "quote": title,
+                        "lineNo": None,
+                    },
+                }
+            ],
+            "industries": [],
+            "workContent": [],
+        }
 
     def data(self, path="", **params):
         response = self.client.get(self.base + path, params=params)
@@ -98,15 +139,32 @@ class RecommendationProjectAPITests(unittest.TestCase):
                 self.assertEqual(
                     self.client.get(f"{self.base}/{identity}").status_code, 404
                 )
-        self.assertEqual(self.data("/1"), results["list"][-1])
-        self.assertEqual(self.data("/17"), results["list"][0])
+        self.assertEqual(
+            self.data("/1"),
+            results["list"][-1]
+            | {
+                "criteria": {
+                    "hard": [],
+                    "preferred": [],
+                    "bonus": [],
+                    "rules": [],
+                    "basicRequirements": self.basic_requirements(),
+                    "occupationalTarget": self.title_target("演示岗位"),
+                }
+            },
+        )
+        self.assertEqual(self.data("/17"), results["list"][0] | {"criteria": None})
 
     def test_latest_window_is_current_scoped_and_read_only(self):
         large = 9007199254740993
         with self.engine.begin() as db:
             self.add_job(db, large, title="门店运营", company="演示客户")
             self.add_job(db, 2)
-            db.execute(text("UPDATE job_basic SET planned_headcount=NULL, open_headcount=NULL WHERE job_id=2"))
+            db.execute(
+                text(
+                    "UPDATE job_basic SET planned_headcount=NULL, open_headcount=NULL WHERE job_id=2"
+                )
+            )
             # Older facts, replacements, deleted windows and other jobs must not win.
             db.execute(
                 text(
@@ -151,10 +209,124 @@ class RecommendationProjectAPITests(unittest.TestCase):
         self.assertEqual(
             len(statements), 2
         )  # count and page, not one query per project
-        self.assertEqual(self.data(f"/{large}"), result[0])
+        self.assertEqual(
+            self.data(f"/{large}"),
+            result[0]
+            | {
+                "criteria": {
+                    "hard": [],
+                    "preferred": [],
+                    "bonus": [],
+                    "rules": [],
+                    "basicRequirements": self.basic_requirements(),
+                    "occupationalTarget": self.title_target("门店运营"),
+                }
+            },
+        )
         self.assertTrue(
             all(sql.lstrip().upper().startswith("SELECT") for sql in statements)
         )
+
+    def test_project_detail_shows_effective_conditions_before_window_generation(self):
+        with self.engine.begin() as db:
+            self.add_job(db, 1)
+        hard = {
+            "id": 101,
+            "kind": "education",
+            "tier": "hard",
+            "basis": "explicit",
+            "label": "高中",
+            "unit": "degree",
+            "min_value": 1,
+            "use_gate": True,
+        }
+        preferred = {
+            "id": 102,
+            "kind": "role",
+            "tier": "preferred",
+            "basis": "explicit",
+            "label": "门店销售",
+            "use_rank": True,
+        }
+        bonus = preferred | {"id": 103, "kind": "tool", "tier": "tag", "label": "CRM"}
+        self.read_requirements.return_value = [
+            hard,
+            preferred,
+            bonus,
+            preferred
+            | {
+                "tier": "tag",
+                "label": "演示岗位",
+                "evidence": [
+                    {"source_table": "job_basic", "field": "title", "quote": "演示岗位"}
+                ],
+            },
+            bonus | {"kind": "business_domain", "label": "有"},
+            hard | {"label": "已经停用", "enabled": False},
+            bonus | {"label": "只用于召回", "use_rank": False, "use_recall": True},
+        ]
+        self.assertNotIn("criteria", self.data()["list"][0])
+        self.read_requirements.assert_not_called()
+
+        detail = self.data("/1")
+        self.assertIsNone(detail["latestWindowId"])
+        self.assertEqual(
+            detail["criteria"],
+            {
+                "hard": ["高中及以上"],
+                "preferred": ["门店销售"],
+                "bonus": ["CRM"],
+                "rules": [
+                    {
+                        "requirementId": "101",
+                        "text": "高中及以上",
+                        "tier": "hard",
+                        "projectRequirement": False,
+                        "reviewReason": None,
+                        "policy": {
+                            "operator": "range",
+                            "verification": "automatic",
+                            "guidance": None,
+                            "unknownPolicy": "require_proof",
+                            "evidenceScope": "history",
+                            "matchMode": "exact",
+                            "executable": True,
+                        },
+                    },
+                    {
+                        "requirementId": "102",
+                        "text": "门店销售",
+                        "tier": "preferred",
+                        "policy": None,
+                        "projectRequirement": False,
+                        "reviewReason": None,
+                    },
+                    {
+                        "requirementId": "103",
+                        "text": "CRM",
+                        "tier": "tag",
+                        "policy": None,
+                        "projectRequirement": False,
+                        "reviewReason": None,
+                    },
+                ],
+                "occupationalTarget": self.title_target("演示岗位"),
+                "basicRequirements": self.basic_requirements(
+                    education=[
+                        {
+                            "label": "高中及以上",
+                            "tier": "hard",
+                            "use": "qualification",
+                            "requirementId": "101",
+                            "adjusted": False,
+                            "evidence": [],
+                        }
+                    ]
+                ),
+            },
+        )
+        self.read_requirements.assert_called_once()
+        self.assertEqual(self.read_requirements.call_args.args[1:], (1, "active"))
 
     def test_search_page_boundaries_and_literal_wildcards(self):
         with self.engine.begin() as db:

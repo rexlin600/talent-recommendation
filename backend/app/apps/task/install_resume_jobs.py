@@ -5,7 +5,9 @@ from argparse import ArgumentParser
 from sqlalchemy import bindparam, text
 
 from app.apps.task.jobs.job_jobs import JOB_JOBS
+from app.apps.task.jobs.knowledge_jobs import KNOWLEDGE_JOBS, RETIRED_KNOWLEDGE_JOBS
 from app.apps.task.jobs.resume_jobs import RESUME_JOBS
+from app.apps.task.jobs.search_jobs import SEARCH_JOBS
 from app.apps.task.jobs.talent_jobs import RETIRED_TALENT_JOBS, TALENT_JOBS
 from app.common.util.database_util import database_lock
 from app.core.config import Settings
@@ -70,7 +72,13 @@ def install(engine, app_name: str) -> dict[str, int]:
                     INSERT_GROUP, {"app_name": app_name, "title": "人才推荐执行器"}
                 ).lastrowid
             )
-            for job in (*RESUME_JOBS, *TALENT_JOBS, *JOB_JOBS):
+            for job in (
+                *RESUME_JOBS,
+                *TALENT_JOBS,
+                *JOB_JOBS,
+                *KNOWLEDGE_JOBS,
+                *SEARCH_JOBS,
+            ):
                 query = text("""
                     SELECT id FROM xxl_job_info
                     WHERE job_group = :group_id AND executor_handler = :handler
@@ -112,7 +120,10 @@ def install(engine, app_name: str) -> dict[str, int]:
             # A handler the executor no longer registers would fail on every trigger.
             removed = connection.execute(
                 DELETE_RETIRED_JOB,
-                {"group_id": group_id, "handlers": list(RETIRED_TALENT_JOBS)},
+                {
+                    "group_id": group_id,
+                    "handlers": [*RETIRED_TALENT_JOBS, *RETIRED_KNOWLEDGE_JOBS],
+                },
             ).rowcount
     return {
         "added": added,

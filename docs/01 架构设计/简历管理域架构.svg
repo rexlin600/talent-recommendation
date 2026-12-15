@@ -4,7 +4,7 @@
     data-max-total-bends="8" data-max-bends-per-edge="2" data-max-route-stretch="1.35"
     data-max-bridged-crossings="0" data-min-label-clearance="4" data-min-segment-length="16">
   <title id="diagram-title">简历管理域架构</title>
-  <desc id="diagram-description">简历原件经视觉或文件解析后进入结构化映射。映射提取明示档案字段及逐字段原文证据。补充重试在标准提示词后追加异常规则。代码校验字段与证据，按启用词条做确定性归一，保存原值、标准引用和逐字段引文。确认档案和有效证据交付人才画像使用。</desc>
+  <desc id="diagram-description">确认简历后，按同一来源修订交付任职、项目与原始职责。技能等级和使用时长分别取证，任职单位与服务对象保留原文。由人才与推荐模块核对同段职业证据。</desc>
   <defs><marker id="arrow-detail-cloud" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="6" markerHeight="6" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1 L11 6 L1 11 Z" fill="#246991"/></marker><marker id="arrow-detail-llm" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="6" markerHeight="6" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1 L11 6 L1 11 Z" fill="#60439d"/></marker><marker id="arrow-detail-python" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="6" markerHeight="6" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1 L11 6 L1 11 Z" fill="#0d6d63"/></marker><marker id="arrow-detail-store" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="6" markerHeight="6" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1 L11 6 L1 11 Z" fill="#466847"/></marker><marker id="arrow-detail-vision" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="6" markerHeight="6" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1 L11 6 L1 11 Z" fill="#9e3363"/></marker><marker id="arrow-feedback-failure" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1 L11 6 L1 11 Z" fill="#924e3d"/></marker><marker id="arrow-feedback-review" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1 L11 6 L1 11 Z" fill="#8a5e24"/></marker><marker id="arrow-mapping-failure" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1 L11 6 L1 11 Z" fill="#924e3d"/></marker><marker id="arrow-mapping-review" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1 L11 6 L1 11 Z" fill="#8a5e24"/></marker><marker id="arrow-mapping-store" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1 L11 6 L1 11 Z" fill="#466847"/></marker><marker id="arrow-spine-main" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="18" markerHeight="18" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1 L11 6 L1 11 Z" fill="#23484d"/></marker><g id="i-files" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17 10.5 17.3 5 35 5.4l5.8 5.7-.5 23.9-4.9.4M10 16l.1-9 6.9.2M10 16.4l19-.3 5.5 5.6-.5 19.8-25.8.6L8 16.6Z"/><path d="m28.8 16.2-.2 6 5.7-.2M13 27.5l15.1-.4M13 32.5l12 .1M13 37l7.2-.2"/></g>
 <g id="i-database" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="24" cy="10" rx="15.4" ry="5.8"/><path d="m8.6 10 .4 26.9c.1 7 30.3 6.7 30.1-.4L39.4 10M9 19.2c1.7 6.8 27.5 6.8 30.3.1M9.1 28c2.1 6.8 27.6 6.8 30.1.4"/><path d="m15 18 .7.2m-.7 8.4.7.2m-.7 8.2.7.2"/></g>
 <g id="i-queue" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="5.5" width="34" height="9.8" rx="2.6"/><rect x="7" y="19.1" width="34" height="9.8" rx="2.6"/><rect x="7" y="32.7" width="34" height="9.8" rx="2.6"/><path d="m13 10.5 2.5-.1m-2.5 13.6 2.5-.1m-2.5 13.8 2.5-.1M21 10.6h12m-12 13.5 12-.1m-12 13.6 12-.1"/></g>
@@ -21,7 +21,6 @@
 <g id="i-versions" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 13.5 14.2 7l17.4-.2 5.8 5.6-.2 22-5.4.4M10 13.5l15.6-.1 6.4 6.4-.3 21.6-21.5.4zM25.5 13.9v6.2l6.4-.4"/><path d="m15.5 28.4 3.7 3.7 6.7-7.2M14.8 36.2l11.5-.3"/></g>
 <g id="i-search" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="20.6" cy="20.3" rx="11.7" ry="11.8"/><path d="m29.4 29 10.4 10.8m-10.5-8.7 9 9.8M16 18l9-.2m-9 5.6 6-.2"/></g>
 <g id="i-sheet" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10.4 6.3 29.9 6l7.9 8-.2 27.5-27.2-.2zM29.7 6.5v7.7l7.5-.2"/><rect x="15.2" y="19.4" width="17.6" height="15" rx="1.3"/><path d="m15.5 24.4 17-.4m-17 5.5 16.8-.3M21 19.8v14m5.6-14v14"/></g>
-<g id="i-download" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m24.1 7.3-.2 22m-7.8-7.3 7.8 7.9 8-7.7M7.1 30.3l.4 9.1 33-.2.4-9M14.7 35l18.6-.4"/></g>
 <g id="i-log" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="13" y="8" width="26" height="32" rx="3.3"/><path d="M17 12H8m9 7H8m9 7H8m9 7H8m12.7-16.6 12.2-.4M20.7 22l11.7-.2M20.7 28l11.9-.3m-11.9 6 7.2-.3"/></g>
 </defs>
   <style>
@@ -52,10 +51,10 @@
     .design-link {font-size:14px;text-decoration:underline;}
   </style>
   <rect data-graph-role="background" width="2650" height="2250" fill="#fffefd"/>
-  <g data-graph-role="reserved" data-graph-bounds="48,27,1190,117">
+  <g data-graph-role="reserved" data-graph-bounds="48,12,1190,117">
     <path d="M52 82 Q247 90 454 81" fill="none" stroke="#e9d599" stroke-width="8" stroke-linecap="round" opacity=".8"/>
     <text x="48" y="74" class="headline">简历管理域架构</text>
-    <text x="49" y="110" class="headline-note">从批量接入、证据和字典关联，到可追溯的确认档案</text>
+    <text x="49" y="110" class="headline-note">核对所在地与期望城市，保留本人在每段工作的职责、技能等级与起止日期，确认后交付人才画像</text>
   </g>
 
 <g id="format-matrix" data-graph-role="container" data-graph-bounds="48,410,981,1315">
@@ -77,7 +76,7 @@
 <path id="spine-queue-extract" data-edge-id="spine-queue-extract" data-graph-role="edge" data-source="queue" data-target="extract" d="M 698,233 L 748,233" fill="none" stroke="#23484d" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-spine-main)"/>
 <path id="spine-extract-project" data-edge-id="spine-extract-project" data-graph-role="edge" data-source="extract" data-target="project" d="M 1106,233 L 1156,233" fill="none" stroke="#23484d" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-spine-main)"/>
 <path id="spine-project-review" data-edge-id="spine-project-review" data-graph-role="edge" data-source="project" data-target="review" d="M 1670,233 L 1720,233" fill="none" stroke="#23484d" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-spine-main)"/>
-<path id="spine-review-export" data-edge-id="spine-review-export" data-graph-role="edge" data-source="review" data-target="export" d="M 2112,233 L 2162,233" fill="none" stroke="#23484d" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-spine-main)"/>
+<path id="spine-review-archive-query" data-edge-id="spine-review-archive-query" data-graph-role="edge" data-source="review" data-target="archive-query" d="M 2112,233 L 2162,233" fill="none" stroke="#23484d" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-spine-main)"/>
 <path id="cloud-upload-next" data-edge-id="cloud-upload-next" data-graph-role="edge" data-source="cloud-upload" data-target="cloud-ready" d="M 225,1222 L 265,1222" fill="none" stroke="#246991" stroke-width="1.05" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-detail-cloud)"/>
 <path id="cloud-ready-next" data-edge-id="cloud-ready-next" data-graph-role="edge" data-source="cloud-ready" data-target="cloud-extract" d="M 417,1222 L 457,1222" fill="none" stroke="#246991" stroke-width="1.05" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-detail-cloud)"/>
 <path id="cloud-extract-next" data-edge-id="cloud-extract-next" data-graph-role="edge" data-source="cloud-extract" data-target="cloud-delete" d="M 609,1222 L 649,1222" fill="none" stroke="#246991" stroke-width="1.05" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-detail-cloud)"/>
@@ -154,8 +153,8 @@
 <use href="#i-evidence" transform="translate(1178 208) scale(1.02083)" color="#644598"/>
 <text x="1240" y="246" class="stage-title">映射与字段规范化</text>
 <path d="M1179 266 L1647 266" fill="none" stroke="#644598" stroke-width="0.75" stroke-linecap="round"/>
-<text x="1180" y="292" class="stage-detail">映射原文明示的档案字段及逐字段引文</text>
-<text x="1180" y="313" class="stage-detail">代码校验经历和证据，按有效词条确定性归一</text>
+<text x="1180" y="292" class="stage-detail">标签、姓名、联系和经历逐项核对</text>
+<text x="1180" y="313" class="stage-detail">字段完整才本地直通，其余按需请求模型</text>
 </g>
 <g id="review" data-graph-role="node" data-node-id="review" data-graph-bounds="1720,146,2112,333">
 <path d="M1721 158 Q1722 148 1732 147 H2100 Q2111 147 2111 158 V321 Q2111 332 2100 332 H1732 Q1721 332 1721 321 Z" fill="#fbeae1" stroke="#985c48" stroke-opacity=".37" stroke-width="1.7"/>
@@ -165,17 +164,17 @@
 <text x="1804" y="246" class="stage-title">判定与人工复核</text>
 <path d="M1743 266 L2089 266" fill="none" stroke="#985c48" stroke-width="0.75" stroke-linecap="round"/>
 <text x="1744" y="292" class="stage-detail">自动入库 / 待复核 / 解析失败</text>
-<text x="1744" y="313" class="stage-detail">自动或人工确认后切换档案版本</text>
+<text x="1744" y="313" class="stage-detail">自动或人工确认后更新当前档案</text>
 </g>
-<g id="export" data-graph-role="node" data-node-id="export" data-graph-bounds="2162,146,2602,333">
+<g id="archive-query" data-graph-role="node" data-node-id="archive-query" data-graph-bounds="2162,146,2602,333">
 <path d="M2163 158 Q2164 148 2174 147 H2590 Q2601 147 2601 158 V321 Q2601 332 2590 332 H2174 Q2163 332 2163 321 Z" fill="#e8f2e6" stroke="#4c7352" stroke-opacity=".37" stroke-width="1.7"/>
 <path d="M2179 161 q18 -4 37 -1" fill="none" stroke="#4c7352" stroke-width="5" stroke-linecap="round"/>
 <text x="2182" y="187" class="step" style="fill:#4c7352">06</text>
-<use href="#i-download" transform="translate(2184 208) scale(1.02083)" color="#4c7352"/>
-<text x="2246" y="246" class="stage-title">查询与导出</text>
+<use href="#i-search" transform="translate(2184 208) scale(1.02083)" color="#4c7352"/>
+<text x="2246" y="246" class="stage-title">档案查询与追溯</text>
 <path d="M2185 266 L2579 266" fill="none" stroke="#4c7352" stroke-width="0.75" stroke-linecap="round"/>
-<text x="2186" y="292" class="stage-detail">筛选并勾选 → 固定清单 → 异步下载</text>
-<text x="2186" y="313" class="stage-detail">档案 XLSX · 原件 ZIP · 失败按清单重试</text>
+<text x="2186" y="292" class="stage-detail">按状态和档案字段筛选简历</text>
+<text x="2186" y="313" class="stage-detail">查看档案、原件、解析证据与处理日志</text>
 </g>
 <g id="format-parsers" data-graph-role="node" data-node-id="format-parsers" data-graph-bounds="516,528,823,725">
 <rect x="516" y="528" width="307" height="22" rx="7" fill="#dcf3ee" stroke="none" stroke-width="1"/>
@@ -228,13 +227,13 @@
 <g transform="translate(130 0)">
 <g id="semantic-map" data-graph-role="node" data-node-id="semantic-map" data-graph-bounds="917,507,1243,570">
 <rect x="917" y="507" width="326" height="63" rx="9" fill="#efe9fa" stroke="#60439d" stroke-width="0.7"/>
-<text x="929" y="532" class="subheading" style="fill:#60439d">LLM · 结构化映射</text>
+<text x="929" y="532" class="subheading" style="fill:#60439d">本地核验 · 按需映射</text>
 <a href="../../backend/app/prompts/resume/struct_mapping_prompt.md"><text x="929" y="553" class="prompt-file" style="fill:#60439d">struct_mapping_prompt.md</text></a>
 </g>
 <g id="structured-content" data-graph-role="node" data-node-id="structured-content" data-graph-bounds="1291,507,1720,570">
 <rect x="1291" y="507" width="429" height="63" rx="9" fill="#efe9fa" stroke="#60439d" stroke-width="0.7"/>
 <text x="1303" y="532" class="subheading" style="fill:#60439d">明示档案字段与同段原文</text>
-<text x="1303" y="553" class="detail">原职业字段、实际职责及对应字段引文</text>
+<text x="1303" y="553" class="detail">技能逐项取证，明示等级与原词一起保存</text>
 </g>
 <g id="text-source" data-graph-role="node" data-node-id="text-source" data-graph-bounds="917,620,1090,676">
 <rect x="917" y="620" width="173" height="56" rx="9" fill="#fffdfd" stroke="#d6cce9" stroke-width="1"/>
@@ -315,8 +314,8 @@
 </g>
 <g id="validator" data-graph-role="node" data-node-id="validator" data-graph-bounds="917,1008,1663,1068">
 <rect x="917" y="1008" width="746" height="60" rx="9" fill="#e5f1e5" stroke="#a3b8a0" stroke-width="1"/>
-<text x="934" y="1032" class="subheading" style="fill:#466847">代码校验字段与原文 → 保存解析快照</text>
-<text x="934" y="1054" class="detail">核对字段类型、日期精度、经历归属及逐字引文，再判定自动入库、待复核或失败。</text>
+<text x="934" y="1032" class="subheading" style="fill:#466847">逐项验证字段、等级与证据</text>
+<text x="934" y="1054" class="detail">按来源核对日期和归属。排除否定、团队工具及岗位要求，保留本人披露的技能。</text>
 </g>
 <g id="ready" data-graph-role="node" data-node-id="ready" data-graph-bounds="1815,516,2220,610">
 <rect x="1815" y="516" width="405" height="94" rx="10" fill="#e8f2e5" stroke="#466847" stroke-width="0.85"/>
@@ -366,19 +365,19 @@
 <text x="2272" y="983" class="small">补录、换件或重试</text>
 </g>
 </g>
-<g id="format-matrix-heading" data-graph-role="reserved" data-graph-bounds="72,430,215,470">
+<g id="format-matrix-heading" data-graph-role="reserved" data-graph-bounds="72,422,215,470">
 <text x="72" y="456" class="panel-title" style="fill:#427c75">解析原文</text>
 </g>
 <g id="format-matrix-intro" data-graph-role="reserved" data-graph-bounds="72,474,414,498">
 <text x="72" y="492" class="detail" style="fill:#53676b">按文件签名与容器识别实际格式，再选择解析器。</text>
 </g>
-<g id="field-mapping-heading" data-graph-role="reserved" data-graph-bounds="1045,430,1377,470">
-<text x="1045" y="456" class="panel-title" style="fill:#705b9f">LLM映射与字段规范化</text>
+<g id="field-mapping-heading" data-graph-role="reserved" data-graph-bounds="1045,422,1377,470">
+<text x="1045" y="456" class="panel-title" style="fill:#705b9f">本地与模型联合映射</text>
 </g>
 <g id="field-mapping-intro" data-graph-role="reserved" data-graph-bounds="1045,474,1567,498">
-<text x="1045" y="492" class="detail" style="fill:#53676b">云端抽取使用原文与结构 Schema。关闭云端时走本地规则抽取。</text>
+<text x="1045" y="492" class="detail" style="fill:#53676b">完整标签文本走本地。两类以上章节可精简提示词，保留字段约束和五级规则。</text>
 </g>
-<g id="disposition-heading" data-graph-role="reserved" data-graph-bounds="1941,430,2165,470">
+<g id="disposition-heading" data-graph-role="reserved" data-graph-bounds="1941,422,2165,470">
 <text x="1941" y="456" class="panel-title" style="fill:#8f6447">判定与人工处理</text>
 </g>
 <g id="disposition-intro" data-graph-role="reserved" data-graph-bounds="1941,474,2568,498">
@@ -441,14 +440,14 @@
 <rect x="643" y="1151" width="180" height="26" rx="7" fill="#e2effb" stroke="none" stroke-width="1"/>
 <text x="653" y="1171" class="tech" style="fill:#246991">file-extract 不自动过期</text>
 </g>
-<g id="cloud-cleanup-rules" data-graph-role="reserved" data-graph-bounds="73,1260,939,1310">
+<g id="cloud-cleanup-rules" data-graph-role="reserved" data-graph-bounds="73,1255,939,1310">
 <text x="73" y="1271" class="small">成功先保存内容原文。成功、失败或取消均删除，确认 deleted=true 或文件已不存在后结束清理。</text>
 <text x="73" y="1288" class="small">删除失败保留待办并退避重试。上传前登记唯一文件名，回执丢失时对账补删。</text>
 <text x="73" y="1305" class="small">上一轮文件确认清理后，重解析须重新上传并获取新 file_id。</text>
 </g>
 <g transform="translate(130 0)">
 <g id="source-column" data-graph-role="reserved" data-graph-bounds="917,582,1127,605">
-<text x="917" y="599" class="column-label" style="fill:#53676b">模型输出示例</text>
+<text x="917" y="599" class="column-label" style="fill:#53676b">字段示例</text>
 </g>
 <g id="mapper-column" data-graph-role="reserved" data-graph-bounds="1136,582,1346,605">
 <text x="1136" y="599" class="column-label" style="fill:#53676b">按类型选择规范化器</text>
@@ -469,13 +468,13 @@
 <text x="1195" y="1131" class="table-key" style="fill:#466847">resume_education</text>
 <text x="1195" y="1148" class="small">学校、专业、学历 / 学位、起止与精度</text>
 <text x="1462" y="1131" class="table-key" style="fill:#466847">resume_work_experience</text>
-<text x="1462" y="1148" class="small">公司、职位、部门、职责、成果与时间</text>
+<text x="1462" y="1148" class="small">雇主、原职位、部门、本人职责与起止</text>
 <text x="928" y="1171" class="table-key" style="fill:#466847">resume_basic.contact_entries</text>
 <text x="928" y="1188" class="small">手机 / 邮箱 / 微信，密文 + HMAC</text>
 <text x="1195" y="1171" class="table-key" style="fill:#466847">resume_intent</text>
-<text x="1195" y="1188" class="small">职位、城市、薪资、性质、到岗时间</text>
+<text x="1195" y="1188" class="small">期望职位和城市、薪资、到岗时间</text>
 <text x="1462" y="1171" class="table-key" style="fill:#466847">resume_project_experience</text>
-<text x="1462" y="1188" class="small">项目、公司、职责、成果、时间、技术栈</text>
+<text x="1462" y="1188" class="small">项目参与方、本人任务、成果与起止</text>
 <text x="928" y="1211" class="table-key" style="fill:#466847">resume_award · 证书</text>
 <text x="928" y="1228" class="small">证书、颁发机构、取得与有效期</text>
 <text x="1195" y="1211" class="table-key" style="fill:#466847">resume_language</text>
@@ -485,7 +484,7 @@
 <text x="928" y="1251" class="table-key" style="fill:#466847">resume_award</text>
 <text x="928" y="1268" class="small">奖项、授予单位、日期、说明</text>
 <text x="1195" y="1251" class="table-key" style="fill:#466847">resume_skill</text>
-<text x="1195" y="1268" class="small">技能 / 工具、标准码、熟练度、年限</text>
+<text x="1195" y="1268" class="small">技能或工具、标准码、五级熟练度及年限</text>
 <text x="1462" y="1251" class="table-key" style="fill:#466847">resume_link</text>
 <text x="1462" y="1268" class="small">链接类型、标题、URL</text>
 <text x="917" y="1298" class="small">日期与年/月/日精度成对，至今结束字段留空。字典引用依据和落点见下方对应流程。</text>
@@ -509,8 +508,8 @@
 <text x="2135" y="1159" class="small">内容原文为空、文档解析或部分页失败</text>
 <text x="2135" y="1175" class="small">有可用原文则继续映射并转复核</text>
 <text x="1815" y="1202" class="column-label" style="fill:#924e3d">结构化异常</text>
-<text x="1815" y="1219" class="small">响应截断、无法校验或证据未配齐</text>
-<text x="1815" y="1235" class="small">重试同一原文，在映射标准提示词后追加</text>
+<text x="1815" y="1219" class="small">少量缺证仅补发相关行并重验全文</text>
+<text x="1815" y="1235" class="small">结构异常或截断用完整提示词重试</text>
 <a href="../../backend/app/prompts/resume/struct_mapping_additional_prompt.md"><text x="1815" y="1251" class="prompt-file" style="fill:#60439d">struct_mapping_additional_prompt.md</text></a>
 <text x="2135" y="1202" class="column-label" style="fill:#924e3d">运行异常</text>
 <text x="2135" y="1219" class="small">超时、限流、依赖/写入故障、租约过期</text>
@@ -520,18 +519,18 @@
 <text x="1815" y="1299" class="small">暂缓回待复核。重解析与修订并发时保留解析快照供复核。</text>
 </g>
 </g>
-<g id="data-footer-labels" data-graph-role="reserved" data-graph-bounds="71,1366,2551,1421" transform="translate(0 781)">
+<g id="data-footer-labels" data-graph-role="reserved" data-graph-bounds="71,1360,2551,1424" transform="translate(0 781)">
 <use href="#i-database" transform="translate(72 1373) scale(0.75000)" color="#23484d"/>
 <text x="121" y="1383" class="subheading">MySQL 与解析快照</text>
-<text x="121" y="1401" class="small">parse_snapshot（简历） · parser_version · field_confidence</text>
-<text x="121" y="1419" class="small">raw_text 存正文 · parsed_json 存档案字段及证据</text>
+<text x="121" y="1401" class="small">parse_snapshot · parser_version · field_confidence</text>
+<text x="121" y="1419" class="small">raw_text 与 parsed_json 留证，解析和映射单独计量</text>
 <path d="M968 1368 L968 1417" fill="none" stroke="#b3cac6" stroke-width="1" stroke-linecap="round"/>
-<text x="995" y="1383" class="subheading">档案版本与导出</text>
-<text x="995" y="1406" class="small">批次、档案版本和当前/确认指针。固定版本 ID、文件 ID 与导出类型。</text>
+<text x="995" y="1383" class="subheading">当前档案与归属</text>
+<text x="995" y="1406" class="small">记录当前明细、档案修订号、确认时间及人才归属。</text>
 <path d="M1898 1368 L1898 1417" fill="none" stroke="#b3cac6" stroke-width="1" stroke-linecap="round"/>
 <use href="#i-log" transform="translate(1924 1373) scale(0.75000)" color="#23484d"/>
 <text x="1972" y="1383" class="subheading">通用操作日志</text>
-<text x="1972" y="1406" class="small">按简历、批次或任务追踪。字典扩充和回填审计待实施。</text>
+<text x="1972" y="1406" class="small">按简历追踪入库与复核。模型重试按次登记 Token。</text>
 </g>
 <g id="path-legend" data-graph-role="reserved" data-graph-bounds="1701,46,2572,83">
 <text x="1701" y="71" class="column-label" style="fill:#53676b">路径颜色</text>
@@ -571,23 +570,23 @@
 </g>
 <g id="kb-current-heading" data-graph-role="reserved" data-graph-bounds="78,1400,928,1472">
 <text x="78" y="1435" class="panel-title kb-green">入库时统一绑定知识库</text>
-<text x="78" y="1463" class="headline-note">自动入库、人工确认和修订共用明示字段的归一规则。</text>
+<text x="78" y="1463" class="headline-note">确认和修订复用同一查词规则，严格区分技能与工具。</text>
 </g>
 <g id="kb-target-heading" data-graph-role="reserved" data-graph-bounds="1300,1400,2350,1472">
-<text x="1300" y="1435" class="panel-title kb-violet">词条人工复核与归档快照</text>
-<text x="1300" y="1463" class="headline-note">复用现有知识库运营的待办、确认与驳回机制</text>
+<text x="1300" y="1435" class="panel-title kb-violet">词条自动审核与归档快照</text>
+<text x="1300" y="1463" class="headline-note">同词按语境分组，补证后仍有歧义才转人工。</text>
 </g>
 <g id="kb-lookup" data-graph-role="node" data-node-id="kb-lookup" data-graph-bounds="78,1500,488,1624">
 <rect x="78" y="1500" width="410" height="124" rx="9" fill="#edf6eb" stroke="#c4d8c0" stroke-width="1.4"/>
 <text x="94" y="1531" class="kb-heading kb-green">代码校验与确定性查词</text>
-<text x="94" y="1556" class="kb-copy">按词条标准名、别名、类型及字段上下文查找</text>
+<text x="94" y="1556" class="kb-copy">先查启用标准名，再查同类唯一别名</text>
 <text x="94" y="1578" class="kb-copy">地区按省／市／区层级，院校与专业分别绑定</text>
 </g>
 <g id="kb-outcome" data-graph-role="node" data-node-id="kb-outcome" data-graph-bounds="538,1500,1196,1624">
 <rect x="538" y="1500" width="658" height="124" rx="9" fill="#edf6eb" stroke="#c4d8c0" stroke-width="1.4"/>
 <text x="554" y="1531" class="kb-heading kb-green">留存原值与关联结果</text>
 <text x="554" y="1556" class="kb-copy">命中或已有有效引用 → 留存原值、标准 ID／编码</text>
-<text x="554" y="1578" class="kb-copy">未命中或歧义 → 保留原值和证据，登记人工复核</text>
+<text x="554" y="1578" class="kb-copy">未命中或歧义 → 保留原词，进入词条审核</text>
 </g>
 <g id="kb-unmapped" data-graph-role="node" data-node-id="kb-unmapped" data-graph-bounds="1300,1500,1574,1624">
 <rect x="1300" y="1500" width="274" height="124" rx="9" fill="#f3edf9" stroke="#d5c6e7" stroke-width="1.4"/>
@@ -598,29 +597,29 @@
 </g>
 <g id="kb-review" data-graph-role="node" data-node-id="kb-review" data-graph-bounds="1628,1500,1910,1624">
 <rect x="1628" y="1500" width="282" height="124" rx="9" fill="#f3edf9" stroke="#d5c6e7" stroke-width="1.4"/>
-<text x="1644" y="1531" class="kb-heading kb-violet">现有人工复核</text>
-<text x="1644" y="1556" class="kb-copy">集中处理待审词条</text>
-<text x="1644" y="1578" class="kb-copy">可绑定已有词、登记新词或驳回</text>
-<text x="1644" y="1600" class="kb-code">audit_kb_mapping_review</text>
+<text x="1644" y="1531" class="kb-heading kb-violet">LLM 审核与人工复核</text>
+<text x="1644" y="1556" class="kb-copy">按词条主审，按需补证</text>
+<text x="1644" y="1578" class="kb-copy">独立复核新词和全局别名</text>
+<text x="1644" y="1600" class="kb-code">knowledgeAutoReview</text>
 </g>
 <g id="kb-confirm" data-graph-role="node" data-node-id="kb-confirm" data-graph-bounds="1964,1500,2246,1624">
 <rect x="1964" y="1500" width="282" height="124" rx="9" fill="#edf6eb" stroke="#c4d8c0" stroke-width="1.4"/>
-<text x="1980" y="1531" class="kb-heading kb-green">绑定复核确认值</text>
+<text x="1980" y="1531" class="kb-heading kb-green">写入审核结果</text>
 <text x="1980" y="1556" class="kb-copy">更新原字段的标准引用</text>
 <text x="1980" y="1578" class="kb-copy">保留原值、证据和处理记录</text>
-<text x="1980" y="1600" class="kb-copy">按复核选择同步别名</text>
+<text x="1980" y="1600" class="kb-copy">仅等价词同步别名</text>
 </g>
 <g id="kb-freeze" data-graph-role="node" data-node-id="kb-freeze" data-graph-bounds="2300,1500,2570,1624">
 <rect x="2300" y="1500" width="270" height="124" rx="9" fill="#edf6eb" stroke="#c4d8c0" stroke-width="1.4"/>
 <text x="2316" y="1531" class="kb-heading kb-green">刷新来源快照</text>
-<text x="2316" y="1556" class="kb-copy">保存有效词条引用及证据</text>
-<text x="2316" y="1578" class="kb-copy">关联当前有效档案明细</text>
+<text x="2316" y="1556" class="kb-copy">保存词条与字段摘要</text>
+<text x="2316" y="1578" class="kb-copy">记录技能、等级与原文位置</text>
 <text x="2316" y="1600" class="kb-copy">影响有效来源时登记画像重建</text>
 </g>
 <g id="kb-already-matched" data-graph-role="node" data-node-id="kb-already-matched" data-graph-bounds="1300,1740,1574,1862">
 <rect x="1300" y="1740" width="274" height="122" rx="9" fill="#edf6eb" stroke="#c4d8c0" stroke-width="1.4"/>
-<text x="1316" y="1771" class="kb-heading kb-green">已命中 · 随简历冻结</text>
-<text x="1316" y="1796" class="kb-copy">确认入库时随有效档案保存</text>
+<text x="1316" y="1771" class="kb-heading kb-green">已命中 · 随档案冻结</text>
+<text x="1316" y="1796" class="kb-copy">确认后冻结证据和标准引用</text>
 <text x="1316" y="1818" class="kb-copy">包含标准标签、地区和目录属性</text>
 </g>
 <g id="kb-keep-unmatched" data-graph-role="node" data-node-id="kb-keep-unmatched" data-graph-bounds="1628,1740,1910,1862">
@@ -631,10 +630,10 @@
 </g>
 <g id="kb-snapshot" data-graph-role="node" data-node-id="kb-snapshot" data-graph-bounds="1964,1740,2570,1862">
 <rect x="1964" y="1740" width="606" height="122" rx="9" fill="#edf6eb" stroke="#c4d8c0" stroke-width="1.4"/>
-<text x="1980" y="1771" class="kb-heading kb-green">两条路径共用同一份简历快照</text>
-<text x="1980" y="1796" class="kb-code">resume.portrait_knowledge_snapshot</text>
-<text x="1980" y="1818" class="kb-copy">保存已绑定词条、目录属性和可用的脱敏引文。</text>
-<text x="1980" y="1840" class="kb-copy">画像使用有效来源的快照，未绑定项沿用简历原词。</text>
+<text x="1980" y="1771" class="kb-heading kb-green">档案快照 · 技能证据按字段复用</text>
+<text x="1980" y="1796" class="kb-code">portrait_knowledge_snapshot.skill_fragments</text>
+<text x="1980" y="1818" class="kb-copy">按工作、项目和自评字段取证，保留片段位置、实际等级与时长。</text>
+<text x="1980" y="1840" class="kb-copy">原词和修订不变。未绑定标准职位也保留本人职责原文。</text>
 </g>
 <g id="kb-reference-table" data-graph-role="reserved" data-graph-bounds="78,1651,1196,2049">
 <rect x="78" y="1651" width="1118" height="398" rx="9" fill="#fffefd" stroke="#c4d8c0" stroke-width="1.4"/>
@@ -678,31 +677,32 @@
 <text x="410" y="2002" class="kb-code kb-green">kb_skill</text>
 <text x="683" y="2002" class="kb-code">resume_skill.concept_code</text>
 <path d="M95 2015 H1178" fill="none" stroke="#dbe6d9" stroke-width="1"/>
-<text x="96" y="2038" class="kb-copy">所在地与期望城市</text>
+<text x="96" y="2038" class="kb-copy">分开所在地与期望城市</text>
 <text x="410" y="2038" class="kb-code kb-green">kb_region</text>
 <text x="683" y="2038" class="kb-code">current_location / expected_city_code</text>
 </g>
 <g id="kb-table-note" data-graph-role="reserved" data-graph-bounds="81,2056,1192,2080">
-<text x="83" y="2074" class="kb-copy">行业与岗位分别映射。证书日期、语言熟练度和技能年限留在档案明细。</text>
+<text x="83" y="2074" class="kb-copy">等级仅按明示语句记录。1 了解　2 掌握或熟悉　3 熟练　4 精通　5 专家。使用年限独立保存。</text>
 </g>
 <g id="kb-skill-status" data-graph-role="reserved" data-graph-bounds="1300,1890,1909,1974">
 <rect x="1300" y="1890" width="609" height="84" rx="9" fill="#f3edf9" stroke="#d5c6e7" stroke-width="1.4"/>
 <text x="1314" y="1918" class="subheading kb-violet">主简历与补充来源</text>
-<text x="1314" y="1942" class="kb-copy">在人才归属层确定主简历和逐项采纳的补充证据。</text>
-<text x="1314" y="1962" class="kb-copy">每份来源独立冻结，画像读取它们的确认记录。</text>
+<text x="1314" y="1942" class="kb-copy">按主简历和采纳行各自修订冻结任职、项目、本人职责。</text>
+<text x="1314" y="1962" class="kb-copy">身份声明取当版主简历，在读与任职按时间核对。</text>
 </g>
 <g id="kb-search-boundary" data-graph-role="reserved" data-graph-bounds="1949,1890,2570,1974">
 <rect x="1949" y="1890" width="621" height="84" rx="9" fill="#f3edf9" stroke="#d5c6e7" stroke-width="1.4"/>
-<text x="1963" y="1918" class="subheading kb-violet">现有简历补齐快照</text>
-<text x="1963" y="1942" class="kb-copy">按简历补齐快照和地区路径，用于旧档案的画像重建。</text>
-<text x="1963" y="1962" class="kb-copy">快照完整后，画像任务读取同一份冻结输入。</text>
+<text x="1963" y="1918" class="subheading kb-violet">历史简历本地补全</text>
+<text x="1963" y="1942" class="kb-copy">保留已审引用，未确认档案只补片段。</text>
+<text x="1963" y="1962" class="kb-copy">确认后只补同类唯一词，保留原值与等级。</text>
 </g>
-<g id="kb-version-boundary" data-graph-role="reserved" data-graph-bounds="1300,1987,2570,2071">
-<rect x="1300" y="1987" width="1270" height="84" rx="9" fill="#edf6eb" stroke="#c4d8c0" stroke-width="1.4"/>
-<text x="1314" y="2008" class="subheading kb-green">简历归档快照交付人才域</text>
+<g id="kb-version-boundary" data-graph-role="reserved" data-graph-bounds="1300,1987,2570,2080">
+<rect x="1300" y="1987" width="1270" height="93" rx="9" fill="#edf6eb" stroke="#c4d8c0" stroke-width="1.4"/>
+<text x="1314" y="2006" class="subheading kb-green">确认与修订后  ·  简历域发布 ES 档案，向人才域交付有效来源</text>
 <a href="../02 功能设计/简历管理/design/02-后端数据与任务.md#明示事实与证据交接"><text x="2345" y="2008" class="design-link kb-green">明示事实与证据 ↗</text></a>
-<text x="1314" y="2027" class="kb-copy">现行 · 交付已确认简历的结构化明细、原文证据和冻结的目录引用。</text>
-<text x="1314" y="2046" class="kb-copy">复核生效后刷新相关归档快照。来源影响当前画像时登记待更新。</text>
-<a href="人才管理域架构.svg#profile-semantics"><text x="1314" y="2065" class="design-link kb-green">人才画像按已确认、已采纳来源核验经历语义 ↗</text></a>
+<text x="1314" y="2031" class="kb-copy">resumeSearchRefresh 按简历 ID 和修订号对账，更新 resume。保留脱敏的任职、项目与技能披露，现居和求职意向分开记录。</text>
+<text x="1314" y="2051" class="kb-copy">作废或改绑时复核来源与可见性。原件和联系方式留在业务存储。人才域只对已采纳且有据的片段编码，简历域不写向量。</text>
+<a href="人才管理域架构.svg#profile-model-parallel"><text x="1314" y="2072" class="design-link kb-green">人才画像按已确认、已采纳来源核验经历语义 ↗</text></a>
+<a href="知识库自动映射架构.svg"><text x="1963" y="2072" class="design-link kb-green">知识库自动映射与历史补全 ↗</text></a>
 </g>
 </svg>

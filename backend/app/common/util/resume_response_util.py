@@ -12,10 +12,10 @@ from app.common.util.resume_profile_util import (
     redact_resume_text,
 )
 from app.schemas.resume.response import (
-    ExportReceipt,
     ParseAttempt,
     ResumeEducationPreview,
     ResumeItem,
+    ResumeStageConsumption,
     ResumeWorkPreview,
     TalentConstructionPath,
     TalentOutcome,
@@ -124,16 +124,21 @@ def _resume_issue(row) -> str | None:
     return None
 
 
+def _stage_consumption(row, prefix: str) -> ResumeStageConsumption | None:
+    started_at = api_time(row.get(f"{prefix}_started_at"))
+    if started_at is None:
+        return None
+    return ResumeStageConsumption(
+        started_at=started_at,
+        finished_at=api_time(row.get(f"{prefix}_finished_at")),
+        **(row.get(f"{prefix}_token_usage") or {}),
+    )
+
+
 def resume_item_response(
     row, *, education=(), work=(), today: date | None = None
 ) -> ResumeItem:
     parsed_at = row["parsed_at"]
-    started_at = row["parse_started_at"]
-    duration = (
-        int((parsed_at - started_at).total_seconds() * 1000)
-        if parsed_at and started_at
-        else None
-    )
     birth_year = row["birth_year"]
     if birth_year is not None and not 1900 <= birth_year <= 2100:
         birth_year = None
@@ -194,7 +199,8 @@ def resume_item_response(
         parse_completed_at=api_time(parsed_at)
         if row["parse_status"] == ParseStatus.SUCCEEDED
         else None,
-        parse_duration_ms=max(0, duration) if duration is not None else None,
+        parse_consumption=_stage_consumption(row, "parse"),
+        mapping_consumption=_stage_consumption(row, "mapping"),
         issue=_resume_issue(row),
         talent_construction_path=talent_construction_path(
             row["status"],
@@ -202,17 +208,4 @@ def resume_item_response(
             row.get("bind_method"),
             row.get("bind_reason"),
         ),
-    )
-
-
-def export_receipt_response(row) -> ExportReceipt:
-    return ExportReceipt(
-        id=str(row["id"]),
-        retry_of=str(row["retry_of"]) if row["retry_of"] else None,
-        kind=row["kind"],
-        status=row["status"],
-        item_count=row["item_count"],
-        created_at=api_time(row["created_at"]),
-        finished_at=api_time(row["finished_at"]),
-        error_message=row["error_message"],
     )

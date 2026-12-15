@@ -17,7 +17,7 @@ from app.common.enums.resume_enums import ResumeStatus
 from app.common.enums.talent_enums import MatchStatus, ProfileState
 from app.common.util.resume_crypto_util import ResumeCrypto
 from app.common.util.resume_mapping_util import parse_structured_profile
-from app.dao.resume_contacts import resume_contact_rows
+from app.dao.resume.contacts import resume_contact_rows
 from app.schemas.resume.profile import Contact
 from app.services.talent.identity import contact_prints, month_bounds
 from tests import test_resume_workflow
@@ -83,7 +83,7 @@ class TalentConstructionTests(unittest.TestCase):
     action = fixture.action
     save = fixture.save
 
-    def submit(self, profile, *, allowed=True, key=None):
+    def submit(self, profile, *, allowed=None, key=None):
         body = {
             "sourceKey": key or str(uuid4()),
             "channelCode": 201,
@@ -95,7 +95,7 @@ class TalentConstructionTests(unittest.TestCase):
             body["identityMatchAllowed"] = allowed
         return self.envelope(self.client.post(RESUMES + "/structured", json=body), 202)
 
-    def process(self, profile, *, allowed=True):
+    def process(self, profile, *, allowed=None):
         receipt = self.submit(profile, allowed=allowed)
         (result,) = self.parse([receipt["resumeId"]])
         self.assertEqual(result["latestTask"]["status"], 3, result)
@@ -519,7 +519,7 @@ class TalentConstructionTests(unittest.TestCase):
         self.assertIsNone(draft["talentId"])
         self.assertEqual(draft["matchCandidates"], [])
         source = self.facts()
-        denied = self.process(source, allowed=None)
+        denied = self.process(source, allowed=False)
         self.assertFalse(denied["identityMatchAllowed"])
         self.assertIsNone(denied["talentId"])
         allowed = self.set_permission(denied, allowed=True)
@@ -597,6 +597,10 @@ class TalentConstructionTests(unittest.TestCase):
         moved = self.rebind(first, new_owner)
         self.assertEqual(moved["talentId"], new_owner)
         self.assertEqual(
+            (moved["name"], moved["talentName"]), (first["name"], new_primary["name"])
+        )
+        self.assertEqual(self.detail(first["id"])["talentName"], new_primary["name"])
+        self.assertEqual(
             tuple(self.projection(old_owner).values()),
             (
                 int(remaining["id"]),
@@ -670,11 +674,11 @@ class TalentConstructionTests(unittest.TestCase):
         self.assertTrue(self.active_identities(first["id"]))
 
     def test_confirmed_edits_sync_authorized_index_and_keep_legacy_index_disabled(self):
-        for allowed in (True, None):
+        for allowed in (True, False):
             with self.subTest(allowed=allowed):
                 profile = self.facts()
                 source = self.process(profile, allowed=allowed)
-                if allowed is None:
+                if not allowed:
                     self.assertIsNone(source["talentId"])
                     source = self.confirm(source)
                 old_marks = {
@@ -726,7 +730,10 @@ class TalentConstructionTests(unittest.TestCase):
         )
         self.assertCountEqual(
             [(row["status"], row["talent_id"]) for row in history],
-            [(MatchStatus.REJECTED, int(owner["talentId"])), (MatchStatus.PENDING, None)],
+            [
+                (MatchStatus.REJECTED, int(owner["talentId"])),
+                (MatchStatus.PENDING, None),
+            ],
         )
 
     def test_warning_keeps_rechecked_draft_pending_until_manual_confirmation(self):
@@ -897,7 +904,7 @@ class TalentConstructionTests(unittest.TestCase):
             ("files", (f"qa-{i}.txt", body.encode(), "text/plain"))
             for i, body in enumerate(contents)
         ]
-        metadata = json.dumps({"batchKey": str(uuid4()), "identityMatchAllowed": True})
+        metadata = json.dumps({"batchKey": str(uuid4())})
 
         def upload():
             return self.envelope(

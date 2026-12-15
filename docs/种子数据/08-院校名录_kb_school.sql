@@ -771,7 +771,7 @@ INSERT INTO `kb_school` (`school_code`, `school_name`, `country_code`, `province
 ('4131014780', '上海现代化工职业学院', 'CN', '310000', '310000', '普通高校', '专科', NULL, NULL, NULL, NULL, 1, '9527', '9527', NULL, 1, 0),
 ('4131014781', '上海建设管理职业技术学院', 'CN', '310000', '310000', '普通高校', '专科', NULL, NULL, NULL, NULL, 1, '9527', '9527', NULL, 1, 0),
 ('4131014895', '上海浦东职业技术学院', 'CN', '310000', '310000', '普通高校', '专科', NULL, NULL, NULL, NULL, 1, '9527', '9527', NULL, 1, 0),
-('4132010284', '南京大学', 'CN', '320000', '320100', '普通高校', '本科', 1, 1, 1, '90', 1, '9527', '9527', NULL, 1, 0),
+('4132010284', '南京大学', 'CN', '320000', '320100', '普通高校', '本科', 1, 1, 1, '=90', 1, '9527', '9527', NULL, 1, 0),
 ('4132010285', '苏州大学', 'CN', '320000', '320500', '普通高校', '本科', NULL, 1, 1, '711-720', 1, '9527', '9527', NULL, 1, 0),
 ('4132010286', '东南大学', 'CN', '320000', '320100', '普通高校', '本科', 1, 1, 1, '335', 1, '9527', '9527', NULL, 1, 0),
 ('4132010287', '南京航空航天大学', 'CN', '320000', '320100', '普通高校', '本科', NULL, 1, 1, '721-730', 1, '9527', '9527', NULL, 1, 0),
@@ -3243,26 +3243,8 @@ INSERT INTO `kb_school` (`school_code`, `school_name`, `country_code`, `province
 ('0003', '空军军医大学', 'CN', '610000', '610100', '军队院校', NULL, NULL, 1, 1, NULL, 1, '9527', '9527', '["第四军医大学"]', 1, 0),
 ('0001', '海军军医大学', 'CN', '310000', '310000', '军队院校', NULL, NULL, 1, 1, NULL, 1, '9527', '9527', '["第二军医大学"]', 1, 0);
 
--- 2027 QS 世界大学排名的六条核验记录，来源链接指向各校的历年榜单。
-INSERT INTO kb_entity_listing (catalog, entity_id, listing_key, listing_name, edition_year, rank_no, is_tied, source_url)
-SELECT 'school', e.id, 'QS_WUR', 'QS 世界大学排名', 2027, v.rank_no, v.is_tied,
-    CONCAT('https://www.topuniversities.com/universities/', v.school_slug)
-FROM kb_school e
-JOIN (
-    SELECT '4111010001' AS code, '北京大学' AS label, 13 AS rank_no, 0 AS is_tied, 'peking-university' AS school_slug
-    UNION ALL
-    SELECT '4111010003' AS code, '清华大学' AS label, 14 AS rank_no, 0 AS is_tied, 'tsinghua-university' AS school_slug
-    UNION ALL
-    SELECT '4131010246' AS code, '复旦大学' AS label, 26 AS rank_no, 0 AS is_tied, 'fudan-university' AS school_slug
-    UNION ALL
-    SELECT '4131010248' AS code, '上海交通大学' AS label, 36 AS rank_no, 0 AS is_tied, 'shanghai-jiao-tong-university' AS school_slug
-    UNION ALL
-    SELECT '4133010335' AS code, '浙江大学' AS label, 47 AS rank_no, 0 AS is_tied, 'zhejiang-university' AS school_slug
-    UNION ALL
-    SELECT '4132010284' AS code, '南京大学' AS label, 90 AS rank_no, 1 AS is_tied, 'nanjing-university' AS school_slug
-) v ON e.school_code = v.code AND BINARY e.school_name = BINARY v.label
-WHERE e.state = 1 AND e.is_deleted = 0
-  AND NOT EXISTS (SELECT 1 FROM kb_entity_listing l WHERE l.catalog = 'school' AND l.entity_id = e.id
-    AND l.listing_key = 'QS_WUR' AND l.edition_year = 2027);
+-- LAST_INSERT_ID() 是上面整批新增院校的首个 id，避免给已有院校推断排名年度。
+UPDATE kb_school SET qs_year = 2027
+WHERE id >= LAST_INSERT_ID() AND qs_rank IS NOT NULL AND qs_year IS NULL;
 
 COMMIT;

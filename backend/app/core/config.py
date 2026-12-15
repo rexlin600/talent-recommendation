@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -32,10 +33,24 @@ class Settings(BaseSettings):
     elasticsearch_password: SecretStr | None = None
     elasticsearch_api_key: SecretStr | None = None
     elasticsearch_ca_cert: Path | None = None
-    recommendation_es_index: str | None = Field(
+    recommendation_es_prefix: str | None = Field(
         default=None, pattern=r"^[a-z][a-z0-9_-]{0,95}$"
     )
+    recommendation_es_shards: int = Field(default=1, ge=1, le=1024)
+    recommendation_es_batch_size: int = Field(default=200, ge=1, le=2000)
     recommendation_vector_enabled: bool = False
+    recommendation_vector_backend: Literal["milvus"] = "milvus"
+    recommendation_vector_timeout_ms: int = Field(default=320, ge=20, le=5000)
+    recommendation_vector_workers: int = Field(default=16, ge=8, le=64)
+    recommendation_vector_max_depth: int = Field(default=400, ge=100, le=400)
+    recommendation_funnel_enabled: bool = True
+    recommendation_compiled_enabled: bool = True
+    recommendation_collect_on_startup: bool = True
+    recommendation_preload: bool = True
+    recommendation_release_probe: bool = True
+    recommendation_compact_receipt: bool = True
+    recommendation_fact_cache_enabled: bool = True
+    recommendation_bitmap_limit: int = Field(default=2048, ge=0, le=4096)
 
     object_store_provider: ObjectStoreProvider = "s3"
     object_store_endpoint: str | None = None
@@ -72,9 +87,22 @@ class Settings(BaseSettings):
     resume_mapping_enable_thinking: bool = False
     job_parser_cloud_enabled: bool | None = None
     job_portrait_model_enabled: bool = True
-    job_portrait_model: str = Field(default="qwen3.8-flash", min_length=1, max_length=64)
-    job_portrait_model_timeout_seconds: float = Field(default=30, gt=0, le=120)
+    job_portrait_model: str = Field(
+        default="qwen3.8-flash", min_length=1, max_length=64
+    )
+    job_portrait_model_timeout_seconds: float = Field(default=90, gt=0, le=120)
 
+    knowledge_governance_mode: Literal["off", "shadow", "live"] = "live"
+    knowledge_model_review_enabled: bool = True
+    knowledge_review_model: str = "qwen3.8-flash"
+    knowledge_verify_model: str = "qwen-plus"
+    knowledge_arbitration_model: str = "qwen-max"
+    knowledge_web_search_enabled: bool = True
+    knowledge_search_model: str = "qwen-plus"
+    knowledge_review_concurrency: int = Field(default=4, ge=1, le=16)
+    knowledge_refresh_enabled: bool = True
+
+    talent_profile_workers: int = Field(default=3, ge=1, le=6)
     talent_profile_model_enabled: bool = True
     talent_profile_model: str = Field(
         default="qwen3.8-flash", min_length=1, max_length=64
@@ -87,9 +115,23 @@ class Settings(BaseSettings):
     )
     resume_actor: str = Field(default=DEFAULT_RESUME_ACTOR, min_length=1, max_length=64)
 
-    dashvector_endpoint: str | None = None
-    dashvector_api_key: SecretStr | None = None
-    dashvector_collection: str | None = None
+    # Domain publication can run while online semantic retrieval stays disabled.
+    vector_index_enabled: bool = False
+    vector_embedding_version: str = Field(
+        default="whole_v2", pattern=r"^[a-zA-Z0-9_.-]{1,64}$"
+    )
+    milvus_uri: str = "http://127.0.0.1:19530"
+    milvus_token: SecretStr | None = None
+    milvus_database: str = Field(
+        default="talent_recommendation", pattern=r"^[a-zA-Z_][a-zA-Z0-9_]{0,127}$"
+    )
+    milvus_talent_collection: str = Field(
+        default="talent_vector_v2", pattern=r"^[a-zA-Z_][a-zA-Z0-9_]{0,127}$"
+    )
+    milvus_job_collection: str = Field(
+        default="job_vector_v2", pattern=r"^[a-zA-Z_][a-zA-Z0-9_]{0,127}$"
+    )
+    milvus_timeout_seconds: float = Field(default=10.0, gt=0, allow_inf_nan=False)
 
     xxl_job_admin_url: str | None = None
     xxl_job_access_token: SecretStr | None = None

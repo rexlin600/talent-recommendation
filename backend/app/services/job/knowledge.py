@@ -12,6 +12,8 @@ from app.models.knowledge import CATALOGS
 from app.services.resume.dictionary import _catalog_entries, _entry_names
 
 _MUNICIPALITIES = {"110000", "120000", "310000", "500000"}
+
+
 _REGION = table(
     "kb_region",
     column("region_code"),
@@ -21,6 +23,20 @@ _REGION = table(
     column("is_deleted"),
     column("state"),
 )
+
+
+def work_area_city_code(address):
+    """Use the city, including municipalities and province-administered cities."""
+    province = address.get("province_code")
+    code = address.get("city_code") or address.get("district_code")
+    if not code or province in _MUNICIPALITIES:
+        return province
+    if len(code) == 6 and code.isdigit():
+        if code[:2] + "0000" in _MUNICIPALITIES:
+            return code[:2] + "0000"
+        if code[2:4] != "90":
+            return code[:4] + "00"
+    return code
 
 
 def job_standard_label(connection, catalog_name, concept_code):
@@ -47,11 +63,17 @@ def validate_job_standard_fields(connection, fields):
         matches = _matching_entries(connection, kind, name) if name else []
         if name and (
             len(matches) != 1
-            or code is not None and matches[0][CATALOGS[kind].reference] != code
+            or code is not None
+            and matches[0][CATALOGS[kind].reference] != code
         ):
-            raise BusinessError(ErrorCode.INVALID_REQUEST, "标准岗位或行业名称无法唯一匹配知识库，请核对名称和编码。")
+            raise BusinessError(
+                ErrorCode.INVALID_REQUEST,
+                "标准岗位或行业名称无法唯一匹配知识库，请核对名称和编码。",
+            )
         if code and not job_standard_label(connection, kind, code):
-            raise BusinessError(ErrorCode.INVALID_REQUEST, "填写的标准岗位或行业编码不在生效知识库中。")
+            raise BusinessError(
+                ErrorCode.INVALID_REQUEST, "填写的标准岗位或行业编码不在生效知识库中。"
+            )
         if name:
             fields[code_key] = matches[0][CATALOGS[kind].reference]
         elif name_added and not code_added:
@@ -208,7 +230,11 @@ class JobRegions:
             if (value := row.get(field)) in self.regions
         }
         component_fields = ("province_name", "city_name", "district_name")
-        label = "/".join(str(row[key]).strip() for key in component_fields if row.get(key)) or row.get("work_city") or ""
+        label = (
+            "/".join(str(row[key]).strip() for key in component_fields if row.get(key))
+            or row.get("work_city")
+            or ""
+        )
         if label:
             row["work_city"] = label
         if label and not any(row.get(key) for key in component_fields):
@@ -217,8 +243,11 @@ class JobRegions:
                 row.update(zip(component_fields, parts, strict=False))
             else:
                 field = (
-                    "district_name" if row.get("district_code") or label.endswith(("区", "县", "旗")) else
-                    "province_name" if row.get("province_code") or label.endswith(("省", "自治区")) else "city_name"
+                    "district_name"
+                    if row.get("district_code") or label.endswith(("区", "县", "旗"))
+                    else "province_name"
+                    if row.get("province_code") or label.endswith(("省", "自治区"))
+                    else "city_name"
                 )
                 row[field] = label
         original = row.get("location_text") or ""
@@ -322,9 +351,9 @@ def resolve_job_fields(
         entries = _matching_entries(connection, "position", title)
         if len(entries) == 1:
             profile["title_concept_code"] = entries[0]["concept_code"]
-    industry_names = tuple(dict.fromkeys(
-        name for name in industry_names if name
-    )) or ((profile["industry_name"],) if profile.get("industry_name") else ())
+    industry_names = tuple(dict.fromkeys(name for name in industry_names if name)) or (
+        (profile["industry_name"],) if profile.get("industry_name") else ()
+    )
     if industry_names:
         profile.setdefault("industry_name", industry_names[0][:192])
     _resolve_industry(connection, profile, industry_names)

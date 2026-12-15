@@ -11,16 +11,25 @@ from typing import Protocol
 from pydantic import ValidationError
 
 from app.common.constants.resume_parser_constants import DO_NOT_PREDICT
+from app.common.util.resume_contact_mask import MASKED_CONTACT, ResumeContactMask
+from app.common.util.resume_detail_mapping import _valid_url
 from app.common.util.resume_education_mode import (
     EDUCATION_MODES,
     education_mode_is_negated,
     education_mode_offset,
 )
+from app.common.util.resume_file_util import SourceText
 from app.common.util.resume_mapping_util import _leaves, _range, _value_evidence
 from app.common.util.resume_profile_util import normalize_contact_value
 from app.common.util.resume_text_util import resume_lookup_key
+from app.common.util.resume_timeline import periods_overlap, timeline_evidence
 from app.schemas.resume.profile import ResumeProfile
-from app.schemas.resume.response import EvidenceItem
+from app.schemas.resume.response import (
+    EvidenceItem,
+    ParseBackfill,
+    ParseComparisonValue,
+    ParseFieldComparison,
+)
 
 
 class ManualProtection(Protocol):
@@ -50,9 +59,12 @@ ROW_IDENTITY_FIELDS = {
     "skills": ("skillName", "skillType"),
     "links": ("url", "linkType"),
 }
+START_DATE_FIELDS = ("startDate", "startPrecision")
+END_DATE_FIELDS = ("endDate", "endPrecision", "isOngoing")
+VALIDITY_FIELDS = ("validFrom", "validUntil")
 _ATOMIC = (
-    ("startDate", "startPrecision"),
-    ("endDate", "endPrecision", "isOngoing"),
+    START_DATE_FIELDS,
+    END_DATE_FIELDS,
     ("birthYear", "birthMonth", "birthDay"),
     ("workStartYear", "workStartMonth"),
     (
@@ -63,7 +75,7 @@ _ATOMIC = (
         "salaryPeriod",
         "salaryMonths",
     ),
-    ("validFrom", "validUntil"),
+    VALIDITY_FIELDS,
 )
 _SKIPPED = DO_NOT_PREDICT | {
     "expectedCityCode",
@@ -73,6 +85,7 @@ _SKIPPED = DO_NOT_PREDICT | {
 }
 _UNKNOWN = {"genderCode": 3, "proficiencyCode": 0}
 _RAW_FIELDS = {"ethnicity", "currentLocation", "expectedCity"}
+_WORK_TEXT_PEER = {"responsibilities": "workContent", "workContent": "responsibilities"}
 _FRAGMENT_KEYS = {"work": "positionTitle", "education": "majorName"}
 _PERIOD_FIELDS = {"startDate", "endDate", "isOngoing", "startPrecision", "endPrecision"}
 _HEADER_LABEL = re.compile(
@@ -111,13 +124,15 @@ def _source_value(row, field):
     return row.get(field)
 
 
-def _before(end, start):
-    """Compare at the coarser supplied precision (a bare year spans the whole year)."""
-    if not end.get("endDate") or not start.get("startDate"):
-        return False
-    precision = min(end.get("endPrecision") or 1, start.get("startPrecision") or 1)
-    size = {1: 4, 2: 7, 3: 10}[precision]
-    return end["endDate"][:size] < start["startDate"][:size]
+def same_homepage(left, right):
+    """An explicit homepage label and its hosting platform can describe the same URL."""
+    return (
+        {left.get("linkType"), right.get("linkType")} == {1, 2}
+        and not left.get("fileId")
+        and not left.get("fileName")
+        and _valid_url(left.get("url") or "") in {"github.com", "www.github.com"}
+        and left | {"linkType": right["linkType"]} == right
+    )
 
 
 def _rank(section, incoming, existing):
@@ -136,10 +151,12 @@ def _rank(section, incoming, existing):
         if not _equal(anchor, incoming[anchor], existing[anchor]):
             # An editor can correct the name of the employer/school without changing the tenure.
             return int("startDate" in equal and len(equal) >= 2)
-        if section in {"education", "work", "projects"} and (
-            _before(incoming, existing) or _before(existing, incoming)
+        if section in {"education", "work", "projects"} and not periods_overlap(
+            incoming, existing
         ):
             return 0
+        if section == "links" and same_homepage(incoming, existing):
+            return 4
         if section in {"skills", "languages"} and common - equal:
             return 0
         if common - equal and not equal:
@@ -157,6 +174,22 @@ def _best(section, incoming, existing):
     ranks = [_rank(section, incoming, row) for row in existing]
     best = max(ranks, default=0)
     return [index for index, score in enumerate(ranks) if score == best and score], best
+
+
+def _match_rows(section, rows, existing):
+    options = [_best(section, row, existing) for row in rows]
+    resolved = {
+        i: matches[0]
+        for i, (matches, score) in enumerate(options)
+        if len(matches) == 1
+        and score > 1
+        and not any(
+            matches[0] in other and priority >= score
+            for peer, (other, priority) in enumerate(options)
+            if peer != i
+        )
+    }
+    return options, resolved
 
 
 def _review_fields(row, prefix):
@@ -242,6 +275,7 @@ def _proof_paths(parsed, evidence, raw_text):
     ]
     lines = raw_text.split("\n")
     headers = _headers(parsed, lines)
+    timeline = timeline_evidence(parsed, SourceText(raw_text), _range)
     for item in evidence:
         path, quote = item.field, item.quote
         if path not in leaves or not quote.strip() or quote not in raw_text:
@@ -260,11 +294,14 @@ def _proof_paths(parsed, evidence, raw_text):
             position = _quote_line(raw_text, offsets, item)
             if position is None:
                 continue
+            # Recompute the dated header and its project link from the actual
+            # source. The first line of a split period precedes its employer.
+            if path in timeline and quote == timeline[path].quote:
+                valid.add(path)
+                continue
             if section == "education" and field in EDUCATION_MODES:
                 span = education_mode_offset(quote, field, value)
-                if not span or education_mode_is_negated(
-                    raw_text, position + span[0]
-                ):
+                if not span or education_mode_is_negated(raw_text, position + span[0]):
                     continue
                 position += span[0]
             # A quoted fact on another employer's/school's header is not evidence for this row.
@@ -356,6 +393,7 @@ class _Backfill:
         )
 
     def fields(self, section, row_type, incoming, old, baseline, src, dest):
+        original = old.copy()
         groups = [
             group for group in _ATOMIC if any(field in incoming for field in group)
         ]
@@ -370,6 +408,18 @@ class _Backfill:
                     continue
                 origin, target = f"{src}.{field}", f"{dest}.{field}"
                 previous = _source_value(old, field)
+                # The same source paragraph can be extracted into both work text fields.
+                # If it already exists in the other field, preserve both archive values.
+                peer = _WORK_TEXT_PEER.get(field) if section == "work" else None
+                if (
+                    peer
+                    and not _equal(field, previous, value)
+                    and _equal(field, incoming.get(peer), value)
+                    and _equal(field, original.get(peer), value)
+                ):
+                    if origin in self.proof:
+                        unchanged[origin] = f"{dest}.{peer}"
+                    continue
                 if origin not in self.proof:
                     if not _equal(field, previous, value) and not (
                         field == "isPrimary" and not value
@@ -390,6 +440,16 @@ class _Backfill:
                         continue
                     value = self.work_indexes[value]
                 if _equal(field, previous, value):
+                    unchanged[origin] = target
+                    continue
+                if (
+                    field == "linkType"
+                    and f"{src}.url" in self.proof
+                    and not self.blocked(target, section, None)
+                    and same_homepage(incoming, original)
+                ):
+                    # Keep the archive's label. Both citations refer to the same
+                    # address, and no other metadata differs.
                     unchanged[origin] = target
                     continue
                 if (
@@ -447,18 +507,8 @@ class _Backfill:
             }
             for i, row in enumerate(rows)
         ]
-        options = [_best(section, row, original) for row in grounded]
-        resolved = {
-            matches[0]: i
-            for i, (matches, score) in enumerate(options)
-            if len(matches) == 1
-            and score > 1
-            and not any(
-                matches[0] in other and priority >= score
-                for peer, (other, priority) in enumerate(options)
-                if peer != i
-            )
-        }
+        options, resolved = _match_rows(section, grounded, original)
+        matched_targets = set(resolved.values())
         for index, incoming in enumerate(rows):
             src = f"{section}.{index}"
             matches, _ = options[index]
@@ -473,11 +523,7 @@ class _Backfill:
                 continue
             if matches:
                 # A weaker fragment must not steal a row from a better, uniquely anchored match.
-                if (
-                    len(matches) != 1
-                    or resolved.get(matches[0]) != index
-                    or len(before) > 1
-                ):
+                if len(matches) != 1 or index not in resolved or len(before) > 1:
                     self.conflicts.extend(_review_fields(incoming, src))
                     continue
                 target = matches[0]
@@ -497,9 +543,9 @@ class _Backfill:
                     if i != index
                 )
                 unidentified = any(
-                    i not in resolved
+                    i not in matched_targets
                     and not row.get(anchor)
-                    and not (_before(trusted, row) or _before(row, trusted))
+                    and periods_overlap(trusted, row)
                     for i, row in enumerate(original)
                 )
                 if (
@@ -612,3 +658,142 @@ def backfill_profile(
         tuple(dict.fromkeys(merge.conflicts)),
         merge.paths,
     )
+
+
+def _match_contacts(rows, existing):
+    options = {}
+    for index, contact in enumerate(rows):
+        same_type = [
+            i
+            for i, other in enumerate(existing)
+            if other["contactType"] == contact["contactType"]
+        ]
+        exact = [i for i in same_type if existing[i]["value"] == contact["value"]]
+        options[index] = exact or same_type
+    targets = Counter(target for matches in options.values() for target in matches)
+    return {
+        index: matches[0]
+        for index, matches in options.items()
+        if len(matches) == 1 and targets[matches[0]] == 1
+    }
+
+
+def _comparison_row_matches(incoming, existing, sections):
+    return {
+        section: _match_rows(section, incoming[section], existing[section])[1]
+        if section != "contacts"
+        else _match_contacts(incoming[section], existing[section])
+        for section in sections
+        if section in ROW_IDENTITY_FIELDS or section == "contacts"
+    }
+
+
+def _comparison_paths(incoming, existing, paths):
+    matches = _comparison_row_matches(
+        incoming, existing, {path.split(".")[0] for path in paths}
+    )
+    result = {}
+    for path in paths:
+        group, *rest = path.split(".")
+        if len(rest) == 1 and isinstance(existing.get(group), dict):
+            result[path] = path
+        elif len(rest) == 2 and group in matches and rest[0].isdigit():
+            index = matches[group].get(int(rest[0]))
+            if index is not None:
+                result[path] = f"{group}.{index}.{rest[1]}"
+    return result
+
+
+def _comparison_value(document, path):
+    if document is None or path is None:
+        return None
+    group, *rest = path.split(".")
+    field = rest[-1]
+    row = document.get(group)
+    if len(rest) == 2:
+        index = int(rest[0])
+        row = row[index] if isinstance(row, list) and index < len(row) else None
+    if not isinstance(row, dict):
+        return None
+    value = _source_value(row, field)
+    if value is not None and field in {"startDate", "endDate"}:
+        precision = row.get(field.replace("Date", "Precision"))
+        size = {1: 4, 2: 7, 3: 10}.get(precision, 10)
+        value = value[:size]
+    if value is not None and field == "workIndex":
+        work = document["work"][value]
+        label = " / ".join(
+            filter(None, (work.get("companyName"), work.get("positionTitle")))
+        )
+        value = label or str(value + 1)
+    return ParseComparisonValue(field=path, value=value)
+
+
+def mask_comparison_value(masker, value):
+    if masker is None or value is None or not isinstance(value.value, str):
+        return value
+    text = (
+        MASKED_CONTACT
+        if value.field.startswith("contacts.") and value.field.endswith(".value")
+        else masker.text(value.value)
+    )
+    return value.model_copy(update={"value": text}) if text != value.value else value
+
+
+def compare_backfill_fields(
+    parsed: ResumeProfile,
+    previous: ResumeProfile | None,
+    archive: ResumeProfile | None,
+    backfill: ParseBackfill,
+    *,
+    mask_contacts: bool,
+) -> tuple[list[ParseFieldComparison], bool]:
+    filled = set(backfill.filled)
+    paths = dict.fromkeys(backfill.conflicts, "conflict")
+    for source, target in backfill.paths.items():
+        # A redundant work description can point to a different field in the same row.
+        if target in filled and source.rsplit(".", 1)[-1] == target.rsplit(".", 1)[-1]:
+            paths.setdefault(source, "filled")
+    incoming = _document(parsed)
+    before = _document(previous) if previous is not None else None
+    current = _document(archive) if archive is not None else None
+    previous_paths = _comparison_paths(incoming, before, paths) if before else {}
+    archive_paths = _comparison_paths(incoming, current, paths) if current else {}
+    masker = (
+        ResumeContactMask(
+            [
+                contact
+                for profile in (parsed, previous, archive)
+                if profile is not None
+                for contact in profile.contacts
+            ]
+        )
+        if mask_contacts
+        else None
+    )
+    masked = False
+
+    def hide(value):
+        nonlocal masked
+        safe = mask_comparison_value(masker, value)
+        masked |= safe is not value
+        return safe
+
+    fields = []
+    for path, kind in paths.items():
+        new = _comparison_value(incoming, path)
+        if new is None:
+            continue
+        old = _comparison_value(before, previous_paths.get(path))
+        saved = _comparison_value(current, archive_paths.get(path))
+        fields.append(
+            ParseFieldComparison(
+                field=path,
+                kind=kind,
+                previous=hide(old),
+                parsed=hide(new),
+                archive=hide(saved),
+                changed=old.value != new.value if old is not None else None,
+            )
+        )
+    return fields, masked

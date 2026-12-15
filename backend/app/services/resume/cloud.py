@@ -36,12 +36,14 @@ from app.exception.resume_errors import CloudError
 from app.models.parsing import ParseBatchType
 from app.models.resume import resume_parse_task
 from app.prompts.resume import mapping_system_instruction, read_prompt
+from app.services.knowledge.metering import provider_call
 from app.services.resume.cloud_diagnostics import (
     RequestTimings,
     error_request_id,
     provider_id,
     provider_processing_ms,
 )
+from app.services.resume.parse_consumption import record_model_usage
 
 logger = getLogger(__name__)
 
@@ -250,15 +252,21 @@ class CloudResume:
                 temperature=self.settings.resume_mapping_temperature,
                 enable_thinking=self.settings.resume_mapping_enable_thinking,
             )
-        result = self._request(
-            client,
-            deadline,
-            "POST",
-            "chat/completions",
-            task_id=task_id,
-            operation=operation,
-            json=payload,
-        )
+        result = None
+        try:
+            with provider_call(self._file_scope, operation, model) as stats:
+                result = self._request(
+                    client,
+                    deadline,
+                    "POST",
+                    "chat/completions",
+                    task_id=task_id,
+                    operation=operation,
+                    json=payload,
+                )
+                stats["usage"] = result.get("usage") if result else None
+        finally:
+            record_model_usage(result.get("usage") if result else None)
         try:
             choice = result["choices"][0]
             content = choice["message"]["content"]
@@ -304,6 +312,7 @@ class CloudResume:
         *,
         repair: bool = False,
         layout: list[str] | None = None,
+        evidence_only: bool = False,
     ) -> tuple[str, bool]:
         deadline = self._deadline(task_id)
         document = {"sourceText": source}
@@ -317,8 +326,10 @@ class CloudResume:
                 [
                     {
                         "role": "system",
-                        "content": mapping_system_instruction(
-                            instruction, repair=repair
+                        "content": (
+                            instruction
+                            if evidence_only
+                            else mapping_system_instruction(instruction, repair=repair)
                         ),
                     },
                     {

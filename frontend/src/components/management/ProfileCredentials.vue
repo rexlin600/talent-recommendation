@@ -10,12 +10,17 @@ const groups: { key: CredentialKind; label: string }[] = [
   { key: 'tools', label: '工具' },
   { key: 'languages', label: '语言' },
 ]
-const rows = computed(() => groups.map(group => ({
-  ...group,
-  entries: credentialEntries(props.profile[group.key], group.key).map(entry => ({
-    ...entry, badge: entry.badge || (group.key === 'certificates' ? '' : '待判断'),
-  })),
-})).filter(group => group.entries.length))
+const rows = computed(() =>
+  groups
+    .map(group => ({
+      ...group,
+      entries: credentialEntries(props.profile[group.key], group.key).map(entry => ({
+        ...entry,
+        badge: entry.badge || (group.key === 'certificates' ? '' : '待判断'),
+      })),
+    }))
+    .filter(group => group.entries.length),
+)
 </script>
 
 <template>
@@ -26,9 +31,13 @@ const rows = computed(() => groups.map(group => ({
         <ul class="credential-list">
           <li v-for="(entry, index) in row.entries" :key="index" class="credential-chip">
             <span class="credential-name">{{ entry.name }}</span>
-            <span v-if="entry.badge" class="credential-badge" :data-status="entry.badge">{{ entry.badge }}</span>
+            <span v-if="entry.badge" class="credential-badge" :data-status="entry.badge">{{
+              entry.badge
+            }}</span>
             <span v-if="entry.expiry" class="credential-meta">至 {{ entry.expiry }}</span>
-            <span v-for="(note, noteIndex) in entry.notes" :key="noteIndex" class="credential-meta">{{ note }}</span>
+            <span v-for="(note, noteIndex) in entry.notes" :key="noteIndex" class="credential-meta">{{
+              note
+            }}</span>
           </li>
         </ul>
       </dd>

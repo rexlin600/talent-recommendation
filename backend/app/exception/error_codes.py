@@ -22,7 +22,7 @@ class ErrorDomain(IntEnum):
 
 @unique
 class ErrorCode(IntEnum):
-    """Stable numeric code, public description, and default HTTP status."""
+    """业务错误码，前两位标识业务域，后六位标识具体错误。"""
 
     description: str
     http_status: HTTPStatus
@@ -39,7 +39,11 @@ class ErrorCode(IntEnum):
         "请求字段缺失或格式有误",
         HTTPStatus.UNPROCESSABLE_ENTITY,
     )
-    INVALID_FILTER = (ErrorDomain.COMMON.code(2), "筛选条件有误", HTTPStatus.UNPROCESSABLE_ENTITY)
+    INVALID_FILTER = (
+        ErrorDomain.COMMON.code(2),
+        "筛选条件有误",
+        HTTPStatus.UNPROCESSABLE_ENTITY,
+    )
     NOT_FOUND = ErrorDomain.COMMON.code(3), "资源不存在", HTTPStatus.NOT_FOUND
     METHOD_NOT_ALLOWED = (
         ErrorDomain.COMMON.code(4),
@@ -73,10 +77,23 @@ class ErrorCode(IntEnum):
         HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
     )
     VERSION_CONFLICT = ErrorDomain.COMMON.code(11), "记录已更新", HTTPStatus.CONFLICT
-    RESUME_UPLOAD_BUSY = ErrorDomain.RESUME.code(1), "已有批次正在上传，请稍后重试", HTTPStatus.CONFLICT
-    RESUME_BATCH_CONFLICT = ErrorDomain.RESUME.code(2), "批次键已绑定其他文件或接入参数", HTTPStatus.CONFLICT
-    RESUME_STATE_CONFLICT = ErrorDomain.RESUME.code(3), "当前状态无法完成此操作", HTTPStatus.CONFLICT
-    RESUME_EXPORT_INELIGIBLE = ErrorDomain.RESUME.code(4), "部分简历尚未确认、已无效或缺少原件", HTTPStatus.CONFLICT
+    RESUME_UPLOAD_BUSY = (
+        ErrorDomain.RESUME.code(1),
+        "已有批次正在上传，请稍后重试",
+        HTTPStatus.CONFLICT,
+    )
+    RESUME_BATCH_CONFLICT = (
+        ErrorDomain.RESUME.code(2),
+        "批次键已绑定其他文件或接入参数",
+        HTTPStatus.CONFLICT,
+    )
+    RESUME_STATE_CONFLICT = (
+        ErrorDomain.RESUME.code(3),
+        "当前状态无法完成此操作",
+        HTTPStatus.CONFLICT,
+    )
     TALENT_PROFILE_INELIGIBLE = (
-        ErrorDomain.TALENT.code(1), "仅正常且有已确认主简历的人才档案可重建画像", HTTPStatus.CONFLICT
+        ErrorDomain.TALENT.code(1),
+        "仅正常且有已确认主简历的人才档案可重建画像",
+        HTTPStatus.CONFLICT,
     )

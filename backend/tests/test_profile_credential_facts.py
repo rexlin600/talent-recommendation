@@ -4,7 +4,7 @@ from datetime import date, datetime
 
 from app.common.util.resume_file_util import SourceText
 from app.common.util.resume_mapping_util import validate_mapped_profile
-from app.services.talent.profile_credential_facts import credential_facts
+from app.services.talent.profile.credential_facts import credential_facts
 
 TODAY = date(2026, 12, 3)
 

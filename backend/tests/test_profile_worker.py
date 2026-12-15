@@ -1,15 +1,49 @@
 import unittest
 from datetime import datetime, timedelta
+from threading import Barrier, Event, Lock
 from unittest.mock import MagicMock, Mock, patch
+
+from pyxxl.executor import JobHandler
 
 from app.apps.task.jobs.talent_jobs import PROFILE_BUILD
 from app.apps.task.main import register_business_jobs
-from app.services.talent import profile_worker as worker
-from app.services.talent.profile_career import _archived_work_months
-from pyxxl.executor import JobHandler
+from app.services.talent.profile import worker
+from app.services.talent.profile.career import _archived_work_months
 
 
 class ProfileWorkerRules(unittest.TestCase):
+    def test_parallel_generation_serializes_signal_replacement(self):
+        service = worker.ProfileWorker(MagicMock(), "tester", workers=2)
+        connection = service.engine.connect.return_value.__enter__.return_value
+        connection.scalars.return_value.all.return_value = [1, 2]
+        start = Barrier(2)
+        writing = Lock()
+        overlap = Event()
+
+        def generate(owner):
+            start.wait(timeout=5)
+            return owner
+
+        def publish(owner, result):
+            self.assertEqual(owner, result)
+            if not writing.acquire(blocking=False):
+                overlap.set()
+                return "errors"
+            try:
+                self.assertFalse(overlap.wait(0.05))
+                return "published"
+            finally:
+                writing.release()
+
+        with (
+            patch.object(worker, "database_lock"),
+            patch.object(worker, "database_now", return_value=datetime(2026, 12, 2)),
+            patch.object(service, "_stage", side_effect=lambda owner: (None, owner)),
+            patch.object(service, "_generate", side_effect=generate),
+            patch.object(service, "_publish", side_effect=publish),
+        ):
+            self.assertEqual(service.build(2)["published"], 2)
+
     def test_digest_is_stable_within_day_and_tracks_knowledge_and_assessment_date(self):
         now = datetime(2026, 12, 2, 10)
         base = {"knowledge": {"skill": {"ref": "SQL"}}}

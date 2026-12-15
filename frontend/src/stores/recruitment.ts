@@ -31,12 +31,18 @@ export const useRecruitment = defineStore('recruitment', () => {
   const ready = ref(false)
   const storageError = ref('')
   let opening: Promise<IDBDatabase> | undefined
-  const database = () => opening ??= openDatabase().catch(error => { opening = undefined; throw error })
+  const database = () =>
+    (opening ??= openDatabase().catch(error => {
+      opening = undefined
+      throw error
+    }))
 
   async function load() {
     try {
       const db = await database()
-      data.value = completeProfiles(await read<Recruitment>(db.transaction('workspace').objectStore('workspace').get(dataKey)))
+      data.value = completeProfiles(
+        await read<Recruitment>(db.transaction('workspace').objectStore('workspace').get(dataKey)),
+      )
       storageError.value = ''
     } catch {
       storageError.value = '无法读取浏览器存储。请检查浏览器存储设置后重试。'
@@ -76,7 +82,8 @@ export const useRecruitment = defineStore('recruitment', () => {
       channel?.postMessage('refresh')
     } catch (error) {
       const message = error instanceof Error ? error.message : ''
-      if (error instanceof DOMException || !message) throw new Error('保存失败。请确认浏览器存储可用且有足够空间。')
+      if (error instanceof DOMException || !message)
+        throw new Error('保存失败。请确认浏览器存储可用且有足够空间。')
       throw error
     }
   }

@@ -126,7 +126,9 @@ class TaskDiskLog(DiskLog):
     def get_logger(
         self, log_id: int, *, stdout: bool = True, level: int = logging.INFO
     ) -> logging.Logger:
-        logger = logging.Logger(f"app.task.run.{log_id}", level=level)
+        # Keep each short-lived run out of the global logger registry. Reusing a
+        # named logger would retain one handler for every historical run.
+        logger = logging.Logger(f"app.task.run.{log_id}", level=level)  # noqa: LOG001
         logger.parent = logging.getLogger()
         handler = JobFileHandler(Path(self.key(log_id)))
         handler.setFormatter(_LOG_FORMATTER)
@@ -141,6 +143,7 @@ def configure_task_logging() -> logging.Logger:
     console.setFormatter(_LOG_FORMATTER)
     console.addFilter(ConsoleLogFilter(color=console.stream.isatty()))
     logging.basicConfig(level=logging.WARNING, handlers=[console])
+    logging.getLogger("app.services.search").setLevel(logging.INFO)
     logging.getLogger("app.services.resume.cloud").setLevel(logging.INFO)
     logging.getLogger("app.services.resume.service").setLevel(logging.INFO)
 

@@ -21,7 +21,10 @@ function escape(event: KeyboardEvent) {
 }
 
 function select(event: MouseEvent) {
-  if (event.target instanceof Element && event.target.closest('button:not(:disabled)')) open.value = false
+  if (event.target instanceof Element && event.target.closest('button:not(:disabled)')) {
+    open.value = false
+    trigger.value?.focus({ preventScroll: true })
+  }
 }
 
 watch(open, (visible, _, onCleanup) => {
@@ -35,17 +38,44 @@ watch(open, (visible, _, onCleanup) => {
 <template>
   <div class="drawer-tab-actions" role="group" :aria-label="label">
     <slot />
-    <div v-if="$slots.more" ref="menu" class="drawer-action-menu" @focusout="dismiss($event.relatedTarget)" @keydown.esc="escape">
-      <button ref="trigger" type="button" class="register-button" :disabled="disabled"
-        :aria-expanded="open" :aria-controls="menuId" @click="open = !open">更多操作 <ArrowDown aria-hidden="true" /></button>
-      <div v-show="open" :id="menuId" class="drawer-action-options" @click="select"><slot name="more" /></div>
+    <div
+      v-if="$slots.more"
+      ref="menu"
+      class="drawer-action-menu"
+      @focusout="dismiss($event.relatedTarget)"
+      @keydown.esc="escape"
+    >
+      <button
+        ref="trigger"
+        type="button"
+        class="register-button"
+        :disabled="disabled"
+        :aria-expanded="open"
+        :aria-controls="menuId"
+        @click="open = !open"
+      >
+        更多操作 <ArrowDown aria-hidden="true" />
+      </button>
+      <div v-show="open" :id="menuId" class="drawer-action-options" @click.capture="select">
+        <slot name="more" />
+      </div>
     </div>
   </div>
 </template>
 
 <style scoped>
-.drawer-tab-actions { display: flex; flex: none; align-items: center; gap: 6px; margin-inline-start: auto; padding-block: 4px; white-space: nowrap; }
-.drawer-action-menu { position: relative; }
+.drawer-tab-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  margin-inline-start: auto;
+  padding-block: 4px;
+  white-space: nowrap;
+}
+.drawer-action-menu {
+  position: relative;
+}
 .drawer-action-options {
   position: absolute;
   z-index: 3;
@@ -70,6 +100,11 @@ watch(open, (visible, _, onCleanup) => {
   font-size: var(--font-size-meta);
   text-align: start;
 }
-.drawer-action-options :deep(button:is(:hover, :focus-visible)) { color: var(--accent); background: var(--accent-soft); }
-.drawer-action-options :deep(button:focus-visible) { outline-offset: -2px; }
+.drawer-action-options :deep(button:is(:hover, :focus-visible)) {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.drawer-action-options :deep(button:focus-visible) {
+  outline-offset: -2px;
+}
 </style>

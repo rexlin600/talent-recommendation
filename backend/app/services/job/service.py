@@ -17,12 +17,12 @@ from app.common.util.database_util import database_now
 from app.common.util.datetime_util import api_time, database_time
 from app.common.util.resume_crypto_util import ResumeCrypto
 from app.common.util.value_util import canonical, fingerprint, idstr
-from app.dao.job import JobDAO
-from app.dao.job_portrait import JobPortraitDAO
-from app.dao.system import list_operation_logs, write_operation_log
+from app.dao.job.archive import JobDAO
+from app.dao.job.portrait import JobPortraitDAO
+from app.dao.system.operations import list_operation_logs, write_operation_log
 from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError
-from app.schemas.job import (
+from app.schemas.job.archive import (
     JOB_DETAIL_TABLES,
     CreateJob,
     EditJob,
@@ -42,17 +42,25 @@ from app.schemas.job import (
     ReplaceJobSource,
     UpdateRecruiting,
 )
-from app.schemas.job_portrait import (
+from app.schemas.job.portrait import (
     JobPortraitState,
     JobPortraitView,
     UpdateJobPortrait,
 )
 from app.services.job.intake import JobIntake
-from app.services.job.knowledge import job_standard_label, resolve_job_fields, validate_job_standard_fields
+from app.services.job.knowledge import (
+    job_standard_label,
+    resolve_job_fields,
+    validate_job_standard_fields,
+)
 from app.services.job.parsing import work_schedule_times
 
 SECTIONS = JOB_DETAIL_TABLES
-CONTACT_CHANNELS = {"phone": "phone_ciphertext", "wechat": "wechat_ciphertext", "email": "email_ciphertext"}
+CONTACT_CHANNELS = {
+    "phone": "phone_ciphertext",
+    "wechat": "wechat_ciphertext",
+    "email": "email_ciphertext",
+}
 ROW_METADATA = {
     "id",
     "job_id",
@@ -64,6 +72,28 @@ ROW_METADATA = {
 }
 MANUAL_PARSER = "job-manual-v1"
 logger = getLogger(__name__)
+
+
+def _portrait_view(result):
+    # Render the actual gate after publication, including legacy rows whose
+    # declared use and executable predicate can differ.
+    from app.services.job.portrait.diagnostics import blocked_notices
+    from app.services.recommendation.rule_policy import policy_for
+    from app.services.recommendation.rules import recommendation_criteria
+
+    policies = {
+        r.requirement_id: policy_for(r)
+        for r in recommendation_criteria(result["conditions"])
+        if r.required
+    }
+    for row in result["conditions"]:
+        row["policy"] = policies.get(str(row["id"]))
+        row.pop("school_degree", None)
+    notices = [
+        *blocked_notices(result["conditions"]),
+        *result.get("calibration_notices", ()),
+    ]
+    return JobPortraitView.model_validate({**result, "calibration_notices": notices})
 
 
 class JobService:
@@ -315,16 +345,18 @@ class JobService:
             load_details=lambda table: base["details"][table.name] if base else [],
         )
         previous_addresses = {
-            row["sort_order"]: row for row in (
-                base["details"]["job_work_address"] if base else ()
-            )
+            row["sort_order"]: row
+            for row in (base["details"]["job_work_address"] if base else ())
         }
         for row in details.get("job_work_address", ()):
             previous_address = previous_addresses.get(row.get("sort_order"), {})
-            if any(
-                key in row and row[key] != previous_address.get(key)
-                for key in ("province_name", "city_name", "district_name")
-            ) and previous_address:
+            if (
+                any(
+                    key in row and row[key] != previous_address.get(key)
+                    for key in ("province_name", "city_name", "district_name")
+                )
+                and previous_address
+            ):
                 # A changed name must not carry a redundant old code back into
                 # recall. Preserve codes explicitly replaced by the caller.
                 for key in ("province_code", "city_code", "district_code"):
@@ -396,7 +428,7 @@ class JobService:
                 and self.settings.job_portrait_model_enabled
                 and self.settings.dashscope_api_key is not None
             )
-            return JobPortraitView.model_validate(result)
+            return _portrait_view(result)
 
     def request_portrait(self, job_id: int) -> JobPortraitView:
         if (
@@ -421,7 +453,7 @@ class JobService:
             )
             if latest["state"] == JobPortraitState.FAILED:
                 latest = portraits.retry(job_id, int(latest["id"]), self.actor)
-            return JobPortraitView.model_validate(latest)
+            return _portrait_view(latest)
 
     def calibrate_portrait(
         self, job_id: int, body: UpdateJobPortrait
@@ -432,7 +464,7 @@ class JobService:
             result = JobPortraitDAO(conn).calibrate(job_id, body, self.actor)
             if result["change_token"] != body.expected_change_token:
                 self._record(dao, job_id, "calibrate_portrait")
-            return JobPortraitView.model_validate(result)
+            return _portrait_view(result)
 
     def set_portrait_condition_enabled(
         self,
@@ -460,10 +492,10 @@ class JobService:
                     if enabled
                     else "delete_portrait_condition",
                 )
-            return JobPortraitView.model_validate(result)
+            return _portrait_view(result)
 
     def dispatch_portraits(self, job_id: int) -> None:
-        from app.services.job.portrait import JobPortraitWorker
+        from app.services.job.portrait.service import JobPortraitWorker
 
         JobPortraitWorker(self.engine, self.settings).dispatch(limit=1, job_id=job_id)
 
@@ -546,7 +578,11 @@ class JobService:
             status=body.status,
             open_headcount=headcount,
             headcount_change_note=note,
-            **{key: getattr(body, key) for key in ("recruiting_started_on", "recruiting_ends_on") if key in body.model_fields_set},
+            **{
+                key: getattr(body, key)
+                for key in ("recruiting_started_on", "recruiting_ends_on")
+                if key in body.model_fields_set
+            },
         )
         queued = False
         if publishing and self.settings.job_portrait_model_enabled:
@@ -711,8 +747,12 @@ def _profile_view(row, *, schedule_text, connection):
         confirmed_at=api_time(row["confirmed_at"]),
         valid_until=api_time(row["valid_until"]),
         schedule_text=schedule_text,
-        standard_title=job_standard_label(connection, "position", row.get("title_concept_code")),
-        standard_industry=job_standard_label(connection, "industry", row.get("industry_concept_code")),
+        standard_title=job_standard_label(
+            connection, "position", row.get("title_concept_code")
+        ),
+        standard_industry=job_standard_label(
+            connection, "industry", row.get("industry_concept_code")
+        ),
     )
     return JobProfile(**fields)
 
@@ -751,7 +791,9 @@ def _detail(dao, job_id):
         schedule_text = (
             details.work_time[0].schedule_text if details.work_time else None
         )
-        profile = _profile_view(data["profile"], schedule_text=schedule_text, connection=dao.connection)
+        profile = _profile_view(
+            data["profile"], schedule_text=schedule_text, connection=dao.connection
+        )
     return JobDetail(
         job=_summary(row),
         profile=profile,

@@ -2,7 +2,7 @@ import unittest
 from datetime import datetime
 
 from app.common.constants.talent_constants import DIMENSION_KEYS
-from app.services.talent.profile_dimensions import generate_dimension
+from app.services.talent.profile.dimensions import generate_dimension
 
 AS_OF = datetime(2026, 12, 3)
 

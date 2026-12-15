@@ -1,10 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="2650" height="2175" viewBox="0 0 2650 2175"
+<svg xmlns="http://www.w3.org/2000/svg" width="2650" height="2869" viewBox="0 0 2650 2869"
     fill="#243638" role="img" aria-labelledby="diagram-title diagram-description" data-diagram-type="architecture"
     data-quality-profile="showcase" data-min-node-gap="40" data-min-container-gutter="20"
     data-max-total-bends="8" data-max-bends-per-edge="2" data-max-route-stretch="1.35"
     data-max-bridged-crossings="0" data-min-label-clearance="4" data-min-segment-length="16">
   <title id="diagram-title">岗位管理域架构</title>
-  <desc id="diagram-description">岗位文件按格式进入本地解析、百炼文件转写或视觉转写，汇入内容原文。云端转写和字段映射使用 backend/app/prompts/job/ 中的模板。后端校验原文引文并规范化字段，最新岗位事实写入唯一一份当前档案。岗位主表保存来源、原文、文件和档案元数据。十个页面章节分别对应按 job_id 关联的主表。工作地址、任职资格、薪资福利、面试流程和试用试岗培训各有一对多明细。招聘状态独立维护，客户和面试共用联系人。单个和批量发布逐岗校验，确认当前档案、切换为招聘中并在 job_portrait 登记画像任务。后台使用 job_portrait.md 异步生成画像，成功后替换当前条件并用于人才召回。招聘中锁定档案，可更新缺口并暂停招聘。暂停后可修订档案并再次发布。</desc>
+  <desc id="diagram-description">职位域发布岗位聚合文档。职责及画像条件内嵌，Milvus 保存整岗查询向量，选岗时按生效版本核实条件和经历。</desc>
   <defs>
     <marker id="arrow-main" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="18" markerHeight="18" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1 L11 6 L1 11 Z" fill="#23484d"/></marker>
     <marker id="arrow-teal" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1 L11 6 L1 11 Z" fill="#15756b"/></marker>
@@ -33,11 +33,11 @@
     .prompt-file {font:600 13.2px Menlo,Consolas,"PingFang SC",monospace;text-decoration:underline}
     .prompt-path {font:600 16px Menlo,Consolas,"PingFang SC",monospace;text-decoration:underline}
   </style>
-  <rect data-graph-role="background" width="2650" height="2175" fill="#fffefd"/>
+  <rect data-graph-role="background" width="2650" height="2869" fill="#fffefd"/>
   <g id="heading" data-graph-role="reserved" data-graph-bounds="48,16,948,133">
     <path d="M52 82 Q247 90 454 81" fill="none" stroke="#e9d599" stroke-width="8" stroke-linecap="round" opacity=".8"/>
     <text x="48" y="74" class="headline">岗位管理域架构</text>
-    <text x="49" y="110" class="headline-note">发布即确认当前档案，招聘中锁定档案，后台为已发布版本构建画像</text>
+    <text x="49" y="110" class="headline-note">岗位档案、画像条件与职业目标按版发布。ES 查岗位与条件，Milvus 每个有效岗位保留一条查询向量。</text>
   </g>
   <g id="legend" data-graph-role="reserved" data-graph-bounds="1720,55,2602,137">
     <rect x="1795" y="66" width="176" height="34" rx="17" fill="#eef4f3" stroke="none"/>
@@ -480,59 +480,59 @@
     <rect x="49" y="1311" width="2552" height="352" rx="12" fill="#f5f7f3" stroke="#698368" stroke-width="1.45" stroke-dasharray="2.4 2.7" data-graph-role="decoration" data-owner="portrait-lane"/>
   </g>
   <g id="portrait-lane-title" data-graph-role="reserved" data-graph-bounds="72,1320,2568,1372">
-    <text x="72" y="1356" class="panel-title" fill="#466847">独立岗位画像与人才召回</text>
+    <text x="72" y="1356" class="panel-title" fill="#466847">独立岗位画像  ·  编译条件与职业目标</text>
   </g>
   <g id="portrait-lane-caption" data-graph-role="reserved" data-graph-bounds="74,1376,2576,1401">
-    <text x="74" y="1394" class="detail" fill="#466847">发布事务提交后立即异步调度画像。定时任务补调度招聘中岗位，生成失败时可重试。</text>
+    <text x="74" y="1394" class="detail" fill="#466847">发布后异步生成画像，jobPortraitBuild 定时领取在招岗位的待办任务。jobPortraitRecover 每分钟回收租约到期的画像任务，未达尝试上限则重新排队，达到上限则标记失败。自动合并最多保留 160 项条件，优先保留硬项和优先项，人工校准单独保留。</text>
   </g>
   <path d="M2259 1268 L2259 1310" stroke="#466847" stroke-width="2" stroke-linecap="round" fill="none" stroke-dasharray="4 6" data-graph-role="decoration" data-owner="portrait-lane"/>
   <g id="portrait-input" data-graph-role="node" data-node-id="portrait-input" data-graph-bounds="74,1420,470,1535">
     <rect x="74" y="1420" width="396" height="115" rx="9" fill="#fffefd" stroke="#bbcdc0"/>
     <text x="90" y="1448" class="subheading" fill="#15756b">已发布档案与待构建任务</text>
     <text x="90" y="1471" class="code">job_basic · job_portrait</text>
-<text x="90" y="1490" class="detail">读取已确认的章节、明细和快照原文。</text>
-<text x="90" y="1509" class="detail">截取匹配相关原文片段，过滤敏感信息。</text>
-<text x="90" y="1528" class="detail">按档案令牌和输入摘要复用任务。</text>
+<text x="90" y="1490" class="detail">读取已确认章节、明细与快照引文。</text>
+<text x="90" y="1509" class="detail">拆分行业限定与并列或可选技能。</text>
+<text x="90" y="1528" class="detail">档案令牌与输入摘要一致时复用。</text>
   </g>
   <g id="portrait-model" data-graph-role="node" data-node-id="portrait-model" data-graph-bounds="510,1420,910,1535">
     <rect x="510" y="1420" width="400" height="115" rx="9" fill="#f0eafa" stroke="#cbbce1"/>
-    <text x="526" y="1448" class="subheading" fill="#644598">岗位画像构建 · 独立 LLM</text>
+    <text x="526" y="1448" class="subheading" fill="#644598">规则先行 · 模型补充</text>
     <a href="../../backend/app/prompts/job/job_portrait.md"><text x="526" y="1471" class="prompt-file" fill="#644598">job_portrait.md</text></a>
-    <text x="526" y="1490" class="detail">代码生成可核验门槛，LLM 提出分级条件。</text>
-    <text x="526" y="1509" class="detail">后端校验原文引文并绑定可对照的人才字段。</text>
-    <text x="526" y="1528" class="detail">Worker 持有租约，失败或超时可重试。</text>
+    <text x="526" y="1490" class="detail">强制经历归硬项，明示偏好归优先项</text>
+    <text x="526" y="1509" class="detail">技能分别取最低等级和使用时长</text>
+    <text x="526" y="1528" class="detail">提示冲突及公共要求，保护人工校准</text>
   </g>
   <g id="portrait-publish" data-graph-role="node" data-node-id="portrait-publish" data-graph-bounds="950,1420,1450,1535">
     <rect x="950" y="1420" width="500" height="115" rx="9" fill="#e9f3e7" stroke="#b4cbb0"/>
-    <text x="966" y="1448" class="subheading" fill="#466847">发布画像与条件 · job_portrait</text>
-    <text x="966" y="1471" class="code">job_portrait · 四张条件表</text>
-    <text x="966" y="1490" class="detail">生成状态 · 排队、推理中、可用、失败</text>
-    <text x="966" y="1509" class="detail">展示漏斗 · 硬性条件 → 优先条件 → 加分项</text>
-    <text x="966" y="1528" class="detail">人工校准直接更新当前画像并保留原始依据。</text>
+    <text x="966" y="1448" class="subheading" fill="#466847">发布硬性条件、优先条件、加分项</text>
+    <text x="966" y="1471" class="detail">性别、年龄、学历、工龄有明确门槛时按硬项处理。</text>
+    <text x="966" y="1490" class="detail">工作区域默认核对现居同城，明确区县才限区县。</text>
+    <text x="966" y="1509" class="detail">多地任选其一，明示期望城市时再独立核对。</text>
+    <text x="966" y="1528" class="detail">远程及人工解除限制时，按当前画像执行。</text>
   </g>
   <g id="talent-dimensions" data-graph-role="node" data-node-id="talent-dimensions" data-graph-bounds="1490,1538,1970,1637">
     <rect x="1490" y="1538" width="480" height="99" rx="9" fill="#e8f4ee" stroke="#accdc0"/>
     <text x="1506" y="1566" class="subheading" fill="#15756b">人岗共享七维事实</text>
     <text x="1506" y="1589" class="detail">教育经历 · 求职意向 · 行业与企业 · 岗位与职能</text>
 <text x="1506" y="1608" class="detail">经历与项目 · 证书与语言 · 技能与方法</text>
-<text x="1506" y="1627" class="detail">风险提示单列；不参与自动过滤和排序。</text>
+<text x="1506" y="1627" class="detail">技能按同一份披露核验等级与时长。</text>
   </g>
   <g id="portrait-recall" data-graph-role="node" data-node-id="portrait-recall" data-graph-bounds="2010,1420,2576,1637">
     <rect x="2010" y="1420" width="566" height="217" rx="9" fill="#e8f2e5" stroke="#b4cbb0"/>
-    <text x="2026" y="1448" class="subheading" fill="#466847">召回、画像对比与推荐窗口</text>
-    <text x="2026" y="1471" class="detail">读取招聘中、档案有效且画像已生效的岗位。</text>
-    <text x="2026" y="1490" class="detail">硬性条件全通过才推荐；缺证、未核实不入席。</text>
-    <text x="2026" y="1509" class="detail">优先条件、加分项依次排序；并列再比较求职意向。</text>
+    <text x="2026" y="1448" class="subheading" fill="#466847">职位域发布岗位文档和整岗向量</text>
+    <text x="2026" y="1471" class="detail">jobSearchRefresh 将画像条件、档案、地址和状态写入 ES 的 job。</text>
+    <text x="2026" y="1490" class="detail">duties 和 requirements 内嵌职责、组合关系、条件子项与依据。</text>
+    <text x="2026" y="1509" class="detail">vectorSearchRefresh 将整岗输入编码后写入 job_vector_v2。</text>
     <line x1="2026" x2="2558" y1="1532" y2="1532" stroke="#b4cbb0"/>
-    <text x="2026" y="1564" class="lane-title" fill="#466847">推荐窗口</text>
-    <text x="2026" y="1588" class="detail">记录档案和画像的变更令牌，读取前复验。</text>
-    <text x="2026" y="1607" class="detail">同一档案的画像变化后，读取或补位时重算窗口。</text>
-    <text x="2026" y="1626" class="detail">旧窗通过 replacement_window_id 关联新窗。</text>
+    <text x="2026" y="1564" class="lane-title" fill="#466847">选岗时读取已发布版本</text>
+    <text x="2026" y="1588" class="detail">一条整岗向量同时查找相似的工作和项目经历。</text>
+    <text x="2026" y="1607" class="detail">核对档案版本和画像令牌，确认启用状态及条款用途。停招即退出推荐。</text>
+    <text x="2026" y="1626" class="detail">暂未发布有效画像时仅展示岗位，已停用的要求不进入语义查询。</text>
   </g>
   <g id="portrait-kb-note" data-graph-role="node" data-node-id="portrait-kb-note" data-graph-bounds="74,1575,1450,1637">
     <rect x="74" y="1575" width="1376" height="62" rx="9" fill="#fffefd" stroke="#b9ceb4"/>
     <text x="90" y="1599" class="lane-title" fill="#15756b">知识库与结果校验</text>
-    <text x="90" y="1623" class="detail">事实与条件保留原值及证据，标准词条仅在唯一启用匹配时绑定。档案变更后，原推荐窗口需要重新生成。</text>
+    <text x="90" y="1623" class="detail">按标准名及唯一别名归一行业、职位和技能。提示项目公共要求、原文冲突与不可执行硬项。明确可放宽的工龄上限只作提示。</text>
   </g>
   <path id="portrait-input-to-portrait-model" data-edge-id="portrait-input-to-portrait-model" data-graph-role="edge" data-source="portrait-input" data-target="portrait-model" d="M 470,1477 L 510,1477" fill="none" stroke="#644598" stroke-width="1.7" stroke-linecap="round" marker-end="url(#arrow-violet)"/>
   <path id="portrait-model-to-portrait-publish" data-edge-id="portrait-model-to-portrait-publish" data-graph-role="edge" data-source="portrait-model" data-target="portrait-publish" d="M 910,1477 L 950,1477" fill="none" stroke="#644598" stroke-width="1.7" stroke-linecap="round" marker-end="url(#arrow-violet)"/>
@@ -559,18 +559,18 @@
   </g>
   <g id="job-portrait-prompt" data-graph-role="node" data-node-id="job-portrait-prompt" data-graph-bounds="1337,1763,2576,1929">
     <rect x="1337" y="1763" width="1239" height="166" rx="9" fill="#fffefd" stroke="#cbbce1"/>
-    <text x="1353" y="1792" class="subheading" fill="#644598">岗位画像构建 · 条件推理与举证</text>
+    <text x="1353" y="1792" class="subheading" fill="#644598">岗位画像构建 · 核验技能与条件</text>
     <a href="../../backend/app/prompts/job/job_portrait.md"><text x="1353" y="1819" class="prompt-path" fill="#644598">backend/app/prompts/job/job_portrait.md</text></a>
     <text x="2548" y="1819" text-anchor="end" class="code" fill="#644598">JOB_PORTRAIT_MODEL</text>
     <text x="1353" y="1847" class="detail">输入</text>
-    <text x="1402" y="1847" class="code">facts {ref, field, text} + original {ref, field, line, text}</text>
+    <text x="1402" y="1847" class="code">facts + original · 已完整识别的分级技能列表不再发送</text>
     <text x="1353" y="1871" class="detail">输出</text>
     <text x="1402" y="1871" class="code">conditions {tier, kind, label, evidence: [{ref, quote}]}</text>
-    <text x="1353" y="1898" class="detail">硬性条件、优先条件、岗位标签各按原文用语归类，保留并列与可替代关系。</text>
-    <text x="1353" y="1918" class="detail">每条引用 1–3 段快照原文或结构化事实，后端校验引文并映射人才证据字段。</text>
+    <text x="1353" y="1898" class="detail">逐项保留 min_proficiency_code、使用时长与引用位置。未知等级留空，不按经验推断。</text>
+    <text x="1353" y="1918" class="detail">保留并列与可替代关系。核对每项引文，归入硬性条件、优先条件或加分项。</text>
   </g>
   <g id="prompt-contracts-policy" data-graph-role="reserved" data-graph-bounds="74,1937,2576,1962">
-    <text x="74" y="1956" class="detail" fill="#644598">两路分别发送系统提示词和动态输入。结果需要纠错时追加校验指令，最多再请求一次。</text>
+    <text x="74" y="1956" class="detail" fill="#644598">技能规则完整覆盖全部输入时跳过画像模型。其余仅发未覆盖片段，校验不通过时最多重试一次。模型调用逐次计量。</text>
   </g>
   <g id="storage-and-audit" data-graph-role="container" data-graph-bounds="48,2011,2602,2129">
     <rect x="49" y="2012" width="2552" height="116" rx="12" fill="#f0f5f4" stroke="#9ab6b4" stroke-width="1.4" stroke-dasharray="2.4 2.7"/>
@@ -594,6 +594,84 @@
     <g transform="translate(1992 2035) scale(0.79167)" fill="none" stroke="#23484d" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" data-graph-role="decoration"><rect x="13" y="8" width="26" height="32" rx="3.3"/><path d="M17 12H8m9 7H8m9 7H8m9 7H8m12.7-16.6 12.2-.4M20.7 22l11.7-.2M20.7 28l11.9-.3m-11.9 6 7.2-.3"/></g>
     <text x="2041" y="2052" class="subheading" fill="#23484d">独立岗位画像与审计</text>
     <text x="2041" y="2077" class="code">job_portrait · 四张条件表</text>
-    <text x="2041" y="2100" class="detail">主档记录生成状态，条件保留证据及校准信息。</text>
+    <text x="2041" y="2100" class="detail">主档记录状态和版本，保留等级、引文与校准记录。</text>
   </g>
+<g id="condition-policy" data-graph-role="container" data-graph-bounds="48,2171,2602,2475">
+<rect x="49" y="2172" width="2552" height="302" rx="13" fill="#f7f4fb" stroke="#644598" stroke-width="1.4" stroke-opacity=".65" stroke-dasharray="3 4" data-graph-role="decoration" data-owner="condition-policy"/>
+</g>
+<g id="condition-policy-heading" data-graph-role="reserved" data-graph-bounds="71,2183,2579,2254">
+<text x="73" y="2213" font-size="27" font-weight="745" fill="#644598">硬性条件如何执行  ·  从岗位原句到推荐判定</text>
+<text x="73" y="2243" font-size="16" font-weight="460" fill="#4a6265">按 requirement_id 关联原文与人工校准。先排明确冲突，召回合并后再查完整硬项。能核实职业目标的优先项、加分项先查同段经历，其余按需评分。</text>
+</g>
+<g id="condition-policy-1" data-graph-role="node" data-node-id="condition-policy-1" data-graph-bounds="73,2269,667,2451">
+<rect x="74" y="2270" width="592" height="180" rx="9" fill="#fff" stroke="#c2b2df" stroke-width="1.4"/>
+<text x="93" y="2303" font-size="19" font-weight="725" fill="#644598">01　确定限制类型与取证范围</text>
+<text x="93" y="2334" font-size="16" font-weight="460" fill="#243638">区分必须满足、范围限制、最低等级与明确排除。</text>
+<text x="93" y="2361" font-size="16" font-weight="460" fill="#243638">按当前、近期或历史事实查证，保留组合及同段限制。</text>
+<text x="93" y="2388" font-size="16" font-weight="460" fill="#243638">技能最低等级与使用时长按同一条证据核验。</text>
+<text x="93" y="2428" font-size="14.5" font-weight="540" fill="#644598" class="mono">operator   /   evidence_scope   /   match_mode</text>
+</g>
+<g id="condition-policy-2" data-graph-role="node" data-node-id="condition-policy-2" data-graph-bounds="709,2269,1303,2451">
+<rect x="710" y="2270" width="592" height="180" rx="9" fill="#fff" stroke="#c2b2df" stroke-width="1.4"/>
+<text x="729" y="2303" font-size="19" font-weight="725" fill="#644598">02　决定缺证时如何处理</text>
+<text x="729" y="2334" font-size="16" font-weight="460" fill="#243638">独立排除项只拦有据冲突，未知不计为命中。</text>
+<text x="729" y="2361" font-size="16" font-weight="460" fill="#243638">性别、年龄未知可保留。所在地等正向硬项须有据。</text>
+<text x="729" y="2388" font-size="16" font-weight="460" fill="#243638">组合条件保留完整逻辑，不将单项豁免套用到整组。</text>
+<text x="729" y="2428" font-size="14.5" font-weight="540" fill="#644598" class="mono">unknown_policy   /   allow · require_proof</text>
+</g>
+<g id="condition-policy-3" data-graph-role="node" data-node-id="condition-policy-3" data-graph-bounds="1345,2269,1939,2451">
+<rect x="1346" y="2270" width="592" height="180" rx="9" fill="#fff" stroke="#c2b2df" stroke-width="1.4"/>
+<text x="1365" y="2303" font-size="19" font-weight="725" fill="#644598">03　检查能否自动执行</text>
+<text x="1365" y="2334" font-size="16" font-weight="460" fill="#243638">禁用项与不限项不设门槛。核对原文冲突和项目适用范围。</text>
+<text x="1365" y="2361" font-size="16" font-weight="460" fill="#243638">未编译的硬性条件阻断推荐，按编号定位原句和原因。</text>
+<text x="1365" y="2388" font-size="16" font-weight="460" fill="#243638">校准后重新读取生效版本，不能跳过该条件或默认通过。</text>
+<text x="1365" y="2428" font-size="14.5" font-weight="540" fill="#644598" class="mono">executable   /   requirement_id</text>
+</g>
+<g id="condition-policy-4" data-graph-role="node" data-node-id="condition-policy-4" data-graph-bounds="1981,2269,2575,2451">
+<rect x="1982" y="2270" width="592" height="180" rx="9" fill="#fff" stroke="#c2b2df" stroke-width="1.4"/>
+<text x="2001" y="2303" font-size="19" font-weight="725" fill="#644598">04　按版本更新岗位与检索数据</text>
+<text x="2001" y="2334" font-size="16" font-weight="460" fill="#243638">核对在招岗位的条件、引文、核心动作和业务对象。</text>
+<text x="2001" y="2361" font-size="16" font-weight="460" fill="#243638">保留人工校准和已审词条，条件变化后更新画像令牌。</text>
+<text x="2001" y="2388" font-size="16" font-weight="460" fill="#243638">按内容摘要复用同版编码，保留来源字段与条款 ID。</text>
+<text x="2001" y="2428" font-size="14.5" font-weight="540" fill="#644598" class="mono">jobSearchRefresh  /  vectorSearchRefresh</text>
+</g>
+<g id="occupation-target" data-graph-role="container" data-graph-bounds="48,2517,2602,2823">
+<rect x="49" y="2518" width="2552" height="304" rx="13" fill="#f0f8f6" stroke="#14655e" stroke-width="1.4" stroke-opacity=".65" stroke-dasharray="3 4" data-graph-role="decoration" data-owner="occupation-target"/>
+</g>
+<g id="occupation-target-heading" data-graph-role="reserved" data-graph-bounds="71,2529,2579,2600">
+<text x="73" y="2559" font-size="27" font-weight="745" fill="#14655e">职业目标  ·  如何区分招聘偏好与实际工作</text>
+<text x="73" y="2589" font-size="16" font-weight="460" fill="#4a6265">岗位画像保留硬性条件、优先条件和加分项。先核验硬性条件及同段职业经历，再按剩余优先项和加分项的最高可能命中数决定是否继续评分。跨条款的同段限制合并核验。</text>
+</g>
+<g id="occupation-target-1" data-graph-role="node" data-node-id="occupation-target-1" data-graph-bounds="73,2615,667,2799">
+<rect x="74" y="2616" width="592" height="182" rx="9" fill="#fff" stroke="#96c8bc" stroke-width="1.4"/>
+<text x="93" y="2649" font-size="19" font-weight="725" fill="#14655e">职位与业务  ·  保留专业方向</text>
+<text x="93" y="2680" font-size="16" font-weight="460" fill="#243638">保留原职位和标准引用，标明行业和实际业务范围。</text>
+<text x="93" y="2707" font-size="16" font-weight="460" fill="#243638">银行客诉客服既有客服职类，也有银行与客诉方向。</text>
+<text x="93" y="2734" font-size="16" font-weight="460" fill="#243638">相关行业经历不限时，银行经历不构成新增硬门槛。</text>
+<text x="93" y="2776" font-size="14.5" font-weight="540" fill="#14655e" class="mono">job_basic   /   kb_position   /   kb_industry</text>
+</g>
+<g id="occupation-target-2" data-graph-role="node" data-node-id="occupation-target-2" data-graph-bounds="709,2615,1303,2799">
+<rect x="710" y="2616" width="592" height="182" rx="9" fill="#fff" stroke="#96c8bc" stroke-width="1.4"/>
+<text x="729" y="2649" font-size="19" font-weight="725" fill="#14655e">核心与辅助  ·  核对职责对象</text>
+<text x="729" y="2680" font-size="16" font-weight="460" fill="#243638">按动作和对象还原分拣、物业招租、工单等工作。</text>
+<text x="729" y="2707" font-size="16" font-weight="460" fill="#243638">例如商业物业招租核对商铺或写字楼与招商任务。</text>
+<text x="729" y="2734" font-size="16" font-weight="460" fill="#243638">加盟招商或医药招商不能替代商业物业招商。</text>
+<text x="729" y="2776" font-size="14.5" font-weight="540" fill="#14655e" class="mono">job_duty   /   occupational_target</text>
+</g>
+<g id="occupation-target-3" data-graph-role="node" data-node-id="occupation-target-3" data-graph-bounds="1345,2615,1939,2799">
+<rect x="1346" y="2616" width="592" height="182" rx="9" fill="#fff" stroke="#96c8bc" stroke-width="1.4"/>
+<text x="1365" y="2649" font-size="19" font-weight="725" fill="#14655e">三档条件  ·  尊重原文限定</text>
+<text x="1365" y="2680" font-size="16" font-weight="460" fill="#243638">「消费金融公司从业经历优先」按雇主行业核验。</text>
+<text x="1365" y="2707" font-size="16" font-weight="460" fill="#243638">同时要求技能等级和时长时，在同一条披露中查证。</text>
+<text x="1365" y="2734" font-size="16" font-weight="460" fill="#243638">通用交办语句不参与加分。</text>
+<text x="1365" y="2776" font-size="14.5" font-weight="540" fill="#14655e" class="mono">优先项   /   行业别名   /   最低等级与时长</text>
+</g>
+<g id="occupation-target-4" data-graph-role="node" data-node-id="occupation-target-4" data-graph-bounds="1981,2615,2575,2799">
+<rect x="1982" y="2616" width="592" height="182" rx="9" fill="#fff" stroke="#96c8bc" stroke-width="1.4"/>
+<text x="2001" y="2649" font-size="19" font-weight="725" fill="#14655e">选岗后  ·  核验同一经历</text>
+<text x="2001" y="2680" font-size="16" font-weight="460" fill="#243638">职位、职责与行业必须各有来源，保留对应原句。</text>
+<text x="2001" y="2707" font-size="16" font-weight="460" fill="#243638">宽岗年限按有效任职合并去重，核对同段职责。</text>
+<text x="2001" y="2734" font-size="16" font-weight="460" fill="#243638">核实具体岗位与宽岗的关系，不反向推定专项经验。</text>
+<a href="人才推荐管理域架构.svg#runtime-inputs"><text x="2001" y="2776" font-size="14.5" font-weight="540" fill="#14655e" class="mono">查看选岗与多路召回  ↗</text></a>
+</g>
 </svg>

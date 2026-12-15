@@ -51,7 +51,7 @@ export const workspaceGroups = [
         name: 'knowledge',
         path: '/knowledge/mappings',
         title: '知识库运营',
-        description: '审核简历字段与知识库词条的映射。',
+        description: '跟踪自动归一、待补证问题、模型用量与词库发布。',
         icon: Collection,
       },
       {

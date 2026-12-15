@@ -8,13 +8,13 @@ from sqlalchemy import create_engine
 
 from app.core.config import Settings
 from app.prompts.talent import read_prompt
-from app.schemas.talent_occupational_facts import (
+from app.schemas.talent.occupational_facts import (
     ExperienceConfidenceCandidate,
     OccupationalFacts,
 )
-from app.services.talent.profile_assistance import ProfileAssistanceService
-from app.services.talent.profile_facts import _semantic_signals
-from app.services.talent.profile_semantics import (
+from app.services.talent.profile.assistance import ProfileAssistanceService
+from app.services.talent.profile.facts import _semantic_signals
+from app.services.talent.profile.semantics import (
     validate_experience_response,
     with_talent_semantics,
 )
@@ -59,6 +59,21 @@ def inputs():
             ]
         },
     }
+
+
+def same_resume_inputs():
+    frozen = inputs()
+    frozen["sources"] = frozen["sources"][:1]
+    first_work = frozen["facts"][WORK][0]
+    frozen["facts"] = {
+        WORK: [
+            first_work,
+            {"resume_id": 1, "id": 11, "work_content": "负责采购需求核对。"},
+            {"resume_id": 1, "id": 12, "work_content": "维护退款台账。"},
+        ],
+        PROJECT: [{"resume_id": 1, "id": 30, "project_content": "编制月度回款表。"}],
+    }
+    return frozen
 
 
 def occupation(*, covered=False):
@@ -139,6 +154,13 @@ def response(payload):
     )
 
 
+def empty_experience_results(episodes):
+    return [
+        {"experienceRef": episode["experienceRef"], "candidates": []}
+        for episode in episodes
+    ]
+
+
 def run_status(result):
     return {run.task: run.status for run in result.assistance.runs}
 
@@ -155,7 +177,7 @@ class ProfileAssistanceTests(unittest.TestCase):
         )
         return assistance.generate(frozen, occupation(covered=covered), self.engine)
 
-    def test_runs_only_eligible_episodes_in_parallel_and_checks_every_reference(self):
+    def test_groups_eligible_episodes_by_resume_in_parallel_and_checks_references(self):
         frozen = inputs()
         calls = []
         same_time = Barrier(2, timeout=5)
@@ -262,6 +284,137 @@ class ProfileAssistanceTests(unittest.TestCase):
         (observation,) = result.assistance.items
         self.assertEqual(observation.evidence[0].snippet, "整理结果供财务复核。")
         self.assertEqual(observation.evidence[0].revision, 5)
+
+    def test_one_request_for_work_and_projects_with_independent_evidence(self):
+        calls = []
+
+        def provider(request):
+            _, payload = request_content(request)
+            episodes = payload["experiences"]
+            rows = empty_experience_results(episodes)
+            calls.append([row["experienceRef"] for row in rows])
+            self.assertEqual({episode["sourceRef"] for episode in episodes}, {"s1"})
+            self.assertEqual(
+                [episode["kind"] for episode in episodes],
+                ["work", "work", "work", "project"],
+            )
+            original = next(
+                clip["id"]
+                for clip in episodes[0]["evidence"]
+                if clip["origin"] == "original"
+            )
+            observation = {
+                "category": "responsibility",
+                "evidenceId": original,
+                "excerpt": "整理结果供财务复核。",
+            }
+            rows[0]["observations"] = [observation]
+            rows[1]["observations"] = [observation]
+            return response({"experiences": rows[::-1]})
+
+        result = self.generate(same_resume_inputs(), provider)
+        self.assertEqual(calls, [["x1", "x2", "x3", "x4"]])
+        self.assertEqual(
+            [episode["status"] for episode in result.semantics["experiences"].values()],
+            ["completed", "partial", "completed", "completed"],
+        )
+        (observation,) = result.assistance.items
+        self.assertEqual(observation.evidence[0].record_id, "10")
+
+    def test_retries_only_missing_or_invalid_experiences_once(self):
+        calls = []
+
+        def provider(request):
+            _, payload = request_content(request)
+            rows = empty_experience_results(payload["experiences"])
+            calls.append([row["experienceRef"] for row in rows])
+            if len(calls) == 1:
+                first, _missing, duplicate, invalid = rows
+                return response(
+                    {
+                        "experiences": [
+                            first,
+                            duplicate,
+                            duplicate,
+                            invalid | {"candidates": None},
+                            {"experienceRef": "unrequested", "candidates": []},
+                            None,
+                        ]
+                    }
+                )
+            return response({"experiences": rows[:-1]})
+
+        result = self.generate(same_resume_inputs(), provider)
+        self.assertEqual(calls, [["x1", "x2", "x3", "x4"], ["x2", "x3", "x4"]])
+        self.assertEqual(
+            [episode["status"] for episode in result.semantics["experiences"].values()],
+            ["completed", "completed", "completed", "unavailable"],
+        )
+
+    def test_splits_long_input_before_sending_it(self):
+        frozen = same_resume_inputs()
+        frozen["facts"][WORK][1]["work_content"] = "负责核对采购需求及编号。" * 34
+        calls = []
+        batch_limit = 1700
+
+        def provider(request):
+            _, payload = request_content(request)
+            self.assertLessEqual(
+                len(json.dumps(payload, ensure_ascii=False).encode("utf-8")),
+                batch_limit,
+            )
+            rows = empty_experience_results(payload["experiences"])
+            calls.append([row["experienceRef"] for row in rows])
+            return response({"experiences": rows})
+
+        with patch(
+            "app.services.talent.profile.assistance._MAX_EXPERIENCE_BATCH_BYTES",
+            batch_limit,
+        ):
+            result = self.generate(frozen, provider)
+        self.assertGreater(len(calls), 1)
+        self.assertCountEqual(
+            [key for batch in calls for key in batch], ["x1", "x2", "x3", "x4"]
+        )
+        self.assertEqual(run_status(result)["experience"], "completed")
+
+    def test_splits_truncated_or_oversized_batch_into_smaller_requests(self):
+        failures = {
+            "output_truncated": httpx.Response(
+                200,
+                json={
+                    "choices": [{"message": {"content": ""}, "finish_reason": "length"}]
+                },
+            ),
+            "input_too_long": httpx.Response(
+                400,
+                json={
+                    "error": {"message": "Range of input length should be [1, 4096]"}
+                },
+            ),
+            "request_too_large": httpx.Response(413),
+        }
+
+        def check_batches(error):
+            calls = []
+
+            def provider(request):
+                _, payload = request_content(request)
+                rows = empty_experience_results(payload["experiences"])
+                calls.append([row["experienceRef"] for row in rows])
+                if len(rows) > 2:
+                    return error
+                return response({"experiences": rows})
+
+            result = self.generate(same_resume_inputs(), provider)
+            self.assertEqual(
+                calls, [["x1", "x2", "x3", "x4"], ["x1", "x2"], ["x3", "x4"]]
+            )
+            self.assertEqual(run_status(result)["experience"], "completed")
+
+        for reason, error in failures.items():
+            with self.subTest(reason=reason):
+                check_batches(error)
 
     def test_skips_complete_archive_and_episodes_without_new_evidence(self):
         frozen = inputs()
@@ -478,32 +631,41 @@ class ProfileAssistanceTests(unittest.TestCase):
 
         def provider(request):
             _, payload = request_content(request)
-            (episode,) = payload["experiences"]
-            if episode["kind"] == "project":
-                catalog, relation, field = "industry", "project_context", "project_name"
-            else:
-                self.assertEqual(episode["scope"], "current")
-                catalog, relation, field = "position", "stated_role", "position_title"
-            self.assertEqual(episode["missingCatalogs"], [catalog])
-            proof = next(clip for clip in episode["evidence"] if clip["field"] == field)
-            return response(
-                {
-                    "experiences": [
-                        {
-                            "experienceRef": episode["experienceRef"],
-                            "candidates": [
-                                {
-                                    "catalog": catalog,
-                                    "relation": relation,
-                                    "lookupTerm": proof["quote"],
-                                    "evidenceIds": [proof["id"]],
-                                    "basis": "结构化原字段",
-                                }
-                            ],
-                        }
-                    ]
-                }
-            )
+            self.assertEqual(len(payload["experiences"]), 2)
+            proposals = []
+            for episode in payload["experiences"]:
+                if episode["kind"] == "project":
+                    catalog, relation, field = (
+                        "industry",
+                        "project_context",
+                        "project_name",
+                    )
+                else:
+                    self.assertEqual(episode["scope"], "current")
+                    catalog, relation, field = (
+                        "position",
+                        "stated_role",
+                        "position_title",
+                    )
+                self.assertEqual(episode["missingCatalogs"], [catalog])
+                proof = next(
+                    clip for clip in episode["evidence"] if clip["field"] == field
+                )
+                proposals.append(
+                    {
+                        "experienceRef": episode["experienceRef"],
+                        "candidates": [
+                            {
+                                "catalog": catalog,
+                                "relation": relation,
+                                "lookupTerm": proof["quote"],
+                                "evidenceIds": [proof["id"]],
+                                "basis": "结构化原字段",
+                            }
+                        ],
+                    }
+                )
+            return response({"experiences": proposals})
 
         entries = {
             "industry": {
@@ -783,9 +945,11 @@ class ProfileAssistanceTests(unittest.TestCase):
         )
 
     def test_provider_failure_leaves_rules_available(self):
-        frozen = inputs()
+        frozen = same_resume_inputs()
+        calls = []
 
-        def provider(_):
+        def provider(request):
+            calls.append(request)
             return httpx.Response(503)
 
         result = self.generate(frozen, provider)
@@ -793,6 +957,7 @@ class ProfileAssistanceTests(unittest.TestCase):
             run_status(result),
             {"experience": "unavailable", "conflicts": "insufficient"},
         )
+        self.assertEqual(len(calls), 1)
         self.assertEqual(result.assistance.items, [])
         self.assertIs(with_talent_semantics(frozen, result.semantics), frozen)
 
@@ -892,13 +1057,12 @@ class ProfileAssistanceTests(unittest.TestCase):
                 }
             ]
         }
-        validated, _ = validate_experience_response(
+        validated = validate_experience_response(
             json.dumps(output),
-            "x1",
-            {"input": {"kind": "work"}, "proof": proof},
+            {"x1": {"input": {"kind": "work"}, "proof": proof}},
             safe_text=str.strip,
         )
-        status, candidates = validated["x1"]
+        status, candidates, _ = validated["x1"]
         self.assertEqual(status, "completed")
         self.assertEqual(
             [(item["confidence"], item["relevance"]) for item in candidates],
@@ -984,13 +1148,13 @@ class ProfileAssistanceTests(unittest.TestCase):
 
         def validate(draft):
             output = {"experiences": [{"experienceRef": "x1", "candidates": [draft]}]}
-            validated, _ = validate_experience_response(
+            validated = validate_experience_response(
                 json.dumps(output),
-                "x1",
-                {"input": {"kind": "project"}, "proof": proof},
+                {"x1": {"input": {"kind": "project"}, "proof": proof}},
                 safe_text=str.strip,
             )
-            return validated["x1"]
+            status, candidates, _ = validated["x1"]
+            return status, candidates
 
         stack_candidate = candidate | {
             "rawTerm": "Redis",

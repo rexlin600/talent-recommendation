@@ -3,7 +3,7 @@
 import json
 from hashlib import sha256
 
-from sqlalchemy import insert, select, update
+from sqlalchemy import select, update
 
 from app.common.constants.resume_constants import SEMANTIC_OCCURRENCE_PREFIX
 from app.common.util.resume_profile_util import redact_resume_text
@@ -98,7 +98,7 @@ def reviewed_references(connection, resume_id, profile):
         current["path"]: inherited["reference"]
         for current in occurrence_values(profile)
         if (inherited := previous.get(current["path"]))
-        and inherited["review_id"] is not None
+        and (inherited["review_id"] is not None or inherited.get("auto_revision"))
         and inherited["status"] in ("mapped", "ignored")
         and same_occurrence(inherited, current)
     }
@@ -107,23 +107,19 @@ def reviewed_references(connection, resume_id, profile):
 def sync_resume_mappings(
     connection, resume_id, profile, *, parse_task_id=None, backfill_parse_task_id=None
 ):
-    """Keep unresolved fields and applicable decisions under the parent résumé lock."""
+    """Keep directly matched fields, unresolved fields and applicable decisions under the parent résumé lock."""
     table = audit_kb_mapping_occurrence
     previous = _active_occurrences(connection, resume_id, lock=True)
     additions, retired = [], []
     for current in occurrence_values(profile):
         prior = previous.pop(current["path"], None)
-        unresolved = current["reference"] is None
         if prior is not None and (
             not same_occurrence(prior, current)
             or current["reference"] != prior["reference"]
-            or (not unresolved and prior["review_id"] is None)
         ):
             retired.append(prior["id"])
             prior = None
         if prior is None:
-            if not unresolved:
-                continue
             additions.append(
                 {
                     **current,
@@ -152,5 +148,7 @@ def sync_resume_mappings(
             update(table).where(table.c.id.in_(retired)).values(is_active=False)
         )
     if additions:
-        connection.execute(insert(table), additions)
+        from app.services.knowledge.locators import publish
+
+        publish(connection, additions)
     return len(additions)

@@ -2,7 +2,7 @@ import unittest
 from datetime import date
 from decimal import Decimal
 
-from app.services.talent.profile_career import career_metrics
+from app.services.talent.profile.career import career_metrics
 
 
 def role(key, company, start, end, title="工程师", **values):

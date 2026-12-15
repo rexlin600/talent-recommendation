@@ -5,6 +5,7 @@ import httpx
 
 from app.core.config import Settings
 from app.exception.errors import MissingSetting
+from app.services.knowledge.metering import provider_call
 
 
 class BailianClient:
@@ -33,20 +34,28 @@ class BailianClient:
         return result["choices"][0]["message"]["content"]
 
     def chat_json(
-        self, messages: list[dict[str, Any]], *, model: str, max_tokens: int
+        self,
+        messages: list[dict[str, Any]],
+        *,
+        model: str,
+        max_tokens: int,
+        domain: str = "job",
+        operation: str = "portrait",
     ) -> tuple[str | None, str | None]:
-        result = self._post(
-            self.settings.dashscope_compatible_base_url,
-            "chat/completions",
-            {
-                "model": model,
-                "messages": messages,
-                "max_tokens": max_tokens,
-                "response_format": {"type": "json_object"},
-                "temperature": 0,
-                "enable_thinking": False,
-            },
-        )
+        with provider_call(domain, operation, model) as stats:
+            result = self._post(
+                self.settings.dashscope_compatible_base_url,
+                "chat/completions",
+                {
+                    "model": model,
+                    "messages": messages,
+                    "max_tokens": max_tokens,
+                    "response_format": {"type": "json_object"},
+                    "temperature": 0,
+                    "enable_thinking": False,
+                },
+            )
+            stats["usage"] = result.get("usage")
         choice = result["choices"][0]
         message = choice["message"]
         if not isinstance(message, dict):
@@ -65,22 +74,32 @@ class BailianClient:
         return self.embed_many([text], text_type=text_type)[0]
 
     def embed_many(
-        self, texts: list[str], *, text_type: Literal["query", "document"]
+        self,
+        texts: list[str],
+        *,
+        text_type: Literal["query", "document"],
+        domain: Literal["job", "talent", "diagnostics"] = "diagnostics",
     ) -> list[list[float]]:
         if not 1 <= len(texts) <= 10:
             raise ValueError("The embedding request must contain one to ten texts")
-        result = self._post(
-            self.settings.dashscope_http_base_url,
-            "services/embeddings/text-embedding/text-embedding",
-            {
-                "model": self.settings.dashscope_embedding_model,
-                "input": {"texts": texts},
-                "parameters": {
-                    "dimension": self.settings.dashscope_embedding_dimension,
-                    "text_type": text_type,
+        with provider_call(
+            domain,
+            "embedding_" + text_type,
+            self.settings.dashscope_embedding_model,
+        ) as meter:
+            result = self._post(
+                self.settings.dashscope_http_base_url,
+                "services/embeddings/text-embedding/text-embedding",
+                {
+                    "model": self.settings.dashscope_embedding_model,
+                    "input": {"texts": texts},
+                    "parameters": {
+                        "dimension": self.settings.dashscope_embedding_dimension,
+                        "text_type": text_type,
+                    },
                 },
-            },
-        )
+            )
+            meter["usage"] = result.get("usage")
         embeddings = result["output"]["embeddings"]
         if (
             not isinstance(embeddings, list)

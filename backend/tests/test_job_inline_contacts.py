@@ -3,7 +3,7 @@
 import unittest
 
 from app.exception.errors import BusinessError
-from app.schemas.job import EditJob
+from app.schemas.job.archive import EditJob
 from app.services.job.service import JobService
 
 

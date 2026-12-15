@@ -1,4 +1,5 @@
 import unittest
+from dataclasses import replace
 from datetime import date, datetime
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
@@ -6,10 +7,10 @@ from unittest.mock import MagicMock, patch
 from pydantic import ValidationError
 
 from app.exception.errors import BusinessError
-from app.schemas.portrait_fit import CatalogTarget, ManualTarget
-from app.schemas.talent_occupational_facts import OccupationalFacts
-from app.schemas.talent_profile import ProfileEvidence
-from app.services.talent.job_fit import (
+from app.schemas.recommendation.fit import CatalogTarget, ManualTarget
+from app.schemas.talent.occupational_facts import OccupationalFacts
+from app.schemas.talent.profile import ProfileEvidence
+from app.services.recommendation.job_fit import (
     Criterion,
     _skill_duration,
     assess,
@@ -18,7 +19,7 @@ from app.services.talent.job_fit import (
     compare_job,
     manual_criterion,
 )
-from app.services.talent.recommendation import _fit_intent, _search_input
+from app.services.recommendation.windows import _fit_intent, _search_input
 
 
 def fact(label, basis, historical=False, refs=(), evidence=(), **fields):
@@ -75,9 +76,206 @@ def portrait_row(name, kind, *, tier="hard", **fields):
 
 
 class JobFitRules(unittest.TestCase):
+    def test_scoped_tenure_summary_includes_the_bound_without_changing_its_subject(
+        self,
+    ):
+        row = portrait_row("前端", "experience", unit="year", min_value=2)
+        (rule,) = catalog_criteria({"portrait_token": "active"}, [row])
+        self.assertEqual(
+            (rule.text, rule.subject), ("前端（至少 2 年工作经验）", "前端")
+        )
+
+    def test_industry_activity_and_duration_must_be_evidenced_by_the_same_work(self):
+        src = {"resumeId": "1", "revision": 1, "sourceType": "resume_work_experience"}
+
+        def work(idx, sector, duty, start):
+            return {
+                "kind": "work",
+                "historical": False,
+                "position": "销售专员",
+                "responsibilities": duty,
+                "startDate": start,
+                "endDate": "2025-12-31",
+                "startPrecision": 3,
+                "endPrecision": 3,
+                "industries": [
+                    {
+                        "relationship": "employer_industry",
+                        "origin": "resume_field",
+                        "name": sector,
+                        "evidence": sector,
+                    }
+                ],
+                "skills": [],
+                "source": src | {"recordId": str(idx)},
+            }
+
+        split = [
+            work(1, "饮料", "核算工资", "2020-01-01"),
+            work(2, "医疗", "日常负责门店拜访", "2020-01-01"),
+            work(3, "饮料", "协助同事整理门店拜访记录", "2020-01-01"),
+        ]
+        recent = work(4, "饮料", "日常负责门店拜访", "2025-07-01")
+        previous = work(5, "饮料", "长期负责走访终端门店", "2024-01-01")
+        rules = [
+            Criterion(
+                f"行业拜访 {m or 0} 个月",
+                False,
+                "饮料行业门店拜访",
+                "experience",
+                facet_code="EXP.EMPLOYMENT_HISTORY",
+                months_threshold=m,
+            )
+            for m in (None, 12)
+        ]
+
+        def evaluate(work_items):
+            occupational = OccupationalFacts.model_validate(
+                {
+                    "experiences": work_items,
+                    "industryDurations": [],
+                    "credentials": [],
+                    "jobIntentOptions": [],
+                }
+            )
+            profile = SimpleNamespace(
+                feature_groups=[], occupational_facts=occupational
+            )
+            return compare_criteria(profile, rules, None, date(2026, 1, 1), strict=True)
+
+        self.assertEqual([r.state for r in evaluate(split)], ["unknown", "unknown"])
+        stated, duration = evaluate(split + [recent])
+        self.assertEqual((stated.state, duration.state), ("supported", "partial"))
+        self.assertEqual([p.record_id for p in duration.evidence], ["4"])
+        self.assertEqual(
+            [r.state for r in evaluate(split + [previous])], ["supported", "supported"]
+        )
+        single = work(6, "饮料", "参加过一次门店拜访", "2020-01-01")
+        self.assertEqual(evaluate([single])[1].state, "partial")
+
+    def test_required_arrangements_use_the_whole_clause_and_current_explicit_answers(
+        self,
+    ):
+        header = {"portrait_token": "v", "title": "销售", "work_city_code": "610100"}
+        source = {
+            "sourceType": "resume_intent",
+            "recordId": "5",
+            "resumeId": "1",
+            "revision": 2,
+        }
+        today = date(2026, 12, 12)
+
+        def evaluate(label, *options, tier="hard"):
+            row = portrait_row(
+                label,
+                "work_schedule",
+                id=7,
+                tier=tier,
+                use_rank=tier != "hard",
+                evidence=[
+                    {
+                        "source_table": "job_qualification",
+                        "source_id": 8,
+                        "field": "qualification_text",
+                        "quote": label,
+                    }
+                ],
+            )
+            rules = list(catalog_criteria(header, [row], enforce_published_hard=True))
+            occupation = OccupationalFacts(
+                experiences=[],
+                industry_durations=[],
+                credentials=[],
+                job_intent_options=[dict(option, source=source) for option in options],
+            )
+            portrait = SimpleNamespace(feature_groups=[], occupational_facts=occupation)
+            return compare_criteria(
+                portrait, rules, None, today, strict=True, job_header=header
+            )[0]
+
+        yes = {"nightShiftAcceptance": True}
+        no = {"nightShiftAcceptance": False}
+        self.assertEqual(evaluate("必须接受夜班", yes).evidence[0].record_id, "5")
+        self.assertEqual(
+            evaluate("必须接受夜班", yes | {"role": {"name": "销售"}}).state,
+            "supported",
+        )
+        self.assertEqual(evaluate("必须接受夜班", no).state, "gap")
+        self.assertEqual(evaluate("必须接受夜班", {}).state, "unknown")
+        self.assertEqual(evaluate("必须接受夜班", yes, no).state, "unknown")
+        self.assertEqual(
+            evaluate("必须接受夜班", no | {"role": {"name": "程序员"}}).state, "unknown"
+        )
+        self.assertEqual(
+            evaluate("必须接受夜班", yes | {"location": {"code": "110100"}}).state,
+            "unknown",
+        )
+        self.assertEqual(
+            evaluate("必须接受夜班", yes | {"reportedOn": "2027-01-01"}).state,
+            "unknown",
+        )
+        self.assertEqual(evaluate("必须接受夜班和轮班", yes).state, "partial")
+        self.assertEqual(evaluate("必须接受夜班或轮班", no).state, "unknown")
+        self.assertEqual(
+            evaluate(
+                "必须接受夜班或轮班", no | {"rotatingShiftAcceptance": True}
+            ).state,
+            "supported",
+        )
+        self.assertEqual(
+            evaluate(
+                "必须接受长期驻场西安", {"onSiteAssignmentAcceptance": True}
+            ).state,
+            "unknown",
+        )
+        self.assertEqual(
+            evaluate(
+                "必须接受长期驻场西安", {"onSiteAssignmentAcceptance": False}
+            ).state,
+            "gap",
+        )
+        self.assertEqual(
+            evaluate("必须接受长期出差", {"travelAcceptance": True}).state, "unknown"
+        )
+        self.assertEqual(
+            evaluate("必须接受长期出差", {"travelAcceptance": False}).state, "gap"
+        )
+        self.assertEqual(
+            evaluate("必须接受长期出差", {"maxTravelDaysPerMonth": 0}).state, "gap"
+        )
+        self.assertEqual(
+            evaluate(
+                "必须接受每月出差至少8天",
+                {"travelAcceptance": True, "maxTravelDaysPerMonth": 5},
+            ).state,
+            "gap",
+        )
+        preferred = evaluate("能够接受夜班者优先", yes, tier="preferred")
+        self.assertEqual(
+            (preferred.state, preferred.required, preferred.use_rank),
+            ("supported", False, True),
+        )
+
+    def test_stage_restrictions_never_change_recommendations(self):
+        rows = [
+            portrait_row(label, "candidate_stage")
+            for label in ("不接受实习生", "不接受应届生", "不接受在校生")
+        ]
+        for strict in (True, False):
+            self.assertEqual(
+                list(
+                    catalog_criteria(
+                        {"portrait_token": "v"},
+                        rows,
+                        enforce_published_hard=strict,
+                    )
+                ),
+                [],
+            )
+
     def test_education_permission_is_neither_a_gate_nor_a_preference(self):
-        from app.dao.job_requirements import requirement_uses
-        from app.services.talent.job_fit import published_hard_requirement
+        from app.dao.job.requirements import requirement_uses
+        from app.services.recommendation.job_fit import published_hard_requirement
 
         for label in ("接受自考学历", "自考学历亦可接受", "学习方式不限"):
             for tier in ("hard", "preferred", "tag"):
@@ -105,7 +303,7 @@ class JobFitRules(unittest.TestCase):
 
         for label in ("只接受全日制", "不接受自考学历", "接受自考学历，但必须全日制"):
             with self.subTest(restriction=label):
-                self.assertTrue(
+                self.assertFalse(
                     published_hard_requirement(portrait_row(label, "education_mode"))
                 )
 
@@ -244,6 +442,70 @@ class JobFitRules(unittest.TestCase):
         self.assertIn("至少 9 个月", item.observation)
         self.assertEqual(len(item.evidence), 3)
 
+    def test_industry_tenure_cannot_be_borrowed_from_a_different_role_or_industry(self):
+        source = {
+            "resumeId": "1",
+            "revision": 1,
+            "sourceType": "resume_work_experience",
+        }
+        rows = [
+            ("汽车", "销售代表", "2025-01-01", "2025-06-30"),
+            ("汽车", "软件开发", "2019-01-01", "2022-01-01"),
+            ("零售", "销售代表", "2022-01-01", "2024-01-01"),
+        ]
+        work = [
+            {
+                "kind": "work",
+                "historical": False,
+                "position": role,
+                "startDate": start,
+                "endDate": end,
+                "startPrecision": 3,
+                "endPrecision": 3,
+                "industries": [
+                    {
+                        "relationship": "employer_industry",
+                        "origin": "resume_field",
+                        "name": industry,
+                        "evidence": industry,
+                    }
+                ],
+                "skills": [],
+                "source": source | {"recordId": str(i)},
+            }
+            for i, (industry, role, start, end) in enumerate(rows, 1)
+        ]
+        facts = OccupationalFacts.model_validate(
+            {
+                "experiences": work,
+                "industryDurations": [],
+                "credentials": [],
+                "jobIntentOptions": [],
+            }
+        )
+        rules = [
+            Criterion(
+                f"汽车行业销售满{n}个月",
+                True,
+                "汽车行业销售",
+                "role",
+                facet_code="ROLE.POSITION",
+                months_threshold=n,
+            )
+            for n in (6, 12)
+        ]
+        assessed = compare_criteria(
+            SimpleNamespace(feature_groups=[], occupational_facts=facts),
+            rules,
+            None,
+            date(2026, 1, 1),
+            strict=True,
+        )
+        self.assertEqual([r.state for r in assessed], ["supported", "partial"])
+        self.assertTrue(
+            all([e.record_id for e in r.evidence] == ["1"] for r in assessed)
+        )
+
     def test_skill_span_needs_explicit_continuous_use_before_counting_period(self):
         as_of = date(2026, 12, 8)
         occupation = OccupationalFacts.model_validate(
@@ -341,7 +603,7 @@ class JobFitRules(unittest.TestCase):
         criteria = list(catalog_criteria({"portrait_token": "current"}, rows))
         for code, expected in (
             ("110105", "supported"),
-            ("110108", "gap"),
+            ("110108", "unknown"),
             ("110000", "unknown"),
         ):
             with self.subTest(code=code):
@@ -426,6 +688,13 @@ class JobFitRules(unittest.TestCase):
                     ].state,
                     "unknown",
                 )
+        blank = [source_proof("resume_basic", 1, "  ")]
+        self.assertEqual(
+            compare_criteria(
+                profile, [rule], 20, today, strict=True, work_evidence=blank
+            )[0].state,
+            "unknown",
+        )
         proof = [source_proof("resume_basic", 1, "归档总工龄 20 个月")]
         self.assertEqual(
             compare_criteria(
@@ -475,8 +744,8 @@ class JobFitRules(unittest.TestCase):
 
     def test_simple_alternative_matches_one_branch_without_combining_conjunction(self):
         rows = [
-            portrait_row("Excel 或 Python", "tool"),
-            portrait_row("Excel 或 Python 且能带队", "tool"),
+            portrait_row("Excel 或 Python", "tool", tier="preferred"),
+            portrait_row("Excel 或 Python 且能带队", "tool", tier="preferred"),
             portrait_row("本科及以上或大专", "education", tier="hard"),
         ]
         criteria = list(catalog_criteria({"portrait_token": "current"}, rows))
@@ -505,9 +774,9 @@ class JobFitRules(unittest.TestCase):
             portrait, criteria, None, date(2026, 12, 5), strict=True
         )
         self.assertEqual(
-            [item.state for item in results], ["supported", "unknown", "supported"]
+            [item.state for item in results], ["supported", "supported", "unknown"]
         )
-        self.assertTrue(all(item.required for item in results))
+        self.assertEqual([item.required for item in results], [True, False, False])
 
     def test_education_mode_and_language_grade_require_same_comparable_disclosure(self):
         rules = list(
@@ -779,8 +1048,88 @@ class JobFitRules(unittest.TestCase):
             ),
         )
 
+    def test_specialty_service_duration_requires_dated_dedicated_work(self):
+        rule = Criterion(
+            "客服工作满一年",
+            True,
+            "客户服务",
+            "experience",
+            facet_code="EXP.EMPLOYMENT_HISTORY",
+            months_threshold=12,
+        )
+        for title, expected in (
+            ("手机部客服 （客服专员）", "supported"),
+            ("语音客服 | 投诉客服", "supported"),
+            ("网络客服", "supported"),
+            ("网络客服实习生", "unknown"),
+            ("招聘客服", "unknown"),
+            ("网络客服助理", "unknown"),
+            ("客服 （信用卡销售）", "unknown"),
+            ("客服系统开发", "unknown"),
+        ):
+            with self.subTest(title=title):
+                portrait = self.occupation(
+                    "work",
+                    position=title,
+                    startDate="2019-01-01",
+                    startPrecision=3,
+                    endDate="2021-12-31",
+                    endPrecision=3,
+                    responsibilities="协助处理客户咨询",
+                )
+                (result,) = compare_criteria(
+                    portrait, [rule], 120, date(2026, 1, 1), strict=True
+                )
+                self.assertEqual(result.state, expected)
+
+    def test_uncoded_work_titles_can_prove_a_role_and_dated_specialty(self):
+        as_of = date(2026, 12, 12)
+        role = Criterion(
+            "客服经验满一年",
+            True,
+            "客服",
+            "role",
+            ref="CS",
+            facet_code="ROLE.POSITION",
+            months_threshold=12,
+        )
+        dates = {"startDate": "2020-01-01", "startPrecision": 3, "endPrecision": 3}
+        for title, code, end, expected in [
+            ("客服", None, "2021-12-31", "supported"),
+            ("客服", None, "2020-06-30", "partial"),
+            ("客服", "CONFLICTING", "2021-12-31", "unknown"),
+            ("客服经理助理", None, "2021-12-31", "unknown"),
+        ]:
+            with self.subTest(title=title, code=code, end=end):
+                person = self.occupation(
+                    "work", position=title, positionCode=code, endDate=end, **dates
+                )
+                (row,) = compare_criteria(person, [role], 100, as_of, strict=True)
+                self.assertEqual(row.state, expected)
+                self.assertEqual(
+                    [proof.record_id for proof in row.evidence],
+                    [] if expected == "unknown" else ["23"],
+                )
+
+        specialty = Criterion(
+            "风电运维相关经验",
+            True,
+            "风电运维相关经验",
+            "experience",
+            facet_code="EXP.EMPLOYMENT_HISTORY",
+        )
+        for title, note, expected in [
+            ("风电运维工程师", "", "supported"),
+            ("风电运维经理助理", "未曾负责风电运维", "unknown"),
+            ("人事专员", "同事负责风电运维", "unknown"),
+        ]:
+            with self.subTest(title=title, note=note):
+                person = self.occupation("work", position=title, responsibilities=note)
+                (row,) = compare_criteria(person, [specialty], 100, as_of, strict=True)
+                self.assertEqual(row.state, expected)
+
     def test_recall_preserves_distinct_condition_dimensions(self):
-        terms, references, vector_terms = _search_input(
+        terms, references = _search_input(
             [
                 portrait_row("岗位经验不限", "experience", dimension="industry_role"),
                 portrait_row("工作经验不限", "experience", dimension="industry_role"),
@@ -820,7 +1169,7 @@ class JobFitRules(unittest.TestCase):
         self.assertNotIn("工作经验不限", terms)
         self.assertNotIn("岗位经验不限", terms)
         self.assertNotIn("重大风险", terms)
-        self.assertEqual(vector_terms[:4], ["Excel", "英语", "客户经理", "高压电工证"])
+        self.assertTrue({"Excel", "英语", "客户经理", "高压电工证"}.issubset(terms))
         self.assertEqual(
             references,
             {
@@ -862,14 +1211,23 @@ class JobFitRules(unittest.TestCase):
                 {"portrait_token": "current"},
                 [
                     portrait_row(
-                        "至少2年医药行业经验", "industry", min_value=2, unit="year"
+                        "至少2年医药行业经验",
+                        "industry",
+                        tier="preferred",
+                        min_value=2,
+                        unit="year",
                     ),
                     portrait_row(
-                        "至少3年医药行业经验", "industry", min_value=3, unit="year"
+                        "至少3年医药行业经验",
+                        "industry",
+                        tier="preferred",
+                        min_value=3,
+                        unit="year",
                     ),
                     portrait_row(
                         "至少2年医药项目经验",
                         "industry",
+                        tier="preferred",
                         concept_code="MED",
                         min_value=2,
                         unit="year",
@@ -957,6 +1315,13 @@ class JobFitRules(unittest.TestCase):
                 ],
             )
         )
+        optional = compare_criteria(portrait, criteria, None, today)
+        self.assertTrue(all(not item.required for item in optional))
+        self.assertCountEqual(
+            [item.state for item in optional], ["supported", "unknown"]
+        )
+        # Exercise the low-level all-required episode check separately from catalog policy.
+        criteria = [replace(rule, required=True, tier="hard") for rule in criteria]
         partial = compare_criteria(portrait, criteria, None, today)
         self.assertEqual([item.state for item in partial], ["unknown", "unknown"])
         self.assertTrue(all(item.experience_group == "clinical" for item in partial))
@@ -1293,6 +1658,32 @@ class JobFitRules(unittest.TestCase):
             with self.subTest(facts=facts):
                 self.assertEqual(self.result("QS100"), expected)
 
+    def test_catalog_references_support_rankings_without_external_links(self):
+        self.facts = [
+            fact(
+                "院校",
+                "school_directory",
+                refs=[("school", "3")],
+                qsRank="并列第 36 名",
+                qsEdition="2027",
+            ),
+            fact(
+                "公司",
+                "employer_distinction",
+                refs=[("company", "7")],
+                company="公司",
+                listing="《财富》中国500强",
+                listingYear="2026",
+                listingRank="26",
+            ),
+        ]
+        self.assertEqual(self.result("QS100"), "supported")
+        self.assertEqual(self.result("名企背景"), "supported")
+        self.facts[0].catalog_refs[0].catalog = "major"
+        self.facts[1].catalog_refs[0].catalog = "industry"
+        self.assertEqual(self.result("QS100"), "unknown")
+        self.assertEqual(self.result("名企背景"), "unknown")
+
     def test_annual_listings_need_a_citable_source(self):
         self.facts = [
             fact("院校", "school_directory", qsRank="第 36 名", qsEdition="2027"),
@@ -1467,17 +1858,81 @@ class JobFitRules(unittest.TestCase):
                     assess(rule, evidence, None, date.today())[0], expected
                 )
 
-    @patch("app.services.talent.job_fit.read_job_requirements")
-    @patch("app.services.talent.job_fit.read_current_profile")
-    @patch("app.services.talent.job_fit.read_published_match_facts", return_value=None)
+    @patch("app.services.recommendation.job_fit.read_job_requirements")
+    @patch("app.services.recommendation.job_fit.read_published_match_facts")
     @patch(
-        "app.services.talent.job_fit.current_publications",
+        "app.services.recommendation.job_fit.current_publications",
         return_value={1: {"profile_id": 1, "profile_version": 2}},
     )
     @patch(
-        "app.services.talent.job_fit.database_now", return_value=datetime(2026, 12, 8)
+        "app.services.recommendation.job_fit.database_now",
+        return_value=datetime(2026, 12, 8),
     )
-    def test_catalog_duplicates_keep_required_and_distinct_thresholds(
+    def test_catalog_comparison_exposes_current_occupational_targets_and_source(
+        self, clock, publications, snapshot, jobs
+    ):
+        proof = {
+            "source_table": "job_basic",
+            "source_id": "3",
+            "field": "title",
+            "quote": "仓库管理员",
+        }
+        signal = {"label": "仓库管理员", "concept_code": None, "evidence": proof}
+        jobs.return_value = (
+            {"title": "仓库管理员", "occupational_target": {"positions": [signal]}},
+            [],
+        )
+        person = self.occupation("work", position="仓库管理员")
+        person.total_work_months, person.work_evidence = None, []
+        snapshot.return_value = person
+        job = CatalogTarget(kind="catalog", expected_profile_version=2, job_id="3")
+        compared = compare_job(MagicMock(), 1, job)
+        self.assertEqual(
+            compared.occupational_target.positions[0].evidence.quote, "仓库管理员"
+        )
+        self.assertEqual(
+            [
+                (m.dimension, m.matched, m.evidence.record_id)
+                for m in compared.occupational_matches
+            ],
+            [("position", "仓库管理员", "23")],
+        )
+        other = self.occupation("work", position="医生")
+        other.total_work_months, other.work_evidence = None, []
+        snapshot.return_value = other
+        self.assertEqual(compare_job(MagicMock(), 1, job).occupational_matches, [])
+        manual = ManualTarget(
+            kind="manual",
+            title="仓库管理员",
+            expected_profile_version=2,
+            required=["Excel"],
+        )
+        self.assertIsNone(compare_job(MagicMock(), 1, manual).occupational_target)
+        optional = ManualTarget(
+            kind="manual",
+            title="仓库管理员",
+            expected_profile_version=2,
+            required=[],
+            bonus=["熟练使用 Excel"],
+        )
+        result = compare_job(MagicMock(), 1, optional).results
+        self.assertEqual([(row.required, row.tier) for row in result], [(False, "tag")])
+
+    @patch("app.services.recommendation.job_fit.read_job_requirements")
+    @patch("app.services.recommendation.job_fit.read_current_profile")
+    @patch(
+        "app.services.recommendation.job_fit.read_published_match_facts",
+        return_value=None,
+    )
+    @patch(
+        "app.services.recommendation.job_fit.current_publications",
+        return_value={1: {"profile_id": 1, "profile_version": 2}},
+    )
+    @patch(
+        "app.services.recommendation.job_fit.database_now",
+        return_value=datetime(2026, 12, 8),
+    )
+    def test_legacy_skill_duplicates_are_preferences_with_distinct_thresholds(
         self, clock, publications, snapshot, read, jobs
     ):
         read.return_value = SimpleNamespace(
@@ -1497,17 +1952,21 @@ class JobFitRules(unittest.TestCase):
                 self.assertEqual(result.title, "测试岗位")
                 self.assertEqual(
                     [(r.requirement, r.required) for r in result.results],
-                    [("Excel", True), ("Excel · 熟练", False)],
+                    [("Excel", False), ("Excel · 熟练", False)],
                 )
 
-    @patch("app.services.talent.job_fit.read_current_profile")
-    @patch("app.services.talent.job_fit.read_published_match_facts", return_value=None)
+    @patch("app.services.recommendation.job_fit.read_current_profile")
     @patch(
-        "app.services.talent.job_fit.current_publications",
+        "app.services.recommendation.job_fit.read_published_match_facts",
+        return_value=None,
+    )
+    @patch(
+        "app.services.recommendation.job_fit.current_publications",
         return_value={1: {"profile_id": 1, "profile_version": 2}},
     )
     @patch(
-        "app.services.talent.job_fit.database_now", return_value=datetime(2026, 12, 8)
+        "app.services.recommendation.job_fit.database_now",
+        return_value=datetime(2026, 12, 8),
     )
     def test_stale_unpublished_and_historical_facts_cannot_confirm_a_requirement(
         self, clock, publications, snapshot, read
@@ -1543,7 +2002,7 @@ class JobFitRules(unittest.TestCase):
         comparison = compare_job(engine, 1, target)
         self.assertEqual(
             [(r.state, r.required) for r in comparison.results],
-            [("unknown", True), ("supported", True)],
+            [("unknown", False), ("supported", False)],
         )
         for state, version in ((2, 3), (3, 2), (6, 2)):
             portrait.state, portrait.profile_version = state, version

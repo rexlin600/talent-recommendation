@@ -10,21 +10,24 @@ from time import monotonic, sleep
 from unittest.mock import patch
 from urllib.parse import urlsplit
 from uuid import uuid4
-from xml.etree import ElementTree
 from zipfile import ZipFile
+
+from cryptography.fernet import Fernet
+from fastapi.testclient import TestClient
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import select, text, update
 
 from app.apps.web.main import create_app
 from app.cli.object_storage_cli import ObjectStore
 from app.common.enums.resume_enums import ParseStatus, ResumeStatus
 from app.common.util.database_util import database_lock
-from app.common.util.file_util import original_key
 from app.core.config import Settings
 from app.core.database.engine import database_engine
-from app.dao.parsing import add_progress
-from app.dao.resume import ResumeDAO
-from app.dao.resume_contacts import resume_contact_rows
-from app.dao.resume_skill_levels import skill_archive_code
-from app.dao.system import ExportDAO, write_operation_log
+from app.dao.parsing.batches import add_progress
+from app.dao.resume.archive import ResumeDAO
+from app.dao.resume.contacts import resume_contact_rows
+from app.dao.resume.skill_levels import skill_archive_code
+from app.dao.system.operations import write_operation_log
 from app.exception.error_codes import ErrorCode
 from app.exception.resume_errors import CloudError
 from app.models.resume import (
@@ -42,14 +45,9 @@ from app.models.resume import (
     resume_skill,
     resume_work_experience,
 )
-from app.models.system import sys_export_item
 from app.schemas.resume.parsing import ParseOutcome
 from app.schemas.resume.profile import ResumeProfile
 from app.schemas.resume.response import EvidenceItem
-from cryptography.fernet import Fernet
-from fastapi.testclient import TestClient
-from httpx import ASGITransport, AsyncClient
-from sqlalchemy import select, text, update
 
 BASE = "/v1/resumes"
 PHONE = "13800138000"
@@ -120,7 +118,9 @@ class ResumeWorkflowTests(unittest.TestCase):
         key = batch_key or str(uuid4())
         response = self.client.post(
             BASE + "/batches",
-            data={"metadata": json.dumps({"batchKey": key})},
+            data={
+                "metadata": json.dumps({"batchKey": key, "identityMatchAllowed": False})
+            },
             files=[("files", (name, body, media)) for name, body, media in files],
         )
         return self.envelope(response, want)
@@ -142,6 +142,7 @@ class ResumeWorkflowTests(unittest.TestCase):
                 "sourceKey": source_key,
                 "profile": profile,
                 "authorized": True,
+                "identityMatchAllowed": False,
             },
         )
         return self.envelope(response, want)
@@ -198,25 +199,6 @@ class ResumeWorkflowTests(unittest.TestCase):
     def attempts(self, resume_id):
         return self.envelope(self.client.get(f"{BASE}/{resume_id}/parse-tasks"))
 
-    def export(self, kind, *resume_ids, want=202):
-        return self.envelope(
-            self.client.post(
-                BASE + "/exports",
-                json={
-                    "kind": kind,
-                    "resumeIds": list(resume_ids),
-                },
-            ),
-            want,
-        )
-
-    def export_result(self, export_id):
-        path = f"{BASE}/exports/{export_id}"
-        return self.wait_for(
-            lambda: self.envelope(self.client.get(path)),
-            lambda data: data["status"] in {"failed", "ready"},
-        )
-
     def wait_for(self, fetch, condition):
         deadline = monotonic() + 12
         while monotonic() < deadline:
@@ -251,7 +233,11 @@ class ResumeWorkflowTests(unittest.TestCase):
                 .where(resume.c.id == int(resume_id))
                 .values(status=ResumeStatus.PARSING),
             )
-            previous = connection.scalar(select(resume_parse_task.c.status).where(resume_parse_task.c.id == int(task_id)))
+            previous = connection.scalar(
+                select(resume_parse_task.c.status).where(
+                    resume_parse_task.c.id == int(task_id)
+                )
+            )
             connection.execute(
                 update(resume_parse_task)
                 .where(resume_parse_task.c.id == int(task_id))
@@ -262,7 +248,9 @@ class ResumeWorkflowTests(unittest.TestCase):
                     lease_expire_at=datetime(2000, 1, 1, 0, 1),
                 ),
             )
-            add_progress(connection, int(task_id), old=previous, new=ParseStatus.RUNNING)
+            add_progress(
+                connection, int(task_id), old=previous, new=ParseStatus.RUNNING
+            )
 
     def make_retry_due(self, task_id):
         with self.engine.begin() as connection:
@@ -309,6 +297,87 @@ class ResumeWorkflowTests(unittest.TestCase):
         self.assertIn("no-store", evidence.headers["Cache-Control"])
         self.envelope(evidence)
         self.assertNotIn(PHONE, evidence.text)
+
+    def test_optional_field_errors_preserve_warnings_and_allow_automatic_assignment(
+        self,
+    ):
+        phone = f"139{uuid4().int % 10**8:08d}"
+        source = f"姓名：林样例\n电话号码：{phone}\n出生日期：6.15\n主页：www.example.invalid\n公司：示例公司"
+        payload = {
+            "profile": {
+                "basic": {"name": "林样例", "birthMonth": 6, "birthDay": 15},
+                "contacts": [{"contactType": 1, "value": phone}],
+                "work": [{"companyName": "示例公司"}],
+                "links": [{"linkType": 1, "url": "www.example.invalid"}],
+            },
+            "evidence": [
+                {"field": "basic.name", "quote": "林样例"},
+                {"field": "contacts.0.value", "quote": phone},
+                {"field": "work.0.companyName", "quote": "公司：示例公司"},
+                {"field": "links.0.url", "quote": "www.example.invalid"},
+            ],
+        }
+        batch = self.envelope(
+            self.client.post(
+                BASE + "/batches",
+                data={
+                    "metadata": json.dumps(
+                        {"batchKey": str(uuid4()), "identityMatchAllowed": True}
+                    )
+                },
+                files=[("files", ("sample.txt", source.encode(), "text/plain"))],
+            ),
+            202,
+        )
+        resume_id = batch["items"][0]["resumeId"]
+        with (
+            patch.object(self.settings, "resume_parser_cloud_enabled", True),
+            patch.object(
+                self.service.parser.cloud,
+                "mapping",
+                return_value=(json.dumps(payload), False),
+            ) as mapping,
+        ):
+            (draft,) = self.parse([resume_id])
+        mapping.assert_called_once()
+        self.assertEqual(draft["latestTask"]["status"], ParseStatus.SUCCEEDED)
+        self.assertEqual(draft["status"], ResumeStatus.PARSED)
+        self.assertIsNotNone(draft["talentId"])
+        self.assertEqual(draft["talentOutcome"], "new")
+        self.assertIsNone(draft["profile"]["basic"]["birthDay"])
+        self.assertEqual(draft["profile"]["work"][0]["companyName"], "示例公司")
+        self.assertEqual(draft["profile"]["links"], [])
+        task_id = draft["latestTask"]["id"]
+        response = self.client.get(f"{BASE}/{resume_id}/parse-tasks/{task_id}/evidence")
+        self.assertNotIn(phone, response.text)
+        evidence = self.envelope(response)
+        self.assertTrue(any("个人作品" in w for w in evidence["warnings"]))
+        self.assertTrue(any("出生日期" in w for w in evidence["warnings"]))
+        self.assertFalse(
+            any(e["field"].startswith("links.") for e in evidence["evidence"])
+        )
+
+    def test_anonymous_fallback_keeps_school_and_requires_name_before_confirmation(
+        self,
+    ):
+        source = "个人简历\n教育经历\n学校：示例大学\n工作经历\n客户电话：13800138000"
+        batch = self.upload([("匿名.txt", source.encode(), "text/plain")])
+        resume_id = batch["items"][0]["resumeId"]
+        with (
+            patch.object(self.settings, "resume_parser_cloud_enabled", True),
+            patch.object(
+                self.service.parser.cloud, "mapping", return_value=("bad", False)
+            ),
+        ):
+            (draft,) = self.parse([resume_id])
+        self.assertEqual(draft["status"], ResumeStatus.REVIEW)
+        self.assertIsNone(draft["profile"]["basic"]["name"])
+        self.assertEqual(draft["profile"]["education"][0]["schoolName"], "示例大学")
+        self.assertEqual(draft["profile"]["contacts"], [])
+        error = self.confirm(draft, want=422)
+        self.assertEqual(error["errorCode"], ErrorCode.INVALID_REQUEST.value)
+        self.assertEqual(error["errorMsg"], "确认入库前请填写姓名")
+        self.assertIsNone(self.detail(resume_id)["talentId"])
 
     def test_parse_source_preserves_quotes_and_validates_the_task(self):
         name = f"证据复核{uuid4().hex}"
@@ -366,9 +435,7 @@ class ResumeWorkflowTests(unittest.TestCase):
         snapshot = resume_parse_snapshot.c
         with self.engine.begin() as connection:
             data = connection.scalar(
-                select(snapshot.parsed_json).where(
-                    snapshot.id == int(task_id)
-                )
+                select(snapshot.parsed_json).where(snapshot.id == int(task_id))
             )
             self.assertNotIn("source_wx01", json.dumps(data))
             self.assertTrue(data.pop("evidence_cipher"))
@@ -448,7 +515,8 @@ class ResumeWorkflowTests(unittest.TestCase):
         self.assertFalse(masked["contactsMaskedInEvidence"])
 
     def test_paste_preserves_exact_input_and_exposes_masked_source_before_mapping(self):
-        raw = " \r\n姓名：粘贴测试候选人\r\n手机号：13800138000\r\n公司：测试企业\r\n  "
+        phone = f"139{uuid4().int % 10**8:08d}"
+        raw = f" \r\n姓名：粘贴测试候选人\r\n手机号：{phone}\r\n公司：测试企业\r\n  "
         payload = {"requestKey": uuid4().hex, "text": raw}
         with patch.object(self.service, "schedule_parse_dispatch") as dispatch:
             receipt = self.envelope(
@@ -469,7 +537,7 @@ class ResumeWorkflowTests(unittest.TestCase):
         self.assertTrue(self.attempts(resume_id)[0]["hasSnapshot"])
         path = f"{BASE}/{resume_id}/parse-tasks/{task_id}/source"
         masked = self.envelope(self.client.get(path, params={"maskContacts": "true"}))
-        self.assertEqual(masked["rawText"], raw.replace(PHONE, "****"))
+        self.assertEqual(masked["rawText"], raw.replace(phone, "****"))
         self.assertEqual(masked["evidence"], [])
         original = self.client.get(f"{BASE}/{resume_id}/original")
         self.assertEqual(original.content, raw.encode("utf-8"))
@@ -478,9 +546,19 @@ class ResumeWorkflowTests(unittest.TestCase):
         claimed = archive.claim(int(resume_id), int(task_id), "paste-worker", 360)
         self.assertEqual(claimed["reusable_raw_text"], raw)
         self.assertTrue(self.service._parse_one(claimed, int(task_id), "paste-worker"))
-        self.assertEqual(
-            self.detail(resume_id)["latestTask"]["status"], ParseStatus.SUCCEEDED
-        )
+        parsed = self.detail(resume_id)
+        self.assertEqual(parsed["latestTask"]["status"], ParseStatus.SUCCEEDED)
+        parsing, mapping = parsed["parseConsumption"], parsed["mappingConsumption"]
+        times = [
+            datetime.fromisoformat(stage[key])
+            for stage in (parsing, mapping)
+            for key in ("startedAt", "finishedAt")
+        ]
+        self.assertEqual(times, sorted(times))
+        self.assertEqual((parsing["totalTokens"], mapping["totalTokens"]), (0, 0))
+        self.assertIs(parsed["identityMatchAllowed"], True)
+        self.assertEqual(parsed["status"], ResumeStatus.PARSED)
+        self.assertEqual(parsed["talentOutcome"], "new")
         self.assertEqual(self.envelope(self.client.get(path))["rawText"], raw)
 
     def test_file_source_checkpoint_survives_unexpected_mapping_failure_and_can_retry(
@@ -667,9 +745,7 @@ class ResumeWorkflowTests(unittest.TestCase):
         snapshot = resume_parse_snapshot.c
         with self.engine.begin() as connection:
             data = connection.scalar(
-                select(snapshot.parsed_json).where(
-                    snapshot.id == int(task_id)
-                )
+                select(snapshot.parsed_json).where(snapshot.id == int(task_id))
             )
             data.pop("evidence_cipher")
             connection.execute(
@@ -740,7 +816,7 @@ class ResumeWorkflowTests(unittest.TestCase):
                 )
 
         with (
-            patch("app.apps.web.api.resume_upload.MAX_BODY_BYTES", len(prefix) + 8),
+            patch("app.apps.web.api.resume.upload.MAX_BODY_BYTES", len(prefix) + 8),
             patch(
                 "starlette.formparsers.SpooledTemporaryFile", side_effect=allocate_spool
             ),
@@ -755,7 +831,7 @@ class ResumeWorkflowTests(unittest.TestCase):
 
     def test_size_limit_uses_actual_part_bytes_and_reports_oversize_per_item(self):
         with (
-            patch("app.apps.web.api.resume_upload.UPLOAD_MAX_BYTES", 8),
+            patch("app.apps.web.api.resume.upload.UPLOAD_MAX_BYTES", 8),
             patch("app.common.util.resume_upload_util.UPLOAD_MAX_BYTES", 8),
         ):
             batch = self.upload(
@@ -799,13 +875,11 @@ class ResumeWorkflowTests(unittest.TestCase):
         )
         self.assertIn("测试企业", latest["rawText"])
 
-    def test_export_freezes_confirmed_profile_and_retries_zip_from_original_manifest(
-        self,
-    ):
-        original = self.upload([("frozen.txt", SYNTHETIC_TEXT, "text/plain")])
+    def test_confirmed_resume_can_be_edited_searched_and_invalidated(self):
+        original = self.upload([("confirmed.txt", SYNTHETIC_TEXT, "text/plain")])
         resume_id = original["items"][0]["resumeId"]
         (parsed,) = self.parse([resume_id])
-        saved = self.save(resume_id, parsed["revision"], self.profile("冻结版候选人"))
+        saved = self.save(resume_id, parsed["revision"], self.profile("确认版候选人"))
         first = self.confirm(saved)
         confirmed_at = first["confirmedAt"]
         self.assertIsNotNone(confirmed_at)
@@ -839,111 +913,19 @@ class ResumeWorkflowTests(unittest.TestCase):
         )
 
         with self.engine.begin() as connection:
-            foreign_export_id = ExportDAO(connection, "job").create(
-                kind="xlsx", item_count=1, actor="test"
-            )
             write_operation_log(
                 connection, "job", int(resume_id), action="职位测试记录", actor="test"
             )
-        self.envelope(self.client.get(f"{BASE}/exports/{foreign_export_id}"), 404)
         self.assertNotIn("职位测试记录", self.client.get(f"{BASE}/{resume_id}").text)
 
-        xlsx = self.export("xlsx", resume_id)
-        archive = self.export("zip", resume_id)
         current = self.save(resume_id, first["revision"], self.profile("更新版候选人"))
         self.assertEqual(current["profile"]["basic"]["name"], "更新版候选人")
         self.assertEqual(current["confirmedAt"], confirmed_at)
         self.assertEqual(current["talentId"], first["talentId"])
 
-        manifest = sys_export_item.c
-        with self.engine.connect() as connection:
-            initial = connection.execute(
-                select(
-                    manifest.subject_id,
-                    manifest.payload_cipher,
-                    manifest.file_id,
-                ).where(manifest.export_id == int(archive["id"]))
-            ).one()
-            payload = connection.scalar(
-                select(manifest.payload_cipher).where(
-                    manifest.export_id == int(xlsx["id"])
-                )
-            )
-        self.assertEqual(str(initial.subject_id), resume_id)
-        self.assertIsNone(initial.payload_cipher)
-        self.assertTrue(payload)
-        self.assertNotIn(PHONE.encode(), payload)
-        key = original_key(initial.file_id, self.settings.resume_object_prefix)
-        self.store.delete(key)
-        try:
-            missing = self.export("zip", resume_id, want=409)
-            self.assertEqual(
-                missing["errorCode"], ErrorCode.RESUME_EXPORT_INELIGIBLE.value
-            )
-            self.service.dispatch_exports(limit=3, lease_seconds=900)
-            failed = self.export_result(archive["id"])
-            self.assertEqual(failed["status"], "failed")
-            self.assertTrue(failed["errorMessage"])
-            with self.engine.connect() as connection:
-                self.assertEqual(
-                    ExportDAO(connection, "job").get(foreign_export_id)["status"],
-                    "pending",
-                )
-        finally:
-            self.store.put(key, io.BytesIO(SYNTHETIC_TEXT), len(SYNTHETIC_TEXT))
-        retry = self.envelope(
-            self.client.post(
-                f"{BASE}/exports/{archive['id']}/retry",
-            ),
-            202,
-        )
-        self.assertEqual(retry["retryOf"], archive["id"])
-        with self.engine.connect() as connection:
-            retried = connection.execute(
-                select(
-                    manifest.subject_id,
-                    manifest.payload_cipher,
-                    manifest.file_id,
-                ).where(manifest.export_id == int(retry["id"]))
-            ).one()
-        self.assertEqual(retried, initial)
-        self.service.dispatch_exports(limit=3, lease_seconds=900)
-
-        payloads = {}
-        for receipt in (xlsx, retry):
-            path = f"{BASE}/exports/{receipt['id']}"
-            result = self.export_result(receipt["id"])
-            self.assertEqual(result["status"], "ready")
-            downloaded = self.client.get(path + "/download")
-            self.assertEqual(downloaded.status_code, 200)
-            self.assertIn("no-store", downloaded.headers["Cache-Control"])
-            payloads[receipt["kind"]] = downloaded.content
-        with ZipFile(io.BytesIO(payloads["zip"])) as contents:
-            self.assertEqual(contents.namelist(), ["001-frozen.txt"])
-            self.assertEqual(contents.read("001-frozen.txt"), SYNTHETIC_TEXT)
-        with ZipFile(io.BytesIO(payloads["xlsx"])) as contents:
-            xml = [
-                ElementTree.fromstring(contents.read(item))
-                for item in contents.namelist()
-                if item.startswith("xl/worksheets/sheet")
-                or item == "xl/sharedStrings.xml"
-            ]
-            texts = "".join("".join(node.itertext()) for node in xml)
-            self.assertIn("冻结版候选人", texts)
-            self.assertNotIn("更新版候选人", texts)
-            self.assertIn("=1+2", texts)
-            self.assertNotIn(PHONE, texts)
-            self.assertFalse(any(node.findall(".//{*}f") for node in xml))
-
         invalidated = self.action(current, "invalidate")
         self.assertEqual(invalidated["status"], ResumeStatus.INVALID)
         self.assertTrue(invalidated["invalidReason"])
-        for receipt in (xlsx, retry):
-            info = self.envelope(self.client.get(f"{BASE}/exports/{receipt['id']}"))
-            self.assertIn("无效", info["downloadIssue"])
-            response = self.client.get(f"{BASE}/exports/{receipt['id']}/download")
-            self.assertGreaterEqual(response.status_code, 400)
-            self.assertEqual(response.json()["status"], "error")
 
     def test_lease_recovery_retries_then_cancel_blocks_the_old_attempt(self):
         key = f"workflow-lease-{uuid4()}"
@@ -1149,13 +1131,30 @@ class ResumeWorkflowTests(unittest.TestCase):
                     "expected_city_raw": source.intents[0].expected_city,
                 }
             )
-            return source.model_copy(update={
-                "basic": basic,
-                "intents": [intent],
-                "awards": [row.model_copy(update={"perpetual": row.perpetual or 0}) for row in source.awards],
-                "certificates": [row.model_copy(update={"perpetual": row.perpetual or 0}) for row in source.certificates],
-                "skills": [row.model_copy(update={"archive_proficiency_code": skill_archive_code(row.proficiency_code)}) for row in source.skills],
-            })
+            return source.model_copy(
+                update={
+                    "basic": basic,
+                    "intents": [intent],
+                    "awards": [
+                        row.model_copy(update={"perpetual": row.perpetual or 0})
+                        for row in source.awards
+                    ],
+                    "certificates": [
+                        row.model_copy(update={"perpetual": row.perpetual or 0})
+                        for row in source.certificates
+                    ],
+                    "skills": [
+                        row.model_copy(
+                            update={
+                                "archive_proficiency_code": skill_archive_code(
+                                    row.proficiency_code
+                                )
+                            }
+                        )
+                        for row in source.skills
+                    ],
+                }
+            )
 
         self.assertEqual(
             ResumeProfile.model_validate(parsed["profile"]),
@@ -1221,31 +1220,50 @@ class ResumeWorkflowTests(unittest.TestCase):
                             work_ids.append(row["id"])
                         elif section == "projects":
                             self.assertEqual(
-                                row["work_experience_id"], work_ids[item.pop("work_index")]
+                                row["work_experience_id"],
+                                work_ids[item.pop("work_index")],
                             )
                         elif section == "certificates":
                             item["award_name"] = item.pop("certificate_name")
                             if "issued_on" in item:
                                 item["awarded_on"] = item.pop("issued_on")
                         elif section == "skills":
-                            item["source_proficiency_code"] = item.pop("proficiency_code")
-                            item["proficiency_code"] = item.pop("archive_proficiency_code")
+                            item["source_proficiency_code"] = item.pop(
+                                "proficiency_code"
+                            )
+                            item["proficiency_code"] = item.pop(
+                                "archive_proficiency_code"
+                            )
                         self.assertEqual({key: row[key] for key in item}, item)
 
             [basic] = dao.details(resume_basic, int(resume_id))
             self.assertEqual(basic["self_evaluation"], source.evaluation.summary)
-            state = connection.execute(
-                select(resume_archive_state)
-                .where(resume_archive_state.c.resume_id == int(resume_id))
-            ).mappings().one()
-            self.assertEqual((state["evaluation_metadata"] or {}).get("strengths"), source.evaluation.strengths)
+            state = (
+                connection.execute(
+                    select(resume_archive_state).where(
+                        resume_archive_state.c.resume_id == int(resume_id)
+                    )
+                )
+                .mappings()
+                .one()
+            )
+            self.assertEqual(
+                (state["evaluation_metadata"] or {}).get("strengths"),
+                source.evaluation.strengths,
+            )
             contacts = resume_contact_rows(connection, int(resume_id))
             self.assertEqual(len(contacts), len(source.contacts))
             for row, item in zip(contacts, source.contacts, strict=True):
                 self.assertNotIn(item.value.encode(), row["value_cipher"])
                 crypto = self.service.archive.crypto
-                self.assertEqual(crypto.decrypt(row["value_cipher"], b"contact:").decode(), item.value)
-                self.assertEqual(row["value_hash"], crypto.contact_hash(item.contact_type, item.value))
+                self.assertEqual(
+                    crypto.decrypt(row["value_cipher"], b"contact:").decode(),
+                    item.value,
+                )
+                self.assertEqual(
+                    row["value_hash"],
+                    crypto.contact_hash(item.contact_type, item.value),
+                )
 
     def test_list_uses_the_same_ranked_previews_before_and_after_confirmation(self):
         name = f"合成摘要{uuid4().hex}"
@@ -1321,6 +1339,15 @@ class ResumeWorkflowTests(unittest.TestCase):
         draft = draft_page["list"][0]
         self.assertIsNone(draft["confirmedAt"])
         self.assertIsNone(draft["fileExtension"])
+        parsing = draft["parseConsumption"]
+        self.assertGreaterEqual(
+            datetime.fromisoformat(parsing["finishedAt"]),
+            datetime.fromisoformat(parsing["startedAt"]),
+        )
+        self.assertEqual(parsing["totalTokens"], 0)
+        self.assertIsNone(draft["mappingConsumption"])
+        self.assertNotIn("parseDurationMs", draft)
+        self.assertNotIn("parseTotalTokens", draft)
         self.assertEqual(draft["educationPreview"], parsed["educationPreview"])
         self.assertEqual(draft["workPreview"], parsed["workPreview"])
         self.confirm(parsed)
@@ -1341,6 +1368,8 @@ class ResumeWorkflowTests(unittest.TestCase):
             "workCount",
             "educationPreview",
             "workPreview",
+            "parseConsumption",
+            "mappingConsumption",
         ):
             with self.subTest(key=key):
                 self.assertEqual(draft[key], summary[key])
@@ -1464,6 +1493,7 @@ class ResumeWorkflowTests(unittest.TestCase):
     @staticmethod
     def expected_age(year, month):
         from app.common.constants.database_constants import DATABASE_TIME_ZONE
+
         today = datetime.now(DATABASE_TIME_ZONE).date()
         return today.year - year - (today.month < month)
 
@@ -1615,8 +1645,7 @@ class ResumeWorkflowTests(unittest.TestCase):
             ).one()
             document = connection.scalar(
                 select(resume_parse_snapshot.c.parsed_json).where(
-                    resume_parse_snapshot.c.id
-                    == int(draft["latestTask"]["id"])
+                    resume_parse_snapshot.c.id == int(draft["latestTask"]["id"])
                 )
             )
             city = connection.execute(

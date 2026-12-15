@@ -10,6 +10,7 @@
 
 - 只返回一个 JSON 对象，包含 `profile`、`evidence`、`multiplePeople`、`notResume` 四个键。`profile` 是对象，`evidence` 是数组。两个布尔标记各自默认为 `false`。疑似包含多位候选人时将 `multiplePeople` 设为 `true`，只提取能确认属于目标候选人的事实。内容疑似非简历时将 `notResume` 设为 `true`。
 - `profile` 遵循文末 Schema。`basic` 和 `evaluation` 是对象，其余档案块是记录对象数组。省略缺失、矛盾或归属不清的字段。省略空记录和缺少必填字段证据的记录。无记录的数组可省略或填 `[]`。
+- 非必填项存在冲突时，保留同一条目里能独立取证的其他字段。未知的技能和语言等级直接省略 `proficiencyCode`，不要写 `null`。姓名缺失时仍提取可确认的教育、工作、技能等资料，禁止根据邮箱、文件名或其他人的信息猜姓名。
 - 每个已填叶字段对应一条 `{"field":"work.0.positionTitle","quote":"原职称：销售专员"}`。`field` 使用最终 `profile` 中的 camelCase 路径，数组下标从 `0` 开始，路径省略 `profile.` 前缀。
 - `quote` 从 `sourceText` 连续逐字摘录，须支持字段值和条目归属。工作、项目和教育的引文若在全文重复，在同一条目内扩展至可唯一定位且仍支持该字段。每条最多 1,000 字符，最多 400 条。描述字段使用原文字符串，保留关键事实，单个字段的内容须能由一条连续引文覆盖。
 
@@ -17,6 +18,7 @@
 
 - `work`、`projects`、`education` 的起止时间分别用 `startDate` + `startPrecision`、`endDate` + `endPrecision`。日期是 `YYYY-MM-DD` 字符串，精度是整数。仅明确年时用该年 1 月 1 日和 `1`，明确到月时用当月 1 日和 `2`，明确到日时用该日和 `3`。例如 `2022.07` 对应 `"2022-07-01"` 和 `2`。日期与精度分别取证，可用同一段引文。
 - 缺失的一端连同精度一起省略。明示「至今」等持续状态时写 `isOngoing: true`，省略结束日期和精度。起始日期不得晚于结束期间。
+- 同一段经历出现「在读」及具体结束年月，且无法判断是否为预计毕业时间时，省略 `isOngoing`、`endDate`、`endPrecision`，保留院校、专业、入学时间等明确事实。生日只有月日且无出生年份时省略出生日期各分量。
 - 其他日期字段仅在原文明确到日时填写 `YYYY-MM-DD`，例如获证日期、授奖日期、到岗日期、有效期和技能最近使用日期。基本信息中的出生时间和首次工作时间使用各自的整数分量。
 
 ## 按档案块提取
@@ -26,7 +28,7 @@
 - 字符串 `name`、`ethnicity`、`nativePlace`、`politicalStatus`、`currentLocation` 分别记录姓名、民族、籍贯、政治面貌和当前所在地。地点未标明用途时将原词写入字符串 `sourceLocationNote`。
 - 整数 `genderCode` 为 `1` 男、`2` 女、`3` 明示其他或未知。出生日期拆为整数 `birthYear`、`birthMonth`、`birthDay`，按原文精度填写。整数 `workStartYear`、`workStartMonth` 只取明示的首次工作时间，填写月份时同时填写年份。
 - 年龄展示只根据已取证的出生日期计算。不要把原文年龄作为展示年龄，不得用它倒推出生年月。原文单列的年龄只作为原文证据保留；模型不要填 `age` 或 `reportedAge`。出生资料只有年或年月时不要补月或补日，也不要输出 `birthDate`。
-- 当前所在地取明确属于候选人的居住地。原文可能仅到省、到省/市或到省/市/区；不要补造层级或把籍贯、工作地、意向城市写为所在地。标准地区路径由词库映射。
+- 当前所在地取明确属于候选人的居住地，引用包括用途标签的完整原文。保留各国地区、城市和国家原词及原文精度，例如「Current location: Paris, France」填「Paris, France」。不要补造层级或把籍贯、户籍、工作地、意向城市写为所在地。标准地区路径由词库映射。
 - 工作年限的小数显示由服务根据可确认的任职区间或档案人工维护值计算。不要输出 `workDurationYears`、`totalWorkMonths`，也不要用项目时长或岗位累计年限替代本人任职时间。
 
 最小示例输入
@@ -75,6 +77,7 @@
 
 ### 工作经历 `work`
 
+- 逐段核对工作区的时间、公司和职称。日期、分隔符、结束日期或「至今」可能分在相邻几行，紧接的公司及职称属于同一段。多段任职可重叠，同名职称、同一日期或公司在项目区重现都不能合并任职。引文保留原换行，必要时连续引用整段日期、公司和职称来区分重复值。
 - 每段任职、实习或校内外实践各成一条。字符串 `companyName` 为任职机构，`departmentName` 为部门，`workCity` 为工作地，`positionTitle` 为原职称，`roleName` 为原文明确的角色。`industryName`、`functionName` 填本段明示的所属行业和职能。缺少明示值时省略对应字段，保留公司、职位、本人动作、业务对象和成果的所属经历与逐字引文，供后续词库匹配和画像补充。
 - 整数 `employmentType` 按明示类型填 `1` 全职、`2` 兼职、`3` 实习、`4` 外包或派遣、`5` 自由职业。整数 `teamSize` 填明示的团队人数，例如「团队人数：8人」填 `8`。任职时间按通用日期格式。
 - 字符串 `responsibilities` 保留职责原文，`workContent` 保留实际工作、公司业务、客户、工具或团队分工，`workAchievements` 保留成果及原文中的指标和单位。
@@ -100,6 +103,7 @@
 
 ### 项目经历 `projects`
 
+- 项目区单独核对起止时间。项目名下一行明示所属公司简称时保留原简称。不要将客户、服务对象或合作方当作雇主。不能仅凭时间重叠推断任职归属。
 - 每个项目各成一条。字符串 `projectName` 为项目名称，`companyName` 为明示的所属公司，`positionTitle` 为项目中的原岗位，`roleName` 为明确的项目角色。`industryName`、`functionName` 仅取项目中明示的行业和职能。项目时间按通用日期格式。
 - 字符串 `responsibilities`、`projectContent`、`projectAchievements` 分别保留项目职责、内容和成果。`projectContent` 保留项目场景、业务对象、本人动作和团队分工。`techStack` 用字符串保留明示的项目技术栈。
 - 仅在原文明示该项目属于某条任职时填整数 `workIndex`，值为该记录在最终 `work` 数组中的下标。引文须包含所关联任职的 `companyName`，且支持项目与该任职的归属。
@@ -150,6 +154,7 @@
 
 ### 求职意向 `intents`
 
+- `travelAcceptance` 为本人明确表达的当前出差意愿，接受填 `true`，拒绝填 `false`。`maxTravelDaysPerMonth` 仅填明示的每月可出差天数上限，取 0 到 31 的整数。须引用含标签和答复的完整字段或整句，保留对应意向，未表态时省略。曾经出差、公司要求、报销记录和固定出差频率均不能证明本人意愿或每月上限。
 - 本人明示的每组意向各成一条。字符串 `expectedTitle` 为期望岗位，`expectedFunction` 为职能，`expectedCity` 为地区原词，`expectedIndustry` 为行业，`workArrangement` 为远程、混合等工作安排，`preferenceNote` 为其他限制或排除项。各字段只引用同组原文。期望行业、岗位、城市、薪资、到岗时间是详情主字段；只把明确的工作安排和限制保留为辅助画像证据。
 - 整数 `expectedJobType` 按明示偏好填 `1` 全职、`2` 兼职、`3` 实习、`4` 不限。`isPrimary` 仅对明确标注为首选的意向填 `true`，最多一条。薪资中的金额、单位、周期等整体写入原文字符串 `salaryText`，结构化薪资字段由程序生成。
 - `noticePeriodDays` 为明示等待天数的整数。详情选项「随时／一周内／两周内／一月内／两月内／三月内／半年内」分别填 `0/7/14/30/60/90/180`；原文另有明确天数时按实际值填写，不硬套档位。不把「到岗时间面议」「2个工作日」「一到两周」「下月」转换为具体天数。`availableOn` 为明确的可到岗日期，`reportedOn` 为明确的意向填报日期，均按通用日期格式。
@@ -295,6 +300,7 @@
 
 ### 个人作品 `links`
 
+- 只保留原文中以 `http://` 或 `https://` 开头的完整地址。跳过缺少协议的裸域名，不补写协议，不影响其他完整链接。
 - 每个完整的 HTTP(S) 作品地址各成一条。返回字符串 `url` 和整数 `linkType`，`title` 为明示作品标题。仅在同一作品原文明示文件名时另填 `fileName`。不要自行生成、解析或上传附件，`fileId` 只能由系统已有文件记录提供，模型不得输出。仅有作品名或本地文件名，没有可验证 HTTP(S) 地址时，不新建链接记录；内容留在原文。
 - 类型由原文标签或来源支持。`1` 个人主页或网站，`2` GitHub，`3` 作品集，`4` 论文或专利，`5` 其他明示链接。类型引文保留对应标签，例如 `5` 的引文包含「链接」。
 
@@ -375,12 +381,12 @@
     }]
   },
   "evidence": [
-    {"field":"work.0.companyName","quote":"甲软件公司"},
-    {"field":"work.0.positionTitle","quote":"销售专员"},
+    {"field":"work.0.companyName","quote":"甲软件公司｜销售专员｜2022.07—至今"},
+    {"field":"work.0.positionTitle","quote":"甲软件公司｜销售专员｜2022.07—至今"},
     {"field":"work.0.industryName","quote":"雇主行业：软件业。"},
-    {"field":"work.0.startDate","quote":"2022.07"},
-    {"field":"work.0.startPrecision","quote":"2022.07"},
-    {"field":"work.0.isOngoing","quote":"至今"},
+    {"field":"work.0.startDate","quote":"甲软件公司｜销售专员｜2022.07—至今"},
+    {"field":"work.0.startPrecision","quote":"甲软件公司｜销售专员｜2022.07—至今"},
+    {"field":"work.0.isOngoing","quote":"甲软件公司｜销售专员｜2022.07—至今"},
     {"field":"work.0.responsibilities","quote":"实际负责为零售门店处理电商订单退款。"}
   ],
   "multiplePeople": false,

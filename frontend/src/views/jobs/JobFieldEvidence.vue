@@ -1,25 +1,46 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { jobQualityStatuses, type JobSource } from '../../api/jobs'
 import { jobLocatorLabel } from './jobProfileFields'
 
 const props = defineProps<{ snapshot: NonNullable<JobSource['attempts'][number]['snapshot']> }>()
 
+const view = ref<'fields' | 'parsedJson' | 'fieldConfidence'>('fields')
+watch(
+  () => props.snapshot.id,
+  () => {
+    view.value = 'fields'
+  },
+)
+
 function object(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
+  return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {}
 }
 
 function text(value: unknown) {
   return typeof value === 'string' ? value.trim() : ''
 }
 
-const rows = computed(() => Object.entries(object(object(props.snapshot.parsedJson).evidence)).flatMap(([field, records]) => (
-  Array.isArray(records) ? records.flatMap((item, index) => {
-    const evidence = object(item)
-    const quote = text(evidence.quote)
-    return quote ? [{ key: `${field}:${index}`, label: text(evidence.label) || field, quote, location: jobLocatorLabel(evidence.locator) }] : []
-  }) : []
-)))
+const rows = computed(() =>
+  Object.entries(object(object(props.snapshot.parsedJson).evidence)).flatMap(([field, records]) =>
+    Array.isArray(records)
+      ? records.flatMap((item, index) => {
+          const evidence = object(item)
+          const quote = text(evidence.quote)
+          return quote
+            ? [
+                {
+                  key: `${field}:${index}`,
+                  label: text(evidence.label) || field,
+                  quote,
+                  location: jobLocatorLabel(evidence.locator),
+                },
+              ]
+            : []
+        })
+      : [],
+  ),
+)
 const findings = computed(() => {
   const values = props.snapshot.qualityFindings
   if (!Array.isArray(values)) return []
@@ -28,13 +49,41 @@ const findings = computed(() => {
 </script>
 
 <template>
-  <p v-if="snapshot.qualityStatus" class="secondary">质量 · {{ jobQualityStatuses[snapshot.qualityStatus] }}</p>
+  <p v-if="snapshot.qualityStatus" class="secondary">
+    质量 · {{ jobQualityStatuses[snapshot.qualityStatus] }}
+  </p>
   <ul v-if="findings.length" class="detail-list job-evidence-findings" aria-label="解析发现">
     <li v-for="finding in findings" :key="finding">{{ finding }}</li>
   </ul>
-  <div v-if="rows.length" class="detail-table-wrap">
+  <div class="source-views" role="group" aria-label="字段展示方式">
+    <button type="button" :aria-pressed="view === 'fields'" @click="view = 'fields'">原文映射</button>
+    <button
+      v-if="snapshot.parsedJson != null"
+      type="button"
+      :aria-pressed="view === 'parsedJson'"
+      @click="view = 'parsedJson'"
+    >
+      结构化结果
+    </button>
+    <button
+      v-if="snapshot.fieldConfidence != null"
+      type="button"
+      :aria-pressed="view === 'fieldConfidence'"
+      @click="view = 'fieldConfidence'"
+    >
+      字段置信度
+    </button>
+  </div>
+  <pre v-if="view !== 'fields'" class="source-text">{{ JSON.stringify(snapshot[view], null, 2) }}</pre>
+  <div v-else-if="rows.length" class="detail-table-wrap">
     <table class="detail-table" aria-label="字段原文映射">
-      <thead><tr><th scope="col">字段</th><th scope="col">原文片段</th><th scope="col">位置</th></tr></thead>
+      <thead>
+        <tr>
+          <th scope="col">字段</th>
+          <th scope="col">原文片段</th>
+          <th scope="col">位置</th>
+        </tr>
+      </thead>
       <tbody>
         <tr v-for="item in rows" :key="item.key">
           <th scope="row">{{ item.label }}</th>
@@ -45,11 +94,31 @@ const findings = computed(() => {
     </table>
   </div>
   <p v-else class="secondary">未识别到可核对的字段证据。</p>
-  <details v-if="snapshot.parsedJson != null"><summary>查看结构化结果</summary><pre class="source-text">{{ JSON.stringify(snapshot.parsedJson, null, 2) }}</pre></details>
-  <details v-if="snapshot.fieldConfidence != null"><summary>查看字段置信度</summary><pre class="source-text">{{ JSON.stringify(snapshot.fieldConfidence, null, 2) }}</pre></details>
 </template>
 
 <style scoped>
-.job-evidence-findings { margin-block: 8px; }
-summary { cursor: pointer; color: var(--accent); margin-block-start: 8px; }
+.job-evidence-findings {
+  margin-block: 8px;
+}
+.detail-table th[scope='row'] {
+  color: var(--detail-title-color, var(--ink));
+}
+.source-views {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-block: 12px 8px;
+}
+.source-views button {
+  border: 0;
+  background: none;
+  border-radius: 5px;
+  padding: 6px 10px;
+  color: var(--quiet);
+}
+.source-views button[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: var(--font-weight-semibold);
+}
 </style>

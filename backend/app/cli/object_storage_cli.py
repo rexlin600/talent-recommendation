@@ -78,15 +78,6 @@ class ObjectStore:
                 raise FileNotFoundError from None
             raise
 
-    def put_stream(self, key, body, size):
-        if self.oss:
-            self.client.uploader().upload_from(
-                oss.PutObjectRequest(bucket=self.bucket, key=key, content_length=size),
-                body,
-            )
-        else:
-            self.client.upload_fileobj(body, self.bucket, key)
-
     def exists(self, key) -> bool:
         try:
             if self.oss:

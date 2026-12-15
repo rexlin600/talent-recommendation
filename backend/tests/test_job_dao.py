@@ -18,7 +18,7 @@ from app.common.enums.job_enums import (
 from app.common.util.database_util import database_now
 from app.core.config import Settings
 from app.core.database.engine import database_engine
-from app.dao.job import JobDAO
+from app.dao.job.archive import JobDAO
 from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError
 from app.models.job import (
@@ -31,10 +31,10 @@ from app.models.job import (
     job_onboarding,
     job_parse_snapshot,
     job_parse_task,
+    job_portrait,
     job_qualification,
     job_work_address,
 )
-from app.models.job_portrait import job_portrait
 
 
 @unittest.skipUnless(

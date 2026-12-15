@@ -16,12 +16,21 @@ export function useRegister<T>(filtered: () => T[], belongs: (row: T, state: str
   const page = ref(1)
   const pageSize = ref(initialRegisterPageSize())
   const candidates = computed(filtered)
-  const rows = computed(() => tab.value ? candidates.value.filter(row => belongs(row, tab.value)) : candidates.value)
-  const count = (state: string) => state ? candidates.value.filter(row => belongs(row, state)).length : candidates.value.length
+  const rows = computed(() =>
+    tab.value ? candidates.value.filter(row => belongs(row, tab.value)) : candidates.value,
+  )
+  const count = (state: string) =>
+    state ? candidates.value.filter(row => belongs(row, state)).length : candidates.value.length
   const pages = computed(() => Math.max(1, Math.ceil(rows.value.length / pageSize.value)))
-  const visible = computed(() => rows.value.slice((page.value - 1) * pageSize.value, page.value * pageSize.value))
-  watch([tab, pageSize], () => { page.value = 1 })
-  watch(pages, value => { page.value = Math.min(value, page.value) })
+  const visible = computed(() =>
+    rows.value.slice((page.value - 1) * pageSize.value, page.value * pageSize.value),
+  )
+  watch([tab, pageSize], () => {
+    page.value = 1
+  })
+  watch(pages, value => {
+    page.value = Math.min(value, page.value)
+  })
   return { tab, page, pageSize, rows, count, visible }
 }
 

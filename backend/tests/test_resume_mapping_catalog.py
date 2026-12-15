@@ -3,20 +3,23 @@ import os
 import unittest
 from unittest.mock import Mock
 
+from sqlalchemy import text
+
 from app.core.config import Settings
 from app.core.database.engine import database_engine
+from app.dao.knowledge.catalog import current_lexicon_version
 from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError
-from app.schemas.resume.mapping import NewTerm, TermSearch
-from app.services.resume.dictionary import CATALOGS
-from app.services.resume.mapping_catalog import (
+from app.schemas.knowledge.mapping import MappingOccurrence, NewTerm, TermSearch
+from app.services.knowledge.mapping_catalog import (
     catalog_transaction,
     create_term,
+    populate_mapping_suggestions,
     publish_alias,
     resolve_target,
     search_terms,
 )
-from sqlalchemy import text
+from app.services.resume.dictionary import CATALOGS
 
 
 class MappingCatalogInputTest(unittest.TestCase):
@@ -24,6 +27,7 @@ class MappingCatalogInputTest(unittest.TestCase):
         cases = (
             ("ethnicity", NewTerm(label="民族"), []),
             ("ethnicity", NewTerm(label="民族", code="ABC"), []),
+            ("ethnicity", NewTerm(label="民族", code="ZY"), []),
             ("company", NewTerm(label="企业"), []),
             ("company", NewTerm(label="企业", code="invalid"), []),
             ("industry", NewTerm(label="行业", code="local"), []),
@@ -65,13 +69,13 @@ class MappingCatalogMySQLTest(unittest.TestCase):
                 )
             connection.commit()
             self.assert_catalog_actions(connection)
+            self.assert_mapping_suggestions(connection)
             connection.rollback()
             with catalog_transaction(connection, "company"):
                 self.assert_alias_conflict(connection)
 
     def assert_catalog_actions(self, connection):
         data = {
-            "ethnicity": ({"code": "ZY"}, ()),
             "industry": ({}, ()),
             "position": ({}, ()),
             "school": ({}, ()),
@@ -91,7 +95,9 @@ class MappingCatalogMySQLTest(unittest.TestCase):
                 if catalog == "position":
                     fields = {"industryCode": refs["industry"]}
                 term = NewTerm(label=f"合成词条 {catalog}", **fields)
+                before = current_lexicon_version(connection)
                 ref = create_term(connection, catalog, term, qualifiers, "author")
+                self.assertEqual(current_lexicon_version(connection), before + 1)
                 refs[catalog] = ref
                 self.assertEqual(
                     resolve_target(connection, catalog, ref, qualifiers), ref
@@ -99,6 +105,8 @@ class MappingCatalogMySQLTest(unittest.TestCase):
                 alias = f"合成别名_{catalog}"
                 publish_alias(connection, catalog, ref, alias, qualifiers, "reviewer")
                 publish_alias(connection, catalog, ref, alias, qualifiers, "reviewer")
+                # Publishing the same spelling twice changes only one effective term.
+                self.assertEqual(current_lexicon_version(connection), before + 2)
                 result = search_terms(
                     connection, catalog, alias, TermSearch(catalog=catalog, pageSize=1)
                 )
@@ -126,6 +134,52 @@ class MappingCatalogMySQLTest(unittest.TestCase):
             {"ref": refs["position"]},
         ).scalar_one()
         self.assertEqual(json.loads(industries), [refs["industry"]])
+
+    def assert_mapping_suggestions(self, connection):
+        connection.execute(
+            text("""
+                INSERT INTO kb_skill(concept_code, concept_name, skill_kind, aliases, state)
+                VALUES ('QA_DISABLED', '合成停用词条', 'TOOL', NULL, 2),
+                       ('QA_AMBIGUOUS_1', '合成工具甲', 'TOOL', JSON_ARRAY('合成歧义词'), 1),
+                       ('QA_AMBIGUOUS_2', '合成工具乙', 'TOOL', JSON_ARRAY('合成歧义词'), 1)
+            """)
+        )
+        cases = (
+            ("合成词条 skill", ["TOOL"], True, "bind"),
+            ("合成别名_skill", ["TOOL"], True, "bind"),
+            ("合成别名_skill", ["METHOD"], True, "defer"),
+            ("合成歧义词", ["TOOL"], True, "defer"),
+            ("合成工具", ["TOOL"], True, "defer"),
+            ("合成停用词条", ["TOOL"], True, "defer"),
+            ("新合成词条", ["TOOL"], True, "create"),
+            ("合成词条 skill", ["TOOL"], False, None),
+        )
+        items = [
+            MappingOccurrence(
+                id=str(index),
+                revision=0,
+                current=True,
+                editable=editable,
+                confirmed=False,
+                candidate_name="合成样本",
+                catalog="skill",
+                path="skills.0.conceptCode",
+                source_field="skills.0.skillName",
+                original=original,
+                term_key=original,
+                qualifiers=qualifiers,
+                status="pending" if editable else "mapped",
+            )
+            for index, (original, qualifiers, editable, _) in enumerate(cases, 1)
+        ]
+        populate_mapping_suggestions(connection, items)
+        self.assertEqual(
+            [item.suggestion.action if item.suggestion else None for item in items],
+            [action for *_, action in cases],
+        )
+        self.assertEqual(items[0].suggestion.target, items[1].suggestion.target)
+        self.assertEqual(items[0].suggestion.target.label, "合成词条 skill")
+        self.assertEqual(items[0].suggestion.target.qualifier, "TOOL")
 
     def assert_alias_conflict(self, connection):
         first = create_term(

@@ -5,6 +5,8 @@ import unittest
 from unittest.mock import Mock
 from uuid import uuid4
 
+from cryptography.fernet import Fernet
+
 from app.common.constants.resume_parser_constants import (
     REVIEW_INVALID_CONTACT,
     REVIEW_MISSING,
@@ -15,11 +17,10 @@ from app.common.enums.resume_enums import ResumeStatus
 from app.common.util.resume_mapping_util import parse_structured_profile
 from app.common.util.resume_profile_util import identity_match_profile
 from app.core.config import Settings
-from app.dao.resume import ResumeDAO
+from app.dao.resume.archive import ResumeDAO
 from app.schemas.resume.profile import Contact, ResumeProfile
 from app.schemas.resume.response import EvidenceItem
 from app.services.resume.archive import ArchiveService
-from cryptography.fernet import Fernet
 from tests import test_talent_construction
 
 PERSON = "证据测试候选人"

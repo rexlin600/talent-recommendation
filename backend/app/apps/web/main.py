@@ -1,13 +1,17 @@
+import gc
 import logging
 from contextlib import asynccontextmanager
+from time import perf_counter
 
 from fastapi import FastAPI, Request
+from starlette.concurrency import run_in_threadpool
 
 from app.apps.web.api.router import api_router
 from app.core.config import Settings
 from app.core.database.engine import database_engine
 from app.core.http import create_http_app
 from app.services.job.service import JobService
+from app.services.recommendation.es_store import close_online_store
 from app.services.resume.service import ResumeService
 
 
@@ -18,7 +22,7 @@ def _contains_resume_data(path: str) -> bool:
             "/v1/resumes",
             "/v1/jobs",
             "/v1/talents",
-            "/v1/knowledge/mappings",
+            "/v1/knowledge",
             "/v1/recommendations",
         )
     )
@@ -51,6 +55,7 @@ def create_app(
             if job_service is None:
                 job_service = JobService(engine, settings)
     app = create_http_app("人才推荐系统 API", api_router)
+    app.state.recommendation_settings = settings if owns_service else service.settings
     if service is not None:
         app.state.resume_service = service
         app.state.resume_upload_guard = service.admit_upload
@@ -60,8 +65,32 @@ def create_app(
     @asynccontextmanager
     async def lifespan(application):
         try:
+            # Settle the route/schema graph once before accepting requests.
+            # Leave automatic GC, its thresholds and request handling alone.
+            cfg = application.state.recommendation_settings
+            if (
+                owns_service
+                and cfg.elasticsearch_url
+                and cfg.recommendation_compiled_enabled
+                and cfg.recommendation_preload
+            ):
+                from app.services.recommendation.es_startup import prepare
+
+                await run_in_threadpool(prepare, application)
+            if (
+                owns_service
+                and cfg.elasticsearch_url
+                and cfg.recommendation_compiled_enabled
+                and cfg.recommendation_collect_on_startup
+            ):
+                started = perf_counter()
+                gc.collect()
+                application.state.startup_collection_ms = (
+                    perf_counter() - started
+                ) * 1000
             yield
         finally:
+            close_online_store(application.state.recommendation_settings)
             if owns_service and service is not None:
                 service.close()
 

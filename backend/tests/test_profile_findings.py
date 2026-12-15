@@ -2,9 +2,9 @@ import unittest
 from datetime import datetime
 
 from app.common.constants.talent_constants import DIMENSION_KEYS
-from app.services.talent.profile_dimensions import generate_dimensions
-from app.services.talent.profile_display import portrait_tags
-from app.services.talent.profile_findings import summarize
+from app.services.talent.profile.dimensions import generate_dimensions
+from app.services.talent.profile.display import portrait_tags
+from app.services.talent.profile.findings import summarize
 
 
 def ref(table, record=1, resume=11, snippet="原料溯源"):
@@ -193,7 +193,8 @@ class ProfileFindingsTests(unittest.TestCase):
             1,
             {
                 "sources": [
-                    {"resume_id": 11, "revision": 1}, {"resume_id": 12, "revision": 2}
+                    {"resume_id": 11, "revision": 1},
+                    {"resume_id": 12, "revision": 2},
                 ]
             },
             dimensions,

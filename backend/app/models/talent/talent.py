@@ -15,11 +15,12 @@ talent = Table(
         mysql.BIGINT(unsigned=True),
         nullable=False,
         server_default=text("0"),
+        comment="租户 ID",
     ),
-    Column("resume_primary_id", mysql.BIGINT()),
-    Column("resume_contact_phone_id", mysql.BIGINT()),
-    Column("resume_contact_email_id", mysql.BIGINT()),
-    Column("resume_contact_wechat_id", mysql.BIGINT()),
+    Column("resume_primary_id", mysql.BIGINT(), comment="主简历 ID"),
+    Column("resume_contact_phone_id", mysql.BIGINT(), comment="主手机号记录 ID"),
+    Column("resume_contact_email_id", mysql.BIGINT(), comment="主邮箱记录 ID"),
+    Column("resume_contact_wechat_id", mysql.BIGINT(), comment="主微信号记录 ID"),
     Column(
         "job_search_status",
         mysql.TINYINT(unsigned=True),
@@ -35,7 +36,7 @@ talent = Table(
     Column(
         "job_search_status_at", mysql.DATETIME(fsp=3), comment="求职状态确认或推断时间"
     ),
-    Column("last_active_at", mysql.DATETIME(fsp=3)),
+    Column("last_active_at", mysql.DATETIME(fsp=3), comment="最近活跃时间"),
     Column(
         "state",
         mysql.TINYINT(unsigned=True),
@@ -43,22 +44,25 @@ talent = Table(
         server_default=text("1"),
         comment=TalentState.__doc__,
     ),
-    Column("merged_into_talent_id", mysql.BIGINT()),
+    Column("merged_into_talent_id", mysql.BIGINT(), comment="合并目标人才 ID"),
     Column(
         "do_not_contact",
         mysql.TINYINT(unsigned=True),
         nullable=False,
         server_default=text("0"),
+        comment="禁止联系 0 否、1 是",
     ),
-    Column("retention_until", mysql.DATE()),
+    Column("retention_until", mysql.DATE(), comment="数据保留截止日期"),
     Column(
         "version",
         mysql.INTEGER(unsigned=True),
         nullable=False,
         server_default=text("0"),
+        comment="乐观锁版本号",
     ),
     *audit_columns(),
     **MYSQL_TABLE_OPTIONS,
+    comment="人才主档与业务状态",
 )
 Index(
     "idx_talent_tenant_state",

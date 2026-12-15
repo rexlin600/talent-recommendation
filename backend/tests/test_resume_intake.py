@@ -5,14 +5,6 @@ from io import BytesIO
 from unittest.mock import Mock, patch
 from uuid import uuid4
 
-from app.common.enums.resume_enums import ResumeStatus
-from app.core.config import Settings
-from app.exception.error_codes import ErrorCode
-from app.exception.errors import BusinessError
-from app.schemas.common.request import PageRequest
-from app.schemas.resume.request import IntakeMetadata
-from app.schemas.resume.response import IntakeReceipt
-from app.services.resume.intake import IntakeService
 from fastapi import UploadFile
 from sqlalchemy import (
     JSON,
@@ -25,6 +17,15 @@ from sqlalchemy import (
     create_engine,
 )
 from sqlalchemy.exc import SQLAlchemyError
+
+from app.common.enums.resume_enums import ResumeStatus
+from app.core.config import Settings
+from app.exception.error_codes import ErrorCode
+from app.exception.errors import BusinessError
+from app.schemas.common.request import PageRequest
+from app.schemas.resume.request import IntakeMetadata
+from app.schemas.resume.response import IntakeReceipt
+from app.services.resume.intake import IntakeService
 
 
 class ResumeIntakeTests(unittest.TestCase):
@@ -49,7 +50,8 @@ class ResumeIntakeTests(unittest.TestCase):
             Column("created_at", DateTime),
         )
         state = Table(
-            "resume_archive_state", metadata,
+            "resume_archive_state",
+            metadata,
             Column("resume_id", Integer, primary_key=True),
             Column("confirmed_at", DateTime),
         )
@@ -111,6 +113,7 @@ class ResumeIntakeTests(unittest.TestCase):
         self.assertEqual((result.accepted_count, result.rejected_count), (1, 1))
         self.assertEqual(result.items[1].error_code, "EMPTY_FILE")
         self.assertTrue(result.items[0].resume_id)
+        self.assertIs(self.register.call_args.kwargs["identity_match_allowed"], True)
         repeated = self.upload(*files)
         self.assertEqual(repeated.id, result.id)
         self.assertEqual(repeated.items[0].resume_id, result.items[0].resume_id)
@@ -125,6 +128,35 @@ class ResumeIntakeTests(unittest.TestCase):
         )
         history = self.service.batch(listed.id)
         self.assertEqual([item.resume_id for item in history.items], [result.id])
+
+    def test_retry_uses_recorded_matching_setting_when_omitted(self):
+        files = (("first.txt", b"first"), ("second.txt", b"second"))
+        default_params = self.params
+        self.params = default_params.model_copy(
+            update={"identity_match_allowed": False}
+        )
+
+        def first_attempt(connection, **values):
+            if values["file_name"] == "second.txt":
+                raise SQLAlchemyError()
+            return self.register_document(connection, **values)
+
+        self.register.side_effect = first_attempt
+        with self.assertLogs("app.services.resume.intake", level="WARNING"):
+            original = self.upload(*files)
+        self.assertEqual(original.accepted_count, 1)
+
+        self.params = default_params
+        self.register.side_effect = self.register_document
+        replay = self.upload(*files)
+        self.assertEqual(replay.accepted_count, 2)
+        self.assertTrue(replay.items[0].replayed)
+        self.assertIs(self.register.call_args.kwargs["identity_match_allowed"], False)
+
+        self.params = default_params.model_copy(update={"identity_match_allowed": True})
+        with self.assertRaises(BusinessError) as error:
+            self.upload(*files)
+        self.assertEqual(error.exception.code, ErrorCode.RESUME_BATCH_CONFLICT)
 
     def test_rejected_only_batch_has_no_history_id(self):
         result = self.upload(("empty.txt", b""))

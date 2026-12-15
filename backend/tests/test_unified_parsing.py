@@ -4,35 +4,19 @@ from hashlib import sha256
 from unittest import TestCase, skipUnless
 from uuid import uuid4
 
+from sqlalchemy import create_engine, inspect, select
+from sqlalchemy.engine import make_url
+
 from app.common.enums.job_enums import JobQualityStatus
 from app.common.enums.resume_enums import ParseStatus, ResumeChannel
 from app.common.util.database_util import database_now
 from app.core.config import Settings
-from app.dao.job import JobDAO
-from app.dao.resume import ResumeDAO
+from app.dao.job.archive import JobDAO
+from app.dao.resume.archive import ResumeDAO
 from app.models.parsing import ParseBatchType, parse_snapshot, parse_task
-from sqlalchemy import create_engine, inspect, select
-from sqlalchemy.engine import make_url
 
 
 class UnifiedParsingModelTests(TestCase):
-    def test_archival_check_distinguishes_cleaned_from_partial(self):
-        from app.cli.migrate_unified_parsing import archive_legacy_parse_tables
-
-        engine = create_engine("sqlite://")
-        self.addCleanup(engine.dispose)
-        with engine.begin() as connection:
-            for name in ("parse_task", "parse_snapshot"):
-                connection.exec_driver_sql(f"CREATE TABLE {name} (id INT)")
-            self.assertEqual(
-                archive_legacy_parse_tables(connection), {"status": "already_cleaned"}
-            )
-            connection.exec_driver_sql(
-                "CREATE TABLE archive_20261209_resume_parse_task (id INT)"
-            )
-            with self.assertRaisesRegex(ValueError, "Partial archival state"):
-                archive_legacy_parse_tables(connection)
-
     def test_domains_use_the_same_attempt_table_with_a_type_scope(self):
         from app.models.job import job_parse_snapshot
         from app.models.resume import resume_parse_snapshot, resume_parse_task

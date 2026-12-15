@@ -383,6 +383,7 @@ def _candidate_name(value: str) -> str | None:
     if (
         _CANDIDATE_NAME.fullmatch(name)
         and name not in _SECTIONS
+        and name not in EDUCATION
         and name not in {"应聘人员", "候选人才", "众人简历"}
         and "简历" not in name
     ):
@@ -499,7 +500,9 @@ def enrich_document_identity(data, source, evidence) -> None:
     for header in (raw_header, visual_header):
         names = {}
         for name, line, demographics, match, explicit in _identity_names(
-            header, page_layout=bool(source.pages) or source.visual_header, source=source
+            header,
+            page_layout=bool(source.pages) or source.visual_header,
+            source=source,
         ):
             if name not in names or explicit:
                 names[name] = (line, demographics, match, explicit)

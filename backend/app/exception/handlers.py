@@ -91,9 +91,21 @@ async def http_error(request: Request, error: HTTPException):
     )
     message = error.detail if isinstance(error.detail, str) else None
     return error_response(
-        request, code, message=message, status_code=error.status_code, headers=error.headers
+        request,
+        code,
+        message=message,
+        status_code=error.status_code,
+        headers=error.headers,
     )
 
 
 async def internal_error(request: Request, error: Exception):
+    # Exception arguments can include provider payloads or SQL parameters.
+    logger.error(
+        "Unexpected error request_id=%s method=%s route=%s exception=%s",
+        request_id(request),
+        request.method,
+        getattr(request.scope.get("route"), "name", "unmatched"),
+        type(error).__name__,
+    )
     return error_response(request, ErrorCode.INTERNAL_ERROR)

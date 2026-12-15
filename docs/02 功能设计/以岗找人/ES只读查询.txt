@@ -1,0 +1,128 @@
+# 在 Kibana Dev Tools 中逐条执行。换环境时替换 tr_dev 前缀。
+# 查询只列标识、版本和召回字段，避免将简历个人资料输出到控制台。
+
+# 三个业务别名。重建后始终按别名检索，避免重复读取历史物理索引。
+GET /_cat/aliases/tr_dev_*?v&h=alias,index,is_write_index&s=alias
+
+# 两个持久索引保存推荐展示回执和反馈。
+GET /_cat/indices/tr_dev_recommend_window,tr_dev_recommend_feedback?v&h=index,health,store.size&s=index
+
+# 查看字段、nested 边界和分词器
+GET /tr_dev_resume,tr_dev_talent,tr_dev_job,tr_dev_recommend_window,tr_dev_recommend_feedback/_mapping
+
+# 已确认的简历档案
+GET /tr_dev_resume/_search
+{
+  "size": 5,
+  "track_total_hits": true,
+  "_source": ["tenant_id", "resume_id", "revision", "talent_id", "confirmed_at"],
+  "query": {"term": {"tenant_id": 0}},
+  "sort": [{"resume_id": "desc"}]
+}
+
+# 人才根文档。主简历 ID 和生效画像版本用于定位，vector_count 是本代预期行数
+GET /tr_dev_talent/_search
+{
+  "size": 5,
+  "track_total_hits": true,
+  "_source": ["tenant_id","talent_id","primary_resume_id","profile_id","profile_version","generation","vector_count","experiences.scope_id","experiences.kind","experiences.input_state","experiences.input_hash"],
+  "query": {"bool": {"filter": [{"term": {"tenant_id": 0}}, {"term": {"active": true}}]}},
+  "sort": [{"talent_id": "desc"}]
+}
+
+# 同一段任职中查找客服相关经历。可把 match 的检索词替换为目标业务
+GET /tr_dev_talent/_search
+{
+  "size": 5,
+  "_source": ["tenant_id","talent_id","generation","profile_version"],
+  "query": {
+    "bool": {
+      "filter": [{"term": {"tenant_id": 0}}, {"term": {"active": true}}],
+      "must": [{
+        "nested": {
+          "path": "experiences",
+          "query": {"bool": {
+            "filter": [{"term": {"experiences.kind": "work"}}],
+            "must": [{"match": {"experiences.activities": "客诉"}}]
+          }},
+          "inner_hits": {
+            "size": 5,
+            "_source": ["experiences.scope_id","experiences.source_refs","experiences.input_state","experiences.input_hash"]
+          }
+        }
+      }]
+    }
+  }
+}
+
+# 按工作或项目、投递资格分别计数。eligible 的段数应等于根文档 vector_count 的总和
+GET /tr_dev_talent/_search
+{
+  "size": 0,
+  "query": {"term": {"tenant_id": 0}},
+  "aggs": {
+    "expected_vectors": {"sum": {"field": "vector_count"}},
+    "scopes": {
+      "nested": {"path": "experiences"},
+      "aggs": {
+        "by_kind": {
+          "terms": {"field": "experiences.kind"},
+          "aggs": {"state": {"terms": {"field": "experiences.input_state"}}}
+        }
+      }
+    }
+  }
+}
+
+# 按就绪岗位查询整岗向量的范围、输入摘要与两个业务版本
+GET /tr_dev_job/_search
+{
+  "size": 5,
+  "track_total_hits": true,
+  "_source": ["tenant_id","job_id","job_profile_id","ready","valid_until","facts_token","portrait_token","scope_id","generation","vector_count","input_hash","input_state","duties.duty_id"],
+  "query": {"bool": {"filter": [{"term": {"tenant_id": 0}}, {"term": {"ready": true}}]}},
+  "sort": [{"job_id": "desc"}],
+  "aggs": {
+    "state": {"terms": {"field": "input_state"}},
+    "expected_vectors": {"sum": {"field": "vector_count"}}
+  }
+}
+
+# 查看存在最低月数门槛的生效条件。同一条件内检查 use_gate 和 min_months
+GET /tr_dev_job/_search
+{
+  "size": 5,
+  "_source": ["job_id","generation","scope_id"],
+  "query": {"bool": {"filter": [
+    {"term": {"tenant_id": 0}},
+    {"term": {"ready": true}},
+    {"nested": {
+      "path": "requirements",
+      "query": {"bool": {"filter": [
+        {"term": {"requirements.enabled": true}},
+        {"term": {"requirements.use_gate": true}},
+        {"exists": {"field": "requirements.min_months"}}
+      ]}},
+      "inner_hits": {
+        "_source": ["requirements.requirement_id","requirements.kind","requirements.min_months","requirements.max_months","requirements.same_experience"]
+      }
+    }}
+  ]}}
+}
+
+# 推荐窗口和反馈。只查看所属项目、版本及处理时间
+GET /tr_dev_recommend_window/_search
+{
+  "size": 5,
+  "_source": ["id", "job_id", "created_at", "facts_token", "portrait_token", "model_version"],
+  "query": {"term": {"tenant_id": 0}},
+  "sort": [{"created_at": "desc"}]
+}
+
+GET /tr_dev_recommend_feedback/_search
+{
+  "size": 5,
+  "_source": ["job_id", "talent_id", "verdict", "reviewed_at"],
+  "query": {"term": {"tenant_id": 0}},
+  "sort": [{"reviewed_at": "desc"}]
+}

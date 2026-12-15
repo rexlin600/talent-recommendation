@@ -1,14 +1,15 @@
 import json
 import unittest
 
+from sqlalchemy import create_engine
+
 from app.common.util.resume_skill_levels import (
     matched_skill_disclosures,
     restore_skill_levels,
 )
-from app.dao.talent_profile import _freeze_skill_disclosures
+from app.dao.talent.profile import _freeze_skill_disclosures
 from app.schemas.resume.profile import ResumeProfile, Skill
 from app.schemas.resume.response import EvidenceItem
-from sqlalchemy import create_engine
 
 
 def profile(*names):
@@ -42,13 +43,17 @@ class SkillDisclosureTests(unittest.TestCase):
             for ddl in (
                 "CREATE TABLE resume (id INT, is_deleted INT)",
                 "CREATE TABLE resume_archive_state (resume_id INT, confirmed_at DATETIME, profile_parse_task_id INT)",
-                "CREATE TABLE parse_snapshot (id INT, finished_at DATETIME, instance_id INT, "
-                "batch_type INT, status INT, is_deleted INT, has_result INT, parsed_json JSON, raw_text TEXT)",
+                (
+                    "CREATE TABLE parse_snapshot (id INT, finished_at DATETIME, instance_id INT, "
+                    "batch_type INT, status INT, is_deleted INT, has_result INT, parsed_json JSON, raw_text TEXT)"
+                ),
                 "CREATE TABLE resume_skill (id INT, resume_id INT, updated_at DATETIME, is_deleted INT)",
             ):
                 conn.exec_driver_sql(ddl)
             conn.exec_driver_sql("INSERT INTO resume VALUES (1,0)")
-            conn.exec_driver_sql("INSERT INTO resume_archive_state VALUES (1,'2026-02-10',49)")
+            conn.exec_driver_sql(
+                "INSERT INTO resume_archive_state VALUES (1,'2026-02-10',49)"
+            )
             conn.exec_driver_sql(
                 "INSERT INTO resume_skill VALUES (100,1,'2026-02-09',0),(101,1,'2026-02-09',0)"
             )
@@ -69,7 +74,9 @@ class SkillDisclosureTests(unittest.TestCase):
                 [(x["parse_task_id"], x["level"], x["quote"]) for x in before[:2]],
             )
             self.assertIsNone(before[2])
-            conn.exec_driver_sql("UPDATE resume_archive_state SET profile_parse_task_id=51")
+            conn.exec_driver_sql(
+                "UPDATE resume_archive_state SET profile_parse_task_id=51"
+            )
             self.assertEqual(frozen(), [None] * 3)
 
             # The applied skill from attempt 52 landed after both existing rows.
@@ -109,7 +116,9 @@ class SkillDisclosureTests(unittest.TestCase):
                     "INSERT INTO parse_snapshot VALUES (?,'2026-02-13',1,1,3,0,1,?,?)",
                     (task, json.dumps(data), quote),
                 )
-            conn.exec_driver_sql("UPDATE resume_archive_state SET profile_parse_task_id=53")
+            conn.exec_driver_sql(
+                "UPDATE resume_archive_state SET profile_parse_task_id=53"
+            )
             restored = frozen()
             self.assertEqual(
                 [(x["parse_task_id"], x["level"]) for x in restored[:3]],
@@ -121,7 +130,9 @@ class SkillDisclosureTests(unittest.TestCase):
             )
             self.assertIsNone(frozen()[2])
             rows.pop()
-            conn.exec_driver_sql("UPDATE resume_archive_state SET profile_parse_task_id=49")
+            conn.exec_driver_sql(
+                "UPDATE resume_archive_state SET profile_parse_task_id=49"
+            )
             conn.exec_driver_sql(
                 "UPDATE resume_skill SET updated_at='2026-02-12' WHERE id=101"
             )

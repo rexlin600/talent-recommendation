@@ -11,18 +11,17 @@ from unittest.mock import MagicMock, patch
 from starlette.datastructures import Headers
 from starlette.formparsers import MultiPartException
 
-from app.apps.web.api.resume_upload import MAX_PART_HEADER_BYTES, ResumeMultipartParser
+from app.apps.web.api.resume.upload import MAX_PART_HEADER_BYTES, ResumeMultipartParser
 from app.apps.web.main import ResumeAccessLogFilter
-from app.common.util.resume_export_util import safe_excel_value, zip_entry_name
-from app.core.config import Settings
 from app.schemas.resume.parsing import ParseOutcome
 from app.services.resume.service import ResumeService
+from tests.resume_settings import ResumeTestSettings
 
 
 class ResumeRuntimeTests(unittest.TestCase):
     def test_dispatch_refills_a_slot_while_nine_workers_are_still_running(self):
         engine = MagicMock()
-        settings = Settings(_env_file=None)
+        settings = ResumeTestSettings()
         service = ResumeService(engine, settings, store=MagicMock())
         other_executor = ResumeService(engine, settings, store=MagicMock())
         tick_pool = ThreadPoolExecutor(max_workers=1)
@@ -123,7 +122,7 @@ class ResumeRuntimeTests(unittest.TestCase):
 
     def test_dispatch_accounts_for_running_attempts_from_another_executor(self):
         engine = MagicMock()
-        service = ResumeService(engine, Settings(_env_file=None), store=MagicMock())
+        service = ResumeService(engine, ResumeTestSettings(), store=MagicMock())
         self.addCleanup(service.close)
         with (
             patch(
@@ -146,9 +145,7 @@ class ResumeRuntimeTests(unittest.TestCase):
             dao.return_value.pending_tasks.assert_called_once_with(2)
 
     def test_dispatch_picks_up_new_tasks_while_other_slots_are_idle(self):
-        service = ResumeService(
-            MagicMock(), Settings(_env_file=None), store=MagicMock()
-        )
+        service = ResumeService(MagicMock(), ResumeTestSettings(), store=MagicMock())
         tick_pool = ThreadPoolExecutor(max_workers=1)
         first_started = Event()
         second_started = Event()
@@ -191,9 +188,7 @@ class ResumeRuntimeTests(unittest.TestCase):
             self.assertEqual(dispatch.result(timeout=5)["claimed"], 2)
 
     def test_scheduler_returns_promptly_and_reuses_the_running_dispatch(self):
-        service = ResumeService(
-            MagicMock(), Settings(_env_file=None), store=MagicMock()
-        )
+        service = ResumeService(MagicMock(), ResumeTestSettings(), store=MagicMock())
         tick_pool = ThreadPoolExecutor(max_workers=1)
         running = Event()
         complete = Event()
@@ -240,20 +235,16 @@ class ResumeRuntimeTests(unittest.TestCase):
             self.assertEqual(
                 steps,
                 [
-                    (102, "Resume parse dispatch skipped reason=dispatch_already_running"),
-                    (101, "Resume parse dispatch claimed=0 completed=0 failed_writebacks=0"),
+                    (
+                        102,
+                        "Resume parse dispatch skipped reason=dispatch_already_running",
+                    ),
+                    (
+                        101,
+                        "Resume parse dispatch claimed=0 completed=0 failed_writebacks=0",
+                    ),
                 ],
             )
-
-    def test_workbook_formula_and_unsafe_zip_path_are_encoded_as_data(self):
-        for raw in ("=SUM(A1:A2)", "+1+1", "-1+1", " @A1"):
-            with self.subTest(raw=raw):
-                self.assertEqual(safe_excel_value(raw), "'" + raw)
-        self.assertEqual(safe_excel_value("普通\x01经历"), "普通经历")
-        self.assertNotEqual(
-            zip_entry_name(1, "../x.pdf"), zip_entry_name(2, "../x.pdf")
-        )
-        self.assertEqual(zip_entry_name(1, "..\\another\\x.pdf"), "001-x.pdf")
 
     def test_access_log_omits_resume_query_but_preserves_operation(self):
         base = ("local", "GET", "/v1/resumes?q=13800000000", "1.1", 200)
@@ -266,7 +257,7 @@ class ResumeRuntimeTests(unittest.TestCase):
 
     def test_mapping_retry_reuses_committed_raw_without_reading_original(self):
         store = MagicMock()
-        service = ResumeService(MagicMock(), Settings(_env_file=None), store=store)
+        service = ResumeService(MagicMock(), ResumeTestSettings(), store=store)
         self.addCleanup(service.close)
         record = {
             "file_id": "old",
@@ -283,7 +274,7 @@ class ResumeRuntimeTests(unittest.TestCase):
 
     def test_html_and_mhtml_retry_restore_experience_rows_from_the_original(self):
         store = MagicMock()
-        settings = Settings(_env_file=None, resume_parser_cloud_enabled=True)
+        settings = ResumeTestSettings(resume_parser_cloud_enabled=True)
         service = ResumeService(MagicMock(), settings, store=store)
         self.addCleanup(service.close)
         markup = """<html><body><span class="resume-basic-new__name">林样例</span>
@@ -332,7 +323,7 @@ class ResumeRuntimeTests(unittest.TestCase):
 
     def test_html_retry_keeps_cached_text_if_original_cannot_restore_it(self):
         store = MagicMock()
-        service = ResumeService(MagicMock(), Settings(_env_file=None), store=store)
+        service = ResumeService(MagicMock(), ResumeTestSettings(), store=store)
         self.addCleanup(service.close)
         blob = b'<html><div class="resume-basic-new__name">Other</div></html>'
         record = {

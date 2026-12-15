@@ -6,7 +6,10 @@ from app.exception.errors import MissingSetting
 
 
 def create_minio(
-    settings: Settings, access_key_id: str, access_key_secret: str, security_token: str | None
+    settings: Settings,
+    access_key_id: str,
+    access_key_secret: str,
+    security_token: str | None,
 ):
     if settings.object_store_endpoint is None:
         raise MissingSetting("OBJECT_STORE_ENDPOINT")

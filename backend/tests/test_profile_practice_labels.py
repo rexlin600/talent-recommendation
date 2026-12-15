@@ -1,6 +1,6 @@
 import unittest
 
-from app.services.talent.practice_labels import (
+from app.services.talent.profile.practice_labels import (
     practice_labels,
     responsibility_practices,
 )

@@ -1,0 +1,2292 @@
+{
+  "tr_dev_resume": {
+    "mappings": {
+      "dynamic": "strict",
+      "properties": {
+        "tenant_id": {
+          "type": "long"
+        },
+        "resume_id": {
+          "type": "long"
+        },
+        "talent_id": {
+          "type": "long"
+        },
+        "revision": {
+          "type": "long"
+        },
+        "generation": {
+          "type": "long"
+        },
+        "lexicon_version": {
+          "type": "long"
+        },
+        "status": {
+          "type": "integer"
+        },
+        "channel_code": {
+          "type": "integer"
+        },
+        "platform_code": {
+          "type": "integer"
+        },
+        "ingest_method": {
+          "type": "integer"
+        },
+        "confirmed_at": {
+          "type": "date"
+        },
+        "updated_at": {
+          "type": "date"
+        },
+        "source_hash": {
+          "type": "keyword",
+          "ignore_above": 512
+        },
+        "source_key": {
+          "type": "keyword",
+          "ignore_above": 512
+        },
+        "basic": {
+          "type": "object",
+          "dynamic": "strict",
+          "properties": {
+            "id": {
+              "type": "long"
+            },
+            "name": {
+              "type": "text",
+              "analyzer": "smartcn",
+              "fields": {
+                "exact": {
+                  "type": "keyword",
+                  "ignore_above": 512
+                }
+              }
+            },
+            "current_location": {
+              "type": "text",
+              "analyzer": "smartcn",
+              "fields": {
+                "exact": {
+                  "type": "keyword",
+                  "ignore_above": 512
+                }
+              }
+            },
+            "current_location_raw": {
+              "type": "text",
+              "analyzer": "smartcn",
+              "fields": {
+                "exact": {
+                  "type": "keyword",
+                  "ignore_above": 512
+                }
+              }
+            },
+            "current_city_code": {
+              "type": "keyword",
+              "ignore_above": 512
+            },
+            "gender_code": {
+              "type": "integer"
+            },
+            "birth_year": {
+              "type": "integer"
+            },
+            "birth_month": {
+              "type": "integer"
+            },
+            "birth_day": {
+              "type": "integer"
+            },
+            "work_start_year": {
+              "type": "integer"
+            },
+            "work_start_month": {
+              "type": "integer"
+            },
+            "work_start_year_inferred": {
+              "type": "integer"
+            },
+            "total_work_months": {
+              "type": "integer"
+            },
+            "work_duration_years": {
+              "type": "scaled_float",
+              "scaling_factor": 10
+            },
+            "self_evaluation": {
+              "type": "text",
+              "analyzer": "smartcn"
+            }
+          }
+        },
+        "educations": {
+          "type": "nested",
+          "dynamic": "strict",
+          "properties": {
+            "id": {
+              "type": "long"
+            },
+            "sort_no": {
+              "type": "integer"
+            },
+            "start_date": {
+              "type": "date"
+            },
+            "end_date": {
+              "type": "date"
+            },
+            "is_ongoing": {
+              "type": "integer"
+            },
+            "start_precision": {
+              "type": "integer"
+            },
+            "end_precision": {
+              "type": "integer"
+            },
+            "school_id": {
+              "type": "long"
+            },
+            "school_name": {
+              "type": "text",
+              "analyzer": "smartcn",
+              "fields": {
+                "exact": {
+                  "type": "keyword",
+                  "ignore_above": 512
+                }
+              }
+            },
+            "major_name": {
+              "type": "text",
+              "analyzer": "smartcn",
+              "fields": {
+                "exact": {
+                  "type": "keyword",
+                  "ignore_above": 512
+                }
+              }
+            },
+            "degree_name": {
+              "type": "text",
+              "analyzer": "smartcn",
+              "fields": {
+                "exact": {
+                  "type": "keyword",
+                  "ignore_above": 512
+                }
+              }
+            },
+            "major_concept_code": {
+              "type": "keyword",
+              "ignore_above": 512
+            },
+            "education_level": {
+              "type": "integer"
+            },
+            "is_full_time": {
+              "type": "integer"
+            },
+            "is_unified_admission": {
+              "type": "integer"
+            },
+            "coursework": {
+              "type": "text",
+              "analyzer": "smartcn"
+            },
+            "activity_description": {
+              "type": "text",
+              "analyzer": "smartcn"
+            }
+          }
+        },
+        "intents": {
+          "type": "nested",
+          "dynamic": "strict",
+          "properties": {
+            "id": {
+              "type": "long"
+            },
+            "sort_no": {
+              "type": "integer"
+            },
+            "is_primary": {
+              "type": "integer"
+            },
+            "expected_job_type": {
+              "type": "integer"
+            },
+            "salary_period": {
+              "type": "integer"
+            },
+            "salary_months": {
+              "type": "integer"
+            },
+            "notice_period_days": {
+              "type": "integer"
+            },
+            "night_shift_acceptance": {
+              "type": "integer"
+            },
+            "rotating_shift_acceptance": {
+              "type": "integer"
+            },
+            "travel_acceptance": {
+              "type": "integer"
+            },
+            "on_site_assignment_acceptance": {
+              "type": "integer"
+            },
+            "max_travel_days_per_month": {
+              "type": "integer"
+            },
+            "expected_title": {
+              "type": "text",
+              "analyzer": "smartcn",
+              "fields": {
+                "exact": {
+                  "type": "keyword",
+                  "ignore_above": 512
+                }
+              }
+            },
+            "expected_city": {
+              "type": "text",
+              "analyzer": "smartcn",
+              "fields": {
+                "exact": {
+                  "type": "keyword",
+                  "ignore_above": 512
+                }
+              }
+            },
+            "expected_city_raw": {
+              "type": "text",
+              "analyzer": "smartcn",
+              "fields": {
+                "exact": {
+                  "type": "keyword",
+                  "ignore_above": 512
+                }
+              }
+            },
+            "expected_industry": {
+              "type": "text",
+              "analyzer": "smartcn",
+              "fields": {
+                "exact": {
+                  "type": "keyword",
+                  "ignore_above": 512
+                }
+              }
+            },
+            "expected_function": {
+              "type": "text",
+              "analyzer": "smartcn",
+              "fields": {
+                "exact": {
+                  "type": "keyword",
+                  "ignore_above": 512
+                }
+              }
+            },
+            "expected_city_code": {
+              "type": "keyword",
+              "ignore_above": 512
+            },
+            "expected_position_concept_code": {
+              "type": "keyword",
+              "ignore_above": 512
+            },
+            "expected_industry_concept_code": {
+              "type": "keyword",
+              "ignore_above": 512
+            },
+            "expected_function_concept_code": {
+              "type": "keyword",
+              "ignore_above": 512
+            },
+            "preference": {
+              "type": "keyword",
+              "ignore_above": 512
+            },
+            "salary_currency": {
+              "type": "keyword",
+              "ignore_above": 512
+            },
+            "salary_min": {
+              "type": "scaled_float",
+              "scaling_factor": 100
+            },
+            "salary_max": {
+              "type": "scaled_float",
+              "scaling_factor": 100
+            },
+            "work_arrangement": {
+              "type": "text",
+              "analyzer": "smartcn"
+            },
+            "preference_note": {
+              "type": "text",
+              "analyzer": "smartcn"
+            },
+            "salary_text": {
+              "type": "text",
+              "analyzer": "smartcn"
+            },
+            "available_on": {
+              "type": "date"
+            },
+            "reported_on": {
+              "type": "date"
+            }
+          }
+        },
+        "work_experiences": {
+          "type": "nested",
+          "dynamic": "strict",
+          "properties": {
+            "id": {
+              "type": "long"
+            },
+            "sort_no": {
+              "type": "integer"
+            },
+            "start_date": {
+              "type": "date"
+            },
+            "end_date": {
+              "type": "date"
+            },
+            "is_ongoing": {
+              "type": "integer"
+            },
+            "start_precision": {
+              "type": "integer"
+            },
+            "end_precision": {
+              "type": "integer"
+            },
+            "company_id": {
+              "type": "long"
+            },
+            "company_name": {
+              "type": "text",
+              "analyzer": "smartcn",
+              "fields": {
+                "exact": {
+                  "type": "keyword",
+                  "ignore_above": 512
+                }
+              }
+            },
+            "position_title": {
+              "type": "text",
+              "analyzer": "smartcn",
+              "fields": {
+                "exact": {
+                  "type": "keyword",
+                  "ignore_above": 512
+                }
+              }
+            },
+            "role_name": {
+              "type": "text",
+              "analyzer": "smartcn",
+              "fields": {
+                "exact": {
+                  "type": "keyword",
+                  "ignore_above": 512
+                }
+              }
+            },
+            "industry_name": {
+              "type": "text",
+              "analyzer": "smartcn",
+              "fields": {
+                "exact": {
+                  "type": "keyword",
+                  "ignore_above": 512
+                }
+              }
+            },
+            "function_name": {
+              "type": "text",
+              "analyzer": "smartcn",
+              "fields": {
+                "exact": {
+                  "type": "keyword",
+                  "ignore_above": 512
+                }
+              }
+            },
+            "position_concept_code": {
+              "type": "keyword",
+              "ignore_above": 512
+            },
+            "industry_concept_code": {
+              "type": "keyword",
+              "ignore_above": 512
+            },
+            "function_concept_code": {
+              "type": "keyword",
+              "ignore_above": 512
+            },
+            "responsibilities": {
+              "type": "text",
+              "analyzer": "smartcn"
+            },
+            "department_name": {
+              "type": "text",
+              "analyzer": "smartcn",
+              "fields": {
+                "exact": {
+                  "type": "keyword",
+                  "ignore_above": 512
+                }
+              }
+            },
+            "work_city": {
+              "type": "text",
+              "analyzer": "smartcn",
+              "fields": {
+                "exact": {
+                  "type": "keyword",
+                  "ignore_above": 512
+                }
+              }
+            },
+            "employment_type": {
+              "type": "integer"
+            },
+            "team_size": {
+              "type": "long"
+            },
+            "work_content": {
+              "type": "text",
+              "analyzer": "smartcn"
+            },
+            "work_achievements": {
+              "type": "text",
+              "analyzer": "smartcn"
+            }
+          }
+        },
+        "project_experiences": {
+          "type": "nested",
+          "dynamic": "strict",
+          "properties": {
+            "id": {
+              "type": "long"
+            },
+            "sort_no": {
+              "type": "integer"
+            },
+            "start_date": {
+              "type": "date"
+            },
+            "end_date": {
+              "type": "date"
+            },
+            "is_ongoing": {
+              "type": "integer"
+            },
+            "start_precision": {
+              "type": "integer"
+            },
+            "end_precision": {
+              "type": "integer"
+            },
+            "company_id": {
+              "type": "long"
+            },
+            "company_name": {
+              "type": "text",
+              "analyzer": "smartcn",
+              "fields": {
+                "exact": {
+                  "type": "keyword",
+                  "ignore_above": 512
+                }
+              }
+            },
+            "position_title": {
+              "type": "text",
+              "analyzer": "smartcn",
+              "fields": {
+                "exact": {
+                  "type": "keyword",
+                  "ignore_above": 512
+                }
+              }
+            },
+            "role_name": {
+              "type": "text",
+              "analyzer": "smartcn",
+              "fields": {
+                "exact": {
+                  "type": "keyword",
+                  "ignore_above": 512
+                }
+              }
+            },
+            "industry_name": {
+              "type": "text",
+              "analyzer": "smartcn",
+              "fields": {
+                "exact": {
+                  "type": "keyword",
+                  "ignore_above": 512
+                }
+              }
+            },
+            "function_name": {
+              "type": "text",
+              "analyzer": "smartcn",
+              "fields": {
+                "exact": {
+                  "type": "keyword",
+                  "ignore_above": 512
+                }
+              }
+            },
+            "position_concept_code": {
+              "type": "keyword",
+              "ignore_above": 512
+            },
+            "industry_concept_code": {
+              "type": "keyword",
+              "ignore_above": 512
+            },
+            "function_concept_code": {
+              "type": "keyword",
+              "ignore_above": 512
+            },
+            "responsibilities": {
+              "type": "text",
+              "analyzer": "smartcn"
+            },
+            "work_experience_id": {
+              "type": "long"
+            },
+            "project_name": {
+              "type": "text",
+              "analyzer": "smartcn",
+              "fields": {
+                "exact": {
+                  "type": "keyword",
+                  "ignore_above": 512
+                }
+              }
+            },
+            "project_content": {
+              "type": "text",
+              "analyzer": "smartcn"
+            },
+            "project_achievements": {
+              "type": "text",
+              "analyzer": "smartcn"
+            },
+            "tech_stack": {
+              "type": "text",
+              "analyzer": "smartcn"
+            }
+          }
+        },
+        "skills": {
+          "type": "nested",
+          "dynamic": "strict",
+          "properties": {
+            "id": {
+              "type": "long"
+            },
+            "sort_no": {
+              "type": "integer"
+            },
+            "skill_type": {
+              "type": "integer"
+            },
+            "proficiency_code": {
+              "type": "integer"
+            },
+            "source_proficiency_code": {
+              "type": "integer"
+            },
+            "skill_name": {
+              "type": "text",
+              "analyzer": "smartcn",
+              "fields": {
+                "exact": {
+                  "type": "keyword",
+                  "ignore_above": 512
+                }
+              }
+            },
+            "concept_code": {
+              "type": "keyword",
+              "ignore_above": 512
+            },
+            "years_of_experience": {
+              "type": "scaled_float",
+              "scaling_factor": 10
+            },
+            "last_used_date": {
+              "type": "date"
+            }
+          }
+        },
+        "awards": {
+          "type": "nested",
+          "dynamic": "strict",
+          "properties": {
+            "id": {
+              "type": "long"
+            },
+            "sort_no": {
+              "type": "integer"
+            },
+            "kind": {
+              "type": "integer"
+            },
+            "perpetual": {
+              "type": "integer"
+            },
+            "award_name": {
+              "type": "text",
+              "analyzer": "smartcn",
+              "fields": {
+                "exact": {
+                  "type": "keyword",
+                  "ignore_above": 512
+                }
+              }
+            },
+            "issuer_name": {
+              "type": "text",
+              "analyzer": "smartcn",
+              "fields": {
+                "exact": {
+                  "type": "keyword",
+                  "ignore_above": 512
+                }
+              }
+            },
+            "awarded_on": {
+              "type": "date"
+            },
+            "valid_from": {
+              "type": "date"
+            },
+            "valid_until": {
+              "type": "date"
+            },
+            "description": {
+              "type": "text",
+              "analyzer": "smartcn"
+            },
+            "credential_scope": {
+              "type": "text",
+              "analyzer": "smartcn"
+            },
+            "validity_note": {
+              "type": "text",
+              "analyzer": "smartcn"
+            },
+            "certificate_id": {
+              "type": "long"
+            },
+            "source_certificate_id": {
+              "type": "long"
+            }
+          }
+        },
+        "languages": {
+          "type": "nested",
+          "dynamic": "strict",
+          "properties": {
+            "id": {
+              "type": "long"
+            },
+            "sort_no": {
+              "type": "integer"
+            },
+            "language_name": {
+              "type": "text",
+              "analyzer": "smartcn",
+              "fields": {
+                "exact": {
+                  "type": "keyword",
+                  "ignore_above": 512
+                }
+              }
+            },
+            "ability_name": {
+              "type": "text",
+              "analyzer": "smartcn",
+              "fields": {
+                "exact": {
+                  "type": "keyword",
+                  "ignore_above": 512
+                }
+              }
+            },
+            "proficiency_code": {
+              "type": "integer"
+            },
+            "concept_code": {
+              "type": "keyword",
+              "ignore_above": 512
+            },
+            "proficiency_text": {
+              "type": "text",
+              "analyzer": "smartcn"
+            },
+            "valid_until": {
+              "type": "date"
+            }
+          }
+        },
+        "works": {
+          "type": "object",
+          "enabled": false
+        },
+        "evidence": {
+          "type": "object",
+          "enabled": false
+        }
+      }
+    },
+    "settings": {
+      "number_of_shards": 1,
+      "auto_expand_replicas": "0-1"
+    }
+  },
+  "tr_dev_talent": {
+    "mappings": {
+      "dynamic": "strict",
+      "properties": {
+        "talent_id": {
+          "type": "long"
+        },
+        "profile_version": {
+          "type": "long"
+        },
+        "generation": {
+          "type": "long"
+        },
+        "resume_id": {
+          "type": "long"
+        },
+        "resume_revision": {
+          "type": "long"
+        },
+        "facet_version": {
+          "type": "long"
+        },
+        "lexicon_version": {
+          "type": "long"
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "signals": {
+          "type": "nested",
+          "properties": {
+            "concept": {
+              "type": "keyword"
+            },
+            "facet_concept": {
+              "type": "keyword"
+            },
+            "scope": {
+              "type": "keyword"
+            },
+            "relation": {
+              "type": "keyword"
+            },
+            "label": {
+              "type": "text",
+              "analyzer": "smartcn"
+            },
+            "catalog": {
+              "type": "keyword"
+            }
+          }
+        },
+        "tenant_id": {
+          "type": "long"
+        },
+        "profile_id": {
+          "type": "long"
+        },
+        "source_resume_ids": {
+          "type": "long"
+        },
+        "index_version": {
+          "type": "integer"
+        },
+        "retention_until": {
+          "type": "date"
+        },
+        "next_recheck_on": {
+          "type": "date"
+        },
+        "gender_code": {
+          "type": "integer"
+        },
+        "birth_year": {
+          "type": "integer"
+        },
+        "birth_month": {
+          "type": "integer"
+        },
+        "birth_day": {
+          "type": "integer"
+        },
+        "education_level": {
+          "type": "integer"
+        },
+        "work_months": {
+          "type": "integer"
+        },
+        "current_city_code": {
+          "type": "keyword"
+        },
+        "position_tokens": {
+          "type": "keyword"
+        },
+        "industry_tokens": {
+          "type": "keyword"
+        },
+        "work_content_tokens": {
+          "type": "keyword"
+        },
+        "skills": {
+          "type": "keyword"
+        },
+        "practice_refs": {
+          "type": "keyword"
+        },
+        "skill_hints": {
+          "type": "keyword"
+        },
+        "business_refs": {
+          "type": "keyword"
+        },
+        "kb_evidence": {
+          "type": "object",
+          "enabled": false
+        },
+        "practiced_skills": {
+          "type": "keyword"
+        },
+        "intents": {
+          "type": "nested",
+          "properties": {
+            "city_code": {
+              "type": "keyword"
+            },
+            "role_code": {
+              "type": "keyword"
+            },
+            "travel_acceptance": {
+              "type": "boolean"
+            },
+            "max_travel_days_per_month": {
+              "type": "integer"
+            }
+          }
+        },
+        "facts": {
+          "type": "object",
+          "enabled": false
+        },
+        "basics": {
+          "type": "object",
+          "enabled": false
+        },
+        "card": {
+          "type": "object",
+          "enabled": false
+        },
+        "source_key": {
+          "type": "keyword",
+          "ignore_above": 1024
+        },
+        "born_from": {
+          "type": "date"
+        },
+        "born_to": {
+          "type": "date"
+        },
+        "practices": {
+          "type": "object",
+          "enabled": false
+        },
+        "source_generation": {
+          "type": "long"
+        },
+        "gate_version": {
+          "type": "integer"
+        },
+        "gate_denials": {
+          "type": "keyword"
+        },
+        "gate_months": {
+          "type": "integer"
+        },
+        "gate_travel_days": {
+          "type": "integer"
+        },
+        "gate_regions": {
+          "type": "keyword"
+        },
+        "gate_intent_regions": {
+          "type": "keyword"
+        },
+        "gate_city_complete": {
+          "type": "boolean"
+        },
+        "gate_intern_from": {
+          "type": "date"
+        },
+        "gate_graduate_from": {
+          "type": "date"
+        },
+        "gate_student_from": {
+          "type": "date"
+        },
+        "proof_key": {
+          "type": "keyword"
+        },
+        "rank_version": {
+          "type": "integer"
+        },
+        "roster_publication": {
+          "type": "keyword",
+          "index": false,
+          "doc_values": true
+        },
+        "status": {
+          "type": "object",
+          "dynamic": "strict",
+          "properties": {
+            "state": {
+              "type": "integer"
+            },
+            "profile_state": {
+              "type": "integer"
+            },
+            "archive_version": {
+              "type": "long"
+            },
+            "job_search_status": {
+              "type": "integer"
+            },
+            "consent_status": {
+              "type": "integer"
+            },
+            "do_not_contact": {
+              "type": "boolean"
+            },
+            "last_active_at": {
+              "type": "date"
+            },
+            "retention_until": {
+              "type": "date"
+            }
+          }
+        },
+        "basic": {
+          "type": "object",
+          "dynamic": "strict",
+          "properties": {
+            "current_city_code": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "current_location": {
+              "type": "text",
+              "analyzer": "smartcn",
+              "fields": {
+                "keyword": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                }
+              }
+            },
+            "work_start_year": {
+              "type": "integer"
+            },
+            "work_start_month": {
+              "type": "integer"
+            },
+            "work_duration_years": {
+              "type": "scaled_float",
+              "scaling_factor": 100
+            },
+            "birth_year": {
+              "type": "integer"
+            },
+            "birth_month": {
+              "type": "integer"
+            },
+            "birth_day": {
+              "type": "integer"
+            },
+            "gender_code": {
+              "type": "integer"
+            },
+            "display_name": {
+              "type": "text",
+              "analyzer": "smartcn",
+              "fields": {
+                "keyword": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                }
+              }
+            }
+          }
+        },
+        "portrait": {
+          "type": "object",
+          "dynamic": "strict",
+          "properties": {
+            "summary_text": {
+              "type": "text",
+              "analyzer": "smartcn"
+            },
+            "summary_method": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "seniority_level": {
+              "type": "integer"
+            },
+            "total_work_months": {
+              "type": "integer"
+            },
+            "total_work_basis": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "management_months": {
+              "type": "integer"
+            },
+            "avg_tenure_months": {
+              "type": "scaled_float",
+              "scaling_factor": 100
+            },
+            "job_change_count": {
+              "type": "integer"
+            },
+            "generated_at": {
+              "type": "date"
+            },
+            "assessed_at": {
+              "type": "date"
+            },
+            "next_recheck_on": {
+              "type": "date"
+            },
+            "generator_version": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "coverage_scores": {
+              "type": "object",
+              "enabled": false
+            },
+            "facets": {
+              "type": "object",
+              "enabled": false
+            },
+            "education_level": {
+              "type": "integer"
+            },
+            "industry_durations": {
+              "type": "object",
+              "enabled": false
+            },
+            "strengths": {
+              "type": "object",
+              "enabled": false
+            },
+            "risks": {
+              "type": "object",
+              "enabled": false
+            },
+            "pending_review": {
+              "type": "object",
+              "enabled": false
+            }
+          }
+        },
+        "educations": {
+          "type": "nested",
+          "dynamic": "strict",
+          "properties": {
+            "id": {
+              "type": "long"
+            },
+            "resume_id": {
+              "type": "long"
+            },
+            "school_name": {
+              "type": "text",
+              "analyzer": "smartcn",
+              "fields": {
+                "keyword": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                }
+              }
+            },
+            "school_id": {
+              "type": "long"
+            },
+            "major_name": {
+              "type": "text",
+              "analyzer": "smartcn",
+              "fields": {
+                "keyword": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                }
+              }
+            },
+            "major_concept_code": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "education_level": {
+              "type": "integer"
+            },
+            "degree_name": {
+              "type": "text",
+              "analyzer": "smartcn",
+              "fields": {
+                "keyword": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                }
+              }
+            },
+            "is_ongoing": {
+              "type": "integer"
+            },
+            "is_full_time": {
+              "type": "integer"
+            },
+            "is_unified_admission": {
+              "type": "integer"
+            }
+          }
+        },
+        "credentials": {
+          "type": "nested",
+          "dynamic": "strict",
+          "properties": {
+            "name": {
+              "type": "text",
+              "analyzer": "smartcn",
+              "fields": {
+                "keyword": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                }
+              }
+            },
+            "certificate_id": {
+              "type": "long"
+            },
+            "validity_status": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "valid_until": {
+              "type": "date"
+            },
+            "possession_status": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "source": {
+              "type": "object",
+              "enabled": false
+            }
+          }
+        },
+        "job_intents": {
+          "type": "nested",
+          "dynamic": "strict",
+          "properties": {
+            "role": {
+              "type": "text",
+              "analyzer": "smartcn",
+              "fields": {
+                "keyword": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                }
+              }
+            },
+            "role_code": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "function": {
+              "type": "text",
+              "analyzer": "smartcn",
+              "fields": {
+                "keyword": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                }
+              }
+            },
+            "function_code": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "city": {
+              "type": "text",
+              "analyzer": "smartcn",
+              "fields": {
+                "keyword": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                }
+              }
+            },
+            "city_code": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "industry": {
+              "type": "text",
+              "analyzer": "smartcn",
+              "fields": {
+                "keyword": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                }
+              }
+            },
+            "industry_code": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "salary_min": {
+              "type": "scaled_float",
+              "scaling_factor": 100
+            },
+            "salary_max": {
+              "type": "scaled_float",
+              "scaling_factor": 100
+            },
+            "currency": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "period": {
+              "type": "integer"
+            },
+            "available_on": {
+              "type": "date"
+            },
+            "work_type": {
+              "type": "integer"
+            },
+            "work_arrangement": {
+              "type": "text",
+              "analyzer": "smartcn"
+            },
+            "travel_acceptance": {
+              "type": "boolean"
+            },
+            "night_shift_acceptance": {
+              "type": "boolean"
+            },
+            "rotating_shift_acceptance": {
+              "type": "boolean"
+            },
+            "on_site_assignment_acceptance": {
+              "type": "boolean"
+            },
+            "max_travel_days_per_month": {
+              "type": "integer"
+            },
+            "notice_period_days": {
+              "type": "integer"
+            },
+            "source": {
+              "type": "object",
+              "enabled": false
+            }
+          }
+        },
+        "updated_at": {
+          "type": "date"
+        },
+        "primary_resume_id": {
+          "type": "long"
+        },
+        "resume_sources": {
+          "type": "nested",
+          "dynamic": "strict",
+          "properties": {
+            "resume_id": {
+              "type": "long"
+            },
+            "revision": {
+              "type": "long"
+            },
+            "primary": {
+              "type": "boolean"
+            },
+            "supplement_ids": {
+              "type": "long"
+            }
+          }
+        },
+        "self_reported_skills": {
+          "type": "nested",
+          "dynamic": "strict",
+          "properties": {
+            "name": {
+              "type": "text",
+              "analyzer": "smartcn",
+              "fields": {
+                "keyword": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                }
+              }
+            },
+            "concept_code": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "proficiency_code": {
+              "type": "integer"
+            },
+            "source_refs": {
+              "type": "object",
+              "enabled": false
+            }
+          }
+        },
+        "experiences": {
+          "type": "nested",
+          "dynamic": "strict",
+          "properties": {
+            "scope_id": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "kind": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "parent_scope_id": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "start_date": {
+              "type": "date"
+            },
+            "end_date": {
+              "type": "date"
+            },
+            "start_precision": {
+              "type": "integer"
+            },
+            "end_precision": {
+              "type": "integer"
+            },
+            "ongoing": {
+              "type": "boolean"
+            },
+            "months": {
+              "type": "integer"
+            },
+            "company": {
+              "type": "text",
+              "analyzer": "smartcn",
+              "fields": {
+                "keyword": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                }
+              }
+            },
+            "company_code": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "project_name": {
+              "type": "text",
+              "analyzer": "smartcn",
+              "fields": {
+                "keyword": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                }
+              }
+            },
+            "role": {
+              "type": "text",
+              "analyzer": "smartcn",
+              "fields": {
+                "keyword": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                }
+              }
+            },
+            "position": {
+              "type": "text",
+              "analyzer": "smartcn",
+              "fields": {
+                "keyword": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                }
+              }
+            },
+            "position_code": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "function_name": {
+              "type": "text",
+              "analyzer": "smartcn",
+              "fields": {
+                "keyword": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                }
+              }
+            },
+            "function_code": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "department": {
+              "type": "text",
+              "analyzer": "smartcn",
+              "fields": {
+                "keyword": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                }
+              }
+            },
+            "work_city": {
+              "type": "text",
+              "analyzer": "smartcn",
+              "fields": {
+                "keyword": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                }
+              }
+            },
+            "employer_industries": {
+              "type": "text",
+              "analyzer": "smartcn",
+              "fields": {
+                "keyword": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                }
+              }
+            },
+            "employer_industry_codes": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "customer_industries": {
+              "type": "text",
+              "analyzer": "smartcn",
+              "fields": {
+                "keyword": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                }
+              }
+            },
+            "customer_industry_codes": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "business": {
+              "type": "text",
+              "analyzer": "smartcn",
+              "fields": {
+                "keyword": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                }
+              }
+            },
+            "business_codes": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "context": {
+              "type": "text",
+              "analyzer": "smartcn"
+            },
+            "activities": {
+              "type": "text",
+              "analyzer": "smartcn"
+            },
+            "outcomes": {
+              "type": "text",
+              "analyzer": "smartcn"
+            },
+            "practiced_skills": {
+              "type": "nested",
+              "dynamic": "strict",
+              "properties": {
+                "name": {
+                  "type": "text",
+                  "analyzer": "smartcn",
+                  "fields": {
+                    "keyword": {
+                      "type": "keyword",
+                      "ignore_above": 1024
+                    }
+                  }
+                },
+                "concept_code": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                },
+                "months": {
+                  "type": "integer"
+                },
+                "level": {
+                  "type": "integer"
+                },
+                "evidence_refs": {
+                  "type": "object",
+                  "enabled": false
+                }
+              }
+            },
+            "environment": {
+              "type": "text",
+              "analyzer": "smartcn",
+              "fields": {
+                "keyword": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                }
+              }
+            },
+            "source_refs": {
+              "type": "object",
+              "enabled": false
+            },
+            "input_state": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "input_hash": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "matching": {
+              "type": "object",
+              "enabled": false
+            }
+          }
+        },
+        "review_refs": {
+          "type": "object",
+          "enabled": false
+        },
+        "vector_count": {
+          "type": "integer"
+        }
+      }
+    },
+    "settings": {
+      "number_of_shards": 1,
+      "auto_expand_replicas": "0-1",
+      "index.sort.field": "talent_id",
+      "index.sort.order": "asc"
+    }
+  },
+  "tr_dev_job": {
+    "mappings": {
+      "dynamic": "strict",
+      "properties": {
+        "job_id": {
+          "type": "long"
+        },
+        "tenant_id": {
+          "type": "long"
+        },
+        "status": {
+          "type": "integer"
+        },
+        "ready": {
+          "type": "boolean"
+        },
+        "title": {
+          "type": "text",
+          "analyzer": "smartcn",
+          "fields": {
+            "keyword": {
+              "type": "keyword",
+              "ignore_above": 1024
+            }
+          }
+        },
+        "company": {
+          "type": "text",
+          "analyzer": "smartcn",
+          "fields": {
+            "keyword": {
+              "type": "keyword",
+              "ignore_above": 1024
+            }
+          }
+        },
+        "confirmed_at": {
+          "type": "date"
+        },
+        "updated_at": {
+          "type": "date"
+        },
+        "valid_until": {
+          "type": "date"
+        },
+        "facts_token": {
+          "type": "long"
+        },
+        "portrait_token": {
+          "type": "keyword",
+          "ignore_above": 1024
+        },
+        "lexicon_version": {
+          "type": "long"
+        },
+        "facet_version": {
+          "type": "long"
+        },
+        "index_version": {
+          "type": "integer"
+        },
+        "lexical_terms": {
+          "type": "keyword",
+          "index": false,
+          "doc_values": false
+        },
+        "concepts": {
+          "type": "keyword"
+        },
+        "skill_refs": {
+          "type": "keyword"
+        },
+        "practice_refs": {
+          "type": "keyword"
+        },
+        "skill_hint_refs": {
+          "type": "keyword"
+        },
+        "business_refs": {
+          "type": "keyword"
+        },
+        "kb_evidence": {
+          "type": "object",
+          "enabled": false
+        },
+        "boosts": {
+          "type": "object",
+          "enabled": false
+        },
+        "query_tokens": {
+          "type": "object",
+          "enabled": false
+        },
+        "execution_plan": {
+          "type": "object",
+          "enabled": false
+        },
+        "project": {
+          "type": "object",
+          "enabled": false
+        },
+        "header": {
+          "type": "object",
+          "enabled": false
+        },
+        "requirements": {
+          "type": "nested",
+          "dynamic": "strict",
+          "properties": {
+            "term_id": {
+              "type": "long"
+            },
+            "kind": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "facet_code": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "label": {
+              "type": "text",
+              "analyzer": "smartcn",
+              "fields": {
+                "keyword": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                }
+              }
+            },
+            "concept_code": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "catalog": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "concept_ref": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "role_specializations": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "facet_name": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "min_months": {
+              "type": "integer"
+            },
+            "max_months": {
+              "type": "integer"
+            },
+            "certificate_id": {
+              "type": "long"
+            },
+            "min_value": {
+              "type": "double"
+            },
+            "max_value": {
+              "type": "double"
+            },
+            "min_proficiency_code": {
+              "type": "integer"
+            },
+            "unit": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "recency_months": {
+              "type": "integer"
+            },
+            "max_soft": {
+              "type": "boolean"
+            },
+            "requirement_id": {
+              "type": "long"
+            },
+            "tier": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "priority": {
+              "type": "integer"
+            },
+            "experience_group": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "group_operator": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "same_experience": {
+              "type": "boolean"
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "use_recall": {
+              "type": "boolean"
+            },
+            "use_gate": {
+              "type": "boolean"
+            },
+            "use_rank": {
+              "type": "boolean"
+            },
+            "sort_order": {
+              "type": "integer"
+            },
+            "dimension": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "use": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "talent_target": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "review_reason": {
+              "type": "text",
+              "analyzer": "smartcn"
+            },
+            "strength": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "value_ref": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "basis": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "terms": {
+              "type": "nested",
+              "dynamic": "strict",
+              "properties": {
+                "term_id": {
+                  "type": "long"
+                },
+                "kind": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                },
+                "facet_code": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                },
+                "label": {
+                  "type": "text",
+                  "analyzer": "smartcn",
+                  "fields": {
+                    "keyword": {
+                      "type": "keyword",
+                      "ignore_above": 1024
+                    }
+                  }
+                },
+                "concept_code": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                },
+                "catalog": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                },
+                "concept_ref": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                },
+                "role_specializations": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                },
+                "facet_name": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                },
+                "min_months": {
+                  "type": "integer"
+                },
+                "max_months": {
+                  "type": "integer"
+                },
+                "certificate_id": {
+                  "type": "long"
+                },
+                "min_value": {
+                  "type": "double"
+                },
+                "max_value": {
+                  "type": "double"
+                },
+                "min_proficiency_code": {
+                  "type": "integer"
+                },
+                "unit": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                },
+                "recency_months": {
+                  "type": "integer"
+                },
+                "max_soft": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "source_refs": {
+              "type": "object",
+              "enabled": false
+            },
+            "adjustment": {
+              "type": "object",
+              "enabled": false
+            }
+          }
+        },
+        "expansions": {
+          "type": "object",
+          "enabled": false
+        },
+        "criteria": {
+          "type": "object",
+          "enabled": false
+        },
+        "source_key": {
+          "type": "keyword",
+          "ignore_above": 1024
+        },
+        "basic": {
+          "type": "object",
+          "dynamic": "strict",
+          "properties": {
+            "employment_type": {
+              "type": "integer"
+            },
+            "work_mode": {
+              "type": "integer"
+            },
+            "expected_start_date": {
+              "type": "date"
+            },
+            "planned_headcount": {
+              "type": "long"
+            },
+            "open_headcount": {
+              "type": "long"
+            },
+            "urgency": {
+              "type": "integer"
+            },
+            "recruitment_purpose": {
+              "type": "integer"
+            },
+            "recruiting_started_on": {
+              "type": "date"
+            },
+            "recruiting_ends_on": {
+              "type": "date"
+            },
+            "industry_name": {
+              "type": "text",
+              "analyzer": "smartcn",
+              "fields": {
+                "keyword": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                }
+              }
+            },
+            "industry_concept_code": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "title_concept_code": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "source_job_no": {
+              "type": "keyword",
+              "ignore_above": 1024
+            }
+          }
+        },
+        "addresses": {
+          "type": "nested",
+          "dynamic": "strict",
+          "properties": {
+            "id": {
+              "type": "long"
+            },
+            "sort_order": {
+              "type": "integer"
+            },
+            "work_city": {
+              "type": "text",
+              "analyzer": "smartcn",
+              "fields": {
+                "keyword": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                }
+              }
+            },
+            "province_name": {
+              "type": "text",
+              "analyzer": "smartcn",
+              "fields": {
+                "keyword": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                }
+              }
+            },
+            "city_name": {
+              "type": "text",
+              "analyzer": "smartcn",
+              "fields": {
+                "keyword": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                }
+              }
+            },
+            "district_name": {
+              "type": "text",
+              "analyzer": "smartcn",
+              "fields": {
+                "keyword": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                }
+              }
+            },
+            "province_code": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "city_code": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "district_code": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "location_text": {
+              "type": "text",
+              "analyzer": "smartcn"
+            },
+            "address_detail": {
+              "type": "text",
+              "analyzer": "smartcn"
+            }
+          }
+        },
+        "compensation": {
+          "type": "object",
+          "dynamic": "strict",
+          "properties": {
+            "id": {
+              "type": "long"
+            },
+            "salary_min": {
+              "type": "scaled_float",
+              "scaling_factor": 100
+            },
+            "salary_max": {
+              "type": "scaled_float",
+              "scaling_factor": 100
+            },
+            "salary_currency": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "salary_period": {
+              "type": "integer"
+            },
+            "salary_notes": {
+              "type": "text",
+              "analyzer": "smartcn"
+            },
+            "benefits": {
+              "type": "text",
+              "analyzer": "smartcn"
+            },
+            "benefit_notes": {
+              "type": "text",
+              "analyzer": "smartcn"
+            }
+          }
+        },
+        "schedule": {
+          "type": "object",
+          "dynamic": "strict",
+          "properties": {
+            "id": {
+              "type": "long"
+            },
+            "schedule_text": {
+              "type": "text",
+              "analyzer": "smartcn"
+            },
+            "start_time": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "end_time": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "break_text": {
+              "type": "text",
+              "analyzer": "smartcn"
+            },
+            "rest_text": {
+              "type": "text",
+              "analyzer": "smartcn"
+            }
+          }
+        },
+        "job_profile_id": {
+          "type": "long"
+        },
+        "portrait": {
+          "type": "object",
+          "dynamic": "strict",
+          "properties": {
+            "target_positions": {
+              "type": "text",
+              "analyzer": "smartcn",
+              "fields": {
+                "keyword": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                }
+              }
+            },
+            "target_position_codes": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "functions": {
+              "type": "text",
+              "analyzer": "smartcn",
+              "fields": {
+                "keyword": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                }
+              }
+            },
+            "function_codes": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "industries": {
+              "type": "text",
+              "analyzer": "smartcn",
+              "fields": {
+                "keyword": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                }
+              }
+            },
+            "industry_codes": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "business": {
+              "type": "text",
+              "analyzer": "smartcn",
+              "fields": {
+                "keyword": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                }
+              }
+            },
+            "business_codes": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "summary": {
+              "type": "text",
+              "analyzer": "smartcn"
+            },
+            "strengths": {
+              "type": "object",
+              "enabled": false
+            },
+            "risks": {
+              "type": "object",
+              "enabled": false
+            },
+            "review_refs": {
+              "type": "object",
+              "enabled": false
+            }
+          }
+        },
+        "duties": {
+          "type": "nested",
+          "dynamic": "strict",
+          "properties": {
+            "duty_id": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "text": {
+              "type": "text",
+              "analyzer": "smartcn"
+            },
+            "source_refs": {
+              "type": "object",
+              "enabled": false
+            }
+          }
+        },
+        "archive_extras": {
+          "type": "object",
+          "enabled": false
+        },
+        "scope_id": {
+          "type": "keyword",
+          "ignore_above": 1024
+        },
+        "input_hash": {
+          "type": "keyword",
+          "ignore_above": 1024
+        },
+        "input_state": {
+          "type": "keyword",
+          "ignore_above": 1024
+        },
+        "generation": {
+          "type": "long"
+        },
+        "proof_key": {
+          "type": "keyword"
+        },
+        "vector_count": {
+          "type": "integer"
+        }
+      }
+    },
+    "settings": {
+      "number_of_shards": 1,
+      "auto_expand_replicas": "0-1",
+      "index.sort.field": "job_id",
+      "index.sort.order": "asc"
+    }
+  }
+}

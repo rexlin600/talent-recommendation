@@ -9,9 +9,9 @@ from app.apps.web.main import create_app
 from app.common.enums.talent_enums import ProfileState
 from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError
-from app.schemas.talent_profile import RebuildPortrait
-from app.services.talent import profile
-from app.services.talent.profile_display import portrait_tags, published_findings
+from app.schemas.talent.profile import RebuildPortrait
+from app.services.talent.profile import service as profile
+from app.services.talent.profile.display import portrait_tags, published_findings
 
 _BASE = {
     "id": 8,
@@ -42,7 +42,8 @@ class ProfileWebContractTests(unittest.TestCase):
 
     def test_profile_response_and_id_validation(self):
         with patch(
-            "app.apps.web.api.talent_api.get_profile", return_value=profile._base(_BASE)
+            "app.services.talent.service.get_profile",
+            return_value=profile._base(_BASE),
         ) as get:
             self.assertEqual(self.client.get("/v1/talents/00/profile").status_code, 422)
             self.assertEqual(
@@ -62,7 +63,7 @@ class ProfileWebContractTests(unittest.TestCase):
 
     def test_rebuild_validates_versions_and_defaults_reason(self):
         with patch(
-            "app.apps.web.api.talent_api.rebuild_profile",
+            "app.services.talent.service.rebuild_profile",
             return_value=profile._base(_BASE),
         ) as rebuild:
             for changes in (

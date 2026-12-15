@@ -7,17 +7,11 @@ from sqlalchemy import create_engine
 
 from app.common.constants.talent_constants import DIMENSION_KEYS
 from app.common.util.project_industry_context import work_industry_contexts
-from app.dao.talent_profile import _knowledge, input_digest
-from app.services.talent.profile_dimensions import generate_dimension
-from app.services.talent.profile_features import occupational_features
+from app.dao.talent.profile import _knowledge, input_digest
+from app.services.talent.profile.dimensions import generate_dimension
+from app.services.talent.profile.features import occupational_features
 
 SEEDS = Path(__file__).resolve().parents[2] / "docs/种子数据"
-
-
-def listing_seed(path):
-    sql = path.read_text(encoding="utf-8")
-    start = sql.index("INSERT INTO kb_entity_listing")
-    return sql[start : sql.index(";", start)]
 
 
 def features(knowledge, facts):
@@ -30,18 +24,8 @@ def features(knowledge, facts):
     }
 
 
-def listing(name, rank, source):
-    return {
-        "listing_name": name,
-        "edition_year": 2027,
-        "rank_no": rank,
-        "is_tied": False,
-        "source_url": source,
-    }
-
-
 class PortraitCatalogTests(unittest.TestCase):
-    def test_only_exact_rank_and_official_edition_confers_qs_band(self):
+    def test_only_exact_catalog_rank_and_year_confer_qs_band(self):
         school = {
             "label": "示例学校",
             "reference": "1",
@@ -55,16 +39,12 @@ class PortraitCatalogTests(unittest.TestCase):
             ]
         }
 
-        def attributes(qs):
-            entry = school | {"listings": {"QS_WUR": qs}}
+        def attributes(rank, year=2027):
+            entry = school | {"qs_rank": rank, "qs_year": year}
             return features({"school": {"1": entry}}, facts)["education"][1]
 
-        result = attributes(
-            listing(
-                "QS 世界大学排名", 100, "https://www.topuniversities.com/qs-top-uni-wur"
-            )
-            | {"is_tied": 1}
-        )
+        result = attributes("=100")
+        self.assertFalse(any(f["key"] == "qsSource" for f in result["fields"]))
         self.assertIn("QS 世界前100", result["value"])
         self.assertEqual(
             {f["key"]: f["value"] for f in result["fields"]}["qsRank"], "并列第 100 名"
@@ -79,28 +59,23 @@ class PortraitCatalogTests(unittest.TestCase):
             (101, 500),
             (500, 500),
         ):
-            qs = listing("QS", rank, "https://www.topuniversities.com/qs-top-uni-wur")
             self.assertEqual(
-                {f["key"]: f["value"] for f in attributes(qs)["fields"]}["qsBand"],
+                {f["key"]: f["value"] for f in attributes(str(rank))["fields"]}[
+                    "qsBand"
+                ],
                 f"QS{band}",
             )
-        for qs in [
-            listing("QS", 501, "https://www.topuniversities.com/qs-top-uni-wur"),
-            listing("QS", 90, "https://topuniversities.com.invalid/test"),
-            {},
-        ]:
-            self.assertEqual(attributes(qs)["value"], "211 工程")
+        for rank in ("501", "0", "1-100", "90–100", "", None):
+            self.assertEqual(attributes(rank)["value"], "211 工程")
+        self.assertEqual(attributes("36", None)["value"], "211 工程")
 
     def test_verified_employment_and_work_vs_project_are_distinct(self):
         company = {
             "id": 7,
             "label": "示例乳品有限公司",
             "reference": "7",
-            "listings": {
-                "FORTUNE_CN_500": listing(
-                    "《财富》中国500强", 56, "https://www.fortunechina.com/ranking"
-                )
-            },
+            "fortune_cn_rank": 56,
+            "fortune_cn_year": 2026,
         }
         facts = {
             "resume_work_experience": [
@@ -146,6 +121,14 @@ class PortraitCatalogTests(unittest.TestCase):
         )
         self.assertEqual(items[0]["catalog_refs"][0]["reference"], "7")
         self.assertEqual(items[1]["catalog_refs"][0]["reference"], "D")
+        self.assertEqual(items[0]["value"], "2026 年《财富》中国500强第 56 名")
+        company.update(
+            fortune_cn_rank=501, fortune_global_rank=3, fortune_global_year=2025
+        )
+        self.assertEqual(
+            features(knowledge, facts)["industry"][0]["value"],
+            "2025 年《财富》世界500强第 3 名",
+        )
 
     def test_dairy_roles_require_actual_work_in_the_sector(self):
         for text in (
@@ -167,7 +150,7 @@ class PortraitCatalogTests(unittest.TestCase):
     @unittest.skipUnless(
         os.getenv("RESUME_WORKFLOW_TEST_URL"), "Requires isolated migrated MySQL"
     )
-    def test_listing_seeds_and_freeze_match_enabled_entities(self):
+    def test_catalog_results_and_freeze_match_enabled_entities(self):
         engine = create_engine(os.environ["RESUME_WORKFLOW_TEST_URL"])
         self.addCleanup(engine.dispose)
         with engine.begin() as db:
@@ -175,9 +158,9 @@ class PortraitCatalogTests(unittest.TestCase):
             txn = db.begin_nested()
             try:
                 db.exec_driver_sql(
-                    """INSERT INTO kb_school(id,school_code,school_name,country_code,is_211,qs_rank)
-                    VALUES (933001,'4131010248','上海交通大学','CN',1,'36'),
-                           (933002,'9131010248','上海交通大学独立学院','CN',NULL,'1-100')"""
+                    """INSERT INTO kb_school(id,school_code,school_name,country_code,is_211,qs_rank,qs_year)
+                    VALUES (933001,'4131010248','上海交通大学','CN',1,'36',2027),
+                           (933002,'9131010248','上海交通大学独立学院','CN',NULL,'1-100',2027)"""
                 )
                 db.exec_driver_sql(
                     "INSERT INTO kb_company(id,company_code,company_name) VALUES (933003,'91440300192317458F','比亚迪股份有限公司'),(933004,'F01','重名企业'),(933005,'F02','重名企业')"
@@ -185,13 +168,11 @@ class PortraitCatalogTests(unittest.TestCase):
                 db.exec_driver_sql(
                     """INSERT INTO kb_industry(concept_code,concept_name,aliases,origin) VALUES ('HY999991','乳业验证','["奶制品行业","乳制品行业"]',1)"""
                 )
-                for filename in (
-                    "07-企业名录_kb_company.sql",
-                    "08-院校名录_kb_school.sql",
-                ):
-                    statement = listing_seed(SEEDS / filename)
-                    db.exec_driver_sql(statement)
-                    self.assertEqual(db.exec_driver_sql(statement).rowcount, 0)
+                sql = (SEEDS / "07-企业名录_kb_company.sql").read_text(encoding="utf-8")
+                start = sql.index("UPDATE kb_company\nSET fortune_cn_year")
+                statement = sql[start : sql.index(";", start)]
+                db.exec_driver_sql(statement)
+                self.assertEqual(db.exec_driver_sql(statement).rowcount, 0)
                 facts = {
                     "resume_work_experience": [
                         {
@@ -239,7 +220,7 @@ class PortraitCatalogTests(unittest.TestCase):
                 self.assertIn("211", attrs[0]["value"])
                 self.assertIn("36", attrs[0]["value"])
                 db.exec_driver_sql(
-                    "UPDATE kb_entity_listing SET state=2 WHERE catalog='company' AND entity_id=933003"
+                    "UPDATE kb_company SET fortune_cn_rank=NULL, fortune_cn_year=NULL WHERE id=933003"
                 )
                 new = _knowledge(db, facts)
                 self.assertNotEqual(input_digest(kb), input_digest(new))

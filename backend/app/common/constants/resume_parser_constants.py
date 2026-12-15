@@ -8,8 +8,8 @@ MAX_MIME = 24 * 1024 * 1024
 PDF_WATERMARK = re.compile(r"(?=.*[A-Za-z])(?=.*\d)[A-Za-z0-9_-]{32,}~{0,2}")
 MAX_PIXELS = 28_000_000
 MAX_VISION_IMAGE = 6 * 1024 * 1024
-LOCAL_VERSION = "resume-local-v15"
-CLOUD_PROMPT_REVISION = "+archive-v2"
+LOCAL_VERSION = "resume-local-v19"
+CLOUD_PROMPT_REVISION = "+archive-v6"
 STRUCTURED_PROFILE_PARSER_VERSION = "resume-structured-v1"
 IMAGE_SUFFIXES = {"jpg", "jpeg", "png", "gif", "bmp"}
 IMAGE_ENCODING_NOTICE = "图片扩展名与实际编码不同，已按照识别到的图片格式解析。"
@@ -166,6 +166,9 @@ LABELS = {
         "居住地",
         "当前城市",
         "现居",
+        "current location",
+        "current residence",
+        "current city",
     ),
     "work_year": (
         "首次工作年份",
@@ -177,6 +180,7 @@ LABELS = {
         "参加工作时间",
     ),
     "phone": (
+        "电话号码",
         "手机号码",
         "联系电话",
         "移动电话",
@@ -250,6 +254,19 @@ LABELS = {
     ),
     "intent_reported_on": ("求职意向日期", "求职意向披露日期", "意向披露日期"),
     "intent_work_arrangement": ("期望工作安排", "意向工作安排", "工作安排", "工作方式"),
+    "intent_travel": (
+        "出差意愿",
+        "是否接受出差",
+        "接受出差",
+        "是否可出差",
+        "能否出差",
+        "每月可出差天数",
+        "每月最多可出差天数",
+        "每月最多出差天数",
+        "willing to travel",
+        "willingness to travel",
+        "max travel days per month",
+    ),
     "intent_preference_note": (
         "求职偏好",
         "求职限制",
@@ -318,6 +335,9 @@ WECHAT = re.compile(r"^[A-Za-z0-9_-]{5,64}$")
 URL = re.compile(r"(?i)^https?://[^\s]+$")
 REVIEW_MISSING = "字段信息不足，请核对原件并补录。"
 REVIEW_PROOF = "部分字段未通过原文证据校验，请人工核对。"
+REVIEW_FALLBACK = "模型未能生成有效档案，已保留原文中可核对的资料，请人工复核。"
+REVIEW_HEADER = "姓名由页首排版识别，请对照原件核对姓名和联系方式。"
+REVIEW_FILENAME = "文件名与原文中的姓名可能不一致，请核对简历归属。"
 FAILURES = {
     "ORIGINAL_MISSING": "简历原件不存在。",
     "UNSUPPORTED_FORMAT": "无法识别或当前不支持此文件格式。请核对后更换文件。",

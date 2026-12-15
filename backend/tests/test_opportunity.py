@@ -3,9 +3,9 @@ from types import SimpleNamespace
 from unittest import TestCase
 
 from app.common.facets import facet_for_job_kind
-from app.schemas.talent_occupational_facts import OccupationalFacts
-from app.services.job.portrait_rules import condition_metadata
-from app.services.talent.opportunity import assess_opportunities
+from app.schemas.talent.occupational_facts import OccupationalFacts
+from app.services.job.portrait.rules import condition_metadata
+from app.services.recommendation.opportunity import assess_opportunities
 
 
 def _portrait(*choices):

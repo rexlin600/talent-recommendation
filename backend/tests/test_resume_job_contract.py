@@ -7,9 +7,15 @@ from io import StringIO
 from tempfile import TemporaryDirectory
 from unittest.mock import AsyncMock, Mock, patch
 
+from pyxxl import ExecutorConfig
+from pyxxl.ctx import g
+from pyxxl.enum import executorBlockStrategy
+from pyxxl.executor import Executor, JobHandler
+from pyxxl.logger import new_logger
+from pyxxl.schema import RunData
+
 from app.apps.task.jobs.resume_jobs import (
     CLOUD_CLEANUP,
-    EXPORT_DISPATCH,
     INTAKE_RECOVERY,
     MAX_PARSE_WORKERS,
     PARSE_DISPATCH,
@@ -19,12 +25,6 @@ from app.apps.task.jobs.resume_jobs import (
     parse_job_params,
 )
 from app.core.task.job_logging import ConsoleLogFilter, TaskDiskLog, log_job_step
-from pyxxl import ExecutorConfig
-from pyxxl.ctx import g
-from pyxxl.enum import executorBlockStrategy
-from pyxxl.executor import Executor, JobHandler
-from pyxxl.logger import new_logger
-from pyxxl.schema import RunData
 
 INVALID_PARAMS = "简历任务参数必须是符合任务定义的 JSON 对象"
 
@@ -32,12 +32,24 @@ INVALID_PARAMS = "简历任务参数必须是符合任务定义的 JSON 对象"
 class ResumeJobContractTests(unittest.TestCase):
     def test_schedule_profiles_have_distinct_handlers_and_safe_strategies(self):
         self.assertEqual(
-            [(job.name, job.title, job.cron, job.timeout_seconds) for job in RESUME_JOBS],
             [
-                ("resumeParseDispatch", "【简历】解析并抽取简历", "0/10 * * * * ?", 540),
+                (job.name, job.title, job.cron, job.timeout_seconds)
+                for job in RESUME_JOBS
+            ],
+            [
+                (
+                    "resumeParseDispatch",
+                    "【简历】解析并抽取简历",
+                    "0/10 * * * * ?",
+                    540,
+                ),
                 ("resumeParseRecover", "【简历】回收解析超时简历", "15 * * * * ?", 60),
-                ("resumeExportDispatch", "【简历】生成导出文件", "5/10 * * * * ?", 1260),
-                ("resumeCloudFileCleanup", "【手动】清理百炼临时文件", "45 * * * * ?", 120),
+                (
+                    "resumeCloudFileCleanup",
+                    "【手动】清理百炼临时文件",
+                    "45 * * * * ?",
+                    120,
+                ),
                 ("resumeIntakeRecover", "【简历】清理未登记原件", "30 * * * * ?", 60),
             ],
         )
@@ -55,7 +67,6 @@ class ResumeJobContractTests(unittest.TestCase):
         for job, expected in (
             (PARSE_DISPATCH, {"limit": 10, "leaseSeconds": 360}),
             (PARSE_RECOVERY, {"limit": 50, "maxAttempts": 3}),
-            (EXPORT_DISPATCH, {"limit": 1, "leaseSeconds": 900}),
             (CLOUD_CLEANUP, {"limit": 20}),
             (INTAKE_RECOVERY, {"limit": 20, "staleSeconds": 1800}),
         ):
@@ -71,7 +82,6 @@ class ResumeJobContractTests(unittest.TestCase):
         for job, bounds in (
             (PARSE_DISPATCH, {"limit": (1, 10), "leaseSeconds": (60, 480)}),
             (PARSE_RECOVERY, {"limit": (1, 500), "maxAttempts": (1, 10)}),
-            (EXPORT_DISPATCH, {"limit": (1, 3), "leaseSeconds": (120, 1200)}),
             (CLOUD_CLEANUP, {"limit": (1, 100)}),
             (INTAKE_RECOVERY, {"limit": (1, 100), "staleSeconds": (300, 86400)}),
         ):

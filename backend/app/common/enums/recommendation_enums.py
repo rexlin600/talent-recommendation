@@ -1,6 +1,6 @@
 from enum import IntEnum, StrEnum
 
-MATCH_MODEL_VERSION = "facet-match-v7"
+MATCH_MODEL_VERSION = "facet-match-v33-five-fields"
 
 
 class RecommendationStatus(IntEnum):
@@ -14,7 +14,7 @@ class RecommendationStatus(IntEnum):
 
 
 class RecommendationDecision(StrEnum):
-    """资格核验 eligible 已通过、unknown 证据不足、excluded 不符合（后两项仅用于历史或离线评测）"""
+    """仅 ELIGIBLE 可进入推荐排序，UNKNOWN 和 EXCLUDED 用于区分缺证与明确不符。"""
 
     ELIGIBLE = "eligible"
     UNKNOWN = "unknown"

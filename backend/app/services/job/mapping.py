@@ -9,7 +9,11 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.common.enums.job_enums import JobQualityStatus
 from app.prompts.job import read_prompt
-from app.schemas.job import JOB_DETAIL_TABLES, JobProfileFields, JobProfileInputSections
+from app.schemas.job.archive import (
+    JOB_DETAIL_TABLES,
+    JobProfileFields,
+    JobProfileInputSections,
+)
 from app.services.job.document import JobDocument
 from app.services.job.parsing import ParsedJob, parse_job_document
 from app.services.job.parsing.observations import (
@@ -125,19 +129,32 @@ class JobMappingError(ValueError):
 
 
 class _Candidate(BaseModel):
+    """模型从岗位原文提取的单个字段候选。"""
+
     model_config = ConfigDict(strict=True, extra="forbid", hide_input_in_errors=True)
 
-    field: str = Field(min_length=1, max_length=70, pattern=r"^[a-z][a-z_\d]*$")
-    segment: int = Field(ge=1)
-    quote: str = Field(min_length=1, max_length=1000)
-    value: str = Field(min_length=1, max_length=1000)
+    field: str = Field(
+        description="候选值对应的岗位字段名",
+        min_length=1,
+        max_length=70,
+        pattern=r"^[a-z][a-z_\d]*$",
+    )
+    segment: int = Field(description="原文片段序号，从 1 开始", ge=1)
+    quote: str = Field(description="对应原文的直接引文", min_length=1, max_length=1000)
+    value: str = Field(description="原文中提取的字段值", min_length=1, max_length=1000)
 
 
 class _Candidates(BaseModel):
+    """模型返回的岗位字段候选与职责摘要。"""
+
     model_config = ConfigDict(strict=True, extra="forbid", hide_input_in_errors=True)
 
-    candidates: list[dict] = Field(max_length=_MAX_CANDIDATES)
-    duty_summary: str | None = None
+    candidates: list[dict] = Field(
+        description="待逐条校验的原始候选列表", max_length=_MAX_CANDIDATES
+    )
+    duty_summary: str | None = Field(
+        default=None, description="岗位职责摘要，原文没有依据时为空"
+    )
 
 
 @dataclass(frozen=True)
@@ -475,4 +492,43 @@ def map_job_document(
             best, best_rank = result, rank
     if best is not None:
         return best
+    # A complete native spreadsheet already has field and row boundaries.
+    # Never reuse partial model output or infer a title from the first line.
+    if (
+        document.fields
+        and document.locator.get("format") in {"xlsx", "csv"}
+        and document.locator.get("extraction_method", "native") == "native"
+        and document.extraction_complete
+        and not document.warnings
+        and {"title", "responsibilities"}
+        <= {item.field for item in known if not item.inferred}
+    ):
+        try:
+            result = _normalized(document, known, _ValidatedCandidates([], 0))
+        except (ValidationError, RecursionError):
+            raise JobMappingError() from None
+        parsed = result.snapshot["parsed_json"]
+        if (
+            result.snapshot["quality_status"] == JobQualityStatus.PASSED
+            and result.profile.get("responsibilities")
+            and all(
+                parsed["evidence"].get(key) for key in ("title", "responsibilities")
+            )
+            and not any(
+                finding["code"] in {"CONFLICTING_VALUES", "STRUCTURE_TEXT_LIMIT"}
+                for finding in result.snapshot["quality_findings"]
+            )
+        ):
+            parsed["mapping"] = {
+                "strategy": "spreadsheet_fields",
+                "fallbackReason": "STRUCTURE_INVALID",
+            }
+            result.snapshot["quality_findings"].append(
+                {
+                    "code": "SPREADSHEET_FIELDS_USED",
+                    "field": "",
+                    "message": "两次模型映射均未通过校验，已按原表字段及行列证据解析。",
+                }
+            )
+            return result
     raise JobMappingError()

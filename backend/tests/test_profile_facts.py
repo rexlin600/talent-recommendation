@@ -1,6 +1,6 @@
 import unittest
 
-from app.services.talent.profile_facts import (
+from app.services.talent.profile.facts import (
     _Evidence,
     _experience_signals,
     _findings,

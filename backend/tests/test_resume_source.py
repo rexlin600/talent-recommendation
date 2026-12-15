@@ -1,5 +1,8 @@
 from unittest import TestCase
 
+from cryptography.fernet import Fernet
+from pydantic import SecretStr
+
 from app.common.util.resume_crypto_util import ResumeCrypto
 from app.common.util.resume_file_util import SourceText
 from app.common.util.resume_mapping_util import map_local_profile
@@ -7,8 +10,6 @@ from app.common.util.resume_profile_util import redact_resume_text
 from app.common.util.resume_source_util import recover_source_quotes
 from app.exception.errors import BusinessError
 from app.schemas.resume.response import EvidenceItem
-from cryptography.fernet import Fernet
-from pydantic import SecretStr
 
 
 def _masked(proof, contacts):

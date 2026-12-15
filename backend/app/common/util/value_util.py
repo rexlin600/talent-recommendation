@@ -7,10 +7,6 @@ def now() -> datetime:
     return datetime.now(UTC).replace(tzinfo=None)
 
 
-def iso(value: datetime) -> str:
-    return value.replace(tzinfo=UTC).isoformat()
-
-
 def canonical(value) -> bytes:
     return json.dumps(
         value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), default=str

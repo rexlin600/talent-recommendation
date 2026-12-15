@@ -3,9 +3,9 @@ from unittest.mock import patch
 
 from sqlalchemy import create_engine
 
-from app.schemas.talent import TalentDirectorySearch
+from app.schemas.talent.directory import TalentDirectorySearch
 from app.services.talent.directory import get_talent, list_talents
-from app.services.talent.profile_display import item_fields
+from app.services.talent.profile.display import item_fields
 
 
 class TalentDirectoryFieldsTests(unittest.TestCase):
@@ -45,6 +45,7 @@ class TalentDirectoryFieldsTests(unittest.TestCase):
             """CREATE TABLE resume (
                 id INTEGER PRIMARY KEY, status INTEGER DEFAULT 3,
                 is_deleted INTEGER DEFAULT 0, file_name TEXT, file_id TEXT,
+                file_extension TEXT, size_bytes INTEGER, sha256 TEXT NOT NULL DEFAULT (hex(zeroblob(32))),
                 channel_code INTEGER DEFAULT 100,
                 ingest_method INTEGER DEFAULT 1, updated_by TEXT DEFAULT 'operator',
                 updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
@@ -93,7 +94,9 @@ class TalentDirectoryFieldsTests(unittest.TestCase):
             (10, 10, 1), (20, 20, 1), (30, 30, 1), (40, 40, 2), (50, 50, 1), (60, 10, 1)""")
         self.connection.exec_driver_sql("""INSERT INTO resume (id) VALUES
             (10), (20), (30), (40), (50), (70)""")
-        self.connection.exec_driver_sql("INSERT INTO resume_archive_state (resume_id) SELECT id FROM resume")
+        self.connection.exec_driver_sql(
+            "INSERT INTO resume_archive_state (resume_id) SELECT id FROM resume"
+        )
         self.connection.exec_driver_sql("""INSERT INTO talent_resume (talent_id, resume_id) VALUES
             (10, 10), (20, 20), (30, 30), (40, 40), (50, 50), (10, 70)""")
         self.connection.exec_driver_sql("""INSERT INTO resume_basic

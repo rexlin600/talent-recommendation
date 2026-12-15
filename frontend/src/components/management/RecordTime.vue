@@ -6,6 +6,10 @@ const parts = computed(() => timestamp(props.value))
 </script>
 
 <template>
-  <time v-if="value" :datetime="value" class="record-time">{{ parts[0] }}<small>{{ parts[1] }}</small></time>
-  <div v-else class="cell-block secondary">—<small v-if="empty">{{ empty }}</small></div>
+  <time v-if="value" :datetime="value" class="record-time"
+    >{{ parts[0] }}<small>{{ parts[1] }}</small></time
+  >
+  <div v-else class="cell-block secondary">
+    —<small v-if="empty">{{ empty }}</small>
+  </div>
 </template>

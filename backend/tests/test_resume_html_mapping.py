@@ -12,17 +12,17 @@ from app.common.util.resume_file_util import (
     source_text,
 )
 from app.common.util.resume_html_mapping import HtmlObservation, apply_html_mapping
-from app.core.config import Settings
 from app.schemas.resume.parsing import ParseOutcome
 from app.schemas.resume.profile import ResumeProfile
 from app.services.resume.parsing import Parser
+from tests.resume_settings import ResumeTestSettings
 
 
 class ResumeHTMLMappingTests(unittest.TestCase):
     def setUp(self):
         engine = create_engine("sqlite://")
         self.addCleanup(engine.dispose)
-        self.parser = Parser(Settings(_env_file=None), engine)
+        self.parser = Parser(ResumeTestSettings(), engine)
 
     def parse(self, markup):
         source = html_source(markup)

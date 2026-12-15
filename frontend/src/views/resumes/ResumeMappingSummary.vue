@@ -12,5 +12,12 @@ defineProps<{ resumeId: string; review?: { matched: number; total: number } }>()
 </template>
 
 <style scoped>
-.resume-mapping-summary { display: flex; flex: none; align-items: baseline; gap: 8px; font-size: var(--font-size-meta); color: var(--quiet); }
+.resume-mapping-summary {
+  display: flex;
+  flex: none;
+  align-items: baseline;
+  gap: 8px;
+  font-size: var(--font-size-meta);
+  color: var(--quiet);
+}
 </style>

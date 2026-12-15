@@ -15,7 +15,9 @@ export function useAction() {
       await action()
       notice.value = success
       clearTimeout(timer)
-      timer = setTimeout(() => { notice.value = '' }, 3200)
+      timer = setTimeout(() => {
+        notice.value = ''
+      }, 3200)
     } catch (cause) {
       error.value = cause instanceof Error ? cause.message : '操作失败，请重试。'
     } finally {

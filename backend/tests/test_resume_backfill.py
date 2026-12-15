@@ -1,10 +1,18 @@
 import unittest
 
-from app.common.util.resume_backfill import backfill_profile
+from app.common.util.resume_backfill import backfill_profile, compare_backfill_fields
 from app.common.util.resume_file_util import SourceText
+from app.common.util.resume_manual_protection import ManualEditProtection
 from app.common.util.resume_mapping_util import map_local_profile
 from app.schemas.resume.profile import ResumeProfile
-from app.schemas.resume.response import EvidenceItem
+from app.schemas.resume.response import EvidenceItem, ParseBackfill
+from app.services.resume.archive import ArchiveService
+from app.services.resume.reparse_review import (
+    ReviewAttempt,
+    apply_review_decisions,
+    build_review_changes,
+    describe_review_changes,
+)
 
 
 def profile(**sections):
@@ -21,7 +29,157 @@ def apply(current, parsed, quotes, **kwargs):
 
 
 class ResumeBackfillTests(unittest.TestCase):
-    def test_word_education_modes_fill_matching_rows_without_replacing_known_values(self):
+    def test_same_homepage_keeps_category_only_with_proven_identical_url(self):
+        url = "https://github.com/example"
+        old = profile(links=[{"linkType": 1, "url": url}])
+        parsed = profile(links=[{"linkType": 2, "url": url}])
+        proof = {"links.0.url": url, "links.0.linkType": url}
+        result = apply(old, parsed, proof)
+        self.assertEqual(result.profile, old)
+        self.assertFalse(result.filled)
+        self.assertFalse(result.conflicts)
+        self.assertEqual(set(result.paths), set(proof))
+        before, after = [p.model_dump(by_alias=True) for p in (old, parsed)]
+        for key in proof:
+            self.assertTrue(ArchiveService._same_reviewed_value(key, before, after))
+        guard = ManualEditProtection(None, 1, {"fields": ["links.0.linkType"]})
+        protected = apply(old, parsed, proof, protection=guard)
+        self.assertIn("links.0.linkType", protected.conflicts)
+        self.assertTrue(apply(old, parsed, {"links.0.linkType": url}).conflicts)
+        for changed in (
+            {"linkType": 3, "url": url},
+            {"linkType": 2, "url": url, "title": "新标题"},
+            {"linkType": 2, "url": url + "/different"},
+        ):
+            other = {"links": [changed]}
+            self.assertFalse(
+                ArchiveService._same_reviewed_value(
+                    "links.0.url", before, profile(**other).model_dump(by_alias=True)
+                )
+            )
+        spoof = "https://example.invalid/github.com/example"
+        result = apply(
+            profile(links=[{"linkType": 1, "url": spoof}]),
+            profile(links=[{"linkType": 2, "url": spoof}]),
+            {key: spoof for key in proof},
+        )
+        self.assertTrue(result.conflicts)
+
+    def test_reparse_review_groups_coupled_dates_and_matches_reordered_work(self):
+        archive = profile(
+            work=[
+                {"companyName": "乙公司"},
+                {
+                    "companyName": "甲公司",
+                    "positionTitle": "主管",
+                    "startDate": "2020-01-01",
+                    "startPrecision": 1,
+                    "endDate": "2021-01-01",
+                    "endPrecision": 1,
+                },
+            ]
+        )
+        parsed = profile(
+            work=[
+                {
+                    "companyName": "甲公司",
+                    "positionTitle": "主管",
+                    "startDate": "2021-12-01",
+                    "startPrecision": 2,
+                    "endDate": "2024-01-01",
+                    "endPrecision": 1,
+                },
+                {"companyName": "乙公司"},
+            ]
+        )
+        attempts = [
+            ReviewAttempt(9, 3, parsed, ["work.0.startDate", "work.0.endDate"]),
+            ReviewAttempt(8, 2, parsed, ["work.0.startDate"]),
+        ]
+        [change] = build_review_changes(archive, attempts)
+        self.assertEqual(change.target_path, "work.1")
+        self.assertEqual(change.attempt_id, 9)
+        result, _ = apply_review_decisions(archive, [change], {change.id: "parsed"})
+        self.assertEqual(result.work[0], archive.work[0])
+        self.assertEqual(result.work[1], parsed.work[0])
+
+    def test_reparse_review_can_add_unmatched_education_and_mask_contact_changes(self):
+        archive = profile(
+            contacts=[{"contactType": 2, "value": "archive@example.invalid"}]
+        )
+        parsed = profile(
+            contacts=[{"contactType": 2, "value": "latest@example.invalid"}],
+            education=[{"educationLevel": 1}],
+        )
+        attempts = [
+            ReviewAttempt(
+                9, 2, parsed, ["education.0.educationLevel", "contacts.0.value"]
+            )
+        ]
+        changes = build_review_changes(archive, attempts)
+        [education, contact], masked = describe_review_changes(
+            archive, attempts, changes, mask_contacts=True
+        )
+        self.assertTrue(masked)
+        self.assertTrue(education.adoption_note)
+        self.assertIsNone(education.unavailable_reason)
+        value = next(
+            field for field in contact.fields if field.field.endswith(".value")
+        )
+        self.assertTrue(value.changed)
+        self.assertEqual((value.archive.value, value.parsed.value), ("****", "****"))
+        result, _ = apply_review_decisions(
+            archive, changes, {contact.id: "archive", education.id: "parsed"}
+        )
+        self.assertEqual(result.education, parsed.education)
+        self.assertEqual(result.contacts, archive.contacts)
+
+    def test_comparison_matches_reordered_work_and_masks_contacts_across_snapshots(
+        self,
+    ):
+        previous = profile(
+            work=[
+                {"companyName": "甲公司", "responsibilities": "旧版甲职责"},
+                {"companyName": "乙公司", "responsibilities": "旧版乙职责"},
+            ],
+            contacts=[{"contactType": 2, "value": "previous@example.invalid"}],
+        )
+        parsed = profile(
+            work=[
+                {"companyName": "乙公司", "responsibilities": "新版乙职责"},
+                {"companyName": "甲公司", "responsibilities": "新版甲职责"},
+            ],
+            contacts=[{"contactType": 2, "value": "latest@example.invalid"}],
+        )
+        archive = profile(
+            work=[{"companyName": "乙公司", "responsibilities": "已确认乙职责"}],
+            contacts=[{"contactType": 2, "value": "archive@example.invalid"}],
+        )
+        fields, masked = compare_backfill_fields(
+            parsed,
+            previous,
+            archive,
+            ParseBackfill(
+                filled=[],
+                conflicts=["work.0.responsibilities", "contacts.0.value"],
+                paths={},
+            ),
+            mask_contacts=True,
+        )
+        self.assertTrue(masked)
+        work, contact = fields
+        self.assertEqual(work.previous.field, "work.1.responsibilities")
+        self.assertEqual(work.previous.value, "旧版乙职责")
+        self.assertEqual(work.archive.value, "已确认乙职责")
+        self.assertTrue(contact.changed)
+        self.assertEqual(
+            [contact.previous.value, contact.parsed.value, contact.archive.value],
+            ["****", "****", "****"],
+        )
+
+    def test_word_education_modes_fill_matching_rows_without_replacing_known_values(
+        self,
+    ):
         raw = (
             "林样例点击此处联系候选人\n教育经历\n"
             "甲学院   市场营销\n2017.09 - 2020.06    大专    非全日制    统招\n"

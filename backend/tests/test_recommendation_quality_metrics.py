@@ -1,9 +1,34 @@
 import unittest
 
-from scripts.evaluate_recommendation_quality import evaluate
+from tools.evaluate_recommendation_quality import evaluate
 
 
 class RecommendationQualityTests(unittest.TestCase):
+    def test_live_list_alone_leaves_undisplayed_labels_unobserved(self):
+        truth = {
+            "jobs": {
+                "J": {
+                    "A": {"eligibility": "eligible", "suitable": True},
+                    "B": {"eligibility": "eligible", "suitable": True},
+                    "C": {"eligibility": "unknown", "suitable": None},
+                    "D": {"eligibility": "excluded", "suitable": False},
+                }
+            }
+        }
+        for shown in (["A"], []):
+            with self.subTest(shown=shown):
+                result = evaluate(truth, {"jobs": {"J": {"recommended": shown}}})
+                counts = result["counts"]
+                self.assertEqual(counts["observed"], len(shown))
+                self.assertEqual(counts["unobserved_labelled"], 4 - len(shown))
+                self.assertEqual(counts["hard_false_excluded"], 0)
+                self.assertEqual(counts["eligible_not_shown_observed"], 0)
+                self.assertEqual(
+                    result["rates"]["labelled_observation_coverage"], len(shown) / 4
+                )
+        with self.assertRaises(ValueError):
+            evaluate(truth, {"jobs": {"J": {"excluded": ["D"]}}})
+
     def test_unsafe_admission_and_false_exclusion_have_separate_denominators(self):
         truth = {
             "jobs": {

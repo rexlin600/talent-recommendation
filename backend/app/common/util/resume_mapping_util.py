@@ -40,12 +40,15 @@ from app.common.util.resume_layout_mapping import (
     enrich_pdf_fields,
     enrich_word_export,
 )
+from app.common.util.resume_recovery import validate_extracted_profile
 from app.common.util.resume_text_util import (
     resume_compact_key,
     resume_lookup_key,
     resume_text,
 )
+from app.common.util.resume_timeline import timeline_evidence
 from app.common.util.text_util import normalize_phone
+from app.common.util.work_pattern_util import resume_travel_declaration
 from app.exception.resume_errors import ParseFailure
 from app.prompts.resume import read_prompt
 from app.schemas.resume.parsing import ParseOutcome
@@ -67,7 +70,9 @@ _INTENT_DETAIL_KEYS = {
     "intent_reported_on",
     "intent_work_arrangement",
     "intent_preference_note",
+    "intent_travel",
 }
+_TRAVEL_FIELDS = ("travelAcceptance", "maxTravelDaysPerMonth")
 _NOTICE_DURATION_LABELS = {"到岗天数", "到岗所需天数", "到岗所需时间", "到岗周期"}
 _APPLICATION_TITLE = re.compile(r"^\s*(?:应聘|投递|申请)(?:职位|岗位)\s*[:：]")
 _APPLICATION_METADATA = re.compile(
@@ -138,6 +143,10 @@ _MAPPING_ALIASES = constants.ALIAS | {
 }
 _MAPPING_LABELS = constants.labelled_pattern(_MAPPING_ALIASES)
 _TAG_SECTIONS = {
+    "workexperience": "work",
+    "employmenthistory": "work",
+    "jobpreferences": "intents",
+    "personalinformation": "basic",
     **dict.fromkeys(("项目经历", "项目经验", "项目经验及成果"), "projects"),
     **dict.fromkeys(("求职意向", "求职目标", "职业意向"), "intents"),
     **dict.fromkeys(constants.WORK_SECTION_HEADINGS, "work"),
@@ -300,6 +309,15 @@ def _tags(source: SourceText) -> list[_Tag]:
         recognized = []
         for match in _MAPPING_LABELS.finditer(line):
             key = _label_key(match["label"])
+            if key == "city" and scope in {"work", "projects", "education", "intents"}:
+                continue
+            if key == "intent_travel" and scope not in {
+                None,
+                "basic",
+                "intents",
+                "evaluation",
+            }:
+                continue
             if (
                 key == "intent_work_arrangement"
                 and resume_compact_key(match["label"]) in {"工作安排", "工作方式"}
@@ -363,6 +381,20 @@ def _tags(source: SourceText) -> list[_Tag]:
                     offset + left,
                     scope,
                 )
+            )
+        if (
+            not recognized
+            and (
+                scope == "intents"
+                or scope is None
+                and result
+                and result[-1].key == "expected_title"
+            )
+            and resume_travel_declaration(raw)
+        ):
+            value = raw.strip()
+            result.append(
+                _Tag("intent_travel", value, value, offset + raw.index(value), scope)
             )
         if not recognized and scope in _LIST_HEADERS:
             value = raw.strip(" \t•·●▪")
@@ -528,10 +560,13 @@ def map_local_profile(
     evidence: list[EvidenceItem] = []
     warnings: list[str] = []
     conflicting_modes: set[str] = set()
+    conflicting_travel: set[str] = set()
 
     def put(section: dict, prefix: str, values: dict, tag: _Tag) -> None:
         for key, value in values.items():
             path = f"{prefix}.{key}"
+            if key in _TRAVEL_FIELDS and key in section and section[key] != value:
+                conflicting_travel.add(prefix)
             if key in EDUCATION_MODES:
                 if path in conflicting_modes:
                     continue
@@ -542,9 +577,7 @@ def map_local_profile(
                     continue
             if key not in section:
                 section[key] = value
-                evidence.append(
-                    source.evidence(path, tag.quote, tag.offset)
-                )
+                evidence.append(source.evidence(path, tag.quote, tag.offset))
 
     basic_simple = {
         "name": ("name", 128),
@@ -689,6 +722,8 @@ def map_local_profile(
                         {"isPrimary": marker != "否"},
                         tag,
                     )
+        elif key == "intent_travel":
+            add_experience("intents", resume_travel_declaration(tag.quote), tag)
         elif key == "intent_notice":
             available = _date_info(value)
             if available and available[1] == 3:
@@ -734,6 +769,18 @@ def map_local_profile(
         data["education"][int(index)].pop(field, None)
     if conflicting_modes:
         evidence[:] = [item for item in evidence if item.field not in conflicting_modes]
+    for index, intent in enumerate(data.get("intents", [])):
+        prefix = f"intents.{index}"
+        days = intent.get("maxTravelDaysPerMonth")
+        accepted = intent.get("travelAcceptance")
+        if prefix in conflicting_travel or (
+            days is not None and accepted is not None and accepted != (days > 0)
+        ):
+            for key in _TRAVEL_FIELDS:
+                intent.pop(key, None)
+            paths = {f"{prefix}.{key}" for key in _TRAVEL_FIELDS}
+            evidence[:] = [item for item in evidence if item.field not in paths]
+            warnings.append("出差意愿或每月可出差天数有冲突，已保留其余求职意向。")
 
     for key, regex in (("phone", MOBILE_RE), ("email", EMAIL_RE)):
         for match in regex.finditer(source.value):
@@ -748,11 +795,19 @@ def map_local_profile(
     apply_html_template_fields(data, source, evidence)
     enrich_document_identity(data, source, evidence)
     apply_source_demographics(data, source, evidence, warnings, tags=tags)
-    try:
-        profile = ResumeProfile.model_validate(data)
-    except ValidationError:
-        raise ParseFailure("STRUCTURE_INVALID", source) from None
-    return profile, evidence, warnings
+    if not any(
+        "多人" in text or "非简历" in text for text in (*source.warnings, *warnings)
+    ):
+        timeline = timeline_evidence(data, source, _range, fill=True)
+        if timeline:
+            evidence = [item for item in evidence if item.field not in timeline]
+            evidence.extend(timeline.values())
+    validated = validate_extracted_profile(data)
+    validated.retain(evidence)
+    validated.warn(warnings)
+    if validated.issues and not evidence:
+        raise ParseFailure("STRUCTURE_INVALID", source)
+    return validated.profile, evidence, warnings
 
 
 def apply_html_template_fields(data, source, evidence, *, cloud_result=False):
@@ -829,9 +884,24 @@ def parse_structured_profile(content: Any) -> ParseOutcome:
 @lru_cache(maxsize=1)
 def _mapping_schema() -> dict[str, Any]:
     schema = ResumeProfile.model_json_schema()
-    for section in schema.get("$defs", {}).values():
+    # Only send extraction hints to the model. API and storage documentation
+    # should not alter the prompt or consume the input budget.
+    hints = {
+        ("Basic", "genderCode"),
+        ("Education", "isUnifiedAdmission"),
+        ("Intent", "expectedCityCode"),
+    }
+    schema.pop("description", None)
+    for field in schema["properties"].values():
+        field.pop("description", None)
+    for name, section in schema.get("$defs", {}).items():
+        section.pop("description", None)
+        properties = section.get("properties", {})
         for key in constants.DO_NOT_PREDICT:
-            section.get("properties", {}).pop(key, None)
+            properties.pop(key, None)
+        for key, field in properties.items():
+            if (name, key) not in hints:
+                field.pop("description", None)
     return schema
 
 
@@ -890,6 +960,8 @@ def _value_evidence(path: str, value: Any, quote: str, leaves: dict[str, Any]) -
         return reported_age_from_quote(quote) == value
     if key == "genderCode":
         return gender_from_text(quote) == value
+    if key in _TRAVEL_FIELDS:
+        return resume_travel_declaration(quote).get(key) == value
     if key in constants.ENUM_PROOF:
         proof = constants.ENUM_PROOF[key].get(value, ())
         return bool(proof) and any(phrase in normalized for phrase in proof)
@@ -975,7 +1047,8 @@ def _value_evidence(path: str, value: Any, quote: str, leaves: dict[str, Any]) -
         validity = {
             typed
             for clause in re.split(r"[\n；;，,。]", _translated(quote))
-            if (typed := parse_perpetual(clause.partition(":")[2] or clause)) is not None
+            if (typed := parse_perpetual(clause.partition(":")[2] or clause))
+            is not None
         }
         return validity == {value}
     if key in {"teamSize", "noticePeriodDays"}:
@@ -1023,6 +1096,32 @@ def _quote_offsets(text, quote):
     while (offset := text.find(quote, start)) >= 0:
         yield offset
         start = offset + len(quote)
+
+
+def _supports_current_location(value, quote, source):
+    """A shared city name alone does not identify the applicant's current address."""
+    offsets = list(_quote_offsets(source.value, quote))
+    if any(
+        tag.key == "city"
+        and _key_text(tag.value) == _key_text(value)
+        and any(
+            start < tag.offset + len(tag.quote) and start + len(quote) > tag.offset
+            for start in offsets
+        )
+        for tag in _tags(source)
+    ):
+        return True
+    # Verify the whole line so “not based in X” cannot be abbreviated to “based in X”.
+    statement = re.compile(
+        r"(?:(?:本人)?(?:现居(?:住)?|现住|目前居住|当前居住)(?:在|于)?\s*"
+        r"|(?:i\s+(?:am\s+)?)?(?:currently\s+)?(?:live|reside|based)\s+in\s+)"
+        + re.escape(value),
+        re.IGNORECASE,
+    )
+    return any(
+        quote in line and statement.fullmatch(line.strip().rstrip("。."))
+        for line in source.value.splitlines()
+    )
 
 
 def _intent_title_positions(text, title, quote, offsets):
@@ -1098,6 +1197,11 @@ def _scope_intent_proof(proof, leaves, source):
     paths = [path for path in proof if path.startswith("intents.")]
     if not paths:
         return False
+    travel = (
+        {tag.offset: tag.quote for tag in _tags(source) if tag.key == "intent_travel"}
+        if any(path.rsplit(".", 1)[1] in _TRAVEL_FIELDS for path in paths)
+        else {}
+    )
     text = source.value
     lines = list(_source_line_offsets(text))
     application = _application_spans(lines)
@@ -1166,6 +1270,13 @@ def _scope_intent_proof(proof, leaves, source):
                 ):
                     continue
                 local = text[left:right]
+                # An extracted substring such as “接受出差” in “不接受出差”
+                # or in a past assignment cannot establish current willingness.
+                if (
+                    path.rsplit(".", 1)[1] in _TRAVEL_FIELDS
+                    and travel.get(left) != local
+                ):
+                    continue
                 if _value_evidence(path, leaves[path], local, leaves):
                     proof[path] = source.evidence(path, local, left)
                     supported = True
@@ -1234,23 +1345,49 @@ def validate_mapped_profile(
     return result.profile, result.evidence, result.warnings
 
 
+def preserves_verified_fields(previous: ParseOutcome, repaired: ParseOutcome) -> bool:
+    """A fresh full mapping must not replace proven values with unrelated facts."""
+
+    def facts(outcome: ParseOutcome):
+        assert outcome.profile is not None
+        paths = {item.field for item in outcome.evidence}
+        data = outcome.profile.model_dump(
+            mode="json", by_alias=True, exclude_unset=True, exclude_none=True
+        )
+        return {(path, value) for path, value in _leaves(data) if path in paths}
+
+    return facts(previous) <= facts(repaired)
+
+
 def validate_structured_mapping(raw: str, source: SourceText) -> ParseOutcome:
     payload = json.loads(raw)
     if not isinstance(payload, dict) or not isinstance(payload.get("profile"), dict):
         raise TypeError("Model response missing profile")
-    normalized, contact_indexes = _normalize_model(payload["profile"])
-    # An extra field in model output must not invalidate other, grounded fields.
-    profile = ResumeProfile.model_validate(_supported_model_fields(normalized))
-    document = profile.model_dump(
-        mode="json", by_alias=True, exclude_unset=True, exclude_none=True
-    )
-    leaves = dict(_leaves(document))
-    omitted_paths = {path for path, _ in _leaves(normalized)} - leaves.keys()
-    removed_contacts = None in contact_indexes.values()
     supplied = payload.get("evidence")
     if not isinstance(supplied, list) or len(supplied) > 400:
         raise ValueError("Model response missing bounded evidence")
-    proof = {}
+    normalized, contact_indexes = _normalize_model(payload["profile"])
+    supported = _supported_model_fields(normalized)
+    validated = validate_extracted_profile(supported)
+    profile = validated.profile
+    document = profile.model_dump(
+        mode="json", by_alias=True, exclude_unset=True, exclude_none=True
+    )
+    timeline = {}
+    if not (payload.get("multiplePeople") or payload.get("notResume")) and not any(
+        "多人" in notice or "非简历" in notice for notice in source.warnings
+    ):
+        timeline = timeline_evidence(document, source, _range, fill=True)
+        if timeline:
+            profile = ResumeProfile.model_validate(document)
+    leaves = dict(_leaves(document))
+    # Compare original row numbers before compaction. A removed row's proof
+    # must never be attributed to the next row at its new index.
+    omitted_paths = {path for path, _ in _leaves(normalized)} - {
+        path for path, _ in _leaves(supported)
+    }
+    removed_contacts = None in contact_indexes.values()
+    proof = timeline.copy()
     mismatch = False
     for item in supplied:
         if (
@@ -1277,6 +1414,9 @@ def validate_structured_mapping(raw: str, source: SourceText) -> ParseOutcome:
             path = f"contacts.{new_index}.{field}"
         if path in omitted_paths:
             continue
+        path = validated.path(path)
+        if path is None or path in timeline:
+            continue
         evidence = item["quote"]
         if (
             path not in leaves
@@ -1299,6 +1439,11 @@ def validate_structured_mapping(raw: str, source: SourceText) -> ParseOutcome:
         ):
             mismatch = True
             continue
+        if path == "basic.currentLocation" and not _supports_current_location(
+            leaves[path], evidence, source
+        ):
+            mismatch = True
+            continue
         proof[path] = source.evidence(path, evidence)
     mismatch = _scope_intent_proof(proof, leaves, source) or mismatch
     mismatch = _scope_education_mode_proof(proof, leaves, source) or mismatch
@@ -1313,6 +1458,7 @@ def validate_structured_mapping(raw: str, source: SourceText) -> ParseOutcome:
     removed_fields = bool(omitted_paths)
     if removed_fields:
         warnings.append(constants.REVIEW_UNSUPPORTED_FIELDS)
+    validated.warn(warnings)
     expected = {
         name
         for name, value in leaves.items()
@@ -1320,10 +1466,11 @@ def validate_structured_mapping(raw: str, source: SourceText) -> ParseOutcome:
             value in (False, 0) and name.endswith((".isPrimary", ".proficiencyCode"))
         )
     }
+    gaps = expected - proof.keys()
     if (
         mismatch
-        or expected - proof.keys()
-        or (not proof and (removed_contacts or removed_fields))
+        or gaps
+        or (not proof and (removed_contacts or removed_fields or validated.issues))
     ):
         warnings.append(constants.REVIEW_PROOF)
         profile, proof = _remove_unverified(document, proof)
@@ -1331,6 +1478,8 @@ def validate_structured_mapping(raw: str, source: SourceText) -> ParseOutcome:
         profile=profile,
         evidence=list(proof.values()),
         warnings=warnings,
+        validation_issues=validated.issues
+        + tuple(f"{path}:unverified" for path in sorted(gaps)),
     )
 
 
@@ -1347,8 +1496,13 @@ def _normalize_model(
         return value.strip() if isinstance(value, str) else value
 
     document = normalize(document)
+
+    def rows(section):
+        items = document.get(section)
+        return items if isinstance(items, list) else ()
+
     for section in ("education", "work", "projects"):
-        for item in document.get(section) or []:
+        for item in rows(section):
             if not isinstance(item, dict):
                 continue
             for endpoint in ("start", "end"):
@@ -1359,10 +1513,14 @@ def _normalize_model(
                     if precision not in item or item[precision] is None:
                         item[precision] = typed[1]
     for section in ("certificates", "awards"):
-        for item in document.get(section) or []:
-            if isinstance(item, dict) and item.get("validUntil") and item.get("perpetual") == 1:
+        for item in rows(section):
+            if (
+                isinstance(item, dict)
+                and item.get("validUntil")
+                and item.get("perpetual") == 1
+            ):
                 item.pop("perpetual")
-    for item in document.get("intents") or []:
+    for item in rows("intents"):
         if isinstance(item, dict) and isinstance(item.get("salaryText"), str):
             for key in (
                 "salaryCurrency",
@@ -1498,6 +1656,8 @@ def _remove_unverified(
                 target = fields.pop("workIndex")
                 if target in work_indexes:
                     fields["workIndex"] = work_indexes[target]
+                elif not fields:
+                    continue
             for key in fields:
                 path = f"{section}.{len(group)}.{key}"
                 retained[path] = proof[f"{prefix}.{key}"].model_copy(

@@ -9,8 +9,8 @@ from sqlalchemy.pool import NullPool
 from app.common.constants.talent_constants import DIMENSION_KEYS
 from app.core.config import Settings
 from app.core.database.engine import database_engine
-from app.dao import talent_profile as dao
-from app.dao.talent_construction import mark_revised_source_pending
+from app.dao.talent import profile as dao
+from app.dao.talent.construction import mark_revised_source_pending
 from app.models import resume as r
 from app.models.knowledge import audit_kb_mapping_occurrence
 from app.models.system import sys_talent_search_refresh
@@ -23,14 +23,14 @@ from app.models.talent import (
     talent_portrait_supplement,
     talent_resume,
 )
-from app.services.talent.profile_assistance import _display_value, _safe_text
-from app.services.talent.profile_dimensions import (
+from app.services.talent.profile.assistance import _display_value, _safe_text
+from app.services.talent.profile.dimensions import (
     generate_dimension,
     generate_dimensions,
 )
-from app.services.talent.profile_facts import write_facts
-from app.services.talent.profile_findings import summarize
-from app.services.talent.profile_semantics import _row_clips
+from app.services.talent.profile.facts import write_facts
+from app.services.talent.profile.findings import summarize
+from app.services.talent.profile.semantics import _row_clips
 
 DIMENSION_KEYS_SET = {key: [] for key in DIMENSION_KEYS}
 
@@ -44,7 +44,8 @@ class ProfilePersistenceRules(unittest.TestCase):
         with engine.begin() as connection:
             connection.exec_driver_sql(
                 "CREATE TABLE kb_company (id INTEGER, company_name TEXT, state INTEGER, "
-                "is_deleted INTEGER, industry_json JSON, aliases JSON, main_business TEXT)"
+                "is_deleted INTEGER, industry_json JSON, aliases JSON, main_business TEXT, "
+                "fortune_cn_rank INT, fortune_cn_year INT, fortune_global_rank INT, fortune_global_year INT)"
             )
             connection.exec_driver_sql(
                 "CREATE TABLE kb_industry (id INTEGER, concept_code TEXT, concept_name TEXT, "
@@ -60,7 +61,7 @@ class ProfilePersistenceRules(unittest.TestCase):
                 ],
             )
             connection.exec_driver_sql(
-                "INSERT INTO kb_company VALUES (?, ?, 1, 0, ?, '[]', ?)",
+                "INSERT INTO kb_company (id,company_name,state,is_deleted,industry_json,aliases,main_business) VALUES (?, ?, 1, 0, ?, '[]', ?)",
                 [
                     (1, "甲公司", None, "主营半导体的研发与生产。电话 13812345678"),
                     (2, "乙公司", '["HY000002"]', "主营半导体的研发与生产。"),
@@ -84,14 +85,13 @@ class ProfilePersistenceRules(unittest.TestCase):
                     "reference": "1",
                 }
             }
-            with patch.object(dao, "_freeze_listings"):
-                knowledge = dao._knowledge(
-                    connection,
-                    facts,
-                    resolved_fields=True,
-                    primary_resume_id=11,
-                    confirmed_companies=snapshot,
-                )
+            knowledge = dao._knowledge(
+                connection,
+                facts,
+                resolved_fields=True,
+                primary_resume_id=11,
+                confirmed_companies=snapshot,
+            )
 
         directory = knowledge["company"]
         self.assertNotIn("13812345678", directory["1"]["main_business"])
@@ -322,9 +322,11 @@ class PortraitDAOMySQLTests(unittest.TestCase):
             r.resume,
             r.resume_archive_state,
             r.resume_award,
-            *(model for model in dao._FACT_COLUMNS if model not in (
-                dao._awards, dao._certificates, dao._evaluations
-            )),
+            *(
+                model
+                for model in dao._FACT_COLUMNS
+                if model not in (dao._awards, dao._certificates, dao._evaluations)
+            ),
             talent_portrait_supplement,
             audit_kb_mapping_occurrence,
         ]
@@ -348,7 +350,9 @@ class PortraitDAOMySQLTests(unittest.TestCase):
             )
             self.c.execute(
                 insert(r.resume_archive_state).values(
-                    resume_id=doc_id, confirmed_at=datetime(2025, 1, 2), revision=doc_id,
+                    resume_id=doc_id,
+                    confirmed_at=datetime(2025, 1, 2),
+                    revision=doc_id,
                 )
             )
             self.c.execute(
@@ -485,7 +489,9 @@ class PortraitDAOMySQLTests(unittest.TestCase):
         self.assertEqual(changed["facts"]["resume_certificate"], [])
         self.assertEqual(changed["sources"], [{"resume_id": 21, "revision": 21}])
         self.c.execute(
-            update(r.resume_archive_state).where(r.resume_archive_state.c.resume_id == 21).values(confirmed_at=None)
+            update(r.resume_archive_state)
+            .where(r.resume_archive_state.c.resume_id == 21)
+            .values(confirmed_at=None)
         )
         self.assertIsNone(dao.freeze_inputs(self.c, 1))
 
@@ -510,7 +516,7 @@ class PortraitDAOMySQLTests(unittest.TestCase):
         dimensions = generate_dimensions(frozen, assessed)
         dao.validate_evidence(frozen, dimensions)
         summary = summarize(frozen, dimensions, assessed)
-        from app.services.talent.profile_occupational_facts import occupational_facts
+        from app.services.talent.profile.occupational_facts import occupational_facts
 
         self._profile(1, 21)
         profile_id = self.c.scalar(

@@ -5,8 +5,8 @@ from unittest.mock import Mock, patch
 
 from app.common.enums.resume_enums import ResumeStatus
 from app.models.knowledge import RESUME_MAPPING_SUBJECT
+from app.services.knowledge.mapping_review import MappingReviewService
 from app.services.resume import archive_semantics_review as reviews
-from app.services.resume.mapping_review import MappingReviewService
 
 
 def archived():
@@ -147,7 +147,7 @@ class ArchiveSemanticReviewTests(unittest.TestCase):
         archive = Mock(actor="reviewer")
         item["subject_id"] = 301
         with patch(
-            "app.services.resume.mapping_review.apply_archive_semantic_review"
+            "app.services.knowledge.mapping_review.apply_archive_semantic_review"
         ) as apply:
             result = MappingReviewService(archive)._apply(
                 connection,

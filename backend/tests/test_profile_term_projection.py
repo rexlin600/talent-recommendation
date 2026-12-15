@@ -2,12 +2,12 @@ import unittest
 from datetime import datetime
 from unittest.mock import patch
 
-from app.services.talent.profile_dimensions import generate_dimensions
-from app.services.talent.profile_display import _tag_groups, occupation_preview
-from app.services.talent.profile_facts import _experience_signals
-from app.services.talent.profile_findings import summarize
-from app.services.talent.profile_occupational_facts import occupational_facts
-from app.services.talent.profile_terms import resolve_fact_fields
+from app.services.talent.profile.dimensions import generate_dimensions
+from app.services.talent.profile.display import _tag_groups, occupation_preview
+from app.services.talent.profile.facts import _experience_signals
+from app.services.talent.profile.findings import summarize
+from app.services.talent.profile.occupational_facts import occupational_facts
+from app.services.talent.profile.terms import resolve_fact_fields
 
 
 def row(id, **values):
@@ -75,14 +75,8 @@ class ProfileTermProjectionTests(unittest.TestCase):
                         "甲大学",
                         is_985=1,
                         is_211=1,
-                        listings={
-                            "QS_WUR": {
-                                "rank_no": 42,
-                                "edition_year": 2026,
-                                "is_tied": 0,
-                                "source_url": "https://topuniversities.com/world-university-rankings",
-                            }
-                        },
+                        qs_rank="42",
+                        qs_year=2026,
                     )
                 },
                 "major": {"M": term("M", "计算机科学与技术")},
@@ -90,14 +84,8 @@ class ProfileTermProjectionTests(unittest.TestCase):
                     "1": term(
                         "1",
                         "甲公司",
-                        listings={
-                            "FORTUNE_CN_500": {
-                                "rank_no": 99,
-                                "listing_name": "中国500强",
-                                "edition_year": 2026,
-                                "source_url": "https://fortune.com/ranking",
-                            }
-                        },
+                        fortune_cn_year=2026,
+                        fortune_cn_rank=99,
                     )
                 },
                 "skill": {
@@ -119,19 +107,36 @@ class ProfileTermProjectionTests(unittest.TestCase):
         }
         with (
             patch(
-                "app.services.talent.profile_terms.resolve_portrait_terms",
+                "app.services.talent.profile.terms.resolve_portrait_terms",
                 side_effect=lambda c, i, terms, **_: [
                     resolved.get(t.original) for t in terms
                 ],
             ),
             patch(
-                "app.services.talent.profile_terms._shared_resume_fields",
+                "app.services.talent.profile.terms._shared_resume_fields",
                 return_value={},
             ),
         ):
             resolve_fact_fields(None, frozen)
         candidates = {entry["original"] for entry in frozen["portrait_terms"]}
-        self.assertEqual(candidates, {"管理经验", "Java", "Python", "Office"})
+        self.assertEqual(
+            candidates,
+            {
+                "管理经验",
+                "Java",
+                "Python",
+                "Office",
+                "甲大学",
+                "甲公司",
+                "CET-4",
+                "计算机专业",
+            },
+        )
+        for locator, reference in zip(
+            frozen["portrait_terms"], frozen["portrait_references"], strict=True
+        ):
+            if locator["resume_field"]:
+                self.assertIsNotNone(reference)
         self.assertNotIn("Ruby", candidates)
         assessment = datetime(2026, 12, 3)
         dimensions = generate_dimensions(frozen, assessment, parallel=True)
@@ -234,7 +239,7 @@ class ProfileTermProjectionTests(unittest.TestCase):
             },
         }
         with patch(
-            "app.services.talent.profile_terms.resolve_portrait_terms",
+            "app.services.talent.profile.terms.resolve_portrait_terms",
             side_effect=lambda c, i, terms, **_: [None] * len(terms),
         ):
             resolve_fact_fields(None, frozen)

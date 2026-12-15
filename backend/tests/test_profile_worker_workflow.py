@@ -20,7 +20,7 @@ from app.models.talent import (
     talent_portrait_signal,
     talent_portrait_supplement,
 )
-from app.services.talent.profile_risk import (
+from app.services.talent.profile.risk import (
     CAREER_OVERLAP_KEY,
     EDUCATION_OVERLAP_KEY,
     RISK_CHECKS,
@@ -43,18 +43,33 @@ class ProfileLifecycleTests(unittest.TestCase):
     wait_for = fixture.wait_for
     detail = fixture.detail
 
+    def delete_catalog_fixtures(self, positions, industries, skills=()):
+        # This suite shares an isolated database across runs. Remove only
+        # the rows inserted by the individual test after its transaction commits.
+        with self.engine.begin() as conn:
+            for table, codes in (
+                ("kb_position", positions),
+                ("kb_industry", industries),
+                ("kb_skill", skills),
+            ):
+                if codes:
+                    conn.execute(
+                        text(f"DELETE FROM {table} WHERE concept_code = :code"),
+                        [{"code": code} for code in codes],
+                    )
+
     def test_intake_stores_facts_and_talent_build_interprets_vocational_evidence(
         self,
     ):
         from app.common.constants.resume_constants import SEMANTIC_OCCURRENCE_PREFIX
         from app.common.util.resume_mapping_util import mapping_instruction
         from app.models.knowledge import audit_kb_mapping_occurrence
-        from app.models.resume import resume, resume_parse_snapshot
+        from app.models.resume import resume_archive_state, resume_parse_snapshot
         from app.prompts.talent import read_prompt as portrait_prompt
         from app.services.resume.cloud import CloudResume
         from app.services.resume.parsing import Parser
-        from app.services.talent.profile_assistance import ProfileAssistanceService
-        from app.services.talent.profile_worker import ProfileWorker
+        from app.services.talent.profile.assistance import ProfileAssistanceService
+        from app.services.talent.profile.worker import ProfileWorker
 
         terms = {
             "智慧仓储试验": ("HY987641", "direct_business", 0.88),
@@ -86,6 +101,12 @@ class ProfileLifecycleTests(unittest.TestCase):
                     "VALUES ('qa.boundary.delivery_tool', '验收核对台', 'TOOL')"
                 ),
             )
+        self.addCleanup(
+            self.delete_catalog_fixtures,
+            ("ZW987641", "ZW987640"),
+            ("HY987641", "HY987642"),
+            ("qa.boundary.delivery_tool",),
+        )
         settings = self.settings.model_copy(
             update={
                 "dashscope_api_key": SecretStr("mock-dashscope"),
@@ -162,14 +183,15 @@ class ProfileLifecycleTests(unittest.TestCase):
         self.assertEqual(mapping_calls, ["struct_mapping"])
         self.assertEqual(portrait_calls, [])
         with self.engine.connect() as conn:
-            snapshot, parse_task_id = conn.execute(
+            snapshot, snapshot_id = conn.execute(
                 select(
-                    resume.c.portrait_knowledge_snapshot, resume.c.profile_parse_task_id
-                ).where(resume.c.id == resume_id)
+                    resume_archive_state.c.portrait_knowledge_snapshot,
+                    resume_archive_state.c.profile_parse_task_id,
+                ).where(resume_archive_state.c.resume_id == resume_id)
             ).one()
             parsed = conn.scalar(
                 select(resume_parse_snapshot.c.parsed_json).where(
-                    resume_parse_snapshot.c.parse_task_id == parse_task_id
+                    resume_parse_snapshot.c.id == snapshot_id
                 )
             )
             occurrence = audit_kb_mapping_occurrence.c
@@ -303,8 +325,8 @@ class ProfileLifecycleTests(unittest.TestCase):
         with self.engine.connect() as conn:
             self.assertEqual(
                 conn.scalar(
-                    select(resume.c.portrait_knowledge_snapshot).where(
-                        resume.c.id == resume_id
+                    select(resume_archive_state.c.portrait_knowledge_snapshot).where(
+                        resume_archive_state.c.resume_id == resume_id
                     )
                 ),
                 snapshot,
@@ -343,7 +365,7 @@ class ProfileLifecycleTests(unittest.TestCase):
         self.assertTrue(profile_columns.build_meta["model_catalog_digest"])
 
     def test_date_sensitive_risks_are_rechecked_without_editing_sources(self):
-        from app.services.talent.profile_worker import ProfileWorker
+        from app.services.talent.profile.worker import ProfileWorker
 
         _, owner = self.intake(
             work=[
@@ -371,7 +393,7 @@ class ProfileLifecycleTests(unittest.TestCase):
                 for rule in profile["riskAssessment"]["checks"]
             }
 
-        clock = "app.services.talent.profile_worker.database_now"
+        clock = "app.services.talent.profile.worker.database_now"
         with patch(clock, return_value=datetime(2026, 12, 3, 12)):
             worker.build(200)
         before, control_version = get(owner), get(control)["profileVersion"]
@@ -389,8 +411,8 @@ class ProfileLifecycleTests(unittest.TestCase):
         self.assertEqual(checks(after)["certificate_expired"], "triggered")
 
     def test_rules_publish_when_conditional_model_response_is_malformed(self):
-        from app.services.talent.profile_assistance import ProfileAssistanceService
-        from app.services.talent.profile_worker import ProfileWorker
+        from app.services.talent.profile.assistance import ProfileAssistanceService
+        from app.services.talent.profile.worker import ProfileWorker
 
         account = "wxCandidate_17"
         original = f"使用SQL核对交易流水，联络渠道{account}。"
@@ -450,8 +472,8 @@ class ProfileLifecycleTests(unittest.TestCase):
     def test_rule_ranked_strengths_are_published_in_the_same_order_in_both_reads(
         self,
     ):
-        from app.services.talent.profile_assistance import ProfileAssistanceService
-        from app.services.talent.profile_worker import ProfileWorker
+        from app.services.talent.profile.assistance import ProfileAssistanceService
+        from app.services.talent.profile.worker import ProfileWorker
 
         _, owner = self.intake(
             work=[
@@ -546,7 +568,7 @@ class ProfileLifecycleTests(unittest.TestCase):
         return int(doc["id"]), int(doc["talentId"])
 
     def test_occupational_facts_publish_with_the_current_resume_revision(self):
-        from app.services.talent.profile_worker import ProfileWorker
+        from app.services.talent.profile.worker import ProfileWorker
 
         doc, owner = self.intake(
             work=[
@@ -636,7 +658,7 @@ class ProfileLifecycleTests(unittest.TestCase):
         )
 
     def test_project_industry_does_not_assign_industry_to_its_parent_work(self):
-        from app.services.talent.profile_worker import ProfileWorker
+        from app.services.talent.profile.worker import ProfileWorker
 
         with self.engine.begin() as connection:
             connection.execute(
@@ -653,6 +675,9 @@ class ProfileLifecycleTests(unittest.TestCase):
                     ('ZW903901', '微雾设备工程师', JSON_ARRAY('微雾设施调试员'), JSON_ARRAY('HY903900'), 'ZW903902', 2)
             """)
             )
+        self.addCleanup(
+            self.delete_catalog_fixtures, ("ZW903901", "ZW903902"), ("HY903900",)
+        )
         doc, owner = self.intake(
             work=[
                 {
@@ -705,7 +730,7 @@ class ProfileLifecycleTests(unittest.TestCase):
         self.assertIn("HY903900", codes)
 
     def test_risk_evidence_and_directory_follow_source_edit_and_rebuild(self):
-        from app.services.talent.profile_worker import ProfileWorker
+        from app.services.talent.profile.worker import ProfileWorker
 
         work = [
             {
@@ -799,7 +824,7 @@ class ProfileLifecycleTests(unittest.TestCase):
     def test_timeline_overlap_persists_both_evidence_rows_and_reads_legacy_publications(
         self,
     ):
-        from app.services.talent.profile_worker import ProfileWorker
+        from app.services.talent.profile.worker import ProfileWorker
 
         def period(start, end):
             return {
@@ -916,7 +941,7 @@ class ProfileLifecycleTests(unittest.TestCase):
             )
 
     def test_retired_risk_verdict_is_hidden_in_list_and_details_until_rebuild(self):
-        from app.services.talent.profile_worker import ProfileWorker
+        from app.services.talent.profile.worker import ProfileWorker
 
         _, owner = self.intake()
         worker = ProfileWorker(self.engine, "test")
@@ -955,7 +980,7 @@ class ProfileLifecycleTests(unittest.TestCase):
         self.assertNotIn("频繁跳槽", listed["profileRiskSummary"]["labels"])
 
     def test_unapplied_reparse_queues_revised_source_without_manual_rebuild(self):
-        from app.services.talent.profile_worker import ProfileWorker
+        from app.services.talent.profile.worker import ProfileWorker
 
         doc, owner = self.intake()
         before = self.detail(str(doc))
@@ -1014,7 +1039,7 @@ class ProfileLifecycleTests(unittest.TestCase):
         self.assertEqual(skill["evidence"][0]["revision"], after["revision"])
 
     def test_rebuild_clears_stale_facts_and_republishes_the_same_version(self):
-        from app.services.talent.profile_worker import ProfileWorker
+        from app.services.talent.profile.worker import ProfileWorker
 
         worker = ProfileWorker(self.engine, "test")
         _doc, owner = self.intake()
@@ -1085,7 +1110,7 @@ class ProfileLifecycleTests(unittest.TestCase):
                 )
 
     def test_practice_term_enters_review_and_is_reused_in_later_portrait(self):
-        from app.services.talent.profile_worker import ProfileWorker
+        from app.services.talent.profile.worker import ProfileWorker
 
         raw = "Tool" + uuid4().hex[:10]
         work = [
@@ -1144,10 +1169,10 @@ class ProfileLifecycleTests(unittest.TestCase):
             )
 
     def test_secondary_adoption_becomes_evidence_and_revocation_retires_it(self):
-        from app.services.talent.profile_facet_projection import (
+        from app.services.talent.profile.facet_projection import (
             read_published_match_facts,
         )
-        from app.services.talent.profile_worker import ProfileWorker
+        from app.services.talent.profile.worker import ProfileWorker
 
         _, owner = self.intake()
         secondary, _ = self.intake()

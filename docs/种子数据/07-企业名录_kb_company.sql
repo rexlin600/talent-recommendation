@@ -19135,21 +19135,20 @@ INSERT INTO `kb_company` (`company_code`, `company_name`, `unified_code`, `main_
 
 -- 已核实名录增量；员工口径与出处见本文件末尾。
 
--- 2026 年《财富》中国 500 强（按营业收入），按企业编码和标准全称关联已核验的上榜主体。
-INSERT INTO kb_entity_listing (catalog, entity_id, listing_key, listing_name, edition_year, rank_no, is_tied, source_url)
-SELECT 'company', e.id, 'FORTUNE_CN_500', '《财富》中国500强', 2026, v.rank_no, v.is_tied,
-    'https://www.fortunechina.com/fortune500/c/2026-07/21/content_475181.htm'
-FROM kb_company e
-JOIN (
-    SELECT '91440300100012316L' AS code, '中国平安保险(集团)股份有限公司' AS label, 12 AS rank_no, 0 AS is_tied
-    UNION ALL
-    SELECT '91440300192317458F' AS code, '比亚迪股份有限公司' AS label, 26 AS rank_no, 0 AS is_tied
-    UNION ALL
-    SELECT '9144030010001686XA' AS code, '招商银行股份有限公司' AS label, 55 AS rank_no, 0 AS is_tied
-) v ON e.company_code = v.code AND BINARY e.company_name = BINARY v.label
-WHERE e.state = 1 AND e.is_deleted = 0
-  AND NOT EXISTS (SELECT 1 FROM kb_entity_listing l WHERE l.catalog = 'company' AND l.entity_id = e.id
-    AND l.listing_key = 'FORTUNE_CN_500' AND l.edition_year = 2026);
+-- 2026 年《财富》中国 500 强。按企业编码和标准全称核对任职主体。
+UPDATE kb_company
+SET fortune_cn_year = 2026,
+    fortune_cn_rank = CASE company_code
+      WHEN '91440300100012316L' THEN 12
+      WHEN '91440300192317458F' THEN 26
+      WHEN '9144030010001686XA' THEN 55
+    END
+WHERE state = 1 AND is_deleted = 0 AND fortune_cn_year IS NULL AND fortune_cn_rank IS NULL
+  AND (company_code, BINARY company_name) IN (
+    ('91440300100012316L', '中国平安保险(集团)股份有限公司'),
+    ('91440300192317458F', '比亚迪股份有限公司'),
+    ('9144030010001686XA', '招商银行股份有限公司')
+  );
 
 COMMIT;
 

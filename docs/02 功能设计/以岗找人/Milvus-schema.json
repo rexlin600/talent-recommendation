@@ -1,0 +1,221 @@
+{
+  "talent_vector_v2": {
+    "database": "talent_recommendation",
+    "auto_id": false,
+    "enable_dynamic_field": false,
+    "input_mode": "document",
+    "fields": [
+      {
+        "name": "id",
+        "type": "VARCHAR",
+        "description": "SHA-256([domain,tenant_id,owner_id,scope_id])，稳定主键",
+        "nullable": false,
+        "max_length": 64,
+        "is_primary": true
+      },
+      {
+        "name": "tenant_id",
+        "type": "INT64",
+        "description": "租户，所有检索先隔离租户",
+        "nullable": false,
+        "index": {
+          "index_type": "INVERTED"
+        }
+      },
+      {
+        "name": "scope_id",
+        "type": "VARCHAR",
+        "description": "人才经历标识或岗位整体标识，回查 ES 同名字段",
+        "nullable": false,
+        "max_length": 256
+      },
+      {
+        "name": "generation",
+        "type": "INT64",
+        "description": "与 ES 主文档同代，迟到结果丢弃",
+        "nullable": false,
+        "index": {
+          "index_type": "INVERTED"
+        }
+      },
+      {
+        "name": "input_hash",
+        "type": "VARCHAR",
+        "description": "实际模型输入 UTF-8 字节的 SHA-256",
+        "nullable": false,
+        "max_length": 64
+      },
+      {
+        "name": "model_version",
+        "type": "VARCHAR",
+        "description": "锁定的嵌入模型版本，示例采用 text-embedding-v4",
+        "nullable": false,
+        "max_length": 128,
+        "index": {
+          "index_type": "INVERTED"
+        }
+      },
+      {
+        "name": "embedding_version",
+        "type": "VARCHAR",
+        "description": "清洗和组织模板版本，示例采用 whole_v2",
+        "nullable": false,
+        "max_length": 64,
+        "index": {
+          "index_type": "INVERTED"
+        }
+      },
+      {
+        "name": "embedding_text",
+        "type": "VARCHAR",
+        "description": "实际模型输入，脱敏后仅一份，便于本地 Attu 核对",
+        "nullable": false,
+        "max_length": 32768
+      },
+      {
+        "name": "embedding",
+        "type": "FLOAT_VECTOR",
+        "description": "与当前模型维度一致，每行唯一向量",
+        "nullable": false,
+        "dim": 1024,
+        "index": {
+          "index_type": "FLAT",
+          "metric_type": "COSINE"
+        }
+      },
+      {
+        "name": "talent_id",
+        "type": "INT64",
+        "description": "人才 ID，按人去重",
+        "nullable": false,
+        "index": {
+          "index_type": "INVERTED"
+        }
+      },
+      {
+        "name": "profile_version",
+        "type": "INT64",
+        "description": "候选人画像版本",
+        "nullable": false
+      },
+      {
+        "name": "scope_type",
+        "type": "VARCHAR",
+        "description": "work 或 project，解释来源及多样性采样",
+        "nullable": false,
+        "max_length": 16,
+        "index": {
+          "index_type": "INVERTED"
+        }
+      }
+    ]
+  },
+  "job_vector_v2": {
+    "database": "talent_recommendation",
+    "auto_id": false,
+    "enable_dynamic_field": false,
+    "input_mode": "query",
+    "fields": [
+      {
+        "name": "id",
+        "type": "VARCHAR",
+        "description": "SHA-256([domain,tenant_id,owner_id,scope_id])，稳定主键",
+        "nullable": false,
+        "max_length": 64,
+        "is_primary": true
+      },
+      {
+        "name": "tenant_id",
+        "type": "INT64",
+        "description": "租户，所有检索先隔离租户",
+        "nullable": false,
+        "index": {
+          "index_type": "INVERTED"
+        }
+      },
+      {
+        "name": "scope_id",
+        "type": "VARCHAR",
+        "description": "人才经历标识或岗位整体标识，回查 ES 同名字段",
+        "nullable": false,
+        "max_length": 256
+      },
+      {
+        "name": "generation",
+        "type": "INT64",
+        "description": "与 ES 主文档同代，迟到结果丢弃",
+        "nullable": false,
+        "index": {
+          "index_type": "INVERTED"
+        }
+      },
+      {
+        "name": "input_hash",
+        "type": "VARCHAR",
+        "description": "实际模型输入 UTF-8 字节的 SHA-256",
+        "nullable": false,
+        "max_length": 64
+      },
+      {
+        "name": "model_version",
+        "type": "VARCHAR",
+        "description": "锁定的嵌入模型版本，示例采用 text-embedding-v4",
+        "nullable": false,
+        "max_length": 128,
+        "index": {
+          "index_type": "INVERTED"
+        }
+      },
+      {
+        "name": "embedding_version",
+        "type": "VARCHAR",
+        "description": "清洗和组织模板版本，示例采用 whole_v2",
+        "nullable": false,
+        "max_length": 64,
+        "index": {
+          "index_type": "INVERTED"
+        }
+      },
+      {
+        "name": "embedding_text",
+        "type": "VARCHAR",
+        "description": "实际模型输入，脱敏后仅一份，便于本地 Attu 核对",
+        "nullable": false,
+        "max_length": 32768
+      },
+      {
+        "name": "embedding",
+        "type": "FLOAT_VECTOR",
+        "description": "与当前模型维度一致，每行唯一向量",
+        "nullable": false,
+        "dim": 1024,
+        "index": {
+          "index_type": "FLAT",
+          "metric_type": "COSINE"
+        }
+      },
+      {
+        "name": "job_id",
+        "type": "INT64",
+        "description": "岗位 ID，取当版查询向量",
+        "nullable": false,
+        "index": {
+          "index_type": "INVERTED"
+        }
+      },
+      {
+        "name": "facts_token",
+        "type": "INT64",
+        "description": "岗位事实版本",
+        "nullable": false
+      },
+      {
+        "name": "portrait_token",
+        "type": "VARCHAR",
+        "description": "岗位画像版本令牌",
+        "nullable": false,
+        "max_length": 64
+      }
+    ]
+  }
+}

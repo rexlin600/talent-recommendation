@@ -4,7 +4,10 @@ from app.core.config import Settings
 
 
 def create_oss(
-    settings: Settings, access_key_id: str, access_key_secret: str, security_token: str | None
+    settings: Settings,
+    access_key_id: str,
+    access_key_secret: str,
+    security_token: str | None,
 ):
     config = oss.config.Config(
         endpoint=settings.object_store_endpoint,

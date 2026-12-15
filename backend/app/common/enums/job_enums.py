@@ -22,6 +22,8 @@ class JobParseStatus(IntEnum):
 
 
 class JobIngestMethod(IntEnum):
+    """岗位接入方式，1 手工录入、2 文件、3 外部拉取、4 接口推送、5 批量导入。"""
+
     MANUAL = 1
     FILE = 2
     EXTERNAL_PULL = 3
@@ -47,17 +49,23 @@ class JobPortraitState(IntEnum):
 
 
 class JobUrgency(IntEnum):
+    """招聘紧急程度，1 普通、2 紧急、3 特急。"""
+
     NORMAL = 1
     URGENT = 2
     CRITICAL = 3
 
 
 class RecruitmentPurpose(IntEnum):
+    """招聘目的，1 需求招聘、2 人才储备。"""
+
     DEMAND = 1
     PIPELINE = 2
 
 
 class EmploymentType(IntEnum):
+    """用工类型，1 全职、2 兼职、3 实习、4 外包。"""
+
     FULL_TIME = 1
     PART_TIME = 2
     INTERNSHIP = 3
@@ -65,18 +73,24 @@ class EmploymentType(IntEnum):
 
 
 class WorkMode(IntEnum):
+    """工作方式，1 现场、2 混合、3 远程。"""
+
     ON_SITE = 1
     HYBRID = 2
     REMOTE = 3
 
 
 class Acceptance(IntEnum):
+    """接受程度，0 不接受、1 接受、2 不限。"""
+
     NO = 0
     YES = 1
     UNRESTRICTED = 2
 
 
 class CompensationItem(IntEnum):
+    """薪酬或福利项目编码，1 开头为薪酬，2 开头为福利。"""
+
     BASE_PAY = 101
     PERFORMANCE_PAY = 102
     COMMISSION = 103
@@ -94,12 +108,16 @@ class CompensationItem(IntEnum):
 
 
 class EmploymentStage(IntEnum):
+    """入职阶段，1 试用、2 试岗、3 培训。"""
+
     PROBATION = 1
     TRIAL = 2
     TRAINING = 3
 
 
 class DurationUnit(IntEnum):
+    """时长单位，1 小时、2 天、3 周、4 月。"""
+
     HOUR = 1
     DAY = 2
     WEEK = 3
@@ -107,18 +125,24 @@ class DurationUnit(IntEnum):
 
 
 class PayPolicy(IntEnum):
+    """薪资政策，1 无薪、2 有薪、3 正常薪资。"""
+
     UNPAID = 1
     PAID = 2
     REGULAR_PAY = 3
 
 
 class InterviewMode(IntEnum):
+    """面试方式，1 现场、2 视频、3 电话。"""
+
     ON_SITE = 1
     VIDEO = 2
     PHONE = 3
 
 
 class JobContactType(IntEnum):
+    """联系人角色，1 客户、2 面试、3 招聘。"""
+
     CUSTOMER = 1
     INTERVIEW = 2
     RECRUITING = 3

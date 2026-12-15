@@ -24,6 +24,9 @@ dependencies = [
     "cryptography>=44",
     "openpyxl>=3.1,<4",
     "pillow>=11,<13",
+    "numpy>=1.26,<3",
+    "pymilvus==2.6.18",
+    "scalar-fastapi>=1.9,<2",
 ]
 
 [project.scripts]
@@ -43,3 +46,8 @@ module-root = ""
 name = "pypi"
 url = "https://pypi.org/simple"
 default = true
+
+[dependency-groups]
+dev = [
+    "ruff==0.17.6",
+]

@@ -1,0 +1,66 @@
+"""实体映射，行业知识库。"""
+
+from sqlalchemy import Column, Index, Table, text
+from sqlalchemy.dialects import mysql
+
+from app.models.table_columns import MYSQL_TABLE_OPTIONS, audit_columns, primary_id
+
+from ._metadata import (
+    aliases_column,
+    catalog_revision_column,
+    metadata,
+    origin_column,
+    related_json_column,
+    relation_rules_column,
+    standard_code_column,
+    state_column,
+)
+
+kb_industry = Table(
+    "kb_industry",
+    metadata,
+    primary_id(comment="主键"),
+    Column(
+        "concept_code",
+        mysql.CHAR(8, collation="utf8mb4_bin"),
+        nullable=False,
+        comment="标准行业编码",
+    ),
+    Column(
+        "source",
+        mysql.TINYINT(unsigned=True),
+        comment="唯一可归属的招聘渠道编号 10 BOSS 直聘、11 58 同城、12 智联招聘、13 鱼泡直聘、 14 拉勾网、15 猎聘、16 前程无忧、17 赶集网、 18 Job Radar、19 JobResearchHub、20 中华英才网、21 中智招聘网、 22 DAIJOB、23 店长直聘、24 597 直聘、25 中国公共招聘网、 26 国聘、27 高校人才网、28 汇博招聘、29 Indeed、 30 卓博人才网、31 兼职猫、32 就业在线、33 LinkedIn、 34 脉脉、35 MYNAVI、36 南方人才网、37 牛客、 38 国家大学生就业服务平台、39 齐鲁人才网、40 SEEK、41 实习僧、 42 应届生求职网、43 一览英才网、44 智通直聘、NULL 多渠道或未知",
+    ),
+    Column("concept_name", mysql.VARCHAR(192), nullable=False, comment="标准名称"),
+    aliases_column(),
+    origin_column(),
+    Column(
+        "parent_code", mysql.CHAR(8, collation="utf8mb4_bin"), comment="上级概念编码"
+    ),
+    Column(
+        "level_no",
+        mysql.TINYINT(unsigned=True),
+        nullable=False,
+        server_default=text("1"),
+        comment="行业层级 1 行业门类、2 门类下的行业",
+    ),
+    state_column(),
+    Column(
+        "review_status",
+        mysql.TINYINT(unsigned=True),
+        nullable=False,
+        server_default=text("0"),
+        comment="审核状态 0 待审、1 通过、2 驳回",
+    ),
+    *audit_columns(),
+    standard_code_column(),
+    related_json_column(),
+    relation_rules_column(),
+    catalog_revision_column(),
+    comment="行业知识库",
+    **MYSQL_TABLE_OPTIONS,
+)
+Index("idx_kb_industry_revision", kb_industry.c.catalog_revision)
+Index("uk_kb_industry_code", kb_industry.c.concept_code, unique=True)
+Index("idx_kb_industry_name", kb_industry.c.concept_name, kb_industry.c.is_deleted)
+Index("idx_kb_industry_parent", kb_industry.c.parent_code, kb_industry.c.is_deleted)

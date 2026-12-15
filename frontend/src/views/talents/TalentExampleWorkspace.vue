@@ -21,19 +21,24 @@ const route = useRoute()
 const router = useRouter()
 const exampleScope = useTemplateRef<HTMLElement>('exampleScope')
 const filter = ref<Record<string, string>>({})
-const selected = ref<string[]>([])
 const creating = ref(false)
 const editing = ref(false)
-const detail = computed(() => store.ready ? store.data.talents.find(item => item.id === route.query.id) : undefined)
+const detail = computed(() =>
+  store.ready ? store.data.talents.find(item => item.id === route.query.id) : undefined,
+)
 const missing = computed(() => Boolean(route.query.id) && store.ready && !detail.value && !store.storageError)
 const quick: FilterField[] = [
   { key: 'query', label: '搜索人才', type: 'search', placeholder: '姓名 / 人才 ID / 公司 / 技能' },
-  { key: 'city', label: '当前城市' }, { key: 'degree', label: '学历', options: degrees },
+  { key: 'city', label: '当前城市' },
+  { key: 'degree', label: '学历', options: degrees },
 ]
 const advanced: FilterField[] = [
-  { key: 'company', label: '任职公司' }, { key: 'role', label: '任职岗位' },
-  { key: 'intent', label: '期望岗位' }, { key: 'expectedCity', label: '期望城市' },
-  { key: 'skill', label: '技能' }, { key: 'years', label: '最低工作年限', type: 'number' },
+  { key: 'company', label: '任职公司' },
+  { key: 'role', label: '任职岗位' },
+  { key: 'intent', label: '期望岗位' },
+  { key: 'expectedCity', label: '期望城市' },
+  { key: 'skill', label: '技能' },
+  { key: 'years', label: '最低工作年限', type: 'number' },
 ]
 const columns = [
   { key: 'person', label: '基本信息', width: 200, minWidth: 155, grow: true, required: true },
@@ -48,43 +53,46 @@ const columns = [
 
 function filtered() {
   const f = filter.value
-  return store.data.talents.filter(({ id, data }) =>
-    matches(f.query ?? '', data.name, id, data.role, data.company, data.skills) &&
-    matches(f.city ?? '', data.city) && (!f.degree || data.degree === f.degree) &&
-    matches(f.company ?? '', data.company, data.work) && matches(f.role ?? '', data.role, data.work) &&
-    matches(f.intent ?? '', data.intent) && matches(f.expectedCity ?? '', data.expectedCity) &&
-    matches(f.skill ?? '', data.skills) && (!f.years || (data.years !== '' && Number(data.years) >= Number(f.years))))
+  return store.data.talents.filter(
+    ({ id, data }) =>
+      matches(f.query ?? '', data.name, id, data.role, data.company, data.skills) &&
+      matches(f.city ?? '', data.city) &&
+      (!f.degree || data.degree === f.degree) &&
+      matches(f.company ?? '', data.company, data.work) &&
+      matches(f.role ?? '', data.role, data.work) &&
+      matches(f.intent ?? '', data.intent) &&
+      matches(f.expectedCity ?? '', data.expectedCity) &&
+      matches(f.skill ?? '', data.skills) &&
+      (!f.years || (data.years !== '' && Number(data.years) >= Number(f.years))),
+  )
 }
 
-const { tab, page, pageSize, rows, count, visible } = useRegister(filtered, (person, state) =>
-  person.state === state || (person.state === '活跃' && person.profile === state))
-const skillPreview = computed(() => new Map(visible.value.map(({ id, data }) => {
-  const skills = skillNames(data.skills)
-  return [id, { shown: skills.slice(0, 4), remaining: Math.max(0, skills.length - 4) }]
-})))
-const tabs = computed(() => [
-  ['', '全部人才'], ['活跃', talentExampleStateLabel('活跃')], ['待构建', talentExampleProfileLabel('待构建')],
-  ['待更新', talentExampleProfileLabel('待更新')], ['冻结', talentExampleStateLabel('冻结')],
-].map(([value, label]) => ({ value: value!, label: label!, count: count(value!) })))
-watch(filter, () => { page.value = 1 })
-watch([filter, tab], () => { selected.value = [] })
+const { tab, page, pageSize, rows, count, visible } = useRegister(
+  filtered,
+  (person, state) => person.state === state || (person.state === '活跃' && person.profile === state),
+)
+const skillPreview = computed(
+  () =>
+    new Map(
+      visible.value.map(({ id, data }) => {
+        const skills = skillNames(data.skills)
+        return [id, { shown: skills.slice(0, 4), remaining: Math.max(0, skills.length - 4) }]
+      }),
+    ),
+)
+const tabs = computed(() =>
+  [
+    ['', '全部人才'],
+    ['活跃', talentExampleStateLabel('活跃')],
+    ['待构建', talentExampleProfileLabel('待构建')],
+    ['待更新', talentExampleProfileLabel('待更新')],
+    ['冻结', talentExampleStateLabel('冻结')],
+  ].map(([value, label]) => ({ value: value!, label: label!, count: count(value!) })),
+)
+watch(filter, () => {
+  page.value = 1
+})
 onMounted(() => exampleScope.value?.focus({ preventScroll: true }))
-
-function exportSelected() {
-  const people = store.data.talents.filter(person => selected.value.includes(person.id))
-  const csvCell = (value: string) => '"' + (/^[\s=+@-]/.test(value) ? "'" + value : value).replaceAll('"', '""') + '"'
-  const csv = [
-    ['人才 ID', '姓名', '城市', '岗位', '公司', '工作年限', '学历', '技能', '档案状态', '画像状态'],
-    ...people.map(({ id, data, state, profile }) => [id, data.name, data.city, data.role, data.company,
-      data.years, data.degree, data.skills, talentExampleStateLabel(state), talentExampleProfileLabel(profile)]),
-  ].map(row => row.map(csvCell).join(',')).join('\r\n')
-  const url = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }))
-  const link = document.createElement('a')
-  link.href = url
-  link.download = '示例人才清单.csv'
-  link.click()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
-}
 
 function open(id: Talent['id'], edit = false) {
   creating.value = false
@@ -104,32 +112,45 @@ function created(id: string) {
   page.value = 1
   open(id)
 }
+
+function clearFilters() {
+  filter.value = {}
+  tab.value = ''
+}
 </script>
 
 <template>
   <ManagementPage v-model="tab" title="本地人才示例" :tabs="tabs">
     <template #actions>
       <RouterLink class="register-button" :to="{ name: 'talents' }">返回人才管理</RouterLink>
-      <button type="button" class="register-button primary" @click="creating = true"><Plus aria-hidden="true" /> 新建示例</button>
+      <button type="button" class="register-button primary" @click="creating = true">
+        <Plus aria-hidden="true" /> 新建示例
+      </button>
     </template>
     <p ref="exampleScope" tabindex="-1" class="example-scope">示例档案和编辑记录保存在当前浏览器。</p>
-    <div v-if="missing" class="register-warning" role="alert">找不到这份人才档案。<button type="button" class="text-button" @click="close">关闭提示</button></div>
+    <div v-if="missing" class="register-warning" role="alert">
+      找不到这份人才档案。<button type="button" class="text-button" @click="close">关闭提示</button>
+    </div>
     <FilterBar v-model="filter" :quick="quick" :advanced="advanced" @reset="tab = ''" />
-    <RecordTable v-model:page="page" v-model:page-size="pageSize" v-model:selected="selected" table-id="talents" label="人才档案"
-      :columns="columns" :rows="store.ready ? visible : []" :total="store.ready ? rows.length : 0" :busy="!store.ready"
-      empty="没有符合条件的人才">
+    <RecordTable
+      v-model:page="page"
+      v-model:page-size="pageSize"
+      table-id="talents"
+      label="人才档案"
+      :columns="columns"
+      :rows="store.ready ? visible : []"
+      :total="store.ready ? rows.length : 0"
+      :busy="!store.ready"
+      empty="没有符合条件的人才"
+    >
       <template #summary>人才档案</template>
-      <template #selection>
-        <div v-if="selected.length" class="selection-bar"><span>已选择 {{ selected.length }} 位人才</span>
-          <button type="button" class="text-button" @click="exportSelected">导出清单</button>
-          <button type="button" class="text-button" @click="selected = []">取消选择</button>
-        </div>
-      </template>
       <template #cell="{ row, column }">
         <div v-if="column === 'person'" class="person-cell">
           <ProfileAvatar :profile="row.data" />
           <div class="cell-block">
-            <button class="text-button record-name" type="button" :title="row.id" @click="open(row.id)">{{ row.data.name }}</button>
+            <button class="text-button record-name" type="button" :title="row.id" @click="open(row.id)">
+              {{ row.data.name }}
+            </button>
             <ProfileMetadata :profile="row.data" />
           </div>
         </div>
@@ -151,30 +172,60 @@ function created(id: string) {
         </div>
         <HistoryEntries v-else-if="column === 'work'" :value="row.data.work" empty="暂无工作经历" compact />
         <div v-else-if="column === 'industry'" class="record-tags">
-          <span v-for="(tag, index) in terms(row.data.industry)" :key="index">{{ tag }}</span><template v-if="!row.data.industry">—</template>
+          <span v-for="(tag, index) in terms(row.data.industry)" :key="index">{{ tag }}</span
+          ><template v-if="!row.data.industry">—</template>
         </div>
         <div v-else-if="column === 'skills'" class="record-tags skill-tags">
           <span v-for="(skill, index) in skillPreview.get(row.id)?.shown" :key="index">{{ skill }}</span>
-          <small v-if="skillPreview.get(row.id)?.remaining" class="skill-overflow">另 {{ skillPreview.get(row.id)?.remaining }} 项</small>
+          <small v-if="skillPreview.get(row.id)?.remaining" class="skill-overflow"
+            >另 {{ skillPreview.get(row.id)?.remaining }} 项</small
+          >
           <template v-if="!row.data.skills">—</template>
         </div>
         <div v-else-if="column === 'state'" class="cell-block">
-          <RecordStatus :status="talentExampleStateLabel(row.state)" /><RecordStatus :status="talentExampleProfileLabel(row.profile)" />
+          <RecordStatus :status="talentExampleStateLabel(row.state)" /><RecordStatus
+            :status="talentExampleProfileLabel(row.profile)"
+          />
         </div>
-        <div v-else class="cell-actions"><button type="button" class="text-button" @click="open(row.id)">详情</button><button type="button" class="text-button" @click="open(row.id, true)">编辑</button></div>
+        <div v-else class="cell-actions">
+          <button type="button" class="text-button" @click="open(row.id)">详情</button
+          ><button type="button" class="text-button" @click="open(row.id, true)">编辑</button>
+        </div>
       </template>
-      <template #empty><button type="button" class="text-button" @click="filter = {}; tab = ''">查看全部人才</button></template>
+      <template #empty
+        ><button type="button" class="text-button" @click="clearFilters()">查看全部人才</button></template
+      >
     </RecordTable>
     <template #dialog>
       <TalentDetail v-if="creating" key="new" @close="close" @created="created" />
-      <TalentDetail v-else-if="detail" :key="detail.id" :person="detail" :initial-edit="editing" @close="close" />
+      <TalentDetail
+        v-else-if="detail"
+        :key="detail.id"
+        :person="detail"
+        :initial-edit="editing"
+        @close="close"
+      />
     </template>
   </ManagementPage>
 </template>
 
 <style scoped>
-.example-scope { margin: 0; padding: 7px 14px; border-bottom: 1px solid var(--rule); background: var(--desk); color: var(--quiet); }
-.talent-intent strong { color: var(--candidate-purple); }
-.talent-intent .salary { color: var(--candidate-orange); }
-.skill-overflow { align-self: center; color: var(--quiet); font-size: var(--font-size-caption); }
+.example-scope {
+  margin: 0;
+  padding: 7px 14px;
+  border-bottom: 1px solid var(--rule);
+  background: var(--desk);
+  color: var(--quiet);
+}
+.talent-intent strong {
+  color: var(--candidate-purple);
+}
+.talent-intent .salary {
+  color: var(--candidate-orange);
+}
+.skill-overflow {
+  align-self: center;
+  color: var(--quiet);
+  font-size: var(--font-size-caption);
+}
 </style>

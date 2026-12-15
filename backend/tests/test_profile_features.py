@@ -1,13 +1,14 @@
 import unittest
 from datetime import datetime
 
-from app.common.constants.talent_constants import DIMENSION_KEYS
-from app.dao.talent_profile import _read_catalog, input_digest
-from app.services.talent.profile import _portrait_contents
-from app.services.talent.profile_dimensions import generate_dimension
-from app.services.talent.profile_display import item_fields
-from app.services.talent.profile_findings import summarize
 from sqlalchemy import create_engine
+
+from app.common.constants.talent_constants import DIMENSION_KEYS
+from app.dao.talent.profile import _read_catalog, input_digest
+from app.services.talent.profile.dimensions import generate_dimension
+from app.services.talent.profile.display import item_fields
+from app.services.talent.profile.findings import summarize
+from app.services.talent.profile.service import _portrait_contents
 
 AS_OF = datetime(2026, 12, 3)
 
@@ -104,10 +105,10 @@ class FeatureTests(unittest.TestCase):
         engine = create_engine("sqlite://")
         with engine.begin() as c:
             c.exec_driver_sql(
-                "CREATE TABLE kb_school (id INT, school_name TEXT, school_level TEXT, is_985 INT, is_211 INT, is_double INT, state INT, is_deleted INT)"
+                "CREATE TABLE kb_school (id INT, school_name TEXT, school_level TEXT, is_985 INT, is_211 INT, is_double INT, state INT, is_deleted INT, qs_rank TEXT, qs_year INT)"
             )
             c.exec_driver_sql(
-                "INSERT INTO kb_school VALUES (1,'甲校',NULL,1,NULL,0,1,0),(2,'乙校',NULL,1,1,1,2,0),(3,'丙校',NULL,1,1,1,1,1)"
+                "INSERT INTO kb_school (id,school_name,school_level,is_985,is_211,is_double,state,is_deleted) VALUES (1,'甲校',NULL,1,NULL,0,1,0),(2,'乙校',NULL,1,1,1,2,0),(3,'丙校',NULL,1,1,1,1,1)"
             )
             schools = _read_catalog(c, "school", {1, 2, 3})
             self.assertEqual(set(schools), {"1"})

@@ -1,0 +1,251 @@
+/* Ordinary choices, keyword search and the region picker share a trigger,
+   a keyboard focus ring and a check at the end of the selected row. */
+:root {
+  --choice-row: 32px;
+  --choice-radius: 6px;
+  --choice-shadow: 0 4px 12px #1936440c, 0 12px 32px #19364416;
+  --choice-ring: 0 0 0 3px #096d611c;
+  --choice-gap: 8px;
+}
+@media (pointer: coarse), (max-width: 600px) {
+  :root {
+    --choice-row: 40px;
+  }
+}
+
+:root select:not([multiple], [size]),
+.resume-region-trigger,
+.credential-editor .el-input__wrapper,
+.el-select .el-select__wrapper {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  min-block-size: var(--control-height, 32px);
+  border: 1px solid var(--control-border);
+  border-radius: var(--choice-radius);
+  padding: 4px var(--choice-gap);
+  background-color: var(--paper);
+  box-shadow: none;
+  color: var(--ink);
+  cursor: pointer;
+  text-align: start;
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+}
+
+:root select:not([multiple], [size]) {
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workbench-dialog {
+  --choice-radius: 8px;
+  --choice-gap: 12px;
+}
+
+:root select:enabled:hover,
+.resume-region-trigger:enabled:hover,
+.credential-editor .el-input__wrapper:hover,
+.el-select .el-select__wrapper.is-hovering:not(.is-disabled) {
+  border-color: var(--accent);
+  box-shadow: none;
+}
+
+:root :is(select, .resume-region-trigger):enabled:is(:focus-visible, :open, [aria-expanded='true']),
+.credential-editor .el-input__wrapper.is-focus,
+.el-select .el-select__wrapper.is-focused:not(.is-disabled) {
+  border-color: var(--focus);
+  box-shadow: var(--choice-ring);
+  outline: 2px solid transparent;
+}
+
+:root select:disabled,
+.resume-region-trigger:disabled,
+.el-select .el-select__wrapper.is-disabled {
+  border-color: var(--soft-rule);
+  background-color: var(--desk);
+  color: var(--quiet);
+  cursor: not-allowed;
+}
+:root select:required:invalid {
+  color: var(--quiet);
+}
+:root select:user-invalid {
+  border-color: var(--candidate-red);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :is(select, .resume-region-trigger, .el-select .el-select__wrapper) {
+    transition:
+      border-color 120ms ease,
+      box-shadow 120ms ease;
+  }
+}
+
+/* Keep browser value/required/keyboard behavior, including mobile platform
+   pickers on engines without customizable HTML select support. */
+@supports (appearance: base-select) and selector(::picker(select)) {
+  /* A long label may fit neither side of a narrow trigger. Try the full
+     viewport width above or below it before falling back to the first side. */
+  @position-try --wide-choice {
+    position-area: block-end span-all;
+    justify-self: center;
+  }
+  select:not([multiple], [size]),
+  select:not([multiple], [size])::picker(select) {
+    appearance: base-select;
+  }
+  select:not([multiple], [size]) {
+    align-items: center;
+    gap: var(--choice-gap);
+  }
+  select::picker-icon {
+    content: '';
+    flex: none;
+    inline-size: 6px;
+    block-size: 6px;
+    margin: -3px 3px 0 auto;
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    color: var(--quiet);
+    transform: rotate(45deg);
+  }
+  select:open::picker-icon {
+    color: var(--accent);
+    margin-block: 3px 0;
+    transform: rotate(225deg);
+  }
+  select::picker(select) {
+    position-try-fallbacks:
+      flip-block,
+      flip-inline,
+      flip-inline flip-block,
+      --wide-choice,
+      --wide-choice flip-block;
+    inline-size: max-content;
+    min-inline-size: min(max(anchor-size(width), 7rem), 100vw - 16px);
+    max-inline-size: min(max(anchor-size(width), 23rem), 100vw - 16px);
+    max-block-size: min(19rem, 50dvh - 38px);
+    padding: 4px;
+    margin-block: 4px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    background: var(--paper);
+    border: 1px solid var(--rule);
+    border-radius: 9px;
+    color: var(--ink);
+    box-shadow: var(--choice-shadow);
+  }
+  :root select option {
+    display: flex;
+    align-items: center;
+    gap: var(--choice-gap);
+    min-block-size: var(--choice-row);
+    padding: 6px 9px;
+    border-radius: 5px;
+    text-align: start;
+    font-size: var(--font-size-body);
+    font-weight: var(--font-weight-regular);
+    line-height: var(--line-height-body);
+    white-space: normal;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+  :root select option:disabled {
+    color: var(--quiet);
+    opacity: 0.62;
+    cursor: not-allowed;
+  }
+  :root select option::checkmark {
+    content: '✓';
+    flex: none;
+    order: 1;
+    color: var(--accent);
+    font-weight: var(--font-weight-bold);
+    margin-inline-start: auto;
+  }
+  :root select option:enabled:hover {
+    background: var(--desk);
+  }
+  :root select option:focus-visible {
+    outline: 1px solid var(--focus);
+    outline-offset: -1px;
+  }
+  :root select option:enabled:checked {
+    color: var(--accent);
+    background: var(--accent-soft);
+    font-weight: var(--font-weight-semibold);
+  }
+}
+
+.el-select .el-select__wrapper .el-select__caret {
+  color: var(--quiet);
+}
+.el-select .el-select__wrapper.is-focused .el-select__caret {
+  color: var(--accent);
+}
+.el-select .el-select__placeholder:not(.is-transparent) {
+  color: var(--ink);
+}
+.credential-editor .el-input__wrapper {
+  cursor: text;
+}
+.credential-editor .el-input__suffix svg {
+  inline-size: 13px;
+  color: var(--quiet);
+}
+:root :is(.el-select .el-select__input, .credential-editor .el-input__inner):focus-visible {
+  outline: none;
+}
+.el-popper:is(.resume-search-popper, .register-filter-popper, .choice-suggestions):not(.register-calendar) {
+  max-inline-size: min(26rem, calc(100vw - 16px));
+  border: 1px solid var(--rule);
+  border-radius: 9px;
+  box-shadow: var(--choice-shadow);
+  overflow: hidden;
+}
+.choice-suggestions .el-autocomplete-suggestion__wrap,
+:is(.resume-search-popper, .register-filter-popper) .el-select-dropdown__list {
+  padding: 4px;
+}
+.choice-suggestions .el-autocomplete-suggestion__list li[role='option'],
+:is(.resume-search-popper, .register-filter-popper) .el-select-dropdown__item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-block-size: var(--choice-row);
+  block-size: auto;
+  padding: 6px 9px;
+  border-radius: 5px;
+  color: var(--ink);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.choice-suggestions .el-autocomplete-suggestion__list li:is(:hover, .highlighted),
+:is(.resume-search-popper, .register-filter-popper) .el-select-dropdown__item.is-hovering {
+  background: var(--desk);
+}
+:is(.resume-search-popper, .register-filter-popper) .el-select-dropdown__item.is-selected {
+  color: var(--accent);
+  background: var(--accent-soft);
+  font-weight: var(--font-weight-semibold);
+}
+:is(.resume-search-popper, .register-filter-popper) .el-select-dropdown__item.is-selected::after {
+  content: '✓';
+  margin-inline-start: auto;
+  font-weight: var(--font-weight-bold);
+}
+.resume-search-popper .el-select-dropdown__empty {
+  display: block;
+  padding: 12px;
+  font-size: var(--font-size-body);
+  color: var(--quiet);
+}
+
+@media (forced-colors: active) {
+  :root :is(select, .resume-region-trigger):focus-visible,
+  .el-select .el-select__wrapper.is-focused {
+    outline: 2px solid Highlight;
+  }
+}

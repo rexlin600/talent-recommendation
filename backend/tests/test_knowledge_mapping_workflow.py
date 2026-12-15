@@ -6,6 +6,8 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
 
+from sqlalchemy import select, text
+
 from app.common.enums.resume_enums import ResumeStatus
 from app.models.knowledge import (
     RESUME_MAPPING_SUBJECT,
@@ -13,7 +15,6 @@ from app.models.knowledge import (
     audit_kb_mapping_review,
 )
 from app.models.resume import resume_skill
-from sqlalchemy import select, text
 from tests import test_resume_workflow
 
 RESUMES = "/v1/resumes"
@@ -128,6 +129,54 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
                 )
             ).one()
 
+    def _approved_automatic_mapping(self):
+        from app.services.knowledge.operations import review
+
+        name = "术语回归" + uuid4().hex[:8]
+        (draft,) = self.create_resumes(name)
+        confirmed = self.confirm(draft)
+        code, _ = self.seed_skill()
+        with self.engine.begin() as c:
+            c.execute(
+                text("UPDATE kb_skill SET concept_name=:name WHERE concept_code=:code"),
+                {"name": name, "code": code},
+            )
+        s = self.settings.model_copy(
+            update={
+                "knowledge_governance_mode": "live",
+                "knowledge_model_review_enabled": False,
+            }
+        )
+        self.assertEqual(
+            review(self.engine, s, catalog="skill", terms=[name])["mapped"], 1
+        )
+        self.assertEqual(
+            review(self.engine, s, catalog="skill", terms=[name])["selected"], 0
+        )
+        item = self.occurrence(confirmed, name, "mapped")
+        self.assertTrue(item["autoRevision"])
+        return confirmed, item
+
+    def test_automatic_mapping_is_idempotent_and_human_correction_wins(self):
+        confirmed, item = self._approved_automatic_mapping()
+        replacement, _ = self.seed_skill()
+        before = self.request("bind", item, targetReference=replacement)
+        self.assertEqual(self.decide(before)["applied"], 0)
+        body = self.request("bind", item, targetReference=replacement)
+        body["items"][0]["autoRevision"] = item["autoRevision"]
+        self.assertEqual(self.decide(body)["applied"], 1)
+        self.assertEqual(self.aliases(replacement), [])
+        self.assertEqual(
+            tuple(self.active_skill(confirmed["id"])), (item["original"], replacement)
+        )
+
+    def test_results_are_aggregates_without_personal_evidence(self):
+        base = "/v1/knowledge/governance"
+        result = self.envelope(self.client.get(base + "/overview"))
+        self.assertIn("catalogs", result)
+        self.assertNotIn("original", str(result))
+        self.assertEqual(self.client.get(base + "/cases").status_code, 404)
+
     def test_region_review_is_scoped_and_preserves_original_across_confirmation(self):
         raw_location = f"合成待复核地区 {uuid4().hex}"
         with self.engine.begin() as connection:
@@ -211,16 +260,8 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
         (later_draft,) = self.parse([later_receipt["resumeId"]])
         self.assertEqual(later_draft["profile"]["basic"]["currentCityCode"], "110105")
 
-    def test_disclosed_ethnicity_uses_one_archive_review_and_frozen_code(self):
-        from app.services.talent.profile_worker import ProfileWorker
-
-        with self.engine.begin() as connection:
-            connection.execute(
-                text(
-                    "INSERT IGNORE INTO kb_ethnicity (ethnicity_code, ethnicity_name, aliases) "
-                    "VALUES ('HA', '汉族', JSON_ARRAY('汉'))"
-                )
-            )
+    def test_disclosed_ethnicity_uses_enum_without_creating_knowledge_terms(self):
+        from app.services.talent.profile.worker import ProfileWorker
 
         def create_profile(basic):
             source = self.structured(
@@ -246,49 +287,24 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
         confirmed = self.confirm(draft)
         self.assertEqual(draft["profile"]["basic"]["ethnicityRaw"], raw)
         self.assertIsNone(draft["profile"]["basic"]["ethnicityCode"])
-        occurrence = self.page("occurrences", catalog="ethnicity", resumeId=draft["id"])
-        (item,) = occurrence["list"]
-        self.assertEqual(
-            (item["sourceField"], item["path"]),
-            ("basic.ethnicity", "basic.ethnicityCode"),
+        self.assertFalse(
+            any(
+                row["path"] == "basic.ethnicityCode"
+                for row in self.page("occurrences", resumeId=draft["id"])["list"]
+            )
         )
         before = publish(confirmed)
-        raw_tag = next(tag for tag in before["tags"] if tag["tagType"] == 16)
         self.assertEqual(
-            (raw_tag["name"], raw_tag["review"]["path"]), (raw, item["path"])
+            next(t["name"] for t in before["tags"] if t["tagType"] == 16), raw
         )
-        self.assertEqual(
-            self.page("occurrences", catalog="ethnicity", resumeId=draft["id"])[
-                "total"
-            ],
-            1,
-        )
-        outcome = self.decide(
-            self.request("bind", item, catalog="ethnicity", targetReference="HA")
-        )
-        self.assertEqual((outcome["applied"], outcome["conflicts"]), (1, []))
-        saved = self.detail(draft["id"])
-        self.assertEqual(
-            tuple(
-                saved["profile"]["basic"][key]
-                for key in ("ethnicity", "ethnicityCode", "ethnicityRaw")
-            ),
-            ("汉族", "HA", raw),
-        )
-        after = publish(confirmed)
-        tag = next(tag for tag in after["tags"] if tag["tagType"] == 16)
-        self.assertEqual((tag["name"], tag["conceptCode"]), ("汉族", "HA"))
-        self.assertEqual(after["risks"], before["risks"])
         named = create_profile({"ethnicity": "汉"})
         self.assertEqual(named["profile"]["basic"]["ethnicityCode"], "HA")
+        portrait = publish(self.confirm(named))
+        self.assertEqual(
+            next(t["name"] for t in portrait["tags"] if t["tagType"] == 16), "汉族"
+        )
         absent = create_profile({"nativePlace": "北京"})
         self.assertIsNone(absent["profile"]["basic"]["ethnicityCode"])
-        self.assertEqual(
-            self.page("occurrences", catalog="ethnicity", resumeId=absent["id"])[
-                "total"
-            ],
-            0,
-        )
 
     def test_local_binding_survives_confirmation_without_changing_another_resume(self):
         original = f"合成待绑定词 {uuid4().hex}"
@@ -422,13 +438,16 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
 
         occurrences = audit_kb_mapping_occurrence.c
         with self.engine.connect() as connection:
-            self.assertIsNone(
+            self.assertEqual(
                 connection.scalar(
-                    select(occurrences.id).where(
+                    select(occurrences.reference).where(
                         occurrences.subject_type == RESUME_MAPPING_SUBJECT,
                         occurrences.subject_id == int(later["id"]),
+                        occurrences.catalog == "skill",
+                        occurrences.is_active.is_(True),
                     )
-                )
+                ),
+                code,
             )
             self.assertFalse(
                 connection.scalar(
@@ -445,41 +464,85 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
                     )
                     self.assertEqual(page["total"], 0)
 
-    def test_legacy_automatic_match_is_hidden_and_retired_on_save(self):
+            item = self.sources(record["id"])[0]
+            self.assertEqual((item["reference"], item["method"]), (code, "alias"))
+
+    def sources(self, resume_id):
+        return self.envelope(
+            self.client.get(
+                "/v1/knowledge/sources",
+                params={
+                    "catalog": "skill",
+                    "subjectType": "resume",
+                    "subjectId": resume_id,
+                },
+            )
+        )["list"]
+
+    def test_direct_match_keeps_locator_outside_review_queue(self):
         code, label = self.seed_skill()
         (draft,) = self.create_resumes(label)
-        with self.engine.begin() as connection:
-            occurrence_id = connection.execute(
-                audit_kb_mapping_occurrence.insert().values(
-                    subject_type=RESUME_MAPPING_SUBJECT,
-                    subject_id=int(draft["id"]),
-                    path="skills.0.conceptCode",
-                    source_field="skills.0.skillName",
-                    catalog="skill",
-                    original=label,
-                    term_key=label.casefold(),
-                    context="",
-                    qualifiers=["METHOD", "SKILL"],
-                    status="mapped",
-                    reference=code,
-                )
-            ).inserted_primary_key[0]
-
+        (item,) = self.sources(draft["id"])
+        self.assertEqual((item["reference"], item["method"]), (code, "name"))
         for resource in ("groups", "occurrences"):
             page = self.page(resource, resumeId=draft["id"], status="all")
             self.assertEqual(page["total"], 0)
         saved = self.save(draft["id"], draft["revision"], draft["profile"])
         self.assertEqual(self.skill_reference(saved), code)
-        occurrences = audit_kb_mapping_occurrence.c
-        with self.engine.connect() as connection:
-            self.assertEqual(
-                connection.execute(
-                    select(occurrences.is_active, occurrences.reference).where(
-                        occurrences.id == occurrence_id,
-                    )
-                ).one(),
-                (False, code),
+        (after,) = self.sources(draft["id"])
+        self.assertEqual(after["id"], item["id"])
+        detail = self.envelope(
+            self.client.get(
+                "/v1/knowledge/entry", params={"catalog": "skill", "reference": code}
             )
+        )
+        self.assertEqual(detail["counts"]["resume"], 1)
+
+    def test_bulk_decision_is_scoped_to_visible_sense_and_explicit_sources(self):
+        code, _ = self.seed_skill()
+        original = "分组核对 " + uuid4().hex
+        records = self.create_resumes(original, count=3)
+        rows = [self.occurrence(record, original) for record in records]
+        o = audit_kb_mapping_occurrence
+        with self.engine.begin() as c:
+            c.execute(
+                o.update()
+                .where(o.c.id.in_([int(row["id"]) for row in rows]))
+                .values(status="manual", issue_type="synonym", sense_key="a" * 64)
+            )
+        page = self.envelope(
+            self.client.get(
+                "/v1/knowledge/sources",
+                params={
+                    "grouped": True,
+                    "q": original,
+                    "issue": "synonym",
+                    "catalog": "skill",
+                },
+            )
+        )
+        self.assertEqual([x["count"] for x in page["list"]], [3])
+        self.assertIsNone(page["list"][0]["method"])
+        request = self.request(
+            "bind",
+            *rows[:2],
+            targetReference=code,
+            publishAlias=True,
+            selectedOnly=True,
+        )
+        for item in request["items"]:
+            item["sense"] = "a" * 64
+        with self.engine.begin() as c:
+            c.execute(
+                o.update()
+                .where(o.c.id == int(rows[1]["id"]))
+                .values(sense_key="b" * 64)
+            )
+        result = self.decide(request)
+        self.assertEqual(result["applied"], 1)
+        self.assertEqual(len(result["conflicts"]), 1)
+        for record in records[1:]:
+            self.assertEqual(self.sources(record["id"])[0]["status"], "manual")
 
     def test_stale_revision_isolated_from_reopened_ignored_and_deferred_occurrences(
         self,
@@ -619,7 +682,7 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
 
     def test_portrait_extracted_tool_enters_review_and_published_alias_is_reused(self):
         from app.models.talent import talent_portrait, talent_portrait_signal
-        from app.services.talent.profile_worker import ProfileWorker
+        from app.services.talent.profile.worker import ProfileWorker
         from tests.test_profile_worker_workflow import ProfileLifecycleTests
 
         token = f"TestSuite{uuid4().hex[:12]}"
@@ -671,7 +734,10 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
         self.assertIn(token, item["context"])
         before = self.detail(str(rid))["revision"]
         decision = self.request(
-            "create", item, newTerm={"label": standard, "qualifier": "TOOL"}
+            "create",
+            item,
+            publishAlias=True,
+            newTerm={"label": standard, "qualifier": "TOOL"},
         )
         receipt = self.decide(decision)
         self.assertEqual((receipt["applied"], receipt["conflicts"]), (1, []))
@@ -696,7 +762,7 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
         )
 
     def test_structured_portrait_reuses_archive_occurrence_and_freezes_aliases(self):
-        from app.services.talent.profile_worker import ProfileWorker
+        from app.services.talent.profile.worker import ProfileWorker
 
         raw = f"合成技能 {uuid4().hex}"
         first_draft, alias_source = self.create_resumes(raw, count=2)

@@ -1,6 +1,6 @@
 import unittest
 
-from app.services.talent.profile_coverage import (
+from app.services.talent.profile.coverage import (
     basic_field_count,
     coverage_scores,
     intent_count,

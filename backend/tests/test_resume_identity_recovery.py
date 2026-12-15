@@ -4,6 +4,9 @@ from io import BytesIO
 from unittest.mock import Mock
 from zipfile import ZipFile
 
+from PIL import Image
+from sqlalchemy import create_engine
+
 from app.common.constants.resume_parser_constants import (
     IMAGE_ENCODING_NOTICE,
     LOCAL_VERSION,
@@ -11,8 +14,6 @@ from app.common.constants.resume_parser_constants import (
 from app.common.util.resume_profile_util import identity_match_profile
 from app.core.config import Settings
 from app.services.resume.parsing import Parser
-from PIL import Image
-from sqlalchemy import create_engine
 
 
 class ResumeIdentityRecoveryTests(unittest.TestCase):

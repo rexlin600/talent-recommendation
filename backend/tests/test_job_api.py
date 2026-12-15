@@ -11,8 +11,8 @@ from sqlalchemy import delete, select
 from app.apps.web.main import create_app
 from app.core.config import Settings
 from app.core.database.engine import database_engine
-from app.dao.job import JobDAO
-from app.dao.job_portrait import JobPortraitDAO
+from app.dao.job.archive import JobDAO
+from app.dao.job.portrait import JobPortraitDAO
 from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError
 from app.models.job import (
@@ -21,8 +21,6 @@ from app.models.job import (
     job_contact,
     job_parse_snapshot,
     job_parse_task,
-)
-from app.models.job_portrait import (
     job_portrait,
     job_portrait_requirement,
     job_portrait_requirement_evidence,
@@ -91,7 +89,10 @@ class JobAPIMySQLTests(unittest.TestCase):
             conditions = select(job_portrait_requirement.c.id).where(
                 job_portrait_requirement.c.job_profile_id.in_(profiles)
             )
-            for table in (job_portrait_requirement_term, job_portrait_requirement_evidence):
+            for table in (
+                job_portrait_requirement_term,
+                job_portrait_requirement_evidence,
+            ):
                 conn.execute(
                     delete(table).where(table.c.requirement_id.in_(conditions))
                 )
@@ -139,18 +140,47 @@ class JobAPIMySQLTests(unittest.TestCase):
                     "benefits": ["五险", "一金", "员工体检"],
                 },
                 "details": {
-                    "workTime": [{"startTime": "08:00", "endTime": "17:00", "breakText": "12:00 至 13:00"}],
+                    "workTime": [
+                        {
+                            "startTime": "08:00",
+                            "endTime": "17:00",
+                            "breakText": "12:00 至 13:00",
+                        }
+                    ],
                     "workAddresses": [
-                        {"sortOrder": 1, "provinceName": "四川省", "cityName": "成都市", "districtName": "双流区"},
-                        {"sortOrder": 2, "provinceName": "重庆市", "addressDetail": "某街"},
+                        {
+                            "sortOrder": 1,
+                            "provinceName": "四川省",
+                            "cityName": "成都市",
+                            "districtName": "双流区",
+                        },
+                        {
+                            "sortOrder": 2,
+                            "provinceName": "重庆市",
+                            "addressDetail": "某街",
+                        },
                     ],
                     "contacts": [
-                        {"sortOrder": 1, "name": "负责人", "email": email, "interviewRoundNo": 1},
+                        {
+                            "sortOrder": 1,
+                            "name": "负责人",
+                            "email": email,
+                            "interviewRoundNo": 1,
+                        },
                         {"sortOrder": 2, "name": "另一个联系人"},
                     ],
                     "interview": [{"roundNo": 1, "mode": 1, "feedbackTime": "两天内"}],
-                    "onboarding": [{"needOffer": True, "items": ["证件"], "notes": "到了联系前台"}],
-                    "workPlan": [{"stageType": 1, "durationValue": "1", "durationUnit": 4, "assessmentItems": ["通过质检考核"]}],
+                    "onboarding": [
+                        {"needOffer": True, "items": ["证件"], "notes": "到了联系前台"}
+                    ],
+                    "workPlan": [
+                        {
+                            "stageType": 1,
+                            "durationValue": "1",
+                            "durationUnit": 4,
+                            "assessmentItems": ["通过质检考核"],
+                        }
+                    ],
                 },
             },
         )
@@ -161,9 +191,15 @@ class JobAPIMySQLTests(unittest.TestCase):
         self.assertEqual(detail["profile"]["contentItems"], ["来料检验", "成品抽样"])
         self.assertEqual(detail["profile"]["qualifications"], ["大专及以上", "持证"])
         self.assertEqual(len(detail["details"]["workAddresses"]), 2)
-        self.assertEqual(detail["details"]["workAddresses"][0]["workCity"], "四川省/成都市/双流区")
-        self.assertEqual(detail["details"]["workTime"][0]["breakText"], "12:00 至 13:00")
-        self.assertEqual(detail["details"]["workPlan"][0]["assessmentItems"], ["通过质检考核"])
+        self.assertEqual(
+            detail["details"]["workAddresses"][0]["workCity"], "四川省/成都市/双流区"
+        )
+        self.assertEqual(
+            detail["details"]["workTime"][0]["breakText"], "12:00 至 13:00"
+        )
+        self.assertEqual(
+            detail["details"]["workPlan"][0]["assessmentItems"], ["通过质检考核"]
+        )
         contact, other = detail["details"]["contacts"]
         self.assertTrue(contact["hasEmail"])
         self.assertNotIn(email, str(detail))
@@ -171,43 +207,83 @@ class JobAPIMySQLTests(unittest.TestCase):
         self.assertNotIn(email, str(source))
         with self.engine.connect() as connection:
             raw = connection.scalar(
-                select(job_contact.c.email_ciphertext).where(job_contact.c.id == int(contact["contactId"]))
+                select(job_contact.c.email_ciphertext).where(
+                    job_contact.c.id == int(contact["contactId"])
+                )
             )
         self.assertNotEqual(raw, email)
         self.assertEqual(
-            self.crypto.decrypt(raw, f"job-contact:v1:{job_id}:email:".encode()).decode(),
+            self.crypto.decrypt(
+                raw, f"job-contact:v1:{job_id}:email:".encode()
+            ).decode(),
             email,
         )
 
         attached = self.request(
-            "PUT", f"{target}/facts",
-            json={"editToken": detail["job"]["editToken"], "details": {
-                "interview": [{"roundNo": 1, "contactId": contact["contactId"], "feedbackTime": "三天内"}],
-            }},
+            "PUT",
+            f"{target}/facts",
+            json={
+                "editToken": detail["job"]["editToken"],
+                "details": {
+                    "interview": [
+                        {
+                            "roundNo": 1,
+                            "contactId": contact["contactId"],
+                            "feedbackTime": "三天内",
+                        }
+                    ],
+                },
+            },
         )
         reordered = self.request(
-            "PUT", f"{target}/facts",
-            json={"editToken": attached["job"]["editToken"], "details": {
-                "contacts": [
-                    {"sortOrder": 2, "contactId": contact["contactId"], "name": "修改姓名", "interviewRoundNo": 1},
-                    {"sortOrder": 1, "contactId": other["contactId"], "name": "换序"},
-                ],
-            }},
+            "PUT",
+            f"{target}/facts",
+            json={
+                "editToken": attached["job"]["editToken"],
+                "details": {
+                    "contacts": [
+                        {
+                            "sortOrder": 2,
+                            "contactId": contact["contactId"],
+                            "name": "修改姓名",
+                            "interviewRoundNo": 1,
+                        },
+                        {
+                            "sortOrder": 1,
+                            "contactId": other["contactId"],
+                            "name": "换序",
+                        },
+                    ],
+                },
+            },
         )
-        self.assertEqual(reordered["details"]["interview"][0]["contactId"], contact["contactId"])
-        self.assertEqual(reordered["details"]["contacts"][1]["contactId"], contact["contactId"])
+        self.assertEqual(
+            reordered["details"]["interview"][0]["contactId"], contact["contactId"]
+        )
+        self.assertEqual(
+            reordered["details"]["contacts"][1]["contactId"], contact["contactId"]
+        )
         self.assertTrue(reordered["details"]["contacts"][1]["hasEmail"])
         self.request(
-            "PUT", f"{target}/facts", code=422,
-            json={"editToken": reordered["job"]["editToken"], "details": {
-                "interview": [{"roundNo": 1, "contactId": "9223372036854775807"}],
-            }},
+            "PUT",
+            f"{target}/facts",
+            code=422,
+            json={
+                "editToken": reordered["job"]["editToken"],
+                "details": {
+                    "interview": [{"roundNo": 1, "contactId": "9223372036854775807"}],
+                },
+            },
         )
         updated = self.request(
-            "PATCH", f"{target}/recruiting",
+            "PATCH",
+            f"{target}/recruiting",
             json={
-                "editToken": reordered["job"]["editToken"], "status": 1,
-                "recruitingStartedOn": "2026-12-01", "recruitingEndsOn": "2026-12-31", "openHeadcount": 5,
+                "editToken": reordered["job"]["editToken"],
+                "status": 1,
+                "recruitingStartedOn": "2026-12-01",
+                "recruitingEndsOn": "2026-12-31",
+                "openHeadcount": 5,
             },
         )
         self.assertEqual(updated["job"]["recruitingEndsOn"], "2026-12-31")
@@ -591,6 +667,13 @@ class JobAPIMySQLTests(unittest.TestCase):
         service.dispatch_portraits.assert_called_once_with(int(job_id))
 
     def test_consolidated_sections_and_recruiting_updates(self):
+        # A fresh test database has no region dictionary. Do not depend on a
+        # previous knowledge-mapping test to have created the two entries.
+        with self.engine.begin() as conn:
+            conn.exec_driver_sql(
+                "INSERT IGNORE INTO kb_region (region_code, region_name, parent_code, level_no) VALUES "
+                "('110000', '北京市', NULL, 1), ('110105', '朝阳区', '110000', 3)"
+            )
         detail = self.request(
             "POST",
             "/v1/jobs",
@@ -619,9 +702,7 @@ class JobAPIMySQLTests(unittest.TestCase):
         self.assertEqual(detail["profile"]["positionCoefficient"], "1.2500")
         self.assertEqual(detail["profile"]["performanceCoefficient"], "0.0000")
         self.assertEqual(detail["profile"]["workContext"], ["车间"])
-        self.assertEqual(
-            detail["details"]["workTime"][0]["scheduleText"], "早九晚六"
-        )
+        self.assertEqual(detail["details"]["workTime"][0]["scheduleText"], "早九晚六")
         self.assertEqual(detail["details"]["workTime"][0]["startTime"], "09:00:00")
         self.assertEqual(detail["details"]["workTime"][0]["endTime"], "18:00:00")
         [listing] = self.request("GET", "/v1/jobs", params={"q": self.key})["list"]

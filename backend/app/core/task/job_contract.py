@@ -2,7 +2,7 @@ import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from time import perf_counter
-from typing import ClassVar, Generic, TypeVar
+from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 from pydantic.alias_generators import to_camel
@@ -13,17 +13,16 @@ from app.core.task.job_logging import log_job_result, log_job_step
 
 
 class JobParams(BaseModel):
+    """任务调度器传入的业务参数，拒绝未知字段。"""
+
     domain: ClassVar[str]
     model_config = ConfigDict(
         extra="forbid", strict=True, alias_generator=to_camel, populate_by_name=True
     )
 
 
-Params = TypeVar("Params", bound=JobParams)
-
-
 @dataclass(frozen=True)
-class JobSchedule(Generic[Params]):
+class JobSchedule[Params: JobParams]:
     name: str
     title: str
     cron: str
@@ -40,7 +39,9 @@ class JobSchedule(Generic[Params]):
         return self.params_type().model_dump_json(by_alias=True)
 
 
-def parse_job_params(params_type: type[Params], raw: str | None) -> Params:
+def parse_job_params[Params: JobParams](
+    params_type: type[Params], raw: str | None
+) -> Params:
     if raw is not None and not isinstance(raw, str):
         raise ValueError(f"{params_type.domain}任务参数必须是符合任务定义的 JSON 对象")
     try:
@@ -51,7 +52,7 @@ def parse_job_params(params_type: type[Params], raw: str | None) -> Params:
         ) from None
 
 
-def bind_job(
+def bind_job[Params: JobParams](
     handler: JobHandler,
     job: JobSchedule[Params],
     run: Callable[[Params], Awaitable[dict[str, int]]],

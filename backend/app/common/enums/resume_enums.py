@@ -23,6 +23,8 @@ class ParseStatus(IntEnum):
 
 
 class ResumeChannel(IntEnum):
+    """建档渠道 100 手动导入、201 BOSS直聘、202 智联招聘、203 58同城、204 鱼泡网、205 拉勾网、206 猎聘、207 前程无忧、208 赶集网、209 其他招聘平台、300 小红书、301 快手、302 抖音、303 微信公众号、304 微博、305 知乎、306 其他新媒体、401 BOSS自动化、402 58同城自动化、403 智联招聘自动化、500 其他。"""
+
     MANUAL = 100
     BOSS = 201
     ZHILIAN = 202
@@ -53,6 +55,8 @@ class ResumeChannel(IntEnum):
 
 
 class IngestMethod(IntEnum):
+    """简历接入方式，1 手动上传、2 平台下载、3 自动化抓取、4 新媒体线索、5 其他。"""
+
     UPLOAD = 1
     PLATFORM_DOWNLOAD = 2
     AUTOMATED = 3

@@ -15,6 +15,7 @@ from app.common.constants.resume_parser_constants import (
     REVIEW_UNSUPPORTED_FIELDS,
 )
 from app.common.constants.validation_constants import EMAIL_RE, MOBILE_RE
+from app.common.util.resume_recovery import optional_field_notices
 from app.common.util.resume_text_util import resume_compact_key
 from app.common.util.text_util import clean_keyword, normalize_phone, scrub
 from app.exception.error_codes import ErrorCode
@@ -23,7 +24,12 @@ from app.schemas.resume.profile import Contact, ResumeProfile
 from app.schemas.resume.response import EvidenceItem
 
 _IDENTITY_CLEANUP_WARNINGS = frozenset(
-    {REVIEW_INVALID_CONTACT, REVIEW_PROOF, REVIEW_UNSUPPORTED_FIELDS, IMAGE_ENCODING_NOTICE}
+    {
+        REVIEW_INVALID_CONTACT,
+        REVIEW_PROOF,
+        REVIEW_UNSUPPORTED_FIELDS,
+        IMAGE_ENCODING_NOTICE,
+    }
 )
 
 
@@ -145,6 +151,36 @@ def profile_has_sufficient_evidence(
     return has_name and has_support
 
 
+def has_reviewable_details(
+    profile: ResumeProfile, evidence: list[EvidenceItem], raw_text: str
+) -> bool:
+    """Allow independent, quoted résumé details to survive without an identity."""
+    fields = {
+        "work": {"company_name", "position_title"},
+        "education": {"school_name", "major_name"},
+        "projects": {"project_name"},
+        "skills": {"skill_name"},
+        "certificates": {"certificate_name"},
+        "awards": {"award_name"},
+        "languages": {"language_name"},
+        "intents": {"expected_title"},
+    }
+    for item in evidence:
+        path = item.field.split(".")
+        if len(path) != 3 or path[0] not in fields:
+            continue
+        group, index, key = path
+        field = to_snake(key)
+        if field not in fields[group] or not index.isdecimal() or len(index) > 3:
+            continue
+        rows = getattr(profile, group)
+        if int(index) < len(rows) and item.quote and item.quote in raw_text:
+            value = getattr(rows[int(index)], field)
+            if value and resume_compact_key(value) in resume_compact_key(item.quote):
+                return True
+    return False
+
+
 def _indexed_evidence(items, path):
     if path and path[0].isascii() and path[0].isdecimal() and len(path[0]) <= 3:
         index = int(path[0])
@@ -183,7 +219,11 @@ def identity_match_profile(
         name_proven
         and bool(verified.contacts)
         and all(
-            isinstance(warning, str) and warning in _IDENTITY_CLEANUP_WARNINGS
+            isinstance(warning, str)
+            and (
+                warning in _IDENTITY_CLEANUP_WARNINGS
+                or warning in optional_field_notices()
+            )
             for warning in warnings
         )
     )
@@ -247,7 +287,11 @@ def detail_profile_fields(row) -> dict:
 
 def detail_database_fields(values: dict) -> dict:
     return {
-        key: (int(value) if value is not None and key.endswith("_id") and key != "file_id" else value)
+        key: (
+            int(value)
+            if value is not None and key.endswith("_id") and key != "file_id"
+            else value
+        )
         for key, value in values.items()
     }
 

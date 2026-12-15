@@ -9,7 +9,7 @@ from fastapi import APIRouter
 from fastapi.responses import StreamingResponse
 from fastapi.testclient import TestClient
 
-from app.apps.web.api.resume_api import router
+from app.apps.web.api.resume.routes import router
 from app.common.enums.resume_enums import ResumeChannel, ResumeStatus
 from app.core.http import create_http_app
 from app.exception.error_codes import ErrorCode
@@ -19,7 +19,6 @@ from app.schemas.resume.profile import ResumeProfile
 from app.schemas.resume.response import (
     BatchDetail,
     BatchSummary,
-    ExportReceipt,
     IntakeReceipt,
     ParseSource,
     ResumeDetail,
@@ -101,11 +100,6 @@ class ResumeContractTests(unittest.TestCase):
             rejected_count=0,
             created_at=NOW,
             items=[{"ordinal": 1, "file_name": "测试.txt", "resume_id": BIG_ID}],
-        )
-
-    def receipt(self):
-        return ExportReceipt(
-            id="9", kind="xlsx", status="pending", item_count=2, created_at=NOW
         )
 
     def test_search_accepts_camel_case_filters_and_serializes_paging_and_counts(self):
@@ -455,32 +449,9 @@ class ResumeContractTests(unittest.TestCase):
             BIG_ID, "7", mask_contacts=True
         )
 
-    def test_export_accepts_unique_ids_and_rejects_invalid_manifest(self):
-        self.service.create_export.return_value = self.receipt()
-        path = BASE + "/exports"
-        body = {"kind": "xlsx", "resumeIds": [BIG_ID, "1"]}
-        self.assertEqual(
-            self.envelope(self.client.post(path, json=body), 202)["itemCount"], 2
-        )
-        self.assertEqual(
-            self.service.create_export.call_args.args[0].resume_ids, [BIG_ID, "1"]
-        )
-        for invalid in (
-            {"kind": "csv", "resumeIds": ["1"]},
-            {"kind": "zip", "resumeIds": []},
-            {"kind": "zip", "resumeIds": ["1", "1"]},
-            {"kind": "zip", "resumeIds": [str(i) for i in range(1, 202)]},
-        ):
-            with self.subTest(invalid=invalid):
-                self.invalid(self.client.post(path, json=invalid))
-        self.assertEqual(self.service.create_export.call_count, 1)
-
-    def test_static_indexes_and_binary_downloads_match_their_routes(self):
+    def test_static_indexes_and_original_download_match_their_routes(self):
         self.service.batches.return_value = Page[BatchSummary](
             items=[self.batch()], total=1, page_no=1, page_size=20
-        )
-        self.service.exports.return_value = Page[ExportReceipt](
-            items=[self.receipt()], total=1, page_no=2, page_size=10
         )
         self.service.talent_options.return_value = Page[TalentOption](
             items=[TalentOption(id="2", name="测试人才", current_location="上海")],
@@ -492,17 +463,6 @@ class ResumeContractTests(unittest.TestCase):
             self.envelope(self.client.get(BASE + "/batches"), 200)["list"][0]["id"], "7"
         )
         data = self.envelope(
-            self.client.get(
-                BASE + "/exports",
-                params={"pageNo": 2, "pageSize": 10},
-            ),
-            200,
-        )
-        self.assertEqual(
-            (data["pageNo"], data["pageSize"], data["list"][0]["id"]), (2, 10, "9")
-        )
-        self.assertEqual(self.service.exports.call_args.args[0].offset, 10)
-        data = self.envelope(
             self.client.get(BASE + "/talent-options", params={"q": "测试"}), 200
         )
         self.assertEqual(
@@ -510,27 +470,18 @@ class ResumeContractTests(unittest.TestCase):
         )
         self.assertEqual(self.service.talent_options.call_args.args[0].q, "测试")
         self.service.detail.assert_not_called()
-        for path, service_method, identifier, filename in (
-            (f"/{BIG_ID}/original", self.service.original, BIG_ID, "original.pdf"),
-            ("/exports/9/download", self.service.download_export, "9", "exports.xlsx"),
-        ):
-            with self.subTest(path=path):
-                service_method.return_value = StreamingResponse(
-                    iter([b"binary ", b"data"]),
-                    media_type="application/octet-stream",
-                    headers={
-                        "Content-Disposition": f'attachment; filename="{filename}"'
-                    },
-                )
-                response = self.client.get(BASE + path)
-                self.assertEqual(response.status_code, 200)
-                self.assertEqual(
-                    response.headers["Content-Type"], "application/octet-stream"
-                )
-                self.assertIn(filename, response.headers["Content-Disposition"])
-                self.assertTrue(response.headers["X-Request-ID"])
-                self.assertEqual(response.content, b"binary data")
-                service_method.assert_called_once_with(identifier)
+        self.service.original.return_value = StreamingResponse(
+            iter([b"binary ", b"data"]),
+            media_type="application/octet-stream",
+            headers={"Content-Disposition": 'attachment; filename="original.pdf"'},
+        )
+        response = self.client.get(f"{BASE}/{BIG_ID}/original")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["Content-Type"], "application/octet-stream")
+        self.assertIn("original.pdf", response.headers["Content-Disposition"])
+        self.assertTrue(response.headers["X-Request-ID"])
+        self.assertEqual(response.content, b"binary data")
+        self.service.original.assert_called_once_with(BIG_ID)
 
     def test_original_preview_isolates_html_and_retains_download(self):
         content = (
@@ -540,7 +491,7 @@ class ResumeContractTests(unittest.TestCase):
             b"</html>"
         )
         store = Mock()
-        store.open.side_effect = lambda key: BytesIO(content)
+        store.open.side_effect = lambda key, data=content: BytesIO(data)
         intake = IntakeService(MagicMock(), Mock(resume_object_prefix="resume"), store)
         self.app.state.resume_service = intake
         path = f"{BASE}/{BIG_ID}/original"
@@ -615,7 +566,7 @@ class ResumeContractTests(unittest.TestCase):
             ("doc", b"legacy document", "text/html", "暂时无法预览此原件"),
         ):
             with self.subTest(extension=extension):
-                store.open.side_effect = lambda key: BytesIO(content)
+                store.open.side_effect = lambda key, data=content: BytesIO(data)
                 with patch("app.services.resume.intake.ResumeDAO") as dao:
                     dao.return_value.get.return_value = {
                         "file_id": "original",
@@ -652,6 +603,10 @@ class ResumeContractTests(unittest.TestCase):
         self.assertTrue({"pageNo", "channelCode", "parsedFrom", "parsedTo"} <= names)
         self.assertNotIn("parsed_from", names)
         for retired in (
+            "/exports",
+            "/exports/{export_id}",
+            "/exports/{export_id}/retry",
+            "/exports/{export_id}/download",
             "/{resume_id}/draft",
             "/{resume_id}/versions",
             "/{resume_id}/restore",
@@ -667,11 +622,6 @@ class ResumeContractTests(unittest.TestCase):
         )
         self.assertEqual(properties["metadata"]["contentMediaType"], "application/json")
         binary = {"schema": {"type": "string", "format": "binary"}}
-        download = paths[BASE + "/exports/{export_id}/download"]["get"]
-        self.assertEqual(
-            download["responses"]["200"]["content"],
-            {"application/octet-stream": binary},
-        )
         original = paths[BASE + "/{resume_id}/original"]["get"]
         self.assertEqual(
             {p["name"] for p in original["parameters"]}, {"resume_id", "preview"}

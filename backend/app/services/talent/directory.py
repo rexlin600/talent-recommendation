@@ -22,10 +22,10 @@ from app.common.util.project_industry_context import employer_nature_label
 from app.common.util.resume_contact_mask import ResumeContactMask
 from app.common.util.resume_education_order import education_recency_order
 from app.common.util.resume_profile_util import redact_resume_text
-from app.dao.system import write_operation_log
-from app.dao.talent_contact_preferences import consent_at, consent_status
-from app.dao.talent_search import mark_search_dirty
-from app.dao.talent_sources import (
+from app.dao.system.operations import write_operation_log
+from app.dao.talent.contact_preferences import consent_at, consent_status
+from app.dao.talent.search import mark_search_dirty
+from app.dao.talent.sources import (
     confirmed_resume,
     primary_resume_city,
     primary_resume_source,
@@ -47,7 +47,7 @@ from app.models.talent import (
     talent_portrait_signal,
     talent_resume,
 )
-from app.schemas.talent import (
+from app.schemas.talent.directory import (
     TalentDetail,
     TalentDirectorySearch,
     TalentList,
@@ -55,8 +55,8 @@ from app.schemas.talent import (
     TalentSummary,
     UpdateTalentDirectory,
 )
-from app.services.talent.profile_facet_projection import FACET_FACT
-from app.services.talent.profile_visibility import published_previews
+from app.services.talent.profile.facet_projection import FACET_FACT
+from app.services.talent.profile.visibility import published_previews
 
 _MASK = ResumeContactMask([])
 _INTENT_PREVIEW_FIELDS = (
@@ -213,9 +213,9 @@ def _select_summary(source=None, cities=None, *, include_demographics=False):
         intent.expected_title,
         expected_city.label("expected_city"),
         intent.expected_position_concept_code,
-        resume_archive_state.c.portrait_knowledge_snapshot["knowledge"]["position"].label(
-            "frozen_positions"
-        ),
+        resume_archive_state.c.portrait_knowledge_snapshot["knowledge"][
+            "position"
+        ].label("frozen_positions"),
         t.job_search_status,
         *(intent[key] for key in _INTENT_PREVIEW_FIELDS),
         t.updated_at,
@@ -467,6 +467,9 @@ def get_talent(engine: Engine, talent_id: int) -> TalentDetail:
             _select_sources(
                 r.id,
                 r.file_name,
+                r.file_extension,
+                r.size_bytes,
+                r.sha256,
                 r.status,
                 resume_archive_state.c.revision,
                 r.channel_code,
@@ -495,6 +498,9 @@ def get_talent(engine: Engine, talent_id: int) -> TalentDetail:
                 TalentSource(
                     resume_id=str(source.id),
                     file_name=_MASK.text(source.file_name),
+                    file_extension=source.file_extension,
+                    size_bytes=source.size_bytes,
+                    sha256=source.sha256,
                     status=source.status,
                     revision=source.revision,
                     is_primary=source.id == primary,

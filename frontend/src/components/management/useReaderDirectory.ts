@@ -20,7 +20,9 @@ export function useReaderDirectory(
 
   function mobileHeight() {
     const nav = navigation.value
-    return nav && getComputedStyle(nav).display === 'flex' && getComputedStyle(nav).flexDirection === 'row' ? nav.offsetHeight : 0
+    return nav && getComputedStyle(nav).display === 'flex' && getComputedStyle(nav).flexDirection === 'row'
+      ? nav.offsetHeight
+      : 0
   }
 
   function activate(key: string) {
@@ -38,7 +40,8 @@ export function useReaderDirectory(
   function go(key: string) {
     const heading = root.value?.querySelector<HTMLElement>(`[data-reader-section="${key}"] h3`)
     if (!heading || !scroller) return
-    const top = scroller.scrollTop + heading.getBoundingClientRect().top - scroller.getBoundingClientRect().top
+    const top =
+      scroller.scrollTop + heading.getBoundingClientRect().top - scroller.getBoundingClientRect().top
     scroller.scrollTop = top - mobileHeight() - 10
     jumpTop = scroller.scrollTop
     focusReaderTarget(heading)
@@ -49,7 +52,11 @@ export function useReaderDirectory(
     if (!scroller || !root.value || Math.abs(scroller.scrollTop - (jumpTop ?? -10)) < 1) return
     jumpTop = undefined
     const last = chapters.value.at(-1)
-    if (last && scroller.scrollTop > 0 && scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop <= 1) {
+    if (
+      last &&
+      scroller.scrollTop > 0 &&
+      scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop <= 1
+    ) {
       activate(last.key)
       return
     }

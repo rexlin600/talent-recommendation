@@ -1,12 +1,13 @@
 import unittest
 from datetime import datetime
 
-from app.common.constants.talent_constants import DIMENSION_KEYS
-from app.dao.talent_profile import _knowledge
-from app.services.talent.profile_dimensions import PROJECT, WORK, generate_dimension
-from app.services.talent.profile_findings import summarize
-from app.services.talent.profile_risk import CAREER_OVERLAP_KEY, EDUCATION_OVERLAP_KEY
 from sqlalchemy import create_engine
+
+from app.common.constants.talent_constants import DIMENSION_KEYS
+from app.dao.talent.profile import _knowledge
+from app.services.talent.profile.dimensions import PROJECT, WORK, generate_dimension
+from app.services.talent.profile.findings import summarize
+from app.services.talent.profile.risk import CAREER_OVERLAP_KEY, EDUCATION_OVERLAP_KEY
 
 AS_OF = datetime(2024, 12, 15)
 

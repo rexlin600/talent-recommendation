@@ -16,11 +16,14 @@
     "test:recommendations": "node --test scripts/test-recommendation-selection.mjs",
     "api:generate": "pnpm run api:export && openapi-typescript .generated/openapi.json -o src/api/schema.d.ts",
     "api:check": "pnpm run api:export && openapi-typescript .generated/openapi.json -o src/api/schema.d.ts --check",
-    "api:export": "mkdir -p .generated && uv run --directory ../backend --locked python -m app.apps.web.api.export_openapi > .generated/openapi.json"
+    "api:export": "mkdir -p .generated && uv run --directory ../backend --locked python -m app.apps.web.api.export_openapi > .generated/openapi.json",
+    "test": "node --test scripts/test-*.mjs",
+    "test:browser": "pnpm run build && uv run --no-project --with playwright python -m unittest discover -s tests/browser",
+    "format": "prettier --write src scripts/*.mjs vite.config.ts",
+    "format:check": "prettier --check src scripts/*.mjs vite.config.ts"
   },
   "dependencies": {
     "@element-plus/icons-vue": "^2.3.0",
-    "echarts": "^6.0.0",
     "element-plus": "^2.13.0",
     "pinia": "^3.0.4",
     "vue": "^3.5.0",
@@ -31,8 +34,16 @@
     "@vitejs/plugin-vue": "^6.0.0",
     "openapi-typescript": "^7.13.0",
     "postcss": "^8.5.33",
+    "prettier": "3.8.1",
     "typescript": "~5.9.3",
     "vite": "^8.0.0",
     "vue-tsc": "^3.1.0"
+  },
+  "prettier": {
+    "semi": false,
+    "singleQuote": true,
+    "printWidth": 110,
+    "arrowParens": "avoid",
+    "trailingComma": "all"
   }
 }

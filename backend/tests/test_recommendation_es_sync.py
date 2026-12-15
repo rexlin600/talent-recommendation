@@ -1,0 +1,280 @@
+"""Exercise the real ES sync path with isolated aliases and synthetic source snapshots."""
+
+import os
+import unittest
+from datetime import datetime
+from unittest.mock import MagicMock, patch
+from urllib.parse import urlsplit
+from uuid import uuid4
+
+from app.core.config import Settings
+from app.core.search.connection import create_elasticsearch
+from app.services.recommendation.es_store import RecommendationStore
+from app.services.search import es_delta, es_sync, publication
+
+
+@unittest.skipUnless(
+    os.environ.get("RECOMMENDATION_ES_TEST") == "1", "Needs local Elasticsearch"
+)
+class RecommendationProjectionTests(unittest.TestCase):
+    def setUp(self):
+        self.prefix = "test_rec_sync_" + uuid4().hex
+        self.settings = Settings(
+            recommendation_es_prefix=self.prefix,
+            recommendation_vector_enabled=True,
+            dashscope_embedding_dimension=4,
+        )
+        self.assertIn(
+            urlsplit(self.settings.elasticsearch_url).hostname,
+            {"127.0.0.1", "localhost", "::1"},
+        )
+        self.client = self.enterContext(create_elasticsearch(self.settings))
+        self.store = RecommendationStore(self.client, self.settings)
+        self.addCleanup(self._drop_test_indices)
+        self.engine = MagicMock()
+        self.engine.url.database = self.prefix
+        self.engine.connect.return_value.__enter__.return_value.scalar.return_value = 1
+        self.jobs, self.people = {71: 1, 72: 1}, {11: 1, 12: 1}
+        self.enterContext(
+            patch.object(es_sync, "database_now", return_value=datetime(2026, 12, 12))
+        )
+        self.enterContext(
+            patch.object(es_delta, "source_keys", side_effect=self._editions)
+        )
+        self.enterContext(patch.object(es_sync, "job_document", side_effect=self._job))
+        self.enterContext(
+            patch.object(es_sync, "talent_documents", side_effect=self._talents)
+        )
+        self.state = {"job": {}, "talent": {}}
+
+        def stage(engine, kind, docs, removed, generation, generations, hashes):
+            for i in removed:
+                self.state[kind].pop(i, None)
+            for i, doc in docs.items():
+                self.state[kind][i] = {
+                    "generation": generation,
+                    "es_generation": generation,
+                    "source_key": doc["source_key"],
+                    "es_status": "ready",
+                }
+            return []
+
+        def records(conn, kind, ids):
+            class Record(dict):
+                __getattr__ = dict.__getitem__
+
+            return {i: Record(d) for i, d in self.state[kind].items() if i in ids}
+
+        def source_page(conn, kind, after, size, **kwargs):
+            source = self.jobs if kind == "job" else self.people
+            return sorted(
+                i for i in self.state[kind].keys() | source.keys() if i > after
+            )[:size]
+
+        self.enterContext(patch.object(publication, "stage", side_effect=stage))
+        self.enterContext(patch.object(publication, "records", side_effect=records))
+        self.enterContext(patch.object(es_sync, "source_page", side_effect=source_page))
+        self.encode = self.enterContext(
+            patch.object(es_sync.job_search, "project_many", side_effect=self._segments)
+        )
+        self.fetch = self.enterContext(
+            patch.object(
+                es_sync.talent_search, "project_many", side_effect=self._segments
+            )
+        )
+
+    def _drop_test_indices(self):
+        # Failed shadow builds and former alias targets are cleaned up as well.
+        for name in self.client.indices.get(index=self.prefix + "_*"):
+            self.assertTrue(name.startswith(self.prefix + "_"))
+            self.client.indices.delete(index=name)
+
+    def _editions(self, connection, today, settings, *, job_ids, talent_ids, live=None):
+        return (
+            {i: f"job-{v}" for i, v in self.jobs.items() if i in job_ids},
+            {i: f"talent-{v}" for i, v in self.people.items() if i in talent_ids},
+        )
+
+    def _job(self, connection, owner, today, *, compile_plan=True):
+        return {
+            "job_id": owner,
+            "tenant_id": 0,
+            "ready": False,
+            "status": 2,
+            "facts_token": self.jobs[owner],
+            "portrait_token": str(self.jobs[owner]),
+            "title": "测试岗位",
+        }
+
+    def _talents(self, connection, owners, today):
+        return {
+            i: {
+                "talent_id": i,
+                "tenant_id": 0,
+                "active": False,
+                "generation": self.people[i],
+                "profile_version": self.people[i],
+                "birth_year": 1996,
+                "birth_month": 2,
+                "facts": {"evidence": f"edition-{self.people[i]}"},
+            }
+            for i in owners
+        }
+
+    @staticmethod
+    def _segments(conn, docs):
+        return {
+            i: (
+                {"duties": [{"text": "测试职责"}], "input_state": "insufficient"}
+                if "job_id" in d
+                else {
+                    "experiences": [
+                        {"scope_id": f"scope/{i}", "input_state": "insufficient"}
+                    ]
+                }
+            )
+            for i, d in docs.items()
+        }
+
+    def targets(self):
+        names = (
+            self.store.jobs,
+            self.store.talents,
+        )
+        return [
+            tuple(self.client.indices.get_alias(name=name).keys()) for name in names
+        ]
+
+    def rebuild(self):
+        return es_sync.sync(self.engine, self.settings, rebuild=True)
+
+    def refresh(self, limit=50):
+        return es_sync.refresh_changed(self.engine, self.settings, limit=limit)
+
+    def test_independent_strict_mappings_store_no_float_vectors(self):
+        self.rebuild()
+        for names in self.targets():
+            mapping = next(
+                iter(self.client.indices.get_mapping(index=names[0]).values())
+            )["mappings"]
+            self.assertEqual(mapping["dynamic"], "strict")
+            self.assertNotIn("dense_vector", str(mapping))
+        self.assertEqual(self.client.count(index=self.store.talents)["count"], 2)
+
+    def test_busy_writer_retries_without_overwriting_a_live_edition(self):
+        self.rebuild()
+        self.people[11] += 1
+        lock = self.engine.connect.return_value.__enter__.return_value.scalar
+        lock.return_value = 0
+        with self.assertLogs(es_sync.logger, level="WARNING"):
+            self.assertEqual(self.refresh()["deferred"], 1)
+        self.assertEqual(self.store.get(self.store.talents, 11)["profile_version"], 1)
+        lock.return_value = 1
+        self.assertEqual(self.refresh()["es_talents"], 1)
+        self.assertEqual(self.store.get(self.store.talents, 11)["profile_version"], 2)
+
+    def test_reconcile_editions_and_revoke_both_owner_and_details(self):
+        result = self.rebuild()
+        for key in ("es_talents", "es_jobs", "es_duties", "es_experiences"):
+            self.assertEqual(result[key], 2)
+        self.people.pop(11)
+        self.jobs.pop(71)
+        self.assertEqual(self.refresh()["es_withdrawn"], 2)
+        for name, i in (
+            (self.store.talents, 11),
+            (self.store.jobs, 71),
+        ):
+            self.assertIsNone(self.store.get(name, i))
+        self.assertEqual(self.refresh()["es_withdrawn"], 0)
+
+    def test_partial_detail_bulk_does_not_expose_stale_owner_and_is_repaired(self):
+        self.rebuild()
+        self.people[11] += 1
+        original = es_sync._write
+
+        def write(client, index, docs, *args, **kwargs):
+            if index == self.store.talents and docs:
+                raise RuntimeError("simulated connection loss")
+            return original(client, index, docs, *args, **kwargs)
+
+        with (
+            patch.object(es_sync, "_write", side_effect=write),
+            self.assertLogs(es_sync.logger, level="WARNING"),
+        ):
+            self.assertEqual(self.refresh()["es_failed"], 1)
+        self.assertIsNone(self.store.get(self.store.talents, 11))
+        self.assertEqual(self.refresh()["es_talents"], 1)
+        owner = self.store.get(self.store.talents, 11)
+        self.assertEqual(owner["experiences"][0]["scope_id"], "scope/11")
+        self.assertTrue(self.client.exists(index=self.store.talents, id="0:11"))
+
+    def test_missing_alias_cannot_create_a_same_named_concrete_index(self):
+        self.rebuild()
+        self.client.indices.delete_alias(
+            index=self.targets()[0][0], name=self.store.jobs
+        )
+        with self.assertLogs(es_sync.logger, level="WARNING"):
+            self.assertGreater(self.refresh()["es_failed"], 0)
+        self.assertFalse(self.client.indices.exists(index=self.store.jobs))
+        self.rebuild()
+        self.assertTrue(self.client.indices.exists_alias(name=self.store.jobs))
+        self.assertFalse(any(self.refresh().values()))
+
+    def test_ambiguous_alias_fails_before_loading_source_editions(self):
+        self.rebuild()
+        old = self.targets()[1][0]
+        self.rebuild()
+        self.client.indices.put_alias(
+            index=old, name=self.store.talents, is_write_index=False
+        )
+        self.people[12] += 1
+        with (
+            patch.object(es_delta, "source_keys") as keys,
+            self.assertLogs(es_sync.logger, level="WARNING"),
+        ):
+            self.assertGreater(self.refresh()["es_failed"], 0)
+        keys.assert_not_called()
+
+    def test_alias_disappears_between_preflight_and_bulk(self):
+        self.rebuild()
+        target = self.targets()[0][0]
+        self.jobs[71] += 1
+
+        def disappear(*args):
+            self.client.indices.delete_alias(index=target, name=self.store.jobs)
+            return self._segments(*args)
+
+        self.encode.side_effect = disappear
+        with self.assertLogs(es_sync.logger, level="WARNING"):
+            self.assertGreater(self.refresh()["es_failed"], 0)
+        self.assertFalse(self.client.indices.exists(index=self.store.jobs))
+        self.assertEqual(self.store.get(target, "0:71")["facts_token"], 1)
+
+    def test_alias_switch_requires_a_complete_build_and_preserves_feedback(self):
+        self.rebuild()
+        original = self.targets()
+        self.client.index(
+            index=self.store.feedback,
+            id="71:11",
+            document={"tenant_id": 0, "job_id": 71, "talent_id": 11, "verdict": 1},
+            refresh=True,
+        )
+        self.people[11] += 1
+        self.jobs[71] += 1
+        # Force a strict mapping error inside a real bulk request.
+        self.fetch.side_effect = lambda conn, docs: {
+            i: {"unexpected_field": "x", "experiences": []} for i in docs
+        }
+        with self.assertRaises(RuntimeError):
+            self.rebuild()
+        self.assertEqual(self.targets(), original)
+        self.assertEqual(self.store.get(self.store.jobs, 71)["facts_token"], 1)
+        self.assertEqual(self.store.get(self.store.talents, 11)["profile_version"], 1)
+        self.fetch.side_effect = self._segments
+        self.rebuild()
+        for before, after in zip(original, self.targets(), strict=True):
+            self.assertEqual(len(after), 1)
+            self.assertNotEqual(before, after)
+        self.assertEqual(self.store.get(self.store.jobs, 71)["facts_token"], 2)
+        self.assertEqual(self.store.get(self.store.talents, 11)["profile_version"], 2)
+        self.assertEqual(self.store.get(self.store.feedback, "71:11")["verdict"], 1)

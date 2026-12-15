@@ -2,13 +2,13 @@ import unittest
 from datetime import datetime
 
 from app.common.util.experience_catalog import position_clues
-from app.schemas.talent_occupational_facts import OccupationalFacts
-from app.services.talent.profile_assistance import _display_value, _safe_text
-from app.services.talent.profile_dimensions import generate_dimensions
-from app.services.talent.profile_experience_facts import experience_facts
-from app.services.talent.profile_facts import _experience_signals
-from app.services.talent.profile_occupational_facts import occupational_facts
-from app.services.talent.profile_semantics import (
+from app.schemas.talent.occupational_facts import OccupationalFacts
+from app.services.talent.profile.assistance import _display_value, _safe_text
+from app.services.talent.profile.dimensions import generate_dimensions
+from app.services.talent.profile.experience_facts import experience_facts
+from app.services.talent.profile.facts import _experience_signals
+from app.services.talent.profile.occupational_facts import occupational_facts
+from app.services.talent.profile.semantics import (
     prepare_experience_semantics,
     with_talent_semantics,
 )

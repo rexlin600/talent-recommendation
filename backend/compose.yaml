@@ -25,7 +25,7 @@ services:
       - '127.0.0.1:${MYSQL_PORT:-13306}:3306'
     volumes:
       - mysql-data:/var/lib/mysql
-      - ./scripts/xxl-job/xxl-job-3.4.2.sql:/docker-entrypoint-initdb.d/30-xxl-job.sql:ro
+      - ./docker/xxl-job/xxl-job-3.4.2.sql:/docker-entrypoint-initdb.d/30-xxl-job.sql:ro
     healthcheck:
       test: [CMD-SHELL, 'MYSQL_PWD="$$MYSQL_PASSWORD" mysql --protocol=TCP -h127.0.0.1 -u"$$MYSQL_USER" "$$MYSQL_DATABASE" --execute="SELECT 1"']
       interval: 5s
@@ -91,6 +91,49 @@ services:
       retries: 24
       start_period: 40s
 
+  milvus:
+    restart: unless-stopped
+    image: milvusdb/milvus:v2.6.27
+    command: [milvus, run, standalone]
+    environment:
+      ETCD_USE_EMBED: 'true'
+      ETCD_DATA_DIR: /var/lib/milvus/etcd
+      ETCD_CONFIG_PATH: /milvus/configs/embedEtcd.yaml
+      COMMON_STORAGETYPE: local
+      DEPLOY_MODE: STANDALONE
+    ports:
+      - '127.0.0.1:${MILVUS_PORT:-19530}:19530'
+      - '127.0.0.1:${MILVUS_METRICS_PORT:-19091}:9091'
+    volumes:
+      - milvus-data:/var/lib/milvus
+      - ./docker/milvus/embedEtcd.yaml:/milvus/configs/embedEtcd.yaml:ro
+    healthcheck:
+      test: [CMD, curl, -fsS, http://127.0.0.1:9091/healthz]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 40s
+
+  attu:
+    restart: unless-stopped
+    image: zilliz/attu:v3.0.0
+    depends_on:
+      milvus:
+        condition: service_healthy
+    environment:
+      MILVUS_ADDRESS: milvus:19530
+      MILVUS_DATABASE: ${MILVUS_DATABASE:-talent_recommendation}
+    ports:
+      - '127.0.0.1:${ATTU_PORT:-13000}:3000'
+    volumes:
+      - attu-data:/data
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3000/',{headers:{Accept:'text/html'}}).then(r=>process.exit(r.ok?0:1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
   kibana:
     restart: unless-stopped
     image: docker.elastic.co/kibana/kibana:8.17.10
@@ -154,7 +197,7 @@ services:
         FROM --platform=$$BUILDPLATFORM python:3.12.13-slim-bookworm AS template
 
         COPY --from=upstream /app.jar /tmp/xxl-job-admin.jar
-        COPY scripts/patch_xxl_job_templates.py /tmp/patch_xxl_job_templates.py
+        COPY docker/xxl-job/patch_xxl_job_templates.py /tmp/patch_xxl_job_templates.py
         RUN python /tmp/patch_xxl_job_templates.py /tmp/xxl-job-admin.jar /templates
 
         FROM upstream
@@ -185,4 +228,6 @@ volumes:
   mysql-data:
   redis-data:
   elasticsearch-data:
+  milvus-data:
+  attu-data:
   minio-data:

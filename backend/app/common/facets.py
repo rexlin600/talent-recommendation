@@ -4,7 +4,10 @@ import re
 from dataclasses import dataclass
 from unicodedata import normalize
 
-from app.common.util.work_pattern_util import stated_work_pattern
+from app.common.util.work_pattern_util import (
+    stated_work_pattern,
+    work_acceptance_options,
+)
 
 FACET_VERSION = 1
 
@@ -138,7 +141,7 @@ FACETS = {
             "REQ_CAP",
             "CONCEPT",
             "GEO_COVERS",
-            _CHECKED,
+            (QUALIFICATION, RANKING, REVIEW),
             ("region",),
         ),
         Facet(
@@ -178,7 +181,7 @@ FACETS = {
             "OFFER_INTENT",
             "CONCEPT",
             "GEO_COVERS",
-            (OPPORTUNITY,),
+            (OPPORTUNITY, QUALIFICATION, RANKING),
             ("region",),
         ),
         Facet(
@@ -233,7 +236,7 @@ FACETS = {
             "OFFER_INTENT",
             "SCHEDULE",
             "SCHEDULE",
-            (OPPORTUNITY, REVIEW),
+            (OPPORTUNITY, QUALIFICATION, RANKING, REVIEW),
         ),
         Facet(
             "INTENT.ACTIVITY",
@@ -476,24 +479,6 @@ RECOMMENDATION_FACETS = {
 }
 
 
-# Proven legacy names accepted only by the local label migration.
-LEGACY_FACET_NAMES = {
-    "BASIC.EDU_LEVEL": "已取得学历",
-    "BASIC.LOCATION": "当前居住地",
-    "BASIC.WORK_MONTHS": "累计工作年限",
-    "INTENT.CITY": "期望工作地",
-    "INTENT.SALARY": "薪酬区间",
-    "INTENT.SCHEDULE": "班次与工时接受度",
-    "INTENT.TRAVEL": "出差与驻场接受度",
-    "ROLE.FUNCTION": "实际职能",
-    "CRED.CERTIFICATE": "证书与执业资格",
-    "CRED.LANGUAGE": "语种、等级与业务使用",
-    "SKILL.USED": "技能实践",
-    "SKILL.TOOL": "工具使用",
-    "SKILL.METHOD": "方法实践",
-}
-
-
 _JOB_KIND_FACETS = {
     "education": "BASIC.EDU_LEVEL",
     "major": "BASIC.EDU_MAJOR",
@@ -503,6 +488,7 @@ _JOB_KIND_FACETS = {
     "candidate_stage": "BASIC.STAGE",
     "work_years": "BASIC.WORK_MONTHS",
     "work_city": "INTENT.CITY",
+    "expected_city": "INTENT.CITY",
     "work_mode": "INTENT.WORK_MODE",
     "employment_type": "INTENT.EMPLOYMENT",
     "work_schedule": "INTENT.SCHEDULE",
@@ -549,6 +535,11 @@ def facet_for_job_kind(
 ) -> str:
     """Translate a legacy condition without inventing an automatic use for it."""
     if kind == "work_schedule":
+        if (acceptance := work_acceptance_options(label)) and all(
+            branch and ("travel" in branch or "assignment" in branch)
+            for branch in acceptance[1]
+        ):
+            return "INTENT.TRAVEL"
         pattern = stated_work_pattern(label)
         if pattern and pattern.keys() <= {"travel", "travel_days", "assignment"}:
             return "INTENT.TRAVEL"

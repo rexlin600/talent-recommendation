@@ -1,8 +1,9 @@
 import unittest
 from uuid import uuid4
 
-from app.schemas.resume.mapping import MappingDecision, MappingQuery
 from pydantic import ValidationError
+
+from app.schemas.knowledge.mapping import MappingDecision, MappingQuery
 
 
 class MappingContractTests(unittest.TestCase):

@@ -28,8 +28,7 @@ from app.models.knowledge import CATALOGS, Catalog
 from app.schemas.resume.profile import ResumeProfile
 
 _REGION_CATALOG = CATALOGS["region"]
-_ETHNICITY_CATALOG = CATALOGS["ethnicity"]
-_OPTIONAL_CATALOGS = (_REGION_CATALOG, _ETHNICITY_CATALOG)
+_OPTIONAL_CATALOGS = (_REGION_CATALOG,)
 _CURRENT_LOCATION_DISTANCE = re.compile(
     r"\s*\(\s*住址距工作地[^()]*\)$|\s+住址距工作地\s*[\d.]+\s*(?:km|公里|米)\)?$"
 )
@@ -78,9 +77,15 @@ class _Link:
     source_field: str
 
 
+def major_catalog_kinds(education_level: int | None) -> set[str] | None:
+    return (
+        _EDUCATION_CATALOG.get(education_level) if education_level is not None else None
+    )
+
+
 def _qualifiers(row, catalog):
     if catalog == "major":
-        return _EDUCATION_CATALOG.get(getattr(row, "education_level", None))
+        return major_catalog_kinds(getattr(row, "education_level", None))
     if catalog == "skill":
         return (
             {"TOOL"} if getattr(row, "skill_type", None) == 2 else {"SKILL", "METHOD"}
@@ -96,7 +101,9 @@ def mapped_fields(section, row):
         yield raw, dest, catalog, _qualifiers(row, catalog)
 
 
-def _links(profile: ResumeProfile) -> list[_Link]:
+def _links(
+    profile: ResumeProfile, *, include_employer_nature: bool = False
+) -> list[_Link]:
     result = []
     for section in _MAPPING_FIELDS:
         for index, row in enumerate(getattr(profile, section)):
@@ -104,7 +111,11 @@ def _links(profile: ResumeProfile) -> list[_Link]:
                 section, row
             ):
                 original = getattr(row, original_key)
-                if catalog == "industry" and employer_nature_label(original):
+                if (
+                    catalog == "industry"
+                    and employer_nature_label(original)
+                    and not include_employer_nature
+                ):
                     continue
                 if not original and not getattr(row, reference_key):
                     continue
@@ -139,7 +150,6 @@ def _links(profile: ResumeProfile) -> list[_Link]:
 
 
 def _demographic_fields(profile: ResumeProfile):
-    yield "ethnicity", "basic", profile.basic, "ethnicity", "ethnicity_code"
     yield "region", "basic", profile.basic, "current_location", "current_city_code"
     for index, intent in enumerate(profile.intents):
         yield (
@@ -264,29 +274,13 @@ def normalize_resume_demographic_locations(
     if ethnicity is not None or output.basic.ethnicity_code is not None:
         path = "basic.ethnicityCode"
         prior = reviews.get(path)
-        names = {ethnicity} if ethnicity else set()
-        entries = _catalog_entries(
-            connection,
-            _ETHNICITY_CATALOG,
-            names=names,
-            references={prior} if prior else (),
-        )
-        labels = {entry["ethnicity_code"]: entry["ethnicity_name"] for entry in entries}
-        if path in reviews and (prior is None or prior in labels):
+        from app.common.enums.ethnicity import CODES, NAMES
+
+        code = CODES.get(resume_lookup_key(ethnicity or ""))
+        if path in reviews and (prior is None or prior in NAMES):
             code = prior
-        else:
-            ethnicity_link = _Link(
-                output.basic,
-                "ethnicity_code",
-                ethnicity,
-                "ethnicity",
-                None,
-                path,
-                "basic.ethnicity",
-            )
-            code = _select_reference(_ETHNICITY_CATALOG, ethnicity_link, entries, None)
         _set_standard_text(
-            output.basic, "ethnicity", "ethnicity_code", code, labels.get(code)
+            output.basic, "ethnicity", "ethnicity_code", code, NAMES.get(code)
         )
 
     locations = []
@@ -351,7 +345,7 @@ def normalize_resume_dictionaries(
             setattr(row, ref, None)
     by_catalog = defaultdict(list)
     for link in _links(output):
-        if link.catalog in {"region", "ethnicity"}:
+        if link.catalog == "region":
             continue
         if link.path in reviewed:
             setattr(link.item, link.field, reviewed[link.path])
@@ -415,6 +409,12 @@ def resume_dictionary_labels(
             if reference := getattr(link.item, link.field):
                 by_catalog[link.catalog].add(reference)
     result = {}
+    from app.common.enums.ethnicity import NAMES
+
+    for profile in profiles:
+        code = profile.basic.ethnicity_code
+        if code in NAMES:
+            result.setdefault("ethnicity", {})[code] = NAMES[code]
     for name, references in by_catalog.items():
         if name == "region":
             result.update(region_dictionary_labels(connection, references))
@@ -434,6 +434,62 @@ def resume_dictionary_labels(
             )
         }
     return result
+
+
+def selected_resume_regions(
+    connection: Connection, profile: ResumeProfile
+) -> dict[str, str]:
+    """Recognize a manual selection by its code and full enabled region path."""
+    selections = {}
+    for catalog, prefix, item, value_field, code_field in _demographic_fields(profile):
+        if catalog != "region" or getattr(item, f"{value_field}_raw") is not None:
+            continue
+        if (code := getattr(item, code_field)) and (path := getattr(item, value_field)):
+            selections[f"{prefix}.{to_camel(code_field)}"] = (code, path)
+    paths = region_dictionary_labels(
+        connection, {code for code, _ in selections.values()}
+    ).get("regionPath", {})
+    return {
+        field: code
+        for field, (code, path) in selections.items()
+        if paths.get(code) == path
+    }
+
+
+def selected_resume_education_terms(
+    connection: Connection, profile: ResumeProfile, reviewed: dict[str, str | None]
+) -> dict[str, str]:
+    """Validate explicit directory choices that supersede earlier reviews."""
+    if not reviewed:
+        return {}
+    candidates = defaultdict(list)
+    for link in _links(profile):
+        if (
+            link.catalog in {"school", "major"}
+            and link.path in reviewed
+            and (reference := getattr(link.item, link.field))
+            and reference != reviewed[link.path]
+        ):
+            candidates[link.catalog].append((link, reference))
+
+    selections = {}
+    for name, choices in candidates.items():
+        catalog = CATALOGS[name]
+        entries = {
+            str(entry[catalog.reference]): entry
+            for entry in _catalog_entries(
+                connection, catalog, references={reference for _, reference in choices}
+            )
+        }
+        for link, reference in choices:
+            entry = entries.get(reference)
+            if (
+                entry
+                and entry[catalog.label] == link.original
+                and _is_active_reference(catalog, link, (entry,), reference)
+            ):
+                selections[link.path] = reference
+    return selections
 
 
 def region_dictionary_labels(

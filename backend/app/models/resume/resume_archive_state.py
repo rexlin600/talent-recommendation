@@ -11,15 +11,28 @@ from .resume import resume
 resume_archive_state = Table(
     "resume_archive_state",
     baseline_metadata,
-    Column("resume_id", mysql.BIGINT(), primary_key=True, autoincrement=False, comment="简历 ID"),
+    Column(
+        "resume_id",
+        mysql.BIGINT(),
+        primary_key=True,
+        autoincrement=False,
+        comment="简历 ID",
+    ),
     Column(
         "revision",
         mysql.INTEGER(unsigned=True),
         nullable=False,
         server_default=text("0"),
+        comment="当前简历档案修订号，用于并发校验",
     ),
-    Column("confirmed_at", mysql.DATETIME(fsp=3)),
-    Column("profile_parse_task_id", mysql.BIGINT()),
+    Column(
+        "confirmed_at",
+        mysql.DATETIME(fsp=3),
+        comment="简历档案最近确认时间，未确认时为空",
+    ),
+    Column(
+        "profile_parse_task_id", mysql.BIGINT(), comment="当前简历档案采用的解析详情 ID"
+    ),
     Column(
         "portrait_knowledge_snapshot",
         mysql.JSON(none_as_null=True),
@@ -36,11 +49,20 @@ resume_archive_state = Table(
         mysql.TINYINT(unsigned=True),
         nullable=False,
         server_default=text("0"),
+        comment="已获准用于身份比对 0 否、1 是",
     ),
-    Column("contact_sequence", mysql.INTEGER(unsigned=True), nullable=False, server_default=text("0"),
-           comment="档案内新建联系方式的不可复用序号"),
-    Column("evaluation_metadata", mysql.JSON(none_as_null=True),
-           comment="旧版独立自评字段留存，用于历史证据及既有画像展示"),
+    Column(
+        "contact_sequence",
+        mysql.INTEGER(unsigned=True),
+        nullable=False,
+        server_default=text("0"),
+        comment="档案内新建联系方式的不可复用序号",
+    ),
+    Column(
+        "evaluation_metadata",
+        mysql.JSON(none_as_null=True),
+        comment="旧版独立自评字段留存，用于历史证据及既有画像展示",
+    ),
     **MYSQL_TABLE_OPTIONS,
     comment="简历档案工作流状态，不属于来源文档",
 )

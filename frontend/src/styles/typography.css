@@ -1,6 +1,9 @@
 :root {
-  --font-family-ui: 'Helvetica Neue', 'Hiragino Sans GB', 'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei', 'Noto Sans CJK SC', system-ui, sans-serif;
+  --font-family-ui:
+    'Helvetica Neue', 'Hiragino Sans GB', 'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei',
+    'Noto Sans CJK SC', system-ui, sans-serif;
   --font-size-title: 1.25rem;
+  --font-size-metric: 1.375rem;
   --font-size-emphasis: 1rem;
   --font-size-section: 0.9375rem;
   --font-size-subheading: 0.875rem;
@@ -20,10 +23,16 @@
   font-family: var(--font-family-ui);
 }
 
-:is(:root, .workspace-main, .record-drawer, .avatar-preview-dialog, .register-filter-popper) {
+:is(:root, .workspace-main, .record-drawer, .workbench-dialog, .register-filter-popper) {
   --el-font-size-base: var(--font-size-body);
   --el-font-size-small: var(--font-size-meta);
   --el-font-size-extra-small: var(--font-size-caption);
+}
+
+.record-workspace .register-table {
+  --font-size-record-data: var(--font-size-body);
+  --font-size-record-name: calc(var(--font-size-record-data) + 0.125rem);
+  --font-size-record-note: calc(var(--font-size-record-data) - 0.125rem);
 }
 
 @media (width > 880px) {
@@ -32,7 +41,7 @@
     --font-size-body: 0.75rem;
     --font-size-meta: 0.6875rem;
   }
-  :is(.workspace-main, .record-drawer, .avatar-preview-dialog, .register-filter-popper) {
+  :is(.workspace-main, .record-drawer, .register-filter-popper) {
     --font-size-title: 1.09375rem;
     --font-size-emphasis: 0.84375rem;
     --font-size-section: 0.8125rem;
@@ -55,7 +64,18 @@
 }
 
 @media (max-width: 880px) {
-  :root { --font-size-caption: var(--font-size-meta); }
+  :root {
+    --font-size-caption: var(--font-size-meta);
+  }
+}
+
+.workbench-dialog {
+  --font-size-title: 1.375rem;
+  --font-size-emphasis: 1rem;
+  --font-size-body: 0.875rem;
+  --font-size-meta: 0.75rem;
+  --font-size-caption: 0.6875rem;
+  font-size: var(--font-size-body);
 }
 
 body {
@@ -68,7 +88,8 @@ body {
   font: inherit;
 }
 
-:where(h1), .type-title {
+:where(h1),
+.type-title {
   font-size: var(--font-size-title);
   font-weight: var(--font-weight-bold);
   line-height: var(--line-height-title);

@@ -23,7 +23,9 @@ def create_elasticsearch(settings: Settings) -> Elasticsearch:
 
     return Elasticsearch(
         settings.elasticsearch_url,
-        ca_certs=str(settings.elasticsearch_ca_cert) if settings.elasticsearch_ca_cert else None,
+        ca_certs=str(settings.elasticsearch_ca_cert)
+        if settings.elasticsearch_ca_cert
+        else None,
         request_timeout=5,
         max_retries=0,
         **auth,

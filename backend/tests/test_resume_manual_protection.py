@@ -3,13 +3,14 @@ import unittest
 from datetime import date
 from unittest.mock import Mock
 
+from cryptography.fernet import Fernet
+from pydantic import SecretStr
+
 from app.common.util.resume_crypto_util import ResumeCrypto
 from app.common.util.resume_manual_protection import ManualEditProtection
 from app.core.config import Settings
 from app.schemas.resume.profile import ResumeProfile
 from app.services.resume.archive import ArchiveService
-from cryptography.fernet import Fernet
-from pydantic import SecretStr
 
 
 class ManualEditProtectionTests(unittest.TestCase):

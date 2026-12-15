@@ -58,9 +58,7 @@ class JobMappingTests(unittest.TestCase):
         self.assertEqual(result.profile["salary_currency"], "CNY")
         self.assertEqual(result.details["job_work_time"][0]["start_time"], time(9))
         self.assertEqual(result.details["job_plan"][0]["duration_value"], 2)
-        self.assertEqual(
-            result.details["job_onboarding"][0]["items"], ["毕业证原件"]
-        )
+        self.assertEqual(result.details["job_onboarding"][0]["items"], ["毕业证原件"])
         self.assertEqual(result.details["job_interview"][0]["feedback_days"], 0)
         self.assertEqual(len(result.details["job_interview"]), 1)
         self.assertEqual(
@@ -180,3 +178,43 @@ class JobMappingTests(unittest.TestCase):
             "CONFLICTING_VALUES",
             {item["code"] for item in result.snapshot["quality_findings"]},
         )
+
+    def test_native_sheet_recovers_only_verified_columns_after_two_invalid_responses(
+        self,
+    ):
+        document = JobDocument(
+            "岗位名称\t店员\n岗位职责\t盘点库存",
+            fields={"岗位名称 [第 2 行]": "店员", "岗位职责 [第 4 行]": "盘点库存"},
+            locator={"format": "xlsx", "layout": "detail-form", "row": 2},
+        )
+        outputs = iter([("partial", True), ("{invalid", False)])
+        result = map_job_document(document, lambda *_: next(outputs))
+        self.assertEqual(list(outputs), [])
+        self.assertEqual(result.profile["title"], "店员")
+        self.assertEqual(result.profile["responsibilities"], ["盘点库存"])
+        self.assertEqual(result.snapshot["quality_status"], JobQualityStatus.PASSED)
+        parsed = result.snapshot["parsed_json"]
+        self.assertEqual(parsed["mapping"]["strategy"], "spreadsheet_fields")
+        self.assertEqual(parsed["mapping"]["fallbackReason"], "STRUCTURE_INVALID")
+        self.assertEqual(parsed["evidence"]["responsibilities"][0]["locator"]["row"], 4)
+        self.assertEqual(
+            result.snapshot["quality_findings"][-1]["code"], "SPREADSHEET_FIELDS_USED"
+        )
+
+    def test_damaged_or_ambiguous_or_unanchored_sheets_stay_failed(self):
+        valid = {"岗位名称": "仓管", "岗位职责": "盘点库存"}
+        for fields, other in (
+            ({"岗位名称": "仓管"}, {}),
+            ({"岗位职责": "盘点库存"}, {}),
+            ({**valid, "职位名称": "销售"}, {}),
+            (valid, {"extraction_complete": False}),
+            (valid, {"warnings": ["缺少部分字段"]}),
+        ):
+            document = JobDocument(
+                "岗位资料", fields=fields, locator={"format": "xlsx"}, **other
+            )
+            with (
+                self.subTest(fields=fields, other=other),
+                self.assertRaises(JobMappingError),
+            ):
+                map_job_document(document, lambda *_: ("{invalid", False))

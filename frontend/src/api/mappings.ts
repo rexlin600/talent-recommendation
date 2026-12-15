@@ -1,5 +1,5 @@
 import type { components, operations } from './schema'
-import { request, withQuery, type Page } from './resumes'
+import { request, withQuery, type Page } from './client'
 
 type Schema = components['schemas']
 export type MappingGroup = Schema['MappingGroup']
@@ -14,12 +14,30 @@ export type MappingQuery = NonNullable<operations['mappingGroups']['parameters']
 type TermQuery = NonNullable<operations['mappingTerms']['parameters']['query']>
 
 export const catalogLabels: Record<CatalogName, string> = {
-  ethnicity: '民族词库', school: '院校词库', major: '专业词库', company: '企业词库', position: '岗位词库', industry: '行业词库',
-  function: '职能词库', skill: '技能与工具词库', language: '语言词库', certificate: '证书资质词库', region: '地区词库',
+  school: '院校词库',
+  major: '专业词库',
+  company: '企业词库',
+  position: '岗位词库',
+  industry: '行业词库',
+  function: '职能词库',
+  skill: '技能与工具词库',
+  language: '语言词库',
+  certificate: '证书资质词库',
+  region: '地区词库',
 }
 export const mappingStatuses = {
-  pending: '待审', deferred: '暂缓', ignored: '忽略', mapped: '已映射',
+  pending: '待归一',
+  manual: '待人工审核',
+  deferred: '暂缓',
+  ignored: '忽略',
+  mapped: '已映射',
 } as const satisfies Record<MappingOccurrence['status'], string>
+export const mappingActionLabels = {
+  bind: '绑定已有词条',
+  create: '新增并绑定',
+  ignore: '忽略',
+  defer: '暂缓',
+} as const satisfies Record<MappingDecision['action'], string>
 export const mappingSubjectLabels = { resume: '简历', talent: '人才画像', job: '岗位' } as const
 
 const base = '/v1/knowledge/mappings'
@@ -31,5 +49,9 @@ export const mappingApi = {
   terms: (query: TermQuery, signal?: AbortSignal) =>
     request<Page<StandardTerm>>(withQuery('/terms', query), { signal }, base),
   decide: (body: MappingDecision) =>
-    request<MappingReceipt>('/decisions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, base),
+    request<MappingReceipt>(
+      '/decisions',
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) },
+      base,
+    ),
 }

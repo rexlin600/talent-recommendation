@@ -1,46 +1,180 @@
-.read-records { display: grid; gap: 8px; min-width: 0; }
+.read-records {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
 .read-record {
-  --field-label-width: 118px;
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 12px;
-  min-width: 0; margin: 0;
+  --field-label-width: min(78px, 32%);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 14px;
+  min-width: 0;
+  margin: 0;
 }
-.read-records > div + div, .read-records > li + li { padding-top: 7px; border-top: 1px solid var(--rule); }
+.read-records > div + div,
+.read-records > li + li {
+  padding-top: 11px;
+  border-top: 1px solid var(--soft-rule);
+}
 .read-field {
-  display: grid; grid-template-columns: var(--field-label-width) minmax(0, 1fr); column-gap: 8px;
-  align-items: baseline; min-width: 0; border-bottom: 1px solid var(--soft-rule);
+  display: grid;
+  grid-template-columns: var(--field-label-width) minmax(0, 1fr);
+  column-gap: 8px;
+  align-items: baseline;
+  min-width: 0;
 }
-.read-field dt, .direct-field dt {
-  margin: 0; padding: 5px 7px; min-width: 0; align-self: stretch;
-  background: var(--desk); color: var(--quiet);
-  font-size: var(--font-size-meta); font-weight: var(--font-weight-medium); overflow-wrap: anywhere;
+.read-field dt,
+.direct-field dt {
+  margin: 0;
+  padding: 4px 0;
+  min-width: 0;
+  align-self: stretch;
+  color: var(--quiet);
+  font-size: var(--font-size-meta);
+  font-weight: var(--font-weight-medium);
+  overflow-wrap: anywhere;
 }
 .read-field dd {
-  min-width: 0; margin: 0; padding-block: 4px; color: var(--ink);
-  white-space: pre-wrap; overflow-wrap: anywhere;
+  min-width: 0;
+  margin: 0;
+  padding-block: 4px;
+  color: var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
-.read-field:is([data-field-key='schoolName'], [data-field-key='majorName']) dd { color: var(--candidate-purple); font-weight: var(--font-weight-semibold); }
-.read-field:is([data-field-key='companyName'], [data-field-key='positionTitle'], [data-field-key='projectName']) dd {
-  color: var(--candidate-teal); font-weight: var(--font-weight-semibold);
+.read-field:is([data-field-key='schoolName'], [data-field-key='majorName']) dd {
+  color: var(--candidate-purple);
+  font-weight: var(--font-weight-semibold);
 }
-.read-long { grid-column: 1 / -1; }
-.read-long dt, .direct-long dt { align-self: start; }
-.read-long dd { max-width: 90ch; line-height: var(--line-height-body); }
+.read-field:is(
+    [data-field-key='companyName'],
+    [data-field-key='positionTitle'],
+    [data-field-key='projectName']
+  )
+  dd {
+  color: var(--candidate-teal);
+  font-weight: var(--font-weight-semibold);
+}
+.read-long {
+  grid-column: 1 / -1;
+}
+.read-long dt,
+.direct-long dt {
+  align-self: start;
+}
+.read-long dd {
+  max-width: 90ch;
+  line-height: var(--line-height-body);
+}
+.read-long + .read-long {
+  padding-block-start: 4px;
+}
 .resume-experience-row {
-  display: grid; grid-template-columns: clamp(92px, 20%, 145px) minmax(0, 1fr);
-  gap: 12px; align-items: stretch; min-height: 3lh;
+  display: grid;
+  grid-template-columns: clamp(92px, 20%, 145px) minmax(0, 1fr);
+  gap: 17px;
+  align-items: stretch;
+  min-height: 3lh;
 }
 .resume-experience-period {
-  padding: 4px 10px 4px 0; border-inline-end: 2px solid var(--rule);
-  color: var(--quiet); font-weight: var(--font-weight-semibold); font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+  position: relative;
+  padding: 4px 9px 4px 0;
+  border-inline-end: 1px solid var(--rule);
+  color: var(--quiet);
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
-.resume-experience-content { min-width: 0; }
-p.resume-experience-content { margin: 0; padding-top: 4px; }
+.resume-experience-period::after {
+  content: '';
+  position: absolute;
+  inset-inline-end: -4px;
+  inset-block-start: 9px;
+  inline-size: 7px;
+  block-size: 7px;
+  border-radius: 50%;
+  background: var(--detail-title-color, var(--accent));
+}
+.resume-experience-content {
+  min-width: 0;
+}
+.resume-experience-content:not(.archive-edit-grid)
+  :is([data-field-key='companyName'], [data-field-key='projectName'], [data-field-key='schoolName']) {
+  grid-column: 1 / -1;
+}
+.resume-experience-content:not(.archive-edit-grid)
+  :is([data-field-key='companyName'], [data-field-key='projectName'], [data-field-key='schoolName'])
+  dd {
+  font-size: var(--font-size-emphasis);
+}
+p.resume-experience-content {
+  margin: 0;
+  padding-top: 4px;
+}
+.archive-field-area {
+  container: archive-fields / inline-size;
+}
+.archive-field-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 3px 14px;
+  margin: 0;
+}
+.archive-edit-grid :is(.direct-field, .read-field) {
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  border-block-end: 0;
+}
+.archive-edit-grid :is(.direct-field, .read-field) dt {
+  padding: 3px 0 4px;
+  background: transparent;
+}
+.archive-edit-grid :is(.direct-field, .read-field) dd {
+  max-inline-size: none;
+  padding: 0 0 8px;
+  color: var(--ink);
+  font-weight: var(--font-weight-regular);
+}
+@container archive-fields (min-width: 392px) {
+  .archive-field-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container archive-fields (min-width: 610px) {
+  .archive-field-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
 @container (max-width: 740px) {
-  .read-record { grid-template-columns: minmax(0, 1fr); }
+  .read-record:not(.archive-field-grid) {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 @container (width > 580px) and (width <= 1030px) {
-  .resume-experience-content.read-record { --field-label-width: min(105px, 27%); grid-template-columns: minmax(0, 1fr); }
+  .resume-experience-content.read-record:not(.archive-field-grid) {
+    --field-label-width: min(72px, 27%);
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 @container (max-width: 580px) {
-  .read-record { --field-label-width: min(118px, 34%); }
+  .read-record {
+    --field-label-width: min(72px, 34%);
+  }
+  .resume-experience-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+  .resume-experience-period {
+    padding: 4px 0 4px 14px;
+    border-inline-end: 0;
+  }
+  .resume-experience-period::after {
+    inset-inline: 0 auto;
+  }
+  .resume-experience-content .read-long {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .resume-experience-content .read-long dd {
+    padding-block-start: 0;
+  }
 }

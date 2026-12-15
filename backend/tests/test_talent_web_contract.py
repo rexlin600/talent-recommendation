@@ -17,6 +17,7 @@ from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError
 from app.models.resume import (
     resume,
+    resume_archive_state,
     resume_basic,
     resume_education,
     resume_intent,
@@ -25,7 +26,7 @@ from app.models.resume import (
 from app.models.talent import talent, talent_resume
 from app.schemas.resume.request import IdentityMatchPermission, ResumeAction
 from app.schemas.resume.response import MatchCandidate, ResumeDetail
-from app.schemas.talent import (
+from app.schemas.talent.directory import (
     TalentDetail,
     TalentDirectorySearch,
     TalentList,
@@ -287,6 +288,9 @@ class TalentWebContractTests(unittest.TestCase):
                 {
                     "resume_id": RESUME_ID,
                     "file_name": None,
+                    "file_extension": "pdf",
+                    "size_bytes": 2048,
+                    "sha256": "a" * 64,
                     "is_primary": True,
                     "status": ResumeStatus.PARSED,
                     "revision": 7,
@@ -300,7 +304,7 @@ class TalentWebContractTests(unittest.TestCase):
         )
         with (
             patch(
-                "app.apps.web.api.talent_api.list_talents",
+                "app.services.talent.service.list_talents",
                 return_value=TalentList(
                     items=[summary],
                     total=21,
@@ -310,7 +314,7 @@ class TalentWebContractTests(unittest.TestCase):
                 ),
             ) as list_talents,
             patch(
-                "app.apps.web.api.talent_api.get_talent", return_value=detail
+                "app.services.talent.service.get_talent", return_value=detail
             ) as get_talent,
         ):
             listing = self.envelope(
@@ -366,6 +370,9 @@ class TalentWebContractTests(unittest.TestCase):
                     {
                         "resumeId": RESUME_ID,
                         "fileName": None,
+                        "fileExtension": "pdf",
+                        "sizeBytes": 2048,
+                        "sha256": "a" * 64,
                         "isPrimary": True,
                         "status": ResumeStatus.PARSED,
                         "revision": 7,
@@ -379,7 +386,7 @@ class TalentWebContractTests(unittest.TestCase):
             )
 
     def test_talent_directory_rejects_invalid_states_ranges_and_private_queries(self):
-        with patch("app.apps.web.api.talent_api.list_talents") as list_talents:
+        with patch("app.services.talent.service.list_talents") as list_talents:
             for query in (
                 {"state": 0},
                 {"state": 5},
@@ -488,10 +495,14 @@ class TalentDirectoryMySQLTests(unittest.TestCase):
                         source_key=uuid4().hex,
                         sha256="0" * 64,
                         fetched_at=base["updated_at"],
-                        confirmed_at=base["updated_at"],
                         status=ResumeStatus.PARSED,
                     )
                 ).inserted_primary_key[0]
+                connection.execute(
+                    insert(resume_archive_state).values(
+                        resume_id=resume_id, confirmed_at=base["updated_at"]
+                    )
+                )
                 resume_ids.append(resume_id)
                 owner_id = connection.execute(
                     insert(talent).values(
@@ -541,6 +552,7 @@ class TalentDirectoryMySQLTests(unittest.TestCase):
             with engine.begin() as connection:
                 for model in (
                     talent_resume,
+                    resume_archive_state,
                     resume_basic,
                     resume_education,
                     resume_work_experience,

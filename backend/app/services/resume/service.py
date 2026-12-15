@@ -27,13 +27,12 @@ from app.common.util.resume_file_util import (
 )
 from app.core.config import Settings
 from app.core.task.job_logging import log_job_step
-from app.dao.resume import ResumeDAO
+from app.dao.resume.archive import ResumeDAO
 from app.exception.errors import MissingSetting
 from app.exception.resume_errors import ParseFailure
 from app.schemas.resume.parsing import ParseOutcome
 from app.schemas.resume.response import ParseSource
 from app.services.resume.archive import ArchiveService
-from app.services.resume.export import ExportService
 from app.services.resume.intake import IntakeService
 from app.services.resume.parsing import Parser
 
@@ -50,7 +49,6 @@ class ResumeService:
         self._store = store if store is not None else ObjectStore(settings)
         self.archive = ArchiveService(engine, settings, settings.resume_actor)
         self.intake = IntakeService(engine, settings, self._store)
-        self.export_service = ExportService(engine, settings, self._store, self.archive)
         self.parser = Parser(settings, engine)
         self._pool = ThreadPoolExecutor(
             max_workers=MAX_PARSE_WORKERS, thread_name_prefix="resume-parse"
@@ -69,6 +67,8 @@ class ResumeService:
             "attempts",
             "evidence",
             "save_profile",
+            "reparse_review",
+            "resolve_reparse_review",
             "confirm",
             "set_identity_match_permission",
             "recheck_talent",
@@ -92,15 +92,6 @@ class ResumeService:
             "recover_intake",
         }:
             return getattr(self.intake, name)
-        if name in {
-            "create_export",
-            "exports",
-            "export",
-            "retry_export",
-            "download_export",
-            "dispatch_exports",
-        }:
-            return getattr(self.export_service, name)
         raise AttributeError(name)
 
     def parse_source(

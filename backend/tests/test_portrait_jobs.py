@@ -1,37 +1,36 @@
-import json
 import unittest
+from datetime import datetime
 from decimal import Decimal
 from unittest.mock import patch
 
-from sqlalchemy import create_engine, select, text
+from sqlalchemy import create_engine, text
 
-from app.cli.backfill_job_requirements import _legacy_row
-from app.dao.job_portrait import JobPortraitDAO
-from app.dao.job_requirements import (
-    insert_job_requirements,
-    read_job_requirements_version,
-)
-from app.dao.portrait_jobs import (
+from app.dao.job.portrait import JobPortraitDAO
+from app.dao.job.published import (
     list_job_options,
     lock_current_job,
     read_current_fact,
     read_job_requirements,
 )
+from app.dao.job.requirements import (
+    insert_job_requirements,
+    read_job_requirements_version,
+)
 from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError
-from app.models.job_portrait import PORTRAIT_CONDITION_TABLES, portrait_conditions
-from app.services.job.portrait_rules import (
+from app.models.knowledge import CATALOGS
+from app.services.job.portrait.rules import (
     condition_metadata,
     original_threshold,
     project_conditions,
 )
-from app.services.talent.job_fit import catalog_criteria
-from app.services.talent.recommendation import _search_input
+from app.services.recommendation.job_fit import catalog_criteria
+from app.services.recommendation.windows import _search_input
 
 
 class PortraitRecallDimensionTests(unittest.TestCase):
     def test_legacy_and_current_keys_share_a_recall_dimension(self):
-        terms, _, vector = _search_input(
+        terms, _ = _search_input(
             [
                 {
                     "tier": "preferred",
@@ -55,7 +54,6 @@ class PortraitRecallDimensionTests(unittest.TestCase):
         )
 
         self.assertEqual(terms, ["PLC", "设备调试", "电气自动化"])
-        self.assertEqual(vector, ["PLC", "电气自动化", "设备调试"])
 
 
 class PortraitJobReadTests(unittest.TestCase):
@@ -64,15 +62,23 @@ class PortraitJobReadTests(unittest.TestCase):
         self.addCleanup(engine.dispose)
         self.db = self.enterContext(engine.begin())
         for ddl in (
+            *(
+                f"CREATE TABLE {spec.name} (catalog_revision INTEGER)"
+                for spec in CATALOGS.values()
+            ),
+            "CREATE TABLE job_duty (id INTEGER PRIMARY KEY, job_id INTEGER, responsibilities JSON, summary_text TEXT, is_deleted INTEGER DEFAULT 0)",
+            "CREATE TABLE job_work_content (id INTEGER PRIMARY KEY, job_id INTEGER, content_items JSON, content_summary TEXT, is_deleted INTEGER DEFAULT 0)",
+            "CREATE TABLE parse_snapshot (id INTEGER PRIMARY KEY, instance_id INTEGER, batch_type INTEGER, status INTEGER, input_text TEXT, raw_text TEXT, is_deleted INTEGER DEFAULT 0)",
             """CREATE TABLE job (id INTEGER PRIMARY KEY, tenant_id INTEGER DEFAULT 0,
                 facts_token INTEGER DEFAULT 2, parse_snapshot_id INTEGER DEFAULT 1,
                 confirmed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, valid_until TIMESTAMP, is_deleted INTEGER DEFAULT 0)""",
             """CREATE TABLE job_basic (id INTEGER PRIMARY KEY, job_id INTEGER UNIQUE,
                 title TEXT, title_concept_code TEXT, company_name TEXT, status INTEGER DEFAULT 2,
                 work_mode INTEGER, employment_type INTEGER, expected_start_date DATE,
-                industry_concept_code TEXT, is_deleted INTEGER DEFAULT 0)""",
+                industry_name TEXT, industry_concept_code TEXT, is_deleted INTEGER DEFAULT 0)""",
             """CREATE TABLE job_work_address (id INTEGER PRIMARY KEY, job_id INTEGER, sort_order INTEGER DEFAULT 1,
-                work_city TEXT, city_code TEXT, province_code TEXT, is_deleted INTEGER DEFAULT 0)""",
+                work_city TEXT, city_code TEXT, province_code TEXT, district_code TEXT,
+                location_text TEXT, is_deleted INTEGER DEFAULT 0)""",
             """CREATE TABLE job_compensation (id INTEGER PRIMARY KEY, job_id INTEGER UNIQUE,
                 salary_min NUMERIC, salary_max NUMERIC, salary_currency TEXT, salary_period INTEGER,
                 is_deleted INTEGER DEFAULT 0)""",
@@ -101,15 +107,6 @@ class PortraitJobReadTests(unittest.TestCase):
                 sort_order INTEGER, source_table TEXT, source_id INTEGER, source_field TEXT, line_no INTEGER,
                 quote TEXT, source_hash BLOB, updated_at DATETIME, updated_by TEXT, created_at DATETIME,
                 created_by TEXT, is_deleted INTEGER DEFAULT 0)""",
-            *(
-                f"""CREATE TABLE {table.name} (id INTEGER PRIMARY KEY, job_profile_id INTEGER,
-                sort_order INTEGER, tier TEXT, dimension TEXT, kind TEXT, label TEXT, concept_code TEXT,
-                certificate_id INTEGER, min_value NUMERIC, max_value NUMERIC, unit TEXT, min_proficiency_code INTEGER,
-                experience_group TEXT, basis TEXT, evidence JSON, priority INTEGER DEFAULT 2,
-                enabled INTEGER DEFAULT 1, rule JSON, adjustment JSON, is_deleted INTEGER DEFAULT 0,
-                updated_at DATETIME, updated_by TEXT, created_at DATETIME, created_by TEXT)"""
-                for table in dict.fromkeys(PORTRAIT_CONDITION_TABLES.values())
-            ),
         ):
             self.db.exec_driver_sql(ddl)
 
@@ -120,52 +117,43 @@ class PortraitJobReadTests(unittest.TestCase):
             text(f"INSERT INTO {table_name} ({columns}) VALUES ({params})"), fields
         )
 
-    def backfill(self, profile, token=None):
-        conditions = portrait_conditions(
-            lambda c: c.job_profile_id == profile,
-            lambda c: c.is_deleted == 0,
-        ).c
-        rows = self.db.execute(
-            select(conditions).order_by(conditions.sort_order)
-        ).mappings()
+    def publish_conditions(self, profile, rows, token=None):
         insert_job_requirements(
             self.db,
             profile,
             token or f"{profile // 10:032x}",
-            project_conditions(_legacy_row(row) for row in rows),
+            project_conditions(rows),
             "fixture",
         )
 
-    def test_legacy_condition_rows_are_read_with_current_layers_and_dimensions(self):
+    def test_legacy_condition_labels_use_current_layers_and_dimensions(self):
         self.position(1)
-        for order, (tier, kind, legacy, label) in enumerate(
-            (
-                ("bonus", "major", "education", "电气自动化"),
-                ("required", "role", "position_function", "项目经理"),
-                ("requirement", "certificate", "credential_language", "高压电工证"),
-                ("preferred", "language", "credential_language", "英语"),
-            ),
-            1,
-        ):
-            self.insert(
-                PORTRAIT_CONDITION_TABLES[tier].name,
-                job_profile_id=10,
-                sort_order=order,
-                tier=tier,
-                dimension=legacy,
-                kind=kind,
-                label=label,
-                basis="explicit",
-            )
+        self.publish_conditions(
+            10,
+            [
+                {
+                    "tier": tier,
+                    "kind": kind,
+                    "dimension": dimension,
+                    "label": label,
+                    "basis": "explicit",
+                }
+                for tier, kind, dimension, label in (
+                    ("bonus", "major", "education", "电气自动化"),
+                    ("required", "role", "position_function", "项目经理"),
+                    ("requirement", "certificate", "credential_language", "高压电工证"),
+                    ("preferred", "language", "credential_language", "英语"),
+                )
+            ],
+        )
 
-        self.backfill(10)
         _, conditions = read_job_requirements(self.db, 1)
 
         self.assertEqual(
             [(row["tier"], row["kind"], row["dimension"]) for row in conditions],
             [
                 ("preferred", "major", "basic"),
-                ("hard", "role", "industry_role"),
+                ("preferred", "role", "industry_role"),
                 ("tag", "certificate", "certificate"),
                 ("preferred", "language", "language"),
             ],
@@ -194,6 +182,36 @@ class PortraitJobReadTests(unittest.TestCase):
             id=identity * 10,
             job_id=identity,
             **({"change_token": f"{identity:032x}"} | (profile or {})),
+        )
+
+    def test_recovery_only_requeues_expired_current_lease_below_attempt_limit(self):
+        expired = {
+            "state": 2,
+            "attempt_no": 1,
+            "locked_by": "first",
+            "lease_expire_at": "2000-01-01 00:00:00",
+        }
+        self.position(1, profile=expired)
+        self.position(2, profile={**expired, "attempt_no": 3})
+        self.position(3, profile={**expired, "lease_expire_at": "2100-01-01 00:00:00"})
+        self.position(4, profile={**expired, "facts_token": 1})
+        dao = JobPortraitDAO(self.db)
+        with patch(
+            "app.dao.job.portrait.database_now", return_value=datetime(2026, 1, 1)
+        ):
+            self.assertEqual(dao.recover(50, 3, "worker"), {"retried": 1, "failed": 1})
+            self.assertEqual(dao.recover(50, 3, "worker"), {"retried": 0, "failed": 0})
+        result = self.db.exec_driver_sql(
+            "SELECT state, locked_by, failure_code FROM job_portrait ORDER BY job_id"
+        )
+        self.assertEqual(
+            result.all(),
+            [
+                (1, None, None),
+                (4, None, "LEASE_EXPIRED"),
+                (2, "first", None),
+                (2, "first", None),
+            ],
         )
 
     def test_options_require_owned_current_confirmed_facts_and_ready_portrait(self):
@@ -248,27 +266,42 @@ class PortraitJobReadTests(unittest.TestCase):
         self.insert(
             "job_work_address", job_id=1, work_city="深圳市", city_code="440300"
         )
-        for identity, profile, tier, deleted in (
-            (1, 10, "preferred", 0),
-            (2, 10, "hard", 2),
-            (3, 20, "bonus", 0),
-        ):
-            self.insert(
-                PORTRAIT_CONDITION_TABLES[tier].name,
-                id=identity,
-                sort_order=identity,
-                job_profile_id=profile,
-                is_deleted=deleted,
-                tier=tier,
-                kind="skill",
-                label=f"条件 {identity}",
-                basis="explicit",
-            )
         self.db.exec_driver_sql(
             "UPDATE job_portrait SET change_token='current', state=2 WHERE id=10"
         )
-        self.backfill(10, "current")
-        self.backfill(20)
+        self.publish_conditions(
+            10,
+            [
+                {
+                    "tier": "preferred",
+                    "kind": "skill",
+                    "label": "条件 1",
+                    "basis": "explicit",
+                },
+                {
+                    "tier": "hard",
+                    "kind": "skill",
+                    "label": "条件 2",
+                    "basis": "explicit",
+                },
+            ],
+            "current",
+        )
+        self.publish_conditions(
+            20,
+            [
+                {
+                    "tier": "preferred",
+                    "kind": "skill",
+                    "label": "条件 3",
+                    "basis": "explicit",
+                }
+            ],
+        )
+        self.db.exec_driver_sql(
+            "UPDATE job_portrait_requirement SET is_deleted=2 "
+            "WHERE job_profile_id=10 AND portrait_token='current' AND sort_order=2"
+        )
         insert_job_requirements(
             self.db,
             10,
@@ -299,48 +332,44 @@ class PortraitJobReadTests(unittest.TestCase):
             with self.assertRaises(BusinessError):
                 read_job_requirements(self.db, 1, expected_portrait_token=stale_token)
 
-    def test_declared_stage_restrictions_are_visible_facts_not_match_gates(self):
+    def test_stage_restrictions_remain_source_only(self):
         self.position(1)
-        for index, (label, field, quote) in enumerate(
-            (
-                ("不接受实习生", "accepts_interns", "0"),
-                ("不接受应届生", "qualification_text", "不接受应届毕业生"),
-                ("不接受在校生", "qualification_text", "在校生或应届生均可"),
-            ),
-            1,
-        ):
-            self.insert(
-                PORTRAIT_CONDITION_TABLES["requirement"].name,
-                sort_order=index,
-                job_profile_id=10,
-                tier="requirement",
-                dimension="basic",
-                kind="candidate_stage",
-                label=label,
-                basis="inferred",
-                evidence=json.dumps(
-                    [
+        self.publish_conditions(
+            10,
+            [
+                {
+                    "tier": "tag",
+                    "kind": "candidate_stage",
+                    "label": label,
+                    "basis": "inferred",
+                    "evidence": [
                         {
                             "source_table": "job_parse_snapshot",
                             "source_id": "1",
                             "field": field,
                             "quote": quote,
                         }
-                    ]
-                ),
-            )
-        self.backfill(10)
+                    ],
+                }
+                for label, field, quote in (
+                    ("不接受实习生", "accepts_interns", "0"),
+                    ("不接受应届生", "qualification_text", "不接受应届毕业生"),
+                    ("不接受在校生", "qualification_text", "在校生或应届生均可"),
+                )
+            ],
+        )
         header, conditions = read_job_requirements(self.db, 1)
         self.assertEqual(
             [(row["label"], row["tier"], row["basis"]) for row in conditions],
             [
-                ("不接受实习生", "hard", "explicit"),
-                ("不接受应届生", "hard", "explicit"),
+                ("不接受实习生", "tag", "explicit"),
+                ("不接受应届生", "tag", "explicit"),
                 ("不接受在校生", "tag", "inferred"),
             ],
         )
         self.assertEqual(
-            [condition_metadata(row)["use"] for row in conditions], ["review"] * 3
+            [condition_metadata(row)["use"] for row in conditions],
+            ["review", "review", "review"],
         )
         # An unsupported declaration must not eliminate a candidate or
         # silently remove an alternative from an automatic condition group.
@@ -355,10 +384,7 @@ class PortraitJobReadTests(unittest.TestCase):
             },
         }
         criteria = list(catalog_criteria(header, [*conditions, mixed_rule]))
-        self.assertEqual(len(criteria), 3)
-        self.assertTrue(
-            all(row.kind == "review" and not row.required for row in criteria)
-        )
+        self.assertEqual(criteria, [])
 
     def test_approved_binding_republishes_without_modifying_the_previous_version(self):
         self.position(1)
@@ -402,9 +428,9 @@ class PortraitJobReadTests(unittest.TestCase):
         original_term = original["rule"]["terms"][0]["term_id"]
         dao = JobPortraitDAO(self.db)
         with (
-            patch("app.dao.job_portrait.current_lexicon_version", return_value=8),
+            patch("app.dao.job.portrait.current_lexicon_version", return_value=8),
             patch(
-                "app.dao.job_portrait.sync_job_portrait_occurrences"
+                "app.dao.job.portrait.sync_job_portrait_occurrences"
             ) as occurrence_sync,
         ):
             with self.assertRaises(BusinessError):
@@ -439,58 +465,53 @@ class PortraitJobReadTests(unittest.TestCase):
 
     def test_historical_priority_only_reclassifies_the_named_unadjusted_clause(self):
         self.position(1)
-        for index, (label, kind, quote, adjustment) in enumerate(
-            (
-                ("电气自动化", "major", "优先：电气自动化", None),
-                ("电工", "major", "必须有电工经历，电工证优先", None),
-                (
-                    "新能源相关专业",
-                    "major",
-                    "具备新能源相关专业优先",
-                    {"operation": "calibrated"},
-                ),
-                (
-                    "有新能源相关业务经验（如光伏储能、综合能源管理等）可适当放宽面试要求",
-                    "experience",
-                    "有新能源相关业务经验（如光伏储能、综合能源管理等）可适当放宽面试要求",
-                    None,
-                ),
-            ),
-            1,
-        ):
-            self.insert(
-                PORTRAIT_CONDITION_TABLES["required"].name,
-                sort_order=index,
-                job_profile_id=10,
-                tier="required",
-                dimension="basic",
-                kind=kind,
-                label=label,
-                basis="explicit",
-                evidence=json.dumps(
-                    [
+        self.publish_conditions(
+            10,
+            [
+                {
+                    "tier": "hard",
+                    "kind": kind,
+                    "label": label,
+                    "basis": "explicit",
+                    "evidence": [
                         {
                             "source_table": "job_parse_snapshot",
                             "source_id": "1",
                             "field": "qualification_text",
                             "quote": quote,
                         }
-                    ]
-                ),
-                adjustment=json.dumps(adjustment),
-            )
-        self.backfill(10)
+                    ],
+                    "adjustment": adjustment,
+                }
+                for label, kind, quote, adjustment in (
+                    ("电气自动化", "major", "优先：电气自动化", None),
+                    ("电工", "major", "必须有电工经历，电工证优先", None),
+                    (
+                        "新能源相关专业",
+                        "major",
+                        "具备新能源相关专业优先",
+                        {"operation": "calibrated"},
+                    ),
+                    (
+                        "有新能源相关业务经验（如光伏储能、综合能源管理等）可适当放宽面试要求",
+                        "experience",
+                        "有新能源相关业务经验（如光伏储能、综合能源管理等）可适当放宽面试要求",
+                        None,
+                    ),
+                )
+            ],
+        )
         header, rows = read_job_requirements(self.db, 1)
         self.assertEqual(
             [row["tier"] for row in rows],
-            ["preferred", "hard", "hard", "preferred"],
+            ["preferred"] * 4,
         )
         self.assertEqual(rows[-1]["label"], "新能源相关业务经验（可放宽面试要求）")
         criteria = list(catalog_criteria(header, rows))
-        self.assertEqual([row.required for row in criteria], [False, True, True, False])
+        self.assertEqual([row.required for row in criteria], [False] * 4)
         self.assertEqual(criteria[-1].subject, "新能源相关业务经验")
 
-    def test_work_experience_threshold_accepts_migrated_qualification_formats(self):
+    def test_work_experience_threshold_accepts_written_qualification_formats(self):
         for quote in ("工作年限至少 1.0 年", "工作年限要求\t1年以上"):
             with self.subTest(quote=quote):
                 self.assertEqual(
@@ -498,7 +519,7 @@ class PortraitJobReadTests(unittest.TestCase):
                     {"min_value": Decimal(1), "max_value": None, "unit": "year"},
                 )
 
-    def test_backfilled_qualifiers_require_specific_evidence(self):
+    def test_projected_qualifiers_require_specific_evidence(self):
         self.position(1)
         cases = (
             (
@@ -511,32 +532,31 @@ class PortraitJobReadTests(unittest.TestCase):
             ("work_years", "3–5 年工作经验", "工作经验 3–5 年", False, None),
             ("tool", "过去 2 年内使用 PLC", "过去 2 年内使用 PLC", False, 24),
         )
-        for order, (kind, label, quote, _, _) in enumerate(cases, 1):
-            self.insert(
-                PORTRAIT_CONDITION_TABLES["required"].name,
-                job_profile_id=10,
-                sort_order=order,
-                tier="required",
-                kind=kind,
-                label=label if order != 2 else "至少 3 年且至多 5 年工作经验",
-                basis="explicit",
-                evidence=json.dumps(
-                    [
+        self.publish_conditions(
+            10,
+            [
+                {
+                    "tier": "hard",
+                    "kind": kind,
+                    "label": label if order != 2 else "至少 3 年且至多 5 年工作经验",
+                    "basis": "explicit",
+                    "evidence": [
                         {
                             "source_table": "job_parse_snapshot",
                             "source_id": "1",
                             "field": "qualification_text",
                             "quote": quote,
                         }
-                    ]
-                ),
-                **(
-                    {"min_value": 3, "max_value": 5, "unit": "year"}
-                    if kind == "work_years"
-                    else {}
-                ),
-            )
-        self.backfill(10)
+                    ],
+                    **(
+                        {"min_value": 3, "max_value": 5, "unit": "year"}
+                        if kind == "work_years"
+                        else {}
+                    ),
+                }
+                for order, (kind, label, quote, _, _) in enumerate(cases, 1)
+            ],
+        )
         _, rows = read_job_requirements(self.db, 1)
         self.assertEqual(
             [(row["max_soft"], row["recency_months"]) for row in rows],

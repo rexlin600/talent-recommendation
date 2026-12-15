@@ -10,8 +10,8 @@ from app.common.util.project_industry_context import (
 )
 from app.core.config import Settings
 from app.core.database.engine import database_engine
-from app.dao.talent_profile import _knowledge
-from app.services.talent.profile_dimensions import generate_dimension
+from app.dao.talent.profile import _knowledge
+from app.services.talent.profile.dimensions import generate_dimension
 
 
 class ProjectIndustryContextTests(unittest.TestCase):

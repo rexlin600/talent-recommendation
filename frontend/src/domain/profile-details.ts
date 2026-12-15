@@ -9,34 +9,60 @@ interface EntryFallback {
 export function historyEntries(value: string, fallback?: EntryFallback) {
   const entries = lines(value)
   if (!entries.length && (fallback?.primary || fallback?.secondary || fallback?.extra)) {
-    return [{
-      period: '', primary: fallback.primary || '', secondary: fallback.secondary || '',
-      details: fallback.extra ? [fallback.extra] : [], structured: true,
-    }]
+    return [
+      {
+        period: '',
+        primary: fallback.primary || '',
+        secondary: fallback.secondary || '',
+        details: fallback.extra ? [fallback.extra] : [],
+        structured: true,
+      },
+    ]
   }
   return entries.map(entry => {
     const parts = entry.split(/[|｜]/).map(part => part.trim())
     const first = parts[0] ?? ''
-    const hasPeriod = parts.length > 1 && (!first || /^(?:\d{4}(?:[.\-/年–—至]|\s|$)|至今|目前|时间待确认)/.test(first))
+    const hasPeriod =
+      parts.length > 1 && (!first || /^(?:\d{4}(?:[.\-/年–—至]|\s|$)|至今|目前|时间待确认)/.test(first))
     const [primary = '', secondary = '', ...details] = hasPeriod ? parts.slice(1) : parts
-    return { period: hasPeriod ? first : '', primary, secondary, details: details.filter(Boolean), structured: parts.length > 1 }
+    return {
+      period: hasPeriod ? first : '',
+      primary,
+      secondary,
+      details: details.filter(Boolean),
+      structured: parts.length > 1,
+    }
   })
 }
 
 export type ExperienceKind = 'work' | 'projects'
 
 const experienceLabels = {
-  公司信息: 'context', 地点: 'context', 行业: 'context', 地点行业: 'context', 公司地点: 'context',
-  职责: 'responsibilities', 工作职责: 'responsibilities', 项目职责: 'responsibilities',
-  内容: 'content', 工作内容: 'content', 项目内容: 'content',
-  成果: 'outcomes', 工作成果: 'outcomes', 项目成果: 'outcomes', 业绩: 'outcomes',
+  公司信息: 'context',
+  地点: 'context',
+  行业: 'context',
+  地点行业: 'context',
+  公司地点: 'context',
+  职责: 'responsibilities',
+  工作职责: 'responsibilities',
+  项目职责: 'responsibilities',
+  内容: 'content',
+  工作内容: 'content',
+  项目内容: 'content',
+  成果: 'outcomes',
+  工作成果: 'outcomes',
+  项目成果: 'outcomes',
+  业绩: 'outcomes',
 } as const
 
 export function experienceEntries(value: string, fallback?: EntryFallback) {
   const entries = historyEntries(value, fallback)
   return entries.map(entry => {
     const fields: Record<(typeof experienceLabels)[keyof typeof experienceLabels], string[]> = {
-      context: [], responsibilities: [], content: [], outcomes: [],
+      context: [],
+      responsibilities: [],
+      content: [],
+      outcomes: [],
     }
     const parts = entry.structured ? entry.details : [entry.primary]
     for (const part of parts) {
@@ -48,11 +74,21 @@ export function experienceEntries(value: string, fallback?: EntryFallback) {
       }
       const key = experienceLabels[label as keyof typeof experienceLabels]
       const text = labelled[2]!.trim()
-      if (key === 'content') fields.content.push(...text.split(/[；;]/).map(item => item.trim()).filter(Boolean))
+      if (key === 'content')
+        fields.content.push(
+          ...text
+            .split(/[；;]/)
+            .map(item => item.trim())
+            .filter(Boolean),
+        )
       else fields[key].push(text)
     }
-    const primary = entry.structured ? entry.primary : (entries.length === 1 ? fallback?.primary ?? '' : '')
-    const secondary = entry.structured ? entry.secondary : (entries.length === 1 ? fallback?.secondary ?? '' : '')
+    const primary = entry.structured ? entry.primary : entries.length === 1 ? (fallback?.primary ?? '') : ''
+    const secondary = entry.structured
+      ? entry.secondary
+      : entries.length === 1
+        ? (fallback?.secondary ?? '')
+        : ''
     return {
       period: entry.period,
       primary: primary.replace(/^(?:公司名称|公司|项目名称|项目)\s*[:：]\s*/, ''),
@@ -67,7 +103,7 @@ export type ProficiencyKind = 'skills' | 'tools'
 export const proficiencyOptions = ['入门', '熟悉', '熟练', '精通', '具备项目经验', '工作熟练', '待判断']
 const knownProficiencies = [...proficiencyOptions, '了解', '基础', '一般', '母语']
 
-export interface CredentialEntry {
+interface CredentialEntry {
   name: string
   badge: string
   expiry: string
@@ -86,7 +122,8 @@ export function credentialEntries(value: string, kind: CredentialKind): Credenti
     return terms(line)
   })
   return items.flatMap(item => {
-    const [first = '', ...qualifiers] = item.split(/(?<!\\)[|｜]/)
+    const [first = '', ...qualifiers] = item
+      .split(/(?<!\\)[|｜]/)
       .map(part => part.trim().replace(/\\([\\|｜])/g, '$1'))
     if (!first) return []
     if (kind !== 'certificates') {
@@ -116,12 +153,14 @@ export function credentialEntries(value: string, kind: CredentialKind): Credenti
 
 export function encodeProficiencyEntries(entries: CredentialEntry[]) {
   const escape = (text: string) => text.trim().replace(/([\\|｜])/g, '\\$1')
-  return entries.flatMap(({ name, badge, notes }) => {
-    if (!name.trim()) return []
-    const escapedName = escape(name)
-    if (!badge.trim() && !notes.length && !/[,，、|｜]/.test(name)) return [escapedName]
-    return [[escapedName, escape(badge), ...notes.map(escape)].join(' | ').trimEnd()]
-  }).join('\n')
+  return entries
+    .flatMap(({ name, badge, notes }) => {
+      if (!name.trim()) return []
+      const escapedName = escape(name)
+      if (!badge.trim() && !notes.length && !/[,，、|｜]/.test(name)) return [escapedName]
+      return [[escapedName, escape(badge), ...notes.map(escape)].join(' | ').trimEnd()]
+    })
+    .join('\n')
 }
 
 export function skillNames(value: string) {

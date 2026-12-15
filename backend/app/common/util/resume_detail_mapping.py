@@ -232,10 +232,36 @@ def parse_team_size(value: str) -> dict[str, int]:
 
 
 _NOTICE_PRESETS = {
-    **dict.fromkeys(("一周", "一个星期", "一星期", "一周内", "一个星期内", "一星期内"), 7),
-    **dict.fromkeys(("两周", "二周", "两个星期", "两星期", "两周内", "二周内", "两个星期内", "两星期内"), 14),
+    **dict.fromkeys(
+        ("一周", "一个星期", "一星期", "一周内", "一个星期内", "一星期内"), 7
+    ),
+    **dict.fromkeys(
+        (
+            "两周",
+            "二周",
+            "两个星期",
+            "两星期",
+            "两周内",
+            "二周内",
+            "两个星期内",
+            "两星期内",
+        ),
+        14,
+    ),
     **dict.fromkeys(("一月内", "一个月", "一个月内", "1个月", "1个月内"), 30),
-    **dict.fromkeys(("两月内", "二月内", "两个月", "两个月内", "二个月", "二个月内", "2个月", "2个月内"), 60),
+    **dict.fromkeys(
+        (
+            "两月内",
+            "二月内",
+            "两个月",
+            "两个月内",
+            "二个月",
+            "二个月内",
+            "2个月",
+            "2个月内",
+        ),
+        60,
+    ),
     **dict.fromkeys(("三月内", "三个月", "三个月内", "3个月", "3个月内"), 90),
     **dict.fromkeys(("半年", "半年内", "六个月", "六个月内", "6个月", "6个月内"), 180),
 }
@@ -287,7 +313,10 @@ def _day(value: str) -> date | None:
 def _date_window(value: str, group: str, range_allowed: bool) -> dict[str, object]:
     if group not in {"certificates", "languages", "awards"}:
         return {}
-    if group in {"certificates", "awards"} and (perpetual := parse_perpetual(value)) is not None:
+    if (
+        group in {"certificates", "awards"}
+        and (perpetual := parse_perpetual(value)) is not None
+    ):
         return {"perpetual": perpetual}
     if expiry := _day(value):
         return {"validUntil": expiry}
@@ -331,7 +360,9 @@ def _supplement(tag: MappingTag, group: str) -> dict[str, object]:
             value = mask_credential_identifiers(value)
         return {name: value[:limit]} if owner == group else {}
     if key == "award_expiry":
-        return _date_window(value, group, range_allowed=True) if group == "awards" else {}
+        return (
+            _date_window(value, group, range_allowed=True) if group == "awards" else {}
+        )
     if key in _DATE_FIELDS:
         owner, name = _DATE_FIELDS[key]
         if owner == group and (parsed := _day(value)):

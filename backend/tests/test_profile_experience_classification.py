@@ -1,7 +1,7 @@
 import unittest
 
-from app.schemas.talent_occupational_facts import OccupationalExperience
-from app.services.talent.profile_experience_classification import (
+from app.schemas.talent.occupational_facts import OccupationalExperience
+from app.services.talent.profile.experience_classification import (
     experience_classification,
 )
 

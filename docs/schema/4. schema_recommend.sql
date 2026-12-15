@@ -80,6 +80,7 @@ CREATE TABLE recommend_window_item (
   decision VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL
     COMMENT '资格核验 eligible 已通过并允许列入推荐、unknown 旧版缺证记录、excluded 旧版未通过记录；新版本只保存 eligible',
   position INTEGER UNSIGNED COMMENT '窗口内正式展示席位序号，无席位时为空',
+  recall_score DOUBLE NOT NULL DEFAULT 0 COMMENT '本窗口复核有效的召回融合分，仅用于同分排序，未命中或历史未记录为 0',
   PRIMARY KEY (id),
   UNIQUE KEY uk_recommend_window_talent (window_id, talent_id),
   UNIQUE KEY uk_recommend_window_position (window_id, position),

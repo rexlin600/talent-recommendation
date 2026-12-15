@@ -2,9 +2,10 @@ import unittest
 from unittest.mock import MagicMock
 
 import httpx
+from sqlalchemy.exc import OperationalError
+
 from app.apps.rpc.main import app as rpc_app
 from app.apps.web.main import app, create_app
-from sqlalchemy.exc import OperationalError
 
 RESPONSE_FIELDS = {"status", "msg", "data", "errorCode", "errorMsg", "requestId"}
 
@@ -42,6 +43,16 @@ class ApiContractTests(unittest.IsolatedAsyncioTestCase):
             first.headers["X-Request-ID"], missing.headers["X-Request-ID"]
         )
 
+    async def test_request_log_uses_only_route_and_correlation_metadata(self):
+        with self.assertLogs("app.core.middleware.request_id", level="INFO") as logs:
+            response = await self.client.post(
+                "/private-path?text=private-query", json={"q": "private-body"}
+            )
+        record = logs.output[0]
+        self.assertIn(response.headers["X-Request-ID"], record)
+        self.assertIn("method=POST route=unmatched status=404 duration_ms=", record)
+        self.assertNotIn("private-", record)
+
     async def test_resume_routes_are_mounted_on_web(self):
         schema = (await self.client.get("/openapi.json")).json()
         self.assertEqual(
@@ -60,18 +71,23 @@ class ApiContractTests(unittest.IsolatedAsyncioTestCase):
             RuntimeError(2003, "private-driver-message"),
         )
         async with httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=create_app(service)), base_url="http://test"
+            transport=httpx.ASGITransport(app=create_app(service)),
+            base_url="http://test",
         ) as client:
             self.envelope(await client.get("/v1/health"), 200)
             service.engine.connect.assert_not_called()
 
             with self.assertLogs("app.exception.handlers", level="WARNING") as captured:
-                unavailable = await client.get("/v1/ready?secret=private-query-parameter")
+                unavailable = await client.get(
+                    "/v1/ready?secret=private-query-parameter"
+                )
             self.envelope(unavailable, 503, 10000007)
             self.assertEqual(unavailable.headers["Cache-Control"], "no-store")
             log = captured.output[0]
             self.assertIn(unavailable.headers["X-Request-ID"], log)
-            self.assertIn("route=get_readiness exception=OperationalError driver_code=2003", log)
+            self.assertIn(
+                "route=get_readiness exception=OperationalError driver_code=2003", log
+            )
             self.assertNotIn("private-", log)
 
             service.engine.connect.side_effect = None

@@ -3,10 +3,16 @@ import os
 import re
 import unittest
 from pathlib import Path
+from unittest.mock import Mock
+
+from pyxxl.executor import JobHandler
+from sqlalchemy import bindparam, inspect, text
 
 from app.apps.task.install_resume_jobs import install
-from app.apps.task.jobs.job_jobs import JOB_JOBS
+from app.apps.task.jobs.job_jobs import JOB_JOBS, PORTRAIT_RECOVERY, register_job_jobs
+from app.apps.task.jobs.knowledge_jobs import KNOWLEDGE_JOBS, RETIRED_KNOWLEDGE_JOBS
 from app.apps.task.jobs.resume_jobs import RESUME_JOBS
+from app.apps.task.jobs.search_jobs import SEARCH_JOBS
 from app.apps.task.jobs.talent_jobs import (
     PROFILE_BUILD,
     RETIRED_TALENT_JOBS,
@@ -14,7 +20,22 @@ from app.apps.task.jobs.talent_jobs import (
 )
 from app.core.config import Settings
 from app.core.database.engine import database_engine
-from sqlalchemy import bindparam, inspect, text
+
+
+class JobPortraitRecoveryTests(unittest.IsolatedAsyncioTestCase):
+    async def test_installed_recovery_calls_only_the_portrait_worker(self):
+        self.assertIn(PORTRAIT_RECOVERY, JOB_JOBS)
+        self.assertTrue(PORTRAIT_RECOVERY.enabled_on_install)
+        self.assertEqual(PORTRAIT_RECOVERY.cron, "4 * * * * ?")
+        handler = JobHandler(logger=Mock())
+        parser, portrait = Mock(), Mock()
+        portrait.recover.return_value = {"retried": 2, "failed": 0}
+        register_job_jobs(handler, parser, portrait)
+        result = await handler.get("jobPortraitRecover").start(5)
+        self.assertEqual(result, "failed=0, retried=2")
+        portrait.recover.assert_called_once_with(50, 3)
+        parser.recover.assert_not_called()
+        portrait.dispatch.assert_not_called()
 
 
 @unittest.skipUnless(os.getenv("RESUME_WORKFLOW_TEST_URL"), "Requires isolated MySQL")
@@ -29,7 +50,7 @@ class ProfileSchedulerInstallTests(unittest.TestCase):
         engine = database_engine(settings)
         self.addCleanup(engine.dispose)
         ddl = (
-            Path(__file__).resolve().parents[1] / "scripts/xxl-job/xxl-job-3.4.2.sql"
+            Path(__file__).resolve().parents[1] / "docker/xxl-job/xxl-job-3.4.2.sql"
         ).read_text()
         with engine.begin() as c:
             for table in ("xxl_job_group", "xxl_job_info"):
@@ -44,8 +65,29 @@ class ProfileSchedulerInstallTests(unittest.TestCase):
                 c.exec_driver_sql(statement.group())
                 self.addCleanup(self.drop_test_table, engine, table)
 
-        all_jobs = (*RESUME_JOBS, *TALENT_JOBS, *JOB_JOBS)
-        enabled_on_install = {"jobParseDispatch", "jobParseRecover", "jobPortraitBuild"}
+        all_jobs = (
+            *RESUME_JOBS,
+            *TALENT_JOBS,
+            *JOB_JOBS,
+            *KNOWLEDGE_JOBS,
+            *SEARCH_JOBS,
+        )
+        enabled_on_install = {
+            "resumeParseDispatch",
+            "resumeParseRecover",
+            "resumeIntakeRecover",
+            "talentProfileBuild",
+            "resumeSearchRefresh",
+            "talentSearchRefresh",
+            "jobSearchRefresh",
+            "vectorSearchRefresh",
+            "jobParseDispatch",
+            "jobParseRecover",
+            "jobPortraitBuild",
+            "jobPortraitRecover",
+            "knowledgeAutoReview",
+            "knowledgeRefresh",
+        }
         first = install(engine, "portrait-integration-test")
         self.assertEqual(first["added"], len(all_jobs))
         self.assertEqual(first["enabled"], len(enabled_on_install))
@@ -84,7 +126,8 @@ class ProfileSchedulerInstallTests(unittest.TestCase):
             )
             # Seed records of the retired pipeline; the next install removes them.
             group_id = c.scalar(text("SELECT id FROM xxl_job_group LIMIT 1"))
-            for handler in RETIRED_TALENT_JOBS:
+            retired = (*RETIRED_TALENT_JOBS, *RETIRED_KNOWLEDGE_JOBS)
+            for handler in retired:
                 c.execute(
                     text(
                         "INSERT INTO xxl_job_info(job_group, job_desc, executor_handler, glue_type) "
@@ -96,7 +139,7 @@ class ProfileSchedulerInstallTests(unittest.TestCase):
         again = install(engine, "portrait-integration-test")
         self.assertEqual(
             (again["added"], again["enabled"], again["existing"], again["removed"]),
-            (0, 0, len(all_jobs), len(RETIRED_TALENT_JOBS)),
+            (0, 0, len(all_jobs), len(retired)),
         )
         with engine.begin() as c:
             row = c.execute(
@@ -118,7 +161,7 @@ class ProfileSchedulerInstallTests(unittest.TestCase):
                     text(
                         "SELECT COUNT(*) FROM xxl_job_info WHERE executor_handler IN :handlers"
                     ).bindparams(bindparam("handlers", expanding=True)),
-                    {"handlers": list(RETIRED_TALENT_JOBS)},
+                    {"handlers": list(retired)},
                 ),
                 0,
             )

@@ -12,7 +12,11 @@ type Column = {
   required?: boolean
   insertBefore?: string
 }
-interface Layout { order: string[]; widths: Record<string, number>; hidden: string[] }
+interface Layout {
+  order: string[]
+  widths: Record<string, number>
+  hidden: string[]
+}
 type DropSide = 'before' | 'after'
 const minColumnWidth = 76
 const maxColumnWidth = 2400
@@ -30,7 +34,8 @@ const props = defineProps<{
 const page = defineModel<number>('page', { required: true })
 const pageSize = defineModel<number>('pageSize', { required: true })
 const selected = defineModel<string[]>('selected')
-const resizeMinimum = (column: Column) => props.enforceMinWidths ? column.minWidth ?? minColumnWidth : minColumnWidth
+const resizeMinimum = (column: Column) =>
+  props.enforceMinWidths ? (column.minWidth ?? minColumnWidth) : minColumnWidth
 const storageKey = 'recruitment-table-' + props.tableId
 const defaults = (): Layout => ({
   order: props.columns.map(col => col.key),
@@ -48,8 +53,12 @@ const viewportWidth = ref(0)
 let viewportObserver: ResizeObserver | undefined
 let measureFrame: number | undefined
 const pageCount = computed(() => Math.max(1, Math.ceil(props.total / pageSize.value)))
-const orderedColumns = computed(() => layout.value.order.flatMap(key => props.columns.find(column => column.key === key) ?? []))
-const columns = computed(() => orderedColumns.value.filter(column => !layout.value.hidden.includes(column.key)))
+const orderedColumns = computed(() =>
+  layout.value.order.flatMap(key => props.columns.find(column => column.key === key) ?? []),
+)
+const columns = computed(() =>
+  orderedColumns.value.filter(column => !layout.value.hidden.includes(column.key)),
+)
 const renderedWidths = computed(() => {
   const space = viewportWidth.value - (selected.value ? checkboxWidth : 0)
   const savedWidths = layout.value.widths
@@ -63,12 +72,16 @@ const renderedWidths = computed(() => {
   const shrink = shrinkWidth ? Math.min(1, Math.max(0, total - space) / shrinkWidth) : 0
   const excess = growWidth ? Math.max(0, space - total) / growWidth : 0
 
-  return Object.fromEntries(columns.value.map(column => {
-    const growth = growColumns.includes(column) ? column.width * excess : 0
-    return [column.key, savedWidths[column.key] ?? column.width - shrinkRoom(column) * shrink + growth]
-  }))
+  return Object.fromEntries(
+    columns.value.map(column => {
+      const growth = growColumns.includes(column) ? column.width * excess : 0
+      return [column.key, savedWidths[column.key] ?? column.width - shrinkRoom(column) * shrink + growth]
+    }),
+  )
 })
-const tableWidth = computed(() => (selected.value ? checkboxWidth : 0) + columns.value.reduce((sum, column) => sum + width(column), 0))
+const tableWidth = computed(
+  () => (selected.value ? checkboxWidth : 0) + columns.value.reduce((sum, column) => sum + width(column), 0),
+)
 const selectedCount = computed(() => props.rows.filter(row => selected.value?.includes(row.id)).length)
 const allSelected = computed(() => props.rows.length > 0 && selectedCount.value === props.rows.length)
 const width = (column: Column) => renderedWidths.value[column.key] ?? column.width
@@ -101,7 +114,9 @@ try {
     const hideable = new Set(props.columns.filter(column => !column.required).map(column => column.key))
     const storedHidden = Array.isArray(saved.hidden) ? saved.hidden.filter(key => hideable.has(key)) : []
     // The previous layout stored every visible column in order and had no hidden field.
-    layout.value.hidden = [...new Set([...storedHidden, ...defaults().hidden.filter(key => !order.includes(key))])]
+    layout.value.hidden = [
+      ...new Set([...storedHidden, ...defaults().hidden.filter(key => !order.includes(key))]),
+    ]
     for (const [index, column] of props.columns.entries()) {
       if (order.includes(column.key)) continue
       const previous = keys[index - 1]
@@ -112,15 +127,25 @@ try {
     layout.value.order = order
     for (const column of props.columns) {
       const size = saved.widths?.[column.key]
-      if (typeof size === 'number' && size >= Math.min(minColumnWidth, resizeMinimum(column)) && size <= maxColumnWidth) {
+      if (
+        typeof size === 'number' &&
+        size >= Math.min(minColumnWidth, resizeMinimum(column)) &&
+        size <= maxColumnWidth
+      ) {
         layout.value.widths[column.key] = Math.max(size, resizeMinimum(column))
       }
     }
   }
-} catch { /* Use default columns when layout preferences are unavailable. */ }
+} catch {
+  /* Use default columns when layout preferences are unavailable. */
+}
 
 function persist() {
-  try { localStorage.setItem(storageKey, JSON.stringify(layout.value)) } catch { /* Preferences remain available on this page. */ }
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(layout.value))
+  } catch {
+    /* Preferences remain available on this page. */
+  }
 }
 
 function reset() {
@@ -185,7 +210,9 @@ function endDrag() {
 }
 
 function setWidth(column: Column, value: number) {
-  layout.value.widths[column.key] = Math.round(Math.max(resizeMinimum(column), Math.min(value, maxColumnWidth)))
+  layout.value.widths[column.key] = Math.round(
+    Math.max(resizeMinimum(column), Math.min(value, maxColumnWidth)),
+  )
 }
 
 function resize(event: PointerEvent, column: Column) {
@@ -237,9 +264,20 @@ function scrollTable(event: KeyboardEvent) {
     <div v-if="selected?.length && $slots.selection" class="table-feedback">
       <slot name="selection" />
     </div>
-    <div v-else class="result-count"><h2><slot name="summary">查询结果</slot></h2><span><b>{{ total }}</b> 条</span></div>
+    <div v-else class="result-count">
+      <h2><slot name="summary">查询结果</slot></h2>
+      <span
+        ><b>{{ total }}</b> 条</span
+      >
+    </div>
     <div class="column-tools">
-      <button class="text-button column-settings" type="button" :aria-expanded="settingsOpen" :aria-controls="settingsId" @click="settingsOpen = !settingsOpen">
+      <button
+        class="text-button column-settings"
+        type="button"
+        :aria-expanded="settingsOpen"
+        :aria-controls="settingsId"
+        @click="settingsOpen = !settingsOpen"
+      >
         <Setting aria-hidden="true" /> 列设置
       </button>
     </div>
@@ -252,57 +290,135 @@ function scrollTable(event: KeyboardEvent) {
     </div>
     <div v-for="(column, index) in orderedColumns" :key="column.key" class="column-option">
       <label>
-        <input type="checkbox" :aria-label="'显示' + column.label" :checked="!layout.hidden.includes(column.key)"
-          :disabled="column.required" @change="setColumnVisibility(column, ($event.target as HTMLInputElement).checked)">
+        <input
+          type="checkbox"
+          :aria-label="'显示' + column.label"
+          :checked="!layout.hidden.includes(column.key)"
+          :disabled="column.required"
+          @change="setColumnVisibility(column, ($event.target as HTMLInputElement).checked)"
+        />
         <span>{{ column.label }}</span>
       </label>
-      <button type="button" :disabled="index === 0" :aria-label="column.label + '左移'" @click="move(column.key, orderedColumns[index - 1]!.key, 'before')">‹</button>
-      <button type="button" :disabled="index === orderedColumns.length - 1" :aria-label="column.label + '右移'" @click="move(column.key, orderedColumns[index + 1]!.key, 'after')">›</button>
+      <button
+        type="button"
+        :disabled="index === 0"
+        :aria-label="column.label + '左移'"
+        @click="move(column.key, orderedColumns[index - 1]!.key, 'before')"
+      >
+        ‹
+      </button>
+      <button
+        type="button"
+        :disabled="index === orderedColumns.length - 1"
+        :aria-label="column.label + '右移'"
+        @click="move(column.key, orderedColumns[index + 1]!.key, 'after')"
+      >
+        ›
+      </button>
     </div>
   </div>
 
   <label v-if="selected && rows.length" class="mobile-select-page">
-    <input type="checkbox" :checked="allSelected" :indeterminate="selectedCount > 0 && !allSelected"
-      @change="toggleRows(rows.map(row => row.id), ($event.target as HTMLInputElement).checked)">
+    <input
+      type="checkbox"
+      :checked="allSelected"
+      :indeterminate="selectedCount > 0 && !allSelected"
+      @change="
+        toggleRows(
+          rows.map(row => row.id),
+          ($event.target as HTMLInputElement).checked,
+        )
+      "
+    />
     全选当前页
   </label>
 
-  <div ref="tableViewport" class="register-overflow" :class="{ 'resizing-table': resizing }" tabindex="0"
-    :aria-label="label + '表格滚动区域'" @keydown.self="scrollTable">
-    <table class="register-table" role="table" :aria-label="label" :style="{ '--register-table-width': tableWidth + 'px' }">
+  <div
+    ref="tableViewport"
+    class="register-overflow"
+    :class="{ 'resizing-table': resizing }"
+    tabindex="0"
+    :aria-label="label + '表格滚动区域'"
+    @keydown.self="scrollTable"
+  >
+    <table
+      class="register-table"
+      role="table"
+      :aria-label="label"
+      :style="{ '--register-table-width': tableWidth + 'px' }"
+    >
       <colgroup>
-        <col v-if="selected" :style="{ width: checkboxWidth + 'px' }">
-        <col v-for="column in columns" :key="column.key" :style="{ width: width(column) + 'px' }">
+        <col v-if="selected" :style="{ width: checkboxWidth + 'px' }" />
+        <col v-for="column in columns" :key="column.key" :style="{ width: width(column) + 'px' }" />
       </colgroup>
       <thead role="rowgroup" @dragleave="leaveHeaders">
         <tr role="row">
           <th v-if="selected" class="check-column" scope="col" role="columnheader">
-            <input type="checkbox" aria-label="全选当前页" :checked="allSelected" :indeterminate="selectedCount > 0 && !allSelected"
-              :disabled="!rows.length" @change="toggleRows(rows.map(row => row.id), ($event.target as HTMLInputElement).checked)">
+            <input
+              type="checkbox"
+              aria-label="全选当前页"
+              :checked="allSelected"
+              :indeterminate="selectedCount > 0 && !allSelected"
+              :disabled="!rows.length"
+              @change="
+                toggleRows(
+                  rows.map(row => row.id),
+                  ($event.target as HTMLInputElement).checked,
+                )
+              "
+            />
           </th>
-          <th v-for="column in columns" :key="column.key" scope="col" role="columnheader" draggable="true"
+          <th
+            v-for="column in columns"
+            :key="column.key"
+            scope="col"
+            role="columnheader"
+            draggable="true"
             :class="{ 'column-dragging': dragKey === column.key }"
             :data-column="column.key"
             :data-drop-side="dropTarget?.key === column.key ? dropTarget.side : undefined"
-            @dragstart="startDrag($event, column.key)" @dragover="dragOver($event, column.key)"
-            @drop="drop($event, column.key)" @dragend="endDrag">
+            @dragstart="startDrag($event, column.key)"
+            @dragover="dragOver($event, column.key)"
+            @drop="drop($event, column.key)"
+            @dragend="endDrag"
+          >
             <span class="column-heading">
               <span class="column-grip" aria-hidden="true" title="拖动调整列顺序" />
               <span>{{ column.label }}</span>
             </span>
-            <span class="column-resizer" :class="{ resizing: resizing === column.key }" tabindex="0" role="separator" aria-orientation="vertical"
-              :aria-label="'调整' + column.label + '列宽'" :aria-valuemin="resizeMinimum(column)"
-              :aria-valuemax="Math.max(maxColumnWidth, Math.round(width(column)))" :aria-valuenow="Math.round(width(column))"
-              title="拖动调整列宽，左右方向键微调" @pointerdown.stop="resize($event, column)" @keydown="resizeKey($event, column)" />
+            <span
+              class="column-resizer"
+              :class="{ resizing: resizing === column.key }"
+              tabindex="0"
+              role="separator"
+              aria-orientation="vertical"
+              :aria-label="'调整' + column.label + '列宽'"
+              :aria-valuemin="resizeMinimum(column)"
+              :aria-valuemax="Math.max(maxColumnWidth, Math.round(width(column)))"
+              :aria-valuenow="Math.round(width(column))"
+              title="拖动调整列宽，左右方向键微调"
+              @pointerdown.stop="resize($event, column)"
+              @keydown="resizeKey($event, column)"
+            />
           </th>
         </tr>
       </thead>
       <tbody role="rowgroup">
-        <tr role="row" v-for="row in rows" :key="row.id" :class="{ 'selected-row': selected?.includes(row.id) }">
+        <tr
+          role="row"
+          v-for="row in rows"
+          :key="row.id"
+          :data-record-id="row.id"
+          :class="{ 'selected-row': selected?.includes(row.id) }"
+        >
           <td v-if="selected" role="cell" class="check-column" data-column="check">
             <label>
-              <input type="checkbox" :aria-label="'选择 ' + row.id" :checked="selected.includes(row.id)"
-                @change="toggleRows([row.id], ($event.target as HTMLInputElement).checked)">
+              <input
+                type="checkbox"
+                :aria-label="'选择 ' + row.id"
+                :checked="selected.includes(row.id)"
+                @change="toggleRows([row.id], ($event.target as HTMLInputElement).checked)"
+              />
               <span class="mobile-cell-label" aria-hidden="true">选择记录</span>
             </label>
           </td>
@@ -322,28 +438,90 @@ function scrollTable(event: KeyboardEvent) {
   </div>
 
   <footer class="register-pagination">
-    <span>{{ total ? '第 ' + ((page - 1) * pageSize + 1) + '–' + Math.min(page * pageSize, total) + ' 条，共 ' + total + ' 条' : '共 0 条' }}</span>
+    <span>{{
+      total
+        ? '第 ' +
+          ((page - 1) * pageSize + 1) +
+          '–' +
+          Math.min(page * pageSize, total) +
+          ' 条，共 ' +
+          total +
+          ' 条'
+        : '共 0 条'
+    }}</span>
     <div>
-      <label><span class="sr-only">每页条数</span><select v-model.number="pageSize">
-        <option v-for="size in [5, 10, 20, 50]" :key="size" :value="size">{{ size }} 条 / 页</option>
-      </select></label>
-      <button class="register-button icon-button" type="button" aria-label="上一页" :disabled="page <= 1" @click="page--"><ArrowLeft /></button>
+      <label
+        ><span class="sr-only">每页条数</span
+        ><select v-model.number="pageSize">
+          <option v-for="size in [5, 10, 20, 50]" :key="size" :value="size">{{ size }} 条 / 页</option>
+        </select></label
+      >
+      <button
+        class="register-button icon-button"
+        type="button"
+        aria-label="上一页"
+        :disabled="page <= 1"
+        @click="page--"
+      >
+        <ArrowLeft />
+      </button>
       <span>{{ page }} / {{ pageCount }}</span>
-      <button class="register-button icon-button" type="button" aria-label="下一页" :disabled="page >= pageCount" @click="page++"><ArrowRight /></button>
+      <button
+        class="register-button icon-button"
+        type="button"
+        aria-label="下一页"
+        :disabled="page >= pageCount"
+        @click="page++"
+      >
+        <ArrowRight />
+      </button>
     </div>
   </footer>
 </template>
 
 <style scoped>
-.column-settings { display: inline-flex; gap: 4px; align-items: center; }
-.column-settings svg { width: 13px; height: 13px; }
-.column-panel-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex: 0 0 100%; }
-.column-panel-heading p { flex: auto; }
-.column-option label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; margin-inline-end: 2px; }
-.column-option input:disabled { opacity: .65; cursor: default; }
+.column-settings {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+.column-settings svg {
+  width: 13px;
+  height: 13px;
+}
+.column-panel-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 100%;
+}
+.column-panel-heading p {
+  flex: auto;
+}
+.column-option label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  margin-inline-end: 2px;
+}
+.column-option input:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
 @media (width > 880px) {
-  .table-feedback { min-width: 0; }
-  .table-feedback :slotted(.selection-bar) { padding: 2px 0; gap: 8px; background: transparent; }
-  .column-panel { padding: 5px 10px; gap: 4px 6px; }
+  .table-feedback {
+    min-width: 0;
+  }
+  .table-feedback :slotted(.selection-bar) {
+    padding: 2px 0;
+    gap: 8px;
+    background: transparent;
+  }
+  .column-panel {
+    padding: 5px 10px;
+    gap: 4px 6px;
+  }
 }
 </style>

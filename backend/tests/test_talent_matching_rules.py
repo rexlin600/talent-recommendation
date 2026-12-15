@@ -4,14 +4,15 @@ import unittest
 from datetime import datetime
 from unittest.mock import Mock, patch
 
+from cryptography.fernet import Fernet
+from pydantic import SecretStr
+
 from app.common.enums.resume_enums import ResumeStatus
 from app.common.enums.talent_enums import MatchStatus
 from app.common.util.resume_crypto_util import ResumeCrypto
 from app.schemas.resume.profile import ResumeProfile
 from app.services.talent import matching
 from app.services.talent.identity import profile_prints
-from cryptography.fernet import Fernet
-from pydantic import SecretStr
 
 FETCHED_AT = datetime(2026, 12, 2)
 CONTACT = "Case.Name@example.invalid"

@@ -7,6 +7,10 @@ from threading import Barrier
 from unittest.mock import Mock, patch
 from uuid import uuid4
 
+from fastapi.testclient import TestClient
+from sqlalchemy import select, update
+from starlette.datastructures import UploadFile
+
 from app.apps.web.main import create_app
 from app.common.constants.job_constants import (
     JOB_CLOUD_PARSER_VERSION,
@@ -16,7 +20,7 @@ from app.common.enums.job_enums import JobParseStatus, JobQualityStatus
 from app.common.util.database_util import database_now
 from app.core.config import Settings
 from app.core.database.engine import database_engine
-from app.dao.job import JobDAO
+from app.dao.job.archive import JobDAO
 from app.exception.resume_errors import CloudError
 from app.models.job import job, job_parse_snapshot
 from app.services.job.document import JobDocument
@@ -24,9 +28,6 @@ from app.services.job.intake import JobIntake
 from app.services.job.parsing import parse_job_document
 from app.services.job.service import JobService
 from app.services.job.worker import JobWorker
-from fastapi.testclient import TestClient
-from sqlalchemy import select, update
-from starlette.datastructures import UploadFile
 
 
 class MemoryStore:

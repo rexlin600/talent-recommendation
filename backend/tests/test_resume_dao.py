@@ -4,6 +4,11 @@ import unittest
 from datetime import date, datetime, timedelta
 from unittest.mock import Mock
 
+from sqlalchemy import UniqueConstraint, func, inspect, select, update
+from sqlalchemy.dialects import mysql
+from sqlalchemy.pool import NullPool
+
+from app.common.constants.database_constants import DATABASE_TIME_ZONE
 from app.common.enums.resume_enums import (
     IngestMethod,
     ParseStatus,
@@ -12,10 +17,10 @@ from app.common.enums.resume_enums import (
 )
 from app.core.config import Settings
 from app.core.database.engine import database_engine
-from app.dao.parsing import add_progress
-from app.dao.resume import ResumeDAO
-from app.dao.resume_contacts import resume_contact_rows
-from app.dao.resume_projection import resume_search_filters
+from app.dao.parsing.batches import add_progress
+from app.dao.resume.archive import ResumeDAO
+from app.dao.resume.contacts import resume_contact_rows
+from app.dao.resume.projection import resume_search_filters
 from app.models.parsing import parse_snapshot, parse_task
 from app.models.resume import (
     baseline_metadata,
@@ -25,10 +30,8 @@ from app.models.resume import (
     resume_parse_task,
     resume_work_experience,
 )
+from app.schemas.resume.parsing import ParseStageConsumption
 from app.schemas.resume.request import ResumeSearch
-from sqlalchemy import UniqueConstraint, func, inspect, select, update
-from sqlalchemy.dialects import mysql
-from sqlalchemy.pool import NullPool
 
 
 def assert_mysql_table_matches(test, inspector, table):
@@ -136,7 +139,9 @@ class ResumeDAOMySQLTests(unittest.TestCase):
             # MySQL cannot attach an InnoDB FK to a temporary table.
             if table.name == parse_snapshot.name:
                 live_ddl = re.sub(
-                    r",\n  CONSTRAINT `fk_parse_snapshot_batch` FOREIGN KEY[^\n]+", "", live_ddl,
+                    r",\n  CONSTRAINT `fk_parse_snapshot_batch` FOREIGN KEY[^\n]+",
+                    "",
+                    live_ddl,
                 )
             self.connection.exec_driver_sql(
                 live_ddl.replace(
@@ -191,14 +196,7 @@ class ResumeDAOMySQLTests(unittest.TestCase):
 
     def test_all_resume_models_match_the_live_schema(self):
         inspector = inspect(self.connection)
-        live_tables = {
-            name
-            for name in inspector.get_table_names()
-            if name == "resume" or name.startswith("resume_")
-        }
-        self.assertEqual(len(baseline_metadata.tables), 15)
-        self.assertTrue(set(baseline_metadata.tables).issubset(live_tables))
-        for table in baseline_metadata.sorted_tables:
+        for table in (*baseline_metadata.sorted_tables, parse_task, parse_snapshot):
             with self.subTest(table=table.name):
                 assert_mysql_table_matches(self, inspector, table)
 
@@ -250,13 +248,27 @@ class ResumeDAOMySQLTests(unittest.TestCase):
         self.assertEqual(current["name"], "乙")
         self.assertEqual(current["updated_by"], "reviewer")
         entries = [
-            {"id": str(i), "sort_no": i, "contact_type": i, "key_version": 1,
-             "value_cipher": b"test".hex().upper(), "value_hash": (b"x" * 32).hex().upper()}
+            {
+                "id": str(i),
+                "sort_no": i,
+                "contact_type": i,
+                "key_version": 1,
+                "value_cipher": b"test".hex().upper(),
+                "value_hash": (b"x" * 32).hex().upper(),
+            }
             for i in (3, 1, 2)
         ]
-        self.dao.sync_details(resume_basic, record_id, "reviewer", [{"name": "乙", "contact_entries": entries}])
+        self.dao.sync_details(
+            resume_basic,
+            record_id,
+            "reviewer",
+            [{"name": "乙", "contact_entries": entries}],
+        )
         self.assertEqual(
-            [row["contact_type"] for row in resume_contact_rows(self.connection, record_id)],
+            [
+                row["contact_type"]
+                for row in resume_contact_rows(self.connection, record_id)
+            ],
             [1, 2, 3],
         )
         self.dao.sync_details(
@@ -383,16 +395,42 @@ class ResumeDAOMySQLTests(unittest.TestCase):
         )
         self.assertEqual(self.dao.task(retry_id)["attempt_no"], 2)
         self.assertTrue(self.dao.claim_task(retry_id, "worker-b", now, deadline))
+        parse = ParseStageConsumption(
+            started_at=now.replace(tzinfo=DATABASE_TIME_ZONE),
+            finished_at=(now + timedelta(seconds=1)).replace(tzinfo=DATABASE_TIME_ZONE),
+        )
+        mapping = ParseStageConsumption(
+            started_at=parse.finished_at,
+            finished_at=(now + timedelta(seconds=4)).replace(tzinfo=DATABASE_TIME_ZONE),
+            input_tokens=750,
+            output_tokens=250,
+            total_tokens=1000,
+        )
         self.assertTrue(
             self.dao.finish_task(
                 retry_id,
                 "worker-b",
-                now,
+                now + timedelta(seconds=5),
                 ParseStatus.SUCCEEDED,
                 parser_version="test-parser",
+                parsing=parse,
+                mapping=mapping,
             )
         )
-        self.assertEqual(self.dao.task(retry_id)["status"], ParseStatus.SUCCEEDED)
+        finished = (
+            self.connection.execute(
+                select(parse_snapshot).where(parse_snapshot.c.id == retry_id)
+            )
+            .mappings()
+            .one()
+        )
+        self.assertEqual(finished["status"], ParseStatus.SUCCEEDED)
+        self.assertEqual(finished["parse_started_at"], now)
+        self.assertEqual(finished["parse_finished_at"], now + timedelta(seconds=1))
+        self.assertEqual(finished["mapping_started_at"], now + timedelta(seconds=1))
+        self.assertEqual(finished["mapping_finished_at"], now + timedelta(seconds=4))
+        self.assertEqual(finished["parse_token_usage"], parse.token_usage)
+        self.assertEqual(finished["mapping_token_usage"], mapping.token_usage)
 
 
 @unittest.skipUnless(

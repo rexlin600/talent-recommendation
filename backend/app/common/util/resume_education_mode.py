@@ -23,9 +23,7 @@ _TOKEN = r"非?全日制|非?统招"
 _MODE_TERM = re.compile(_TOKEN)
 _CELL_BREAK = re.compile(r"[/,;|、·()\[\]【】\n]+")
 _LEVEL = "|".join(map(re.escape, sorted(EDUCATION, key=len, reverse=True)))
-_MODE_CELL = re.compile(
-    rf"(?:{_LEVEL})?(?P<modes>(?:{_TOKEN})+)(?:{_LEVEL})?"
-)
+_MODE_CELL = re.compile(rf"(?:{_LEVEL})?(?P<modes>(?:{_TOKEN})+)(?:{_LEVEL})?")
 _SPACED_TOKEN = r"(?:非\s*)?(?:全\s*日\s*制|统\s*招)"
 _SPACED_TERM = re.compile(_SPACED_TOKEN)
 _NEGATION_PREFIX = re.compile(r"(?:非|不是|不属于|不算)\s*$")

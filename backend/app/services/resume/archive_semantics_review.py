@@ -3,15 +3,15 @@
 import json
 from hashlib import sha256
 
-from sqlalchemy import Integer, cast, func, insert, or_, select, update
+from sqlalchemy import Integer, cast, func, or_, select, update
 
 from app.common.constants.resume_constants import SEMANTIC_OCCURRENCE_PREFIX
 from app.common.enums.resume_enums import ResumeStatus
 from app.common.util.database_util import database_lock, one
 from app.common.util.resume_profile_util import redact_resume_text
 from app.common.util.resume_text_util import resume_lookup_key
-from app.dao.resume import ResumeDAO
-from app.dao.talent_construction import (
+from app.dao.resume.archive import ResumeDAO
+from app.dao.talent.construction import (
     current_binding,
     lock_talents,
     mark_revised_source_pending,
@@ -37,7 +37,7 @@ def _digest(value) -> str:
     ).hexdigest()
 
 
-def _occurrence_rows(semantic):
+def _occurrence_rows(semantic, *, include_mapped=False):
     """Yield one current record per experience, raw term, catalog and relationship."""
     seen = set()
     for experience in (semantic or {}).get("experiences", ()):
@@ -45,8 +45,21 @@ def _occurrence_rows(semantic):
         row_id = str(experience["sourceRowId"])
         if table not in _TABLES or not row_id.isascii() or not row_id.isdecimal():
             continue
-        for item in experience.get("unresolved", ()):
-            if item["catalog"] not in _CATALOGS or item["status"] not in _REVIEWABLE:
+        # Preserve the identity of a reviewable occurrence when the snapshot
+        # also carries its adjudicated candidate.
+        items = [
+            (item, None)
+            for item in experience.get("unresolved", ())
+            if item["status"] in _REVIEWABLE
+        ]
+        if include_mapped:
+            items.extend(
+                (item, str(item["conceptCode"]))
+                for item in experience.get("candidates", ())
+                if item.get("conceptCode")
+            )
+        for item, reference in items:
+            if item["catalog"] not in _CATALOGS:
                 continue
             raw = (
                 redact_resume_text(item.get("rawTerm") or item.get("lookupTerm")) or ""
@@ -72,6 +85,7 @@ def _occurrence_rows(semantic):
                 item,
                 {
                     "path": path,
+                    "reference": reference,
                     "source_field": f"{table}.{row_id}.{evidence[0][0]}",
                     "catalog": item["catalog"],
                     "original": raw[:192],
@@ -98,7 +112,7 @@ def current_archive_semantic_fields(document):
 def sync_archive_semantic_occurrences(
     connection, resume_id, semantic, *, parse_task_id=None, candidate_name=None
 ):
-    """Index grounded unmapped terms while the archive owns the résumé row lock."""
+    """Index grounded terms while the archive owns the résumé row lock."""
     table = audit_kb_mapping_occurrence
     active = {
         row["path"]: row
@@ -116,9 +130,17 @@ def sync_archive_semantic_occurrences(
     retired = []
     additions = []
     safe_name = (redact_resume_text(candidate_name) or "")[:128]
-    for _, _, values in _occurrence_rows(semantic):
+    for _, _, values in _occurrence_rows(semantic, include_mapped=True):
         previous = active.pop(values["path"], None)
-        if previous and previous["source_hash"] == values["source_hash"]:
+        if (
+            previous
+            and previous["source_hash"] == values["source_hash"]
+            and (
+                previous["reference"] == values["reference"]
+                or previous["review_id"]
+                or previous["auto_revision"]
+            )
+        ):
             updates = {}
             if parse_task_id is not None and parse_task_id != previous["parse_task_id"]:
                 updates["parse_task_id"] = parse_task_id
@@ -138,7 +160,7 @@ def sync_archive_semantic_occurrences(
                 "subject_id": resume_id,
                 "parse_task_id": parse_task_id,
                 "candidate_name": safe_name,
-                "status": "pending",
+                "status": "mapped" if values["reference"] else "pending",
             }
         )
     retired.extend(row["id"] for row in active.values())
@@ -147,7 +169,9 @@ def sync_archive_semantic_occurrences(
             update(table).where(table.c.id.in_(retired)).values(is_active=False)
         )
     if additions:
-        connection.execute(insert(table), additions)
+        from app.services.knowledge.locators import publish
+
+        publish(connection, additions)
     return len(additions)
 
 
@@ -212,7 +236,11 @@ def _review_jobs(connection, limit):
                 o.review_id,
                 workflow.revision,
             )
-            .select_from(audit_kb_mapping_occurrence.join(resume_archive_source, r.id == o.subject_id))
+            .select_from(
+                audit_kb_mapping_occurrence.join(
+                    resume_archive_source, r.id == o.subject_id
+                )
+            )
             .where(
                 o.subject_type == RESUME_MAPPING_SUBJECT,
                 o.path.startswith(SEMANTIC_OCCURRENCE_PREFIX),
@@ -223,9 +251,9 @@ def _review_jobs(connection, limit):
                 r.is_deleted == 0,
                 workflow.confirmed_at.is_not(None),
                 r.status.not_in(_BLOCKED),
-                func.json_extract(workflow.portrait_knowledge_snapshot, "$.semantic").is_not(
-                    None
-                ),
+                func.json_extract(
+                    workflow.portrait_knowledge_snapshot, "$.semantic"
+                ).is_not(None),
                 or_(
                     review_id.is_(None),
                     review_id != o.review_id,

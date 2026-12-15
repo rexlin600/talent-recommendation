@@ -21,7 +21,7 @@ from app.common.constants.resume_parser_constants import IMAGE_SUFFIXES
 from app.common.constants.storage_constants import OBJECT_STORAGE_ERRORS
 from app.common.enums.job_enums import JobIngestMethod, JobParseStatus
 from app.common.util.database_util import database_now
-from app.dao.job import JobDAO
+from app.dao.job.archive import JobDAO
 from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError, MissingSetting
 from app.models.job import (
@@ -273,8 +273,14 @@ class JobIntake:
     def _batch_items(conn, batch_id, *, first_attempt=False):
         t, j = job_parse_snapshot.c, job.c
         selected = select(
-            t.job_id.label("job_id"), t.input_id, func.max(t.attempt_no).label("attempt_no")
-        ).where(t.parse_task_id == batch_id, t.batch_type == ParseBatchType.JOB, t.is_deleted == 0)
+            t.job_id.label("job_id"),
+            t.input_id,
+            func.max(t.attempt_no).label("attempt_no"),
+        ).where(
+            t.parse_task_id == batch_id,
+            t.batch_type == ParseBatchType.JOB,
+            t.is_deleted == 0,
+        )
         if first_attempt:
             selected = selected.where(t.attempt_no == 1)
         selected = selected.group_by(t.job_id, t.input_id).subquery()
@@ -300,7 +306,8 @@ class JobIntake:
                 & (selected.c.attempt_no == t.attempt_no),
             )
             .join(job, j.id == t.job_id)
-            .where(t.batch_type == ParseBatchType.JOB,
+            .where(
+                t.batch_type == ParseBatchType.JOB,
                 t.parse_task_id == batch_id,
                 t.is_deleted == 0,
                 j.tenant_id == 0,

@@ -3,10 +3,13 @@ from unittest.mock import Mock, patch
 
 from sqlalchemy import create_engine, text
 
+from app.dao.knowledge.regions import region_options
 from app.schemas.resume.profile import Intent, ResumeProfile
 from app.services.resume.dictionary import (
     normalize_resume_dictionaries,
     resume_dictionary_labels,
+    selected_resume_education_terms,
+    selected_resume_regions,
     write_reviewed_demographics,
 )
 from app.services.resume.mapping_index import occurrence_values, same_occurrence
@@ -135,6 +138,53 @@ class ResumeDictionaryTests(unittest.TestCase):
             [item.expected_position_concept_code for item in profile.intents],
             ["ZW000001", None, "ZW000003", "ZW000002", None, None],
         )
+
+    def test_explicit_education_choices_must_match_name_and_catalog(self):
+        profile = ResumeProfile.model_validate(
+            {
+                "education": [
+                    {
+                        "schoolName": "合成大学",
+                        "schoolId": "1",
+                        "majorName": "行政管理",
+                        "majorConceptCode": "MA000002",
+                        "educationLevel": 3,
+                    },
+                    {
+                        "schoolName": "另一所大学",
+                        "schoolId": "1",
+                        "majorName": "行政管理",
+                        "majorConceptCode": "MA000002",
+                        "educationLevel": 2,
+                    },
+                ]
+            }
+        )
+        reviewed = {
+            "education.0.schoolId": None,
+            "education.0.majorConceptCode": "MA000001",
+            "education.1.schoolId": None,
+            "education.1.majorConceptCode": "MA000003",
+        }
+        entries = {
+            "kb_school": [{"id": 1, "school_name": "合成大学"}],
+            "kb_major": [
+                {
+                    "major_code": "MA000002",
+                    "major_name": "行政管理",
+                    "catalog_kind": "职业本科",
+                }
+            ],
+        }
+        with patch("app.services.resume.dictionary._catalog_entries") as read:
+            read.side_effect = lambda _, catalog, **kwargs: entries[catalog.name]
+            self.assertEqual(
+                selected_resume_education_terms(Mock(), profile, reviewed),
+                {
+                    "education.0.schoolId": "1",
+                    "education.0.majorConceptCode": "MA000002",
+                },
+            )
 
     def test_expected_city_preserves_text_and_resolves_only_unique_regions(self):
         source = {
@@ -319,9 +369,9 @@ class ResumeDictionaryTests(unittest.TestCase):
                 for old, new in zip(before, after, strict=True)
             )
         )
-        self.assertEqual([row["status"] for row in before], ["pending"] * 4)
+        self.assertEqual([row["status"] for row in before], ["pending"] * 3)
         self.assertEqual(
-            [row["status"] for row in after], ["pending", "mapped", "mapped", "mapped"]
+            [row["status"] for row in after], ["pending", "mapped", "mapped"]
         )
 
         edited = result.model_dump()
@@ -351,18 +401,14 @@ class ResumeDictionaryTests(unittest.TestCase):
             (pending.basic.ethnicity, pending.basic.ethnicity_raw), (None, raw)
         )
         self.assertIsNone(pending.basic.ethnicity_code)
-        (before,) = occurrence_values(pending)
-        self.assertEqual(
-            (before["source_field"], before["status"]), ("basic.ethnicity", "pending")
-        )
+        self.assertEqual(list(occurrence_values(pending)), [])
         reviewed = self.normalize(
             pending.model_dump(), entries, {"basic.ethnicityCode": "HU"}
         )
         self.assertEqual(
             (reviewed.basic.ethnicity, reviewed.basic.ethnicity_code), ("回族", "HU")
         )
-        (after,) = occurrence_values(reviewed)
-        self.assertTrue(same_occurrence(before, after))
+        self.assertEqual(list(occurrence_values(reviewed)), [])
         absent = self.normalize(
             {"basic": {"nativePlace": "北京", "ethnicityCode": "HA"}}, entries
         )
@@ -380,7 +426,9 @@ class ResumeDictionaryTests(unittest.TestCase):
         self.addCleanup(engine.dispose)
         with engine.begin() as connection:
             missing = normalize_resume_dictionaries(connection, profile)
-            self.assertIsNone(missing.basic.ethnicity)
+            self.assertEqual(
+                (missing.basic.ethnicity, missing.basic.ethnicity_code), ("汉族", "HA")
+            )
             self.assertEqual(missing.basic.ethnicity_raw, "汉族")
             self.assertIsNone(missing.intents[0].expected_city)
             self.assertEqual(missing.intents[0].expected_city_raw, "深圳")
@@ -439,6 +487,69 @@ class ResumeDictionaryTests(unittest.TestCase):
             )
             self.assertEqual(labels["region"]["440309"], "龙华区")
             self.assertNotIn("999999", labels["region"])
+
+    def test_region_options_and_manual_selections_require_an_enabled_path(self):
+        engine = create_engine("sqlite://")
+        self.addCleanup(engine.dispose)
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    "CREATE TABLE kb_region (region_code TEXT PRIMARY KEY, region_name TEXT, "
+                    "parent_code TEXT, level_no INTEGER, state INTEGER, is_deleted INTEGER, aliases JSON)"
+                )
+            )
+            connection.execute(
+                text(
+                    "INSERT INTO kb_region VALUES "
+                    "('110000', '北京市', NULL, 1, 1, 0, '[\"北京\"]'), "
+                    "('110105', '朝阳区', '110000', 3, 1, 0, NULL), "
+                    "('220000', '吉林省', NULL, 1, 1, 0, NULL), "
+                    "('220100', '长春市', '220000', 2, 1, 0, NULL), "
+                    "('220104', '朝阳区', '220100', 3, 1, 0, NULL), "
+                    "('440000', '广东省', NULL, 1, 1, 0, NULL), "
+                    "('440300', '深圳市', '440000', 2, 2, 0, NULL), "
+                    "('440309', '龙华区', '440300', 3, 1, 0, NULL), "
+                    "('440100', '广州市', '440000', 2, 1, 1, NULL)"
+                )
+            )
+            options = {option.code: option for option in region_options(connection)}
+            self.assertEqual(
+                set(options),
+                {"110000", "110105", "220000", "220100", "220104", "440000"},
+            )
+            self.assertEqual(options["110000"].aliases, ["北京"])
+            self.assertEqual(options["110105"].parent_code, "110000")
+            profile = ResumeProfile.model_validate(
+                {
+                    "basic": {
+                        "currentLocation": "北京市/朝阳区",
+                        "currentCityCode": "110105",
+                    },
+                    "intents": [
+                        {
+                            "expectedCity": "吉林省/长春市/朝阳区",
+                            "expectedCityCode": "220104",
+                        },
+                        {"expectedCity": "北京市/朝阳区", "expectedCityCode": "220104"},
+                        {
+                            "expectedCity": "广东省/深圳市/龙华区",
+                            "expectedCityCode": "440309",
+                        },
+                        {
+                            "expectedCity": "朝阳区",
+                            "expectedCityCode": "110105",
+                            "expectedCityRaw": "朝阳",
+                        },
+                    ],
+                }
+            )
+            self.assertEqual(
+                selected_resume_regions(connection, profile),
+                {
+                    "basic.currentCityCode": "110105",
+                    "intents.0.expectedCityCode": "220104",
+                },
+            )
 
     def test_skill_and_certificate_qualifiers_prevent_mismatches(self):
         entries = {

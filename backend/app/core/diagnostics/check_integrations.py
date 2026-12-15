@@ -6,16 +6,24 @@ import httpx
 from pydantic import ValidationError
 
 from app.cli.bailian_cli import BailianClient
-from app.cli.dashvector_cli import read_collections
 from app.cli.object_storage_cli import ObjectStore
 from app.core.config import Settings
 from app.core.database.engine import check_database_connection, database_engine
 from app.core.redis.connection import create_redis
 from app.core.search.connection import create_elasticsearch
+from app.core.vector import VectorError, VectorStore
 from app.exception.errors import MissingSetting, ProbeError
 
-LOCAL_CHECKS = ("mysql", "redis", "elasticsearch", "object-store", "xxl-job-admin", "xxl-job-executor")
-CLOUD_CHECKS = ("bailian-chat", "bailian-vision", "bailian-embedding", "bailian-rerank", "dashvector")
+LOCAL_CHECKS = (
+    "mysql",
+    "redis",
+    "elasticsearch",
+    "milvus",
+    "object-store",
+    "xxl-job-admin",
+    "xxl-job-executor",
+)
+CLOUD_CHECKS = ("bailian-chat", "bailian-vision", "bailian-embedding", "bailian-rerank")
 
 # 64×64 red PNG for the model probe. It contains no project data.
 TEST_IMAGE = (
@@ -67,10 +75,15 @@ def check_admin(settings: Settings, http: httpx.Client) -> None:
 def check_executor(settings: Settings, http: httpx.Client) -> None:
     if settings.xxl_job_access_token is None:
         raise MissingSetting("XXL_JOB_ACCESS_TOKEN")
-    url = settings.xxl_job_executor_url or f"http://127.0.0.1:{settings.xxl_job_listen_port}"
+    url = (
+        settings.xxl_job_executor_url
+        or f"http://127.0.0.1:{settings.xxl_job_listen_port}"
+    )
     response = http.post(
         f"{url.rstrip('/')}/beat",
-        headers={"XXL-JOB-ACCESS-TOKEN": settings.xxl_job_access_token.get_secret_value()},
+        headers={
+            "XXL-JOB-ACCESS-TOKEN": settings.xxl_job_access_token.get_secret_value()
+        },
         json={},
     )
     response.raise_for_status()
@@ -81,7 +94,10 @@ def check_executor(settings: Settings, http: httpx.Client) -> None:
 def check_chat(settings: Settings, http: httpx.Client, *, vision: bool = False) -> None:
     message = "Reply with OK."
     if vision:
-        content = [{"type": "image_url", "image_url": {"url": TEST_IMAGE}}, {"type": "text", "text": message}]
+        content = [
+            {"type": "image_url", "image_url": {"url": TEST_IMAGE}},
+            {"type": "text", "text": message},
+        ]
     else:
         content = message
     answer = BailianClient(settings, http).chat(
@@ -93,38 +109,46 @@ def check_chat(settings: Settings, http: httpx.Client, *, vision: bool = False) 
 
 def check_embedding(settings: Settings, http: httpx.Client) -> None:
     values = BailianClient(settings, http).embed("人才推荐", text_type="query")
-    if len(values) != settings.dashscope_embedding_dimension or not all(isfinite(value) for value in values):
+    if len(values) != settings.dashscope_embedding_dimension or not all(
+        isfinite(value) for value in values
+    ):
         raise ProbeError("百炼向量的维度或数值不符合配置")
 
 
 def check_rerank(settings: Settings, http: httpx.Client) -> None:
-    results = BailianClient(settings, http).rerank("招聘", ["人才推荐", "天气预报"], top_n=1)
-    if len(results) != 1 or results[0]["index"] not in (0, 1) or not isfinite(results[0]["relevance_score"]):
+    results = BailianClient(settings, http).rerank(
+        "招聘", ["人才推荐", "天气预报"], top_n=1
+    )
+    if (
+        len(results) != 1
+        or results[0]["index"] not in (0, 1)
+        or not isfinite(results[0]["relevance_score"])
+    ):
         raise ProbeError("百炼重排结果不符合预期")
 
 
-def check_dashvector(settings: Settings, http: httpx.Client) -> None:
-    result = read_collections(settings, http)
-    if settings.dashvector_collection:
-        if result["dimension"] != settings.dashscope_embedding_dimension or result["metric"].lower() != "cosine":
-            raise ProbeError("DashVector 集合的维度或距离类型不符合配置")
-        if result["status"] != "SERVING":
-            raise ProbeError("DashVector 集合未进入 SERVING 状态")
-    elif not isinstance(result, list):
-        raise ProbeError("DashVector 未返回集合列表")
+def check_milvus(settings: Settings) -> None:
+    with VectorStore(settings) as store:
+        store.check()
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="检查启动环境中的中间件连接")
     modes = parser.add_mutually_exclusive_group()
-    modes.add_argument("--cloud", action="store_true", help="只检查百炼和 DashVector，会实际调用模型")
-    modes.add_argument("--only", choices=LOCAL_CHECKS + CLOUD_CHECKS, nargs="+", help="只检查指定组件")
+    modes.add_argument(
+        "--cloud", action="store_true", help="只检查百炼，会实际调用模型"
+    )
+    modes.add_argument(
+        "--only", choices=LOCAL_CHECKS + CLOUD_CHECKS, nargs="+", help="只检查指定组件"
+    )
     args = parser.parse_args()
 
     try:
         settings = Settings()
     except ValidationError as error:
-        fields = ", ".join(str(item["loc"][0]).upper() for item in error.errors(include_input=False))
+        fields = ", ".join(
+            str(item["loc"][0]).upper() for item in error.errors(include_input=False)
+        )
         print(f"FAIL  配置格式有误 ({fields})")
         return 1
 
@@ -142,15 +166,15 @@ def main() -> int:
             "bailian-vision": partial(check_chat, settings, http, vision=True),
             "bailian-embedding": partial(check_embedding, settings, http),
             "bailian-rerank": partial(check_rerank, settings, http),
-            "dashvector": partial(check_dashvector, settings, http),
+            "milvus": partial(check_milvus, settings),
         }
         for name in selected:
             try:
                 checks[name]()
                 print(f"OK    {name}")
-            except Exception as error:
+            except Exception as error:  # noqa: BLE001 - external drivers have no shared exception type
                 # Driver messages and URLs may contain credentials. Report only safe diagnostics.
-                if isinstance(error, (MissingSetting, ProbeError)):
+                if isinstance(error, (MissingSetting, ProbeError, VectorError)):
                     reason = str(error)
                 elif isinstance(error, httpx.HTTPStatusError):
                     reason = f"HTTP {error.response.status_code}"

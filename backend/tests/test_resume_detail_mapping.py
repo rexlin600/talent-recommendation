@@ -158,12 +158,24 @@ class ResumeDetailMappingTests(unittest.TestCase):
 
     def test_arrival_preset_buckets_and_ambiguity(self):
         for words, days in (
-            ("随时", 0), ("一周内", 7), ("两周内", 14), ("一月内", 30),
-            ("两月内", 60), ("三月内", 90), ("半年内", 180),
+            ("随时", 0),
+            ("一周内", 7),
+            ("两周内", 14),
+            ("一月内", 30),
+            ("两月内", 60),
+            ("三月内", 90),
+            ("半年内", 180),
         ):
             with self.subTest(words=words):
                 self.assertEqual(parse_notice_days(words), {"noticePeriodDays": days})
-        for ambiguous in ("到岗时间面议", "1月内", "一到两周", "2个工作日", "下个月", "最近"):
+        for ambiguous in (
+            "到岗时间面议",
+            "1月内",
+            "一到两周",
+            "2个工作日",
+            "下个月",
+            "最近",
+        ):
             self.assertEqual(parse_notice_days(ambiguous), {})
 
     def test_validity_type_is_explicit_and_date_conflict_does_not_drop_record(self):

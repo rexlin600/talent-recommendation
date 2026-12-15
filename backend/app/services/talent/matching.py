@@ -13,8 +13,8 @@ from app.common.util.resume_contact_mask import ResumeContactMask
 from app.common.util.resume_crypto_util import ResumeCrypto
 from app.common.util.resume_profile_util import normalize_contact_value
 from app.common.util.resume_text_util import resume_compact_key
-from app.dao import talent_construction as dao
-from app.dao.talent_sources import primary_resume_source
+from app.dao.talent import construction as dao
+from app.dao.talent.sources import primary_resume_source
 from app.models.resume import resume_basic
 from app.models.talent import talent
 from app.schemas.resume.profile import ResumeProfile

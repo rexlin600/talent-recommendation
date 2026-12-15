@@ -1,27 +1,231 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { recommendationTarget, projectOutsideList, recordWindowFeedback, windowFailure } from '../src/views/recommendations/projectSelection.ts'
-import { hardChecks, matchedCount, rankingAdvantage, showRecommendedCandidate, verifiedRankingUnits } from '../src/views/recommendations/reviewPresentation.ts'
+import {
+  failedRequirements,
+  orderedCounts,
+  prefilterReasons,
+  qualificationReasons,
+  recallReasons,
+} from '../src/views/recommendations/funnelReasons.ts'
+import {
+  recommendationTarget,
+  projectOutsideList,
+  recordWindowFeedback,
+  candidatePageNumber,
+  validSelection,
+} from '../src/views/recommendations/projectSelection.ts'
+import {
+  candidateReasons,
+  conditionSummary,
+  reasonExcerpts,
+  hardChecks,
+  matchedCount,
+  semanticRecall,
+  semanticSources,
+  showRecommendedCandidate,
+  verifiedRankingUnits,
+} from '../src/views/recommendations/reviewPresentation.ts'
+
+test('funnel keeps the first-failure attribution order when switching to individual counts', () => {
+  const hard = prefilterReasons({
+    prefilterReasons: [
+      { label: '学历', firstCount: 3, count: 3 },
+      { label: '工作年限', firstCount: 0, count: 1 },
+      { label: '工作城市', firstCount: 9, count: 12 },
+    ],
+  })
+  assert.deepEqual(
+    hard.grouped.map(r => r.label),
+    ['学历', '工作年限', '工作城市'],
+  )
+  assert.deepEqual(
+    hard.individual.map(r => r.label),
+    hard.grouped.map(r => r.label),
+  )
+  assert.deepEqual(
+    hard.grouped.map(r => r.people),
+    [3, 0, 9],
+  )
+  assert.deepEqual(
+    hard.individual.map(r => r.people),
+    [3, 1, 12],
+  )
+})
+
+test('missing signals sort by how many are missing, then position, industry and work content', () => {
+  const missedSignals = {
+    'position+industry': 1,
+    'position+work_content': 31,
+    position: 14,
+    none: 1,
+    'position+industry+work_content': 10,
+    industry: 4,
+    'industry+work_content': 5,
+    work_content: 1,
+  }
+  const recall = recallReasons({ missedSignals })
+  assert.deepEqual(
+    recall.grouped.map(r => r.label),
+    [
+      '三项均缺',
+      '缺岗位和行业',
+      '缺岗位和工作内容',
+      '缺行业和工作内容',
+      '仅缺岗位',
+      '仅缺行业',
+      '仅缺工作内容',
+      '三项均有',
+    ],
+  )
+  assert.deepEqual(
+    recall.individual.map(r => r.label),
+    ['缺岗位', '缺行业', '缺工作内容', '三项均有'],
+  )
+  const reversed = Object.fromEntries(Object.entries(missedSignals).reverse())
+  assert.deepEqual(recallReasons({ missedSignals: reversed }), recall)
+})
+
+test('qualification lists required criteria in job order and occupational sources before supplements', () => {
+  assert.deepEqual(orderedCounts({ 成都: 39, 本科: 1, 其他: 3 }, ['本科', '成都']), [
+    ['本科', 1],
+    ['成都', 39],
+    ['其他', 3],
+  ])
+  const checks = qualificationReasons({
+    occupationRejected: 16,
+    occupationSources: {
+      vector: 10,
+      'lexical+skill': 1,
+      industry: 1,
+      position: 1,
+      fallback: 1,
+      'position+industry': 2,
+    },
+    occupationChannels: { vector: 10, skill: 1, lexical: 1, industry: 3, position: 3 },
+  })
+  assert.deepEqual(
+    checks.grouped.map(r => r.label),
+    ['岗位', '行业与业务', '岗位和行业与业务', '仅语义', '关键词和标准技能', '兜底核验'],
+  )
+  assert.deepEqual(
+    checks.individual.map(r => r.label),
+    ['岗位', '行业与业务', '关键词', '标准技能', '语义', '兜底核验'],
+  )
+})
+
+test('city verdicts distinguish missing evidence, known conflicts and older undifferentiated counts', () => {
+  const failure = details =>
+    failedRequirements(
+      {
+        hardReasons: { 成都: 3 },
+        hardReasonDetails: { 成都: details },
+      },
+      [],
+    )[0]
+  assert.equal(failure({ city_both_mismatch: 3 }).label, '不符合城市要求「成都」')
+  assert.equal(failure({ city_intent_unknown: 3 }).label, '无法确认符合城市要求「成都」')
+  const mixed = failure({ city_both_unknown: 2, city_both_mismatch: 1 })
+  assert.equal(mixed.label, '未通过城市要求「成都」')
+  assert.deepEqual(mixed.details, [
+    { label: '所在地和期望城市均不符', people: 1 },
+    { label: '所在地和期望城市均未知', people: 2 },
+  ])
+  assert.equal(failure(undefined).label, '未通过条件「成都」')
+  assert.deepEqual(failure({ city_both_mismatch: 2 }).details, [])
+})
+
+test('semantic recall differentiates partial service from successful empty results', () => {
+  const stats = { vectorBackend: 'milvus', vectorQueries: 4, vectorSucceeded: 2, vectorStatus: 'partial' }
+  assert.match(
+    semanticRecall({ ...stats, vectorStatus: 'ok', vectorQueries: 1, vectorSucceeded: 1 }).detail,
+    /整岗查询成功/,
+  )
+  assert.match(semanticRecall(stats).detail, /Milvus.*4 个片段中 2 个查询成功/)
+  assert.match(semanticRecall(stats).warning, /可能不全/)
+  assert.match(semanticRecall({ ...stats, vectorStaleCount: 2 }).detail, /2 位人才的旧版语义匹配/)
+  assert.match(semanticRecall({ ...stats, vectorStop: 'deadline' }).detail, /查询超时/)
+  const delayed = semanticRecall({
+    ...stats,
+    vectorSucceeded: 4,
+    vectorExpansions: 2,
+    vectorStop: 'deadline',
+  })
+  assert.match(delayed.detail, /首轮查询已完成.*扩展查询超时/)
+  assert.match(delayed.warning, /保留首轮/)
+  assert.match(
+    semanticRecall({ ...stats, vectorStatus: 'unavailable', vectorSucceeded: 0 }).warning,
+    /仅展示其他渠道/,
+  )
+  for (const vectorStatus of ['ok', 'empty', 'no_query', 'disabled', 'skipped']) {
+    assert.equal(semanticRecall({ ...stats, vectorStatus }).warning, undefined)
+  }
+  assert.match(semanticRecall({ ...stats, vectorStatus: 'skipped' }).detail, /已跳过本次召回/)
+  assert.match(semanticRecall({ ...stats, vectorStatus: 'empty' }).detail, /未召回/)
+})
+
+test('semantic recall uses the response provider without exposing unknown identifiers', () => {
+  assert.match(semanticRecall({ vectorBackend: 'milvus', vectorStatus: 'ok' }).detail, /Milvus/)
+  assert.doesNotMatch(
+    semanticRecall({ vectorBackend: 'private-endpoint', vectorStatus: 'ok' }).detail,
+    /private-endpoint|Milvus/,
+  )
+  assert.equal(semanticRecall({ vectorCount: 0 }), undefined)
+  assert.equal(semanticRecall(null), undefined)
+})
+
+test('semantic retrieval shows strongest real pair per type without trace identifiers', () => {
+  const pair = { jobSegmentId: 'j-trace', talentSegmentId: 't-trace', vectorType: 'work', score: 0.81 }
+  const shown = semanticSources([pair, { ...pair, score: 0.79 }, { ...pair, vectorType: 'project' }])
+  assert.equal(shown.labels, '工作经历、项目经历')
+  assert.match(shown.detail, /工作经历 0.810/)
+  assert.doesNotMatch(shown.detail, /0.790|j-trace|t-trace/)
+  assert.equal(semanticSources([{ ...pair, jobSegmentId: '' }]), undefined)
+  assert.equal(semanticSources(undefined), undefined)
+})
 
 test('project links keep full BIGINT precision', () => {
   const id = '9007199254740993123'
   assert.deepEqual(recommendationTarget(undefined, undefined, undefined), { type: 'none' })
   assert.deepEqual(recommendationTarget(id, undefined, undefined), { type: 'project', id })
 })
+test('one selection has the requested project and its live page or no page while pending', () => {
+  const project = { id: '9007199254740993123', ready: true }
+  const page = { jobId: project.id, archived: false }
+  assert(validSelection(project.id, project, page))
+  assert(!validSelection(project.id, project, null))
+  assert(!validSelection(project.id, project, { ...page, archived: true }))
+  assert(!validSelection(project.id, project, { ...page, jobId: '9007199254740993124' }))
+  assert(!validSelection('8', project, page))
+  assert(validSelection(project.id, { ...project, ready: false }, null))
+  assert(!validSelection(project.id, { ...project, ready: false }, page))
+})
 test('bad links never silently fall back to the first project', () => {
-  for (const args of [['0'], [['1', '2']], [''], [null], [undefined, '1.1'], ['2', undefined, 'true'], ['2', '4', 'yes']]) {
+  for (const args of [
+    ['0'],
+    [['1', '2']],
+    [''],
+    [null],
+    [undefined, '1.1'],
+    ['2', undefined, 'true'],
+    ['2', '4', 'yes'],
+  ]) {
     assert.equal(recommendationTarget(...args).type, 'invalid')
   }
 })
 test('retired snapshot and mixed links never load recommendation results', () => {
-  for (const params of [[undefined, '9', 'true'], ['1', '9'], ['1', undefined, 'true'], ['1', '9', 'false']]) {
+  for (const params of [
+    [undefined, '9', 'true'],
+    ['1', '9'],
+    ['1', undefined, 'true'],
+    ['1', '9', 'false'],
+  ]) {
     assert.equal(recommendationTarget(...params).type, 'invalid')
   }
 })
 test('selection outside the searched or paginated project list is explicit', () => {
-  assert.equal(projectOutsideList('9', [{id: '8'}], false, ''), true)
+  assert.equal(projectOutsideList('9', [{ id: '8' }], false, ''), true)
   assert.equal(projectOutsideList('9', [], false, ''), true)
-  assert.equal(projectOutsideList('9', [{id: '9'}], false, ''), false)
+  assert.equal(projectOutsideList('9', [{ id: '9' }], false, ''), false)
   assert.equal(projectOutsideList('9', [], true, ''), false)
   assert.equal(projectOutsideList(undefined, [], false, ''), false)
   assert.equal(projectOutsideList('9', [], false, 'offline'), false)
@@ -38,15 +242,10 @@ test('late feedback for the same person in another project/window is not painted
   assert.deepEqual(current.items[0].feedback, [feedback])
 })
 
-test('confirmed missing/stale windows invalidate, but transient poll errors keep current results', () => {
-  for (const status of [404, 409]) {
-    assert.equal(windowFailure(status, true), 'invalidate')
-    assert.equal(windowFailure(status, false), 'invalidate')
-  }
-  for (const status of [undefined, 0, 429, 500, 503]) {
-    assert.equal(windowFailure(status, true), 'retain')
-    assert.equal(windowFailure(status, false), 'report')
-  }
+test('recommendation pagination has 25 pages of 20 and safely handles invalid links', () => {
+  for (const input of [undefined, '', '0', '-1', '1.5', ['2']]) assert.equal(candidatePageNumber(input), 1)
+  assert.equal(candidatePageNumber('2'), 2)
+  assert.equal(candidatePageNumber('99999999'), 25)
 })
 
 test('missing legacy ranking detail is distinct from zero verified ranking hits', () => {
@@ -56,19 +255,96 @@ test('missing legacy ranking detail is distinct from zero verified ranking hits'
   assert.equal(matchedCount([1, 2, 0]), 3)
 })
 
-test('relative ranking explains the deciding rule and never credits a tie or missing data', () => {
-  const candidate = (preferredHits, tagHits, intentStatus = 'unknown') => ({ preferredHits, tagHits, intentStatus })
-  const leader = candidate([1, 0, 0], [0, 1, 0])
-  assert.deepEqual(rankingAdvantage(leader, candidate([1, 0, 0], [0, 0, 0], 'aligned')),
-    { tier: 'tag', priority: 2, text: '多命中 1 项常规级加分项' })
-  assert.equal(rankingAdvantage(leader, candidate([0, 0, 1], [9, 9, 9]))?.tier, 'preferred')
-  assert.equal(rankingAdvantage(leader, { ...leader, intentStatus: 'different' })?.tier, 'intent')
-  assert.equal(rankingAdvantage(leader, leader), null)
-  assert.equal(rankingAdvantage(leader, candidate([], [0, 0, 0])), null)
+test('visible tier totals count ranking groups once and keep unknown and declaration-only items out of hits', () => {
+  const hard = { required: true, tier: 'hard', state: 'supported', evidence: [{ snippet: '本科' }] }
+  const ranked = { ...hard, required: false, tier: 'preferred', useRank: true, experienceGroup: 'g' }
+  const missing = { ...ranked, state: 'partial', evidence: [] }
+  const bonus = { ...ranked, tier: 'tag' }
+  const requirements = [
+    hard,
+    ranked,
+    missing,
+    { ...ranked, experienceGroup: null },
+    bonus,
+    { ...ranked, use: 'review', experienceGroup: 'review' },
+    { ...bonus, use: 'opportunity', experienceGroup: 'opportunity' },
+    { ...bonus, useRank: false, experienceGroup: 'manual' },
+  ]
+  assert.deepEqual(conditionSummary({ requirements }), {
+    hard: { count: 1, total: 1, unknown: [] },
+    preferred: { count: 1, total: 2 },
+    bonus: { count: 1, total: 1 },
+  })
+  assert.deepEqual(conditionSummary({ requirements: [], tagHits: [0, 0, 1] }, { bonus: ['A', 'B'] }).bonus, {
+    count: 1,
+    total: 2,
+  })
 })
 
-test('recommendation cards require explicit proof for every hard qualification', () => {
-  const passed = { required: true, state: 'supported', evidence: [{}] }
+test('career excerpts keep each position with its original record, without repeating the same quote', () => {
+  const proof = {
+    resumeId: '3',
+    revision: 1,
+    sourceType: 'resume_work_experience',
+    recordId: '15',
+    snippet: '3.定期拜访客户',
+  }
+  const position = { target: '销售', matched: '销售顾问', evidence: { ...proof, snippet: '销售顾问' } }
+  const reasons = [
+    { kind: 'position', label: '销售顾问', entries: [position] },
+    {
+      kind: 'work_content',
+      label: '客户拜访',
+      entries: [
+        { evidence: proof },
+        { evidence: proof },
+        { evidence: { ...proof, recordId: '16' }, experienceLabel: '客户经理' },
+        { evidence: { ...proof, snippet: '续签合同' } },
+      ],
+    },
+  ]
+  assert.deepEqual(
+    reasonExcerpts(reasons).map(({ experience, lines }) => [experience, lines]),
+    [
+      ['销售顾问', ['定期拜访客户', '续签合同']],
+      ['客户经理', ['定期拜访客户']],
+    ],
+  )
+})
+
+test('duplicate age and tenure clauses count once per field while retaining every bound', () => {
+  const passed = { required: true, state: 'supported', evidence: [{ snippet: '简历原文' }] }
+  const age = { ...passed, facetCode: 'BASIC.AGE' }
+  const years = { ...passed, facetCode: 'BASIC.WORK_MONTHS' }
+  const requirements = [age, { ...age }, years, { ...years }]
+  assert.deepEqual(conditionSummary({ requirements }).hard, { count: 2, total: 2, unknown: [] })
+  requirements[1] = { ...age, allowUnknown: true, state: 'unknown', evidence: [] }
+  assert.deepEqual(conditionSummary({ requirements }).hard, { count: 1, total: 2, unknown: ['年龄'] })
+  requirements[3] = { ...years, state: 'gap', evidence: [] }
+  assert.equal(hardChecks(requirements).qualified, false)
+  assert.equal(conditionSummary({ requirements }).hard.count, 0)
+})
+
+test('legacy results with unknown excluded stages stay eligible without contributing to hits', () => {
+  const rules = ['不接受实习生', '不接受应届生'].map(requirement => ({
+    required: true,
+    facetName: '求职阶段',
+    requirement,
+    state: 'unknown',
+    allowUnknown: true,
+    evidence: [],
+  }))
+  assert.equal(hardChecks(rules).qualified, true)
+  assert.deepEqual(conditionSummary({ requirements: rules }).hard, {
+    count: 0,
+    total: 2,
+    unknown: ['求职阶段'],
+  })
+  assert.equal(hardChecks([rules[0], { ...rules[1], state: 'gap' }]).qualified, false)
+})
+
+test('hard qualifications require proof unless the result allows an unknown value', () => {
+  const passed = { required: true, state: 'supported', evidence: [{ snippet: '本科毕业' }] }
   assert.equal(hardChecks([]).qualified, false)
   assert.equal(hardChecks([passed]).qualified, true)
   for (const state of ['gap', 'unknown', 'partial']) {
@@ -76,51 +352,250 @@ test('recommendation cards require explicit proof for every hard qualification',
   }
   assert.equal(hardChecks([passed, { ...passed, evidence: [] }]).qualified, false)
   assert.equal(hardChecks([passed, { required: false, state: 'unknown', evidence: [] }]).qualified, true)
+  const unknown = { required: true, allowUnknown: true, state: 'unknown', evidence: [] }
+  const demographics = [
+    { ...unknown, facetCode: 'BASIC.GENDER' },
+    { ...unknown, facetCode: 'BASIC.AGE' },
+  ]
+  const requirements = [passed, ...demographics]
+  assert.equal(hardChecks(requirements).qualified, true)
+  assert.deepEqual(hardChecks(requirements).passed, [passed])
+  assert.deepEqual(conditionSummary({ requirements }).hard, { count: 1, total: 3, unknown: ['性别', '年龄'] })
+  for (const state of ['gap', 'partial', 'supported']) {
+    assert.equal(hardChecks([passed, { ...demographics[0], state }]).qualified, false)
+  }
+})
+
+test('legacy separate required rules cannot silently lose a result', () => {
+  const item = { required: true, tier: 'hard', state: 'supported', evidence: [{ snippet: 'Paris, France' }] }
+  const residence = { ...item, requirementId: '1', facetCode: 'BASIC.LOCATION' }
+  const city = {
+    ...item,
+    requirementId: '2',
+    facetCode: 'INTENT.CITY',
+    evidence: [{ snippet: '期望城市为上海市' }],
+  }
+  const checks = {
+    hasEffectiveCriteria: true,
+    hasQualificationRules: true,
+    criteria: { rules: [residence, city] },
+  }
+  const show = requirements =>
+    showRecommendedCandidate(
+      { requirements, occupationalMatches: [{ evidence: { snippet: 'Technical Sales' } }] },
+      checks,
+    )
+  assert.equal(show([residence, city]), true)
+  assert.equal(show([city]), false)
+  assert.equal(show([residence, { ...city, state: 'unknown', evidence: [] }]), false)
+  assert.equal(show([{ ...residence, state: 'gap' }, city]), false)
 })
 
 test('a verified same-experience group is one ranking unit; unrelated same-text conditions stay distinct', () => {
-  const rule = { tier: 'preferred', required: false, state: 'supported', evidence: [{}], priority: 2 }
+  const rule = {
+    tier: 'preferred',
+    required: false,
+    state: 'supported',
+    evidence: [{ snippet: '本科毕业' }],
+    priority: 2,
+  }
   const group = { ...rule, experienceGroup: 'inventory', requirementId: '1', requirement: '库存盘点' }
   const companion = { ...group, priority: 3, requirementId: '2', requirement: '货架数据维护' }
   const independent = { ...rule, requirementId: '3', requirement: '库存盘点' }
   const manual = { ...rule, requirementId: '4', use: 'review' }
   const units = verifiedRankingUnits([group, companion, independent, manual], 'preferred')
   assert.deepEqual(units, [
-    { key: 'group:inventory', label: '库存盘点 + 货架数据维护（同段经历，计 1 项）', priority: 3 },
-    { key: 'rule:3', label: '库存盘点', priority: 2 },
+    {
+      key: 'group:inventory',
+      label: '库存盘点、货架数据维护',
+      requirements: [group, companion],
+      priority: 3,
+    },
+    { key: 'rule:3', label: '库存盘点', requirements: [independent], priority: 2 },
   ])
   assert.deepEqual(verifiedRankingUnits([group, { ...companion, state: 'partial' }], 'preferred'), [])
 })
 
-test('occupation filters require proof from the configured hard or preferred condition, not incidental tags', async () => {
-  const { hasOccupationalCondition } = await import('../src/views/recommendations/reviewPresentation.ts')
-  const proof = [{ snippet: '本人负责门店排班' }]
-  const preferred = { tier: 'preferred', useRank: true, state: 'supported', facetCode: 'ROLE.FUNCTION', evidence: proof }
-  const review = { tier: 'preferred', use: 'review', state: 'supported', facetCode: 'INDUSTRY.EMPLOYER', evidence: proof }
-  const tag = { tier: 'tag', state: 'supported', facetCode: 'INDUSTRY.EMPLOYER', evidence: proof }
-  assert.equal(hasOccupationalCondition([preferred], 'role', true), true)
-  assert.equal(hasOccupationalCondition([review, tag], 'industry', true), false)
-  assert.equal(hasOccupationalCondition([{ ...preferred, state: 'unknown' }], 'role'), true)
-  assert.equal(hasOccupationalCondition([{ ...preferred, state: 'unknown' }], 'role', true), false)
-  const group = { required: true, state: 'supported', evidence: proof, terms: [
-    { state: 'unknown', facetCode: 'INDUSTRY.EMPLOYER', evidence: [] },
-    { state: 'supported', facetCode: 'ROLE.POSITION', evidence: proof },
-  ] }
-  assert.equal(hasOccupationalCondition([group], 'role', true), true)
-  assert.equal(hasOccupationalCondition([group], 'industry', true), false)
+test('shared experience counts distinct occupational dimensions on the same resume revision and record', async () => {
+  const { sharedExperienceDimensions } = await import('../src/views/recommendations/reviewPresentation.ts')
+  const source = {
+    resumeId: '1',
+    revision: 2,
+    sourceType: 'resume_work_experience',
+    recordId: '31',
+    snippet: '销售部',
+  }
+  const position = { dimension: 'position', evidence: source }
+  const work = {
+    dimension: 'work_content',
+    evidence: { ...source, recordId: '32' },
+    additionalMatches: [{ evidence: source }, { evidence: source }],
+  }
+  assert.equal(sharedExperienceDimensions([position, work]), 2)
+  assert.equal(sharedExperienceDimensions([work]), 1)
+  assert.equal(sharedExperienceDimensions([{ ...position, evidence: { ...source, snippet: '' } }]), 0)
+  for (const different of [
+    { recordId: '33' },
+    { revision: 1 },
+    { resumeId: '2' },
+    { sourceType: 'resume_project_experience' },
+    { sourceType: 'resume_intent' },
+  ]) {
+    assert.equal(
+      sharedExperienceDimensions([
+        position,
+        { dimension: 'industry', evidence: { ...source, ...different } },
+      ]),
+      1,
+    )
+  }
 })
 
-test('published ranking-only recommendations never require soft hits, but unknown hard evidence remains hidden', () => {
+test('related candidates need a result for every hard condition, with a specific exception for allowed unknowns', () => {
   const rankOnly = { hasEffectiveCriteria: true, hasQualificationRules: false }
   const withGate = { ...rankOnly, hasQualificationRules: true }
   const noRules = { ...rankOnly, hasEffectiveCriteria: false }
   const miss = { required: false, tier: 'preferred', state: 'gap', evidence: [] }
-  const hard = { required: true, state: 'supported', evidence: [{}] }
-  assert.equal(showRecommendedCandidate([miss], rankOnly), true)
-  assert.equal(showRecommendedCandidate([], noRules), false)
-  assert.equal(showRecommendedCandidate([hard], noRules), false)
-  assert.equal(showRecommendedCandidate([miss], withGate), false)
-  assert.equal(showRecommendedCandidate([hard, miss], withGate), true)
-  assert.equal(showRecommendedCandidate([{ ...hard, state: 'unknown' }], rankOnly), false)
-  assert.equal(showRecommendedCandidate([miss], {}), false)
+  const hard = {
+    required: true,
+    requirementId: '12',
+    state: 'supported',
+    evidence: [{ snippet: '本科毕业' }],
+  }
+  const match = { dimension: 'position', evidence: { snippet: '销售主管' } }
+  const related = requirements => ({ requirements, occupationalMatches: [match] })
+  assert.equal(showRecommendedCandidate(related([miss]), rankOnly), true)
+  assert.equal(showRecommendedCandidate(related([]), noRules), false)
+  assert.equal(showRecommendedCandidate(related([hard]), noRules), false)
+  assert.equal(showRecommendedCandidate(related([miss]), withGate), false)
+  assert.equal(showRecommendedCandidate(related([hard, miss]), withGate), true)
+  assert.equal(showRecommendedCandidate(related([{ ...hard, state: 'unknown' }]), rankOnly), false)
+  assert.equal(
+    showRecommendedCandidate(related([{ ...hard, evidence: [{ snippet: ' ' }] }]), withGate),
+    false,
+  )
+  assert.equal(showRecommendedCandidate(related([miss]), {}), false)
+  assert.equal(showRecommendedCandidate({ requirements: [hard], occupationalMatches: [] }, withGate), false)
+  const criteria = { rules: ['12', '13'].map(requirementId => ({ requirementId, tier: 'hard' })) }
+  assert.equal(showRecommendedCandidate(related([hard]), { ...withGate, criteria }), false)
+  assert.equal(
+    showRecommendedCandidate(related([hard, { ...hard, requirementId: '13' }]), { ...withGate, criteria }),
+    true,
+  )
+  const unknown = {
+    ...hard,
+    requirementId: '13',
+    facetCode: 'BASIC.AGE',
+    state: 'unknown',
+    evidence: [],
+    allowUnknown: true,
+  }
+  assert.equal(showRecommendedCandidate(related([hard, unknown]), { ...withGate, criteria }), true)
+  assert.equal(
+    showRecommendedCandidate(related([hard, { ...unknown, allowUnknown: false }]), { ...withGate, criteria }),
+    false,
+  )
+  assert.equal(
+    showRecommendedCandidate(related([hard, { ...unknown, state: 'gap' }]), { ...withGate, criteria }),
+    false,
+  )
+  assert.equal(
+    showRecommendedCandidate(related([hard, { ...unknown, state: 'supported' }]), { ...withGate, criteria }),
+    false,
+  )
+})
+
+test('capsules require candidate quotes, distinguish transferable experience, and retain distinct evidence', () => {
+  const evidence = {
+    resumeId: '1',
+    revision: 1,
+    sourceType: 'resume_work_experience',
+    recordId: '5',
+    snippet: '长期维护渠道客户',
+  }
+  const duty = {
+    target: '渠道管理',
+    evidence,
+    matched: '渠道经营',
+    relation: 'experience',
+    workBasis: 'job_duty',
+    dimension: 'work_content',
+  }
+  const rule = { tier: 'preferred', state: 'supported', requirement: duty.target, evidence: [evidence] }
+  const group = { ...rule, experienceGroup: 'sales', requirement: '带教' }
+  const rules = [
+    rule,
+    { ...rule, state: 'partial', requirement: '管理团队' },
+    { ...rule, requirement: '驾照', evidence: [{ ...evidence, snippet: ' ' }] },
+    group,
+    { ...group, requirement: '培训' },
+    { ...rule, tier: 'tag', use: 'review', requirement: '招聘标签' },
+  ]
+  const reasons = candidateReasons({
+    occupationalMatches: [{ ...duty, additionalMatches: [duty] }],
+    requirements: rules,
+  })
+  assert.deepEqual(
+    reasons.map(({ caption, label }) => [caption, label]),
+    [
+      ['职责相符', '渠道管理'],
+      ['优先 · 同段经历', '带教、培训'],
+    ],
+  )
+  assert.deepEqual(
+    reasons.map(reason => reason.entries.length),
+    [1, 2],
+  )
+  assert.equal(reasons[1].entries[1].evidence.snippet, evidence.snippet)
+  const practice = { ...duty, workBasis: 'role_practice' }
+  assert.equal(candidateReasons({ occupationalMatches: [practice], requirements: [] })[0].label, '渠道经营')
+  assert.deepEqual(
+    candidateReasons({
+      requirements: [
+        { ...group, evidence: [] },
+        { ...group, requirement: '联名推广' },
+      ],
+    }),
+    [],
+  )
+})
+
+test('a preferred alternative credits only the supported job and reuses the position quote', () => {
+  const proof = {
+    resumeId: '2',
+    revision: 1,
+    sourceType: 'resume_work_experience',
+    recordId: '12',
+    snippet: '销售顾问',
+  }
+  const rule = {
+    requirementId: '1',
+    tier: 'preferred',
+    state: 'supported',
+    requirement: '销售岗任职 或 检测行业经历',
+    evidence: [proof],
+    operator: 'any',
+    terms: [
+      { requirement: '销售岗', state: 'supported', evidence: [proof] },
+      { requirement: '检测', state: 'unknown', evidence: [] },
+    ],
+  }
+  const candidate = { requirements: [rule], occupationalMatches: [] }
+  assert.deepEqual(
+    candidateReasons(candidate).map(reason => reason.label),
+    ['销售岗'],
+  )
+  candidate.occupationalMatches.push({
+    dimension: 'position',
+    relation: 'role_family',
+    target: '销售岗',
+    matched: '销售顾问',
+    evidence: proof,
+  })
+  const reasons = candidateReasons(candidate)
+  assert.deepEqual(
+    reasons.map(({ caption, label }) => [caption, label]),
+    [['相近岗位 · 优先', '销售顾问']],
+  )
+  assert.deepEqual(reasonExcerpts(reasons), [])
 })

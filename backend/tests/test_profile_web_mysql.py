@@ -4,13 +4,14 @@ from datetime import date, datetime
 from unittest.mock import Mock
 from uuid import uuid4
 
+from fastapi.testclient import TestClient
+from sqlalchemy import delete, insert, update
+
 from app.apps.web.main import create_app
 from app.core.config import Settings
 from app.core.database.engine import database_engine
-from app.models.resume import resume
+from app.models.resume import resume, resume_archive_state
 from app.models.talent import talent, talent_portrait, talent_resume
-from fastapi.testclient import TestClient
-from sqlalchemy import delete, insert, update
 
 
 @unittest.skipUnless(
@@ -32,9 +33,14 @@ class ProfileWebMySQLTests(unittest.TestCase):
                     sha256="d" * 64,
                     status=3,
                     fetched_at=datetime(2026, 12, 1),
-                    confirmed_at=datetime(2026, 12, 1),
                 )
             ).inserted_primary_key[0]
+            c.execute(
+                insert(resume_archive_state).values(
+                    resume_id=self.resume_id,
+                    confirmed_at=datetime(2026, 12, 1),
+                )
+            )
             self.owner = c.execute(
                 insert(talent).values(
                     resume_primary_id=self.resume_id,
@@ -76,6 +82,11 @@ class ProfileWebMySQLTests(unittest.TestCase):
                 delete(talent_resume).where(talent_resume.c.talent_id == self.owner)
             )
             c.execute(delete(talent).where(talent.c.id == self.owner))
+            c.execute(
+                delete(resume_archive_state).where(
+                    resume_archive_state.c.resume_id == self.resume_id
+                )
+            )
             c.execute(delete(resume).where(resume.c.id == self.resume_id))
 
     def test_pending_portrait_unchanged_by_rejected_rebuilds(self):
@@ -119,7 +130,9 @@ class ProfileWebMySQLTests(unittest.TestCase):
                 )
             )
             c.execute(
-                update(resume).where(resume.c.id == self.resume_id).values(revision=1)
+                update(resume_archive_state)
+                .where(resume_archive_state.c.resume_id == self.resume_id)
+                .values(revision=1)
             )
         for path in (
             self.path,

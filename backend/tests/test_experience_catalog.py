@@ -7,7 +7,7 @@ from app.common.util.experience_catalog import (
     industry_pattern,
     position_clues,
 )
-from app.dao.talent_profile import _add_experience_candidate, _related_industry_codes
+from app.dao.talent.profile import _add_experience_candidate, _related_industry_codes
 
 
 class ExperienceCatalogTests(unittest.TestCase):

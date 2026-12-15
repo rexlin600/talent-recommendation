@@ -4,7 +4,7 @@ from datetime import date
 
 from app.common.util.resume_file_util import SourceText
 from app.common.util.resume_mapping_util import map_local_profile
-from app.services.talent.profile_intent_facts import intent_facts
+from app.services.talent.profile.intent_facts import intent_facts
 
 
 def frozen_intents(*rows):

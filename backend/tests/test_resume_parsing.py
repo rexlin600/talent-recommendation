@@ -2,7 +2,7 @@ import json
 import os
 import re
 import unittest
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from email.message import EmailMessage
 from io import BytesIO
@@ -30,16 +30,19 @@ from app.common.util.resume_mapping_util import (
 from app.core.config import Settings
 from app.exception.resume_errors import CloudError
 from app.prompts.resume import ResumePrompt, read_prompt
+from app.schemas.resume.parsing import ParseStageConsumption
 from app.schemas.resume.profile import ResumeProfile
 from app.services.resume.cloud import CloudResume
+from app.services.resume.parse_consumption import measure_stage
 from app.services.resume.parsing import Parser
+from tests.resume_settings import ResumeTestSettings
 
 
 class ResumeParsingTests(unittest.TestCase):
     def setUp(self):
         self.engine = create_engine("sqlite://")
         self.addCleanup(self.engine.dispose)
-        self.parser = Parser(Settings(_env_file=None), self.engine)
+        self.parser = Parser(ResumeTestSettings(), self.engine)
 
     def parse(self, blob, suffix, **record):
         return self.parser.parse({"id": 1, "file_extension": suffix, **record}, 1, blob)
@@ -55,6 +58,11 @@ class ResumeParsingTests(unittest.TestCase):
         )
         profile = result.profile
         self.assertIsNone(result.failure_code)
+        self.assertEqual(result.parsing.total_tokens, 0)
+        self.assertEqual(result.mapping.total_tokens, 0)
+        self.assertLessEqual(result.parsing.started_at, result.parsing.finished_at)
+        self.assertLessEqual(result.parsing.finished_at, result.mapping.started_at)
+        self.assertLessEqual(result.mapping.started_at, result.mapping.finished_at)
         self.assertEqual(result.warnings, [])
         self.assertEqual(profile.contacts[0].value, "13800138000")
         self.assertEqual(profile.work[0].start_date, date(2021, 1, 1))
@@ -417,7 +425,9 @@ class ResumeParsingTests(unittest.TestCase):
         self.assertIs(profile.education[0].is_full_time, False)
         self.assertIs(profile.education[0].is_unified_admission, True)
         self.assertEqual(
-            {item.field: item.quote for item in proof}["education.0.isUnifiedAdmission"],
+            {item.field: item.quote for item in proof}[
+                "education.0.isUnifiedAdmission"
+            ],
             "统招",
         )
         self.assertTrue(all(item.quote in content for item in proof))
@@ -1005,6 +1015,33 @@ class ResumeParsingTests(unittest.TestCase):
         for section in manual_schema["$defs"].values():
             for field in DO_NOT_PREDICT:
                 section["properties"].pop(field, None)
+        # Compare all constraints independently of labels used only in the API.
+        # The parser should receive exactly the three field-level extraction hints.
+        hints = {
+            (section, key): spec["description"]
+            for section, model in schema["$defs"].items()
+            for key, spec in model["properties"].items()
+            if "description" in spec
+        }
+        expected = {
+            ("Basic", "genderCode"),
+            ("Education", "isUnifiedAdmission"),
+            ("Intent", "expectedCityCode"),
+        }
+        self.assertEqual(
+            hints,
+            {
+                (section, key): manual_schema["$defs"][section]["properties"][key][
+                    "description"
+                ]
+                for section, key in expected
+            },
+        )
+        for contract in (schema, manual_schema):
+            for model in [contract, *contract["$defs"].values()]:
+                model.pop("description", None)
+                for spec in model["properties"].values():
+                    spec.pop("description", None)
         self.assertEqual(schema, manual_schema)
 
         for request, response in zip(examples[::2], examples[1::2], strict=True):
@@ -1063,11 +1100,7 @@ class ResumeCloudFilesContractTests(unittest.TestCase):
         engine = create_engine("sqlite://")
         self.addCleanup(engine.dispose)
         if settings is None:
-            settings = Settings(
-                _env_file=None,
-                dashscope_api_key="synthetic-key",
-                dashscope_compatible_base_url="https://cloud.example.invalid/compatible-mode/v1",
-            )
+            settings = ResumeTestSettings(dashscope_api_key="synthetic-key")
         return CloudResume(settings, engine, transport=httpx.MockTransport(handler))
 
     def test_resume_environment_controls_cloud_request_parameters(self):
@@ -1085,32 +1118,69 @@ class ResumeCloudFilesContractTests(unittest.TestCase):
             "RESUME_MAPPING_ENABLE_THINKING": "true",
         }
         payloads = []
+        elapsed = 0.0
 
         def handler(request):
+            nonlocal elapsed
             if request.url.path.endswith("/chat/completions"):
                 self.assertEqual(request.method, "POST")
                 payloads.append(json.loads(request.content))
+                elapsed += 2
+                usage = [
+                    {"prompt_tokens": 80, "completion_tokens": 20, "total_tokens": 100},
+                    {"total_tokens": 200},
+                    {"prompt_tokens": 250, "completion_tokens": 50},
+                    {"input_tokens": 200, "output_tokens": 50},
+                ][len(payloads) - 1]
                 return httpx.Response(
                     200,
-                    json={"choices": [{"message": {"content": "{}"}}]},
+                    json={"choices": [{"message": {"content": "{}"}}], "usage": usage},
                 )
             if request.method == "POST":
+                elapsed += 10
                 return httpx.Response(200, json={"id": "file-upload"})
             if request.method == "GET":
+                elapsed += 1
                 return httpx.Response(200, json={"status": "processed"})
             self.assertEqual(request.method, "DELETE")
+            elapsed += 5
             return httpx.Response(200, json={"deleted": True})
 
         with patch.dict(os.environ, environment, clear=True):
             settings = Settings(_env_file=None)
         self.assertTrue(settings.resume_parser_cloud_enabled)
         cloud = self.cloud(handler, settings=settings)
-        with patch.object(cloud, "_deadline", return_value=monotonic() + 10):
-            cloud.vision(7, b"test image", "image/jpeg")
-            cloud.document({"id": 12}, 7, b"test document", "pdf")
-            cloud.mapping(7, "synthetic instruction", "synthetic source")
-            cloud.mapping(7, "synthetic instruction", "synthetic source", repair=True)
+        parsing = ParseStageConsumption()
+        mapping = ParseStageConsumption()
+        start = datetime(2026, 12, 11, 4, tzinfo=UTC)
+        with (
+            patch.object(cloud, "_deadline", return_value=monotonic() + 10),
+            patch("app.services.resume.parse_consumption.datetime") as clock,
+        ):
+            clock.now.side_effect = lambda tz: (
+                start + timedelta(seconds=elapsed)
+            ).astimezone(tz)
+            with measure_stage(parsing):
+                cloud.vision(7, b"test image", "image/jpeg")
+                cloud.document({"id": 12}, 7, b"test document", "pdf")
+            with measure_stage(mapping):
+                cloud.mapping(7, "synthetic instruction", "synthetic source")
+                cloud.mapping(
+                    7, "synthetic instruction", "synthetic source", repair=True
+                )
 
+        self.assertEqual(parsing.started_at, start)
+        self.assertEqual(parsing.finished_at, start + timedelta(seconds=20))
+        self.assertEqual(mapping.started_at, parsing.finished_at)
+        self.assertEqual(mapping.finished_at, start + timedelta(seconds=24))
+        self.assertEqual(
+            parsing.token_usage,
+            {"input_tokens": None, "output_tokens": None, "total_tokens": 300},
+        )
+        self.assertEqual(
+            mapping.token_usage,
+            {"input_tokens": 450, "output_tokens": 100, "total_tokens": 550},
+        )
         self.assertEqual(
             [(payload["model"], payload["max_tokens"]) for payload in payloads],
             [
@@ -1195,14 +1265,20 @@ class ResumeCloudFilesContractTests(unittest.TestCase):
             )
 
         cloud = self.cloud(handler)
+        mapping = ParseStageConsumption()
         with (
             patch.object(cloud, "_deadline", return_value=monotonic() + 30),
             self.assertLogs("app.services.resume.cloud", level="INFO") as logs,
+            measure_stage(mapping),
         ):
             self.assertEqual(
                 cloud.mapping(7, "private-instruction", "private-resume-text"),
                 ("private-model-output", False),
             )
+        self.assertEqual(
+            mapping.token_usage,
+            {"input_tokens": None, "output_tokens": None, "total_tokens": None},
+        )
         self.assertEqual(len(logs.records), 1)
         log = logs.records[0].getMessage()
         for part in (
@@ -1558,11 +1634,7 @@ class ResumeCloudFilesContractTests(unittest.TestCase):
         engine = create_engine("sqlite://")
         self.addCleanup(engine.dispose)
         cloud = CloudResume(
-            Settings(
-                _env_file=None,
-                dashscope_api_key="synthetic-key",
-                dashscope_compatible_base_url="https://cloud.example.invalid/compatible-mode/v1",
-            ),
+            ResumeTestSettings(dashscope_api_key="synthetic-key"),
             engine,
             transport=httpx.MockTransport(handler),
         )

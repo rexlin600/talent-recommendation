@@ -1,13 +1,13 @@
 from unittest import TestCase
 
 from app.common.facets import FACETS, RISK_FACETS, aggregate_verdict, facet_for_job_kind
-from app.services.talent.profile_facet_projection import (
+from app.services.talent.profile.facet_projection import (
     FACET_COVERAGE,
     FACET_FACT,
     projected_signals,
 )
-from app.services.talent.profile_intent_facts import intent_facts
-from app.services.talent.profile_risk import RISK_CHECKS
+from app.services.talent.profile.intent_facts import intent_facts
+from app.services.talent.profile.risk import RISK_CHECKS
 
 
 class ProfileFacetProjectionTests(TestCase):

@@ -54,7 +54,9 @@ def run_executor(settings: Settings, *, handler: JobHandler) -> None:
             "XXL-RPC-ACCESS-TOKEN", ""
         )
         if not compare_digest(supplied.encode(), token.encode()):
-            return web.json_response({"code": 500, "msg": "Invalid executor token"}, status=401)
+            return web.json_response(
+                {"code": 500, "msg": "Invalid executor token"}, status=401
+            )
         return await handler(request)
 
     app = runner.create_server_app()
@@ -75,4 +77,6 @@ def run_executor(settings: Settings, *, handler: JobHandler) -> None:
         port=runner.config.executor_listen_port,
         print=log_startup,
     )
-    executor_logger.info("Executor stopped app_name=%s", runner.config.executor_app_name)
+    executor_logger.info(
+        "Executor stopped app_name=%s", runner.config.executor_app_name
+    )
