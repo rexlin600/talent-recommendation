@@ -49,18 +49,16 @@ _FACT_FIELDS = (
 def _active_job_filters():
     j = job.c
     return (
-        j.tenant_id == 0,
         j.is_deleted == 0,
+        j.status == JobStatus.RECRUITING,
         or_(j.valid_until.is_(None), j.valid_until > func.now(3)),
     )
 
 
 def visible_window_owner(job_id):
-    """History may outlive recruiting status, never the tenant or deleted job."""
+    """History may outlive recruiting status, but deleted jobs remain hidden."""
     j = job.c
-    return (
-        select(j.id).where(j.id == job_id, j.tenant_id == 0, j.is_deleted == 0).exists()
-    )
+    return select(j.id).where(j.id == job_id, j.is_deleted == 0).exists()
 
 
 def _current_facts(expected_token=None):
@@ -96,7 +94,6 @@ def _current_archive(*, include_compensation=True):
         and_(
             basic.job_id == job.c.id,
             basic.is_deleted == 0,
-            basic.status == JobStatus.RECRUITING,
         ),
     )
     if not include_compensation:
@@ -149,7 +146,7 @@ def lock_window_job(connection, window_id):
     if (
         connection.scalar(
             select(job.c.id)
-            .where(job.c.id == owner, job.c.tenant_id == 0, job.c.is_deleted == 0)
+            .where(job.c.id == owner, job.c.is_deleted == 0)
             .with_for_update()
         )
         is None
@@ -174,7 +171,6 @@ def lock_current_job(connection, job_id, expected_token):
         .where(
             recruiting.job_id == identity,
             recruiting.is_deleted == 0,
-            recruiting.status == JobStatus.RECRUITING,
         )
         .with_for_update()
     )
@@ -238,7 +234,7 @@ def _project_query():
             b.company_name,
             b.planned_headcount,
             b.open_headcount,
-            b.status,
+            j.status,
             ready.label("ready"),
             case((ready, latest_window)).label("latest_window_id"),
         )
@@ -315,7 +311,7 @@ def list_recommendation_history(connection, search, job_id, offset, limit):
     source = recommend_window.join(job, j.id == w.job_id).outerjoin(
         job_basic, and_(b.job_id == j.id, b.is_deleted == 0)
     )
-    filters = [j.tenant_id == 0, j.is_deleted == 0, w.is_deleted == 0]
+    filters = [j.is_deleted == 0, w.is_deleted == 0]
     if job_id is not None:
         filters.append(j.id == job_id)
     if term := search.strip():
@@ -327,7 +323,8 @@ def list_recommendation_history(connection, search, job_id, offset, limit):
             )
         )
     active = and_(
-        b.status == JobStatus.RECRUITING,
+        b.job_id.is_not(None),
+        j.status == JobStatus.RECRUITING,
         or_(j.valid_until.is_(None), j.valid_until > func.now(3)),
     )
     total = connection.scalar(select(func.count()).select_from(source).where(*filters))
@@ -464,5 +461,10 @@ def _published_requirements(connection, profile_id, portrait_token):
     # An immutable version remains readable even if a new portrait activates next.
     conditions = read_job_requirements_version(connection, profile_id, portrait_token)
     from app.services.job.portrait.rules import selection_row
+    from app.services.job.portrait.scoring import migration_review
 
-    return [row | condition_metadata(row) for row in map(selection_row, conditions)]
+    pending = migration_review(conditions, portrait_token)
+    return [
+        row | condition_metadata(row) | ({"migration_pending": True} if pending else {})
+        for row in map(selection_row, conditions)
+    ]

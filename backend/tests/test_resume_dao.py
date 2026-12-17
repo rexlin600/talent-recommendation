@@ -97,14 +97,14 @@ class ResumeDAOGuardTests(unittest.TestCase):
                 dao.finish_task(1, "worker", datetime(2026, 12, 1), status)
         connection.execute.assert_not_called()
 
-    def test_invalid_status_requires_reason_and_other_statuses_reject_it(self):
+    def test_only_failed_documents_can_store_a_nonempty_invalidation_reason(self):
         connection = Mock()
         dao = ResumeDAO(connection)
         for status, reason in (
-            (ResumeStatus.INVALID, None),
-            (ResumeStatus.INVALID, ""),
-            (ResumeStatus.INVALID, "  \t "),
-            (ResumeStatus.INVALID, "重" * 1001),
+            (6, None),
+            (ResumeStatus.FAILED, ""),
+            (ResumeStatus.FAILED, "  \t "),
+            (ResumeStatus.FAILED, "重" * 1001),
             (ResumeStatus.PARSED, "不应存入"),
         ):
             with (
@@ -220,7 +220,7 @@ class ResumeDAOMySQLTests(unittest.TestCase):
         self.assertTrue(
             self.dao.change_status(
                 record_id,
-                ResumeStatus.INVALID,
+                ResumeStatus.FAILED,
                 "reviewer",
                 invalid_reason="  重复原件 \t",
             )
@@ -312,7 +312,7 @@ class ResumeDAOMySQLTests(unittest.TestCase):
         )
         self.assertEqual(removed["is_deleted"], old["id"])
 
-    def test_minimum_work_years_prefers_months_and_falls_back_for_older_profiles(self):
+    def test_minimum_work_years_does_not_extrapolate_from_first_job(self):
         self.shadow(resume, resume_basic, resume_work_experience)
         today = self.connection.scalar(select(func.current_date()))
         year = today.year
@@ -332,8 +332,8 @@ class ResumeDAOMySQLTests(unittest.TestCase):
 
         record("35-months", {"total_work_months": 35, "work_start_year": year - 8})
         meets_threshold = record("36-months", {"total_work_months": 36})
-        stated_year = record("legacy-stated", {"work_start_year": year - 3}, year - 1)
-        earliest_year = record("legacy-dated", None, year - 3)
+        record("legacy-stated", {"work_start_year": year - 3}, year - 1)
+        record("legacy-dated", None, year - 3)
         record(
             "one-month-short",
             {
@@ -354,7 +354,7 @@ class ResumeDAOMySQLTests(unittest.TestCase):
         ids = self.connection.scalars(
             select(resume.c.id).select_from(joined).where(*filters)
         )
-        self.assertEqual(set(ids), {meets_threshold, stated_year, earliest_year})
+        self.assertEqual(set(ids), {meets_threshold})
 
     def test_lease_ownership_deadline_recovery_and_deleted_attempt_number(self):
         self.shadow(resume, resume_archive_state, parse_task, parse_snapshot)

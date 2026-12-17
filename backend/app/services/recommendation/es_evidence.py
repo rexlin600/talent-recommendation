@@ -44,7 +44,6 @@ def _encode_rank_input(payload, snapshot):
     data = {
         k: payload[k]
         for k in (
-            "tenant_id",
             "talent_id",
             "profile_version",
             "proof_key",
@@ -83,7 +82,6 @@ def split_talent(doc, today=None, *, templates=(), store_packet=True):
     payload = {
         k: doc[k]
         for k in (
-            "tenant_id",
             "talent_id",
             "profile_version",
             "generation",
@@ -112,13 +110,9 @@ def split_talent(doc, today=None, *, templates=(), store_packet=True):
 
 
 def consistent(source, pointer):
-    if (
-        not source
-        or source.get("tenant_id") != 0
-        or any(
-            source.get(k) != pointer.get(k)
-            for k in ("talent_id", "profile_version", "proof_key")
-        )
+    if not source or any(
+        source.get(k) != pointer.get(k)
+        for k in ("talent_id", "profile_version", "proof_key")
     ):
         # An incremental publication changed after the search snapshot. Never
         # silently drop that match, nor combine a new source with previous proof.

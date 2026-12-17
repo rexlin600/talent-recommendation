@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ElOption, ElSelect } from 'element-plus'
 import 'element-plus/es/components/select/style/css'
-import { computed, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { mappingApi, type StandardTerm } from '../../api/mappings'
 import type { ResumeProfile } from '../../api/resumes'
 import type { Page } from '../../api/client'
@@ -39,6 +39,10 @@ const selection = computed(() => {
 })
 
 const opened = ref(false)
+const initialized = ref(false)
+const searchInput = useTemplateRef<HTMLInputElement>('searchInput')
+const activeOption = ref<number>(-1)
+const draft = ref('')
 const query = ref('')
 const status = ref<'ready' | 'loading' | 'error'>('ready')
 const results = shallowRef<Page<StandardTerm>>()
@@ -78,10 +82,15 @@ onMounted(() => {
   dialog.value = (select.value?.$el as HTMLElement | undefined)?.closest('dialog') ?? undefined
 })
 
-watch([opened, catalog, educationLevel, query], ([visible, currentCatalog, level, search], _, cleanup) => {
+watch([catalog, educationLevel], () => {
+  query.value = ''
+  draft.value = ''
+  activeOption.value = -1
+})
+watch([initialized, catalog, educationLevel, query], ([ready, currentCatalog, level, search], _, cleanup) => {
   results.value = undefined
   status.value = 'ready'
-  if (!visible || !currentCatalog || search.length > 256) return
+  if (!ready || !currentCatalog || search.length > 256) return
 
   status.value = 'loading'
   const request = new AbortController()
@@ -108,11 +117,46 @@ watch([opened, catalog, educationLevel, query], ([visible, currentCatalog, level
 })
 
 function search(value: string) {
+  draft.value = value
   query.value = value.trim()
+  activeOption.value = -1
 }
-function setOpen(visible: boolean) {
+async function setOpen(visible: boolean) {
   opened.value = visible
-  if (!visible) query.value = ''
+  if (!catalog.value) {
+    if (!visible) search('')
+    return
+  }
+  if (visible) {
+    initialized.value = true
+    await nextTick()
+    if (opened.value) searchInput.value?.focus()
+  }
+}
+function closeSearch() {
+  select.value?.blur()
+  nextTick(() => select.value?.focus())
+}
+function moveOption(event: KeyboardEvent) {
+  if (event.isComposing) return
+  event.preventDefault()
+  const count = options.value.length
+  if (!count) return
+  const down = event.key === 'ArrowDown'
+  activeOption.value = activeOption.value < 0 ? (down ? 0 : count - 1)
+    : (activeOption.value + (down ? 1 : -1) + count) % count
+  nextTick(() => {
+    searchInput.value?.closest('.el-select-dropdown')?.querySelector('.resume-query-active')
+      ?.scrollIntoView({ block: 'nearest' })
+  })
+}
+function pickOption(event: KeyboardEvent) {
+  event.preventDefault()
+  if (event.isComposing || status.value !== 'ready') return
+  const option = options.value[activeOption.value]
+  if (!option) return
+  choose(option.value)
+  closeSearch()
 }
 
 function choose(value: string) {
@@ -135,11 +179,8 @@ function choose(value: string) {
     :disabled="disabled"
     :title="selectedLabel || undefined"
     :placeholder="'选择' + field.label"
-    filterable
-    :remote="Boolean(catalog)"
-    remote-show-suffix
+    :filterable="!catalog"
     :debounce="0"
-    :remote-method="catalog ? search : undefined"
     :filter-method="catalog ? undefined : search"
     :loading="status === 'loading'"
     :clearable="!field.required"
@@ -152,9 +193,17 @@ function choose(value: string) {
     :show-arrow="false"
     @visible-change="setOpen"
     @update:model-value="choose"
-    @keydown.esc.capture="search('')"
+
   >
-    <ElOption v-for="option in options" :key="option.value" :value="option.value" :label="option.label">
+    <template v-if="catalog" #header>
+      <input ref="searchInput" class="resume-catalog-query" type="search"
+        :aria-label="'搜索' + field.label" :value="draft" maxlength="256" :placeholder="'搜索' + field.label"
+        @input="search(($event.target as HTMLInputElement).value)"
+        @keydown.down.stop="moveOption" @keydown.up.stop="moveOption"
+        @keydown.enter.stop="pickOption" @keydown.esc.stop.prevent="closeSearch" />
+    </template>
+    <ElOption v-for="(option, index) in options" :key="option.value" :value="option.value" :label="option.label"
+      :class="{ 'resume-query-active': !!catalog && activeOption === index }">
       {{ option.label }}
       <small v-if="option.qualifier" class="resume-option-qualifier">{{ option.qualifier }}</small>
     </ElOption>
@@ -179,4 +228,16 @@ function choose(value: string) {
   color: var(--quiet);
   font-size: var(--font-size-meta);
 }
+.resume-catalog-query {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-height: 32px;
+  border: 1px solid var(--control-border);
+  border-radius: 5px;
+  padding-inline: 8px;
+  font: inherit;
+  color: var(--ink);
+  background: var(--paper);
+}
+.resume-query-active { background: var(--soft-rule); }
 </style>

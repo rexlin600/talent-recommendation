@@ -6,7 +6,6 @@ from app.common.util.resume_manual_protection import ManualEditProtection
 from app.common.util.resume_mapping_util import map_local_profile
 from app.schemas.resume.profile import ResumeProfile
 from app.schemas.resume.response import EvidenceItem, ParseBackfill
-from app.services.resume.archive import ArchiveService
 from app.services.resume.reparse_review import (
     ReviewAttempt,
     apply_review_decisions,
@@ -39,24 +38,10 @@ class ResumeBackfillTests(unittest.TestCase):
         self.assertFalse(result.filled)
         self.assertFalse(result.conflicts)
         self.assertEqual(set(result.paths), set(proof))
-        before, after = [p.model_dump(by_alias=True) for p in (old, parsed)]
-        for key in proof:
-            self.assertTrue(ArchiveService._same_reviewed_value(key, before, after))
         guard = ManualEditProtection(None, 1, {"fields": ["links.0.linkType"]})
         protected = apply(old, parsed, proof, protection=guard)
         self.assertIn("links.0.linkType", protected.conflicts)
         self.assertTrue(apply(old, parsed, {"links.0.linkType": url}).conflicts)
-        for changed in (
-            {"linkType": 3, "url": url},
-            {"linkType": 2, "url": url, "title": "新标题"},
-            {"linkType": 2, "url": url + "/different"},
-        ):
-            other = {"links": [changed]}
-            self.assertFalse(
-                ArchiveService._same_reviewed_value(
-                    "links.0.url", before, profile(**other).model_dump(by_alias=True)
-                )
-            )
         spoof = "https://example.invalid/github.com/example"
         result = apply(
             profile(links=[{"linkType": 1, "url": spoof}]),

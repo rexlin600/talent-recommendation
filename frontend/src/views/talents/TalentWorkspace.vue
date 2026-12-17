@@ -236,8 +236,8 @@ watch(
       <RouterLink class="register-button" :to="{ name: 'talents', query: { view: 'examples' } }"
         >本地示例</RouterLink
       >
-      <RouterLink class="register-button primary" :to="{ name: 'resumes', query: { status: '待复核' } }"
-        ><Link aria-hidden="true" />查看待复核简历</RouterLink
+      <RouterLink class="register-button primary" :to="{ name: 'resumes', query: { status: '已入库' } }"
+        ><Link aria-hidden="true" />查看已入库简历</RouterLink
       >
     </template>
     <div v-if="error" class="register-warning" role="alert">

@@ -79,7 +79,16 @@ _NOT_LABEL = re.compile(
     r"公司|集团|具备|能够|可以|保证|确保|需要|较强|上级|各种|其他|过程|高效|落实|实现|推进|严格|^(?:按|与|依|以|将|对|解决|跟进|涵盖|配合)|步骤|等维度|目标达成|团队合作|沟通协调|及时反馈|日常工作|经验$|经历$|经验丰富|配合|协助|\d{3}|[：:（）()]"
 )
 _BUILT_ARTIFACT = re.compile(
-    r"(?:开发|设计|搭建|维护|优化)(?P<object>[\u3400-\u9fffA-Za-z]{2,15}(?:管理系统|平台|软件系统|培训课程))"
+    r"(?:开发|设计|搭建|维护|优化)(?P<object>[\u3400-\u9fffA-Za-z]{2,15}(?:系统|平台|培训课程|模块|接口))"
+)
+# A software feature and the business activity it supports have different actors.
+PRODUCT_FEATURE = re.compile(
+    r"(?:系统|平台|软件|模块|工具|项目|产品)(?:用于|主要用于|提供|实现|支持|可以|可用于|功能[：:]|旨在|采用|包含)"
+)
+ARTIFACT_WORK = re.compile(
+    r"(?:开发|设计|搭建|维护|优化|构建|编写|测试|实现|迭代|建设|对接)[^，,。；;]{0,36}"
+    r"(?:系统|平台|软件|网站|模块|接口|程序|工具|手册|课程|脚本|报表|看板)|"
+    r"(?:系统|平台|软件|模块|接口|工具|课程|手册)(?:的)?(?:开发|设计|建设|维护|测试|编写)"
 )
 # Keep unfamiliar, specific action/object pairs comparable in either Chinese
 # word order (整理订单资料 / 订单资料的整理). Do not generalize a generic noun.
@@ -140,8 +149,12 @@ def work_activity_terms(text: str) -> tuple[str, ...]:
             continue
         # Developing a customer management system is engineering work. Its users'
         # occupational activities are not duties of the person who built it.
+        if PRODUCT_FEATURE.search(clause):
+            continue
         if built := _BUILT_ARTIFACT.search(clause):
             labels.setdefault(built[0])
+            continue
+        if ARTIFACT_WORK.search(clause) and re.search(r"客户|客诉|投诉|工单", clause):
             continue
         named = [label for label, pattern in _ACTIVITY_PATTERNS if pattern.search(raw)]
         if named:

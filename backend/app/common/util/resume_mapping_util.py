@@ -45,6 +45,7 @@ from app.common.util.resume_text_util import (
     resume_compact_key,
     resume_lookup_key,
     resume_text,
+    same_work_list,
 )
 from app.common.util.resume_timeline import timeline_evidence
 from app.common.util.text_util import normalize_phone
@@ -1057,6 +1058,9 @@ def _value_evidence(path: str, value: Any, quote: str, leaves: dict[str, Any]) -
     if key == "workIndex":
         company = leaves.get(f"work.{value}.companyName")
         return bool(company and _key_text(company) in normalized)
+    # The quote itself must still be a verbatim excerpt of the source.
+    if path.startswith("work.") and same_work_list(key, value, quote):
+        return True
     return _key_text(value) in normalized
 
 
@@ -1452,7 +1456,11 @@ def validate_structured_mapping(raw: str, source: SourceText) -> ParseOutcome:
     if payload.get("multiplePeople") is True:
         warnings.append("转写内容疑似多人合件，请核对姓名与经历归属。")
     if payload.get("notResume") is True:
-        warnings.append("内容疑似非简历，请人工核对。")
+        return ParseOutcome(
+            profile=ResumeProfile(),
+            failure_code="NOT_RESUME",
+            failure_reason=constants.FAILURES["NOT_RESUME"],
+        )
     if removed_contacts:
         warnings.append(constants.REVIEW_INVALID_CONTACT)
     removed_fields = bool(omitted_paths)

@@ -34,7 +34,7 @@ from app.services.recommendation.relevance import (
 )
 from app.services.talent.profile.practice_labels import responsibility_practices
 
-OCCUPATIONAL_INDEX_VERSION = 3
+OCCUPATIONAL_INDEX_VERSION = 4
 # SQL also stores these keys in BINARY(32). Keep the same wire format while
 # allowing ES to retrieve source-grounded phrases as an independent lexical lane.
 PRACTICE_PREFIX = b"practice-v2:".hex()

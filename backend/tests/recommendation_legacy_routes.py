@@ -58,7 +58,7 @@ def get_project(
 @router.get(
     "/history",
     operation_id="listRecommendationHistory",
-    summary="分页查看本租户岗位的历史推荐窗口元数据",
+    summary="分页查看岗位的历史推荐窗口元数据",
 )
 def history(
     params: Annotated[RecommendationHistorySearch, Query()],

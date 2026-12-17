@@ -69,11 +69,11 @@ class PortraitJobReadTests(unittest.TestCase):
             "CREATE TABLE job_duty (id INTEGER PRIMARY KEY, job_id INTEGER, responsibilities JSON, summary_text TEXT, is_deleted INTEGER DEFAULT 0)",
             "CREATE TABLE job_work_content (id INTEGER PRIMARY KEY, job_id INTEGER, content_items JSON, content_summary TEXT, is_deleted INTEGER DEFAULT 0)",
             "CREATE TABLE parse_snapshot (id INTEGER PRIMARY KEY, instance_id INTEGER, batch_type INTEGER, status INTEGER, input_text TEXT, raw_text TEXT, is_deleted INTEGER DEFAULT 0)",
-            """CREATE TABLE job (id INTEGER PRIMARY KEY, tenant_id INTEGER DEFAULT 0,
+            """CREATE TABLE job (id INTEGER PRIMARY KEY, status INTEGER DEFAULT 2,
                 facts_token INTEGER DEFAULT 2, parse_snapshot_id INTEGER DEFAULT 1,
                 confirmed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, valid_until TIMESTAMP, is_deleted INTEGER DEFAULT 0)""",
             """CREATE TABLE job_basic (id INTEGER PRIMARY KEY, job_id INTEGER UNIQUE,
-                title TEXT, title_concept_code TEXT, company_name TEXT, status INTEGER DEFAULT 2,
+                title TEXT, title_concept_code TEXT, company_name TEXT,
                 work_mode INTEGER, employment_type INTEGER, expected_start_date DATE,
                 industry_name TEXT, industry_concept_code TEXT, is_deleted INTEGER DEFAULT 0)""",
             """CREATE TABLE job_work_address (id INTEGER PRIMARY KEY, job_id INTEGER, sort_order INTEGER DEFAULT 1,
@@ -90,11 +90,16 @@ class PortraitJobReadTests(unittest.TestCase):
                 failure_code TEXT, failure_reason TEXT, updated_at DATETIME, updated_by TEXT,
                 created_at DATETIME, created_by TEXT,
                 state INTEGER DEFAULT 3, is_deleted INTEGER DEFAULT 0)""",
+            """CREATE TABLE job_recommend_policy (id INTEGER PRIMARY KEY, job_id INTEGER, policy_version INTEGER,
+              portrait_token TEXT, job_profile_id INTEGER, parent_policy_id INTEGER, facts_token INTEGER,
+              policy_mode TEXT, state TEXT, match_points INTEGER, items JSON, condition_digest BLOB, policy_digest BLOB,
+              rules_version TEXT, request_id TEXT, request_digest BLOB, effective_at DATETIME, created_by TEXT, created_at DATETIME,
+              updated_by TEXT, updated_at DATETIME, is_deleted INTEGER DEFAULT 0)""",
             """CREATE TABLE job_portrait_requirement (id INTEGER PRIMARY KEY, job_profile_id INTEGER,
                 portrait_token TEXT, sort_order INTEGER, facet_code TEXT, kind TEXT, label TEXT,
                 tier TEXT, strength TEXT, basis TEXT, priority INTEGER, enabled INTEGER,
                 use_gate INTEGER, use_rank INTEGER, use_recall INTEGER, experience_group TEXT,
-                group_operator TEXT, same_experience INTEGER, adjustment JSON, legacy_table TEXT,
+                group_operator TEXT, same_experience INTEGER, adjustment JSON, rule_spec JSON, legacy_table TEXT,
                 legacy_id INTEGER, updated_at DATETIME, updated_by TEXT, created_at DATETIME,
                 created_by TEXT, is_deleted INTEGER DEFAULT 0)""",
             """CREATE TABLE job_portrait_requirement_term (id INTEGER PRIMARY KEY, requirement_id INTEGER,
@@ -169,13 +174,12 @@ class PortraitJobReadTests(unittest.TestCase):
         profile=None,
         **job_fields,
     ):
-        self.insert("job", id=identity, **job_fields)
+        self.insert("job", id=identity, status=status, **job_fields)
         self.insert(
             "job_basic",
             job_id=identity,
             title=title,
             company_name=company_name,
-            status=status,
         )
         self.insert(
             "job_portrait",
@@ -216,7 +220,7 @@ class PortraitJobReadTests(unittest.TestCase):
 
     def test_options_require_owned_current_confirmed_facts_and_ready_portrait(self):
         self.position(1, title="招聘中", company_name="甲企业")
-        self.position(2, tenant_id=3)
+        self.position(2, is_deleted=1)
         self.position(3, status=1)
         self.position(4, status=3)
         self.position(5, status=4)

@@ -165,7 +165,7 @@ const canEditSource = computed(
   () =>
     detail.value?.state === 1 &&
     Boolean(primaryResume.value?.record.confirmedAt) &&
-    primaryResume.value?.record.status !== 6,
+    primaryResume.value?.record.status === 3,
 )
 const hasLabelSources = computed(() =>
   Boolean(sourceProfile.value?.work?.length || sourceProfile.value?.projects?.length),
@@ -276,11 +276,13 @@ function cancelLabelEditing(event: KeyboardEvent) {
   event.preventDefault()
   if (!sourceBusy.value) closeSource()
 }
+const confirmWork = ref(false)
 function beginSourceEdit(selection: SourceSelection) {
   const record = primaryResume.value?.record
   const owner = detail.value
   if (!record || !owner || !canEditSource.value || formOpen.value || busy.value) return
   sourceForm.value = structuredClone(toRaw(record.profile ?? {}))
+  confirmWork.value = false
   if (selection.key === 'basic' && selection.mode === 'edit') {
     ensureResumeSingleton(sourceForm.value, 'basic')
   }
@@ -379,6 +381,7 @@ async function saveSource(addition?: { section: ResumeCollection; entry: ResumeE
         resumeId: active.resumeId,
         expectedTalentVersion: active.version,
         expectedRevision: active.revision,
+        confirmWork: active.key === 'work' && confirmWork.value,
         reason: active.mode === 'labels' ? '修订画像标签来源' : '人工修订',
         profile: draft,
       },
@@ -801,6 +804,18 @@ function refreshArchive() {
               />
             </template>
             <template #chapter-footer="{ chapter }">
+              <label
+                v-if="
+                  chapter === 'experience' &&
+                  sourceEdit?.key === 'work' &&
+                  sourceEdit.mode === 'edit' &&
+                  sourceForm.work?.some(w => w.isOngoing)
+                "
+                class="profile-note"
+              >
+                <input v-model="confirmWork" type="checkbox" :disabled="sourceBusy" />
+                已核实仍在职，保存时将累计工龄更新至今天
+              </label>
               <p
                 v-if="sourceEdit?.mode !== 'add' && activeSourceChapter === chapter && sourceError"
                 class="inline-error"

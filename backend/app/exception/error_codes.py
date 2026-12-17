@@ -77,6 +77,7 @@ class ErrorCode(IntEnum):
         HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
     )
     VERSION_CONFLICT = ErrorDomain.COMMON.code(11), "记录已更新", HTTPStatus.CONFLICT
+    FORBIDDEN = ErrorDomain.COMMON.code(12), "无权执行此操作", HTTPStatus.FORBIDDEN
     RESUME_UPLOAD_BUSY = (
         ErrorDomain.RESUME.code(1),
         "已有批次正在上传，请稍后重试",

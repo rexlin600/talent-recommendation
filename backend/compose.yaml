@@ -91,14 +91,45 @@ services:
       retries: 24
       start_period: 40s
 
+  # Reuse the embedded member's data directory. Only etcd opens this subdirectory.
+  milvus-etcd:
+    image: quay.io/coreos/etcd:v3.5.25
+    restart: unless-stopped
+    networks: [milvus-metadata]
+    command:
+      - etcd
+      - --data-dir=/var/lib/milvus/etcd
+      - --listen-client-urls=http://0.0.0.0:2379
+      - --advertise-client-urls=http://milvus-etcd:2379
+      - --quota-backend-bytes=4294967296
+      - --auto-compaction-mode=revision
+      - --auto-compaction-retention=1000
+    volumes:
+      - milvus-data:/var/lib/milvus
+    healthcheck:
+      test: [CMD, etcdctl, endpoint, health]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+
   milvus:
     restart: unless-stopped
     image: milvusdb/milvus:v2.6.27
-    command: [milvus, run, standalone]
+    networks: [default, milvus-metadata]
+    depends_on:
+      milvus-etcd:
+        condition: service_healthy
+    # Engine restarts can bypass Compose's dependency order.
+    command:
+      - sh
+      - -ec
+      - |
+        until curl -fsS --max-time 3 http://milvus-etcd:2379/health >/dev/null; do sleep 1; done
+        exec milvus run standalone
     environment:
-      ETCD_USE_EMBED: 'true'
-      ETCD_DATA_DIR: /var/lib/milvus/etcd
-      ETCD_CONFIG_PATH: /milvus/configs/embedEtcd.yaml
+      ETCD_USE_EMBED: 'false'
+      ETCD_ENDPOINTS: milvus-etcd:2379
       COMMON_STORAGETYPE: local
       DEPLOY_MODE: STANDALONE
     ports:
@@ -106,7 +137,6 @@ services:
       - '127.0.0.1:${MILVUS_METRICS_PORT:-19091}:9091'
     volumes:
       - milvus-data:/var/lib/milvus
-      - ./docker/milvus/embedEtcd.yaml:/milvus/configs/embedEtcd.yaml:ro
     healthcheck:
       test: [CMD, curl, -fsS, http://127.0.0.1:9091/healthz]
       interval: 5s
@@ -190,6 +220,7 @@ services:
 
   xxl-job-admin:
     restart: unless-stopped
+    stop_grace_period: 45s
     build:
       context: .
       dockerfile_inline: |
@@ -198,11 +229,19 @@ services:
 
         COPY --from=upstream /app.jar /tmp/xxl-job-admin.jar
         COPY docker/xxl-job/patch_xxl_job_templates.py /tmp/patch_xxl_job_templates.py
+        COPY docker/xxl-job/prepare_mappers.py /tmp/prepare_mappers.py
         RUN python /tmp/patch_xxl_job_templates.py /tmp/xxl-job-admin.jar /templates
+        RUN python /tmp/prepare_mappers.py /tmp/xxl-job-admin.jar /mapper
 
         FROM upstream
         COPY --from=template /templates /opt/xxl-job/templates
+        COPY --from=template /mapper /opt/xxl-job/mapper
         ENV SPRING_FREEMARKER_TEMPLATE_LOADER_PATH=file:/opt/xxl-job/templates/,classpath:/templates/
+    # Forward SIGTERM to Spring so it can finish its shutdown hooks.
+    entrypoint:
+      - sh
+      - -ec
+      - exec java $${LOG_HOME:+-DLOG_HOME=$$LOG_HOME} $$JAVA_OPTS -jar /app.jar $$PARAMS
     platform: linux/amd64
     extra_hosts:
       - 'host.docker.internal:host-gateway'
@@ -213,6 +252,8 @@ services:
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/xxl_job?characterEncoding=UTF-8&serverTimezone=UTC&allowPublicKeyRetrieval=true&sslMode=DISABLED
       SPRING_DATASOURCE_USERNAME: ${MYSQL_USER:?设置 MYSQL_USER}
       SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD:?设置 MYSQL_PASSWORD}
+      MYBATIS_MAPPER_LOCATIONS: file:/opt/xxl-job/mapper/**/*Mapper.xml
+      XXL_JOB_APP_NAME: ${XXL_JOB_APP_NAME:-talent-recommendation}
       XXL_JOB_ACCESSTOKEN: ${XXL_JOB_ACCESS_TOKEN:?设置 XXL_JOB_ACCESS_TOKEN}
       JAVA_OPTS: '-Xms64m -Xmx192m -XX:ActiveProcessorCount=2'
     ports:
@@ -223,6 +264,10 @@ services:
       timeout: 3s
       retries: 24
       start_period: 30s
+
+networks:
+  milvus-metadata:
+    internal: true
 
 volumes:
   mysql-data:

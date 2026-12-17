@@ -1,11 +1,8 @@
 {
-  "tr_dev_resume": {
+  "tr_resume": {
     "mappings": {
       "dynamic": "strict",
       "properties": {
-        "tenant_id": {
-          "type": "long"
-        },
         "resume_id": {
           "type": "long"
         },
@@ -764,7 +761,7 @@
       "auto_expand_replicas": "0-1"
     }
   },
-  "tr_dev_talent": {
+  "tr_talent": {
     "mappings": {
       "dynamic": "strict",
       "properties": {
@@ -815,9 +812,6 @@
               "type": "keyword"
             }
           }
-        },
-        "tenant_id": {
-          "type": "long"
         },
         "profile_id": {
           "type": "long"
@@ -938,6 +932,9 @@
         "gate_months": {
           "type": "integer"
         },
+        "ongoing_confirmed_ym": {
+          "type": "integer"
+        },
         "gate_travel_days": {
           "type": "integer"
         },
@@ -969,6 +966,102 @@
           "type": "keyword",
           "index": false,
           "doc_values": true
+        },
+        "evidence_passages": {
+          "type": "nested",
+          "dynamic": "strict",
+          "properties": {
+            "passage_id": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "scope_type": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "scope_key": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "section": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "text": {
+              "type": "text",
+              "analyzer": "smartcn"
+            },
+            "source_ref": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "source_hash": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "revision": {
+              "type": "integer"
+            }
+          }
+        },
+        "evidence_coverage": {
+          "type": "object",
+          "enabled": false
+        },
+        "match_scopes": {
+          "type": "nested",
+          "dynamic": "strict",
+          "properties": {
+            "scope_type": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "scope_key": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "values": {
+              "type": "nested",
+              "dynamic": "strict",
+              "properties": {
+                "code": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                },
+                "part": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                },
+                "value_code": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                },
+                "value_num": {
+                  "type": "double"
+                },
+                "value_date": {
+                  "type": "date"
+                },
+                "unit": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                },
+                "evidence_ref": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                },
+                "definition_version": {
+                  "type": "integer"
+                },
+                "valid_from": {
+                  "type": "date"
+                },
+                "valid_to": {
+                  "type": "date"
+                }
+              }
+            }
+          }
         },
         "status": {
           "type": "object",
@@ -1603,6 +1696,18 @@
               "type": "keyword",
               "ignore_above": 1024
             },
+            "source_content": {
+              "type": "text",
+              "index": false
+            },
+            "semantic_sources": {
+              "type": "object",
+              "enabled": false
+            },
+            "semantic_expansions": {
+              "type": "object",
+              "enabled": false
+            },
             "matching": {
               "type": "object",
               "enabled": false
@@ -1629,14 +1734,11 @@
       "index.sort.order": "asc"
     }
   },
-  "tr_dev_job": {
+  "tr_job": {
     "mappings": {
       "dynamic": "strict",
       "properties": {
         "job_id": {
-          "type": "long"
-        },
-        "tenant_id": {
           "type": "long"
         },
         "status": {
@@ -1723,6 +1825,32 @@
           "enabled": false
         },
         "execution_plan": {
+          "type": "object",
+          "enabled": false
+        },
+        "policy_version": {
+          "type": "long"
+        },
+        "policy_state": {
+          "type": "keyword"
+        },
+        "policy_digest": {
+          "type": "keyword"
+        },
+        "rules_version": {
+          "type": "keyword"
+        },
+        "condition_version": {
+          "type": "keyword"
+        },
+        "recall_version": {
+          "type": "keyword"
+        },
+        "score_policy": {
+          "type": "object",
+          "enabled": false
+        },
+        "condition_context": {
           "type": "object",
           "enabled": false
         },
@@ -1951,6 +2079,10 @@
               "enabled": false
             },
             "adjustment": {
+              "type": "object",
+              "enabled": false
+            },
+            "rule_spec": {
               "type": "object",
               "enabled": false
             }
@@ -2270,6 +2402,18 @@
         "input_hash": {
           "type": "keyword",
           "ignore_above": 1024
+        },
+        "source_content": {
+          "type": "text",
+          "index": false
+        },
+        "semantic_sources": {
+          "type": "object",
+          "enabled": false
+        },
+        "semantic_expansions": {
+          "type": "object",
+          "enabled": false
         },
         "input_state": {
           "type": "keyword",

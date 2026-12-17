@@ -20,9 +20,12 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.exc import DBAPIError
 
 from app.common.util.database_util import actor_fields, one
-from app.common.util.language_kind import canonical_language_kind
-from app.common.util.language_recruitment import normalize_language_tags, recruitment_tags
 from app.common.util.knowledge_code import PREFIXES, code_pattern, concept_code
+from app.common.util.language_kind import canonical_language_kind
+from app.common.util.language_recruitment import (
+    normalize_language_tags,
+    recruitment_tags,
+)
 from app.common.util.resume_text_util import resume_lookup_key, resume_text
 from app.core.search.events import search_transaction
 from app.dao.knowledge.catalog import (
@@ -45,6 +48,7 @@ from app.schemas.knowledge.mapping import (
     NewTerm,
     StandardTerm,
 )
+from app.schemas.knowledge.skill_candidates import SkillKind
 from app.services.resume.dictionary import (
     _catalog_entries,
     _entry_names,
@@ -127,15 +131,27 @@ def search_terms(
     page: PageRequest,
     *,
     education_level: int | None = None,
+    skill_kind: SkillKind | None = None,
 ) -> Page[StandardTerm]:
     spec, kb, code = catalog_table(catalog)
     filters = list(active_terms(kb))
+    if skill_kind is not None:
+        if catalog != "skill":
+            raise _invalid("仅技能库支持按技能类型筛选")
+        filters.append(kb.c.skill_kind == skill_kind)
     if catalog == "major" and (kinds := major_catalog_kinds(education_level)):
         filters.append(kb.c.catalog_kind.in_(sorted(kinds)))
     query = resume_text(q or "").strip()
     if query:
         matches = [name_matches(spec, kb, query)]
-        if code and (catalog != "company" or query.isascii()):
+        # Region codes are six ASCII digits. Comparing this ASCII column
+        # with a Chinese name makes MySQL reject the entire OR expression.
+        search_code = (
+            query.isascii() and query.isdecimal() and len(query) <= 6
+            if catalog == "region"
+            else catalog != "company" or query.isascii()
+        )
+        if code and search_code:
             matches.append(
                 func.lower(kb.c[code]).contains(query.lower(), autoescape=True)
             )
@@ -146,6 +162,8 @@ def search_terms(
     cols = [kb.c[spec.reference], kb.c[spec.label]]
     if spec.qualifier:
         cols.append(kb.c[spec.qualifier])
+    if "description" in kb.c:
+        cols.append(kb.c.description)
     entries = (
         connection.execute(
             select(*cols)
@@ -169,6 +187,7 @@ def search_terms(
             reference=str(row[spec.reference]),
             label=paths.get(row[spec.reference], row[spec.label]),
             qualifier=row[spec.qualifier] if spec.qualifier else None,
+            description=row.get("description"),
         )
         for row in entries
     ]
@@ -419,6 +438,34 @@ def _save_term(connection, kb, values: dict):
         raise
 
 
+def _new_aliases(connection, spec, kb, label, requested, existing=()):
+    if len(requested) > 20:
+        raise _invalid("一次最多新增 20 个别名")
+    if not isinstance(existing, (list, tuple)) or any(
+        not isinstance(value, str) for value in existing
+    ):
+        raise resume_conflict("目标词条的别名数据需要先核对")
+    aliases = list(existing)
+    label_key = resume_lookup_key(label)
+    seen = {label_key, *(resume_lookup_key(value) for value in existing)}
+    checked = {label_key}
+    for original in requested:
+        key = resume_lookup_key(original)
+        if not key or len(key) > 192:
+            raise _invalid("别名不能为空或超过 192 字符")
+        if key in checked:
+            continue
+        checked.add(key)
+        # Draft aliases are not active yet; when explicitly proposed, check them
+        # against every other active owner before enabling the draft.
+        if any(_matching_entries(connection, spec, kb, key)):
+            raise resume_conflict("别名与其他启用词条的名称或别名冲突")
+        if key not in seen:
+            aliases.append(resume_text(original).strip())
+            seen.add(key)
+    return aliases
+
+
 def create_term(
     connection: Connection,
     catalog: str,
@@ -444,10 +491,14 @@ def create_term(
         raise _invalid("编码格式不符合所属词库")
     if catalog == "company" and code is None:
         raise _invalid("新增企业需要提供 18 位统一社会信用代码")
-    if catalog != "position" and new_term.industry_code is not None:
+    if catalog != "position" and new_term.selected_industry_codes:
         raise _invalid("只有岗位词条接受所属行业")
     if catalog != "certificate" and new_term.certificate_type is not None:
         raise _invalid("当前词库不接受证书类型")
+    if catalog != "certificate" and any(
+        value is not None for value in (new_term.validity_months, new_term.validity_days)
+    ):
+        raise _invalid("只有证书词条接受证书有效期")
     values = {spec.label: label, **actor_fields(actor)}
     if catalog == "language":
         kind = canonical_language_kind(new_term.language_kind)
@@ -475,6 +526,8 @@ def create_term(
         if new_term.certificate_type not in {1, 2, 3}:
             raise _invalid("请选择有效的证书类型")
         values["certificate_type"] = new_term.certificate_type
+        values["validity_months"] = new_term.validity_months
+        values["validity_days"] = new_term.validity_days
     for row in _matching_entries(connection, spec, kb, resume_lookup_key(label)):
         same_qualifier = not spec.qualifier or resume_lookup_key(
             row[spec.qualifier] or ""
@@ -483,29 +536,47 @@ def create_term(
             raise resume_conflict("词条名称或别名已存在，请绑定已有词条")
     if catalog == "skill":
         draft = connection.execute(
-            select(kb.c.id, kb.c.concept_code)
+            select(kb.c.id, kb.c.concept_code, kb.c.aliases)
             .where(kb.c.concept_name == label, kb.c.state == 3, kb.c.is_deleted == 0)
             .with_for_update()
         ).first()
         if draft:
             if code and code != draft.concept_code:
                 raise _invalid("该候选已经分配编码，请保留候选编码")
+            alias_changes = {}
+            if new_term.aliases:
+                alias_changes["aliases"] = _new_aliases(
+                    connection,
+                    spec,
+                    kb,
+                    label,
+                    new_term.aliases,
+                    draft.aliases if draft.aliases is not None else (),
+                )
             connection.execute(
                 update(kb)
                 .where(kb.c.id == draft.id)
                 .values(
                     state=1,
+                    **alias_changes,
                     skill_kind=qualifier,
                     updated_by=actor,
                     catalog_revision=next_revision(connection, kb),
                 )
             )
             return draft.concept_code
+    if new_term.aliases:
+        values["aliases"] = _new_aliases(connection, spec, kb, label, new_term.aliases)
     if catalog == "position":
-        if not new_term.industry_code:
+        industry_codes = new_term.selected_industry_codes
+        if not industry_codes:
             raise _invalid("新增岗位需要选择启用的行业")
-        industry = resolve_target(connection, "industry", new_term.industry_code, ())
-        values["industry_json"] = [industry]
+        # Lock rows in a stable order, but preserve the user's primary selection.
+        industries = {
+            code: resolve_target(connection, "industry", code, ())
+            for code in sorted(industry_codes)
+        }
+        values["industry_json"] = [industries[code] for code in industry_codes]
     if code_column:
         code = code or _generate_code(connection, catalog, kb, code_column)
         values[code_column] = code

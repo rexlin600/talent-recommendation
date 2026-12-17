@@ -5,9 +5,9 @@ from fastapi import APIRouter, Query, Request
 from app.apps.web.api.parameters import JobId, TalentId, WindowId
 from app.apps.web.api.recommendation.dependencies import Service
 from app.common.util.request_util import RequestId
-from app.schemas.common.request import PageRequest
 from app.schemas.common.response import ApiResponse, Page
 from app.schemas.recommendation.selection import (
+    RecommendationPageRequest,
     RecommendationSelection,
     RecommendationSelectionRequest,
 )
@@ -65,7 +65,7 @@ def select_project(
 )
 def live_page(
     job_id: JobId,
-    body: PageRequest,
+    body: RecommendationPageRequest,
     service: Service,
     request_id: RequestId,
 ) -> ApiResponse[LiveRecommendationPage]:

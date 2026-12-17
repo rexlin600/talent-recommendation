@@ -16,7 +16,7 @@ from pydantic_core import to_json
 
 from app.common.enums.recommendation_enums import MATCH_MODEL_VERSION
 from app.common.util.resume_profile_util import redact_resume_text
-from app.core.search.indices import document_id, owner_id
+from app.core.search.indices import document_id
 from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError
 from app.schemas.recommendation.workspace import (
@@ -36,7 +36,6 @@ WINDOW_MAPPING = {
     "dynamic": "strict",
     "properties": {
         "id": _LONG,
-        "tenant_id": _LONG,
         "job_id": _LONG,
         "title": {"type": "wildcard"},
         "facts_token": _LONG,
@@ -57,7 +56,6 @@ WINDOW_MAPPING = {
 FEEDBACK_MAPPING = {
     "dynamic": "strict",
     "properties": {
-        "tenant_id": _LONG,
         "job_id": _LONG,
         "talent_id": _LONG,
         "verdict": {"type": "byte"},
@@ -95,12 +93,14 @@ def _versioned(store, index, identifier):
 
 def _mget(store, index, ids, *, fields=None):
     docs = {}
-    business = index in (getattr(store, "jobs", None), getattr(store, "talents", None))
     for batch in batched(dict.fromkeys(map(str, ids)), 250):
         response = store.client.mget(
             index=index,
-            ids=list(map(document_id, batch)) if business else list(batch),
+            ids=list(batch),
             source_includes=fields,
+            source_excludes=["source_content", "experiences.source_content"]
+            if not fields
+            else None,
         )
         if len(response["docs"]) != len(batch):
             raise _unavailable()
@@ -108,9 +108,7 @@ def _mget(store, index, ids, *, fields=None):
             if "error" in item:
                 raise _unavailable()
             if item["found"]:
-                docs[str(owner_id(item["_id"])) if business else item["_id"]] = item[
-                    "_source"
-                ]
+                docs[item["_id"]] = item["_source"]
     return docs
 
 
@@ -147,7 +145,6 @@ def excluded_ids(store, job_id):
     query = {
         "bool": {
             "filter": [
-                {"term": {"tenant_id": 0}},
                 {"term": {"job_id": int(job_id)}},
                 {"term": {"verdict": 1}},
             ]
@@ -163,7 +160,7 @@ def excluded_ids(store, job_id):
 
 
 def _visible_job(doc):
-    return doc and doc.get("tenant_id") == 0 and not doc.get("is_deleted")
+    return doc and not doc.get("is_deleted")
 
 
 def _latest_key(job):
@@ -193,7 +190,6 @@ def latest_windows(store, job_ids):
         job_ids,
         fields=[
             "job_id",
-            "tenant_id",
             "ready",
             "facts_token",
             "is_deleted",
@@ -210,7 +206,6 @@ def latest_windows(store, job_ids):
         size=len(conditions),
         query={
             "bool": {
-                "filter": [{"term": {"tenant_id": 0}}],
                 "must_not": [{"exists": {"field": "replacement_window_id"}}],
                 "should": conditions,
                 "minimum_should_match": 1,
@@ -243,7 +238,7 @@ def _history_owners(store, job_id):
             index=store.windows,
             size=0,
             track_total_hits=False,
-            query={"term": {"tenant_id": 0}},
+            query={"match_all": {}},
             aggregations={"jobs": {"composite": composite}},
             allow_partial_search_results=False,
         )
@@ -258,10 +253,8 @@ def _history_owners(store, job_id):
 
 
 def _history_jobs(store, ids, *, fields):
-    # A closed job remains a history owner. Deleted and foreign jobs do not.
-    docs = _mget(
-        store, store.jobs, ids, fields=["job_id", "tenant_id", "is_deleted", *fields]
-    )
+    # A closed job remains a history owner. Deleted jobs do not.
+    docs = _mget(store, store.jobs, ids, fields=["job_id", "is_deleted", *fields])
     return {
         job["job_id"]: job
         for key, job in docs.items()
@@ -294,7 +287,6 @@ def list_history(store, params):
     if not owners:
         return [], 0
     filters = [
-        {"term": {"tenant_id": 0}},
         {"bool": {"should": _any_job(owners), "minimum_should_match": 1}},
     ]
     if term:
@@ -347,12 +339,11 @@ def list_history(store, params):
 
 
 def _pair(job_id, talent_id):
-    return f"0:{job_id}:{talent_id}"
+    return f"{job_id}:{talent_id}"
 
 
 _VISIBILITY_FIELDS = [
     "proof_key",
-    "tenant_id",
     "talent_id",
     "profile_version",
     "active",
@@ -370,7 +361,6 @@ def _validate_page(store, job, window, proof_keys=None, *, cards=None, witness=N
             "_index": store.jobs,
             "_id": document_id(job_id),
             "_source": [
-                "tenant_id",
                 "job_id",
                 "is_deleted",
                 "status",
@@ -578,7 +568,6 @@ def save_window(
     """The visible page and its versioned evidence form one ES document."""
     live = isinstance(response, LiveRecommendationPage)
     window = {
-        "tenant_id": 0,
         "job_id": int(response.job_id),
         "title": response.title,
         "facts_token": job_doc["facts_token"],
@@ -615,6 +604,22 @@ def save_window(
             "reserve": [_snapshot_item(item) for item in reserve],
             "scan_complete": response.scan_complete,
         }
+        if live and response.run_id:
+            from app.services.recommendation.decision import DECISION_VERSION
+
+            window["snapshot"].update(
+                format_version="parallel-4",
+                run_id=response.run_id,
+                policy_version=response.policy_version,
+                generated_at=response.generated_at,
+                complete=response.complete,
+                policy_digest=job_doc.get("policy_digest"),
+                decision_version=DECISION_VERSION,
+                plan_digest=job_doc["execution_plan"]["plan_digest"],
+                funnel=response.funnel.model_dump(mode="json", exclude_defaults=True)
+                if response.funnel
+                else None,
+            )
     deferred_cards = live and proof_keys is not None
     with phase("window_validate"):
         decisions = _validate_page(
@@ -647,7 +652,7 @@ def save_window(
 
 
 def _checked_job(store, window):
-    if not window or window.get("tenant_id") != 0:
+    if not window:
         raise BusinessError(ErrorCode.NOT_FOUND, "推荐窗口不存在")
     owner = str(window["job_id"])
     job = _mget(
@@ -655,7 +660,6 @@ def _checked_job(store, window):
         store.jobs,
         [owner],
         fields=[
-            "tenant_id",
             "job_id",
             "status",
             "ready",
@@ -704,7 +708,6 @@ def _is_current(doc, item, today):
     day = today.isoformat()
     return bool(
         doc
-        and doc.get("tenant_id") == 0
         and doc.get("active")
         and doc["talent_id"] == int(item["talent_id"])
         and doc["profile_version"] == item["profile_version"]
@@ -748,7 +751,8 @@ def _visible_items(store, window, job, *, historical, refill):
         if rule["tier"] == "hard"
         and (policy := rule.get("policy"))
         and policy.get("executable") is True
-        and policy.get("unknown_policy", policy.get("unknownPolicy")) == "allow"
+        and policy.get("unknown_policy", policy.get("unknownPolicy"))
+        in {"allow", "verify_ongoing"}
     }
 
     def valid(item):
@@ -918,7 +922,6 @@ def record_feedback(store, window_id, talent_id, body, actor):
         pair, version = _versioned(store, store.feedback, pair_id)
         if pair is None:
             pair = {
-                "tenant_id": 0,
                 "job_id": job["job_id"],
                 "talent_id": talent_id,
                 "receipts": [],
@@ -937,6 +940,10 @@ def record_feedback(store, window_id, talent_id, body, actor):
         _check_job_version(store, job, window)
         if not _same_rules(store, job, window):
             raise _conflict()
+        if window["snapshot"].get("run_id"):
+            from app.services.recommendation.parallel_pages import validate_feedback
+
+            validate_feedback(store, window, actor)
         if body.requirement_id and not any(
             result.get("requirement_id") == body.requirement_id
             for result in item["requirements"]

@@ -161,14 +161,13 @@ class ResumeDAO:
         *,
         invalid_reason: str | None = None,
     ) -> bool:
-        if status == ResumeStatus.INVALID:
-            invalid_reason = (invalid_reason or "").strip()
-            if not invalid_reason or len(invalid_reason) > 1000:
+        status = ResumeStatus(status)
+        if invalid_reason is not None:
+            invalid_reason = invalid_reason.strip()
+            if status != ResumeStatus.FAILED or not 1 <= len(invalid_reason) <= 1000:
                 raise ValueError(
-                    "Invalid resumes require a reason of 1–1000 characters."
+                    "An invalid document reason requires a failed resume and 1–1000 characters."
                 )
-        elif invalid_reason is not None:
-            raise ValueError("An invalidation reason requires the invalid status.")
         changed = bool(
             self.connection.execute(
                 update(resume)
@@ -179,29 +178,6 @@ class ResumeDAO:
                 .values(status=status, updated_by=actor, invalid_reason=invalid_reason)
             ).rowcount
         )
-        if changed and status in (
-            ResumeStatus.REVIEW,
-            ResumeStatus.PARSED,
-            ResumeStatus.INVALID,
-            ResumeStatus.FAILED,
-        ):
-            from app.dao.talent.construction import sync_review_placeholder
-
-            confirmed = (
-                self.connection.scalar(
-                    select(resume_archive_state.c.confirmed_at).where(
-                        resume_archive_state.c.resume_id == resume_id
-                    )
-                )
-                if status == ResumeStatus.REVIEW
-                else None
-            )
-            sync_review_placeholder(
-                self.connection,
-                resume_id,
-                actor,
-                needs_review=status == ResumeStatus.REVIEW and confirmed is None,
-            )
         return changed
 
     def next_attempt(
@@ -508,6 +484,22 @@ class ResumeDAO:
                 snapshot.is_deleted == 0,
                 snapshot.has_result == 1,
             ),
+        )
+
+    def latest_successful_snapshot(self, resume_id: int) -> RowMapping | None:
+        task = resume_parse_task.c
+        return one(
+            self.connection,
+            select(task.id, task.raw_text, task.parsed_json, task.evidence_context_id)
+            .where(
+                task.resume_id == resume_id,
+                task.batch_type == ParseBatchType.RESUME,
+                task.status == ParseStatus.SUCCEEDED,
+                task.has_result == 1,
+                task.is_deleted == 0,
+            )
+            .order_by(task.attempt_no.desc())
+            .limit(1),
         )
 
     def previous_snapshot(self, resume_id: int, attempt_no: int) -> RowMapping | None:

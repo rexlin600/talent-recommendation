@@ -1,9 +1,10 @@
 import { createApi, withQuery } from './client'
 import type { components } from './schema'
+import { mappingSubjectLabels } from './mappings'
 
 export type GovernanceOverview = components['schemas']['GovernanceOverview']
-export type Source = components['schemas']['DirectorySource']
-export type Sources = components['schemas']['DirectorySources']
+export type Source = components['schemas']['DirectorySource'] & { sourceVersion?: string | null }
+export type Sources = Omit<components['schemas']['DirectorySources'], 'list'> & { list: Source[] }
 export type PairAction = components['schemas']['ResolvePair']
 export type Pair = components['schemas']['PendingPair']
 export type Pairs = components['schemas']['PendingPairs']
@@ -20,6 +21,10 @@ export const queryPairs = (params: Params, signal: AbortSignal) =>
   get<Pairs>(withQuery('/pairs', params), signal)
 export const decidePair = (data: PairAction) =>
   send<components['schemas']['PairReceipt']>('/pairs', 'POST', data)
+
+export function sourceDisplayName(source: Pick<Source, 'owner' | 'subjectType'>) {
+  return source.owner?.trim() || '未命名' + mappingSubjectLabels[source.subjectType]
+}
 
 export function summarizeSourceKinds(source: Source) {
   const kinds = { resume: '简历', job: '岗位', talent: '人才画像' } as const

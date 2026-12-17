@@ -86,7 +86,7 @@ class Basic(ApiModel):
         default=None,
         ge=0,
         le=65535,
-        description="保存档案时由有效任职区间合并计算的累计整月数",
+        description="截至工作经历最近确认日，合并有效任职区间后的累计整月数",
     )
     birth_day: int | None = Field(default=None, ge=1, le=31, description="出生日期的日")
     native_place: str | None = Field(

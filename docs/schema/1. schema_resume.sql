@@ -5,7 +5,7 @@
 -- 当前档案写入简历明细；并发修订、确认、回补、身份比对授权及画像证据指针写入 resume_archive_state。
 -- 应用枚举沿用下列稳定编码。平台已知时 具名渠道使用同名平台码 自动化渠道 401、402、403 分别对应 201、203、202。
 -- 手动导入和其他类渠道（100、209、306、500）的平台码为 500。接入方式单独记录。标记无效时须填写原因。
--- 状态 3 对应当前档案已确认入库，解析任务成功后仍可能进入待复核。
+-- 解析成功后直接入库（3），人才归属不明确时暂不关联。无效简历归入解析失败（4）。
 -- 逻辑删除时将 is_deleted 更新为该行 ID。基本信息每份简历最多一条未删除记录。
 -- 经历日期与精度成对填写。年精度存 1 月 1 日 月精度存当月 1 日 日精度存实际日期。
 -- 比较经历区间时 开始端取所示期间的首日 结束端取末日。至今的结束日期和精度均留空。
@@ -28,7 +28,7 @@ CREATE TABLE `resume` (
   `structured_content` json DEFAULT NULL COMMENT '没有文件原件时的加密结构化来源，用于解析与重放',
   `sha256` char(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT 'SHA-256 摘要',
   `credentials` json DEFAULT NULL COMMENT '来源业务引用',
-  `status` tinyint unsigned NOT NULL DEFAULT '1' COMMENT '简历状态 1 待解析、2 解析中、3 已入库、4 解析失败、5 待复核、6 无效',
+  `status` tinyint unsigned NOT NULL DEFAULT '1' COMMENT '简历状态 1 待解析、2 解析中、3 已入库、4 解析失败',
   `invalid_reason` varchar(1000) DEFAULT NULL COMMENT '无效原因',
   `created_by` varchar(64) NOT NULL DEFAULT '9527' COMMENT '创建人',
   `created_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
@@ -46,6 +46,7 @@ CREATE TABLE `resume_archive_state` (
   `resume_id` bigint NOT NULL COMMENT '简历 ID',
   `revision` int unsigned NOT NULL DEFAULT '0' COMMENT '当前简历档案修订号，用于并发校验',
   `confirmed_at` datetime(3) DEFAULT NULL COMMENT '简历档案最近确认时间，未确认时为空',
+  `work_confirmed_at` datetime(3) DEFAULT NULL COMMENT '工作经历最近确认时间，累计工龄的计算截止时间',
   `profile_parse_task_id` bigint DEFAULT NULL COMMENT '当前简历档案采用的解析详情 ID',
   `portrait_knowledge_snapshot` json DEFAULT NULL COMMENT '当前档案的词库依据、确定性引用及可用原文证据',
   `manual_profile_protection` json DEFAULT NULL COMMENT '人工清空字段与删除明细的回补保护',
@@ -77,7 +78,7 @@ CREATE TABLE `resume_basic` (
   `political_status` varchar(64) DEFAULT NULL COMMENT '政治面貌原文',
   `source_location_note` varchar(128) DEFAULT NULL COMMENT '未标注用途的地点原文',
   `work_start_year_inferred` tinyint unsigned DEFAULT NULL COMMENT '首次工作年份是否推算：0 原文明确、1 根据工作经历推算、NULL 未说明',
-  `total_work_months` smallint unsigned DEFAULT NULL COMMENT '保存档案时由有效任职区间合并计算的累计整月数',
+  `total_work_months` smallint unsigned DEFAULT NULL COMMENT '截至工作经历最近确认日，合并有效任职区间后的累计整月数',
   `work_start_month` tinyint unsigned DEFAULT NULL COMMENT '首次工作月份 缺失时取1月',
   `ethnicity_raw` varchar(64) DEFAULT NULL COMMENT '民族原文',
   `ethnicity_code` char(2) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL COMMENT '民族知识库标准编码',

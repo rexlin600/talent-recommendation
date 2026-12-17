@@ -89,6 +89,10 @@ class RecommendationWorkspace:
             )
         # Calibration commits before the asynchronous search projection. A
         # version check must precede scoring and opening an immutable receipt.
+        if getattr(page, "mode", None) in {"auto", "recompute", "poll"}:
+            from app.services.recommendation.parallel_pages import select
+
+            return select(self.store, doc, project, page)
         token = doc.get("portrait_token")
         if page.expected_portrait_token and page.expected_portrait_token != token:
             return RecommendationSelection(
@@ -108,6 +112,10 @@ class RecommendationWorkspace:
         return RecommendationSelection(project=project, page=live, portrait_token=token)
 
     def live_page(self, job_id: int, page: PageRequest) -> LiveRecommendationPage:
+        if getattr(page, "run_id", None):
+            from app.services.recommendation.parallel_pages import live
+
+            return live(self.store, job_id, page)
         return es_live.live_page(self.store, job_id, page)
 
     def feedback(

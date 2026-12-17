@@ -640,7 +640,7 @@
     <text x="1607" y="3626" class="life-title" style="fill:#275B73">人才域发布  ·  一人一份检索档案，一段经历一组证据</text>
     <text x="1607" y="3667" class="life-small">talentSearchRefresh 按人更新 ES 的 talent 文档，保存画像、已采纳来源、意向、授权及同版证据。管理可见与可推荐分别判断。</text>
     <text x="1607" y="3701" class="life-small">experiences 内嵌任职与项目，保存本人职责、业务、成果与原文位置。区分自述、实践与技术环境，项目可关联所属任职。</text>
-    <text x="1607" y="3735" class="life-small">vectorSearchRefresh 向 talent_vector_v2 写入整段经历。一段有效任职或项目一行，按范围、发布代次和输入摘要回查 ES。</text>
+    <text x="1607" y="3735" class="life-small">vectorSearchRefresh 向 talent_vector 写入整段经历。一段有效任职或项目一行，按范围、发布代次和输入摘要回查 ES。</text>
     <text x="1607" y="3769" class="life-small">事务提交后发送 Redis Streams 消息。searchStreamConsume 按人才 ID 同步最新版本，XXL-JOB 定时补齐遗漏并清理撤回数据。</text>
     <text x="1607" y="3803" class="life-small">管理端可查看待更新或已撤下的状态。推荐时核对当版画像及证据，技能等级、时长必须来自同一项披露。现居地与目标城市分别确认。</text>
   </g>

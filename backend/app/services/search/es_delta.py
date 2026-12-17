@@ -9,6 +9,7 @@ from sqlalchemy import and_, column, func, or_, select, table, union
 
 from app.common.enums.recommendation_enums import MATCH_MODEL_VERSION
 from app.common.enums.talent_enums import ContactConsent, TalentState
+from app.core.vector.schema import CONTENT_VERSION
 from app.dao.job.published import _published_portrait_join
 from app.dao.knowledge.catalog import current_lexicon_version
 from app.dao.talent.contact_preferences import consent_status
@@ -19,9 +20,10 @@ from app.models.job import (
     job_portrait,
     job_portrait_requirement,
     job_portrait_requirement_term,
+    job_recommend_policy,
 )
 from app.models.resume import resume, resume_archive_state
-from app.models.talent import talent, talent_portrait
+from app.models.talent import talent, talent_fact_review, talent_portrait
 from app.services.knowledge.skill_mappings import skill_mentions
 from app.services.recommendation.occupational_index import OCCUPATIONAL_INDEX_VERSION
 from app.services.recommendation.search_projection import can_recommend
@@ -88,12 +90,19 @@ def _job_skill_versions(connection, ids=None):
     return versions
 
 
-def _job_keys(connection, ids=None, *, live=None):
+def _job_keys(connection, ids=None, *, live=None, archive=None):
     if ids is not None and not ids:
         return {}
     version = current_lexicon_version(connection)
     skills = _job_skill_versions(connection, ids)
     j, b, p = job.c, job_basic.c, job_portrait.c
+    policy = job_recommend_policy.c
+    policy_version = (
+        select(func.max(policy.policy_version))
+        .where(policy.job_id == j.id, policy.is_deleted == 0)
+        .correlate(job)
+        .scalar_subquery()
+    )
     # Retain closed and unconfirmed projects so archived seats remain readable.
     rows = connection.execute(
         select(
@@ -104,12 +113,13 @@ def _job_keys(connection, ids=None, *, live=None):
             j.confirmed_at,
             j.valid_until,
             (j.valid_until > func.now()).label("within_deadline"),
-            b.status,
+            j.status,
             b.updated_at,
             b.planned_headcount,
             b.open_headcount,
             p.change_token.label("portrait_token"),
             p.updated_at.label("portrait_updated_at"),
+            policy_version.label("policy_version"),
             p.facet_version,
             p.lexicon_version,
         )
@@ -118,13 +128,18 @@ def _job_keys(connection, ids=None, *, live=None):
                 job_basic, and_(b.job_id == j.id, b.is_deleted == 0)
             ).outerjoin(job_portrait, _published_portrait_join())
         )
-        .where(j.tenant_id == 0, j.is_deleted == 0)
+        .where(j.is_deleted == 0)
         .where(j.id.in_(ids) if ids is not None else True)
         .order_by(j.id)
     )
     keys = {}
     for r in rows:
         keys[r.id] = _digest(tuple(r), version, skills.get(r.id))
+        if archive is not None:
+            values = tuple(
+                v for name, v in r._mapping.items() if name != "policy_version"
+            )
+            archive[r.id] = _digest(values, version, skills.get(r.id))
         if live is not None:
             live["job", r.id] = {
                 "facts_token": r.facts_token,
@@ -134,10 +149,25 @@ def _job_keys(connection, ids=None, *, live=None):
     return keys
 
 
-def _talent_keys(connection, today, ids=None, *, live=None):
+def _talent_keys(
+    connection, today, ids=None, *, live=None, archive=None, publish_facts=True
+):
     if ids is not None and not ids:
         return {}
     t, p = talent.c, talent_portrait.c
+    review = talent_fact_review.c
+    reviewed = (
+        select(func.sum(review.id))
+        .where(
+            review.talent_id == t.id,
+            review.is_deleted == 0,
+            review.state.in_(
+                ["approved", "published"] if publish_facts else ["published"]
+            ),
+        )
+        .correlate(talent)
+        .scalar_subquery()
+    )
     rows = connection.execute(
         select(
             t.id,
@@ -151,6 +181,7 @@ def _talent_keys(connection, today, ids=None, *, live=None):
             p.state.label("profile_state"),
             p.profile_version,
             p.next_recheck_on,
+            reviewed.label("reviewed_facts"),
         )
         .select_from(talent.join(talent_portrait, p.talent_id == t.id))
         .where(can_recommend(today))
@@ -173,12 +204,15 @@ def _talent_keys(connection, today, ids=None, *, live=None):
                         "active": True,
                         "resume_id": row["primary_resume_id"],
                     }
-                keys[row["id"]] = _digest(
-                    dict(row),
+                publication = (
                     pub["facet_version"],
                     pub["lexicon_version"],
                     pub["source_manifest"],
                 )
+                keys[row["id"]] = _digest("evidence-2", dict(row), *publication)
+                if archive is not None:
+                    values = {k: v for k, v in row.items() if k != "reviewed_facts"}
+                    archive[row["id"]] = _digest(values, *publication)
     # The management roster may contain a confirmed archive waiting for a
     # portrait, or a person who no longer wishes to receive opportunities.
     # An unconfirmed source, retention expiry or revoked consent removes it.
@@ -201,7 +235,6 @@ def _talent_keys(connection, today, ids=None, *, live=None):
             )
         )
         .where(
-            t.tenant_id == 0,
             t.is_deleted == 0,
             t.state != TalentState.MERGED,
             consent_status() != ContactConsent.REVOKED,
@@ -211,14 +244,20 @@ def _talent_keys(connection, today, ids=None, *, live=None):
         )
     )
     for row in connection.execute(pending):
-        keys.setdefault(row.id, _digest("management", tuple(row)))
+        value = _digest("management", tuple(row))
+        keys.setdefault(row.id, value)
+        if archive is not None:
+            archive.setdefault(row.id, value)
     return keys
 
 
-def projection_format(settings):
+def projection_format(settings, *, archive_only=False):
     """Both sides consume the same released KB and embedding space."""
     # A change of embedding space changes both sides even without any edits
     # to a résumé or vacancy. Keep credentials out of the version signature.
+    from app.common.fact_definitions import DEFINITIONS_DIGEST
+    from app.services.recommendation.plan import VERSION
+
     space = None
     if settings.vector_index_enabled:
         space = _digest(
@@ -233,7 +272,10 @@ def projection_format(settings):
     # Re-evaluate both sides after a change to the gate, rank or KB projection
     # even if the profile versions and publication timestamps stayed the same.
     return _digest(
-        "domain-aggregates-whole-v2",
+        # Re-evaluate JD sections and personal clauses. The input hash lets
+        # unchanged texts keep their vectors in the same embedding space.
+        f"domain-aggregates-{CONTENT_VERSION}-source-v2",
+        *(() if archive_only else (VERSION, DEFINITIONS_DIGEST)),
         MATCH_MODEL_VERSION,
         space,
     )
@@ -270,6 +312,7 @@ def _skill_inputs(connection, domain, ids):
                 src.concept_code,
                 src.source_field,
                 src.excerpt,
+                src.status,
                 k.concept_name,
                 k.aliases,
                 k.skill_kind,
@@ -289,16 +332,50 @@ def _skill_inputs(connection, domain, ids):
 
 
 def source_keys(
-    connection, today, settings, *, job_ids=None, talent_ids=None, live=None
+    connection,
+    today,
+    settings,
+    *,
+    job_ids=None,
+    talent_ids=None,
+    live=None,
+    observations=None,
 ):
-    """Only an absent ID within the requested page constitutes a withdrawal."""
-    epoch = projection_epoch(connection, settings)
+    """Keep the archive observation distinct from the recommendation edition.
 
-    def versions(domain, keys):
+    During rolling updates an older reconciler compares only the original archive
+    observation. Feeding it an augmented score/fact digest causes it to overwrite
+    a newer ES document every cycle even with identical source rows. Compute both
+    from the same snapshot, including the same skill and vocabulary releases.
+    """
+    vocab = current_lexicon_version(connection)
+    epoch = _digest(projection_format(settings), vocab)
+    archive_epoch = _digest(projection_format(settings, archive_only=True), vocab)
+
+    def versions(domain, keys, archive):
         skills = _skill_inputs(connection, domain, keys)
+        if observations is not None:
+            observations.update(
+                {
+                    (domain, i): _digest(value, archive_epoch, skills.get(i))
+                    for i, value in archive.items()
+                }
+            )
         return {i: _digest(value, epoch, skills.get(i)) for i, value in keys.items()}
 
+    jobs, people = {}, {}
     return (
-        versions("job", _job_keys(connection, job_ids, live=live)),
-        versions("talent", _talent_keys(connection, today, talent_ids, live=live)),
+        versions("job", _job_keys(connection, job_ids, live=live, archive=jobs), jobs),
+        versions(
+            "talent",
+            _talent_keys(
+                connection,
+                today,
+                talent_ids,
+                live=live,
+                archive=people,
+                publish_facts=settings.talent_fact_publication_enabled,
+            ),
+            people,
+        ),
     )

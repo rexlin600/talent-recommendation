@@ -51,14 +51,17 @@ export function resumeGenderLabel(code?: number | null) {
   return ['', '男', '女', '未知'][code ?? 3] ?? '未知'
 }
 
-export function resumeConstructionPathLabel(path: ResumeItem['talentConstructionPath'], confirmed: boolean) {
+export function resumeConstructionPathLabel(
+  path: ResumeItem['talentConstructionPath'],
+  outcome?: ResumeItem['talentOutcome'],
+) {
   switch (path) {
     case 'auto_new':
       return '自动新建人才'
     case 'secondary_confirmation':
-      return '二次确认'
+      return '自动关联人才'
     case 'manual_review':
-      return confirmed ? '人工审核' : '待审核'
+      return outcome === 'new' ? '手动新建人才' : '手动关联人才'
     default:
       return ''
   }

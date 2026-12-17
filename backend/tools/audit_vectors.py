@@ -15,6 +15,7 @@ from app.services.search.vector_sync import (
     expected_rows,
     indexed_owners,
     matches,
+    source_owners,
 )
 
 DOMAINS = ("job", "talent")
@@ -31,7 +32,7 @@ def stamp(settings):
                     vectors.collections[d],
                     settings.dashscope_embedding_model,
                     settings.vector_embedding_version,
-                    vectors.manifest(d, 0),
+                    vectors.manifest(d),
                 ]
             )
             for d in DOMAINS
@@ -57,16 +58,19 @@ def _compare(settings, domain, docs, rows):
     return totals
 
 
-def audit(store, vectors, domain, tenant=0):
-    manifest = vectors.manifest(domain, tenant)
-    owners = set(indexed_owners(store, domain, tenant))
+def audit(store, vectors, domain):
+    manifest = vectors.manifest(domain)
+    owners = set(indexed_owners(store, domain))
     totals = Counter()
+    sources = set()
     for ids in batched(sorted(owners), 32):
-        docs = documents(store, domain, ids, tenant)
-        rows = vectors.query(domain, tenant, ids)
+        docs = documents(store, domain, ids)
+        page = source_owners(domain, docs)
+        sources.update(page)
+        rows = vectors.query(domain, page)
         totals.update(_compare(store.settings, domain, docs, rows))
-    totals["orphan_scopes"] = sum(v[0] not in owners for v in manifest.values())
-    if manifest != vectors.manifest(domain, tenant):
+    totals["orphan_scopes"] = sum(v[0] not in sources for v in manifest.values())
+    if manifest != vectors.manifest(domain):
         raise RuntimeError(
             "Milvus changed during the audit. Retry against a stable publication."
         )
@@ -84,7 +88,6 @@ def failed(report):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--domain", choices=DOMAINS)
-    parser.add_argument("--tenant", type=int, default=0)
     args = parser.parse_args()
     settings = Settings()
     with create_elasticsearch(settings) as client, VectorStore(settings) as vectors:

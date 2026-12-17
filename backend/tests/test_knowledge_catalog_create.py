@@ -92,7 +92,8 @@ class CatalogCreateTests(unittest.TestCase):
                     "position", {"source": source}, links={"industry_json": [industry]}
                 )
                 self.assertEqual(selected["source"], source)
-            for catalog, source in (("position", 99), ("industry", 100)):
+            store("industry", {"source": 100})
+            for catalog, source in (("position", 99), ("industry", 99)):
                 with self.subTest(catalog=catalog, source=source):
                     request = self.request(
                         catalog, f"非法来源{catalog}{token}", attrs={"source": source},
@@ -121,14 +122,12 @@ class CatalogCreateTests(unittest.TestCase):
             )
             store(
                 "company",
-                {
-                    "main_business": "合成主营业务",
-                    "fortune_cn_year": 2026,
-                    "fortune_cn_rank": 10,
-                },
+                {"main_business": "合成主营业务"},
                 {"code": "913100" + token.upper()},
                 {"industry_json": [industry]},
             )
+            with self.assertRaises(BusinessError):
+                store("company", {"fortune_cn_year": 2026}, {"code": "913101" + token.upper()})
 
             for attributes, aliases in [
                 ({"origin": 2}, ()),

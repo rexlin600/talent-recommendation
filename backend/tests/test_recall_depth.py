@@ -51,7 +51,6 @@ class MembershipTests(unittest.TestCase):
         rule = Criterion("现居广州", True, "广州", "current_location", ref="440100")
         today = date(2026, 1, 1)
         missing = {
-            "tenant_id": 0,
             "active": True,
             "gate_version": GATE_VERSION,
             "gate_denials": ["residence"],

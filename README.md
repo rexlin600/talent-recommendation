@@ -1,6 +1,6 @@
 # Talent Recommendation
 
-首期聚焦以岗找人。简历按独立文档接入、查询和复核，多份简历可归属同一人才。选择招聘岗位后，系统用当前职位和人才画像核验资格、按职业相关性排序，并分页提供推荐。
+首期聚焦以岗找人。简历按独立文档接入，解析成功即入库。多份简历可归属同一人才，归属不明的简历暂不关联人才。选择招聘岗位后，系统用当前职位和人才画像核验资格、按岗位匹配度和逐项得分排序，并分页提供推荐。
 
 ## 架构与功能设计
 
@@ -9,7 +9,7 @@
 | 简历管理 | [简历管理域架构](<docs/01 架构设计/简历管理域架构.svg>) | [简历管理](<docs/02 功能设计/简历管理/README.md>) |
 | 岗位管理 | [岗位管理域架构](<docs/01 架构设计/职位管理域架构.svg>) · [岗位 ER 图](<docs/ER图/职位ER图.svg>) | [岗位管理](<docs/02 功能设计/职位管理/README.md>) |
 | 人才管理 | [人才管理域架构](<docs/01 架构设计/人才管理域架构.svg>) | [人才构建](<docs/02 功能设计/人才构建/README.md>) · [人才画像](<docs/02 功能设计/人才画像/README.md>) |
-| 人才推荐管理 | [人才推荐管理域架构](<docs/01 架构设计/人才推荐管理域架构.svg>) | — |
+| 人才推荐管理 | [人才推荐管理域架构](<docs/01 架构设计/人才推荐管理域架构.svg>) | [以岗找人](<docs/02 功能设计/以岗找人/README.md>) |
 
 简历确认后建立管理索引。人才和岗位各自在 ES 发布一份包含画像和证据的聚合档案。Milvus 按有效任职、项目和整岗分别存储向量。推荐工作台从 Elasticsearch 和 Milvus 读取同版资料，按当前硬条件与职业证据核验。见[跨域架构](<docs/01 架构设计/招聘工作台跨域架构.svg>)、[检索数据结构与验收](<docs/02 功能设计/以岗找人/ES推荐索引与验收.md>)和[业务表 DDL](#业务表-ddl)。
 
@@ -89,7 +89,7 @@ docker compose exec -T elasticsearch sh -ec 'curl -fsS -u "$ELASTICSEARCH_USERNA
 
 将响应中的 `token.value` 存入 `backend/.env` 的 `KIBANA_SERVICE_ACCOUNT_TOKEN`，然后在 `backend/` 执行 `docker compose up -d --wait kibana`。
 
-打开 [Kibana](http://127.0.0.1:15601/)，用本地 Elasticsearch 账号登录，默认是 `admin / 123456`。在 **Dev Tools → Console** 执行 `GET /_cat/indices?v` 查看索引。
+打开 [Kibana Console](http://localhost:15601/app/dev_tools#/console/shell)，用本地 Elasticsearch 账号登录，默认是 `admin / 123456`。通过 **Import requests** 导入 [ES 只读查询](<docs/02 功能设计/以岗找人/ES只读查询.txt>)，将光标放在 `GET` 行执行当前请求。先查总览，再按业务分页，复制命中的 `_id` 到对应详情查询。各环境使用独立的 ES 和 Redis 实例，业务前缀统一为 `tr`。已有实例更换前缀时，请先[迁移索引和消息流](docs/schema/README.md#es-增量同步与重建)。
 
 ## 使用招聘工作台
 
@@ -126,7 +126,7 @@ docker compose exec -T elasticsearch sh -ec 'curl -fsS -u "$ELASTICSEARCH_USERNA
 
 ### 本地 Milvus 与 Attu
 
-在 `backend/` 执行以下命令。Milvus 使用独立的本地存储，首次初始化只创建缺失的数据库、集合和索引。先配置百炼嵌入，再打开 `VECTOR_INDEX_ENABLED=true` 进行异步发布。在线召回由 `RECOMMENDATION_VECTOR_ENABLED=true` 单独控制。两个集合的明细见[字段定义](<docs/02 功能设计/以岗找人/ES推荐索引与验收.md>)。
+在 `backend/` 执行以下命令。已有数据时先按[升级步骤](<docs/02 功能设计/以岗找人/ES推荐索引与验收.md#升级步骤>)核对当前集合和目标名称，再运行初始化，避免创建空集合。Milvus 使用独立的本地存储，首次初始化只创建缺失的数据库、集合和索引。先配置百炼嵌入，再打开 `VECTOR_INDEX_ENABLED=true` 进行异步发布。在线召回由 `RECOMMENDATION_VECTOR_ENABLED=true` 单独控制。两个集合的明细见[字段定义](<docs/02 功能设计/以岗找人/ES推荐索引与验收.md>)。
 
 ```sh
 docker compose up -d --wait milvus attu
@@ -134,7 +134,7 @@ uv run --locked python -c 'from app.core.config import Settings; from app.core.v
 uv run --locked python -m app.core.diagnostics.check_integrations --only elasticsearch milvus
 ```
 
-通过 Attu 连接 `milvus:19530`，数据库使用 `MILVUS_DATABASE`。数据库默认名为 `talent_recommendation`，集合默认名为 `talent_vector_v2` 和 `job_vector_v2`。投递时百炼接收脱敏后的整段经历或整岗文本。
+通过 Attu 连接 `milvus:19530`，数据库使用 `MILVUS_DATABASE`。数据库默认名为 `talent_recommendation`，岗位集合固定使用 `job_vector`，人才集合使用 `talent_vector`。模型及向量内容版本单独配置，升级时保持集合名稳定。两端使用 [`whole_v4` 原文选取规则](<docs/02 功能设计/以岗找人/向量内容构建设计提案.md>)。在 Attu 中，`source_content` 保存遮蔽隐私后的 JD 或单段经历引文，`content` 是百炼实际编码的文本，`expanded_content` 单独保存知识库辅助检索文本。Milvus 用性别、学历、出生年月、总工龄、期望城市和现居地预筛，按来源简历与经历回查 ES。旧版同名集合需先[切换结构](<docs/02 功能设计/以岗找人/ES推荐索引与验收.md#升级步骤>)。
 
 ## 本地启动
 
@@ -242,7 +242,7 @@ test -f frontend/.env || (umask 077; cp frontend/.env.example frontend/.env)
 | 同一来源条目重复推送或上传请求重试 | 用 `channel_code + source_key + sha256` 命中同一条文档。上传重试复用批次和条目标识，批次历史由已接入文档汇总，逐项接入错误由上传回执展示。 |
 | 同一平台条目更新内容，或另一渠道提供了相同文件 | 创建独立文档，分别保留输入和来源。文件摘要取自原始字节，结构化记录按约定统一序列化后计算摘要。 |
 | 更换解析器、解析失败重试或人工修订 | 重新解析在同一 `resume_id` 下追加任务，解析快照通过任务追溯到文档。人工修订更新当前明细并记录操作，保留原始输入。 |
-| 多份文档属于同一人 | 通过 `talent_resume` 关联同一个人才，每份文档最多有一个当前归属。人才从已归属的文档中选定主简历，疑似匹配进入复核。 |
+| 多份文档属于同一人 | 通过 `talent_resume` 关联同一个人才，每份文档最多有一个当前归属。人才从已归属的文档中选定主简历，缺少身份比对许可、联系方式或无法唯一确定归属时，仅保存简历。 |
 
 如需迁移旧库，应按旧来源拆出各份文档并重连任务、明细和人才归属。无法确定来源的人工明细留待复核。
 
@@ -250,9 +250,9 @@ test -f frontend/.env || (umask 077; cp frontend/.env.example frontend/.env)
 
 岗位工作台通过 `/v1/jobs` 提供文件上传、文本粘贴、岗位详情、原文、字段证据和处理日志。岗位列表及详情展示招聘状态，详情右栏展示岗位画像和校准记录。[岗位管理数据设计](<docs/02 功能设计/职位管理/README.md>)
 
-1. **接入原文**。按 `tenant_id + source_system + source_job_key` 定位岗位。当前来源、原文和文件引用保存在 `job`。每份输入的解析尝试另有快照，外部接入按来源标识、序号和摘要去重。
-2. **解析与记录**。受理时登记解析批次 `job_parse_task` 和单份快照 `job_parse_snapshot`，重试新增快照。先持久化提取正文，再保存解析输出、字段证据和执行结果。结构化失败时仍可以查看原文。
-3. **更新当前档案**。成功解析当前输入后，用通过校验的结果写入业务章节。人工保存直接更新当前档案，确认时校验来源、快照质量和有效期。岗位画像按已确认的当前档案独立推理。
+1. **接入原文**。按 `source_system + source_job_key` 定位岗位。当前来源、原文和文件引用保存在 `job`。每份输入的解析尝试另有快照，外部接入按来源标识、序号和摘要去重。
+2. **解析与记录**。受理时登记共用解析批次 `parse_task` 和单份快照 `parse_snapshot`（`batch_type = 2`），重试新增快照。先持久化提取正文，再保存解析输出、字段证据和执行结果。结构化失败时仍可以查看原文。
+3. **更新当前档案**。岗位列表、详情和页签计数统一读取 `job.status`。接入后依次进入待解析、解析中，解析通过后成为草稿。解析失败、取消或质量阻断的岗位进入「解析失败」，可在详情重试。只有解析成功的草稿能勾选和发布。暂停或已关闭的岗位可直接重新开启，已满员的岗位不能重新开启。旧库参见[岗位招聘状态迁移](docs/schema/README.md#岗位招聘状态迁移)。岗位画像按已确认的当前档案独立推理。
 4. **用于推荐**。招聘中且档案及画像有效的岗位才进入匹配。后台把已发布的条件与事实同步到 ES，推荐时使用同步后的版本。
 
 #### 实时推荐与索引
@@ -261,25 +261,21 @@ test -f frontend/.env || (umask 077; cp frontend/.env.example frontend/.env)
 
 发布时按 `kb_position`、`kb_function`、`kb_industry` 的已启用名称和唯一别名归一两侧资料。来自职责的产品和渠道独立标记。待审技能只能提供词项线索。推荐漏斗分开统计各路召回、合格和独有合格人数，保留本次名单的实际召回来源。
 
-岗位画像分为硬性条件、优先条件和加分项。选岗时，岗位、行业和工作内容同时用于词项召回、向量召回和履历逐段对照。两侧画像生成时提取职业术语，以候选状态写入 `kb_skill`。`audit_kb_mapping_occurrence` 的 `mention.` 路径保留当前来源与脱敏引文。审核启用后，同一编码可以连接岗位要求与人才的技能自述或任职、项目实践。独立技能召回优先找出命中多个相关技能、具备实操证据的人才。
+岗位画像只把性别、年龄、学历、总工作年限和期望城市 / 所在地作为业务硬条件。五类不限时仍要求有匹配依据和路内上限。技能、院校层次、专业、出差意愿、实际驾驶等按岗位配置参与补充召回、逐项核实或提示。新条件可检索已采纳原文与经历向量，模型提出的个人事实经人工核准、画像发布和索引确认后才进入通用检索属性。
 
-简历和岗位文件共用 `POST /v1/files/uploads/{purpose}`（`resume` 或 `job`）。仍由各领域校验文件与元数据、创建解析批次；原件预览和下载统一走 `GET /v1/files/originals/{purpose}/{record_id}`（岗位需传 `sourceId`）。批次分页及详情统一走 `/v1/parsing/batches/{purpose}` 及 `/{batch_id}`，解析记录统一走 `GET /v1/parsing/records/{purpose}/{record_id}/history`，重试统一走 `POST /v1/parsing/records/{record_id}/retry`，请求体用 `purpose` 区分领域。简历原文、证据、冲突复核及取消仍由解析管理下对应的简历接口处理。
+简历和岗位文件共用 `POST /v1/files/uploads/{purpose}`（`resume` 或 `job`）。仍由各领域校验文件与元数据、创建解析批次；原件预览和下载统一走 `GET /v1/files/originals/{purpose}/{record_id}`（岗位需传 `sourceId`）。批次分页及详情统一走 `/v1/parsing/batches/{purpose}` 及 `/{batch_id}`，解析记录统一走 `GET /v1/parsing/records/{purpose}/{record_id}/history`，重试统一走 `POST /v1/parsing/records/{record_id}/retry`，请求体用 `purpose` 区分领域。简历原文、证据及取消操作由解析管理下对应的简历接口处理。重解析保留有冲突的档案原值，差异记录在解析快照中。
 
-工作台从 `GET /v1/recommendations/desk-projects` 读取岗位列表。选岗、翻页或刷新时调用 `POST /v1/recommendations/jobs/{job_id}/select`，一次返回当前岗位和实时推荐页。`/live` 仅供基准工具等非页面调用；旧项目、历史与固定窗口路由不再公开。实时推荐仍写回执并支持候选反馈。03 过滤不可见、已匹配及同版证据能确定硬项失败的人。当前快照能证明无人满足必要条件时跳过召回。04 合并岗位、行业、工作内容、关键词和标准技能的全部命中，Milvus 用已发布的整岗向量同时查询任职和项目。保留全部通过版本校验的命中经历，按人才去重，初查和扩查默认共享 320 ms 的等待时间。05 完整核验硬条件与职业资格，06 排序。各通道职责见[候选来源、资格与排序](<docs/02 功能设计/以岗找人/README.md#候选来源资格与排序>)。无法安全生成职业查询或文档规则版本不符时保留完整核验机会。融合分沿用原路内名次。相同在途查询可以共享，返回后不缓存近邻名单。常规判断按版复用，语义资格按本次命中的经历重核。直接扫描 ES 时每批最多 512 人，后端按版本复用事实，每批最多核验 120 人的排序输入。同次请求复用已核验的条件与原文，旧版或缺包时回读完整证据。岗位明确要求的性别、年龄已知不符时排除，未知可保留。明确排除项只拦截有反证的人，未知不计命中。学历、工龄、现居地、出差等正向硬项需要依据。任职岗位、行业或实际工作内容至少一维有据相关才能入选。可在页面展开「推荐漏斗」查看各阶段人数。升级现有实例请先[迁移并回填推荐索引](docs/schema/README.md#es-增量同步与重建)。
+[以岗找人](<docs/02 功能设计/以岗找人/README.md>)从 `GET /v1/recommendations/desk-projects` 读取招聘项目。选岗向 `POST /v1/recommendations/jobs/{job_id}/select` 发送 `auto`，主动刷新发送 `recompute` 和请求 ID，`poll` 查看进度。翻页向 `/live` 传同一 `runId`。八路独立过滤并按人合并，复核资格后由模型判断岗位等级、核对其余条目。程序按综合分全局排序，最多展示 500 人。
 
-岗位发布时保存规则执行次序和校验摘要。人才发布时按职业倒排选出可能适用的硬条件模板，只写可复用的失败指纹。日期敏感指纹隔日失效，增量任务每批重算最多 128 份过期投影，过期和缺失均回到完整核验。通过资格判断的人都计数，只有候选人最高可能的排序键严格落后于目标页边界时才省略剩余软项评分。同分仍比较完整排序键。
+岗位匹配度、优先条件、加分项默认分配 70、20、10 分，合计 100。各岗位可编辑条目分值，空组按比例重分配。只改分时复用有效判断。明确的局部失败会在漏斗和名单持续提示，整批失败不覆盖上次有效结果。整体「匹配」反馈仅排除这个岗位的对应人才。窗口保留展示页的反馈凭证，短期批次放在 Redis。
 
-单分片且不超过 `RECOMMENDATION_BITMAP_LIMIT`（默认 2048）时，服务启动会预加载位图、人才事实和至多 512 份岗位计划，点击时按最新岗位、人才和反馈实时计算。新版人才索引在同一 PIT 中读取一条发布凭据和精确总数，版本连续时可按变更清单补载。未发布、过期、超限或多分片时保留 ES 核验路径。设 `RECOMMENDATION_PRELOAD=false` 可关闭预加载，`RECOMMENDATION_RELEASE_PROBE=false` 恢复全量版本核对，`RECOMMENDATION_BITMAP_LIMIT=0` 关闭位图。数据结构与重建流程见[检索索引与验收](<docs/02 功能设计/以岗找人/ES推荐索引与验收.md>)。
-
-服务端对合格人选全局排序，最多展示前 500 人，按请求返回当页结果。ES 的窗口与反馈索引分别保存当页证据和评价凭证。
-
-先比较最强一段经历的职业相关等级和同段证据维数，再看优先条件与加分项命中数、各档优先级、职业细节及求职意向。专项岗位不能仅靠辅助职责入选。候选人卡片直接展示条件命中数、相关岗位与工作片段。点击推荐理由可以打开对应简历，点击候选人姓名可以打开其人才档案。同分时使用已通过版本核验的多路召回融合分，最后以人才 ID 稳定排序。对某人在本岗位提交整体「匹配」反馈后，实时列表在该岗位排除该人，按排名补位。「不匹配」和「信息不足」保留为评价。评测方法见[验收与真实数据评测](<docs/02 功能设计/以岗找人/验收与真实数据评测.md>)。取证口径与接口见[以岗找人](<docs/02 功能设计/以岗找人/README.md>)。
+从上一版升级先按[数据库说明](<docs/schema/README.md#以岗找人第四版>)迁移，再按[检索升级步骤](<docs/02 功能设计/以岗找人/ES推荐索引与验收.md#升级步骤>)发布岗位与人才索引。工作台使用当前服务身份。评分与个人事实审核分别配置授权名单。
 
 「以岗找人」的「同步岗位」通过 `POST /v1/recommendations/desk-projects/refresh` 对已有岗位索引执行增量同步，完成后重读列表。它与定时同步共用岗位发布锁，不初始化或重建索引，也不刷新人才索引。同步失败会明确报告，不能把空列表当作已同步。
 
 人才和岗位写入成功后，通过 Redis Streams 通知检索任务。每个域使用独立的 Stream，只发送主体 ID。XXL-JOB 的 `searchStreamConsume` 默认每 5 秒读取变更，重新查询 MySQL，刷新 ES，按需写入并校验 Milvus。消息重复、漏发或 Redis 不可用时，`talentSearchRefresh` 和 `jobSearchRefresh` 默认每 5 分钟独立对账，`vectorSearchRefresh` 默认每 10 分钟核对 ES 和 Milvus。同步期间可能短暂读到旧版本。旧库的升级与检查步骤见[检索同步迁移](docs/schema/README.md#es-增量同步与重建)。
 
-首次部署和结构升级按[索引说明](docs/schema/README.md#es-增量同步与重建)准备表和配置。执行 `uv --directory backend run --locked python -m tools.sync_recommendation_es --rebuild`，等待定时任务完成投递后，执行 `uv --directory backend run --locked python -m tools.audit_vectors` 检查跨库代次、缺失和孤儿记录。
+首次部署和结构升级按[索引说明](docs/schema/README.md#es-增量同步与重建)准备表和配置。执行 `uv --directory backend run --locked python -m tools.sync_recommendation_es --rebuild`，等待定时任务完成投递后，执行 `uv --directory backend run --locked python -m tools.audit_vectors` 核对向量来源、输入、预筛字段、缺失和孤儿记录。
 
 #### 推荐质量反馈
 

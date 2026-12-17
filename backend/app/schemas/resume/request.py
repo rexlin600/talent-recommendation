@@ -41,6 +41,9 @@ class ResumeSearch(PageRequest, ApiModel):
     status: ResumeStatus | None = Field(
         default=None, description="仅返回该处理状态的简历"
     )
+    talent_linked: bool | None = Field(
+        default=None, description="按已入库简历的当前人才归属筛选，false 表示未关联人才"
+    )
     channel_code: ResumeChannel | None = Field(
         default=None, description="简历接入渠道编码"
     )
@@ -136,6 +139,11 @@ class SaveResume(ApiModel):
         description="上次读取的档案修订号，保存时用于冲突检测",
     )
     profile: ResumeProfile = Field(description="结构化档案内容")
+    confirm_work: bool = Field(
+        default=False,
+        strict=True,
+        description="已重新核实工作经历及在职状态，按本次确认日期更新累计工龄",
+    )
     reason: Reason = Field(description="审核决定或处理结果的依据")
     reviewed_parse_task_id: RecordId | None = Field(
         default=None, description="本次复核所依据的解析任务 ID"
@@ -197,40 +205,30 @@ class NewTalent(ApiModel):
     mode: Literal["new"] = Field(description="确认简历时的人才归属方式")
 
 
-class KeepArchive(ApiModel):
-    """保留简历档案及其归属决定。"""
-
-    mode: Literal["keep"] = Field(description="确认简历时的人才归属方式")
-
-
 class ConfirmResume(ResumeAction):
     """确认当前简历并选择人才归属处理方式。"""
 
-    talent: Annotated[
-        ExistingTalent | NewTalent | KeepArchive, Field(discriminator="mode")
-    ] = Field(description="人才档案")
+    talent: Annotated[ExistingTalent | NewTalent, Field(discriminator="mode")] = Field(
+        description="人才档案"
+    )
 
 
 class ConfirmResumeReview(ConfirmResume):
-    """确认入库并保留归属选择。"""
+    """为已入库简历指定人才归属。"""
 
-    decision: Literal["confirm"] = Field(description="确认入库并保留归属选择")
-
-
-class RetainResumeReview(ResumeAction):
-    """保留当前简历待复核。"""
-
-    decision: Literal["retain"] = Field(description="保留当前简历待复核")
+    decision: Literal["confirm"] = Field(description="为已入库简历指定人才归属")
 
 
 class InvalidateResumeReview(ResumeAction):
-    """标记当前简历无效。"""
+    """将无效简历归入解析失败并保留原因。"""
 
-    decision: Literal["invalidate"] = Field(description="标记当前简历无效")
+    decision: Literal["invalidate"] = Field(
+        description="将无效简历归入解析失败并保留原因"
+    )
 
 
 ResumeReviewDecision = Annotated[
-    ConfirmResumeReview | RetainResumeReview | InvalidateResumeReview,
+    ConfirmResumeReview | InvalidateResumeReview,
     Field(discriminator="decision"),
 ]
 
@@ -247,3 +245,11 @@ class LinkTalent(ResumeAction):
     """手工关联简历和目标人才。"""
 
     talent_id: RecordId = Field(description="目标人才 ID")
+
+
+class CreateLinkedTalent(ResumeAction):
+    """从已入库简历新建人才并将简历归入新档案。"""
+
+    mode: Literal["new"] = Field(
+        description="明确选择新建人才，已有归属时仅转移本份简历"
+    )

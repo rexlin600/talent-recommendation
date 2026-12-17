@@ -257,7 +257,7 @@ def _public_people(connection, ids):
             dao.available_talent().label("available"),
         )
         .select_from(primary_resume_source())
-        .where(t.id.in_(ids), t.tenant_id == 0, t.is_deleted == 0)
+        .where(t.id.in_(ids), t.is_deleted == 0)
     ).mappings()
     return {row["id"]: row for row in records}
 
@@ -291,7 +291,7 @@ def public_review(
     *,
     crypto: ResumeCrypto | None = None,
 ) -> tuple[list[MatchCandidate], TalentReviewReason | None]:
-    if row["status"] != ResumeStatus.REVIEW or row["confirmed_at"] is not None:
+    if row["status"] != ResumeStatus.PARSED:
         return [], None
     if not row["identity_match_allowed"]:
         return [], "permission_required"

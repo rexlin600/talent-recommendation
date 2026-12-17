@@ -6,12 +6,12 @@ from contextlib import ExitStack
 from datetime import date
 from itertools import batched
 from time import time_ns
-from uuid import uuid4
 
 from elasticsearch import ApiError, TransportError
 from sqlalchemy import select
 
 from app.common.util.database_util import database_lock, database_now
+from app.common.util.search_document import SOURCE_CONTENT
 from app.core.search.connection import create_elasticsearch
 from app.core.search.indices import (
     _new_index,
@@ -20,6 +20,7 @@ from app.core.search.indices import (
     _write,
     document_id,
     owner_id,
+    rebuild_names,
 )
 from app.models.job import job
 from app.models.talent import talent
@@ -152,11 +153,37 @@ def _targets(store, rebuild):
         # Upgrade existing strict mappings in place. Missing metadata triggers
         # one document refresh, with no need to drop aliases or history.
         for index, info in client.indices.get_mapping(index=list(targets)).items():
-            if "sync_meta" not in info["mappings"]["properties"]:
-                client.indices.put_mapping(
-                    index=index,
-                    properties={"sync_meta": {"type": "object", "enabled": False}},
-                )
+            props = info["mappings"]["properties"]
+            stored = {"type": "object", "enabled": False}
+            additions = {}
+            is_person = "experiences" in props
+            schema = business_mappings()[int(is_person)]["properties"]
+            additions.update({k: v for k, v in schema.items() if k not in props})
+            if (
+                not is_person
+                and "requirements" in props
+                and "rule_spec" not in props["requirements"]["properties"]
+            ):
+                additions["requirements"] = {
+                    "type": "nested",
+                    "properties": {"rule_spec": stored},
+                }
+            target = (
+                props["experiences"]["properties"] if "experiences" in props else props
+            )
+            missing = {
+                k: stored
+                for k in ("semantic_sources", "semantic_expansions")
+                if k not in target
+            }
+            if "source_content" not in target:
+                missing["source_content"] = SOURCE_CONTENT
+            if missing and "experiences" in props:
+                additions["experiences"] = {"type": "nested", "properties": missing}
+            else:
+                additions.update(missing)
+            if additions:
+                client.indices.put_mapping(index=index, properties=additions)
         return targets, targets
     for name, mapping in (
         (store.windows, WINDOW_MAPPING),
@@ -164,9 +191,8 @@ def _targets(store, rebuild):
     ):
         if not client.indices.exists(index=name):
             _new_index(client, name, mapping, settings.recommendation_es_shards)
-    suffix = uuid4().hex[:12]
     mappings = business_mappings()
-    physical = tuple(f"{alias}-{suffix}" for alias in targets)
+    physical = rebuild_names(client, *targets)
     # Align segment order with the repair cursor for early termination on each shard.
     for name, mapping, order in zip(
         physical, mappings, ("job_id", "talent_id"), strict=True
@@ -190,11 +216,7 @@ def _seed_incremental_catalog(store, catalog):
     try:
         page = store.client.options(request_timeout=3, max_retries=0).search(
             index=store.jobs,
-            query={
-                "bool": {
-                    "filter": [{"term": {"ready": True}}, {"term": {"tenant_id": 0}}]
-                }
-            },
+            query={"bool": {"filter": [{"term": {"ready": True}}]}},
             size=min(128, catalog.remaining),
             sort=[{"job_id": "desc"}],
             source_includes=[
@@ -252,7 +274,7 @@ def _pages(conn, domain, size, store, owners):
         after = ids[-1]
 
 
-def _keys(conn, domain, ids, store, *, live=None):
+def _keys(conn, domain, ids, store, *, live=None, observations=None):
     jobs = domain == "job"
     result = es_delta.source_keys(
         conn,
@@ -261,6 +283,7 @@ def _keys(conn, domain, ids, store, *, live=None):
         job_ids=ids if jobs else [],
         talent_ids=[] if jobs else ids,
         live=live,
+        observations=observations,
     )
     return result[0 if jobs else 1]
 
@@ -278,9 +301,7 @@ def _compose(conn, store, domain, keys, generation, gate_catalog):
     else:
         docs = talent_documents(conn, list(keys), store.today)
         for owner, key in keys.items():
-            doc = docs.setdefault(
-                owner, {"talent_id": owner, "tenant_id": 0, "active": False}
-            )
+            doc = docs.setdefault(owner, {"talent_id": owner, "active": False})
             doc["source_generation"] = doc.get("generation", 0)
             doc.update(generation=generation, source_key=key)
             if doc["active"]:
@@ -295,7 +316,9 @@ def _compose(conn, store, domain, keys, generation, gate_catalog):
                 doc.update(proof)
             else:
                 doc["proof_key"] = key
-        projected = talent_search.project_many(conn, docs)
+        projected = talent_search.project_many(
+            conn, docs, publish_facts=store.settings.talent_fact_publication_enabled
+        )
     for i, doc in docs.items():
         doc.update(projected[i])
         if domain == "talent":
@@ -357,7 +380,8 @@ def _project(
     client = store.client
     pos = 0 if domain == "job" else 1
     main = physical[pos]
-    keys = _keys(conn, domain, ids, store)
+    observations = {}
+    keys = _keys(conn, domain, ids, store, observations=observations)
     previous = {} if rebuild else _versions(client, main, ids)
     removed = previous.keys() - keys.keys()
     changed = {
@@ -366,7 +390,7 @@ def _project(
         if i not in previous
         or not previous[i].get("source_key")
         or not previous[i].get("generation")
-        or previous[i].get("sync_meta", {}).get("observed_key") != key
+        or previous[i].get("sync_meta", {}).get("recommendation_key") != key
     }
     if not changed and not removed:
         return
@@ -400,7 +424,11 @@ def _project(
     same = {}
     for i, doc in docs.items():
         digest = _material_hash(domain, doc, fmt)
-        doc["sync_meta"] = {"observed_key": keys[i], "material_hash": digest}
+        doc["sync_meta"] = {
+            "observed_key": observations.get((domain, i), keys[i]),
+            "recommendation_key": keys[i],
+            "material_hash": digest,
+        }
         if (
             previous.get(i, {}).get("source_key")
             and previous[i].get("generation")
@@ -532,6 +560,14 @@ def _sync(engine, store, *, rebuild, limit=None, domain=None, owners=None):
         if not publication.started and owners is None:
             publication.recover()
         publication.finish(jobs=store.jobs)
+    if rebuild or domain != "job":
+        from app.core.search import withdrawals
+        from app.dao.talent.reviewed_facts import acknowledge
+
+        scope = owners if not rebuild else None
+        if store.settings.talent_fact_publication_enabled:
+            acknowledge(engine, store, owners=scope)
+        withdrawals.release(engine, store, scope, _versions)
     return counters
 
 

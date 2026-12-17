@@ -70,7 +70,6 @@ def _due(store, today, limit):
         query={
             "bool": {
                 "filter": [
-                    {"term": {"tenant_id": 0}},
                     {"term": {"active": True}},
                     {"term": {"gate_version": GATE_VERSION}},
                     {"term": {"rank_version": RANK_VERSION}},
@@ -109,9 +108,7 @@ def refresh_due(store, today, limit, *, publication=None):
             publication.touch(owner_id(hit["_id"]) for hit in hits)
     jobs = client.search(
         index=store.jobs,
-        query={
-            "bool": {"filter": [{"term": {"tenant_id": 0}}, {"term": {"ready": True}}]}
-        },
+        query={"bool": {"filter": [{"term": {"ready": True}}]}},
         size=MAX_JOBS,
         sort=[{"job_id": "asc"}],
         source_includes=[

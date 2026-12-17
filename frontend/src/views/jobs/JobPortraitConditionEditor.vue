@@ -4,6 +4,7 @@ import { Delete, Plus } from '@element-plus/icons-vue'
 import { jobPortraitPriorities, type JobPortraitCondition, type JobPortraitEdit } from '../../api/jobs'
 import type { components } from '../../api/schema'
 import { fixedLabels } from '../../domain/jobRequirementTiers'
+import ConditionEvidenceEditor from './ConditionEvidenceEditor.vue'
 import { educationLevels } from './jobProfileFields'
 
 type Term = components['schemas']['JobPortraitTerm-Input']
@@ -11,6 +12,7 @@ type Kind = Term['kind']
 type Draft = Term & { key: number }
 const props = defineProps<{
   condition?: JobPortraitCondition
+  definitions?: components['schemas']['FactDefinitionView'][]
   fieldLabel?: string
   types: components['schemas']['JobPortraitType'][]
   saving: boolean
@@ -18,6 +20,7 @@ const props = defineProps<{
   error: string
 }>()
 const emit = defineEmits<{ save: [condition: JobPortraitEdit]; cancel: []; remove: [event: MouseEvent] }>()
+const evidenceEditor = ref<InstanceType<typeof ConditionEvidenceEditor>>()
 const original = props.condition
 const degreeOptions = educationLevels.map(([, label]) => label)
 const proficiencyOptions = ['无门槛', '了解', '掌握', '熟练', '精通', '专家']
@@ -54,14 +57,7 @@ const recencyKinds: Kind[] = [
   'method',
 ]
 const experienceThresholdKinds: Kind[] = ['industry', 'role', 'skill', 'tool', 'method']
-const nonRuleKinds: Kind[] = [
-  'candidate_stage',
-  'work_schedule',
-  'risk',
-  'other',
-  'school_tier',
-  ...opportunityKinds,
-]
+const nonRuleKinds: Kind[] = ['candidate_stage', 'work_schedule', 'risk', 'other', ...opportunityKinds]
 let nextKey = 0
 
 function draft(seed?: Term, kind: Kind = 'skill'): Draft {
@@ -126,8 +122,9 @@ const isOpportunity = computed(() => opportunityKinds.includes(main.value.kind))
 const typesFor = (term: Draft) =>
   props.types.filter(
     type =>
-      type.kind === term.kind ||
-      !nonRuleKinds.includes(type.kind) ||
+      (type.kind === term.kind && type.kind !== 'other') ||
+      (!nonRuleKinds.includes(type.kind) &&
+        (type.kind !== 'school_tier' || Boolean(props.definitions?.length))) ||
       (!grouped.value && type.kind === 'work_schedule'),
   )
 const typeLabel = (type: components['schemas']['JobPortraitType']) => {
@@ -247,7 +244,13 @@ function save() {
   localError.value = ''
   try {
     const selectedTier = isOpportunity.value ? 'tag' : tier.value
-    const fields = { conditionId: original?.id, tier: selectedTier, priority: priority.value, enabled: true }
+    const fields = {
+      conditionId: original?.id,
+      tier: selectedTier,
+      priority: priority.value,
+      enabled: true,
+      ruleSpec: evidenceEditor.value?.specification() ?? (original?.ruleSpec ? null : undefined),
+    }
     if (grouped.value) {
       const label = title.value.trim()
       if (!label) throw new Error('请填写条件组名称。')
@@ -335,6 +338,7 @@ function save() {
             <option v-for="type in typesFor(term)" :key="type.kind" :value="type.kind">
               {{ typeLabel(type) }}
             </option>
+            <option v-if="!grouped && definitions?.length" value="other">自定义条件（含新增诉求）</option>
           </select>
         </label>
         <label
@@ -465,9 +469,21 @@ function save() {
           {{ grouped ? '每项填一个地点。' : '多个地点可用条件组选择「任一满足」。' }}
         </p>
         <p v-if="term.kind === 'work_schedule'" class="editor-hint">
-          仅按本人明确的出差意愿和每月可出差天数参与排序。
+          按本人明确的意愿和每月可出差天数补充检索、核实计分。过往出差经历不代表当前意愿。
         </p>
       </div>
+      <p
+        v-if="
+          grouped &&
+          operator === 'all' &&
+          terms.some(t => t.kind === 'school_tier') &&
+          terms.some(t => t.kind === 'major') &&
+          terms.every(t => t.kind === 'major' || t.kind === 'school_tier')
+        "
+        class="editor-hint"
+      >
+        院校属性与专业须在同一条教育经历中同时满足，整组只计一次分。
+      </p>
       <button
         v-if="grouped && terms.length < 8"
         class="text-button add-term"
@@ -492,6 +508,22 @@ function save() {
           </select>
         </label>
       </div>
+      <ConditionEvidenceEditor
+        v-if="
+          definitions?.length &&
+          !isOpportunity &&
+          tier !== 'hard' &&
+          !['candidate_stage', 'risk'].includes(main.kind)
+        "
+        :key="main.kind + '/' + grouped"
+        ref="evidenceEditor"
+        :kind="main.kind"
+        :definitions="definitions"
+        :grouped="grouped"
+        :initial="
+          original?.kind === main.kind && Boolean(original?.rule) === grouped ? original?.ruleSpec : null
+        "
+      />
       <p v-if="error || localError" class="editor-error" role="alert">{{ error || localError }}</p>
       <footer class="editor-actions">
         <button
@@ -504,7 +536,7 @@ function save() {
           <Delete aria-hidden="true" />删除条件
         </button>
         <button
-          v-if="!isOpportunity && !grouped && main.kind !== 'work_schedule'"
+          v-if="!isOpportunity && !grouped && !nonRuleKinds.includes(main.kind)"
           class="text-button"
           type="button"
           @click="enableGrouping"

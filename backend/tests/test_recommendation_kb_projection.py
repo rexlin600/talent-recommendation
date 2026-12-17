@@ -84,7 +84,7 @@ class KBProjectionTests(unittest.TestCase):
                 + (", related_json)" if name != "position" else ")")
             )
         run(
-            """CREATE TABLE audit_kb_mapping_occurrence (id INTEGER PRIMARY KEY,subject_type,subject_id,reference,source_field,context,path DEFAULT 'mention.raw',catalog DEFAULT 'skill',is_active DEFAULT 1,status DEFAULT 'mapped',source_hash)"""
+            """CREATE TABLE ops_kb_mapping_occurrence (id INTEGER PRIMARY KEY,subject_type,subject_id,reference,source_field,context,path DEFAULT 'mention.raw',catalog DEFAULT 'skill',is_active DEFAULT 1,status DEFAULT 'mapped',source_hash)"""
         )
         run("""INSERT INTO kb_position (concept_code,concept_name,aliases) VALUES
             ('P','业务代表','["拓客专员","销售顾问","经理"]'),
@@ -104,7 +104,7 @@ class KBProjectionTests(unittest.TestCase):
             ('disabled','渠道开拓','[]',2,'SKILL'),
             ('blocked','接受出差','[]',3,'CONDITION'),
             ('tool','客户管理系统','["CRM"]',1,'TOOL')""")
-        run("""INSERT INTO audit_kb_mapping_occurrence(subject_type,subject_id,reference,source_field,context) VALUES
+        run("""INSERT INTO ops_kb_mapping_occurrence(subject_type,subject_id,reference,source_field,context) VALUES
             ('job',7,'hint','job_duty.28.responsibilities','客情维护'),
             ('talent',1,'hint','resume_work_experience.73.responsibilities','维护客情'),
             ('talent',1,'old','resume_work_experience.72.responsibilities','渠道开拓'),
@@ -426,7 +426,7 @@ class KBProjectionTests(unittest.TestCase):
             )
 
     def test_review_sample_hidden_in_jd_needs_current_quote_and_enabled_term(self):
-        self.db.exec_driver_sql("""INSERT INTO audit_kb_mapping_occurrence(subject_type,subject_id,reference,source_field,context) VALUES
+        self.db.exec_driver_sql("""INSERT INTO ops_kb_mapping_occurrence(subject_type,subject_id,reference,source_field,context) VALUES
             ('job',7,'tool','job_duty.28.responsibilities','CRM')""")
         self.db.commit()
         off = {"kind": "skill", "label": "掌握CRM系统", "use_recall": False}

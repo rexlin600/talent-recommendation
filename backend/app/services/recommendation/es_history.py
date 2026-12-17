@@ -129,7 +129,6 @@ def _history_documents(connection, store=None):
         for window in windows:
             rows = grouped[window["id"], window["job_id"]]
             yield {
-                "tenant_id": 0,
                 "id": window["id"],
                 "job_id": window["job_id"],
                 "title": window["job_title"] or f"历史岗位 #{window['job_id']}",
@@ -166,7 +165,6 @@ def _decisions(connection):
         return pairs.setdefault(
             _pair(row["job_id"], row["talent_id"]),
             {
-                "tenant_id": 0,
                 "job_id": row["job_id"],
                 "talent_id": row["talent_id"],
                 "receipts": [],

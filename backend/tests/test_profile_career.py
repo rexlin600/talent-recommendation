@@ -2,6 +2,7 @@ import unittest
 from datetime import date
 from decimal import Decimal
 
+from app.common.util.work_duration import ongoing_confirmed_ym
 from app.services.talent.profile.career import career_metrics
 
 
@@ -55,6 +56,31 @@ def assess(rows, actions=(), archived_months=None):
 
 
 class CareerMetricTests(unittest.TestCase):
+    def test_rebuilding_an_old_portrait_never_advances_work(self):
+        current = role(3, "乙", "2024-01-01", None, is_ongoing=1, end_precision=None)
+        rows = [
+            role(1, "甲", "2021-01-01", "2022-12-01"),
+            role(2, "乙", "2024-02-01", "2024-04-01"),
+            current,
+        ]
+        frozen = {
+            "primary_resume_id": 1,
+            "work_confirmed_on": "2024-06-30",
+            "facts": {"resume_work_experience": rows},
+        }
+        self.assertEqual(ongoing_confirmed_ym(frozen), 202406)
+        for day in (date(2024, 6, 30), date(2030, 6, 30)):
+            self.assertEqual(career_metrics(frozen, {}, day)["total_work_months"], 30)
+        frozen["work_confirmed_on"] = "2025-06-30"
+        self.assertEqual(
+            career_metrics(frozen, {}, date(2030, 6, 30))["total_work_months"], 42
+        )
+        current.update(end_date="2024-06-01", end_precision=2, is_ongoing=0)
+        self.assertIsNone(ongoing_confirmed_ym(frozen))
+        self.assertEqual(
+            career_metrics(frozen, {}, date(2030, 6, 30))["total_work_months"], 30
+        )
+
     def test_internal_moves_parallel_management_and_return_to_former_employer(self):
         rows = [
             role(1, "甲", "2019-01-01", "2019-12-01"),

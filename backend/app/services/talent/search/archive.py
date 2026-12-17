@@ -6,18 +6,21 @@ from sqlalchemy import and_, select, tuple_
 
 from app.common.enums.talent_enums import ContactConsent, ProfileState, TalentState
 from app.common.util.search_document import clean_text, plain
+from app.dao.knowledge.fact_references import inactive, unavailable
 from app.dao.talent.contact_preferences import consent_status
 from app.dao.talent.profile import _FACT_COLUMNS, _fact_fields, source_content_hash
 from app.dao.talent.sources import primary_resume_source
 from app.models.resume import resume, resume_archive_state, resume_basic
 from app.models.talent import (
     talent,
+    talent_fact_review,
     talent_portrait,
     talent_portrait_evidence,
     talent_portrait_finding,
     talent_portrait_signal,
     talent_portrait_supplement,
 )
+from app.services.talent.search.source import load_sources
 
 _METRICS = (
     "summary_text",
@@ -54,6 +57,7 @@ _SOURCES = {
     "resume_certificate",
     "resume_award",
     "resume_intent",
+    "resume_self_evaluation",
 }
 
 
@@ -62,7 +66,6 @@ def _editions(conn, docs):
     query = (
         select(
             t.id,
-            t.tenant_id,
             t.version,
             t.updated_at,
             t.state,
@@ -73,6 +76,8 @@ def _editions(conn, docs):
             consent_status().label("consent_status"),
             resume.c.id.label("primary_id"),
             resume_archive_state.c.revision,
+            resume_archive_state.c.work_confirmed_at,
+            resume_archive_state.c.confirmed_at,
             b.name,
             *(b[key].label("basic_" + key) for key in _BASIC),
             p.id.label("profile_id"),
@@ -95,8 +100,6 @@ def _editions(conn, docs):
     for row in conn.execute(query).mappings():
         owner = row["id"]
         doc = docs[owner]
-        if row["tenant_id"] != doc["tenant_id"]:
-            raise ValueError("人才租户与检索资料不符")
         ready = doc.get("profile_version") is not None
         if ready and (
             row["state"] != TalentState.ACTIVE
@@ -140,6 +143,9 @@ def _editions(conn, docs):
                     int(s["resume_id"]): int(s["revision"]) for s in sources or []
                 },
                 "primary_id": row["primary_id"],
+                "work_confirmed_at": plain(
+                    row["work_confirmed_at"] or row["confirmed_at"]
+                ),
                 "supplement_ids": set(row["supplement_ids"] or []) if ready else set(),
                 "companies": row["companies"] or {} if ready else {},
                 "employers": row["employers"] or {} if ready else {},
@@ -193,7 +199,7 @@ def _details(conn, materials):
         query = (
             select(c.id, c.resume_id, *_fact_fields(table, names))
             .where(c.resume_id.in_(owners.keys()), c.is_deleted == 0)
-            .order_by(c.resume_id, c.sort_no, c.id)
+            .order_by(c.resume_id, *([c.sort_no] if "sort_no" in c else []), c.id)
         )
         for row in conn.execute(query).mappings():
             rid = row["resume_id"]
@@ -273,10 +279,80 @@ def _published(conn, docs, materials):
             data[key].append(plain(item))
 
 
-def load(conn, docs):
+def _reviewed(conn, docs, materials, *, publish_facts):
+    editions = {
+        (d["profile_id"], d["profile_version"]): owner
+        for owner, d in docs.items()
+        if d.get("active")
+    }
+    if not editions:
+        return
+    r, s, e = talent_fact_review.c, talent_portrait_signal.c, talent_portrait_evidence.c
+    records = (
+        conn.execute(
+            select(
+                r.profile_id,
+                r.published_profile_version,
+                r.talent_id,
+                r.scope_key,
+                r.scope_type,
+                r.facet_code,
+                r.definition_version,
+                r.evidence_refs,
+                r.candidate_json,
+            )
+            .join_from(
+                talent_fact_review,
+                talent_portrait_signal,
+                and_(
+                    r.published_signal_id == s.id,
+                    r.profile_id == s.profile_id,
+                    r.published_profile_version == s.profile_version,
+                    s.signal_type == "reviewed_fact",
+                    s.scope_key == r.scope_key,
+                    s.facet_code == r.facet_code,
+                    s.publish_status == "published",
+                    s.is_deleted == 0,
+                ),
+            )
+            .where(
+                tuple_(r.profile_id, r.published_profile_version).in_(list(editions)),
+                r.state.in_(
+                    ["approved", "published"] if publish_facts else ["published"]
+                ),
+                r.is_deleted == 0,
+                select(e.id)
+                .where(
+                    e.target_kind == "signal",
+                    e.profile_id == s.profile_id,
+                    e.profile_version == s.profile_version,
+                    e.target_id == s.id,
+                    e.is_deleted == 0,
+                )
+                .exists(),
+            )
+            .order_by(r.id)
+        )
+        .mappings()
+        .all()
+    )
+    keys = inactive(conn, (row["candidate_json"] for row in records))
+    for row in records:
+        if unavailable(row["candidate_json"], keys):
+            continue
+        if (
+            editions[row["profile_id"], row["published_profile_version"]]
+            == row["talent_id"]
+        ):
+            materials[row["talent_id"]].setdefault("reviews", []).append(row)
+
+
+def load(conn, docs, *, publish_facts=True):
     materials = dict(_editions(conn, docs))
     if set(materials) != set(docs):
         raise ValueError("待同步人才未找到当前档案")
     _details(conn, materials)
+    load_sources(conn, docs, materials)
     _published(conn, docs, materials)
+    _reviewed(conn, docs, materials, publish_facts=publish_facts)
     return materials

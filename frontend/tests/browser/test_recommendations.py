@@ -25,6 +25,8 @@ def verify_drawers(page, row, hard, reasons, toggle):
     hard.get_by_role("link", name="至少两年工作经验").click()
     expect(job.locator(".linked-condition [data-requirement-id='123']")).to_be_focused()
     page.keyboard.press("Escape")
+    expect(job).to_be_visible()
+    job.get_by_role("button", name="关闭面板").click()
     expect(job).to_have_count(0)
 
     toggle.click()
@@ -40,6 +42,8 @@ def verify_drawers(page, row, hard, reasons, toggle):
     expect(resume).to_contain_text("合成简历.pdf")
     expect(page.locator("dialog.record-drawer[open]")).to_have_count(2)
     page.keyboard.press("Escape")
+    expect(resume).to_be_visible()
+    resume.get_by_role("button", name="关闭面板").click()
     expect(resume).to_have_count(0)
     expect(talent.get_by_role("button", name="关联简历")).to_have_attribute(
         "aria-pressed", "true"
@@ -47,6 +51,8 @@ def verify_drawers(page, row, hard, reasons, toggle):
     expect(talent.get_by_role("button", name="岗位对照")).to_have_count(0)
     expect(page).to_have_url(url)
     page.keyboard.press("Escape")
+    expect(talent).to_be_visible()
+    talent.get_by_role("button", name="关闭面板").click()
     expect(name).to_be_focused()
     assert page.evaluate("window.scrollY") == offset
     reasons.get_by_role("link").first.click()
@@ -330,6 +336,11 @@ def verify(page, origin):
             body = route.request.post_data_json
             assert body["pageSize"] == 20 and route.request.method == "POST"
             calls.append((job, body["pageNo"]))
+            mode = body.pop("mode")
+            assert mode in ("auto", "recompute")
+            if mode == "recompute":
+                assert 8 <= len(body.pop("requestId")) <= 80
+                assert "expectedPortraitToken" in body
             if "expectedPortraitToken" in body:
                 assert body.pop("expectedPortraitToken") == saved_version
                 if indexed_version != saved_version:
@@ -924,6 +935,9 @@ class WorkbenchHandler(SimpleHTTPRequestHandler):
 
 
 class RecommendationBrowserTest(unittest.TestCase):
+    def test_parallel_recommendations(self):
+        self.run_browser(verify_parallel)
+
     def test_recommendation_workflow(self):
         self.run_browser(verify)
 
@@ -948,3 +962,151 @@ class RecommendationBrowserTest(unittest.TestCase):
             finally:
                 server.shutdown()
                 thread.join()
+
+
+def verify_parallel(page, origin):
+    """The drawer, paging, evidence and refresh warning must describe one and the same run."""
+    job = {"id": "81", "title": "合成渠道岗位", "ready": True, "status": 2}
+    run, token = "a" * 32, "b" * 32
+    label, action = "渠道建设", "本人开拓区域经销商并建立销售渠道。"
+    proof = {
+        "section": "work", "revision": 2, "scopeKey": "18/resume_work_experience/24",
+        "sourceRef": "18/resume_work_experience/24/responsibilities", "excerpt": action,
+    }
+    item = {
+        "requirementId": "7", "tier": "preferred", "label": label, "points": 30,
+        "state": "supported", "method": "model", "reason": action,
+        "earned": 30, "maximum": 30, "evidenceRefs": [proof],
+    }
+    page_score = {
+        "total": 89.5, "matchEarned": 59.5, "matchMaximum": 70, "percent": 85,
+        "preferredEarned": 30, "bonusEarned": 0, "label": "高度匹配",
+        "items": [item], "evidenceRefs": [proof],
+    }
+    score_policy = {
+        "version": 5, "canEdit": False, "mode": "custom", "state": "active",
+        "matchPoints": 70, "preferredPoints": 30, "bonusPoints": 0, "items": [item],
+    }
+
+    def row(key, n, name="检索", status="completed"):
+        return {
+            "id": key, "name": name, "status": status, "hits": n, "distinct": n,
+            "qualified": n, "decisionPass": n, "recommended": n, "allowedUnknown": 0, "failed": 0,
+        }
+
+    overall = {**row("all", 21), "hits": 31, "globalAdded": 3, "finalAdded": 3}
+    routes = [
+        row(key, n, name) if n else row(key, 0, name, "skipped") for key, n, name in [
+            ("A1", 0, "同行业同岗"), ("A2", 0, "同行业近岗"),
+            ("B1", 18, "岗位职能"), ("B2", 0, "工作内容"),
+            ("C1", 0, "经营场景"), ("C2", 0, "技能匹配"),
+            ("D1", 13, "采纳原文"), ("D2", 0, "经历语义"),
+        ]
+    ]
+    funnel = {
+        "funnelVersion": "parallel-4", "overall": overall, "routes": routes,
+        "groups": [row(k, n) for k, n in zip("ABCD", [0, 18, 0, 13], strict=True)],
+        "partialReasons": ["条件向量超时"],
+        "conditionQueries": [{"label": label, "requirementId": "7", "routeId": "D1",
+            "status": "completed", "hits": 13, "globalAdded": 3, "finalAdded": 3}],
+        "requests": [{"queryId": "D2-1", "requirementIds": ["7"], "kind": "condition",
+            "routeId": "D2", "status": "failed", "reason": "条件向量超时", "limit": 30},
+            {"queryId":"B1-2", "requirementIds":["7"], "kind":"condition",
+             "routeId":"B1", "status":"skipped", "reason":"属性资料待补采", "materialCount":0, "limit":30}],
+    }
+
+    def result(number):
+        return {
+            "id": str(100 + number), "runId": run, "jobId": "81", "title": job["title"],
+            "pageNo": number, "pageSize": 20, "size": 21, "total": 21,
+            "generatedAt": "2026-01-22T10:00:00+08:00", "scorePolicy": score_policy,
+            "complete": False, "hasMore": number == 1, "funnel": funnel,
+            "criteria": {"hard": [], "preferred": [label], "bonus": []},
+            "items": [
+                {"talentId": str(i), "matchId": str(i), "displayName": f"合成人才 {i}",
+                 "scoreBreakdown":page_score, "recallChannels":["D1"], "position": i,
+                 "requirements": [], "feedback": [], "reason":action, "routeHits": [
+                    {"routeId":"D1", "queryId":"D1-1", "rank":i, "requirementIds":["7"]}]}
+                for i in (range(1, 21) if number == 1 else [21])
+            ],
+        }
+
+    calls, issues = [], []
+    page.on("pageerror", lambda e: issues.append(str(e)))
+
+    def respond(route):
+        path = urlsplit(route.request.url).path.removeprefix("/v1/")
+        if path == "recommendations/desk-projects":
+            data = {"list": [job], "total": 1, "pageNo": 1, "pageSize": 20}
+        elif path == "job-portraits/81":
+            data = {"state": 3, "scorePolicy": score_policy, "changeToken": token}
+        elif path == "resumes/18":
+            data = {"id":"18","revision":2,"status":3,"talentId":"1",
+                    "profileRecordIds":{"work":["22","24"]},
+                    "profile":{"basic":{"name":"合成人才 1"},"work":[
+                        {"companyName":"合成甲","responsibilities":"维护日常清单"},
+                        {"companyName":"合成乙","responsibilities":action}]}}
+        elif path == "recommendations/jobs/81/live":
+            body = route.request.post_data_json
+            calls.append("live")
+            assert body == {"pageNo": 2, "pageSize": 20, "runId": run}, body
+            data = result(2)
+        elif path == "recommendations/jobs/81/select":
+            body = route.request.post_data_json
+            mode = body["mode"]
+            calls.append(mode)
+            data = {"project": job, "portraitToken":token, "policyVersion":5,
+                    "canReviewFacts":False, "policyState":"active", "page":None}
+            progress = {"runId":run,"status":"running","stage":"核实本人经历","total":21,"completed":3}
+            if mode == "poll":
+                assert body["runId"] == run and body["expectedPolicyVersion"] == 5
+                progress.update(status="partial", completed=21)
+                data["page"] = result(1)
+            elif mode == "recompute":
+                assert body["requestId"] and body["expectedPolicyVersion"] == 5
+                progress.update(status="failed", stage="判断服务超时", runId="e"*32)
+                data["page"] = result(body["pageNo"])
+            data["calculation"] = progress
+        elif path == "health":
+            data = {}
+        else:
+            issues.append(path)
+            route.abort()
+            return
+        route.fulfill(json={"status":"ok","data":data,"msg":""})
+
+    def button(label):
+        return page.get_by_role("button",name=label,exact=True)
+
+    page.route("**/v1/**", respond)
+    page.goto(origin + "/recommendations?job=81")
+    expect(page.locator(".parallel-funnel tbody tr")).to_have_count(12)
+    expect(page.locator(".parallel-funnel .stages")).to_contain_text("重复 10 次")
+    expect(page.locator(".parallel-funnel")).to_contain_text("补充查询新增 3 人")
+    expect(page.locator(".recall-notice")).to_contain_text("条件向量超时")
+    expect(page.locator(".match")).to_have_count(20)
+    expect(button("人才事实审核")).to_have_count(0)
+    button("漏斗明细").click()
+    button("条件查询").click()
+    expect(page.locator(".breakdowns")).to_contain_text(label)
+    button("执行明细").click()
+    expect(page.locator(".breakdowns tbody")).to_contain_text("条件向量超时")
+    expect(page.locator(".breakdowns tbody")).to_contain_text("属性覆盖 0 人")
+    expect(page.locator(".breakdowns tbody")).to_contain_text("属性资料待补采")
+    button("关闭面板").click()
+    page.get_by_text("判断依据与逐项得分").first.click()
+    expect(page.locator(".decision").first).to_contain_text("70 分 × 85% = 59.5 分")
+    page.locator(".decision .proof a").first.click()
+    expect(page.locator(".drawer-note")).to_contain_text("已定位到本次推荐的来源字段")
+    expect(page.locator('[data-resume-field="work.1.responsibilities"]')).to_contain_text(action)
+    button("关闭面板").click()
+    button("下一页人才").click()
+    expect(page.locator(".match")).to_have_count(1)
+    expect(page.locator(".match")).to_contain_text("合成人才 21")
+    button("刷新").click()
+    expect(page.locator(".desk-notice.error")).to_contain_text("本次更新失败，当前显示上次有效结果")
+    expect(page.locator(".parallel-funnel .stages")).to_contain_text("重复 10 次")
+    page.set_viewport_size({"width":390,"height":844})
+    assert page.evaluate("document.body.scrollWidth <= window.innerWidth")
+    assert calls == ["auto","poll","live","recompute"], calls
+    assert not issues, issues

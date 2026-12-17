@@ -33,11 +33,7 @@ def talent_construction_path(
     bind_method: int | None,
     bind_reason: object,
 ) -> TalentConstructionPath | None:
-    if status == ResumeStatus.INVALID:
-        return None
-    if status == ResumeStatus.REVIEW and not confirmed:
-        return "manual_review"
-    if not confirmed:
+    if status == ResumeStatus.FAILED or not confirmed:
         return None
     if bind_method == BindingMethod.MANUAL:
         return "manual_review"
@@ -81,15 +77,6 @@ def _age_on(
     return today.year - year - ((today.month, today.day) < (month, day))
 
 
-_GENERIC_REVIEW_REASONS = frozenset(
-    {
-        "待复核",
-        "保留待复核",
-        "解析完成待复核",
-        "解析候选待人工复核",
-        "校验通过自动确认",
-    }
-)
 _ISSUE_SOURCE_REFERENCE = re.compile(
     r"(?i)[a-z][a-z0-9+.-]*://|[a-z]:[\\/]|\\\\|(?<![/a-z0-9_])(?:~|\.\.?)?/\S"
     r"|[\w.-]+[\\/][\w.-]+[\\/][\w.-]+|(?:原文|raw\s+text)\s*[:：]"
@@ -99,28 +86,22 @@ _ISSUE_SOURCE_REFERENCE = re.compile(
 def _safe_issue(reason) -> str | None:
     if not isinstance(reason, str) or not (value := reason.strip()):
         return None
-    if value.rstrip(
-        "。.!！"
-    ) in _GENERIC_REVIEW_REASONS or _ISSUE_SOURCE_REFERENCE.search(value):
+    if _ISSUE_SOURCE_REFERENCE.search(value):
         return None
     return redact_resume_text(value)
 
 
-def _resume_issue(row) -> str | None:
+def resume_issue(row) -> str | None:
     status = row["status"]
-    if status == ResumeStatus.INVALID:
-        return _safe_issue(row["invalid_reason"])
     if status == ResumeStatus.PENDING and row["parse_status"] == ParseStatus.PENDING:
         return _safe_issue(row["parse_issue"])
-    if status == ResumeStatus.FAILED and row["parse_status"] == ParseStatus.FAILED:
-        return _safe_issue(row["parse_issue"])
-    if status == ResumeStatus.REVIEW:
-        warnings = row["review_warnings"]
-        if isinstance(warnings, list):
-            for warning in warnings:
-                if issue := _safe_issue(warning):
-                    return issue
-        return _safe_issue(row["manual_review_issue"])
+    if status == ResumeStatus.FAILED:
+        if row.get("invalid_reason"):
+            reason = _safe_issue(row["invalid_reason"])
+            return f"无效简历，{reason}" if reason else "无效简历"
+        if row.get("parse_status") == ParseStatus.CANCELLED:
+            return "已取消解析，可重新解析。"
+        return _safe_issue(row.get("parse_issue")) or "未能解析简历，请检查原文后重试。"
     return None
 
 
@@ -201,7 +182,10 @@ def resume_item_response(
         else None,
         parse_consumption=_stage_consumption(row, "parse"),
         mapping_consumption=_stage_consumption(row, "mapping"),
-        issue=_resume_issue(row),
+        issue=resume_issue(row),
+        talent_outcome=talent_outcome(row.get("bind_reason"))
+        if row["status"] != ResumeStatus.FAILED
+        else None,
         talent_construction_path=talent_construction_path(
             row["status"],
             row["confirmed_at"] is not None,

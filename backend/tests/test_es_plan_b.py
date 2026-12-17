@@ -162,7 +162,6 @@ def document(owner, *, title="销售岗", duty=None):
     }
     terms = posting_tokens(_FACTS.validate_python(facts))
     return {
-        "tenant_id": 0,
         "talent_id": owner,
         "active": True,
         "profile_version": 1,
@@ -295,7 +294,7 @@ class EvidenceTests(unittest.TestCase):
         for owner, (raw, channels, additional, accepted) in enumerate(examples, 1):
             counts = shards[owner % 2]
             pointer = es_live._pointer(
-                {"_id": f"0:{owner}", "matched_queries": raw}, counts
+                {"_id": f"{owner}", "matched_queries": raw}, counts
             )
             self.assertEqual(pointer["channels"], channels)
             self.assertEqual(pointer["supplemental"], additional)
@@ -345,7 +344,7 @@ class EvidenceTests(unittest.TestCase):
             self.assertNotEqual(updated["proof_key"], light["proof_key"])
             with self.assertRaises(BusinessError):
                 consistent(proof, light)
-        for change in ({"tenant_id": 1}, {"talent_id": 2}, {"profile_version": 2}):
+        for change in ({"talent_id": 2}, {"profile_version": 2}):
             with self.assertRaises(BusinessError):
                 consistent(evidence | change, light)
 
@@ -425,7 +424,6 @@ class TwoShardPITTests(unittest.TestCase):
         header = {"title": "销售岗"}
         job = {
             "job_id": 8,
-            "tenant_id": 0,
             "status": JobStatus.RECRUITING,
             "ready": True,
             "facts_token": 1,
@@ -444,7 +442,7 @@ class TwoShardPITTests(unittest.TestCase):
             "skill_refs": ["demo"],
             "boosts": {},
         }
-        store.client.index(index=store.jobs, id="0:8", document=job, refresh=True)
+        store.client.index(index=store.jobs, id="8", document=job, refresh=True)
         actions = []
         for owner in range(502, 0, -1):
             if owner == 502:
@@ -459,7 +457,7 @@ class TwoShardPITTests(unittest.TestCase):
             actions.append(
                 {
                     "_index": store.talents,
-                    "_id": f"0:{owner}",
+                    "_id": f"{owner}",
                     "_source": light | evidence,
                 }
             )
@@ -512,9 +510,9 @@ class TwoShardPITTests(unittest.TestCase):
         self.assertEqual(pages[-1].funnel.supplemental_qualified, 1)
         store.client.index(
             index=store.feedback,
-            id="0:8:500",
+            id="8:500",
             refresh=True,
-            document={"tenant_id": 0, "job_id": 8, "talent_id": 500, "verdict": 1},
+            document={"job_id": 8, "talent_id": 500, "verdict": 1},
         )
         self.assertEqual([int(c.talent_id) for c in page(1).items], expected[1:51])
         last = page(99)
@@ -525,7 +523,7 @@ class TwoShardPITTests(unittest.TestCase):
             document(502) | {"skills": ["demo"]}, store.today if current else None
         )
         store.client.index(
-            index=store.talents, id="0:502", document=light | proof, refresh=True
+            index=store.talents, id="502", document=light | proof, refresh=True
         )
         recovered = page(1)
         self.assertEqual(recovered.items[0].talent_id, "502")

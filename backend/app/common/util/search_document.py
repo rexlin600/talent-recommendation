@@ -19,6 +19,8 @@ DATE = {"type": "date"}
 BOOL = {"type": "boolean"}
 MONEY = {"type": "scaled_float", "scaling_factor": 100}
 STORED = {"type": "object", "enabled": False}
+# Replayed with the same ES edition, never analyzed for keyword recall.
+SOURCE_CONTENT = {"type": "text", "index": False}
 
 
 def nested(**fields):
@@ -35,11 +37,18 @@ _CONTACT = ResumeContactMask([])
 _PRIVATE = re.compile(
     r"姓名|联[络系]人|联系人|先生|女士|身份证|证件号|联系方式|(?:联系|固定)?电话(?=\s*[:：0-9*])|手机号码?|微信号?|"
     r"住址|家庭地址|户籍|出生日期|性别|婚姻|婚育|邮箱|电子邮件|简历编号|"
-    r"有限公司|股份公司|集团公司|[\u3400-\u9fffA-Za-z]{2,}公司|"
+    r"有限公司|股份公司|集团公司|[\u3400-\u9fffA-Za-z]{2}公司|"
     r"(?:https?://|www\.|@|\b(?:corp|inc|ltd|llc|wechat|wxid|email)\b)|\d{6}",
     re.IGNORECASE,
 )
-_MASK_SPLIT = re.compile(r"[。；;\r\n]+")
+_MASK_SPLIT = re.compile(r"[^。；;\r\n]+[。；;]*")
+_SOURCE_PRIVATE = re.compile(
+    r"(?:https?://|www\.|mailto:|tel:)\S+|"
+    r"(?P<label>(?:姓名|联[络系]人|对接人|负责人姓名|家庭地址|住址|身份证(?:号(?:码)?)?|"
+    r"微信(?:号|账号)?|微讯|wxid|wechat|QQ|钉钉|联系方式|电子邮件|邮箱|联系电话|手机号)"
+    r"[ \t]*[:：=][ \t]*)[^，,。；;\r\n]+",
+    re.IGNORECASE,
+)
 _GENERIC = {
     "等",
     "等等",
@@ -101,7 +110,7 @@ class Redactor:
             else None
         )
 
-    def scrub(self, value):
+    def _mask(self, value):
         masked = clean_text(value)
         if self.private:
             masked = self.private.sub("****", masked)
@@ -109,18 +118,28 @@ class Redactor:
             normalized = normalize("NFKC", masked)
             if normalized != masked and self.private.search(normalized):
                 masked = self.private.sub("****", normalized)
+        return masked
+
+    def source(self, value):
+        """Keep original layout, labels, punctuation and non-retrieval details."""
+        return _SOURCE_PRIVATE.sub(
+            lambda match: (match["label"] or "") + "****", self._mask(value)
+        )
+
+    def scrub(self, value):
+        masked = self._mask(value)
         pieces = [
             item.strip()
-            for item in _MASK_SPLIT.split(masked)
+            for item in _MASK_SPLIT.findall(masked)
             if item.strip() and not _PRIVATE.search(normalize("NFKC", item))
         ]
-        result = " ".join("；".join(pieces).split())
-        bare = result.replace("****", "").strip(" :：,，;；-")
+        result = "\n".join(pieces)
+        bare = result.replace("****", "").strip(" :：,，;；。-")
         return result if bare not in _GENERIC and any(c.isalpha() for c in bare) else ""
 
 
 def semantic_state(unit, text, enabled):
-    """Never truncate a whole scope. Bound input conservatively without a remote tokenizer."""
+    """Bind publication to exactly the bytes accepted by the vector schema."""
     from app.core.vector.schema import MAX_TEXT_BYTES
 
     raw = text.encode("utf-8")
@@ -128,7 +147,7 @@ def semantic_state(unit, text, enabled):
     if enabled and text:
         # Upper bound for a byte-level tokenizer. Reject uncertain inputs before
         # sending a batch, so a long outlier cannot strand unrelated publications.
-        state = "eligible" if len(raw) <= min(MAX_TEXT_BYTES, 8192) else "too_long"
+        state = "eligible" if len(raw) <= MAX_TEXT_BYTES else "too_long"
     unit.update(
         input_state=state,
         input_hash=sha256(raw).hexdigest() if state == "eligible" else None,

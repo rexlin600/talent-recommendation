@@ -101,6 +101,7 @@ class JobDAOMySQLTests(unittest.TestCase):
             label="一批职位",
         )
         original = self.ingest(1, batch_id=batch_id)
+        self.assertEqual(self.dao.get(original["job_id"]).status, JobStatus.PENDING)
         replay = self.ingest(1)
         for key in ("job_id", "source_id", "task_id", "batch_id"):
             self.assertEqual(replay[key], original[key])
@@ -112,14 +113,13 @@ class JobDAOMySQLTests(unittest.TestCase):
         self.assertEqual(self.dao.import_batch_by_key(batch_key).label, "一批职位")
         self.assertEqual(source.jd_text, "职位来源版本 1")
         self.assertEqual(source.sha256, sha256(source.jd_text.encode()).hexdigest())
-        other_tenant = JobDAO(self.connection, tenant_id=1)
-        self.assertIsNone(other_tenant.read_source(source.id))
         self.assertEqual(self.dao.batch_status(batch_id), {JobParseStatus.PENDING: 1})
 
         task_id = original["task_id"]
         start = database_now(self.connection)
         expires = start + timedelta(minutes=1)
         self.assertTrue(self.dao.claim_task(task_id, "expired-worker", start, expires))
+        self.assertEqual(self.dao.get(original["job_id"]).status, JobStatus.PARSING)
         self.assertFalse(self.dao.claim_task(task_id, "another-worker", start, expires))
         for worker, finished in (
             ("another-worker", start),
@@ -138,11 +138,14 @@ class JobDAOMySQLTests(unittest.TestCase):
         self.assertIsNone(self.dao.snapshot(task_id))
 
         self.assertTrue(self.dao.expire_task(task_id, expires, self.actor))
+        self.assertEqual(self.dao.get(original["job_id"]).status, JobStatus.FAILED)
         retry_id = self.dao.retry_parse(
             original["source_id"], "test-parser-v2", self.actor
         )
         self.assertNotEqual(retry_id, task_id)
+        self.assertEqual(self.dao.get(original["job_id"]).status, JobStatus.PENDING)
         self.finish_parse(retry_id, now=expires)
+        self.assertEqual(self.dao.get(original["job_id"]).status, JobStatus.DRAFT)
         self.assertFalse(
             self.dao.finish_task(
                 retry_id,
@@ -401,6 +404,8 @@ class JobDAOMySQLTests(unittest.TestCase):
         self.assertEqual(wrong_source.exception.code, ErrorCode.VERSION_CONFLICT)
         self.assertEqual(self.dao.summary(job_id).title, "立即更新当前岗位")
 
+        # Completing a superseded input cannot advance the newer one.
+        self.assertEqual(self.dao.get(job_id).status, JobStatus.PENDING)
         edit_token = self.dao.get(job_id).change_token
         with self.assertRaisesRegex(BusinessError, "等待当前来源解析完成"):
             self.dao.update_recruiting(
@@ -411,6 +416,7 @@ class JobDAOMySQLTests(unittest.TestCase):
                 open_headcount=5,
             )
         latest_snapshot = self.finish_parse(latest["task_id"])
+        edit_token = self.dao.get(job_id).change_token
         with self.assertRaisesRegex(BusinessError, "暂无当前来源对应的可用档案"):
             self.dao.update_recruiting(
                 job_id,
@@ -452,7 +458,8 @@ class JobDAOMySQLTests(unittest.TestCase):
         live_recruiting = self.connection.execute(
             select(job_basic).where(job_basic.c.job_id == job_id)
         ).one()
-        self.assertEqual(live_recruiting.status, JobStatus.PAUSED)
+        self.assertNotIn("status", job_basic.c)
+        self.assertEqual(self.dao.get(job_id).status, JobStatus.DRAFT)
         self.assertEqual(live_recruiting.open_headcount, 5)
         self.assertEqual(live_recruiting.headcount_change_note, "启动本轮招聘")
         self.assertEqual(live_recruiting.recruiting_started_on, started_on)

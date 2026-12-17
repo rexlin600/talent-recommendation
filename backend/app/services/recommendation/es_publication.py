@@ -1,10 +1,15 @@
-"""A single-shard publication fence inside the same PIT as the talent query.
+"""A publication fence inside the same PIT as the talent query.
 
 The sync worker owns the business projections under the existing database lock.
 A successful release stamps the last talent write, without adding an artificial
 talent to the index. An incomplete release has no usable stamp. Any later
 update/insert replaces the highest sequence witness; deleting any other owner
 breaks the exact count. A plain max sequence or a count alone isn't sufficient.
+
+For several shards the latest sequence is local to a primary. Seal its complete
+high-water mark vector before the final stamp, then require exactly one advance.
+This costs one small index-stats read and never retrieves the talent ID list.
+The legacy, single-shard bitmap reader deliberately does not opt into this.
 """
 
 import hashlib
@@ -30,13 +35,54 @@ class Publication:
     term: int
 
 
-def probe(pit):
+def _sort(multi):
+    newest = {"_seq_no": "desc"}
+    if multi:
+        return [{FIELD: {"order": "desc", "missing": "_last"}}, newest]
+    return [newest]
+
+
+def _checkpoints(client, index, count):
+    response = client.indices.stats(
+        index=index,
+        metric="docs",
+        level="shards",
+        filter_path="indices.*.shards.*.seq_no,indices.*.shards.*.routing.primary",
+    )
+    shards = response["indices"][index]["shards"]
+    if len(shards) != count:
+        raise ValueError("Incomplete shard sequence")
+    marks = []
+    for number in range(count):
+        (primary,) = [
+            c["seq_no"] for c in shards[str(number)] if c["routing"]["primary"]
+        ]
+        if primary["local_checkpoint"] != primary["max_seq_no"]:
+            raise ValueError("Primary has pending operations")
+        marks.append(primary["max_seq_no"])
+    return marks
+
+
+def _sealed(client, index, count, before, sequence):
+    if (
+        client is None
+        or not isinstance(before, list)
+        or len(before) != count
+        or any(type(mark) is not int or mark < -1 for mark in before)
+    ):
+        return False
+    after = _checkpoints(client, index, count)
+    changed = [(a, b) for a, b in zip(before, after, strict=True) if a != b]
+    return changed == [(sequence - 1, sequence)]
+
+
+def probe(pit, *, multi=False):
     """Transfer a single version witness, without reading talent sources."""
     return {
         "pit": pit,
         "size": 1,
         "track_total_hits": True,
-        "sort": [{"_seq_no": "desc"}],
+        "sort": _sort(multi),
         "_source": False,
         "seq_no_primary_term": True,
         "docvalue_fields": [FIELD],
@@ -51,7 +97,7 @@ def _hex(value, size):
     )
 
 
-def read(page):
+def read(page, *, client=None):
     """Return None on a legacy, incomplete, dirty or unsupported publication."""
     try:
         shards = page["_shards"]
@@ -61,8 +107,8 @@ def read(page):
             or page.get("timed_out")
             or page.get("terminated_early")
             or shards["failed"]
-            or shards["total"] != 1
-            or shards["successful"] != 1
+            or shards["total"] < 1
+            or shards["successful"] != shards["total"]
             or total["relation"] != "eq"
         ):
             return None
@@ -71,7 +117,14 @@ def read(page):
         payload = json.loads(raw)
         if not isinstance(payload, list):
             return None
-        nonce, count, previous, changed = payload
+        if shards["total"] > 1:
+            nonce, count, previous, changed, marks = payload
+            if not _sealed(
+                client, hit["_index"], shards["total"], marks, hit["_seq_no"]
+            ):
+                return None
+        else:
+            nonce, count, previous, changed = payload
         index, owner = hit["_index"], hit["_id"]
         seq, term = hit["_seq_no"], hit["_primary_term"]
         if (
@@ -113,11 +166,11 @@ def read(page):
         return None
 
 
-def _latest(client, index):
+def _latest(client, index, *, multi=False):
     page = client.search(
         index=index,
         size=1,
-        sort=[{"_seq_no": "desc"}],
+        sort=_sort(multi),
         source=True,
         stored_fields=["rank_input"],
         docvalue_fields=[FIELD],
@@ -131,6 +184,8 @@ def _latest(client, index):
         or page["hits"]["total"]["relation"] != "eq"
     ):
         raise RuntimeError("Incomplete talent publication witness")
+    if not multi and page["_shards"]["total"] > 1:
+        return _latest(client, index, multi=True)
     return page
 
 
@@ -180,9 +235,7 @@ class Publisher:
         if FIELD not in properties:
             return
         page = _latest(self.client, self.physical)
-        if page["_shards"]["total"] != 1:
-            return
-        self.prior = read(page)
+        self.prior = read(page, client=self.client)
         hits = page["hits"]["hits"]
         if reconcile and (self.prior or not hits):
             return
@@ -232,7 +285,7 @@ class Publisher:
                 return
         page = _latest(self.client, self.index)
         hits = page["hits"]["hits"]
-        if not hits or page["_shards"]["total"] != 1:
+        if not hits:
             return
         hit = hits[0]
         if hit["_index"] != self.physical:
@@ -244,6 +297,11 @@ class Publisher:
                 page["hits"]["total"]["value"],
                 self.prior.token if self.prior else None,
                 sorted(self.changed) if self.prior else None,
+                *(
+                    [_checkpoints(self.client, hit["_index"], page["_shards"]["total"])]
+                    if page["_shards"]["total"] > 1
+                    else []
+                ),
             ],
             separators=(",", ":"),
         )

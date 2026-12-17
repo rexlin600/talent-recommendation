@@ -11,7 +11,7 @@ from app.common.util.knowledge_code import concept_code
 from app.common.util.resume_profile_util import redact_resume_text
 from app.common.util.resume_text_util import resume_lookup_key
 from app.dao.knowledge.catalog import catalog_table
-from app.models.knowledge import audit_kb_mapping_occurrence as occurrence
+from app.models.knowledge import ops_kb_mapping_occurrence as occurrence
 from app.services.knowledge.mentions import extract_mentions
 from app.services.knowledge.ops_occurrence import sync as sync_operations
 from app.services.knowledge.skill_terms import DENIAL
@@ -266,8 +266,28 @@ def publish_skill_candidates(connection, subject, owner, observations, actor):
         if sources
         else {}
     )
+    # A catalog-only review never settles a prior occurrence. On the next
+    # identical publication keep the occurrence at its old path too, even if
+    # the vocabulary now resolves that spelling to another approved code.
+    preserved = set()
+    for path, row in list(previous.items()):
+        key = row["term_key"]
+        item = evidence.get(key)
+        if (
+            item is not None
+            and (
+                row["review_id"] is not None
+                or row["status"] in ("pending", "manual", "deferred")
+            )
+            and row["source_field"] == item.source
+            and row["context"] == item.excerpt
+        ):
+            preserved.add(key)
+            previous.pop(path)
     additions, retired = [], []
     for code, source in sorted(sources.items()):
+        if resume_lookup_key(source["original"]) in preserved:
+            continue
         skill = states.get(code)
         if skill is None:
             continue

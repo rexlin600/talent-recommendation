@@ -216,10 +216,9 @@ def stage_facts_batch(connection, snapshots):
             p.state == ProfileState.AVAILABLE,
             p.is_deleted == 0,
             t.is_deleted == 0,
-            t.tenant_id == 0,
             t.resume_primary_id == r.id,
             r.is_deleted == 0,
-            r.status != ResumeStatus.INVALID,
+            r.status != ResumeStatus.FAILED,
             s.confirmed_at.is_not(None),
             p.published_resume_revision == s.revision,
         )

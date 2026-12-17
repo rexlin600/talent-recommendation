@@ -40,7 +40,6 @@ def job():
     return {
         "job_id": 1,
         "header": header,
-        "tenant_id": 0,
         "ready": True,
         "expansions": [],
         "query_tokens": {k: sorted(v) for k, v in query_tokens(header, []).items()},
@@ -185,7 +184,7 @@ class GateDayElasticTests(unittest.TestCase):
                 index=name, mappings=mapping, settings={"number_of_replicas": 0}
             )
             self.addCleanup(client.indices.delete, index=name)
-        client.index(index=store.jobs, id="0:1", document=job())
+        client.index(index=store.jobs, id="1", document=job())
         # This old, date-bound role threshold was withdrawn. A fresh publication
         # no longer creates a day marker for the remaining undated requirements.
         role = Criterion(
@@ -202,7 +201,7 @@ class GateDayElasticTests(unittest.TestCase):
             source = document(owner) | {"source_key": "same"}
             dated, _ = split_talent(source, DAY, templates=[(token, role)])
             self.assertIn(day_marker(DAY), dated["gate_denials"])
-            client.index(index=store.talents, id=f"0:{owner}", document=dated)
+            client.index(index=store.talents, id=f"{owner}", document=dated)
         client.indices.refresh(index=[store.jobs, store.talents])
         self.assertEqual(es_gate_refresh.refresh_due(store, DAY, 2), {})
         for count in (2, 1):
@@ -214,7 +213,7 @@ class GateDayElasticTests(unittest.TestCase):
         for owner in range(1, 4):
             doc = client.get(
                 index=store.talents,
-                id=f"0:{owner}",
+                id=f"{owner}",
                 stored_fields=["rank_input"],
                 source=True,
             )

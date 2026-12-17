@@ -2,7 +2,7 @@
 
 from sqlalchemy import func, select, update
 
-from app.models.knowledge import audit_kb_mapping_occurrence as occurrence
+from app.models.knowledge import ops_kb_mapping_occurrence as occurrence
 from app.services.knowledge.ops_occurrence import sync as sync_operations
 
 o = occurrence.c

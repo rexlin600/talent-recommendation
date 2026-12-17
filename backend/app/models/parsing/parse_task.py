@@ -25,13 +25,6 @@ def _batch_tables(md):
             comment="批次类型 1 简历、2 岗位",
         ),
         Column(
-            "tenant_id",
-            mysql.BIGINT(unsigned=True),
-            nullable=False,
-            server_default=text("0"),
-            comment="租户 ID",
-        ),
-        Column(
             "batch_key",
             mysql.VARCHAR(128, collation="utf8mb4_bin"),
             comment="上传幂等键，单份录入可为空",
@@ -82,14 +75,12 @@ def _batch_tables(md):
     Index(
         "uk_parse_task_key",
         task.c.batch_type,
-        task.c.tenant_id,
         task.c.batch_key,
         unique=True,
     )
     Index(
         "idx_parse_task_submitted",
         task.c.batch_type,
-        task.c.tenant_id,
         task.c.is_deleted,
         task.c.submitted_at,
         task.c.id,

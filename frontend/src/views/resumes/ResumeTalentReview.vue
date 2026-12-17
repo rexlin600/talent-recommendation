@@ -40,11 +40,11 @@ const reviewMessage = computed(() =>
 <template>
   <section class="detail-section" aria-label="身份比对结果">
     <header class="identity-review-heading">
-      <h3>身份比对结果</h3>
+      <h3>未关联人才</h3>
       <slot name="actions" />
     </header>
     <p v-if="reviewMessage" class="review-reason">{{ reviewMessage }}</p>
-    <ul v-if="candidates.length" class="identity-candidate-list" aria-label="待审人才候选">
+    <ul v-if="candidates.length" class="identity-candidate-list" aria-label="匹配人才候选">
       <li v-for="candidate in candidates" :key="candidate.talentId" class="identity-candidate">
         <div class="identity-candidate-title">
           <RouterLink

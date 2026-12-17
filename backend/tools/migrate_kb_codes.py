@@ -251,6 +251,13 @@ def migrate(engine, apply=False, mapping=None):
 
     with engine.connect() as c:
         schema = columns(c)
+        if {
+            "kb_mapping_occurrence",
+            "kb_mapping_review_event",
+            "ops_kb_mapping_occurrence",
+            "ops_kb_mapping_review_event",
+        }.intersection(schema):
+            raise ValueError("此历史编码迁移只支持旧三表结构，不可用于两表运营库")
         keys, assignments = plan(c, schema)
         counts = Counter(t for t, _, _, _ in changes(c, schema, keys, assignments))
         print("编码更新", len(assignments), "涉及记录", dict(counts))

@@ -29,11 +29,11 @@ CHECKS = {
              ON r.job_profile_id=p.id AND r.portrait_token=p.change_token JOIN job_portrait_requirement_term t
              ON t.requirement_id=r.id WHERE p.state=3 AND p.is_deleted=0 AND r.is_deleted=0 AND t.is_deleted=0
              ORDER BY p.job_id,r.sort_order,t.sort_order""",
-    "human": "SELECT id,request_hash,action,result FROM audit_kb_mapping_review ORDER BY id",
+    "human": "SELECT id,request_hash,action,result FROM ops_kb_mapping_review_event ORDER BY id",
     "source": "SELECT r.id,r.status,a.confirmed_at,a.revision,a.manual_profile_protection FROM resume r JOIN resume_archive_state a ON r.id=a.resume_id WHERE r.is_deleted=0 ORDER BY r.id",
     "owners": "SELECT id,state FROM talent WHERE is_deleted=0 ORDER BY id",
     "jobs": "SELECT id,facts_token FROM job WHERE is_deleted=0 ORDER BY id",
-    "pending": "SELECT subject_type,subject_id,catalog,path,term_key,source_hash FROM audit_kb_mapping_occurrence WHERE is_active=1 AND path NOT LIKE 'mention.%' AND status='pending' ORDER BY 1,2,3,4",
+    "pending": "SELECT subject_type,subject_id,catalog,path,term_key,source_hash FROM ops_kb_mapping_occurrence WHERE is_active=1 AND path NOT LIKE 'mention.%' AND status='pending' ORDER BY 1,2,3,4",
 }
 
 
@@ -58,7 +58,7 @@ def report(c):
         }
     for k, n, unique in c.execute(
         text("""SELECT catalog,count(*),count(distinct term_key)
-        FROM audit_kb_mapping_occurrence WHERE status='pending' AND is_active=1 AND path NOT LIKE 'mention.%' GROUP BY catalog""")
+        FROM ops_kb_mapping_occurrence WHERE status='pending' AND is_active=1 AND path NOT LIKE 'mention.%' GROUP BY catalog""")
     ):
         out["catalog"][k].update(pending=n, terms=unique)
     for name, clause in (("results", "NOT LIKE"), ("mentions", "LIKE")):
@@ -66,7 +66,7 @@ def report(c):
             s: n
             for s, n in c.execute(
                 text(
-                    "SELECT status, count(*) FROM audit_kb_mapping_occurrence "
+                    "SELECT status, count(*) FROM ops_kb_mapping_occurrence "
                     f"WHERE is_active AND path {clause} 'mention.%' GROUP BY status"
                 )
             )

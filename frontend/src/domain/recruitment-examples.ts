@@ -39,7 +39,7 @@ const examples = [
     'Java、Redis、微服务',
     '数据智能',
     'Boss 直聘',
-    '待复核',
+    '已入库',
   ],
   [
     '0819',
@@ -67,7 +67,7 @@ const examples = [
     'PyTorch、推荐系统、Python',
     '人工智能',
     '官网投递',
-    '待确认',
+    '已入库',
   ],
   [
     '0812',
@@ -95,7 +95,7 @@ const examples = [
     'CRM、销售预测、Excel',
     '企业服务',
     '招聘邮箱',
-    '异常',
+    '解析失败',
   ],
   [
     '0803',
@@ -123,7 +123,7 @@ const examples = [
     '库存计划、S&OP、供应商管理',
     '供应链',
     '猎聘',
-    '待确认',
+    '已入库',
   ],
   [
     '0794',
@@ -137,7 +137,7 @@ const examples = [
     'SQL、Python、Tableau',
     '商业咨询',
     'Boss 直聘',
-    '待复核',
+    '已入库',
   ],
   [
     '0788',
@@ -165,7 +165,7 @@ const examples = [
     '预算管理、Excel、财务建模',
     '智能制造',
     '招聘邮箱',
-    '标记无效',
+    '解析失败',
   ],
   [
     '0776',
@@ -335,8 +335,8 @@ export function exampleRecruitment(): Recruitment {
           {
             at: parsedAt,
             actor: '系统',
-            action: status === '异常' ? '检查接入文件' : '建立档案',
-            reason: status === '异常' ? '原件信息需要核对' : status === '待复核' ? '身份与经历需核对' : '',
+            action: status === '解析失败' ? '检查接入文件' : '建立档案',
+            reason: status === '解析失败' ? '无法从原件中识别简历信息' : '',
             result: status,
           },
         ],

@@ -835,6 +835,28 @@ class ResumeParsingTests(unittest.TestCase):
         self.assertEqual(result.profile.certificates[0].issued_on, date(2024, 2, 3))
         self.assertEqual(result.profile.awards[0].awarded_on, date(2024, 5, 1))
 
+    def test_non_resume_flag_rejects_even_an_incidental_name(self):
+        self.parser.settings.resume_parser_cloud_enabled = True
+        self.parser.cloud = Mock()
+        self.parser.cloud.mapping.return_value = (
+            json.dumps(
+                {
+                    "profile": {"basic": {"name": "合成联系人"}},
+                    "evidence": [{"field": "basic.name", "quote": "合成联系人"}],
+                    "notResume": True,
+                    "multiplePeople": False,
+                }
+            ),
+            False,
+        )
+        source = "参展须知，报名请联系合成联系人。"
+        result = self.parse(source.encode(), "txt")
+        self.parser.cloud.mapping.assert_called_once()
+        self.assertEqual(result.failure_code, "NOT_RESUME")
+        self.assertIn("非简历", result.failure_reason)
+        self.assertIsNone(result.profile)
+        self.assertEqual(result.raw_text, source)
+
     def test_standard_mapping_keeps_explicit_work_facts_in_one_call(self):
         self.parser.settings.resume_parser_cloud_enabled = True
         self.parser.cloud = Mock()

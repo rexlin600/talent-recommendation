@@ -71,7 +71,7 @@ class CatalogIndex:
             witnesses = defaultdict(set)
             for code, subject in c.execute(
                 text("""SELECT DISTINCT SUBSTR(path,9),subject_type
-                FROM audit_kb_mapping_occurrence WHERE catalog='skill' AND path LIKE 'mention.%'
+                FROM ops_kb_mapping_occurrence WHERE catalog='skill' AND path LIKE 'mention.%'
                 AND is_active AND status='pending' AND review_id IS NULL""")
             ):
                 witnesses[code].add(subject)

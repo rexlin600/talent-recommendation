@@ -100,8 +100,7 @@
   flex: none;
 }
 .kb-tree button:hover,
-.kb-table tbody tr:hover,
-.kb-picker button:hover {
+.kb-table tbody tr:hover {
   background: var(--desk);
 }
 .kb-tree button[aria-pressed='true'] {
@@ -163,9 +162,7 @@
 }
 .kb-link,
 .kb-primary,
-.kb-chip,
-.kb-pager button,
-.kb-picker button {
+.kb-pager button {
   cursor: pointer;
   font: inherit;
   border: none;
@@ -306,58 +303,21 @@
 .kb-error {
   color: var(--candidate-red);
 }
-.kb-ok,
-.kb-chip {
+.kb-ok {
   background: var(--accent-soft);
   color: var(--accent);
 }
-.kb-chip {
-  padding: 5px 9px;
-  border-radius: 4px;
-  margin: 2px 6px 4px 0;
-}
 .kb-detail {
-  padding: 18px;
   overflow-wrap: anywhere;
 }
-.kb-info {
-  display: grid;
-  grid-template-columns: minmax(90px, 22%) 1fr;
-  align-items: baseline;
-  margin: 0;
-}
-.kb-info dt,
-.kb-info dd,
-.kb-event,
-.kb-edit-link {
-  margin: 0;
+.kb-event {
   padding-block: 12px;
   border-bottom: 1px solid var(--soft-rule);
 }
-.kb-info dt {
-  color: var(--quiet);
-  font-weight: var(--font-weight-semibold);
-}
-.kb-form label,
-.kb-picker {
+.kb-form label {
   display: grid;
   gap: 6px;
   margin: 12px 0;
-}
-.kb-picker {
-  max-height: 265px;
-  overflow: auto;
-  border: 1px solid var(--rule);
-  padding: 10px;
-  border-radius: 6px;
-}
-.kb-picker button {
-  text-align: left;
-  padding: 6px;
-}
-.kb-edit-link strong {
-  display: block;
-  margin-bottom: 6px;
 }
 .kb-sources .kb-table th {
   width: auto;
@@ -418,18 +378,166 @@
   border: 1px solid var(--control-border);
 }
 
-.kb-term-overview {
+.record-drawer.kb-entry-drawer:not(.drawer-full) {
+  --drawer-base-width: min(100%, 40rem);
+}
+.record-drawer.kb-entry-drawer {
+  --entry-gutter: clamp(16px, 3vw, 24px);
+  --control-height: 34px;
+  --section-gap: 16px;
+}
+.kb-entry-drawer .drawer-header,
+.kb-entry-drawer .drawer-footer {
+  align-items: center;
+  padding: 12px var(--entry-gutter);
+}
+.kb-entry-drawer .drawer-header > div:first-child {
+  max-height: 25dvh;
+  overflow: auto;
+}
+.kb-entry-drawer.workbench-overlay .drawer-body {
+  background: var(--paper);
+  padding: 18px var(--entry-gutter);
+}
+.kb-entry-drawer .drawer-tabs {
+  padding-inline: var(--entry-gutter);
+}
+.kb-entry-drawer .drawer-tabs > button {
+  min-height: 40px;
+}
+.kb-entry-drawer .drawer-footer {
+  flex: none;
+}
+.kb-entry-drawer .drawer-body > * {
+  max-width: 64rem;
+  margin-inline: auto;
+}
+.entry-sections {
   display: grid;
-  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
 }
-.kb-term-overview section {
+.entry-sections .form-grid {
+  gap: 12px 16px;
+}
+.entry-sections .entry-trio {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.entry-sections h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+.entry-sections h3 svg {
+  width: 16px;
+  color: var(--accent);
+}
+.entry-sections > :not(:first-child) {
+  border-top: 1px solid var(--soft-rule);
+  padding-top: 16px;
+}
+.entry-context {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 8px 16px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--overlay-muted);
+  overflow-wrap: anywhere;
+}
+.entry-context dt {
+  font-size: var(--font-size-meta);
+  color: var(--quiet);
+}
+.entry-context dd {
+  margin: 3px 0 0;
+  font-weight: var(--font-weight-semibold);
+}
+@container (width < 28rem) {
+  .entry-sections .form-grid:not(.entry-trio) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .entry-sections .entry-trio {
+    gap: 8px;
+  }
+}
+
+.entry-form .form-field {
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  align-self: start;
   min-width: 0;
-  border-bottom: 1px solid var(--soft-rule);
-  padding-bottom: 10px;
+  gap: 5px;
 }
-.kb-term-overview h3 {
-  margin: 0 0 8px;
-  font-size: var(--font-size-subheading);
+.entry-form .form-field > :is(span, label) {
+  color: var(--ink);
+  font-weight: var(--font-weight-semibold);
+}
+.entry-form .required::after {
+  content: ' *' / '';
+  color: var(--candidate-red);
+}
+.entry-form small,
+.entry-options small {
+  color: var(--quiet);
+  font-size: var(--font-size-meta);
+  font-weight: var(--font-weight-regular);
+}
+.entry-form label > span + small {
+  margin-left: 8px;
+}
+.entry-form :is(input:not(.el-select__input), textarea):focus {
+  outline: 2px solid transparent;
+  border-color: var(--focus);
+  box-shadow: var(--choice-ring);
+}
+.entry-form .el-select__placeholder {
+  pointer-events: none;
+}
+.entry-form .el-select__prefix svg {
+  width: 14px;
+  color: var(--quiet);
+}
+.entry-form .el-select__selection.is-near {
+  margin-left: 0;
+}
+.entry-form .el-select__placeholder.is-transparent {
+  color: var(--quiet);
+}
+.entry-form .el-tag {
+  --el-tag-bg-color: var(--accent-soft);
+  --el-tag-text-color: var(--accent);
+  --el-tag-border-color: transparent;
+}
+.kb-entry-drawer .entry-error {
+  flex: 1 1 12rem;
+  margin: 0 auto 0 0;
+  color: var(--candidate-red);
+  overflow-wrap: anywhere;
+}
+.kb-entry-drawer .el-popper.entry-options {
+  max-inline-size: calc(100vw - 16px);
+}
+.entry-options .el-select-dropdown__wrap {
+  max-height: min(16rem, 40dvh);
+  overscroll-behavior: contain;
+}
+.entry-options .el-select-dropdown__item small:last-child {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.entry-options .el-select-dropdown .el-select-dropdown__item.is-selected::after {
+  flex: none;
+  position: static;
+  transform: none;
+  margin-left: 0;
+}
+.entry-options .el-select-dropdown__empty,
+.entry-options .el-select-dropdown__footer {
+  color: var(--quiet);
+  font-size: var(--font-size-body);
 }
 
 .kb-queue-summary {
@@ -439,22 +547,28 @@
   font-size: var(--font-size-body);
 }
 
-/* Knowledge operations shares the same segmented view switch and search field. */
+/* Keep the knowledge operations view switch beside its search on one toolbar row. */
+.ops-query {
+  display: flex;
+  align-items: center;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  min-width: 0;
+  gap: 10px;
+}
 .ops-view-switch {
   display: flex;
   align-items: center;
   gap: 3px;
   flex: none;
-  align-self: flex-start;
-  margin: 12px 14px 0;
   padding: 3px;
   border: 1px solid var(--soft-rule);
   border-radius: 8px;
   background: var(--desk);
 }
 .ops-view-switch button {
-  min-height: 32px;
-  padding: 4px 14px;
+  min-height: 28px;
+  padding: 3px 12px;
   border: 1px solid transparent;
   border-radius: 5px;
   background: transparent;
@@ -480,9 +594,16 @@
   padding: 5px 10px;
 }
 @media (max-width: 720px) {
+  .ops-query {
+    flex: 1 1 100%;
+  }
   .kb-toolbar .ops-search {
     flex: 1 1 200px;
     width: auto;
     min-width: min(160px, 100%);
   }
 }
+
+/* Selection remains native, even when the pointer lands in another cell. */
+tr:has(input[data-row-select]:enabled),
+li:has(input[data-row-select]:enabled) { cursor: pointer; }

@@ -2,6 +2,7 @@
 
 import json
 import unittest
+from hashlib import sha256
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -78,7 +79,7 @@ class RecallAuditTests(unittest.TestCase):
             settings=SimpleNamespace(elasticsearch_url="http://localhost:9200"),
         )
         with (
-            patch.object(recall_job_fixture, "_read", return_value={"0:1": {}}),
+            patch.object(recall_job_fixture, "_read", return_value={"1": {}}),
             patch.object(
                 recall_job_fixture, "streaming_bulk", return_value=[(True, {})]
             ),
@@ -91,7 +92,7 @@ class RecallAuditTests(unittest.TestCase):
         self.assertEqual(store.jobs, "original")
         client.indices.delete.assert_called_once_with(index=temp)
 
-    def test_replay_omits_source_text_and_recovers_only_the_published_job_generation(
+    def test_replay_omits_source_text_and_recovers_only_the_published_input(
         self,
     ):
         from tools.audit_recall_depth import _lane_file, _load_lanes
@@ -106,9 +107,9 @@ class RecallAuditTests(unittest.TestCase):
                         {
                             "job_segment_id": "a",
                             "query_type": "work",
-                            "job_input_hash": "b" * 64,
+                            "job_input_hash": sha256(b"private job").hexdigest(),
                             "query_text": "private job",
-                            "embedding_text": "private talent",
+                            "content": "private talent",
                             "source_fields": {"locator": "private pointer"},
                             "subject_name": "private name",
                             "rank": 1,
@@ -125,15 +126,11 @@ class RecallAuditTests(unittest.TestCase):
         row = {
             "job_id": 3,
             "id": "a",
-            "input_hash": "b" * 64,
-            "embedding_text": "private job",
-            "generation": 7,
-            "model_version": "m",
-            "embedding_version": "v",
+            "content": "private job",
         }
         with patch("app.core.vector.VectorStore") as mock:
             store = mock.return_value.__enter__.return_value
-            store.query.return_value = [row | {"generation": 6}]
+            store.query.return_value = [row | {"content": "other job"}]
             with self.assertRaisesRegex(ValueError, "Unavailable"):
                 _load_lanes(settings, output)
             store.query.return_value = [row]

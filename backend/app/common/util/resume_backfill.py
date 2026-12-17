@@ -21,7 +21,7 @@ from app.common.util.resume_education_mode import (
 from app.common.util.resume_file_util import SourceText
 from app.common.util.resume_mapping_util import _leaves, _range, _value_evidence
 from app.common.util.resume_profile_util import normalize_contact_value
-from app.common.util.resume_text_util import resume_lookup_key
+from app.common.util.resume_text_util import resume_lookup_key, same_work_list
 from app.common.util.resume_timeline import periods_overlap, timeline_evidence
 from app.schemas.resume.profile import ResumeProfile
 from app.schemas.resume.response import (
@@ -439,7 +439,12 @@ class _Backfill:
                         self.conflicts.append(origin)
                         continue
                     value = self.work_indexes[value]
-                if _equal(field, previous, value):
+                if _equal(field, previous, value) or (
+                    section == "work"
+                    and isinstance(previous, str)
+                    and isinstance(value, str)
+                    and same_work_list(field, previous, value)
+                ):
                     unchanged[origin] = target
                     continue
                 if (

@@ -1,7 +1,7 @@
 """API contracts for reviewing individual occurrences of knowledge-base terms."""
 
 from datetime import datetime
-from typing import Annotated, Literal
+from typing import Annotated, Literal, get_args
 from uuid import UUID
 
 from pydantic import Field, StringConstraints, model_validator
@@ -11,6 +11,7 @@ from app.schemas.common.identifiers import RecordId
 from app.schemas.common.model import ApiModel, Reason, RequiredName
 from app.schemas.common.request import PageRequest
 from app.schemas.common.response import Page
+from app.schemas.knowledge.skill_candidates import SkillKind
 
 CatalogName = Literal[
     "region",
@@ -31,7 +32,38 @@ ShortText = Annotated[
 ]
 
 
-class MappingQuery(PageRequest, ApiModel):
+class OperationsCatalogFilter(ApiModel):
+    """筛选一个或多个运营词库；不指定时查看全部词库。"""
+
+    catalog: CatalogName | None = Field(
+        default=None, description="业务所属的标准词库类别"
+    )
+    catalogs: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=128,
+        description="英文逗号分隔的多个词库类别，不能与 catalog 同时使用",
+    )
+
+    @property
+    def selected_catalogs(self) -> tuple[str, ...]:
+        if self.catalog:
+            return (self.catalog,)
+        if not self.catalogs:
+            return ()
+        return tuple(dict.fromkeys(value.strip() for value in self.catalogs.split(",")))
+
+    @model_validator(mode="after")
+    def validate_catalog_filter(self):
+        if self.catalog and self.catalogs is not None:
+            raise ValueError("catalog 与 catalogs 不能同时使用")
+        allowed = get_args(CatalogName)
+        if any(value not in allowed for value in self.selected_catalogs):
+            raise ValueError("catalogs 包含无效的词库类别")
+        return self
+
+
+class MappingQuery(PageRequest, OperationsCatalogFilter):
     """原词映射审核的筛选、分组与分页条件。"""
 
     view: Literal["resume", "term"] = Field(
@@ -40,9 +72,6 @@ class MappingQuery(PageRequest, ApiModel):
     status: ReviewStatus | Literal["all"] = Field(
         default="pending",
         description="原词审核状态，区分待处理、人工核对、暂缓、忽略和已映射",
-    )
-    catalog: CatalogName | None = Field(
-        default=None, description="业务所属的标准词库类别"
     )
     q: ShortText | None = Field(
         default=None, description="按当前目录支持的字段执行关键词检索"
@@ -56,6 +85,7 @@ class MappingQuery(PageRequest, ApiModel):
     term_key: Annotated[str, StringConstraints(min_length=1, max_length=512)] | None = (
         Field(default=None, description="原词规范化键，用于分组和检索")
     )
+    issue: ShortText | None = Field(default=None, description="待审原因编码")
     path: ShortText | None = Field(
         default=None, description="对应字段在业务档案中的路径"
     )
@@ -75,6 +105,16 @@ class TermSearch(PageRequest, ApiModel):
         description="学历层次 1 高中及以下、2 大专、3 本科、4 硕士、5 博士、6 其他、空值表示未记录或不能确认",
     )
 
+    skill_kind: SkillKind | None = Field(
+        default=None, description="仅在技能库中按技能类型筛选"
+    )
+
+    @model_validator(mode="after")
+    def validate_skill_kind(self):
+        if self.skill_kind is not None and self.catalog != "skill":
+            raise ValueError("仅技能库支持按技能类型筛选")
+        return self
+
 
 class StandardTerm(ApiModel):
     """可引用的标准词及其限定信息。"""
@@ -82,6 +122,7 @@ class StandardTerm(ApiModel):
     reference: str = Field(description="标准词标识，根据词库使用编码或记录 ID")
     label: str = Field(description="面向用户展示的名称")
     qualifier: str | None = Field(default=None, description="区分同名标准词的限定值")
+    description: str | None = Field(default=None, description="词库中的词条描述，未维护时为空")
 
 
 class MappingSuggestion(ApiModel):
@@ -96,6 +137,9 @@ class NewTerm(ApiModel):
     """待创建的标准词及目录专属属性。"""
 
     label: RequiredName = Field(description="面向用户展示的名称")
+    aliases: list[RequiredName] | None = Field(
+        default=None, max_length=20, description="新增词条最多携带 20 个别名"
+    )
     code: (
         Annotated[
             str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)
@@ -108,6 +152,12 @@ class NewTerm(ApiModel):
     industry_code: str | None = Field(
         default=None, pattern=code_pattern("industry"), description="标准行业编码"
     )
+    industry_codes: (
+        list[Annotated[str, StringConstraints(pattern=code_pattern("industry"))]]
+        | None
+    ) = Field(
+        default=None, min_length=1, max_length=50, description="所属行业编码，首项为首选"
+    )
     language_tag: Literal["大语种", "小语种", "方言", "标准语"] | None = Field(
         default=None, description="单选语种标签"
     )
@@ -119,6 +169,36 @@ class NewTerm(ApiModel):
         le=255,
         description="证书类型 1 职业资格、2 专业认证、3 其他证书",
     )
+
+    validity_months: int | None = Field(
+        default=None, strict=True, ge=0, le=65535,
+        description="证书有效期（月），0 表示长期有效，不填表示待核实",
+    )
+    validity_days: int | None = Field(
+        default=None, strict=True, ge=1, le=65535,
+        description="按天计的证书有效期，与按月有效期互斥",
+    )
+
+    @model_validator(mode="after")
+    def validate_certificate_validity(self):
+        if self.validity_months is not None and self.validity_days is not None:
+            raise ValueError("证书有效期只能按月或按天填写一种")
+        return self
+
+    @model_validator(mode="after")
+    def validate_industry_selection(self):
+        if (
+            self.industry_code
+            and self.industry_codes
+            and self.industry_code != self.industry_codes[0]
+        ):
+            raise ValueError("首选行业与所属行业不一致")
+        return self
+
+    @property
+    def selected_industry_codes(self) -> list[str]:
+        selected = self.industry_codes or ([self.industry_code] if self.industry_code else [])
+        return list(dict.fromkeys(selected))
 
 
 class MappingGroup(ApiModel):
@@ -207,6 +287,9 @@ class MappingSelection(ApiModel):
         default=None, description="原词在当前语境中的词义标识"
     )
     revision: int = Field(ge=0, description="当前记录修订号，更新时需校验")
+    source_version: str | None = Field(
+        default=None, min_length=1, max_length=64, description="画像技能来源的当前发布版本"
+    )
 
 
 class MappingGroupScope(ApiModel):
@@ -237,6 +320,12 @@ class MappingDecision(ApiModel):
     )
     target_reference: ShortText | None = Field(default=None, description="生效目标")
     new_term: NewTerm | None = Field(default=None, description="待创建的标准词信息")
+    attributes: dict[str, str | int] = Field(
+        default_factory=dict, description="新增并绑定时填写的词库业务属性"
+    )
+    relations: dict[str, list[ShortText]] = Field(
+        default_factory=dict, description="新增并绑定时填写的关联标准词引用"
+    )
     publish_alias: bool = Field(
         default=False, description="是否将原词作为标准词别名发布"
     )
@@ -257,6 +346,8 @@ class MappingDecision(ApiModel):
             raise ValueError("绑定已有词条时须选择目标词条")
         if (self.action == "create") != bool(self.new_term):
             raise ValueError("新增并绑定时须填写新词条")
+        if self.action != "create" and (self.attributes or self.relations):
+            raise ValueError("仅新增并绑定时可填写业务属性和词条关系")
         if self.catalog == "region" and self.action == "create":
             raise ValueError("行政区划须绑定已登记的标准代码")
         if self.publish_alias and self.action != "bind":

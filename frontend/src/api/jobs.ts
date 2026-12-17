@@ -11,6 +11,9 @@ export const jobStatuses = {
   3: '暂停',
   4: '已关闭',
   5: '已满员',
+  6: '待解析',
+  7: '解析中',
+  8: '解析失败',
 } as const satisfies Record<Schema['JobStatus'], string>
 
 export const jobParseStatuses = parseStatusLabels satisfies Record<Schema['JobParseStatus'], string>
@@ -52,9 +55,14 @@ export type JobList = Schema['JobPage']
 type JobPublishTarget = Schema['JobPublishTarget']
 export type JobPublishResult = Schema['JobPublishResult']
 
+export const jobStatusOrder = [6, 7, 1, 2, 8] as const satisfies readonly JobStatus[]
+
 export function jobPublishBlocker(job: JobList['list'][number]) {
-  if (job.status === 2) return '岗位已在招聘中。'
-  if (job.latestParseStatus === 1 || job.latestParseStatus === 2) return '请等待岗位解析完成。'
+  if (job.publishBlocker) return job.publishBlocker
+  if (job.status !== 1) return '只有草稿可以发布。'
+  if (job.latestParseStatus !== 3) return '当前来源尚未解析成功。'
+  if (job.latestParseQualityStatus !== 1 && job.latestParseQualityStatus !== 2)
+    return '最新解析结果未通过质量校验。'
   if (!job.hasArchive) return '暂无可用岗位档案，请检查岗位来源。'
   if (!job.title?.trim()) return '请填写岗位名称后发布。'
   return ''
@@ -87,6 +95,10 @@ export const jobApi = {
   publishMany: (jobs: JobPublishTarget[]) => send<JobPublishResult[]>('/publish', 'POST', { jobs }),
   requestPortrait: (id: string) => portraitApi.send<JobPortrait>(jobPath(id), 'POST'),
   portrait: (id: string, signal?: AbortSignal) => portraitApi.get<JobPortrait | null>(jobPath(id), signal),
+  saveScorePolicy: (id: string, body: Schema['UpdateScorePolicy']) =>
+    portraitApi.send<JobPortrait>(jobPath(id) + '/score-policy', 'PUT', body),
+  confirmMigration: (id: string, body: Schema['ConfirmMigration']) =>
+    portraitApi.send<JobPortrait>(jobPath(id), 'PUT', body),
   calibratePortrait: (id: string, body: Schema['UpdateJobPortrait']) =>
     portraitApi.send<JobPortrait>(jobPath(id), 'PUT', body),
   deletePortraitCondition: (id: string, conditionId: string, expectedChangeToken: string) =>

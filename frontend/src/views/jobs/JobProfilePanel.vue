@@ -427,7 +427,7 @@ function titleField(section: JobSectionSpec, row: JobRecordFields) {
               </template>
               <template v-else>
                 <button
-                  v-if="block.chapter === 'recruiting'"
+                  v-if="block.chapter === 'recruiting' && recruitingFields"
                   type="button"
                   class="inline-tool"
                   :aria-label="'编辑' + block.label"
@@ -438,7 +438,11 @@ function titleField(section: JobSectionSpec, row: JobRecordFields) {
                   <EditPen aria-hidden="true" />
                 </button>
                 <button
-                  v-else-if="editable && (block.kind === 'fields' || block.singleton || block.allRows.length)"
+                  v-else-if="
+                    block.chapter !== 'recruiting' &&
+                    editable &&
+                    (block.kind === 'fields' || block.singleton || block.allRows.length)
+                  "
                   type="button"
                   class="inline-tool"
                   :aria-label="'编辑' + block.label"

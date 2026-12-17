@@ -36,7 +36,6 @@ def get_project(store, job_id):
 def _filters(store, search):
     now = api_time(getattr(store, "now", None)) or datetime.now(DATABASE_TIME_ZONE)
     filters = [
-        {"term": {"tenant_id": 0}},
         {"term": {"status": int(JobStatus.RECRUITING)}},
         {
             "bool": {

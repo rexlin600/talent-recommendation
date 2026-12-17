@@ -31,7 +31,6 @@ JOB_MAPPING = {
     "dynamic": "strict",
     "properties": {
         "job_id": {"type": "long"},
-        "tenant_id": {"type": "long"},
         "status": {"type": "integer"},
         "ready": {"type": "boolean"},
         "title": {"type": "wildcard"},
@@ -54,6 +53,14 @@ JOB_MAPPING = {
         "boosts": _SOURCE_OBJECT,
         "query_tokens": _SOURCE_OBJECT,
         "execution_plan": _SOURCE_OBJECT,
+        "policy_version": {"type": "long"},
+        "policy_state": {"type": "keyword"},
+        "policy_digest": {"type": "keyword"},
+        "rules_version": {"type": "keyword"},
+        "condition_version": {"type": "keyword"},
+        "recall_version": {"type": "keyword"},
+        "score_policy": _SOURCE_OBJECT,
+        "condition_context": _SOURCE_OBJECT,
         "project": _SOURCE_OBJECT,
         "header": _SOURCE_OBJECT,
         "requirements": _SOURCE_OBJECT,
@@ -64,11 +71,7 @@ JOB_MAPPING = {
 
 
 def active_job(doc, now=None):
-    if (
-        not doc
-        or doc.get("tenant_id") != 0
-        or doc.get("status") != JobStatus.RECRUITING
-    ):
+    if not doc or doc.get("status") != JobStatus.RECRUITING:
         return False
     if not doc.get("valid_until"):
         return True
@@ -82,13 +85,12 @@ def _summary(connection, job_id):
     return connection.execute(
         select(
             j.id,
-            j.tenant_id,
             j.facts_token,
             j.parse_snapshot_id,
             j.confirmed_at,
             j.updated_at,
             j.valid_until,
-            b.status,
+            j.status,
             b.title,
             b.company_name,
             b.planned_headcount,
@@ -107,7 +109,7 @@ def _summary(connection, job_id):
             .outerjoin(job_duty, and_(d.job_id == j.id, d.is_deleted == 0))
             .outerjoin(job_work_content, and_(w.job_id == j.id, w.is_deleted == 0))
         )
-        .where(j.id == job_id, j.tenant_id == 0, j.is_deleted == 0)
+        .where(j.id == job_id, j.is_deleted == 0)
     ).one_or_none()
 
 
@@ -173,6 +175,7 @@ def decode_job(doc):
 
 
 def _inputs(connection, row, header, requirements):
+    from app.services.recommendation.plan import snapshot
     from app.services.recommendation.windows import _job_skill_inputs, _recall_input
 
     version = current_lexicon_version(connection)
@@ -196,6 +199,7 @@ def _inputs(connection, row, header, requirements):
         criteria, header.get("occupational_target"), requirements=requirements
     )
     return {
+        **snapshot(connection, header, requirements),
         "lexicon_version": version,
         "index_version": OCCUPATIONAL_INDEX_VERSION,
         "header": _encode(header),
@@ -221,7 +225,6 @@ def job_document(connection, job_id, today, *, compile_plan=True):
         return None
     doc = {
         "job_id": row.id,
-        "tenant_id": row.tenant_id,
         "facts_token": row.facts_token,
         "updated_at": _encode(api_time(getattr(row, "updated_at", None))),
         "confirmed_at": _encode(api_time(row.confirmed_at)),
@@ -259,11 +262,11 @@ def job_document(connection, job_id, today, *, compile_plan=True):
             expected_portrait_token=row.change_token,
         )
         doc.update(_inputs(connection, row, header, requirements))
+        doc.update(
+            ready=True, portrait_token=row.change_token, facet_version=row.facet_version
+        )
         if compile_plan:
             from app.services.recommendation.compiled_match import publication_schedule
 
             doc["execution_plan"] = publication_schedule(doc)
-        doc.update(
-            ready=True, portrait_token=row.change_token, facet_version=row.facet_version
-        )
     return doc

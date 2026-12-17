@@ -1,21 +1,13 @@
 <script setup lang="ts">
+import { selectRowControl } from './selectRow'
 import { computed, ref, watch } from 'vue'
-import {
-  Collection,
-  Search,
-  OfficeBuilding,
-  Suitcase,
-  School,
-  Medal,
-  Place,
-  Grid,
-  Reading,
-  Cpu,
-  Connection,
-  ChatLineSquare,
-} from '@element-plus/icons-vue'
+import { useRoute, useRouter } from 'vue-router'
+import { Check, Close, Link, Plus, Search } from '@element-plus/icons-vue'
 import {
   catalogs,
+  decideCandidates,
+  previewCandidateAction,
+  type CandidateScopeFilters,
   directoryCode,
   languageTags,
   fields,
@@ -29,36 +21,42 @@ import {
   type Reference,
   type SkillKind,
 } from '../../api/knowledge'
-import type { CatalogName } from '../../api/mappings'
+import type { CatalogName, StandardTerm } from '../../api/mappings'
 import { apiErrorMessage } from '../../api/client'
 import RecordTable from '../../components/management/RecordTable.vue'
-import CreateEntry from './CreateEntry.vue'
+import RecordDrawer from '../../components/management/RecordDrawer.vue'
+import DuplicatePairs from './DuplicatePairs.vue'
+import { certificateValidity } from './entryLayout'
+import EntryEditor from './EntryEditor.vue'
 import DirectoryRelations from './DirectoryRelations.vue'
+import DecisionConfirmation from './DecisionConfirmation.vue'
+import CandidateMergePicker from './CandidateMergePicker.vue'
 import KnowledgeDetail from './KnowledgeDetail.vue'
 import KnowledgePagination from './KnowledgePagination.vue'
+import { catalogIcons } from './catalogIcons'
 import './knowledge.css'
 
-const icons = {
-  position: Suitcase,
-  skill: Cpu,
-  industry: OfficeBuilding,
-  function: Connection,
-  company: Grid,
-  certificate: Medal,
-  language: ChatLineSquare,
-  region: Place,
-  school: School,
-  major: Reading,
+const route = useRoute()
+const router = useRouter()
+const routeText = (value: unknown) => typeof value === 'string' ? value : ''
+function routeCatalog(value: unknown): CatalogName {
+  return typeof value === 'string' && Object.hasOwn(catalogs, value) ? value as CatalogName : 'position'
 }
-const cat = ref<CatalogName | ''>('position')
+function routeState(value: unknown) {
+  const normalized = routeText(value)
+  return ['1', '2', '3'].includes(normalized) ? normalized : ''
+}
+const cat = ref<CatalogName>(routeCatalog(route.query.catalog))
+const reference = ref(routeText(route.query.reference))
+const evidence = ref('')
 const skillKind = ref<SkillKind | ''>('')
 const skillTabs = ref<HTMLElement>()
 const languageTag = ref('')
-const q = ref(''),
-  word = ref(''),
+const q = ref(routeText(route.query.q)),
+  word = ref(q.value),
   origin = ref(''),
   sourceFilter = ref(''),
-  state = ref(''),
+  state = ref(routeState(route.query.state)),
   page = ref(1),
   tick = ref(0)
 const result = ref<Directory>(),
@@ -66,6 +64,32 @@ const result = ref<Directory>(),
   error = ref(''),
   entry = ref<Reference>(),
   message = ref('')
+watch(() => route.fullPath, () => {
+  if (route.name !== 'knowledge-management') return
+  const nextCatalog = routeCatalog(route.query.catalog)
+  if (cat.value !== nextCatalog) {
+    clearFilters(true)
+    trail.value = []
+    cat.value = nextCatalog
+  }
+  const nextState = routeState(route.query.state)
+  const nextReference = routeText(route.query.reference)
+  const nextWord = routeText(route.query.q)
+  if (state.value !== nextState || reference.value !== nextReference || word.value !== nextWord) {
+    state.value = nextState
+    reference.value = nextReference
+    q.value = word.value = nextWord
+    page.value = 1
+  }
+})
+function persistView() {
+  if (route.name !== 'knowledge-management') return
+  void router.replace({
+    name: 'knowledge-management',
+    query: { ...route.query, catalog: cat.value, state: state.value || undefined,
+      q: word.value || undefined, reference: reference.value || undefined },
+  })
+}
 const creating = ref<CatalogName>()
 function created(v: Reference) {
   creating.value = undefined
@@ -92,7 +116,7 @@ const parent = computed(() => trail.value.at(-1))
 function showChildren(row: Directory['list'][number]) {
   trail.value.push({ reference: row.reference, label: row.label, previous: currentFilters() })
   cat.value = row.catalog
-  clearFilters()
+  clearFilters(true)
 }
 function goBack() {
   const previous = trail.value.pop()?.previous
@@ -106,7 +130,27 @@ function goBack() {
   languageTag.value = previous.languageTag
   page.value = previous.size === size.value ? previous.page : 1
 }
+const stateChoices = ['', '1', '2', '3'] as const
+const stateCards = computed(() => {
+  const counts = busy.value || error.value ? undefined : result.value?.stateCounts
+  return stateChoices.map(value => ({
+    value,
+    label: value ? states[Number(value)] : '全部',
+    count: value ? counts?.[value] : counts && Object.values(counts).reduce((total, count) => total + count, 0),
+  }))
+})
+function selectState(value: (typeof stateChoices)[number]) {
+  if (state.value !== value) reference.value = ''
+  state.value = value
+  if (value !== '3') evidence.value = ''
+  page.value = 1
+  persistView()
+}
 const pages = computed(() => Math.max(1, Math.ceil((result.value?.total || 0) / size.value)))
+const sidebarCounts = computed(() => busy.value || error.value ? undefined : result.value?.catalogs)
+const sidebarTotal = computed(() =>
+  sidebarCounts.value ? Object.values(sidebarCounts.value).reduce((total, count) => total + count, 0) : undefined,
+)
 const skillFilters = computed(() => {
   const counts = result.value?.skillKindCounts
   const total = counts && Object.values(counts).reduce((sum, value) => sum + value, 0)
@@ -138,27 +182,36 @@ function moveSkillTab(event: KeyboardEvent) {
   selectKind(choices[next]!.kind)
   skillTabs.value?.querySelectorAll<HTMLButtonElement>('[role=tab]')[next]?.focus()
 }
-function select(value: CatalogName | '') {
+function select(value: CatalogName) {
+  if (cat.value === value) return
   trail.value = []
-  if (value !== 'skill') skillKind.value = ''
-  if (value !== 'language') languageTag.value = ''
+  clearFilters(true)
   cat.value = value
-  page.value = 1
+  persistView()
 }
 function search() {
+  reference.value = ''
   word.value = q.value.trim()
   page.value = 1
   tick.value++
+  persistView()
 }
 function reset() {
   trail.value = []
   clearFilters()
+  persistView()
 }
-function clearFilters() {
-  q.value = word.value = state.value = origin.value = sourceFilter.value = ''
+function clearFilters(keepState = false) {
+  q.value = word.value = origin.value = sourceFilter.value = evidence.value = reference.value = ''
+  if (!keepState) state.value = ''
   skillKind.value = ''
   languageTag.value = ''
   page.value = 1
+}
+function clearReference() {
+  reference.value = ''
+  page.value = 1
+  persistView()
 }
 const attributeTitles: Partial<Record<CatalogName, string>> = { region: '行政区划级别' }
 const regionLevelLabels: Record<number, string> = { 1: '省级', 2: '市级', 3: '区级' }
@@ -207,20 +260,6 @@ function directoryDescription(row: Directory['list'][number]) {
   const use = row.fields.usage_scope
   return use ? '适用范围：' + showValue('usage_scope', use) : '—'
 }
-function certificateValidity(row: Directory['list'][number]) {
-  const days = row.fields.validity_days
-  const months = row.fields.validity_months
-  if (days != null && Number(days) > 0) {
-    const duration = Number(days)
-    return duration % 7 === 0 ? duration / 7 + ' 周' : duration + ' 天'
-  }
-  if (months == null) return '待核实'
-  const duration = Number(months)
-  if (duration === 0) return '长期有效'
-  const years = Math.floor(duration / 12)
-  const remainder = duration % 12
-  return [years ? years + ' 年' : '', remainder ? remainder + ' 个月' : ''].filter(Boolean).join(' ')
-}
 const rows = computed(() =>
   result.value?.list.map(row => {
     const [primary, secondary] = attributes(row)
@@ -266,6 +305,7 @@ const directoryColumns = computed(() => {
       column('district', '区', 144, 100),
     ] : []),
     column('aliases', '别名', 155, 100),
+    ...(kind === 'skill' ? [column('skill_kind', '技能子类', 110, 90)] : []),
     ...(kind === 'language' ? [column('language_tag', '语种', 130, 90)] : []),
     column('relations', '词条关系', 380, 300, true),
     ...(standalone || company ? [column('source', '词条来源', 135, 100)] : []),
@@ -279,11 +319,152 @@ const tableId = computed(() => 'knowledge-' + (cat.value === 'school' ? 'school-
 const tableLabel = computed(() => cat.value ? catalogs[cat.value] + '词条' : '全部知识库词条')
 const tableRows = computed(() =>
   (rows.value ?? [])
-    .filter(item => !cat.value || item.row.catalog === cat.value)
+    .filter(item =>
+      (!cat.value || item.row.catalog === cat.value) &&
+      (!state.value || String(item.row.state) === state.value),
+    )
     .map(item => ({ ...item, id: item.row.catalog + ':' + item.row.reference })),
 )
+type ReviewAction = 'approve' | 'reject' | 'merge' | 'enable' | 'disable'
+const candidateMode = computed(() => state.value === '3')
+const lifecycleAction = computed(() => state.value === '1' ? 'disable' : state.value === '2' ? 'enable' : undefined)
+const selectionMode = computed(() => candidateMode.value || !!lifecycleAction.value)
+const selected = ref<string[]>([])
+const allSelected = ref(false)
+const selectionRows = computed(() => tableRows.value.filter(item => selected.value.includes(item.row.reference)))
+const currentRefs = computed(() => tableRows.value.map(item => item.row.reference))
+const selectedPage = computed(() => currentRefs.value.length > 0 &&
+  (allSelected.value || selectionRows.value.length === currentRefs.value.length))
+const selectedCount = computed(() => allSelected.value ? result.value?.total ?? 0 : selectionRows.value.length)
+const canMerge = computed(() => !allSelected.value && selectionRows.value.length === 1)
+type ExplicitReview = {
+  catalog: CatalogName; action: ReviewAction; state: string; total: number
+  references: string[]; revisions?: Record<string, number>; kind?: string
+}
+type SnapshotReview = {
+  catalog: CatalogName; action: Exclude<ReviewAction, 'merge'>; state: string; total: number; token: string
+}
+const review = ref<ExplicitReview | SnapshotReview>()
+const reviewTarget = ref<StandardTerm>()
+const reviewBusy = ref(false)
+const previewing = ref(false)
+const selectionLabel = computed(() => previewing.value ? '核对范围中…'
+  : (allSelected.value ? '已全选 ' : '已选 ') + selectedCount.value.toLocaleString('zh-CN') + ' 条')
+const reviewIssue = ref('')
+let reviewContext = 0
+const reviewLabels: Record<ReviewAction, string> = { approve: '采纳', reject: '停用', merge: '合并到现有', enable: '启用', disable: '停用' }
+function scopeFilters(): CandidateScopeFilters {
+  return {
+    parentCode: parent.value?.reference,
+    skillKind: skillKind.value || undefined,
+    languageTag: cat.value === 'language' ? languageTag.value || undefined : undefined,
+    q: word.value || undefined,
+    origin: candidateMode.value || !['position', 'industry', 'language', 'region'].includes(cat.value)
+      ? origin.value || undefined : undefined,
+    reference: reference.value || undefined,
+    evidence: candidateMode.value ? evidence.value || undefined : undefined,
+    source: cat.value === 'position' || cat.value === 'industry' ? sourceFilter.value || undefined : undefined,
+  }
+}
+function resetReviewSelection() {
+  reviewContext++
+  selected.value = []
+  allSelected.value = false
+  review.value = undefined
+  reviewTarget.value = undefined
+  reviewIssue.value = ''
+  previewing.value = false
+}
+watch([cat, parent, skillKind, languageTag, word, origin, sourceFilter, state, tick, reference, evidence],
+  resetReviewSelection, { flush: 'sync' })
+watch([page, size], () => {
+  if (!allSelected.value) resetReviewSelection()
+}, { flush: 'sync' })
+function toggleAll() {
+  if (!selectionMode.value || reviewBusy.value || previewing.value) return
+  if (allSelected.value) resetReviewSelection()
+  else if (!busy.value && result.value?.total) {
+    selected.value = []
+    reviewIssue.value = ''
+    allSelected.value = true
+  }
+}
+function toggleDirectoryRow(reference: string, checked: boolean) {
+  if (busy.value || reviewBusy.value || !selectionMode.value || allSelected.value || !currentRefs.value.includes(reference)) return
+  selected.value = checked ? [...new Set([...selected.value, reference])] : selected.value.filter(value => value !== reference)
+}
+async function beginReview(action: ReviewAction) {
+  const picked = selectionRows.value
+  if (busy.value || reviewBusy.value || previewing.value || !selectedCount.value) return
+  if (action === 'enable' || action === 'disable') {
+    if (action !== lifecycleAction.value) return
+  } else if (!candidateMode.value || (action === 'merge' && !canMerge.value)) return
+  reviewIssue.value = ''
+  reviewTarget.value = undefined
+  if (allSelected.value) {
+    if (action === 'merge') return
+    const context = reviewContext
+    const catalog = cat.value
+    const status = state.value
+    previewing.value = true
+    try {
+      const { origin, source, ...filters } = scopeFilters()
+      const result = await previewCandidateAction({
+        catalog, action, state: Number(status),
+        filters: { ...filters, origin: origin ? Number(origin) : undefined, source: source ? Number(source) : undefined },
+      })
+      if (context !== reviewContext) return
+      if (result.total === 0) {
+        resetReviewSelection()
+        message.value = '当前筛选范围内没有可处理的词条。'
+        return
+      }
+      review.value = { catalog, action, state: status, total: result.total, token: result.token }
+    } catch (e) {
+      if (context === reviewContext) reviewIssue.value = apiErrorMessage(e, '核对全部筛选结果失败，请重试')
+    } finally {
+      if (context === reviewContext) previewing.value = false
+    }
+    return
+  }
+  review.value = {
+    catalog: cat.value, action, state: state.value, total: picked.length,
+    references: picked.map(item => item.row.reference),
+    revisions: Object.fromEntries(picked.map(item => [item.row.reference, item.row.revision])),
+    kind: cat.value === 'skill' ? String(picked[0]?.row.fields.skill_kind || '') : undefined,
+  }
+}
+async function confirmReview() {
+  const item = review.value
+  if (!item || reviewBusy.value || (item.action === 'merge' && !reviewTarget.value)) return
+  reviewBusy.value = true
+  reviewIssue.value = ''
+  const context = reviewContext
+  try {
+    const receipt = await decideCandidates('token' in item
+      ? { catalog: item.catalog, action: item.action, token: item.token }
+      : { catalog: item.catalog, action: item.action, references: item.references,
+          revisions: item.revisions, targetReference: reviewTarget.value?.reference })
+    if (context === reviewContext) {
+      const unapplied = receipt.skipped ?? receipt.conflicts.length
+      message.value = '已' + reviewLabels[item.action] + ' ' + receipt.applied.toLocaleString('zh-CN') + ' 条词条' +
+        (unapplied > 0 ? '，' + unapplied.toLocaleString('zh-CN') + ' 条未处理' : '') + '；未改变业务来源。'
+      if (unapplied > 0 && (item.action === 'enable' || item.action === 'disable')) {
+        const reasons = [...new Set(receipt.conflicts.map(conflict => conflict.reason))]
+        if (reasons.length) message.value += '未处理原因：' + reasons.join('；') + '。'
+      }
+      review.value = undefined
+      selected.value = []
+    }
+    tick.value++
+  } catch (e) {
+    if (context === reviewContext) reviewIssue.value = apiErrorMessage(e, '审核操作失败，请重试')
+  } finally {
+    reviewBusy.value = false
+  }
+}
 watch(
-  [cat, parent, skillKind, languageTag, word, origin, sourceFilter, state, page, size, tick],
+  [cat, parent, skillKind, languageTag, word, origin, sourceFilter, state, page, size, tick, reference, evidence],
   async (_, __, cleanup) => {
     const controller = new AbortController()
     cleanup(() => controller.abort())
@@ -294,12 +475,7 @@ watch(
         '/directory',
         {
           catalog: cat.value,
-          parentCode: parent.value?.reference,
-          skillKind: skillKind.value,
-          languageTag: cat.value === 'language' ? languageTag.value : undefined,
-          q: word.value,
-          origin: cat.value === 'position' || cat.value === 'industry' || cat.value === 'language' || cat.value === 'region' ? undefined : origin.value,
-          source: cat.value === 'position' || cat.value === 'industry' ? sourceFilter.value : undefined,
+          ...scopeFilters(),
           state: state.value,
           pageNo: page.value,
           pageSize: size.value,
@@ -318,6 +494,9 @@ watch(
   },
   { immediate: true },
 )
+function closePairs() {
+  void router.replace({ name: 'knowledge-management', query: { ...route.query, panel: undefined } })
+}
 function closeDetail() {
   entry.value = undefined
 }
@@ -330,48 +509,104 @@ function saved(text: string) {
 <template>
   <section class="knowledge-home">
     <header class="kb-title">
-      <h1><Collection />知识库管理</h1>
+      <h1><component :is="catalogIcons.all" />知识库管理</h1>
       <RouterLink class="kb-link" :to="{ name: 'knowledge' }">前往知识库运营 →</RouterLink>
     </header>
+    <div class="directory-status-cards" role="group" aria-label="按启用状态筛选">
+      <button
+        v-for="card in stateCards"
+        :key="card.value"
+        type="button"
+        :aria-label="card.label"
+        :aria-description="card.count == null ? '词条数量暂不可用' : card.count.toLocaleString('zh-CN') + ' 条词条'"
+        :aria-pressed="state === card.value"
+        @click="selectState(card.value)"
+      >
+        <span>{{ card.label }}</span>
+        <strong>{{ card.count?.toLocaleString('zh-CN') ?? '—' }}</strong>
+        <small>条</small>
+      </button>
+    </div>
     <p v-if="message" class="kb-ok" role="status">{{ message }}</p>
     <div class="kb-register">
-      <aside class="kb-tree" aria-label="知识库分类">
-        <button :aria-pressed="!cat" @click="select('')"><Collection />全部知识库</button>
-        <button v-for="(label, k) in catalogs" :key="k" :aria-pressed="cat === k" @click="select(k)">
-          <component :is="icons[k]" />{{ label }}<span>{{ result?.catalogs[k]?.toLocaleString() }}</span>
+      <aside class="kb-tree" aria-label="知识库分类" :aria-busy="busy">
+        <div class="directory-catalog-total">
+          <component :is="catalogIcons.all" aria-hidden="true" />全部知识库
+          <span class="catalog-count">{{ sidebarTotal?.toLocaleString('zh-CN') ?? '—' }}</span>
+        </div>
+        <button v-for="(label, k) in catalogs" :key="k" :aria-pressed="cat === k" :aria-label="label" @click="select(k)">
+          <component :is="catalogIcons[k]" />{{ label }}
+          <span class="catalog-count">{{ sidebarCounts?.[k]?.toLocaleString('zh-CN') ?? '—' }}</span>
         </button>
       </aside>
       <div class="kb-main directory-panel">
-        <form class="kb-toolbar" @submit.prevent="search">
-          <label class="kb-search"
-            ><Search /><input
-              v-model="q"
-              type="search"
-              aria-label="搜索知识库"
-              :placeholder="cat ? '搜索' + catalogs[cat] + '名称、别名或编码' : '跨库搜索名称、别名或编码'"
-          /></label>
-          <select v-model="state" aria-label="词条状态" @change="page = 1">
-            <option value="">全部状态</option>
-            <option v-for="n in [1, 2, 3]" :key="n" :value="String(n)">{{ states[n] }}</option>
-          </select>
-          <select v-if="cat === 'position' || cat === 'industry'" v-model="sourceFilter"
-            :aria-label="cat === 'industry' ? '行业来源' : '职位来源'" @change="page = 1">
-            <option value="">{{ cat === 'industry' ? '全部行业来源' : '全部职位来源' }}</option>
-            <option v-for="(name, code) in positionSourceNames" :key="code" :value="String(code)">{{ name }}</option>
-          </select>
-          <select v-else-if="cat === 'language'" v-model="languageTag" aria-label="语种筛选" @change="page = 1">
-            <option value="">全部语种</option>
-            <option v-for="tag in languageTags" :key="tag" :value="tag">{{ tag }}</option>
-          </select>
-          <select v-else-if="cat !== 'region'" v-model="origin" aria-label="知识来源" @change="page = 1">
-            <option value="">全部来源</option>
-            <option v-for="n in [1, 2, 3, 4]" :key="n" :value="String(n)">{{ origins[n] }}</option>
-          </select>
-          <button class="kb-primary">查询</button
-          ><button type="button" class="kb-link" @click="reset">重置</button>
-          <button v-if="cat && cat !== 'region'" class="kb-link" type="button" @click="creating = cat">
-            ＋ 新增{{ catalogs[cat] }}
-          </button>
+        <form class="kb-toolbar" :class="{ 'candidate-toolbar': selectionMode }" @submit.prevent="search">
+          <div class="directory-query-controls">
+            <label class="kb-search"
+              ><Search /><input
+                v-model="q"
+                type="search"
+                aria-label="搜索知识库"
+                :placeholder="cat ? '搜索' + catalogs[cat] + '名称、别名或编码' : '跨库搜索名称、别名或编码'"
+            /></label>
+            <select :value="state" aria-label="词条状态" @change="selectState(($event.target as HTMLSelectElement).value as (typeof stateChoices)[number])">
+              <option value="">全部状态</option>
+              <option v-for="n in [1, 2, 3]" :key="n" :value="String(n)">{{ states[n] }}</option>
+            </select>
+            <select v-if="cat === 'position' || cat === 'industry'" v-model="sourceFilter"
+              :aria-label="cat === 'industry' ? '行业来源' : '职位来源'" @change="page = 1">
+              <option value="">{{ cat === 'industry' ? '全部行业来源' : '全部职位来源' }}</option>
+              <option v-for="(name, code) in positionSourceNames" :key="code" :value="String(code)">{{ name }}</option>
+            </select>
+            <select v-else-if="cat === 'language'" v-model="languageTag" aria-label="语种筛选" @change="page = 1">
+              <option value="">全部语种</option>
+              <option v-for="tag in languageTags" :key="tag" :value="tag">{{ tag }}</option>
+            </select>
+            <select v-if="candidateMode || !['position', 'industry', 'language', 'region'].includes(cat)" v-model="origin" aria-label="知识来源" @change="page = 1">
+              <option value="">全部来源</option>
+              <option v-for="n in [1, 2, 3, 4]" :key="n" :value="String(n)">{{ origins[n] }}</option>
+            </select>
+            <select v-if="candidateMode" v-model="evidence" aria-label="候选原文" @change="page = 1">
+              <option value="">所有原文状态</option>
+              <option value="present">有业务原文</option>
+              <option value="missing">暂无业务原文</option>
+            </select>
+            <button class="kb-primary">查询</button
+            ><button type="button" class="kb-link" @click="reset">重置</button>
+          </div>
+          <div class="directory-toolbar-actions" v-if="selectionMode || (cat && cat !== 'region')">
+            <div v-if="candidateMode" class="candidate-batch-bar" role="group" aria-label="待确认词条审核">
+              <span class="candidate-pick-count" aria-live="polite">{{ selectionLabel }}</span>
+              <button type="button" class="kb-link candidate-select-all" :aria-pressed="allSelected"
+                :disabled="busy || reviewBusy || previewing || !result?.total" @click="toggleAll">
+                {{ allSelected ? '取消全选' : '全选' }}
+              </button>
+              <button type="button" class="candidate-action" :disabled="!selectedCount || busy || reviewBusy || previewing" @click="beginReview('approve')">
+                <Check aria-hidden="true" />采纳
+              </button>
+              <button type="button" class="candidate-action" :disabled="!selectedCount || busy || reviewBusy || previewing" @click="beginReview('reject')">
+                <Close aria-hidden="true" />停用
+              </button>
+              <button type="button" class="candidate-action" :disabled="!canMerge || busy || reviewBusy || previewing" @click="beginReview('merge')">
+                <Link aria-hidden="true" />合并到现有
+              </button>
+            </div>
+            <div v-else-if="lifecycleAction" class="candidate-batch-bar" role="group" aria-label="词条状态操作">
+              <span class="candidate-pick-count" aria-live="polite">{{ selectionLabel }}</span>
+              <button type="button" class="kb-link candidate-select-all" :aria-pressed="allSelected"
+                :disabled="busy || reviewBusy || previewing || !result?.total" @click="toggleAll">
+                {{ allSelected ? '取消全选' : '全选' }}
+              </button>
+              <button type="button" class="candidate-action" :disabled="!selectedCount || busy || reviewBusy || previewing"
+                @click="beginReview(lifecycleAction)">
+                <Close v-if="lifecycleAction === 'disable'" aria-hidden="true" />
+                <Check v-else aria-hidden="true" />{{ reviewLabels[lifecycleAction] }}
+              </button>
+            </div>
+            <button v-if="cat && cat !== 'region'" class="kb-primary directory-add" type="button" @click="creating = cat">
+              <Plus aria-hidden="true" />新增{{ catalogs[cat] }}
+            </button>
+          </div>
         </form>
         <div v-if="parent" class="parent-filter">
           <button type="button" class="kb-link" @click="goBack">‹ 返回上一级</button>
@@ -396,15 +631,12 @@ function saved(text: string) {
               <small v-if="count != null" class="skill-filter-count">{{ count.toLocaleString('zh-CN') }}</small>
             </button>
           </div>
-          <p class="skill-review-hint">
-            待确认的技能尚未启用。
-            <RouterLink
-              class="kb-link"
-              :to="{ name: 'knowledge', query: { view: 'decisions', tab: 'skills', catalog: 'skill' } }"
-              >查看技能候选</RouterLink
-            >
-          </p>
         </div>
+        <div v-if="reference" class="parent-filter">
+          <span>已定位候选：<strong>{{ reference }}</strong></span>
+          <button type="button" class="kb-link" @click="clearReference">解除定位</button>
+        </div>
+        <p v-if="reviewIssue && !review" class="kb-error" role="alert">{{ reviewIssue }}</p>
         <div v-if="error" role="alert" class="kb-error">
           {{ error }} <button class="kb-link" @click="tick++">重新加载</button>
         </div>
@@ -425,6 +657,9 @@ function saved(text: string) {
             :label="tableLabel"
             :columns="directoryColumns"
             :rows="tableRows"
+            :row-class="({ row }) => ({ 'candidate-selected': selectionMode && (allSelected || selected.includes(row.reference)) })"
+            @row-click="(_, event) => selectRowControl(event)"
+            leading-column
             :total="result?.total ?? 0"
             :busy="busy"
             header-only
@@ -432,12 +667,25 @@ function saved(text: string) {
             enforce-min-widths
             empty="没有匹配的词条，请调整筛选条件。"
           >
+            <template v-if="selectionMode" #leading-header>
+              <input
+                type="checkbox" aria-label="选择当前页" :checked="selectedPage"
+                :title="allSelected ? '已全选跨页结果，请先取消全选' : undefined"
+                :indeterminate.prop="selectionRows.length > 0 && !selectedPage"
+                :disabled="busy || reviewBusy || previewing || allSelected || !currentRefs.length"
+                @change="selected = ($event.target as HTMLInputElement).checked ? [...currentRefs] : []"
+              />
+            </template>
+            <template v-if="selectionMode" #leading-cell="{ row: { row } }">
+              <input type="checkbox" data-row-select :aria-label="'选择 ' + row.label" :checked="allSelected || selected.includes(row.reference)"
+                :disabled="busy || reviewBusy || previewing || allSelected"
+                @change="toggleDirectoryRow(row.reference, ($event.target as HTMLInputElement).checked)" />
+            </template>
             <template #cell="{ row: { row, primary, secondary }, column }">
               <template v-if="column === 'term'">
-                <button class="kb-link kb-name" @click="entry = { catalog: row.catalog, reference: row.reference }">
+                <button type="button" class="kb-link kb-name" :class="{ 'candidate-name': candidateMode }" @click="entry = { catalog: row.catalog, reference: row.reference }">
                   {{ row.label }}
                 </button>
-                <span v-if="row.catalog === 'skill' && !skillKind && primary" class="skill-kind">{{ primary }}</span>
                 <small class="entry-code" :title="displayCode(row)"
                   >{{ cat ? '' : catalogs[row.catalog] + ' · ' }}{{ displayCode(row) }}</small
                 >
@@ -461,6 +709,7 @@ function saved(text: string) {
                 <span class="kb-clamp" :title="row.aliases.join('、')">{{ row.aliases.join('、') || '—' }}</span>
                 <small v-if="Array.isArray(row.fields.search_aliases)">检索别名：{{ row.fields.search_aliases.join('、') }}</small>
               </template>
+              <template v-else-if="column === 'skill_kind'">{{ primary || '—' }}</template>
               <template v-else-if="column === 'language_tag'">
                 <span v-if="row.fields.language_tag" class="skill-kind">{{ row.fields.language_tag }}</span>
                 <span v-else>—</span>
@@ -516,18 +765,206 @@ function saved(text: string) {
         </div>
       </div>
     </div>
-    <CreateEntry v-if="creating" :catalog="creating" @created="created" @close="creating = undefined" />
+    <DecisionConfirmation
+      v-if="review" :title="reviewLabels[review.action] + '词条'"
+      :subtitle="catalogs[review.catalog] + ' · ' + states[Number(review.state)]" :confirm-label="'确认' + reviewLabels[review.action]"
+      :busy="reviewBusy" :confirm-disabled="review.action === 'merge' && !reviewTarget"
+      @close="review = undefined" @confirm="confirmReview"
+    >
+      <p><strong>{{ 'token' in review ? '当前筛选全部结果（跨页）' : '当前页所选' }} · {{ review.total.toLocaleString('zh-CN') }} 条</strong></p>
+      <p v-if="'token' in review">仅处理本次核对时匹配的词条，不包含核对后新增的记录。</p>
+      <p>只更新知识库词条，不改变任何业务来源的归一状态。</p>
+      <template #settings>
+        <CandidateMergePicker v-if="review.action === 'merge' && 'references' in review"
+          v-model="reviewTarget" :catalog="review.catalog" :qualifier="review.kind"
+          :exclude="review.references[0]" :busy="reviewBusy" />
+        <p v-if="reviewIssue" class="kb-error" role="alert">{{ reviewIssue }}</p>
+      </template>
+    </DecisionConfirmation>
+    <RecordDrawer v-if="route.query.panel === 'pairs'" open title="同库词条复核" :subtitle="catalogs[cat]" expandable @close="closePairs">
+      <DuplicatePairs :key="cat" :catalog="cat" @open="entry = $event" />
+    </RecordDrawer>
+    <EntryEditor v-if="creating" :catalog="creating" @created="created" @close="creating = undefined" />
     <KnowledgeDetail v-if="entry" :term="entry" @close="closeDetail" @saved="saved" />
   </section>
 </template>
 
 <style scoped>
+.directory-query-controls,
+.directory-toolbar-actions { display: contents; }
+.candidate-toolbar .directory-query-controls {
+  display: flex;
+  flex: 1 1 540px;
+  flex-wrap: wrap;
+  align-items: center;
+  min-width: 0;
+  gap: 8px;
+}
+.candidate-toolbar .directory-query-controls .kb-search {
+  flex: 1 1 120px;
+  min-width: min(120px, 100%);
+}
+@media (min-width: 1450px) {
+  .candidate-toolbar .directory-query-controls { flex-wrap: nowrap; }
+  .candidate-toolbar .directory-query-controls .kb-search { min-width: min(80px, 100%); }
+  .candidate-toolbar .directory-query-controls select { max-width: 112px; }
+  .candidate-toolbar .directory-query-controls button { flex: none; white-space: nowrap; }
+}
+.candidate-toolbar .directory-toolbar-actions,
+.candidate-batch-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.candidate-toolbar .directory-toolbar-actions { margin-inline-start: auto; align-self: flex-start; }
+.candidate-pick-count,
+.candidate-select-all {
+  font-size: var(--font-size-caption);
+  white-space: nowrap;
+}
+.candidate-pick-count {
+  color: var(--quiet);
+  font-variant-numeric: tabular-nums;
+}
+.candidate-select-all {
+  font-weight: var(--font-weight-regular);
+}
+.candidate-select-all:disabled {
+  text-decoration: none;
+}
+.candidate-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--control-border);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--accent);
+  font: inherit;
+  font-weight: var(--font-weight-semibold);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.candidate-action svg { width: 14px; height: 14px; }
+.candidate-action:not(:disabled):is(:hover, [aria-pressed='true']) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.candidate-action:disabled {
+  background: var(--desk);
+  border-color: var(--soft-rule);
+  color: var(--quiet);
+  font-weight: var(--font-weight-regular);
+  opacity: 0.68;
+  cursor: not-allowed;
+}
+.directory-records :deep(td.select-column) { padding-top: 5px; vertical-align: top; }
+:deep(tr.candidate-selected td),
+:deep(tr:has(input[data-row-select]:enabled):hover td) { background: var(--accent-soft); }
+.candidate-name {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-weight: var(--font-weight-bold);
+  line-height: var(--line-height-compact);
+}
+
+.directory-catalog-total {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-block-size: 40px;
+  padding-inline: 10px;
+  margin-block-end: 6px;
+  border-block-end: 1px solid var(--soft-rule);
+  color: var(--quiet);
+  white-space: nowrap;
+}
+.directory-catalog-total svg {
+  inline-size: 16px;
+  block-size: 16px;
+  flex: none;
+}
+.directory-catalog-total .catalog-count {
+  margin-inline-start: auto;
+  font-size: var(--font-size-meta);
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 880px) {
+  .directory-catalog-total {
+    flex: none;
+    margin-block-end: 0;
+    border-block-end: 0;
+  }
+}
+.directory-status-cards {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+@media (max-width: 600px) {
+  .directory-status-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.directory-status-cards button {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-content: center;
+  align-items: baseline;
+  min-height: 78px;
+  gap: 4px 7px;
+  padding: 10px clamp(8px, 1.25vw, 16px);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.directory-status-cards button:hover,
+.directory-status-cards button[aria-pressed='true'] {
+  border-color: var(--accent);
+}
+.directory-status-cards button[aria-pressed='true'] {
+  box-shadow: inset 3px 0 var(--accent);
+  background: var(--accent-soft);
+}
+.directory-status-cards button > span {
+  grid-column: 1 / -1;
+  color: var(--quiet);
+  font-weight: var(--font-weight-semibold);
+}
+.directory-status-cards button[aria-pressed='true'] > span {
+  color: var(--accent);
+}
+.directory-status-cards strong {
+  font-size: var(--font-size-metric);
+  line-height: var(--line-height-compact);
+  font-variant-numeric: tabular-nums;
+}
+.directory-status-cards small {
+  color: var(--quiet);
+}
 .directory-panel {
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: min(360px, calc(100dvh - 90px));
-  max-height: max(350px, calc(100dvh - 105px));
+  max-height: max(350px, calc(100dvh - 199px));
+}
+.directory-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-inline-start: auto;
+  white-space: nowrap;
 }
 .directory-panel > .kb-toolbar .kb-search {
   box-sizing: border-box;
@@ -571,9 +1008,6 @@ function saved(text: string) {
   font-weight: var(--font-weight-semibold);
   font-size: var(--font-size-meta);
   white-space: nowrap;
-}
-.kb-name + .skill-kind {
-  margin-left: 6px;
 }
 .parent-filter {
   display: flex;
@@ -640,11 +1074,6 @@ function saved(text: string) {
 .skill-filters button[aria-selected='true'] .skill-filter-count {
   background: var(--paper);
   color: inherit;
-}
-.skill-review-hint {
-  margin: 0;
-  padding-bottom: 6px;
-  color: var(--quiet);
 }
 @media (max-width: 880px) {
   .directory-panel {

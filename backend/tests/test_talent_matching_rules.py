@@ -52,7 +52,7 @@ class TalentMatchingRuleTests(unittest.TestCase):
         self.dao.matching_documents.side_effect = self.matching_documents
         self.row = {
             "id": 1,
-            "status": ResumeStatus.REVIEW,
+            "status": ResumeStatus.PARSED,
             "identity_match_allowed": True,
             "fetched_at": FETCHED_AT,
             "confirmed_at": None,

@@ -60,7 +60,7 @@ talent_portrait = Table(
     Column(
         "total_work_months",
         mysql.INTEGER(unsigned=True),
-        comment="累计工作时长，按月记录",
+        comment="截至工作经历确认日的累计工作整月数，重叠任职区间去重",
     ),
     Column(
         "total_work_basis",

@@ -79,7 +79,6 @@ class TalentJobContractTests(unittest.TestCase):
             '{"talentId": "9223372036854775807"}',
             '{"profileId": 123}',
             '{"resumeIds": ["8"]}',
-            '{"tenantId": 1}',
             '{"unknown": 9}',
         ):
             with self.subTest(raw=raw), self.assertRaises(ValueError):

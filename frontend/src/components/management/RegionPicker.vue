@@ -46,8 +46,14 @@ const columns = computed(() => {
 function choose(code?: string) {
   if (props.disabled) return
   emit('change', regionPath(code))
-  if (searching.value || !code) search.value?.focus({ preventScroll: true })
+  if (searching.value) search.value?.focus({ preventScroll: true })
+}
+
+function clear() {
+  if (props.disabled) return
   query.value = ''
+  choose()
+  search.value?.focus({ preventScroll: true })
 }
 
 // A place outside the region catalog has a name, but no verified region code.
@@ -101,7 +107,15 @@ function navigate(event: KeyboardEvent, column: number, index: number, length: n
 }
 
 function searchKey(event: KeyboardEvent) {
-  if (event.isComposing || !['ArrowDown', 'Enter'].includes(event.key)) return
+  if (event.isComposing) return
+  if (event.key === 'Escape') {
+    // The native search input otherwise consumes Escape to clear its value.
+    event.preventDefault()
+    event.stopPropagation()
+    panel.value?.hidePopover()
+    return
+  }
+  if (!['ArrowDown', 'Enter'].includes(event.key)) return
   event.preventDefault()
   if (event.key === 'Enter' && searching.value) {
     const first = columns.value[0]?.options[0]
@@ -112,8 +126,7 @@ function searchKey(event: KeyboardEvent) {
 
 function toggle() {
   open.value = Boolean(panel.value?.matches(':popover-open'))
-  if (!open.value) query.value = ''
-  else if (document.activeElement?.matches(':focus-visible')) {
+  if (open.value && document.activeElement?.matches(':focus-visible')) {
     void nextTick(() => search.value?.focus({ preventScroll: true }))
   }
 }
@@ -228,7 +241,7 @@ onMounted(loadRegions)
             type="button"
             class="text-button"
             :disabled="disabled"
-            @click="choose()"
+            @click="clear"
           >
             清除
           </button>

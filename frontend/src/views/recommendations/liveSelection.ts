@@ -1,6 +1,6 @@
 import type { LocationQuery, RouteMeta } from 'vue-router'
 import type { components } from '../../api/schema'
-import { jobApi } from '../../api/jobs'
+import { jobApi, newJobIntakeKey } from '../../api/jobs'
 import { request, ApiError, withQuery } from '../../api/client'
 import { candidatePageNumber, recommendationTarget } from './projectSelection'
 
@@ -44,13 +44,15 @@ export function cancelDocument() {
   abortEntry(initial)
 }
 
-function select(id: string, page: number, signal: AbortSignal, expectedPortraitToken?: string) {
+type Selection = components['schemas']['RecommendationSelection']
+type Options = Omit<components['schemas']['RecommendationSelectionRequest'], 'pageNo' | 'pageSize'>
+function select(id: string, page: number, signal: AbortSignal, options: Options = {}) {
   return request<components['schemas']['RecommendationSelection']>(
     '/jobs/' + encodeURIComponent(id) + '/select',
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ pageNo: page, pageSize, expectedPortraitToken }),
+      body: JSON.stringify({ pageNo: page, pageSize, mode: 'auto', ...options }),
       signal,
     },
     '/v1/recommendations',
@@ -83,11 +85,13 @@ function pause(ms: number, signal: AbortSignal) {
 
 // Only an explicit refresh or a portrait edit needs the source version.
 // While the search index catches up, /select skips recall and receipt creation.
-export function refreshLive(id: string, page: number, notify: (message: string) => void) {
+export function refreshLive(id: string, page: number, notify: (message: string) => void, recompute = true) {
   const controller = new AbortController()
   const { signal } = controller
   async function load() {
     let token: string | undefined
+    let policy: number | undefined
+    const requestId = recompute ? newJobIntakeKey() : undefined
     for (let attempt = 0; attempt <= 13; attempt++) {
       if (attempt) await pause(attempt <= 2 ? 2000 : 5000, signal)
       // Recheck the saved version if another edit overtook this refresh.
@@ -105,8 +109,14 @@ export function refreshLive(id: string, page: number, notify: (message: string) 
           throw new ApiError('岗位画像尚未就绪，请查看岗位画像。', 409)
         }
         token = portrait.changeToken
+        policy = portrait.scorePolicy?.version
       }
-      const selection = await select(id, page, signal, token)
+      const selection = await select(id, page, signal, {
+        mode: recompute ? 'recompute' : 'auto',
+        requestId,
+        expectedPortraitToken: token,
+        expectedPolicyVersion: policy,
+      })
       signal.throwIfAborted()
       if (!selection.syncPending && selection.portraitToken === token) return selection
       notify('新画像同步中，完成后将自动刷新。')
@@ -114,6 +124,60 @@ export function refreshLive(id: string, page: number, notify: (message: string) 
     throw new ApiError('最新岗位画像尚未同步完成，请稍后重新读取。', 409)
   }
   return { controller, response: load() }
+}
+
+// Keep the immutable receipt in view while the next complete batch is being calculated.
+// Polling never starts a second calculation, even if another tab picked a new job version.
+export async function finishSelection(
+  id: string,
+  page: number,
+  signal: AbortSignal,
+  initial: Selection,
+  progress: (state: Selection) => void,
+) {
+  let state = initial
+  for (let attempt = 0; ; attempt++) {
+    signal.throwIfAborted()
+    if (state.project.id !== id || (state.page && (state.page.jobId !== id || state.page.archived))) {
+      throw new ApiError('返回的推荐结果与当前招聘项目不一致。', 409)
+    }
+    if (state.syncPending) {
+      if (attempt || state.calculation) throw new ApiError('检索版本已变化，请重新读取。', 409)
+      throw new ApiError('岗位检索计划正在同步，请稍后重新读取。', 409)
+    }
+    const run = state.calculation
+    if (!run || run.status !== 'running') return state
+    progress(state)
+    await pause(attempt < 3 ? 550 : 1600, signal)
+    state = await select(id, page, signal, {
+      mode: 'poll',
+      runId: run.runId,
+      expectedPortraitToken: state.portraitToken,
+      expectedPolicyVersion: state.policyVersion,
+    })
+    if (state.calculation && state.calculation.runId !== run.runId) {
+      throw new ApiError('计算批次已改变，请重新读取。', 409)
+    }
+  }
+}
+
+export function readLivePage(current: Selection, page: number) {
+  const controller = new AbortController()
+  const runId = current.page?.runId
+  const response = request<components['schemas']['LiveRecommendationPage']>(
+    '/jobs/' + encodeURIComponent(current.project.id) + '/live',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ runId, pageNo: page, pageSize }),
+      signal: controller.signal,
+    },
+    '/v1/recommendations',
+  ).then(data => {
+    if (!runId || data.runId !== runId) throw new ApiError('批次已失效，请重新读取。', 409)
+    return { ...current, page: data }
+  })
+  return { controller, response }
 }
 
 function take(meta: RouteMeta) {

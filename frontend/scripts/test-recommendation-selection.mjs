@@ -602,3 +602,21 @@ test('a preferred alternative credits only the supported job and reuses the posi
   )
   assert.deepEqual(reasonExcerpts(reasons), [])
 })
+
+test('unconfirmed ongoing work is visible for review but does not count as a verified hit', () => {
+  const requirements = [
+    {
+      facetCode: 'BASIC.WORK_MONTHS',
+      required: true,
+      state: 'unknown',
+      allowUnknown: true,
+      observation: '累计工作 48 个月，后续工龄待核实',
+    },
+  ]
+  assert.deepEqual(conditionSummary({ requirements }).hard, {
+    count: 0,
+    total: 1,
+    unknown: [],
+    workReview: requirements[0].observation,
+  })
+})

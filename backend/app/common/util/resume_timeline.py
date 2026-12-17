@@ -42,7 +42,7 @@ _EMPLOYMENT = {
 _JOB_TYPE = re.compile(r"\s*\((" + "|".join(_EMPLOYMENT) + r")\)$")
 _ROLE = re.compile(
     r"(?:工程师|负责人|总监|经理|主管|组长|专员|助理|顾问|架构师|设计师|分析师|研究员|"
-    r"开发|运营|销售|会计|教师|老师|店长|主播|导游|实习生|engineer|manager|developer|director|lead)$",
+    r"开发|运营|销售|会计|教师|老师|店长|主播|导游|干事|实习生|engineer|manager|developer|director|lead)$",
     re.IGNORECASE,
 )
 _COMPANY = re.compile(
@@ -73,6 +73,7 @@ class _Entry:
     fields: dict
     quote: str
     offset: int
+    match_only: bool = False
 
 
 def _cells(section, first, second, jobs):
@@ -126,10 +127,14 @@ def _cells(section, first, second, jobs):
     return fields | {"companyName": company}
 
 
-def _header_at(lines, i, section_start, dates_first):
+def _header_at(lines, i, section_start, dates_first, match_only):
     line = lines[i]
+    # A section badge can be transcribed alongside the first dated row.
+    text = line.text
+    if match_only and i == section_start:
+        text = re.sub(r"^0[1-9]\s+|\s+0[1-9]$", "", text)
     for pattern in _INLINE:
-        if match := pattern.fullmatch(line.text):
+        if match := pattern.fullmatch(text):
             first = replace(line, text=match["first"])
             second = replace(line, text=match["second"])
             return match, first, second, i, i
@@ -156,12 +161,19 @@ def _headers(source, parse_range):
     result = {section: [] for section in _ANCHORS}
     seen = set()
     section = None
+    match_only = False
     section_start = 0
     dates_first = None
     for i, line in enumerate(lines):
-        key = _section_key(line)
+        # OCR may put the section number after the heading ("实习经历 02").
+        key = re.sub(r"^\d{1,2}|\d{1,2}$", "", _section_key(line))
         if key in _SECTIONS or key in _OTHER_SECTIONS:
             section = _SECTIONS.get(key)
+            match_only = section in {"internship", "practice"}
+            if match_only:
+                # Verify an existing work entry, never invent a job from a
+                # campus activity or an education record.
+                section = "work"
             section_start = i + 1
             dates_first = None
             continue
@@ -172,9 +184,20 @@ def _headers(source, parse_range):
             or not re.search(r"\d{4}", line.text)
         ):
             continue
-        if not (header := _header_at(lines, i, section_start, dates_first)):
+        if not (header := _header_at(lines, i, section_start, dates_first, match_only)):
             continue
         period, first, second, start, stop = header
+        # The employer column can wrap below the title column. Only join
+        # a lone suffix completing a legal company name on the next line.
+        if section == "work" and start == stop and stop + 1 < len(lines):
+            suffix = lines[stop + 1].text
+            if (
+                suffix in {"限公司", "公司", "司", "责任公司"}
+                and (first.text + suffix).endswith(("有限公司", "有限责任公司"))
+                and source.value[first.offset : lines[stop + 1].offset].count("\n") == 1
+            ):
+                first = replace(first, text=first.text + suffix)
+                stop += 1
         fields = parse_range(f"{period['start']} - {period['end']}")
         if "startDate" not in fields or not (
             fields.get("endDate") or fields.get("isOngoing")
@@ -197,7 +220,7 @@ def _headers(source, parse_range):
             if start != stop:
                 dates_first = start == i
             seen.add(identity)
-            result[section].append(_Entry(fields, quote, offset))
+            result[section].append(_Entry(fields, quote, offset, match_only))
     return result
 
 
@@ -303,12 +326,17 @@ def timeline_evidence(
         for entry, index in _assign(headers[section], rows, anchor):
             fields = entry.fields.copy()
             if index is None:
-                if not fill or len(rows) >= 100:
+                if entry.match_only or not fill or len(rows) >= 100:
                     continue
                 data[section] = rows
                 index = len(rows)
                 rows.append({})
             row = rows[index]
+            if entry.match_only and any(
+                row.get(key) and row[key] != fields.get(key)
+                for key in ("startDate", "endDate", "positionTitle")
+            ):
+                continue
             if section == "projects":
                 if (work_index := _employer(fields, employers)) is not None:
                     fields["workIndex"] = work_index

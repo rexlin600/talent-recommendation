@@ -6,6 +6,8 @@ from dataclasses import dataclass
 from functools import lru_cache
 from typing import Protocol
 
+from app.services.knowledge.work_activities import ARTIFACT_WORK, PRODUCT_FEATURE
+
 
 @dataclass(frozen=True, slots=True)
 class ScopeVote:
@@ -302,6 +304,11 @@ def verify_episode(
             for _, text in rows:
                 if (
                     _DENY.search(text)
+                    or PRODUCT_FEATURE.search(text)
+                    or (
+                        task.label in {"金融投诉处理", "工单流转"}
+                        and ARTIFACT_WORK.search(text)
+                    )
                     or _NON_PRACTICE.search(text)
                     or task.reject.search(text)
                     or (consumer_store and _PROPERTY_BRANCH.search(text))

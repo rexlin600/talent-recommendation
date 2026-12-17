@@ -12,6 +12,7 @@ from dataclasses import field as dataclass_field
 from datetime import date
 from decimal import Decimal
 from functools import cached_property, lru_cache
+from math import ceil, floor
 from time import perf_counter
 from typing import TYPE_CHECKING
 
@@ -28,6 +29,7 @@ from app.common.util.residence_util import (
     same_residence_name,
 )
 from app.common.util.resume_text_util import resume_lookup_key
+from app.common.util.work_duration import possible_work_months
 from app.common.util.work_pattern_util import work_acceptance_options
 from app.schemas.job.portrait import JobPortraitEvidence, canonical_portrait_tier
 from app.schemas.recommendation.fit import (
@@ -90,7 +92,11 @@ from app.services.recommendation.relevance import (
     related_role_practice,
     related_title_terms,
 )
-from app.services.recommendation.rule_policy import city_choice, permits_unknown
+from app.services.recommendation.rule_policy import (
+    city_choice,
+    permits_unknown,
+    total_work_range,
+)
 from app.services.recommendation.verification import verify
 from app.services.talent.profile.career import _months
 from app.services.talent.profile.credential_facts import (
@@ -485,9 +491,11 @@ _DEMOGRAPHIC_FACETS = {
 }
 
 
-def portrait_criteria(rows, expansions=None, *, enforce_published_hard=False):
+def portrait_criteria(
+    rows, expansions=None, *, enforce_published_hard=False, keep_city_sources=False
+):
     expansions = expansions or {}
-    for row in selection_rows(rows):
+    for row in rows if keep_city_sources else selection_rows(rows):
         kind = row["kind"]
         tier = canonical_portrait_tier(row["tier"])
         rule = row.get("rule")
@@ -3517,6 +3525,48 @@ def compile_criteria(criteria: Iterable[Criterion]) -> CompiledCriteria:
     return CompiledCriteria(tuple(tasks.values()), tuple(map(tuple, groups.values())))
 
 
+def _pending_work(rule, months, confirmed_ym, today, proof, term_checks):
+    """A verified lower bound and a possible continuation straddle a requirement.
+
+    Never credit the unconfirmed months as a match or relax a different
+    requirement (e.g. three years practising one skill).
+    """
+    if (
+        months is None
+        or not confirmed_ym
+        or not total_work_range(rule)
+        or not has_source_evidence(proof)
+    ):
+        return None
+    possible = possible_work_months(months, confirmed_ym, today)
+    lower, upper = months, possible
+    uncertain = []
+    for part in rule.options or (rule,):
+        limit = part.months_threshold
+        if limit is None:
+            limit = part.years * 12
+        if part.maximum:
+            if part.max_soft:
+                continue
+            upper = min(upper, floor(limit))
+            if possible > limit:
+                uncertain.append(part)
+        else:
+            lower = max(lower, ceil(limit))
+            if months < limit:
+                uncertain.append(part)
+    if not uncertain or lower > upper:
+        return None
+    note = (
+        f"截至 {confirmed_ym // 100} 年 {confirmed_ym % 100} 月已确认累计工作 {months} 个月，"
+        "当时仍在职，后续工龄待核实"
+    )
+    for part in uncertain:
+        if part in term_checks:
+            term_checks[part] = ("unknown", note, list(proof))
+    return note
+
+
 def compare_criteria(
     portrait: TalentPortrait | PublishedMatchFacts,
     criteria: Iterable[Criterion] | CompiledCriteria,
@@ -3612,15 +3662,30 @@ def compare_criteria(
                 prepared=prepared,
             )
         state, note, evidence = match
+        pending = (
+            _pending_work(
+                rule,
+                months,
+                getattr(portrait, "ongoing_confirmed_ym", None),
+                as_of,
+                work_evidence,
+                term_checks,
+            )
+            if rule.kind == "years" or rule.options
+            else None
+        )
+        if pending:
+            state, note, evidence = "unknown", pending, list(work_evidence)
         results.append(
             RequirementResult(
                 requirement=rule.text,
                 requirement_id=rule.requirement_id,
                 term_id=rule.term_id,
-                facet_code=rule.facet_code,
+                facet_code="BASIC.WORK_MONTHS" if pending else rule.facet_code,
                 facet_name=rule.facet_name,
                 required=rule.required,
-                allow_unknown=permits_unknown(rule),
+                allow_unknown=permits_unknown(rule)
+                or (rule.required and bool(pending)),
                 tier=rule.tier,
                 priority=rule.priority,
                 use=rule.use,

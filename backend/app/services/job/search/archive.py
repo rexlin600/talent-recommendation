@@ -2,21 +2,25 @@
 
 from collections import defaultdict
 
-from sqlalchemy import JSON, column, select, table
+from sqlalchemy import JSON, and_, case, column, func, select, table
 
+from app.common.enums.job_enums import JobParseStatus
 from app.common.util.search_document import plain
 from app.dao.job.requirements import read_job_requirements_version
 from app.models import job as j
+from app.models.knowledge.kb_position import kb_position
+from app.models.parsing import ParseBatchType
+from app.services.job.search.content import REVIEWED_TASKS, reviewed_task
 
-# Explicit whitelist: uploads, parsing prompts, private contact rows and application
-# metadata are never copied into the search model.
+# Only the approved JD is read separately for the masked source field. Never
+# copy uploaded files, parsing payloads or contact records into the search model.
 _CHAPTERS = (
     (
         j.job_basic,
         "basic",
         (
             "title title_concept_code company_name industry_name industry_concept_code source_job_no "
-            "status planned_headcount open_headcount recruitment_purpose expected_start_date urgency "
+            "planned_headcount open_headcount recruitment_purpose expected_start_date urgency "
             "employment_type work_mode recruiting_started_on recruiting_ends_on position_coefficient "
             "performance_coefficient headcount_change_note"
         ),
@@ -134,6 +138,71 @@ def _employers(conn, docs):
     return unique
 
 
+def _position_tasks(conn, docs):
+    """Resolve concrete, unique names once per publication batch, never on recall."""
+    names = {
+        doc.get("title") for doc in docs.values() if doc.get("ready")
+    } & REVIEWED_TASKS.keys()
+    if not names:
+        return {}
+    p = kb_position.c
+    matches = defaultdict(list)
+    for row in conn.execute(
+        select(p.concept_code, p.concept_name, p.description).where(
+            p.concept_name.in_(names), p.level_no == 2, p.state == 1, p.is_deleted == 0
+        )
+    ):
+        matches[row.concept_name].append(row)
+    return {
+        name: {"concept_code": rows[0].concept_code, "quote": quote}
+        for name, rows in matches.items()
+        if len(rows) == 1 and (quote := reviewed_task(name, rows[0].description))
+    }
+
+
+def _job_sources(conn, docs, archives):
+    """Use the confirmed input, even while a replacement is awaiting review."""
+    ids = [i for i, doc in docs.items() if doc.get("ready")]
+    if not ids:
+        return
+    contact = j.job_contact.c
+    names = defaultdict(list)
+    for owner, name in conn.execute(
+        select(contact.job_id, contact.name).where(
+            contact.job_id.in_(ids), contact.is_deleted == 0
+        )
+    ):
+        names[owner].append(name)
+    job, snapshot = j.job.c, j.job_parse_snapshot.c
+    original = func.coalesce(
+        func.nullif(snapshot.input_text, ""),
+        func.nullif(snapshot.raw_text, ""),
+        case((job.current_input_id == snapshot.input_id, job.jd_text)),
+    )
+    query = (
+        select(job.id, job.facts_token, original)
+        .select_from(
+            j.job.join(
+                j.job_parse_snapshot,
+                and_(job.parse_snapshot_id == snapshot.id, snapshot.job_id == job.id),
+            )
+        )
+        .where(
+            job.id.in_(ids),
+            job.is_deleted == 0,
+            snapshot.batch_type == ParseBatchType.JOB,
+            snapshot.status == JobParseStatus.SUCCEEDED,
+            snapshot.is_deleted == 0,
+        )
+    )
+    for owner, token, raw in conn.execute(query):
+        if token != docs[owner]["facts_token"]:
+            raise ValueError("岗位原文和已发布档案版本不一致")
+        if raw:
+            archives[owner]["source_content"] = raw
+            archives[owner]["contact_names"] = names[owner]
+
+
 def load(conn, docs):
     archives = {key: {k: [] for k in _ORDER} for key in docs}
     for model, chapter, names in _CHAPTERS:
@@ -145,14 +214,21 @@ def load(conn, docs):
         )
         for row in conn.execute(query).mappings():
             item = plain({k: v for k, v in row.items() if k != "job_id"})
+            if chapter == "publication":
+                # A random revision can contain eleven consecutive phone-like
+                # digits. Compare the opaque key, never its display mask.
+                item["change_token"] = row["change_token"]
             archive = archives[row["job_id"]]
             if chapter in _ORDER:
                 archive[chapter].append(item)
             else:
                 archive[chapter] = item
+    _job_sources(conn, docs, archives)
     employers = _employers(conn, docs)
+    tasks = _position_tasks(conn, docs)
     for key, archive in archives.items():
         doc = docs[key]
+        archive["position_task"] = tasks.get(doc.get("title"))
         archive["employer"] = employers.get(doc.get("company"), {})
         publication = archive.get("publication") or {}
         current = publication.get("facts_token") == doc[

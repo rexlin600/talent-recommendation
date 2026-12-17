@@ -1,6 +1,8 @@
 from sqlalchemy import Column, Index, text
 from sqlalchemy.dialects import mysql
 
+from app.common.enums.job_enums import JobStatus
+
 from ._metadata import _table
 
 
@@ -57,11 +59,11 @@ def _input_columns(text_column, *, required=False):
 job = _table(
     "job",
     Column(
-        "tenant_id",
-        mysql.BIGINT(unsigned=True),
+        "status",
+        mysql.TINYINT(unsigned=True),
         nullable=False,
-        server_default=text("0"),
-        comment="租户 ID",
+        server_default=text(str(JobStatus.PENDING.value)),
+        comment=JobStatus.__doc__,
     ),
     Column(
         "source_system",
@@ -106,10 +108,10 @@ job = _table(
 )
 Index(
     "uk_job_source_identity",
-    job.c.tenant_id,
     job.c.source_system,
     job.c.source_job_key,
     unique=True,
 )
-Index("idx_job_tenant", job.c.tenant_id, job.c.is_deleted, job.c.id)
+Index("idx_job_status", job.c.status, job.c.is_deleted, job.c.id)
+Index("idx_job_deleted", job.c.is_deleted, job.c.id)
 Index("idx_job_file", job.c.file_id)

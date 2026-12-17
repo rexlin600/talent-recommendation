@@ -18,6 +18,9 @@ from app.dao.job.portrait import JobPortraitDAO
 from app.dao.talent.construction import mark_profile_pending
 from app.dao.talent.profile import refresh_resume_portrait_knowledge
 from app.models.job import (
+    job as job_table,
+)
+from app.models.job import (
     job_basic,
     job_portrait,
     job_portrait_requirement,
@@ -26,7 +29,7 @@ from app.models.job import (
     job_qualification,
     job_work_address,
 )
-from app.models.knowledge import audit_kb_mapping_occurrence
+from app.models.knowledge import ops_kb_mapping_occurrence
 from app.models.recommendation import (
     recommend_match,
     recommend_match_feedback,
@@ -393,8 +396,8 @@ class RecommendationWindowMySQLTests(unittest.TestCase):
                 )
             )
             c.execute(
-                delete(audit_kb_mapping_occurrence).where(
-                    audit_kb_mapping_occurrence.c.source_resume_id.in_(
+                delete(ops_kb_mapping_occurrence).where(
+                    ops_kb_mapping_occurrence.c.source_resume_id.in_(
                         list(self.owners.values())
                     )
                 )
@@ -511,8 +514,8 @@ class RecommendationWindowMySQLTests(unittest.TestCase):
         with self.engine.begin() as c:
             job = c.execute(
                 text("""
-                INSERT INTO job(source_system,source_job_key,facts_token,confirmed_at)
-                VALUES (:marker,:key,1,CURRENT_TIMESTAMP)
+                INSERT INTO job(source_system,source_job_key,facts_token,confirmed_at,status)
+                VALUES (:marker,:key,1,CURRENT_TIMESTAMP,2)
                 """),
                 {
                     "marker": self.marker,
@@ -520,9 +523,7 @@ class RecommendationWindowMySQLTests(unittest.TestCase):
                 },
             ).lastrowid
             c.execute(
-                job_basic.insert().values(
-                    job_id=job, title=f"{title}（{self.marker}）", status=2
-                )
+                job_basic.insert().values(job_id=job, title=f"{title}（{self.marker}）")
             )
             if min_years is not None:
                 c.execute(
@@ -532,8 +533,8 @@ class RecommendationWindowMySQLTests(unittest.TestCase):
                 )
             task = c.execute(
                 text("""
-                INSERT INTO parse_task(batch_type, tenant_id, submitted_at, total_count, succeeded_count, batch_status)
-                VALUES (2,0,CURRENT_TIMESTAMP,1,1,3)
+                INSERT INTO parse_task(batch_type, submitted_at, total_count, succeeded_count, batch_status)
+                VALUES (2,CURRENT_TIMESTAMP,1,1,3)
             """),
             ).lastrowid
             snapshot = c.execute(
@@ -966,36 +967,30 @@ class RecommendationWindowMySQLTests(unittest.TestCase):
         payload = {
             "profile": profile,
             "reason": "核对主简历",
+            "resumeId": resume_id,
+            "confirmWork": True,
             "expectedRevision": source.revision,
             "expectedTalentVersion": edited["version"],
         }
         self.assertEqual(
-            self.client.put(
-                f"{url}/primary-resume/{other_id}/profile", json=payload
-            ).status_code,
+            self.client.patch(url, json=payload | {"resumeId": other_id}).status_code,
             409,
         )
         self.assertEqual(
-            self.client.put(
-                f"{url}/primary-resume/{resume_id}/profile",
+            self.client.patch(
+                url,
                 json=payload | {"expectedTalentVersion": record["version"]},
             ).status_code,
             409,
         )
-        changed = self.envelope(
-            self.client.put(f"{url}/primary-resume/{resume_id}/profile", json=payload)
-        )
-        self.assertEqual(changed["revision"], source.revision + 1)
+        changed = self.envelope(self.client.patch(url, json=payload))
+        self.assertEqual(changed["name"], "核对后名字")
+        self.assertEqual(self.archive.detail(resume_id).revision, source.revision + 1)
         self.assertEqual(self.archive.detail(other_id).name, "推荐用合成候选人")
         now = self.envelope(self.client.get(url))
         self.assertEqual(now["name"], "核对后名字")
         self.assertNotEqual(now["profileState"], 2)
-        self.assertEqual(
-            self.client.put(
-                f"{url}/primary-resume/{resume_id}/profile", json=payload
-            ).status_code,
-            409,
-        )
+        self.assertEqual(self.client.patch(url, json=payload).status_code, 409)
         disabled = self.envelope(
             self.client.patch(
                 url,
@@ -1962,7 +1957,7 @@ class RecommendationWindowMySQLTests(unittest.TestCase):
         second = self.envelope(self.open(job))
         with self.engine.begin() as conn:
             conn.execute(
-                update(job_basic).where(job_basic.c.job_id == job).values(status=4)
+                update(job_table).where(job_table.c.id == job).values(status=4)
             )
         path = "/v1/recommendations/history"
         params = {"jobId": str(job), "search": self.marker, "pageSize": 1}
@@ -1982,7 +1977,7 @@ class RecommendationWindowMySQLTests(unittest.TestCase):
             first["id"],
         )
         with self.engine.begin() as conn:
-            conn.execute(text("UPDATE job SET tenant_id=5 WHERE id=:id"), {"id": job})
+            conn.execute(text("UPDATE job SET is_deleted=1 WHERE id=:id"), {"id": job})
         self.assertEqual(
             self.envelope(self.client.get(path, params=params))["total"], 0
         )
@@ -2033,9 +2028,7 @@ class RecommendationWindowMySQLTests(unittest.TestCase):
         self.assertEqual(project(), (True, second["id"]))
         self.assertNotEqual(first["id"], second["id"])
         with self.engine.begin() as c:
-            c.execute(
-                update(job_basic).where(job_basic.c.job_id == job).values(status=3)
-            )
+            c.execute(update(job_table).where(job_table.c.id == job).values(status=3))
         self.assertEqual(self.client.get(path).status_code, 404)
         self.assertEqual(self.open(job).status_code, 409)
 
@@ -2046,28 +2039,18 @@ class RecommendationWindowMySQLTests(unittest.TestCase):
         window = self.envelope(self.open(job))["id"]
         url = f"/v1/recommendations/windows/{window}"
         with self.engine.begin() as c:
-            c.execute(
-                update(job_basic).where(job_basic.c.job_id == job).values(status=4)
-            )
+            c.execute(update(job_table).where(job_table.c.id == job).values(status=4))
         self.assertTrue(
             self.envelope(self.client.get(url, params={"historical": "true"}))[
                 "archived"
             ]
         )
         with self.engine.begin() as c:
-            c.execute(text("UPDATE job SET tenant_id=2 WHERE id=:id"), {"id": job})
+            c.execute(text("UPDATE job SET is_deleted=1 WHERE id=:id"), {"id": job})
         self.assertEqual(
             self.client.get(url, params={"historical": "true"}).status_code, 404
         )
         self.assertEqual(self.client.get(url + "/exclusions/1").status_code, 404)
-        with self.engine.begin() as c:
-            c.execute(
-                text("UPDATE job SET tenant_id=0,is_deleted=1 WHERE id=:id"),
-                {"id": job},
-            )
-        self.assertEqual(
-            self.client.get(url, params={"historical": "true"}).status_code, 404
-        )
 
     def test_changed_job_blocks_recommendations_until_its_current_portrait_is_ready(
         self,

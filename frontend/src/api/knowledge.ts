@@ -24,6 +24,15 @@ const codePrefixes: Partial<Record<CatalogName, string>> = {
   certificate: 'CE',
 }
 
+export function newRequestKey() {
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID()
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  bytes[6] = (bytes[6]! & 15) | 64
+  bytes[8] = (bytes[8]! & 63) | 128
+  const hex = Array.from(bytes, value => value.toString(16).padStart(2, '0')).join('')
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-')
+}
+
 export function entryCodeRule(catalog: CatalogName) {
   if (catalog === 'company') return { pattern: '[0-9A-Z]{18}', length: 18, hint: '18 位统一社会信用代码' }
   const prefix = codePrefixes[catalog]
@@ -133,7 +142,7 @@ export const fields: Record<string, string> = {
   related_json: '相关词条',
   implies_json: '蕴含技能',
   function_json: '适用职能',
-  industry_json: '适用行业',
+  industry_json: '关联行业',
   school_json: '开设院校',
   concept_code: '词条编码',
   school_code: '学校编码',
@@ -183,9 +192,40 @@ export type Directory = components['schemas']['DirectoryResult']
 
 type Params = Record<string, string | number | undefined>
 const { get, send } = createApi('/v1/knowledge/management')
-export const createEntry = (data: components['schemas']['CreateEntry']) =>
+export type EntryCreation = components['schemas']['CreateEntry']
+export const createEntry = (data: EntryCreation) =>
   send<components['schemas']['CreatedTerm']>('/directory', 'POST', data)
 export const query = <T>(path: string, params: Params, signal?: AbortSignal) =>
   get<T>(withQuery(path, params), signal)
 export const changeEntry = (body: Change) =>
   send<components['schemas']['ChangedTerm']>('/entry', 'POST', body)
+
+export type CandidateBatchReceipt = { applied: number; skipped?: number; conflicts: { reference?: string; code?: string; reason: string }[] }
+type CandidateAction = components['schemas']['CandidateBatchDecision']['action']
+type CandidateSnapshotAction = Exclude<CandidateAction, 'merge'>
+export type CandidateScopeFilters = {
+  parentCode?: string
+  skillKind?: SkillKind | ''
+  languageTag?: string
+  q?: string
+  origin?: string
+  source?: string
+  reference?: string
+  evidence?: string
+}
+export const previewCandidateAction = (body: {
+  catalog: CatalogName
+  action: CandidateSnapshotAction
+  state: number
+  filters: Omit<CandidateScopeFilters, 'origin' | 'source'> & { origin?: number; source?: number }
+}) => send<{ total: number; token: string }>('/candidates/batch-preview', 'POST', body)
+export const decideCandidates = (body:
+  | { catalog: CatalogName; action: CandidateSnapshotAction; token: string }
+  | {
+      catalog: CatalogName
+      action: CandidateAction
+      references: string[]
+      revisions?: Record<string, number>
+      targetReference?: string
+    },
+) => send<CandidateBatchReceipt>('/candidates/batch-decisions', 'POST', body)

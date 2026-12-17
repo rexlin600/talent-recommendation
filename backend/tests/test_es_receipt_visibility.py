@@ -66,10 +66,10 @@ class ReceiptVisibilityTests(_DisposableIndices, unittest.TestCase):
             index=store.talents, properties={"proof_key": {"type": "keyword"}}
         )
         self.job = _job(19)
-        es.index(index=store.jobs, id="0:19", document=self.job)
+        es.index(index=store.jobs, id="19", document=self.job)
         es.index(
             index=store.talents,
-            id="0:7",
+            id="7",
             document=_talent(7) | {"proof_key": "current"},
         )
 
@@ -121,14 +121,14 @@ class ReceiptVisibilityTests(_DisposableIndices, unittest.TestCase):
             get.assert_called_once()
         self.assertEqual(windows.read_window(store, page.id, historical=True).items, [])
         store.client.index(
-            index=store.jobs, id="0:19", document=self.job | {"ready": False}
+            index=store.jobs, id="19", document=self.job | {"ready": False}
         )
         with self.assertRaises(BusinessError):
             empty()
 
     def test_witness_on_page_is_checked_without_reading_same_owner_twice(self):
         store = self.store
-        current = store.client.get(index=store.talents, id="0:7")
+        current = store.client.get(index=store.talents, id="7")
         marker = tuple(
             current[k] for k in ("_index", "_id", "_seq_no", "_primary_term")
         )
@@ -205,13 +205,12 @@ class ReceiptVisibilityTests(_DisposableIndices, unittest.TestCase):
         def receipts():
             # One more than the aggregate page size, plus two invalid owners.
             for owner in range(1001, 2004):
-                if owner != 2003:
+                if owner not in (1001, 2003):
                     yield {
                         "_index": store.jobs,
-                        "_id": f"0:{owner}",
+                        "_id": f"{owner}",
                         "_source": _job(owner)
                         | {
-                            "tenant_id": int(owner == 1001),
                             "company": "A\\B" if owner == 2002 else "机构",
                         },
                     }
@@ -221,7 +220,6 @@ class ReceiptVisibilityTests(_DisposableIndices, unittest.TestCase):
                     "_source": {
                         "id": owner,
                         "job_id": owner,
-                        "tenant_id": 0,
                         "title": "原岗位",
                         "created_at": store.now.isoformat(),
                     },

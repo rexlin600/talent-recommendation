@@ -4,7 +4,7 @@ import type { InjectionKey } from 'vue'
 export type RecordLocation =
   | { name: 'jobs'; query: { id: string; tab?: 'portrait'; requirement?: string } }
   | { name: 'talents'; query: { id: string; tab?: 'comparison'; job?: string } }
-  | { name: 'resumes'; query: { id: string; fromTalent?: string } }
+  | { name: 'resumes'; query: { id: string; fromTalent?: string; proof?: string } }
 
 export const openRecordKey: InjectionKey<(location: RecordLocation) => void> = Symbol('openRecord')
 </script>

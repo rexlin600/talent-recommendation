@@ -143,7 +143,7 @@ class ConfirmedReparseTests(unittest.TestCase):
         outcome = self.fuller_outcome()
         outcome.warnings = [REVIEW_FILENAME]
         draft = self.finish(queued, outcome)
-        self.assertEqual(draft["status"], ResumeStatus.REVIEW)
+        self.assertEqual(draft["status"], ResumeStatus.PARSED)
         self.assertEqual(draft["talentId"], first["talentId"])
         self.assertEqual(draft["profile"], first["profile"])
         source = self.retained_source(first["id"], queued["latestTask"]["id"])
@@ -179,7 +179,7 @@ class ConfirmedReparseTests(unittest.TestCase):
         self.assertIsNone(profile["work"][0]["workCity"])
         self.assertIsNone(profile["work"][0]["departmentName"])
         source = self.retained_source(first["id"], queued["latestTask"]["id"])
-        self.assertEqual(filled["status"], ResumeStatus.REVIEW)
+        self.assertEqual(filled["status"], ResumeStatus.PARSED)
         self.assertEqual(filled["profileParseTaskId"], queued["latestTask"]["id"])
         applied = source["backfill"]
         self.assertIn("education.0.schoolName", applied["filled"])
@@ -217,7 +217,7 @@ class ConfirmedReparseTests(unittest.TestCase):
         self.assertIn("work.0.responsibilities", repeat_source["backfill"]["conflicts"])
 
         ordinary = self.save(first["id"], repeated["revision"], repeated["profile"])
-        self.assertEqual(ordinary["status"], ResumeStatus.REVIEW)
+        self.assertEqual(ordinary["status"], ResumeStatus.PARSED)
         review = {
             "expectedRevision": ordinary["revision"],
             "profile": ordinary["profile"],
@@ -237,10 +237,10 @@ class ConfirmedReparseTests(unittest.TestCase):
             ),
             409,
         )
-        reviewed = self.envelope(self.client.put(url, json=review))
-        self.assertEqual(reviewed["status"], ResumeStatus.PARSED)
-        self.assertEqual(reviewed["profile"], ordinary["profile"])
-        self.assertEqual(reviewed["talentId"], first["talentId"])
+        self.envelope(self.client.put(url, json=review), 409)
+        self.assertIsNone(ordinary["backfillReviewTaskId"])
+        self.assertEqual(ordinary["profile"], repeated["profile"])
+        self.assertEqual(ordinary["talentId"], first["talentId"])
 
     def test_clean_reparse_respects_a_deleted_experience_and_keeps_other_grounded_additions(
         self,
@@ -267,7 +267,7 @@ class ConfirmedReparseTests(unittest.TestCase):
             source["backfill"]["paths"]["work.1.positionTitle"], "work.0.positionTitle"
         )
 
-    def test_new_attempt_without_the_disputed_field_does_not_silently_clear_pending_review(
+    def test_new_attempt_preserves_prior_evidence_without_a_review_queue(
         self,
     ):
         first = self.original()
@@ -284,7 +284,7 @@ class ConfirmedReparseTests(unittest.TestCase):
             },
         )
         pending = self.finish(queued, disputed)
-        self.assertEqual(pending["status"], ResumeStatus.REVIEW)
+        self.assertEqual(pending["status"], ResumeStatus.PARSED)
         self.assertEqual(pending["profileParseTaskId"], first["profileParseTaskId"])
 
         consistent = self.outcome(
@@ -294,21 +294,12 @@ class ConfirmedReparseTests(unittest.TestCase):
         unchanged = self.finish(
             self.action(pending, "parse-tasks", want=202), consistent
         )
-        self.assertEqual(unchanged["status"], ResumeStatus.REVIEW)
+        self.assertEqual(unchanged["status"], ResumeStatus.PARSED)
         self.assertEqual(unchanged["profile"], first["profile"])
-        reviewed = self.envelope(
-            self.client.put(
-                f"/v1/resumes/{first['id']}/profile",
-                json={
-                    "profile": unchanged["profile"],
-                    "expectedRevision": unchanged["revision"],
-                    "reviewedParseTaskId": queued["latestTask"]["id"],
-                    "reason": "已回看原先有冲突的任务，保留确认结果",
-                },
-            )
-        )
-        self.assertEqual(reviewed["status"], ResumeStatus.PARSED)
-        self.assertEqual(reviewed["talentId"], first["talentId"])
+        self.assertIsNone(unchanged["backfillReviewTaskId"])
+        self.assertEqual(unchanged["talentId"], first["talentId"])
+        original_source = self.retained_source(first["id"], queued["latestTask"]["id"])
+        self.assertTrue(original_source["backfill"]["conflicts"])
 
     def test_fresh_evidence_for_the_now_matching_field_resolves_its_prior_conflict(
         self,
@@ -325,15 +316,14 @@ class ConfirmedReparseTests(unittest.TestCase):
         pending = self.finish(
             self.action(first, "parse-tasks", want=202), self.outcome(groups, evidence)
         )
-        pending_task = pending["latestTask"]["id"]
-        self.assertEqual(pending["status"], ResumeStatus.REVIEW)
-        self.assertEqual(pending["backfillReviewTaskId"], pending_task)
+        self.assertEqual(pending["status"], ResumeStatus.PARSED)
+        self.assertIsNone(pending["backfillReviewTaskId"])
 
         revised = deepcopy(pending["profile"])
         revised["work"][0]["responsibilities"] = corrected
         saved = self.save(first["id"], pending["revision"], revised)
-        self.assertEqual(saved["status"], ResumeStatus.REVIEW)
-        self.assertEqual(saved["backfillReviewTaskId"], pending_task)
+        self.assertEqual(saved["status"], ResumeStatus.PARSED)
+        self.assertIsNone(saved["backfillReviewTaskId"])
 
         complete = self.finish(
             self.action(saved, "parse-tasks", want=202), self.outcome(groups, evidence)
@@ -352,7 +342,7 @@ class ConfirmedReparseTests(unittest.TestCase):
         self.assertEqual(complete["talentId"], first["talentId"])
         self.assertEqual(complete["confirmedAt"], first["confirmedAt"])
 
-    def test_reviewing_newer_city_conflict_reopens_earlier_responsibility_conflict(
+    def test_successive_conflicts_are_recorded_separately_without_reopening_review(
         self,
     ):
         first = self.original()
@@ -369,34 +359,15 @@ class ConfirmedReparseTests(unittest.TestCase):
                 {"work.0.positionTitle": "渠道专员", f"work.0.{key}": value},
             )
             doc = self.finish(queued, outcome)
-            self.assertEqual(doc["status"], ResumeStatus.REVIEW)
-            self.assertEqual(doc["backfillReviewTaskId"], task)
+            self.assertEqual(doc["status"], ResumeStatus.PARSED)
+            self.assertIsNone(doc["backfillReviewTaskId"])
             self.assertEqual(doc["profile"], first["profile"])
             source = self.retained_source(first["id"], task)
             self.assertEqual(source["backfill"]["conflicts"], [f"work.0.{key}"])
             tasks.append(task)
 
-        def review(current, task, want=200):
-            return self.envelope(
-                self.client.put(
-                    f"/v1/resumes/{first['id']}/profile",
-                    json={
-                        "expectedRevision": current["revision"],
-                        "profile": current["profile"],
-                        "reviewedParseTaskId": task,
-                        "reason": "该项已与来源核对，保留已确认字段",
-                    },
-                ),
-                want,
-            )
-
-        earlier, newer = tasks
-        review(doc, earlier, want=409)
-        after_newer = review(doc, newer)
-        self.assertEqual(after_newer["status"], ResumeStatus.REVIEW)
-        self.assertEqual(after_newer["backfillReviewTaskId"], earlier)
-        self.assertEqual(self.detail(first["id"])["backfillReviewTaskId"], earlier)
-        final = review(after_newer, earlier)
+        self.assertEqual(len(set(tasks)), 2)
+        final = self.detail(first["id"])
         self.assertEqual(final["status"], ResumeStatus.PARSED)
         self.assertIsNone(final["backfillReviewTaskId"])
         self.assertEqual(final["talentId"], first["talentId"])
@@ -491,7 +462,7 @@ class ConfirmedReparseTests(unittest.TestCase):
         previous = reparse(saved, "维护经销商台账")
         pending = reparse(previous, "整理渠道日报")
         task = pending["latestTask"]
-        self.assertEqual(pending["status"], ResumeStatus.REVIEW)
+        self.assertEqual(pending["status"], ResumeStatus.PARSED)
         self.assertEqual(pending["profileParseTaskId"], first["profileParseTaskId"])
         comparison = self.retained_source(first["id"], task["id"])["comparison"]
         self.assertEqual(
@@ -504,10 +475,8 @@ class ConfirmedReparseTests(unittest.TestCase):
         self.assertEqual(change["parsed"]["value"], "整理渠道日报")
         self.assertEqual(change["archive"]["value"], "人工核实职责")
 
-        decision = {"talent": {"mode": "keep"}}
-        self.action(previous, "confirm", want=409, **decision)
-        archived = self.action(pending, "confirm", **decision)
-        self.action(pending, "confirm", want=409, **decision)
+        self.action(pending, "confirm", want=422, talent={"mode": "keep"})
+        archived = self.detail(first["id"])
         self.assertEqual(archived["status"], ResumeStatus.PARSED)
         self.assertIsNone(archived["backfillReviewTaskId"])
         self.assertEqual(archived["profile"], pending["profile"])
@@ -515,7 +484,7 @@ class ConfirmedReparseTests(unittest.TestCase):
         self.assertEqual(archived["confirmedAt"], first["confirmedAt"])
         self.assertTrue(
             any(
-                item["action"] == "保留当前档案并入库"
+                item["action"] == "重新解析回补"
                 for item in self.envelope(
                     self.client.get(f"/v1/operation-records/resume/{archived['id']}")
                 )
@@ -533,74 +502,23 @@ class ConfirmedReparseTests(unittest.TestCase):
         self.assertEqual(failed["profile"], first["profile"])
         self.assertEqual(failed["talentId"], first["talentId"])
 
-    def test_review_all_pending_attempts_applies_only_selected_values(self):
+    def test_conflict_needs_no_review_and_manual_edits_remain_available(self):
         first = self.original()
-        doc = first
-        expected_tasks = {}
-        for field, value in (
-            ("responsibilities", "维护经销商台账"),
-            ("workCity", "杭州"),
-        ):
-            doc = self.finish(
-                self.action(doc, "parse-tasks", want=202),
-                self.outcome(
-                    {"work": [{"positionTitle": "渠道专员", field: value}]},
-                    {"work.0.positionTitle": "渠道专员", f"work.0.{field}": value},
-                ),
-            )
-            expected_tasks[field] = doc["latestTask"]["attemptNo"]
+        archived = self.finish(
+            self.action(first, "parse-tasks", want=202),
+            self.outcome(
+                {"work": [{"positionTitle": "渠道专员", "workCity": "杭州"}]},
+                {"work.0.positionTitle": "渠道专员", "work.0.workCity": "杭州"},
+            ),
+        )
+        self.assertEqual(archived["profile"]["work"][0]["workCity"], "苏州")
+        self.assertEqual(archived["status"], ResumeStatus.PARSED)
+        self.assertIsNone(archived["backfillReviewTaskId"])
         url = f"/v1/parsing/records/resume/{first['id']}/reparse-review"
-        review = self.envelope(self.client.get(url))
-        self.assertEqual(review["revision"], doc["revision"])
-        self.assertEqual(review["taskId"], doc["latestTask"]["id"])
-        self.assertEqual(len(review["steps"]), 2)
-        city, responsibilities = review["steps"]
-        self.assertEqual(city["attemptNo"], expected_tasks["workCity"])
-        self.assertEqual(
-            responsibilities["attemptNo"], expected_tasks["responsibilities"]
-        )
-        self.assertEqual(city["fields"][0]["parsed"]["value"], "杭州")
-        self.assertEqual(city["fields"][0]["archive"]["value"], "苏州")
-        self.assertEqual(responsibilities["evidence"][0]["quote"], "维护经销商台账")
-        body = {
-            "expectedRevision": review["revision"],
-            "taskId": review["taskId"],
-            "decisions": {city["id"]: "archive", responsibilities["id"]: "parsed"},
-        }
-        self.envelope(
-            self.client.post(url, json={**body, "decisions": {city["id"]: "archive"}}),
-            422,
-        )
-        self.envelope(
-            self.client.post(url, json={**body, "taskId": first["profileParseTaskId"]}),
-            409,
-        )
-        self.assertEqual(self.detail(first["id"])["profile"], doc["profile"])
-
-        revised = deepcopy(doc["profile"])
-        revised["work"][0]["departmentName"] = "人工维护部门"
-        saved = self.save(doc["id"], doc["revision"], revised)
-        self.envelope(self.client.post(url, json=body), 409)
-        self.assertEqual(self.detail(first["id"])["profile"], saved["profile"])
-        updated = self.envelope(
-            self.client.post(url, json={**body, "expectedRevision": saved["revision"]})
-        )
-        self.assertEqual(updated["status"], ResumeStatus.PARSED)
-        self.assertIsNone(updated["backfillReviewTaskId"])
-        self.assertEqual(updated["revision"], saved["revision"] + 1)
-        self.assertEqual(updated["talentId"], first["talentId"])
+        self.envelope(self.client.get(url), 409)
+        edited = deepcopy(archived["profile"])
+        edited["work"][0]["workCity"] = "杭州"
+        updated = self.save(first["id"], archived["revision"], edited)
+        self.assertEqual(updated["profile"]["work"][0]["workCity"], "杭州")
         self.assertEqual(updated["confirmedAt"], first["confirmedAt"])
-        [work] = updated["profile"]["work"]
-        self.assertEqual(work["responsibilities"], "维护经销商台账")
-        self.assertEqual(work["workCity"], "苏州")
-        self.assertEqual(work["departmentName"], "人工维护部门")
-        self.assertTrue(
-            any(
-                item["action"] == "完成重新解析冲突复核"
-                and "采用本次解析结果 1 项" in item["reason"]
-                for item in self.envelope(
-                    self.client.get(f"/v1/operation-records/resume/{updated['id']}")
-                )
-            )
-        )
-        self.envelope(self.client.post(url, json=body), 409)
+        self.assertEqual(updated["status"], ResumeStatus.PARSED)

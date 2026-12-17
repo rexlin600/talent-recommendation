@@ -2,7 +2,7 @@
 
 import itertools
 import re
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
 from app.common.util.people_actions import MANAGEMENT, people_actions
@@ -104,6 +104,9 @@ def _precedes(outgoing, incoming, assessed):
 
 
 def career_metrics(frozen, summary, assessed):
+    # Rebuilding a portrait is not a new observation of employment.
+    if confirmed := frozen.get("work_confirmed_on"):
+        assessed = min(assessed, date.fromisoformat(confirmed))
     work = [
         p
         for p in _periods(frozen, assessed)

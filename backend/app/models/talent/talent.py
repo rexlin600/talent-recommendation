@@ -10,13 +10,6 @@ talent = Table(
     "talent",
     metadata,
     primary_id(),
-    Column(
-        "tenant_id",
-        mysql.BIGINT(unsigned=True),
-        nullable=False,
-        server_default=text("0"),
-        comment="租户 ID",
-    ),
     Column("resume_primary_id", mysql.BIGINT(), comment="主简历 ID"),
     Column("resume_contact_phone_id", mysql.BIGINT(), comment="主手机号记录 ID"),
     Column("resume_contact_email_id", mysql.BIGINT(), comment="主邮箱记录 ID"),
@@ -65,8 +58,7 @@ talent = Table(
     comment="人才主档与业务状态",
 )
 Index(
-    "idx_talent_tenant_state",
-    talent.c.tenant_id,
+    "idx_talent_state",
     talent.c.is_deleted,
     talent.c.state,
     talent.c.id,

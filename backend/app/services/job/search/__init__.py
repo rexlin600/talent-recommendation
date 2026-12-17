@@ -11,17 +11,20 @@ from app.common.util.search_document import (
     LONG,
     MONEY,
     NUMBER,
+    SOURCE_CONTENT,
     STORED,
     TEXT,
     Redactor,
     nested,
     obj,
-    semantic_state,
     text_key,
 )
 from app.services.job.portrait.declarations import is_private_condition_text
 from app.services.job.portrait.occupational_target import _duties
 from app.services.job.search.archive import load
+from app.services.job.search.content import passage
+from app.services.job.search.content import render as render
+from app.services.search.semantic_content import clause_spans
 
 _TERMS = nested(
     term_id=LONG,
@@ -137,10 +140,14 @@ MAIN_PROPERTIES = {
         terms=_TERMS,
         source_refs=STORED,
         adjustment=STORED,
+        rule_spec=STORED,
     ),
     "archive_extras": STORED,
     "scope_id": KEY,
     "input_hash": KEY,
+    "source_content": SOURCE_CONTENT,
+    "semantic_sources": STORED,
+    "semantic_expansions": STORED,
     "input_state": KEY,
 }
 
@@ -189,6 +196,7 @@ def _requirement(row, title, duties):
         "strength",
         "experience_group",
         "adjustment",
+        "rule_spec",
         "dimension",
         "use",
         "talent_target",
@@ -260,11 +268,20 @@ def _duties_by_source(archive, title, roles, scrub):
     ):
         row = archive.get(chapter) or {}
         lines = row.get(field)
-        if not lines and row.get(summary):
+        if row.get(summary) and not any(scrub(line) for line in lines or ()):
             field, lines = summary, [row[summary]]
         for n, (line, raw) in enumerate(_duties(lines, title, roles)):
             text = scrub(raw)
-            if not text or text == title or is_private_condition_text(text):
+            if text and is_private_condition_text(text):
+                # An imported duty may end with a separate eligibility declaration.
+                text = "\n".join(
+                    fragment
+                    for sentence in text.splitlines()
+                    for fragment in clause_spans(
+                        sentence, lambda part: not is_private_condition_text(part)
+                    )
+                )
+            if not text or text == title:
                 continue
             key = text_key(text)
             duty_id = f"{chapter}/{table}/{row['id']}/{field}/{n}"
@@ -283,62 +300,6 @@ def _duties_by_source(archive, title, roles, scrub):
     return list(entries.values())
 
 
-def render(doc):
-    scrub = Redactor([doc.get("company")]).scrub
-    title = scrub(doc.get("title"))
-    if is_private_condition_text(title):
-        title = ""
-    duties = [r["text"].rstrip("；。") for r in doc["duties"]]
-    topics = {"行业": [], "业务": [], "相关经历": []}
-    body = text_key(" ".join([title, *duties]))
-    mapping = {
-        "industry": "行业",
-        "business_domain": "业务",
-        "project": "相关经历",
-        "experience": "相关经历",
-        "responsibility_scope": "相关经历",
-    }
-    for row in doc["requirements"]:
-        if not row["enabled"] or not row["use_recall"]:
-            continue
-        for term in row["terms"] or [row]:
-            key = mapping.get(term["kind"])
-            value = scrub(term.get("label"))
-            if (
-                not key
-                or not value
-                or is_private_condition_text(value)
-                or text_key(value) in body
-            ):
-                continue
-            if value not in topics[key]:
-                topics[key].append(value)
-    # A curated industry rule takes precedence over the base job label,
-    # including a rule deliberately disabled for semantic retrieval.
-    industry = scrub((doc.get("basic") or {}).get("industry_name"))
-    if (
-        industry
-        and not is_private_condition_text(industry)
-        and text_key(industry) not in body
-        and not any(
-            term.get("kind") == "industry"
-            for requirement in doc["requirements"]
-            for term in requirement["terms"] or [requirement]
-        )
-    ):
-        topics["行业"].append(industry)
-    if not duties and not topics["相关经历"]:
-        return ""
-    lines = [f"职位：{title}"] if title else []
-    for label in ("行业", "业务", "职责", "相关经历"):
-        items = duties if label == "职责" else topics[label]
-        if items:
-            lines.append(
-                label + "：" + ("；" if label == "职责" else "、").join(items) + "。"
-            )
-    return "\n".join(lines)
-
-
 def build(doc, archive):
     header = doc.get("header") or {}
     pub = archive.get("publication") or {}
@@ -346,7 +307,8 @@ def build(doc, archive):
     company = doc.get("company") or basic.get("company_name")
     employer = archive.get("employer") or {}
     aliases = [v for v in employer.get("aliases") or () if isinstance(v, str)]
-    scrub = Redactor([company, *aliases]).scrub
+    redactor = Redactor([company, *aliases, *archive.get("contact_names", ())])
+    scrub = redactor.scrub
     title = doc.get("title") or basic.get("title")
     conditions = doc.get("requirements") or archive.get("conditions") or []
     roles = {r["label"] for r in conditions if r["kind"] == "role"} | {title}
@@ -398,6 +360,10 @@ def build(doc, archive):
             for k in ("id", "industries", "main_business")
             if employer.get(k)
         }
+        if aliases:
+            # Repeat the same masking on original requirement quotes when
+            # rebuilding from this ES edition without querying the catalog.
+            extras["employer"]["aliases"] = aliases
     result = {
         "scope_id": f"job/{doc['job_id']}",
         "title": title,
@@ -414,7 +380,14 @@ def build(doc, archive):
         "requirements": [_requirement(row, title, duties) for row in conditions],
         "archive_extras": extras,
     }
-    semantic_state(result, render(result), doc.get("ready", False))
+    # Selection and ES replay must see exactly the same masked snapshot.
+    result["source_content"] = redactor.source(archive.get("source_content"))
+    # The saved condition and its score fingerprint remain intact. Retired
+    # bindings must be muted equally at first publication and on ES replay.
+    passage(
+        dict(result, condition_context=doc.get("condition_context")),
+        archive.get("position_task"),
+    ).publish(result, doc.get("ready", False), result["source_content"])
     return result
 
 

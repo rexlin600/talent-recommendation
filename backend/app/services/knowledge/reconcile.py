@@ -68,7 +68,7 @@ def refresh_resume(engine, owner, crypto: ResumeCrypto, *, force=False):
         row = dao.get(owner, lock=True)
         if (
             not row
-            or row["status"] not in (ResumeStatus.PARSED, ResumeStatus.REVIEW)
+            or row["status"] != ResumeStatus.PARSED
             or not row["portrait_knowledge_snapshot"]
         ):
             return Counter(skipped=1)

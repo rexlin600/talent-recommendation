@@ -128,7 +128,13 @@ def publication_schedule(doc):
     positions = {id(rule): i for i, rule in enumerate(criteria)}
     order = [positions[id(rule)] for rule in rules]
     digest = fingerprint([doc[k] for k in ("header", "requirements", "expansions")])
-    return {"order": order, "stages": stages, "seal": _seal(digest, order, stages)}
+    from app.services.recommendation.plan import extend_schedule
+
+    return extend_schedule(
+        doc,
+        requirements,
+        {"order": order, "stages": stages, "seal": _seal(digest, order, stages)},
+    )
 
 
 class MatchPlan:

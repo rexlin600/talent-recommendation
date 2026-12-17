@@ -1,6 +1,13 @@
 import { computed, onMounted, onUnmounted, ref, shallowReactive, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { pageSize, refreshLive, selectLive, takeFirstPage } from './liveSelection'
+import {
+  finishSelection,
+  pageSize,
+  readLivePage,
+  refreshLive,
+  selectLive,
+  takeFirstPage,
+} from './liveSelection'
 import type { components } from '../../api/schema'
 import { request, ApiError, withQuery } from '../../api/client'
 import {
@@ -49,6 +56,19 @@ export function useRecommendationDesk() {
   const loadingResult = ref(false)
   const refreshMessage = ref('')
   let portraitToken: string | null | undefined
+  const lastSelection = shallowRef<S['RecommendationSelection']>()
+  const canReviewFacts = computed(() => Boolean(lastSelection.value?.canReviewFacts))
+  const policyBlock = computed(() => {
+    const status = lastSelection.value?.policyState
+    return status === 'migration'
+      ? '有历史硬条件等待确认，请先在岗位画像中核对用途。'
+      : status === 'pending'
+        ? '计分条件已变化，请先在岗位画像中确认分值。'
+        : ''
+  })
+  function present(data: MatchWindow) {
+    result.value = { ...data, items: data.items.map(row => shallowReactive(row)) }
+  }
   const resultError = ref('')
   const candidatePage = computed(() => candidatePageNumber(route.query.candidatePage))
   const candidatePages = computed(() => Math.max(1, Math.ceil((result.value?.total ?? 0) / pageSize)))
@@ -155,7 +175,7 @@ export function useRecommendationDesk() {
     return loadSelected(true)
   }
 
-  async function loadSelected(refresh = false) {
+  async function loadSelected(refresh = false, paging = false, edited = false) {
     detailRequest?.abort()
     refreshMessage.value = ''
     const selection = target.value
@@ -164,6 +184,7 @@ export function useRecommendationDesk() {
       current.value = undefined
       result.value = undefined
       portraitToken = undefined
+      lastSelection.value = undefined
     }
     resultError.value = ''
     loadingResult.value = selection.type !== 'none'
@@ -174,17 +195,43 @@ export function useRecommendationDesk() {
       return
     }
     const previous = result.value
-    const { controller: ctl, response } = refresh
-      ? refreshLive(selection.id, requestedPage, message => {
-          refreshMessage.value = previous ? message + '当前显示上次结果。' : message
-        })
-      : selectLive(route.meta, selection.id, requestedPage)
+    const { controller: ctl, response } =
+      paging && lastSelection.value?.page?.runId
+        ? readLivePage(lastSelection.value, requestedPage)
+        : refresh || edited
+          ? refreshLive(
+              selection.id,
+              requestedPage,
+              message => {
+                refreshMessage.value = previous ? message + '当前显示上次结果。' : message
+              },
+              refresh,
+            )
+          : selectLive(route.meta, selection.id, requestedPage)
     detailRequest = ctl
     try {
-      const { project, page: data, portraitToken: version } = await response
+      const state = await finishSelection(
+        selection.id,
+        requestedPage,
+        ctl.signal,
+        await response,
+        progress => {
+          const task = progress.calculation!
+          if (ctl.signal.aborted || selectedId.value !== selection.id) return
+          current.value = { ...progress.project, criteria: progress.page?.criteria ?? previous?.criteria }
+          if (progress.page) present(progress.page)
+          const count = task.total ? ' · ' + task.completed + '/' + task.total + ' 人' : ''
+          refreshMessage.value = task.stage + count + (result.value ? '，当前显示上次结果。' : '…')
+        },
+      )
+      const { project, page: data, portraitToken: version, calculation } = state
       if (ctl.signal.aborted || selectedId.value !== selection.id || candidatePage.value !== requestedPage)
         return
-      if (!validSelection(selection.id, project, data)) {
+      lastSelection.value = state
+      if (calculation?.status === 'invalid') throw new ApiError(calculation.stage, 409)
+      const failed = calculation?.status === 'failed'
+      const blocked = !!policyBlock.value
+      if (!(data === null && (blocked || failed)) && !validSelection(selection.id, project, data)) {
         throw new ApiError('返回的推荐结果与当前招聘项目不一致。', 409)
       }
       const updated = portraitToken && portraitToken !== version
@@ -192,12 +239,16 @@ export function useRecommendationDesk() {
       current.value = { ...project, criteria: data?.criteria }
       const index = projects.value.findIndex(item => item.id === project.id)
       if (index >= 0) projects.value[index] = project
+      refreshMessage.value = ''
+      if (failed)
+        resultError.value =
+          (data ? '本次更新失败，当前显示上次有效结果。' : '本次计算失败。') + calculation.stage
       if (!data) {
         result.value = undefined
         return
       }
-      result.value = { ...data, items: data.items.map(row => shallowReactive(row)) }
-      if (refresh) {
+      present(data)
+      if (!failed && (refresh || edited)) {
         const time = new Date().toLocaleTimeString('zh-CN', { hour12: false })
         const same =
           previous &&
@@ -227,8 +278,13 @@ export function useRecommendationDesk() {
     } catch (e) {
       if (ctl.signal.aborted) return
       refreshMessage.value = ''
-      result.value = undefined
-      resultError.value = problem(e)
+      if (refresh && previous && e instanceof ApiError && (e.status >= 500 || !e.status)) {
+        resultError.value = '本次更新失败，当前显示上次有效结果。' + problem(e)
+      } else {
+        result.value = undefined
+        lastSelection.value = undefined
+        resultError.value = problem(e)
+      }
     } finally {
       if (!ctl.signal.aborted) loadingResult.value = false
     }
@@ -247,12 +303,12 @@ export function useRecommendationDesk() {
 
   watch(
     [selectedId, invalidLink, () => route.query.window, () => route.query.historical, candidatePage],
-    () => {
+    ([job, , , , next], [oldJob, , , , prior]) => {
       const correction = correctedPage
       correctedPage = undefined
       if (correction && correction.jobId === selectedId.value && correction.page === candidatePage.value)
         return
-      void loadSelected()
+      void loadSelected(false, job === oldJob && prior !== next)
     },
     { immediate: true },
   )
@@ -275,7 +331,7 @@ export function useRecommendationDesk() {
     if (typeof BroadcastChannel !== 'undefined') {
       channel = new BroadcastChannel('job-portrait-updated')
       channel.onmessage = e => {
-        if (e.data === selectedId.value) void refreshSelected()
+        if (e.data === selectedId.value) void loadSelected(false, false, true)
       }
     }
   })
@@ -291,6 +347,8 @@ export function useRecommendationDesk() {
     projects,
     current,
     result,
+    canReviewFacts,
+    policyBlock,
     selectedId,
     outsideList,
     invalidLink,

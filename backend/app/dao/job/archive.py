@@ -98,7 +98,6 @@ _ARCHIVE_TABLE_FIELDS = {
     for table in dict.fromkeys(JOB_ARCHIVE_FIELD_TABLES.values())
 }
 _RECRUITING_FIELDS = (
-    "status",
     "open_headcount",
     "headcount_change_note",
     "recruiting_started_on",
@@ -147,6 +146,16 @@ _SUMMARY_PROFILE_FIELDS = (
     "expected_start_date",
 )
 _UNCHANGED = object()
+_ACTIVE_PARSE = (JobParseStatus.PENDING, JobParseStatus.RUNNING)
+_USABLE_QUALITY = (JobQualityStatus.PASSED, JobQualityStatus.REVIEW)
+_REOPENABLE = (JobStatus.PAUSED, JobStatus.CLOSED)
+_RECRUITING_TRANSITIONS = {
+    JobStatus.DRAFT: (JobStatus.RECRUITING,),
+    JobStatus.RECRUITING: (JobStatus.PAUSED, JobStatus.CLOSED, JobStatus.FILLED),
+    JobStatus.PAUSED: (JobStatus.RECRUITING,),
+    JobStatus.CLOSED: (JobStatus.RECRUITING,),
+    JobStatus.FILLED: (),
+}
 
 
 def _invalid(message):
@@ -155,6 +164,48 @@ def _invalid(message):
 
 def _conflict(message):
     return BusinessError(ErrorCode.VERSION_CONFLICT, message)
+
+
+def publication_blocker(row, *, allow_reopen=False) -> str | None:
+    """Only the recruiting editor can reopen a paused or closed job."""
+    if row.status == JobStatus.RECRUITING:
+        return "岗位已在招聘中。"
+    if row.status == JobStatus.FILLED:
+        return "岗位已满员，不能重新开启。"
+    if row.status in _REOPENABLE and not allow_reopen:
+        return "请在岗位详情中重新开启招聘。"
+    if (
+        row.status in (JobStatus.PENDING, JobStatus.PARSING)
+        or row.latest_parse_status in _ACTIVE_PARSE
+    ):
+        return "请等待当前来源解析完成，再发布岗位。"
+    if row.latest_parse_status == JobParseStatus.CANCELLED:
+        return "解析已取消，请重新解析。"
+    if row.latest_parse_status == JobParseStatus.FAILED:
+        return "解析失败，请重新解析。"
+    if row.latest_parse_status != JobParseStatus.SUCCEEDED:
+        return "当前来源尚未解析成功。"
+    if row.latest_parse_quality_status not in _USABLE_QUALITY:
+        return "最新解析结果未通过质量校验。"
+    if row.status != JobStatus.DRAFT and not (
+        allow_reopen and row.status in _REOPENABLE
+    ):
+        return "只有解析成功的草稿可以发布。"
+    if not row.has_usable_archive:
+        return "暂无当前来源对应的可用档案，请检查岗位来源。"
+    if not (row.title or "").strip():
+        return "请填写岗位名称后发布。"
+    if row.archive_expired:
+        return "档案有效期已经截止。"
+    return None
+
+
+def allowed_transitions(row):
+    """Expose only manual transitions that can pass the locked write checks."""
+    targets = _RECRUITING_TRANSITIONS.get(row.status, ())
+    if JobStatus.RECRUITING in targets and publication_blocker(row, allow_reopen=True):
+        return ()
+    return targets
 
 
 def _archive_join():
@@ -175,9 +226,8 @@ def _detail_fields(name):
 class JobDAO:
     """Writes use the caller's transaction. Multi-table changes use a savepoint."""
 
-    def __init__(self, connection: Connection, tenant_id: int = 0):
+    def __init__(self, connection: Connection):
         self.connection = connection
-        self.tenant_id = tenant_id
 
     def get(self, job_id: int, *, lock: bool = False):
         statement = (
@@ -195,7 +245,6 @@ class JobDAO:
     def _job_scope(self, job_id):
         return (
             job.c.id == job_id,
-            job.c.tenant_id == self.tenant_id,
             job.c.is_deleted == 0,
         )
 
@@ -205,19 +254,12 @@ class JobDAO:
             select(job).where(*self._job_scope(job_id)).with_for_update(),
         )
         if row is None:
-            raise _conflict("岗位不存在或当前租户无权操作。")
+            raise _conflict("岗位不存在或已删除。")
         return row
 
-    def _recruiting_status(self, job_id: int):
-        recruiting = job_basic.c
-        return self.connection.scalar(
-            select(recruiting.status)
-            .where(recruiting.job_id == job_id, recruiting.is_deleted == 0)
-            .with_for_update()
-        )
-
-    def require_archive_editable(self, job_id: int):
-        if self._recruiting_status(job_id) == JobStatus.RECRUITING:
+    @staticmethod
+    def require_archive_editable(head):
+        if head.status == JobStatus.RECRUITING:
             raise _conflict("请先暂停招聘，再修改岗位档案或来源。")
 
     def _field_source_ids(self, job_id):
@@ -236,19 +278,26 @@ class JobDAO:
         j = job.c
         snapshot = job_parse_snapshot.alias("latest_job_parse_snapshot")
         parse_item = job_parse_snapshot.c
-        latest_snapshot_id = (
+        current_input = (
             select(parse_item.id)
             .where(
+                *self._task_scope(),
                 parse_item.job_id == j.id,
-                parse_item.batch_type == ParseBatchType.JOB,
                 parse_item.input_id == j.current_input_id,
-                parse_item.is_deleted == 0,
             )
-            .order_by(parse_item.attempt_no.desc())
-            .limit(1)
             .correlate(job)
+        )
+        latest_snapshot_id = (
+            current_input.order_by(parse_item.attempt_no.desc())
+            .limit(1)
             .scalar_subquery()
         )
+        # A retry can succeed while the user retains the earlier, edited archive.
+        usable_archive = current_input.where(
+            parse_item.id == j.parse_snapshot_id,
+            parse_item.status == JobParseStatus.SUCCEEDED,
+            parse_item.quality_status.in_(_USABLE_QUALITY),
+        ).exists()
         profile_fields = {
             field: JOB_ARCHIVE_FIELD_TABLES[field].c[field]
             for field in _SUMMARY_PROFILE_FIELDS
@@ -262,9 +311,12 @@ class JobDAO:
         query = (
             select(
                 j.id,
+                j.status,
                 j.change_token.label("edit_token"),
                 *(job_basic.c[field] for field in _RECRUITING_FIELDS),
                 j.parse_snapshot_id.is_not(None).label("has_archive"),
+                usable_archive.label("has_usable_archive"),
+                (j.valid_until <= func.current_timestamp(3)).label("archive_expired"),
                 j.confirmed_at.is_not(None).label("archive_confirmed"),
                 j.current_input_id,
                 j.created_at,
@@ -291,7 +343,7 @@ class JobDAO:
                     ),
                 )
             )
-            .where(j.tenant_id == self.tenant_id, j.is_deleted == 0)
+            .where(j.is_deleted == 0)
         )
         return query, profile_fields
 
@@ -343,15 +395,14 @@ class JobDAO:
             query = query.where(job.c.updated_at >= database_time(params.updated_from))
         if params.updated_to is not None:
             query = query.where(job.c.updated_at < database_time(params.updated_to))
-        scoped = query.subquery()
-        counts = {
-            code: count
-            for code, count in self.connection.execute(
-                select(scoped.c.status, func.count()).group_by(scoped.c.status)
-            )
-        }
-        if params.status is not None:
-            query = query.where(job_basic.c.status == params.status)
+        grouped = query.with_only_columns(job.c.status, func.count()).group_by(
+            job.c.status
+        )
+        counts = dict.fromkeys(JobStatus, 0)
+        for status, count in self.connection.execute(grouped):
+            counts[status] = count
+        if statuses := params.filtered_statuses:
+            query = query.where(job.c.status.in_(statuses))
         rows = list(
             self.connection.execute(
                 query.order_by(job.c.updated_at.desc(), job.c.id.desc())
@@ -402,7 +453,6 @@ class JobDAO:
                 t.batch_type == ParseBatchType.JOB,
                 t.is_deleted == 0,
                 j.is_deleted == 0,
-                j.tenant_id == self.tenant_id,
             )
         )
 
@@ -496,7 +546,6 @@ class JobDAO:
             self.connection,
             job_parse_task,
             batch_type=ParseBatchType.JOB,
-            tenant_id=self.tenant_id,
             batch_key=batch_key,
             batch_label=label,
             submitted_at=submitted_at,
@@ -511,7 +560,6 @@ class JobDAO:
             t.batch_label.label("label"),
             t.submitted_at.label("created_at"),
         ).where(
-            t.tenant_id == self.tenant_id,
             t.batch_type == ParseBatchType.JOB,
             t.is_deleted == 0,
         )
@@ -548,7 +596,7 @@ class JobDAO:
 
     def _batch_scope(self, batch_id: int):
         if self.import_batch(batch_id) is None:
-            raise _conflict("解析批次不存在或当前租户无权操作。")
+            raise _conflict("解析批次不存在或已删除。")
         return (*self._task_scope(), job_parse_snapshot.c.parse_task_id == batch_id)
 
     def batch_status(self, batch_id: int) -> dict[int, int]:
@@ -635,7 +683,6 @@ class JobDAO:
         t = job_parse_snapshot.c
         with self.connection.begin_nested():
             identity = {
-                "tenant_id": self.tenant_id,
                 "source_system": source_system,
                 "source_job_key": source_job_key,
             }
@@ -676,7 +723,7 @@ class JobDAO:
             if batch_id is None:
                 batch_id = self.create_import_batch(None, now, actor)
             elif self.import_batch(batch_id) is None:
-                raise _conflict("解析批次不存在或当前租户无权操作。")
+                raise _conflict("解析批次不存在或已删除。")
             metadata = {
                 "source_version": source_version,
                 "source_sequence": source_sequence,
@@ -727,7 +774,10 @@ class JobDAO:
                     and parent.source_sequence is None
                 )
             )
-            if activate and self._recruiting_status(parent.id) != JobStatus.RECRUITING:
+            if activate and parent.status not in (
+                JobStatus.RECRUITING,
+                JobStatus.FILLED,
+            ):
                 self._activate_input(
                     parent.id, source_id, metadata | {"jd_text": text}, actor
                 )
@@ -760,6 +810,7 @@ class JobDAO:
             update(job)
             .where(j.id == job_id)
             .values(
+                status=JobStatus.PENDING,
                 current_input_id=source_id,
                 jd_text=metadata.get("jd_text"),
                 change_token=j.change_token + 1,
@@ -792,17 +843,12 @@ class JobDAO:
         batches = (
             select(t.id)
             .where(
-                t.tenant_id == self.tenant_id,
                 t.batch_type == ParseBatchType.JOB,
                 t.is_deleted == 0,
             )
             .correlate(None)
         )
-        jobs = (
-            select(j.id)
-            .where(j.tenant_id == self.tenant_id, j.is_deleted == 0)
-            .correlate(None)
-        )
+        jobs = select(j.id).where(j.is_deleted == 0).correlate(None)
         return (
             snapshot.is_deleted == 0,
             snapshot.batch_type == ParseBatchType.JOB,
@@ -829,7 +875,11 @@ class JobDAO:
         )
         if job_id is None:
             raise _conflict("岗位来源已失效。")
-        self._lock_job(job_id)
+        parent = self._lock_job(job_id)
+        if parent.current_input_id == source_id:
+            self.require_archive_editable(parent)
+            if parent.status == JobStatus.FILLED:
+                raise _conflict("已满员的岗位不能重新解析。")
         source = self._lock_latest_input(job_id, source_id)
         if source is None:
             raise _conflict("岗位来源已失效。")
@@ -894,10 +944,37 @@ class JobDAO:
             **{field: source[field] for field in _INPUT_FIELDS},
             **actor_fields(actor),
         )
-        add_progress(
-            self.connection, attempt, old=previous_status, new=JobParseStatus.PENDING
+        self._parse_progress(
+            attempt, actor, old=previous_status, new=JobParseStatus.PENDING
         )
         return attempt
+
+    def _parse_progress(self, task_id, actor, *, old, new, quality=None):
+        """Count the attempt and advance only the selected input in this transaction."""
+        attempt = add_progress(self.connection, task_id, old=old, new=new)
+        if attempt is None:
+            return
+        if new == JobParseStatus.PENDING:
+            state = JobStatus.PENDING
+        elif new == JobParseStatus.RUNNING:
+            state = JobStatus.PARSING
+        elif new == JobParseStatus.SUCCEEDED and quality in _USABLE_QUALITY:
+            state = JobStatus.DRAFT
+        else:
+            # The snapshot retains the precise failure, cancellation or quality result.
+            state = JobStatus.FAILED
+        j = job.c
+        result = self.connection.execute(
+            update(job)
+            .where(
+                *self._job_scope(attempt.instance_id),
+                j.current_input_id == attempt.input_id,
+                j.status.not_in((JobStatus.RECRUITING, JobStatus.FILLED)),
+            )
+            .values(status=state, change_token=j.change_token + 1, updated_by=actor)
+        )
+        if result.rowcount:
+            changed(self.connection, "job", attempt.instance_id)
 
     def pending_tasks(self, limit: int):
         t = job_parse_snapshot.c
@@ -959,9 +1036,9 @@ class JobDAO:
             )
         )
         if result.rowcount:
-            add_progress(
-                self.connection,
+            self._parse_progress(
                 task_id,
+                worker,
                 old=JobParseStatus.PENDING,
                 new=JobParseStatus.RUNNING,
             )
@@ -1100,11 +1177,12 @@ class JobDAO:
             )
         )
         if result.rowcount:
-            add_progress(
-                self.connection,
+            self._parse_progress(
                 task_id,
+                worker,
                 old=JobParseStatus.RUNNING,
                 new=JobParseStatus.SUCCEEDED if succeeded else JobParseStatus.FAILED,
+                quality=quality_status,
             )
         return bool(result.rowcount)
 
@@ -1130,8 +1208,8 @@ class JobDAO:
                 updated_by=actor,
             )
         )
-        add_progress(
-            self.connection, task_id, old=attempt.status, new=JobParseStatus.CANCELLED
+        self._parse_progress(
+            task_id, actor, old=attempt.status, new=JobParseStatus.CANCELLED
         )
         return True
 
@@ -1178,9 +1256,9 @@ class JobDAO:
             )
         )
         if result.rowcount:
-            add_progress(
-                self.connection,
+            self._parse_progress(
                 task_id,
+                actor,
                 old=JobParseStatus.RUNNING,
                 new=JobParseStatus.FAILED,
             )
@@ -1370,7 +1448,7 @@ class JobDAO:
                 raise _conflict("解析结果与当前来源不符或未通过校验。")
             if snapshot_id == head.parse_snapshot_id:
                 return False
-            self.require_archive_editable(job_id)
+            self.require_archive_editable(head)
             fields, details = self.normalize_profile_sections(fields, details)
             self._validate_profile(fields)
             prepared = self._prepare_details(job_id, details, actor)
@@ -1397,7 +1475,7 @@ class JobDAO:
         with self.connection.begin_nested():
             head = self._lock_job(job_id)
             self._check_edit_token(head, edit_token)
-            self.require_archive_editable(job_id)
+            self.require_archive_editable(head)
             origin = self._snapshot_origin(job_id, head.parse_snapshot_id)
             if origin is None or origin.source_id != head.current_input_id:
                 raise _conflict("请等待当前来源解析完成，再编辑岗位档案。")
@@ -1674,34 +1752,6 @@ class JobDAO:
                 else:
                     self.connection.execute(insert(table), records)
 
-    def _validate_publication(self, parent, now: datetime) -> None:
-        snapshot = job_parse_snapshot.c
-        latest_status = self.connection.scalar(
-            select(snapshot.status)
-            .where(
-                snapshot.job_id == parent.id,
-                snapshot.batch_type == ParseBatchType.JOB,
-                snapshot.input_id == parent.current_input_id,
-                snapshot.is_deleted == 0,
-            )
-            .order_by(snapshot.attempt_no.desc())
-            .limit(1)
-        )
-        if latest_status in (JobParseStatus.PENDING, JobParseStatus.RUNNING):
-            raise _conflict("请等待当前来源解析完成，再发布岗位。")
-        origin = self._snapshot_origin(parent.id, parent.parse_snapshot_id)
-        if (
-            origin is None
-            or origin.source_id != parent.current_input_id
-            or origin.quality_status
-            not in (JobQualityStatus.PASSED, JobQualityStatus.REVIEW)
-        ):
-            raise _conflict("暂无当前来源对应的可用档案，请检查岗位来源。")
-        if not (self.get(parent.id).title or "").strip():
-            raise _conflict("请填写岗位名称后发布。")
-        if parent.valid_until is not None and parent.valid_until <= now:
-            raise _conflict("档案有效期已经截止。")
-
     def update_recruiting(
         self,
         job_id: int,
@@ -1728,8 +1778,13 @@ class JobDAO:
             state = JobStatus(status)
         except ValueError:
             raise _invalid("招聘状态编码无效。") from None
-        if recruiting.status == JobStatus.RECRUITING and state == JobStatus.DRAFT:
-            raise _conflict("招聘中的岗位可暂停或结束招聘。")
+        if parent.status not in _RECRUITING_TRANSITIONS:
+            raise _conflict("请等待当前来源解析完成，解析失败时请重新解析。")
+        if (
+            state != parent.status
+            and state not in _RECRUITING_TRANSITIONS[parent.status]
+        ):
+            raise _conflict("当前岗位不允许切换到该状态。")
         if open_headcount is not None and open_headcount < 0:
             raise _invalid("当前招聘缺口不能为负数。")
         if headcount_change_note is _UNCHANGED:
@@ -1750,15 +1805,13 @@ class JobDAO:
             else recruiting_ends_on
         )
         confirmation = {}
-        if state == JobStatus.RECRUITING and recruiting.status != state:
+        if state == JobStatus.RECRUITING and parent.status != state:
+            if blocker := publication_blocker(self.summary(job_id), allow_reopen=True):
+                raise _conflict(blocker)
             now = database_now(self.connection)
-            self._validate_publication(parent, now)
             if parent.confirmed_at is None:
                 confirmation = {"confirmed_by": actor, "confirmed_at": now}
-            if first_day is None or (
-                recruiting_started_on is _UNCHANGED
-                and recruiting.status not in (JobStatus.RECRUITING, JobStatus.PAUSED)
-            ):
+            if first_day is None or recruiting_started_on is _UNCHANGED:
                 first_day = now.date()
         if first_day is not None and last_day is not None and first_day > last_day:
             raise _invalid("招聘截止日期不能早于招聘开始日期。")
@@ -1767,7 +1820,6 @@ class JobDAO:
                 update(job_basic)
                 .where(job_basic.c.id == recruiting.id)
                 .values(
-                    status=state,
                     open_headcount=open_headcount,
                     headcount_change_note=headcount_change_note,
                     recruiting_started_on=first_day,
@@ -1779,6 +1831,7 @@ class JobDAO:
                 update(job)
                 .where(job.c.id == job_id)
                 .values(
+                    status=state,
                     change_token=job.c.change_token + 1,
                     updated_by=actor,
                     **confirmation,

@@ -1,4 +1,4 @@
-import { Aim, Collection, DataAnalysis, Document, Postcard, User } from '@element-plus/icons-vue'
+import { Aim, Collection, Document, Postcard, User } from '@element-plus/icons-vue'
 import type { LocationQuery } from 'vue-router'
 
 export function isTalentExampleView(query: LocationQuery) {
@@ -61,13 +61,6 @@ export const workspaceGroups = [
         description: '跟踪自动审核、核对业务映射并完成人工决策。',
         icon: Collection,
       },
-      {
-        name: 'evaluations',
-        path: '/evaluations',
-        title: '评测中心',
-        description: '管理评测批次，查看评测结果和待核问题。',
-        icon: DataAnalysis,
-      },
     ],
   },
-]
+] as const

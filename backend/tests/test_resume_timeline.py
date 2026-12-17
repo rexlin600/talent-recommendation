@@ -54,6 +54,104 @@ def mapped(text, profile=None, evidence=(), **flags):
 
 
 class TimelineTests(unittest.TestCase):
+    def test_numbered_sections_keep_split_headers_and_original_bullet_evidence(self):
+        internship = "2024.4~2024.06 星河商贸有 主播\n限公司"
+        duties = "·介绍产品卖点，引导购\n买。\n·回答观众提问。\n·协助拍摄短视频。"
+        campus = "2021.09~2022.06 星河学院 组织部干事"
+        activities = "•组织培训。\n•协调部门。\n•采访师生。\n•编写校报。"
+        raw = (
+            f"求职意向：带货主播\n教育背景 01\n星河学院\n实习经历 02\n{internship}\n"
+            f"{duties}\n校园经历 03\n{campus}\n{activities}\n自我评价 04\n认真负责。"
+        )
+        rows = [
+            {
+                "companyName": "星河商贸有限公司",
+                "positionTitle": "主播",
+                "responsibilities": "介绍产品卖点,引导购买。\n回答观众提问。\n协助拍摄短视频。",
+            },
+            {
+                "companyName": "星河学院",
+                "positionTitle": "组织部干事",
+                "responsibilities": "组织培训。\n协调部门。\n采访师生。\n编写校报。",
+            },
+        ]
+        evidence = [
+            {"field": "work.0.companyName", "quote": "星河商贸有 限公司"},
+            {"field": "work.0.positionTitle", "quote": "主播"},
+            {"field": "work.0.responsibilities", "quote": duties},
+            {"field": "work.1.companyName", "quote": "星河学院"},
+            {"field": "work.1.responsibilities", "quote": activities},
+        ]
+        result = mapped(raw, {"work": rows}, evidence)
+        self.assertFalse(result.validation_issues)
+        self.assertFalse(result.warnings)
+        self.assertEqual(len(result.profile.work), 2)
+        proof = {item.field: item.quote for item in result.evidence}
+        self.assertEqual(proof["work.0.companyName"], internship)
+        self.assertEqual(proof["work.0.positionTitle"], internship)
+        self.assertEqual(proof["work.1.companyName"], campus)
+        self.assertEqual(proof["work.0.responsibilities"], duties)
+        self.assertEqual(proof["work.1.responsibilities"], activities)
+        for row, expected in zip(result.profile.work, rows, strict=True):
+            self.assertEqual(row.responsibilities, expected["responsibilities"])
+        existing = ResumeProfile.model_validate(
+            {"work": [{"positionTitle": "主播"}, {"companyName": "星河学院"}]}
+        )
+        update = backfill_profile(existing, result.profile, result.evidence, raw)
+        self.assertFalse(update.conflicts)
+        self.assertEqual(update.profile.work, result.profile.work)
+
+    def test_ocr_section_badge_after_title_preserves_confirmed_bullet_format(self):
+        header = "2024.4~2024.06 星河商贸有 主播 02\n限公司"
+        body = "· 接待客户。\n· 回答咨询。"
+        raw = f"实习经历\n{header}\n{body}"
+        work = {
+            "companyName": "星河商贸有限公司",
+            "responsibilities": "接待客户。\n回答咨询。",
+        }
+        result = mapped(
+            raw,
+            {"work": [work]},
+            [{"field": "work.0.responsibilities", "quote": body}],
+        )
+        self.assertEqual(result.profile.work[0].position_title, "主播")
+        existing = result.profile.model_copy(deep=True)
+        existing.work[0].responsibilities = "接待客户。\n·回答咨询。"
+        update = backfill_profile(existing, result.profile, result.evidence, raw)
+        self.assertFalse(update.conflicts)
+        self.assertEqual(update.profile, existing)
+        existing.work[0].responsibilities = "接待客户。\n·处理退款。"
+        update = backfill_profile(existing, result.profile, result.evidence, raw)
+        self.assertIn("work.0.responsibilities", update.conflicts)
+
+    def test_work_list_proof_rejects_changed_text_and_missing_source(self):
+        body = "·负责产品演示。\n·配合销售团队。"
+        raw = f"工作经历\n2021.09~2022.06 星河集团 销售顾问\n{body}"
+        for field in ("workContent", "responsibilities", "workAchievements"):
+            for value, quote in (
+                ("负责产品演示。\n管理销售团队。", body),
+                ("负责产品演示。\n配合销售团队。", "与原文无关的引文"),
+                ("负责产品演示。\n配合销售团队。", "·负责产品演示。"),
+            ):
+                with self.subTest(field=field, quote=quote):
+                    result = mapped(
+                        raw,
+                        {"work": [{"companyName": "星河集团", field: value}]},
+                        [{"field": f"work.0.{field}", "quote": quote}],
+                    )
+                    self.assertIn(
+                        f"work.0.{field}:unverified", result.validation_issues
+                    )
+
+    def test_campus_header_only_verifies_the_matching_tenure(self):
+        raw = "03 校园经历\n2021.09~2022.06 星河学院 组织部干事"
+        self.assertFalse(mapped(raw).profile.work)
+        other = {"companyName": "星河学院", "startDate": "2023.09"}
+        self.assertFalse(mapped(raw, {"work": [other]}).profile.work)
+        same = {"companyName": "星河学院", "startDate": "2021.09"}
+        result = mapped(raw, {"work": [same]})
+        self.assertEqual(result.profile.work[0].position_title, "组织部干事")
+
     def test_repeated_names_and_periods_recover_from_the_same_header(self):
         raw = WORK + "\n技能特长\n基础知识\n" + PROJECTS
         partial = {

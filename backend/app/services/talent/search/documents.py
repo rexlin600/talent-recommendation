@@ -51,7 +51,6 @@ TALENT_MAPPING = {
         **_INDEX_MAPPING["properties"],
         "lexicon_version": {"type": "long"},
         "facet_version": {"type": "long"},
-        "tenant_id": {"type": "long"},
         "profile_id": {"type": "long"},
         "source_resume_ids": {"type": "long"},
         "index_version": _INTEGER,
@@ -154,7 +153,6 @@ def _encode_talent(row, publication, generation, snapshot, basics, card):
             personal[field] = _profile_label(personal[field])
     tokens = posting_tokens(snapshot)
     return {
-        "tenant_id": 0,
         "active": True,
         "talent_id": row["id"],
         "generation": generation,

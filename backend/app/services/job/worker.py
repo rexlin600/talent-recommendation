@@ -63,7 +63,6 @@ class JobWorker:
     def _claim(self, owner, lease_seconds, batch_id, task_id):
         t, j, batch = job_parse_snapshot.c, job.c, job_parse_task.c
         batches = select(batch.id).where(
-            batch.tenant_id == 0,
             batch.batch_type == ParseBatchType.JOB,
             batch.is_deleted == 0,
         )
@@ -77,17 +76,18 @@ class JobWorker:
                 t.status == JobParseStatus.PENDING,
                 t.parse_task_id.in_(batches),
                 j.is_deleted == 0,
-                j.tenant_id == 0,
             )
             .order_by(t.id)
             .limit(1)
-            .with_for_update(of=job_parse_snapshot, skip_locked=True)
+            # Lock the job first, as in cancel, retry and completion. claim_task
+            # then conditionally locks and updates the pending attempt.
+            .with_for_update(of=job, skip_locked=True)
         )
         if batch_id is not None:
             query = query.where(t.parse_task_id == batch_id)
         if task_id is not None:
             query = query.where(t.id == task_id)
-        with self.intake.write_engine.begin() as conn:
+        with search_transaction(self.intake.write_engine) as conn:
             row = conn.execute(query).one_or_none()
             if row is None:
                 return None
@@ -227,8 +227,11 @@ class JobWorker:
         return "succeeded" if finished else "deferred"
 
     def _fail(self, attempt, owner, code, reason):
-        with self.intake.write_engine.begin() as conn:
-            written = JobDAO(conn).finish_task(
+        with search_transaction(self.intake.write_engine) as conn:
+            dao = JobDAO(conn)
+            if dao.get(attempt.job_id, lock=True) is None:
+                return "deferred"
+            written = dao.finish_task(
                 attempt.id,
                 owner,
                 database_now(conn),
@@ -246,7 +249,7 @@ class JobWorker:
             publish = (
                 head.current_input_id == attempt.input_id
                 and head.facts_token == attempt.facts_token
-                and head.status != JobStatus.RECRUITING
+                and head.status == JobStatus.PARSING
                 and result.snapshot["quality_status"] != JobQualityStatus.BLOCKED
             )
             if result.snapshot["quality_status"] != JobQualityStatus.BLOCKED:
@@ -276,15 +279,10 @@ class JobWorker:
             ):
                 return False
             if publish:
-                if (
-                    head.change_token == 1
-                    and head.parse_snapshot_id is None
-                    and head.status == JobStatus.DRAFT
-                    and result.recruiting
-                ):
+                if head.parse_snapshot_id is None and result.recruiting:
                     dao.update_recruiting(
                         head.id,
-                        head.change_token,
+                        dao.get(head.id).change_token,
                         owner,
                         status=JobStatus.DRAFT,
                         open_headcount=result.recruiting.get("open_headcount"),
@@ -316,7 +314,7 @@ class JobWorker:
         counters = {"expired": 0, "retried": 0}
         t = job_parse_snapshot.c
         for attempt in expired:
-            with self.intake.write_engine.begin() as conn:
+            with search_transaction(self.intake.write_engine) as conn:
                 dao = JobDAO(conn)
                 if dao.get(attempt.job_id, lock=True) is None:
                     continue

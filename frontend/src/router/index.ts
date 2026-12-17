@@ -2,6 +2,7 @@ import { markRaw } from 'vue'
 import { createRouter, createWebHistory } from 'vue-router'
 import { abortEntry, cancelDocument, startEntry } from '../views/recommendations/liveSelection'
 import { workspaceGroups } from './workspaces'
+import { catalogs } from '../api/knowledge'
 
 const managementViews = {
   resumes: () => import('../views/resumes/ResumeWorkspace.vue'),
@@ -31,11 +32,8 @@ export const router = createRouter({
       items.map(({ name, path, title, icon }) => ({
         name,
         path,
-        component:
-          managementViews[name as keyof typeof managementViews] ??
-          (() => import('../views/WorkspaceView.vue')),
-        props: name in managementViews ? undefined : { title, icon: markRaw(icon) },
-        meta: { title, icon: markRaw(icon), group, management: name in managementViews },
+        component: managementViews[name],
+        meta: { title, icon: markRaw(icon), group, management: true },
       })),
     ),
     {
@@ -55,6 +53,20 @@ router.beforeEach((to, from) => {
     if (view === 'directory') return { name: 'knowledge-management', query: to.query }
     if (!Object.keys(to.query).length || view === 'governance' || view === 'sources' || view === 'decisions') {
       return { name: 'knowledge', query: to.query }
+    }
+  }
+  if (to.name === 'knowledge' || to.name === 'knowledge-management') {
+    if (to.name === 'knowledge' && to.query.tab === 'pairs') {
+      const { tab, view, ...query } = to.query
+      return { name: 'knowledge-management', query: { ...query, panel: 'pairs' }, replace: true }
+    }
+    if (to.name === 'knowledge' && to.query.tab === 'skills') {
+      const { tab, view, code, ...query } = to.query
+      return { name: 'knowledge-management', query: { ...query, catalog: 'skill', state: '3', reference: code }, replace: true }
+    }
+    const category = to.query.catalog
+    if (typeof category !== 'string' || !Object.hasOwn(catalogs, category)) {
+      return { name: to.name, query: { ...to.query, catalog: 'position' }, replace: true }
     }
   }
   if (to.name === 'recommendations' && from.name !== to.name) startEntry(to.meta, to.query)

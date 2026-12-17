@@ -46,6 +46,7 @@ class ResumeIntakeTests(unittest.TestCase):
             Column("sha256", String),
             Column("credentials", JSON),
             Column("status", Integer),
+            Column("invalid_reason", String),
             Column("is_deleted", Integer),
             Column("created_at", DateTime),
         )
@@ -56,6 +57,17 @@ class ResumeIntakeTests(unittest.TestCase):
             Column("confirmed_at", DateTime),
         )
         self.state = state
+        self.attempts = Table(
+            "parse_snapshot",
+            metadata,
+            Column("id", Integer, primary_key=True),
+            Column("batch_type", Integer),
+            Column("instance_id", Integer),
+            Column("attempt_no", Integer),
+            Column("status", Integer),
+            Column("failure_reason", String),
+            Column("is_deleted", Integer, default=0),
+        )
         Table(
             "talent_resume",
             metadata,
@@ -128,6 +140,33 @@ class ResumeIntakeTests(unittest.TestCase):
         )
         history = self.service.batch(listed.id)
         self.assertEqual([item.resume_id for item in history.items], [result.id])
+
+    def test_failure_message_uses_latest_resume_attempt_excluding_other_domains(self):
+        batch = self.upload(("test.txt", b"valid"))
+        resume_id = int(batch.items[0].resume_id)
+        with self.engine.begin() as connection:
+            connection.execute(
+                self.resume.update()
+                .where(self.resume.c.id == resume_id)
+                .values(status=ResumeStatus.FAILED)
+            )
+            for domain, attempt, reason in [
+                (1, 1, "首次错误"),
+                (1, 2, "无效简历，文件内容为发票"),
+                (2, 3, "岗位错误"),
+            ]:
+                connection.execute(
+                    self.attempts.insert().values(
+                        batch_type=domain,
+                        instance_id=resume_id,
+                        attempt_no=attempt,
+                        status=4,
+                        failure_reason=reason,
+                    )
+                )
+        (item,) = self.service.batch(batch.id).items
+        self.assertEqual(item.status, ResumeStatus.FAILED)
+        self.assertEqual(item.error_message, "无效简历，文件内容为发票")
 
     def test_retry_uses_recorded_matching_setting_when_omitted(self):
         files = (("first.txt", b"first"), ("second.txt", b"second"))

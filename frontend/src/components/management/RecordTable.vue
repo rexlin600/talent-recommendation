@@ -32,7 +32,18 @@ const props = defineProps<{
   enforceMinWidths?: boolean
   horizontalTable?: boolean
   headerOnly?: boolean
+  rowSelectionLabel?: (row: T) => string
+  rowSelectable?: (row: T) => boolean
+  leadingColumn?: boolean
+  rowClass?: (row: T) => Record<string, boolean>
+  viewportClass?: string
+  viewportLabel?: string
+  viewportRole?: string
+  tableClass?: string
+  hideEmpty?: boolean
+  hidePagination?: boolean
 }>()
+const emit = defineEmits<{ rowClick: [row: T, event: MouseEvent] }>()
 const page = defineModel<number>('page', { required: true })
 const pageSize = defineModel<number>('pageSize', { required: true })
 const selected = defineModel<string[]>('selected')
@@ -42,7 +53,9 @@ const storageKey = 'recruitment-table-' + props.tableId
 const defaults = (): Layout => ({
   order: props.columns.map(col => col.key),
   widths: {},
-  hidden: props.headerOnly ? [] : props.columns.filter(col => col.defaultHidden && !col.required).map(col => col.key),
+  hidden: props.headerOnly
+    ? []
+    : props.columns.filter(col => col.defaultHidden && !col.required).map(col => col.key),
 })
 const layout = ref<Layout>(defaults())
 const settingsOpen = ref(false)
@@ -61,8 +74,9 @@ const orderedColumns = computed(() =>
 const columns = computed(() =>
   orderedColumns.value.filter(column => !layout.value.hidden.includes(column.key)),
 )
+const leadingWidth = computed(() => selected.value || props.leadingColumn ? checkboxWidth : 0)
 const renderedWidths = computed(() => {
-  const space = viewportWidth.value - (selected.value ? checkboxWidth : 0)
+  const space = viewportWidth.value - leadingWidth.value
   const savedWidths = layout.value.widths
   const total = columns.value.reduce((sum, column) => sum + (savedWidths[column.key] ?? column.width), 0)
   const automatic = columns.value.filter(column => savedWidths[column.key] === undefined)
@@ -82,10 +96,15 @@ const renderedWidths = computed(() => {
   )
 })
 const tableWidth = computed(
-  () => (selected.value ? checkboxWidth : 0) + columns.value.reduce((sum, column) => sum + width(column), 0),
+  () => leadingWidth.value + columns.value.reduce((sum, column) => sum + width(column), 0),
 )
-const selectedCount = computed(() => props.rows.filter(row => selected.value?.includes(row.id)).length)
-const allSelected = computed(() => props.rows.length > 0 && selectedCount.value === props.rows.length)
+const selectableIds = computed(() =>
+  props.rows.filter(row => props.rowSelectable?.(row) ?? true).map(row => row.id),
+)
+const selectedCount = computed(() => selectableIds.value.filter(id => selected.value?.includes(id)).length)
+const allSelected = computed(
+  () => selectableIds.value.length > 0 && selectedCount.value === selectableIds.value.length,
+)
 const width = (column: Column) => renderedWidths.value[column.key] ?? column.width
 
 onMounted(() => {
@@ -113,7 +132,9 @@ try {
   if (Array.isArray(saved?.order)) {
     const keys = defaults().order
     const order = [...new Set(saved.order.filter(key => keys.includes(key)))]
-    const hideable = new Set(props.headerOnly ? [] : props.columns.filter(column => !column.required).map(column => column.key))
+    const hideable = new Set(
+      props.headerOnly ? [] : props.columns.filter(column => !column.required).map(column => column.key),
+    )
     const storedHidden = Array.isArray(saved.hidden) ? saved.hidden.filter(key => hideable.has(key)) : []
     // The previous layout stored every visible column in order and had no hidden field.
     layout.value.hidden = [
@@ -333,12 +354,8 @@ function scrollTable(event: KeyboardEvent) {
       type="checkbox"
       :checked="allSelected"
       :indeterminate="selectedCount > 0 && !allSelected"
-      @change="
-        toggleRows(
-          rows.map(row => row.id),
-          ($event.target as HTMLInputElement).checked,
-        )
-      "
+      :disabled="!selectableIds.length"
+      @change="toggleRows(selectableIds, ($event.target as HTMLInputElement).checked)"
     />
     全选当前页
   </label>
@@ -346,19 +363,22 @@ function scrollTable(event: KeyboardEvent) {
   <div
     ref="tableViewport"
     class="register-overflow"
-    :class="{ 'resizing-table': resizing, 'horizontal-table': horizontalTable }"
+    :class="[viewportClass, { 'resizing-table': resizing, 'horizontal-table': horizontalTable }]"
     tabindex="0"
-    :aria-label="label + '表格滚动区域'"
+    :role="viewportRole"
+    :aria-busy="tableClass ? busy : undefined"
+    :aria-label="viewportLabel ?? label + '表格滚动区域'"
     @keydown.self="scrollTable"
   >
     <table
       class="register-table"
+      :class="[tableClass, { 'extra-layout-table': tableClass }]"
       role="table"
       :aria-label="label"
       :style="{ '--register-table-width': tableWidth + 'px' }"
     >
       <colgroup>
-        <col v-if="selected" :style="{ width: checkboxWidth + 'px' }" />
+        <col v-if="leadingWidth" :style="{ width: leadingWidth + 'px' }" />
         <col v-for="column in columns" :key="column.key" :style="{ width: width(column) + 'px' }" />
       </colgroup>
       <thead role="rowgroup" @dragleave="leaveHeaders">
@@ -369,14 +389,14 @@ function scrollTable(event: KeyboardEvent) {
               aria-label="全选当前页"
               :checked="allSelected"
               :indeterminate="selectedCount > 0 && !allSelected"
-              :disabled="!rows.length"
-              @change="
-                toggleRows(
-                  rows.map(row => row.id),
-                  ($event.target as HTMLInputElement).checked,
-                )
-              "
+              :disabled="!selectableIds.length"
+              @change="toggleRows(selectableIds, ($event.target as HTMLInputElement).checked)"
             />
+          </th>
+          <th v-else-if="leadingWidth" class="check-column select-column" scope="col" role="columnheader">
+            <slot name="leading-header">
+              <input class="readonly-selection" type="checkbox" aria-label="当前列表不支持批量选择" disabled />
+            </slot>
           </th>
           <th
             v-for="column in columns"
@@ -420,36 +440,46 @@ function scrollTable(event: KeyboardEvent) {
           v-for="row in rows"
           :key="row.id"
           :data-record-id="row.id"
-          :class="{ 'selected-row': selected?.includes(row.id) }"
+          :class="[rowClass?.(row), { 'selected-row': selected?.includes(row.id) }]"
+          @click="emit('rowClick', row, $event)"
         >
           <td v-if="selected" role="cell" class="check-column" data-column="check">
             <label>
               <input
                 type="checkbox"
-                :aria-label="'选择 ' + row.id"
+                :aria-label="props.rowSelectionLabel?.(row) ?? '选择 ' + row.id"
+                :disabled="!selectableIds.includes(row.id)"
                 :checked="selected.includes(row.id)"
                 @change="toggleRows([row.id], ($event.target as HTMLInputElement).checked)"
               />
               <span class="mobile-cell-label" aria-hidden="true">选择记录</span>
             </label>
           </td>
+          <td v-else-if="leadingWidth" role="cell" class="check-column select-column" data-column="check">
+            <slot name="leading-cell" :row="row">
+              <input class="readonly-selection" type="checkbox" aria-label="此行不可选择" disabled />
+            </slot>
+          </td>
           <td v-for="column in columns" :key="column.key" role="cell" :data-column="column.key">
-            <span v-if="!horizontalTable" class="mobile-cell-label" aria-hidden="true">{{ column.label }}</span>
+            <span v-if="!horizontalTable" class="mobile-cell-label" aria-hidden="true">{{
+              column.label
+            }}</span>
             <slot name="cell" :row="row" :column="column.key" />
           </td>
         </tr>
       </tbody>
     </table>
+    <slot name="viewport-footer" />
   </div>
 
-  <div v-if="!rows.length" class="register-empty">
+  <div v-if="!rows.length && !hideEmpty" class="register-empty">
     <Files aria-hidden="true" />
     <p>{{ busy ? '正在读取记录…' : empty }}</p>
     <slot v-if="!busy" name="empty" />
   </div>
 
   <slot v-if="$slots.pagination" name="pagination" />
-  <footer v-else class="register-pagination">
+  <footer v-else-if="!hidePagination" class="register-pagination">
     <span>{{
       total
         ? '第 ' +
@@ -492,6 +522,11 @@ function scrollTable(event: KeyboardEvent) {
 </template>
 
 <style scoped>
+.register-table.extra-layout-table { width: var(--register-table-width); min-width: 0; }
+.register-table.extra-layout-table :is(th[data-column], td[data-column]):not(.select-column) {
+  padding-inline-start: var(--record-cell-inset);
+  text-align: start;
+}
 .column-settings {
   display: inline-flex;
   gap: 4px;
@@ -535,5 +570,9 @@ function scrollTable(event: KeyboardEvent) {
     padding: 5px 10px;
     gap: 4px 6px;
   }
+}
+.readonly-selection {
+  margin: 0;
+  pointer-events: none;
 }
 </style>

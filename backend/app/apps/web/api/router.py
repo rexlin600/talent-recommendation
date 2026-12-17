@@ -16,6 +16,7 @@ from app.apps.web.api.recommendation.routes import router as recommendation_rout
 from app.apps.web.api.resume.routes import router as resume_router
 from app.apps.web.api.talent.ownership import router as talent_ownership_router
 from app.apps.web.api.talent.routes import router as talent_router
+from app.apps.web.api.talent_portrait.fact_review import router as talent_fact_router
 from app.apps.web.api.talent_portrait.routes import router as talent_portrait_router
 
 api_router = APIRouter(prefix="/v1")
@@ -29,6 +30,7 @@ api_router.include_router(job_portrait_router)
 api_router.include_router(talent_router)
 api_router.include_router(talent_ownership_router)
 api_router.include_router(talent_portrait_router)
+api_router.include_router(talent_fact_router)
 api_router.include_router(recommendation_router)
 api_router.include_router(knowledge_management_router)
 api_router.include_router(knowledge_operations_router)

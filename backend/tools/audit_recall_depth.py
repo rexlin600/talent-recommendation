@@ -247,13 +247,17 @@ _HIT_FIELDS = (
     "rank",
     "score",
     "query_type",
-    "tenant_id",
-    "talent_id",
-    "profile_version",
-    "generation",
-    "scope_id",
+    "resume_id",
+    "experience_id",
     "scope_type",
-    "input_hash",
+    "education_level",
+    "work_months",
+    "gender_code",
+    "birth_year",
+    "birth_month",
+    "current_city_codes",
+    "expected_city_codes",
+    "city_complete",
     "job_scope_id",
     "job_input_hash",
     "job_generation",
@@ -283,13 +287,12 @@ def _load_lanes(settings, lanes):
     with VectorStore(settings) as vectors:
         for jobs in itertools.batched(lanes, 32):
             queries = {
-                (str(row["job_id"]), row["id"], row["input_hash"]): row[
-                    "embedding_text"
-                ]
-                for row in vectors.query("job", 0, list(map(int, jobs)))
-                if row["generation"] == lanes[str(row["job_id"])]["generation"]
-                and row["model_version"] == settings.dashscope_embedding_model
-                and row["embedding_version"] == settings.vector_embedding_version
+                (
+                    str(row["job_id"]),
+                    row["id"],
+                    hashlib.sha256(row["content"].encode()).hexdigest(),
+                ): row["content"]
+                for row in vectors.query("job", list(map(int, jobs)))
             }
             for job in jobs:
                 for lane in lanes[job]["rows"]:
@@ -321,8 +324,8 @@ def _neighbors(store, doc, capture, replay):
         return
     digest = es_live.fingerprint(
         [
-            doc["tenant_id"],
             doc["job_id"],
+            str(store.today),
             doc["generation"],
             doc["proof_key"],
             doc["vector_count"],
@@ -332,7 +335,7 @@ def _neighbors(store, doc, capture, replay):
         ]
     )
     if capture is not None:
-        batch = milvus_live.begin(store.settings, doc)
+        batch = milvus_live.begin(store.settings, doc, as_of=store.today)
         stats = FunnelCounts()
         rows = batch.collect(stats, doc)
         if (

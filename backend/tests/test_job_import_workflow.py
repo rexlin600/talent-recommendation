@@ -17,7 +17,12 @@ from app.common.constants.job_constants import (
     JOB_CLOUD_PARSER_VERSION,
     MAX_JOB_TEXT,
 )
-from app.common.enums.job_enums import JobIngestMethod, JobParseStatus, JobQualityStatus
+from app.common.enums.job_enums import (
+    JobIngestMethod,
+    JobParseStatus,
+    JobQualityStatus,
+    JobStatus,
+)
 from app.common.util.database_util import database_now
 from app.core.config import Settings
 from app.core.database.engine import database_engine
@@ -410,6 +415,9 @@ class JobImportTests(unittest.TestCase):
             url.replace("/v1/jobs/", "/v1/parsing/records/job/") + "/history"
         ).json()["data"]
         self.assertEqual(pending["jdText"], raw)
+        self.assertEqual(
+            self.http.get(url).json()["data"]["job"]["status"], JobStatus.PENDING
+        )
         self.assertEqual(pending["attempts"][0]["status"], JobParseStatus.PENDING)
         self.assertIsNone(pending["attempts"][0]["snapshot"])
         self.assertEqual(self.http.get(pending["originalUrl"]).content, raw.encode())
@@ -417,9 +425,9 @@ class JobImportTests(unittest.TestCase):
             self.worker.dispatch(1, 180, task_id=int(receipt["taskId"]))["succeeded"],
             1,
         )
-        self.assertEqual(
-            self.http.get(url).json()["data"]["profile"]["title"], "数据工程师"
-        )
+        finished = self.http.get(url).json()["data"]
+        self.assertEqual(finished["job"]["status"], JobStatus.DRAFT)
+        self.assertEqual(finished["profile"]["title"], "数据工程师")
         [completed] = self.http.get(
             url.replace("/v1/jobs/", "/v1/parsing/records/job/") + "/history"
         ).json()["data"]
@@ -485,10 +493,13 @@ class JobImportTests(unittest.TestCase):
         owner = "fenced-worker"
         attempt = self.worker._claim(owner, 180, None, int(retry["task_id"]))
         self.assertIsNotNone(attempt)
+        running = self.http.get(url).json()["data"]["job"]
+        self.assertEqual(running["status"], JobStatus.PARSING)
+        self.assertGreater(running["editToken"], originals["job"]["editToken"])
         changed = self.http.put(
             f"{url}/facts",
             json={
-                "editToken": originals["job"]["editToken"],
+                "editToken": running["editToken"],
                 "profile": {"title": "人工核对后的岗位名"},
             },
         )

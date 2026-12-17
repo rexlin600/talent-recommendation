@@ -36,7 +36,6 @@ class StoredCriterionTests(unittest.TestCase):
 def publication(**changes):
     fields = {
         "id": 5,
-        "tenant_id": 0,
         "now": datetime(2026, 6, 1, 8),
         "facts_token": 3,
         "status": JobStatus.RECRUITING,
@@ -98,7 +97,6 @@ class RecommendationJobDocuments(unittest.TestCase):
         with self.assertRaises(BusinessError) as cm:
             projects.require_job(self.store, 5)
         self.assertEqual(cm.exception.code, ErrorCode.VERSION_CONFLICT)
-        self.assertFalse(jobs.active_job(dict(doc, tenant_id=1), self.store.now))
         self.store.now = datetime(2026, 6, 1, 0, 0, 1, tzinfo=UTC)
         self.assertFalse(jobs.active_job(doc, self.store.now))
         with self.assertRaises(BusinessError):
@@ -170,6 +168,7 @@ class RecommendationJobDocuments(unittest.TestCase):
             patch.object(
                 jobs, "read_job_requirements", return_value=(header, requirements)
             ),
+            patch("app.services.recommendation.plan.latest", return_value=None),
             patch.object(jobs, "current_lexicon_version", return_value=9),
             patch.object(jobs, "requirement_expansions", return_value=expansions),
             patch.object(jobs, "approved_skill_refs", return_value=["s1"]),
@@ -208,7 +207,6 @@ class RecommendationJobDocuments(unittest.TestCase):
         self.assertEqual(query["from_"], 20)
         self.assertFalse(query["allow_partial_search_results"])
         filters = query["query"]["bool"]["filter"]
-        self.assertIn({"term": {"tenant_id": 0}}, filters)
         self.assertIn({"term": {"status": 2}}, filters)
         for clause, name in zip(
             filters[-1]["bool"]["should"],

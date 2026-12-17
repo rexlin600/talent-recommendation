@@ -29,6 +29,9 @@ class GovernanceCatalog(ApiModel):
     manual: int = Field(description="待人工核对的不同原词数")
     mapped: int = Field(description="已自动绑定标准词的来源数")
     ignored: int = Field(description="已自动忽略的来源数")
+    source_counts: dict[str, int] = Field(
+        description="该词库按处理状态统计的有效来源数，包含 Judge 和直接归一子集"
+    )
 
 
 class GovernanceOverview(ApiModel):
@@ -123,7 +126,10 @@ class DirectoryResult(ApiModel):
 
     total: int = Field(description="符合查询条件的总条数")
     items: list[DirectoryEntry] = Field(alias="list", description="当前结果包含的明细")
-    catalogs: dict[str, int] = Field(description="各词库尚未删除的条目数量")
+    catalogs: dict[str, int] = Field(description="各词库符合当前状态且未删除的条目数量，不受当前词库、搜索或分页影响")
+    state_counts: dict[str, int] = Field(
+        description="在当前目录和其他筛选条件下，忽略状态筛选和分页的各状态词条数"
+    )
     skill_kind_counts: dict[str, int] | None = Field(
         default=None, description="仅技能库返回。按类别统计符合其他筛选条件的词条数"
     )
@@ -143,6 +149,19 @@ class SourceSuggestion(ApiModel):
     model_config = ConfigDict(extra="allow")
     candidates: list[SourceCandidate] = Field(description="可选的标准词引用与名称")
     action: str | None = Field(default=None, description="建议的审核处理动作")
+
+
+class AutomaticReviewSummary(ApiModel):
+    """当前分页项关联的同类处理回执。"""
+
+    code: Literal[
+        "not_recorded", "protected", "request_http", "request_timeout",
+        "request_transport", "processing_error", "no_decision", "deferred", "write_conflict",
+    ] = Field(description="自动审核处理状态")
+    count: int = Field(description="本组处理记录数")
+    http_status: int | None = Field(None, description="下游接口响应状态码")
+    attempted_at: str | None = Field(None, description="最近一次尝试时间")
+    retry_at: str | None = Field(None, description="下次重试时间")
 
 
 class DirectorySource(ApiModel):
@@ -198,6 +217,9 @@ class DirectorySource(ApiModel):
     )
     suggestion: SourceSuggestion | None = Field(description="供人工审核参考的建议")
     reason: str | None = Field(description="审核决定或处理结果的依据")
+    automatic_review: list[AutomaticReviewSummary] | None = Field(
+        default=None, description="待自动处理列表的脱敏审核回执，按结果归类"
+    )
     qualifiers: list[str] = Field(
         description="词条适用限定，如学历层次、技能类型或发证机构"
     )
@@ -206,6 +228,9 @@ class DirectorySource(ApiModel):
     )
     revision: int = Field(description="当前记录修订号，更新时需校验")
     updated_at: str = Field(description="最近修改时间")
+    source_version: str | None = Field(
+        default=None, description="画像技能来源的当前发布版本；仅显式逐来源操作使用"
+    )
 
 
 class DirectorySources(ApiModel):

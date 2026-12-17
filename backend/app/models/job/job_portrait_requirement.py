@@ -97,6 +97,11 @@ job_portrait_requirement = _table(
         mysql.JSON(none_as_null=True),
         comment="人工校准的变更前内容及操作审计",
     ),
+    Column(
+        "rule_spec",
+        mysql.JSON(none_as_null=True),
+        comment="带版本的条件用途、受控比较式、范围与证据要求",
+    ),
     Column("legacy_table", _ascii(32), comment="迁移前条件所在的历史表名"),
     Column("legacy_id", mysql.BIGINT(), comment="迁移前条件的历史记录 ID"),
     comment="按岗位画像版本发布的岗位条件及启用用途",

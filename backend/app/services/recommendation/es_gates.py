@@ -9,7 +9,8 @@ from datetime import date
 from math import ceil, floor
 
 from app.common.enums.recommendation_enums import RecommendationDecision
-from app.common.util.region_util import regions_agree
+from app.common.util.region_util import MUNICIPALITIES, regions_agree
+from app.common.util.work_duration import year_month
 from app.services.job.portrait.facts import MINIMUM_EDUCATION
 from app.services.recommendation.demographic_qualification import PublishedDemographics
 from app.services.recommendation.early_proof import (
@@ -19,6 +20,7 @@ from app.services.recommendation.early_proof import (
     predicates,
 )
 from app.services.recommendation.job_fit import (
+    _ACADEMIC,
     Criterion,
     compare_criteria,
     has_source_evidence,
@@ -31,7 +33,7 @@ from app.services.talent.profile.facet_projection import PublishedMatchFacts
 
 # Bump on changes to the predicates or their evidence semantics. Old editions
 # keep their normal live check while the projections are republished.
-GATE_VERSION = 4
+GATE_VERSION = 5
 _STAGES = {
     "实习生": "intern",
     "应届生": "graduate",
@@ -43,6 +45,7 @@ GATE_FIELDS = {
     "gate_version": {"type": "integer"},
     "gate_denials": {"type": "keyword"},
     "gate_months": {"type": "integer"},
+    "ongoing_confirmed_ym": {"type": "integer"},
     "gate_travel_days": {"type": "integer"},
     "gate_regions": {"type": "keyword"},
     "gate_intent_regions": {"type": "keyword"},
@@ -124,7 +127,7 @@ def _city_precision(code):
     return (
         len(code or "") == 6
         and code.isdigit()
-        and (not code.endswith("0000") or code[:2] in {"11", "12", "31", "50"})
+        and (not code.endswith("0000") or code in MUNICIPALITIES)
     )
 
 
@@ -177,6 +180,8 @@ def gate_projection(
         denied.add("months")
     else:
         doc["gate_months"] = facts.total_work_months
+    if facts.ongoing_confirmed_ym:
+        doc["ongoing_confirmed_ym"] = facts.ongoing_confirmed_ym
     regions = _location(facts, basics)
     if regions == []:
         denied.add("residence")
@@ -192,6 +197,59 @@ def gate_projection(
         denied.add("travel")
     doc["gate_denials"] = sorted(denied)
     return doc
+
+
+def demographic_bound(rule):
+    """Only independent, mandatory demographics may exclude a candidate."""
+    if (
+        not rule.required
+        or not rule.demographic
+        or rule.experience_group
+        or rule.same_experience
+        or rule.recency_months
+        or rule.acceptance_options
+        or rule.options
+        or unrestricted_requirement(rule.text)
+    ):
+        return
+    return rule.demographic
+
+
+def basic_bounds(rule):
+    """Yield comparable scalar conflicts for both ES and Milvus."""
+    if (
+        rule.experience_group
+        or rule.same_experience
+        or rule.recency_months
+        or rule.acceptance_options
+        or rule.demographic
+    ):
+        return
+    if rule.options:
+        if rule.operator == "all" and all(r.kind == "years" for r in rule.options):
+            for child in rule.options:
+                yield from basic_bounds(child)
+        return
+    if unrestricted_requirement(rule.text):
+        return
+    if rule.kind == "degree" and rule.facet_code in (None, "BASIC.EDU_LEVEL"):
+        minimum = _ACADEMIC.get(norm(rule.subject))
+        if minimum is not None:
+            yield "education_level", "lt", minimum
+    elif (
+        rule.kind == "years"
+        and rule.facet_code in (None, "BASIC.WORK_MONTHS")
+        and rule.subject in {"工作经验", "总工龄"}
+        and not rule.max_soft
+    ):
+        months = rule.months_threshold
+        if months is None and rule.years is not None:
+            months = rule.years * 12
+        if months is not None:
+            if rule.maximum:
+                yield "work_months", "gt", floor(months)
+            else:
+                yield "work_months", "lt", ceil(months)
 
 
 def _independent(criteria):
@@ -268,27 +326,30 @@ def residence_groups(criteria):
             yield frozenset(item.ref for item in parts)
 
 
+def city_code(code):
+    return _city_precision(code) and code.endswith("00")
+
+
+def city_groups(criteria):
+    """Only coded city-level choices with both sources can veto a candidate."""
+    for rule in criteria:
+        if city_choice(rule) and all(city_code(t.ref) for t in rule.options):
+            yield (
+                {t.ref for t in rule.options if t.kind == "current_location"},
+                {t.ref for t in rule.options if t.kind == "expected_city"},
+            )
+
+
 def _residence_denials(criteria):
     """03 only rejects a comparable, known conflicting residence.
 
     A confirmed absence of required evidence is a 05 qualification failure,
     not a known different city. Keep alternatives together.
     """
-    for rule in criteria:
-        if not city_choice(rule):
-            continue
-        # District targets, incomplete paths and literal locations require
-        # comparison at the exact declared precision, never this city mask.
-        if not all(
-            _city_precision(t.ref) and t.ref.endswith("00") for t in rule.options
-        ):
-            continue
+    for current, intended in city_groups(criteria):
         clauses = [
-            {"terms": {field: sorted({t.ref for t in rule.options if t.kind == kind})}}
-            for field, kind in (
-                ("gate_regions", "current_location"),
-                ("gate_intent_regions", "expected_city"),
-            )
+            {"terms": {"gate_regions": sorted(current)}},
+            {"terms": {"gate_intent_regions": sorted(intended)}},
         ]
         yield (
             "工作城市",
@@ -322,6 +383,22 @@ def residence_denials(criteria, *, reasons=None):
         if reasons is not None:
             reasons.setdefault(label, []).append(query)
         yield query
+
+
+def months_conflict(field, op, limit, today):
+    # A lower bound below the minimum is inconclusive after the last known
+    # month of ongoing work. The verifier checks the exact shortfall.
+    conflict = {"range": {field: {op: limit}}}
+    if op != "lt":
+        return conflict
+    return {
+        "bool": {
+            "filter": [conflict],
+            "must_not": [
+                {"range": {"ongoing_confirmed_ym": {"lt": year_month(today)}}}
+            ],
+        }
+    }
 
 
 def _denials(criteria, today):
@@ -366,8 +443,10 @@ def _denials(criteria, today):
                 months = rule.years * 12
             if months is not None:
                 yield "工作年限", "months"
-                bound = {"gt": floor(months)} if rule.maximum else {"lt": ceil(months)}
-                yield "工作年限", {"range": {"gate_months": bound}}
+                op, value = (
+                    ("gt", floor(months)) if rule.maximum else ("lt", ceil(months))
+                )
+                yield "工作年限", months_conflict("gate_months", op, value, today)
         elif rule.kind == "current_location":
             yield "所在地", "residence"
             if len(rule.ref or "") == 6 and rule.ref.isdigit():

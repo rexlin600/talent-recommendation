@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 from uuid import uuid4
 
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, literal, select, text
 
 from app.dao.knowledge.directory import detail, directory, sources
 from app.exception.errors import BusinessError
@@ -95,17 +95,84 @@ class ManagementTests(unittest.TestCase):
             knowledge_governance_mode="off", knowledge_model_review_enabled=False
         )
         with self.engine.connect() as c:
-            self.assert_response(GovernanceOverview, overview(c, settings))
+            totals = overview(c, settings)
+            self.assert_response(GovernanceOverview, totals)
+            for state in ("manual", "pending", "mapped", "ignored"):
+                self.assertEqual(
+                    sum(row["sourceCounts"][state] for row in totals["catalogs"]),
+                    totals["status"].get(state, {}).get("occurrences", 0),
+                )
+            for kind in ("judge", "direct"):
+                self.assertEqual(
+                    sum(row["sourceCounts"][kind] for row in totals["catalogs"]),
+                    totals[f"{kind}MappedOccurrences"],
+                )
             self.assert_response(
                 DirectorySources, sources(c, SourcesQuery(), current_sources(c))
             )
 
-    def new(self, letter):
+    def test_mapping_source_uses_canonical_lifecycle_and_keeps_outcome_snapshot(self):
+        industry = self.new("行业", "industry")
+        ref = self.new("岗位", "position", relations={"industry_json": [industry]})
+        with self.engine.begin() as c:
+            occurrence_id = c.execute(text(
+                "INSERT INTO ops_kb_mapping_occurrence "
+                "(subject_type,subject_id,path,source_field,catalog,original,term_key,qualifiers,"
+                "context,status,reference,is_active) VALUES "
+                "('job',1,:path,'title','position','合成来源',:key,JSON_ARRAY(),"
+                "'','mapped',:reference,1)"
+            ), {"path": "test.source." + self.prefix, "key": self.prefix, "reference": ref}).lastrowid
+            c.execute(text(
+                "UPDATE ops_kb_mapping_occurrence SET target_name_snapshot='决策时历史名称', "
+                "decision_action='bind', decision_source='manual' WHERE id=:id"
+            ), {"id": occurrence_id})
+            eligible_ids = select(
+                literal(occurrence_id).label("id"), literal("合成岗位").label("owner"),
+                literal(True).label("confirmed"), literal(0).label("revision"),
+                literal(None).label("source_version"),
+            ).cte("synthetic_canonical_source")
+            view = sources(c, SourcesQuery(catalog="position", status="mapped"), eligible_ids)
+            self.assertEqual(view["total"], 1)
+            self.assertEqual(view["list"][0]["reference"], ref)
+            self.assertEqual(view["list"][0]["targetTable"], "kb_position")
+            self.assertEqual(view["list"][0]["targetName"], "决策时历史名称")
+            pending = sources(c, SourcesQuery(catalog="position", status="pending"), eligible_ids)
+            self.assertEqual(pending["total"], 0)
+
+    def test_company_search_matches_chinese_names_aliases_and_ascii_codes(self):
+        label = "合成企业" + self.prefix
+        alias = "公开简称" + self.prefix
+        internal = "CO" + self.prefix[:12].upper()
+        credit = "91" + self.prefix[:16].upper()
+        with self.engine.begin() as c:
+            company_id = c.execute(
+                text(
+                    "INSERT INTO kb_company "
+                    "(company_name,company_code,unified_code,aliases,state) "
+                    "VALUES (:name,:internal,:credit,JSON_ARRAY(:alias),1)"
+                ),
+                {"name": label, "internal": internal, "credit": credit, "alias": alias},
+            ).lastrowid
+            ids = current_sources(c, "company")
+            for word in (label, alias, internal, credit, credit.lower(), str(company_id)):
+                with self.subTest(word=word):
+                    result = directory(c, DirectoryQuery(catalog="company", q=word), ids)
+                    self.assertEqual(result["total"], 1)
+                    self.assertEqual(result["list"][0]["reference"], str(company_id))
+            missing = directory(c, DirectoryQuery(catalog="company", q="未匹配" + self.prefix), ids)
+            self.assertEqual(missing["total"], 0)
+
+    def new(self, letter, catalog="skill", *, term=None, **values):
         body = CreateEntry(
-            catalog="skill",
+            catalog=catalog,
             request_key=uuid4(),
-            term={"label": self.prefix + letter, "qualifier": "SKILL"},
+            term={
+                "label": self.prefix + letter,
+                **({"qualifier": "SKILL"} if catalog == "skill" else {}),
+                **(term or {}),
+            },
             reason="管理单测",
+            **values,
         )
         with self.engine.connect() as c:
             result = create(c, body, self.actor)
@@ -113,12 +180,16 @@ class ManagementTests(unittest.TestCase):
             self.assertEqual(create(c, body, self.actor), result)
             return result["reference"]
 
-    def modify(self, ref, action="edit", **values):
+    def read_entry(self, catalog, ref):
         with self.engine.connect() as c:
-            item = detail(c, "skill", ref, current_sources(c, "skill"))
+            item = detail(c, catalog, ref, current_sources(c, catalog))
             self.assert_response(DirectoryDetail, item)
+            return item
+
+    def modify(self, ref, action="edit", *, catalog="skill", **values):
+        item = self.read_entry(catalog, ref)
         request = ChangeTerm(
-            catalog="skill",
+            catalog=catalog,
             reference=ref,
             revision=item["revision"],
             version=item["version"],
@@ -132,6 +203,113 @@ class ManagementTests(unittest.TestCase):
             self.assert_response(ChangedTerm, result)
             self.assertEqual(change(c, request, self.actor), result)
             return request, result
+
+    def test_edit_business_fields_without_replacing_other_values(self):
+        industry = self.new("行业", "industry")
+        position = self.new(
+            "岗位",
+            "position",
+            relations={"industry_json": [industry]},
+            attributes={"description": "原岗位职责"},
+        )
+        _, result = self.modify(
+            position, catalog="position", attributes={"source": 10, "level_no": 2}
+        )
+        self.assertEqual(result["before"], {"source": 100, "level_no": 1})
+        self.assertEqual(result["after"], {"source": 10, "level_no": 2})
+        row = self.read_entry("position", position)
+        self.assertEqual(row["fields"]["description"], "原岗位职责")
+        self.assertEqual(row["relations"]["industry_json"]["refs"], [industry])
+        for invalid in (
+            {"concept_code": "ZW0000000001"},
+            {"source": 99},
+            {"level_no": 3},
+            {"level_no": None},
+            {"school_category": "本科"},
+        ):
+            with self.subTest(invalid=invalid), self.assertRaises(BusinessError):
+                self.modify(position, catalog="position", attributes=invalid)
+        with self.assertRaises(BusinessError):
+            self.modify(
+                position, "disable", catalog="position", attributes={"source": 12}
+            )
+        self.assertEqual(self.read_entry("position", position), row)
+
+        skill = self.new("技能")
+        _, result = self.modify(
+            skill, attributes={"skill_kind": "TOOL"}, description="工具说明"
+        )
+        self.assertEqual(
+            result["after"], {"description": "工具说明", "skill_kind": "TOOL"}
+        )
+        with self.assertRaises(BusinessError):
+            self.modify(skill, attributes={"skill_kind": "INVALID"})
+        self.modify(skill, description="")
+        self.assertNotIn("description", self.read_entry("skill", skill)["fields"])
+
+    def test_edit_school_fields_and_major_school_references(self):
+        first = self.new("院校一", "school", attributes={"is_985": 1, "is_211": 1})
+        second = self.new("院校二", "school")
+        self.modify(first, catalog="school", attributes={"is_985": None, "is_211": 0})
+        school = self.read_entry("school", first)
+        self.assertNotIn("is_985", school["fields"])
+        self.assertEqual(school["fields"]["is_211"], 0)
+        with self.assertRaises(BusinessError):
+            self.modify(first, catalog="school", attributes={"school_code": "00000"})
+        major = self.new(
+            "专业",
+            "major",
+            term={"qualifier": "本科"},
+            relations={"school_json": [first]},
+        )
+        row = self.read_entry("major", major)
+        self.assertEqual(row["relations"]["school_json"]["refs"], [first])
+        self.assertEqual(
+            row["fields"]["school_json"], [school["fields"]["school_code"]]
+        )
+        self.modify(
+            major,
+            catalog="major",
+            attributes={"catalog_kind": None},
+            relations={"school_json": [second, first, second]},
+        )
+        row = self.read_entry("major", major)
+        self.assertNotIn("catalog_kind", row["fields"])
+        self.assertEqual(row["relations"]["school_json"]["refs"], [second, first])
+        self.assertEqual(
+            row["relations"]["school_json"]["labels"],
+            [self.prefix + "院校二", self.prefix + "院校一"],
+        )
+        self.modify(major, catalog="major", relations={"school_json": []})
+        self.assertEqual(self.read_entry("major", major)["fields"]["school_json"], [])
+
+    def test_switch_certificate_validity_unit_with_explicit_clear(self):
+        ref = self.new(
+            "证书",
+            "certificate",
+            term={"qualifier": "机构甲", "certificate_type": 2},
+            attributes={"validity_months": 0},
+        )
+        for invalid in (
+            {"validity_days": 60},
+            {"certificate_type": 4},
+            {"issuer_name": None},
+        ):
+            with self.subTest(invalid=invalid), self.assertRaises(BusinessError):
+                self.modify(ref, catalog="certificate", attributes=invalid)
+        attributes = {
+            "validity_months": None,
+            "validity_days": 60,
+            "usage_scope": 2,
+            "issuer_name": "机构乙",
+            "certificate_type": 3,
+        }
+        _, result = self.modify(ref, catalog="certificate", attributes=attributes)
+        self.assertEqual(result["before"]["validity_months"], 0)
+        self.assertEqual(result["after"], attributes)
+        fields = self.read_entry("certificate", ref)["fields"]
+        self.assertNotIn("validity_months", fields)
+        self.assertEqual(fields["validity_days"], 60)
 
     def test_alias_relationship_scope_stale_cycle_and_disable(self):
         a, b = self.new("甲"), self.new("乙")

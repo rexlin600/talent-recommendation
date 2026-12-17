@@ -20,6 +20,7 @@ from app.common.util.datetime_util import api_time
 from app.common.util.portrait_version import newer_generator, supported_generator
 from app.common.util.work_pattern_util import is_simple_travel_condition
 from app.core.search.events import changed
+from app.dao.job import scoring
 from app.dao.job.archive import JobDAO
 from app.dao.job.occupational_target import read_occupational_target
 from app.dao.job.requirements import (
@@ -28,6 +29,7 @@ from app.dao.job.requirements import (
     requirement_uses,
 )
 from app.dao.knowledge.catalog import current_lexicon_version
+from app.dao.knowledge.fact_references import require_active, unavailable_requirements
 from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError
 from app.models.job import (
@@ -49,6 +51,7 @@ from app.schemas.job.portrait import (
 )
 from app.services.job.knowledge import JobRegions, resolve_job_industry_name
 from app.services.job.portrait.basic_requirements import basic_requirements
+from app.services.job.portrait.condition_rules import check_manual_rule, recall_methods
 from app.services.job.portrait.facts import (
     MINIMUM_EDUCATION,
     PRODUCER_VERSION,
@@ -89,6 +92,7 @@ from app.services.job.portrait.rules import (
     term_label,
     typed_problem,
 )
+from app.services.job.portrait.scoring import migration_review, score_policy
 from app.services.knowledge.skill_candidates import (
     job_skill_observations,
     publish_skill_candidates,
@@ -148,6 +152,7 @@ def _semantic(row):
         "tier": canonical_portrait_tier(row["tier"]) if row.get("tier") else None,
         "rule": rule,
         "experience_group": row.get("experience_group"),
+        "rule_spec": row.get("rule_spec"),
     }
 
 
@@ -241,25 +246,22 @@ def _validate_target_use(row, target):
 
 def _recruiting_job():
     recruiting = job_basic.c
-    return exists(
+    return (job.c.status == JobStatus.RECRUITING) & exists(
         select(recruiting.id).where(
             recruiting.job_id == job.c.id,
-            recruiting.status == JobStatus.RECRUITING,
             recruiting.is_deleted == 0,
         )
     ).correlate(job)
 
 
 class JobPortraitDAO:
-    def __init__(self, connection: Connection, tenant_id: int = 0):
+    def __init__(self, connection: Connection):
         self.connection = connection
-        self.tenant_id = tenant_id
 
     def _head(self, job_id: int, *, lock=False, recruiting_only=False):
         j = job.c
         stmt = select(j.id, j.facts_token).where(
             j.id == job_id,
-            j.tenant_id == self.tenant_id,
             j.is_deleted == 0,
             j.parse_snapshot_id.is_not(None),
             j.confirmed_at.is_not(None),
@@ -276,7 +278,6 @@ class JobPortraitDAO:
         j, p = job.c, job_portrait.c
         query = select(j.id).where(
             j.id == p.job_id,
-            j.tenant_id == self.tenant_id,
             j.is_deleted == 0,
             j.facts_token == p.facts_token,
             j.parse_snapshot_id.is_not(None),
@@ -287,7 +288,7 @@ class JobPortraitDAO:
         return query.correlate(job_portrait).exists()
 
     def _prepare(self, job_id: int) -> PortraitInputs | None:
-        data = JobDAO(self.connection, self.tenant_id).read_current_fact(job_id)
+        data = JobDAO(self.connection).read_current_fact(job_id)
         if data is None:
             return None
         fact = data["profile"]
@@ -529,7 +530,6 @@ class JobPortraitDAO:
             .where(
                 supported_generator(p.producer_version, PRODUCER_VERSION),
                 supported_generator(p.published_producer_version, PRODUCER_VERSION),
-                j.tenant_id == self.tenant_id,
                 j.is_deleted == 0,
                 j.parse_snapshot_id.is_not(None),
                 j.confirmed_at.is_not(None),
@@ -583,7 +583,14 @@ class JobPortraitDAO:
         items = read_job_requirements_version(
             self.connection, row["id"], row["change_token"]
         )
+        migration = migration_review(items, row["change_token"])
+        policy = (
+            score_policy(items, scoring.latest(self.connection, row["job_id"]))
+            if row["change_token"]
+            else None
+        )
         items = [selection_row(item) for item in items]
+        unavailable = set(unavailable_requirements(self.connection, items))
         for item in items:
             if (
                 not item["adjustment"]
@@ -597,8 +604,16 @@ class JobPortraitDAO:
             item["required_for_recommendation"] = published_hard_requirement(item)
             item["education_allowance"] = education_allowance(item)
             item["can_convert"] = _can_convert_review(item)
+            item["recall_methods"], item["coverage_status"] = recall_methods(item)
+            if str(item["id"]) in unavailable:
+                item["recall_methods"] = ["待核实"]
+                item["coverage_status"] = (
+                    "目录词条已停用，请重新绑定。当前不单独检索或给分。"
+                )
         notices = []
         return {key: row[key] for key in _EXPOSED} | {
+            "score_policy": policy,
+            "migration_review": migration,
             "calibration_notices": notices,
             "job_profile_id": row["id"],
             "finished_at": api_time(row["finished_at"]),
@@ -624,12 +639,79 @@ class JobPortraitDAO:
             and row["state"] in (JobPortraitState.QUEUED, JobPortraitState.RUNNING),
         }
 
-    def _editable_publication(self, job_id, expected_change_token):
+    def save_policy(self, job_id, body, actor):
+        head = self._head(job_id, lock=True, recruiting_only=True)
+        profile = self._profile(job_id, lock=True)
+        if (
+            not head
+            or not profile
+            or profile["facts_token"] != head["facts_token"]
+            or profile["is_deleted"]
+        ):
+            raise _conflict("未找到当前已生效的招聘岗位画像。")
+        saved = scoring.save(self.connection, job_id, profile, body, actor)
+        return self._public(profile), saved
+
+    def confirm_migration(self, job_id, body, actor):
+        current = self._editable_publication(
+            job_id, body.expected_change_token, confirming=True
+        )
+        review = current["migration_review"]
+        if (
+            not review
+            or review["digest"] != body.migration_digest
+            or current["score_policy"]["version"] != body.expected_policy_version
+        ):
+            raise _conflict("迁移差异或策略版本已变化，请刷新后重新确认。")
+        proposed = {
+            item["requirement_id"]: item["proposed_use"] for item in review["changes"]
+        }
+        token = uuid4().hex
+        rows = read_job_requirements_version(
+            self.connection, current["id"], body.expected_change_token
+        )
+        for item in rows:
+            if use := proposed.get(str(item["id"])):
+                # Keep every original proof and the parent expression in this revision.
+                item.update(
+                    tier="tag" if use == "review" else "preferred", use_gate=False
+                )
+                if use == "review":
+                    item["rule_spec"] = {
+                        "version": 1,
+                        "purpose": "review",
+                        "allow_recall": False,
+                    }
+                item.update(
+                    legacy_table="job_portrait_requirement", legacy_id=item["id"]
+                )
+        versions = self._publish_conditions(
+            current["id"], job_id, token, rows, actor, resolve=False, confirming=True
+        )
+        self.connection.execute(
+            update(job_portrait)
+            .where(job_portrait.c.id == current["id"])
+            .values(
+                change_token=token,
+                is_calibrated=1,
+                updated_by=actor,
+                finished_at=database_now(self.connection),
+                state=JobPortraitState.READY,
+                locked_by=None,
+                lease_expire_at=None,
+                **versions,
+            )
+        )
+        return self._public(self._profile(job_id))
+
+    def _editable_publication(self, job_id, expected_change_token, *, confirming=False):
         if self._head(job_id, lock=True, recruiting_only=True) is None:
             raise _conflict("岗位进入招聘中后才能校准画像。")
         current = self.current(job_id, ready_only=True)
         if current is None or current["change_token"] != expected_change_token:
             raise _conflict("岗位画像已更新，请重新读取后再保存。")
+        if current.get("migration_review") and not confirming:
+            raise _conflict("请先核对历史硬条件的用途变更。")
         return current
 
     def set_condition_enabled(
@@ -687,6 +769,13 @@ class JobPortraitDAO:
             | {"tier": edit.tier, "priority": edit.priority, "enabled": edit.enabled}
         )
         row.update(
+            rule_spec=(
+                edit.rule_spec.model_dump(mode="json") if edit.rule_spec else None
+            )
+            if "rule_spec" in edit.model_fields_set
+            or not previous
+            or previous["kind"] != edit.kind
+            else previous.get("rule_spec"),
             label=edit.label.strip(),
             dimension=PORTRAIT_KIND_DIMENSIONS[edit.kind],
             evidence=previous["evidence"] if previous else [],
@@ -695,6 +784,10 @@ class JobPortraitDAO:
             if edit.tier == "hard"
             else (previous or {}).get("basis", "explicit"),
         )
+        if row["rule_spec"]:
+            check_manual_rule(row)
+            if row["enabled"] and row["rule_spec"]["purpose"] != "review":
+                require_active(self.connection, row["rule_spec"])
         if previous and previous["kind"] != edit.kind:
             row["experience_group"] = None
         if edit.kind == "work_schedule":
@@ -766,7 +859,11 @@ class JobPortraitDAO:
                     term["max_soft"] = bool(prior.get("max_soft"))
         # A freshly entered literal can use the same list compiler as imports.
         # Never reinterpret previously calibrated text on a toggle or priority edit.
-        if not edit.rule and (not previous or not keep_refs):
+        if (
+            not row.get("rule_spec")
+            and not edit.rule
+            and (not previous or not keep_refs)
+        ):
             row = compile_hard_requirement(row, manual=True)
         self._resolve_terms([row])
         content_changed = previous is None or _semantic(previous) != _semantic(row)
@@ -777,7 +874,7 @@ class JobPortraitDAO:
                 for term in row["rule"]["terms"]:
                     _check_term(term, top=False)
                     term["label"] = term_label(term)
-            else:
+            elif not row["rule_spec"] or edit.kind != "other":
                 _check_term(row, top=True)
             if edit.kind in OPPORTUNITY_FIELDS:
                 if edit.tier != "tag":
@@ -805,9 +902,17 @@ class JobPortraitDAO:
             gate, rank, _ = requirement_uses(row)
             if previous["tier"] != row["tier"] or gate or rank:
                 target_use = "qualification" if row["tier"] == "hard" else "ranking"
-        if content_changed and not row.get("rule") and row["enabled"]:
+        if (
+            content_changed
+            and not row.get("rule")
+            and not row.get("rule_spec")
+            and row["enabled"]
+        ):
             row["label"] = term_label(row | {"adjustment": True})
-        if target_use is not None:
+        if row["rule_spec"]:
+            if target_use == "qualification":
+                raise _invalid("补充条件不能作为硬性资格。")
+        elif target_use is not None:
             if (
                 previous
                 and previous["use"] == "review"
@@ -1316,7 +1421,15 @@ class JobPortraitDAO:
         resolve=True,
         source_changed=True,
         preserve_uses=False,
+        confirming=False,
     ):
+        profile = self._profile(job_id)
+        if profile and profile["change_token"] and not confirming:
+            old = read_job_requirements_version(
+                self.connection, profile_id, profile["change_token"]
+            )
+            if migration_review(old, profile["change_token"]):
+                raise _conflict("历史条件用途变更尚未确认，暂不发布新版本。")
         if resolve:
             conditions = self.prepare_conditions(job_id, conditions)
         versions = {
@@ -1331,6 +1444,15 @@ class JobPortraitDAO:
             actor,
             preserve_uses=preserve_uses,
         )
+        if profile:
+            scoring.rebind(
+                self.connection,
+                job_id,
+                profile_id,
+                portrait_token,
+                profile["facts_token"],
+                actor,
+            )
         sync_job_portrait_occurrences(
             self.connection, job_id, portrait_token, occurrences, actor=actor
         )

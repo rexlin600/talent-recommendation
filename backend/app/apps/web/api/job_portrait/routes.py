@@ -9,6 +9,7 @@ from app.apps.web.api.parameters import ConditionId, JobId
 from app.common.util.request_util import RequestId
 from app.schemas.common.response import ApiResponse, ErrorDetails
 from app.schemas.job.portrait import JobPortraitView, UpdateJobPortrait
+from app.schemas.job.scoring import ConfirmMigration, UpdateScorePolicy
 
 router = APIRouter(
     prefix="/job-portraits",
@@ -63,12 +64,32 @@ def read_portrait(
 )
 def calibrate_portrait(
     job_id: JobId,
-    body: UpdateJobPortrait,
+    body: UpdateJobPortrait | ConfirmMigration,
+    background: BackgroundTasks,
     service: Service,
     request_id: RequestId,
 ) -> ApiResponse[JobPortraitView]:
-    """提交人工修订的画像条件，返回更新后的版本。"""
+    """提交人工修订的画像条件或已预览的迁移确认，返回更新后的版本。"""
     result = service.calibrate_portrait(int(job_id), body)
+    background.add_task(service.deliver_portrait, int(job_id))
+    return ApiResponse[JobPortraitView].ok(result, request_id)
+
+
+@router.put(
+    "/{job_id}/score-policy",
+    operation_id="saveJobScorePolicy",
+    summary="保存岗位评分分值",
+)
+def save_score_policy(
+    job_id: JobId,
+    body: UpdateScorePolicy,
+    service: Service,
+    request_id: RequestId,
+    background: BackgroundTasks,
+) -> ApiResponse[JobPortraitView]:
+    """按当前画像与策略版本校验全部父条件，一次保存总计一百分的分配。"""
+    result = service.save_score_policy(int(job_id), body)
+    background.add_task(service.deliver_portrait, int(job_id))
     return ApiResponse[JobPortraitView].ok(result, request_id)
 
 
@@ -81,6 +102,7 @@ def delete_portrait_condition(
     job_id: JobId,
     condition_id: ConditionId,
     expected_change_token: PortraitChangeToken,
+    background: BackgroundTasks,
     service: Service,
     request_id: RequestId,
 ) -> ApiResponse[JobPortraitView]:
@@ -88,4 +110,5 @@ def delete_portrait_condition(
     result = service.set_portrait_condition_enabled(
         int(job_id), int(condition_id), expected_change_token, enabled=False
     )
+    background.add_task(service.deliver_portrait, int(job_id))
     return ApiResponse[JobPortraitView].ok(result, request_id)

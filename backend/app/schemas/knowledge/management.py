@@ -3,14 +3,16 @@
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import Field, StringConstraints
+from pydantic import Field, StringConstraints, model_validator
 
+from app.schemas.common.identifiers import RecordId
 from app.schemas.common.model import ApiModel, Reason, RequiredName
 from app.schemas.common.request import PageRequest
 from app.schemas.knowledge.mapping import (
     CatalogName,
     MappingSubject,
     NewTerm,
+    OperationsCatalogFilter,
     ReviewStatus,
     ShortText,
 )
@@ -37,6 +39,12 @@ class DirectoryQuery(PageRequest, ApiModel):
     language_scope: Literal["dialect", "regional", "lookup"] | None = Field(
         default=None, description="词条范围：方言、地区语言或检索用称谓，仅语言库"
     )
+    reference: ShortText | None = Field(
+        default=None, description="精确定位词条，只在指定词库内匹配外部引用"
+    )
+    evidence: Literal["present", "missing"] | None = Field(
+        default=None, description="当前业务来源是否具有非空原文，只用于待确认词条"
+    )
     parent_code: ShortText | None = Field(
         default=None, description="仅查询指定词库中直接从属于此编码的词条"
     )
@@ -58,14 +66,98 @@ class DirectoryQuery(PageRequest, ApiModel):
     unused: bool = Field(default=False, description="是否仅查询尚未被业务引用的词条")
 
 
-class SourcesQuery(PageRequest, ApiModel):
+CandidateBulkAction = Literal["approve", "reject", "enable", "disable"]
+CANDIDATE_ACTION_STATE = {"approve": 3, "reject": 3, "merge": 3, "enable": 2, "disable": 1}
+
+
+class CandidateBatchFilters(ApiModel):
+    """当前目录已应用的筛选条件，不含分页。"""
+
+    parent_code: ShortText | None = Field(None, description="按上级标准词编码过滤")
+    skill_kind: SkillKind | None = Field(None, description="技能分类")
+    language_kind: str | None = Field(default=None, min_length=1, max_length=32, description="语言所属分类")
+    language_tag: Literal["大语种", "小语种", "方言", "标准语"] | None = Field(None, description="语言标签")
+    language_usage: Literal["major", "small"] | None = Field(None, description="语言常用范围")
+    language_scope: Literal["dialect", "regional", "lookup"] | None = Field(None, description="方言、地区或检索范围")
+    q: ShortText | None = Field(None, description="当前词条检索词")
+    origin: Literal[1, 2, 3, 4] | None = Field(None, description="词条来源类别")
+    reference: ShortText | None = Field(None, description="标准目录词条引用")
+    evidence: Literal["present", "missing"] | None = Field(None, description="是否已有来源证据")
+    source: Annotated[int, Field(ge=10, le=44)] | Literal[100] | None = Field(None, description="指定来源或来源组合编号")
+    unused: bool = Field(False, description="是否仅限未使用的词条")
+
+
+class CandidateBatchPreview(ApiModel):
+    """冻结单一词库、指定状态与当前筛选条件下的词条。"""
+
+    catalog: CatalogName = Field(description="批量操作的词库")
+    action: CandidateBulkAction = Field(description="拟执行的批量操作")
+    # Omitted only for backward compatibility with the original reject-only API.
+    state: Literal[1, 2, 3] | None = Field(None, description="当前词条状态")
+    filters: CandidateBatchFilters = Field(default_factory=CandidateBatchFilters, description="生成预览时的目录筛选条件")
+
+    @model_validator(mode="after")
+    def _matching_state(self):
+        if self.state != CANDIDATE_ACTION_STATE[self.action] and not (
+            self.state is None and self.action == "reject"
+        ):
+            raise ValueError("全量操作与当前视图状态不匹配")
+        return self
+
+    def directory_query(self) -> DirectoryQuery:
+        filters = self.filters.model_dump(exclude_none=True)
+        for key in ("origin", "source"):
+            if key in filters:
+                filters[key] = str(filters[key])
+        return DirectoryQuery(catalog=self.catalog, state=str(self.state or 3), **filters)
+
+
+class CandidateBatchPreviewResult(ApiModel):
+    """全量批次的范围、数量与确认令牌。"""
+
+    total: int = Field(description="已冻结的词条总数")
+    token: UUID = Field(description="确认本次预览时使用的令牌")
+
+
+class CandidateBatchDecision(ApiModel):
+    """提交明确选中的词条审核或启停，或确认冻结的单库全量预览。"""
+
+    catalog: CatalogName = Field(description="批量操作的词库")
+    action: Literal["approve", "reject", "merge", "enable", "disable"] = Field(description="确认执行的审核或启停操作")
+    references: list[ShortText] | None = Field(default=None, min_length=1, max_length=100, description="明确选中的词条引用列表")
+    token: UUID | None = Field(None, description="全量操作对应的预览令牌")
+    revisions: dict[ShortText, Annotated[int, Field(ge=0)]] = Field(
+        default_factory=dict, max_length=100, description="逐条校验所选词条的版本")
+    target_reference: ShortText | None = Field(None, description="合并操作的目标词条引用")
+
+    @model_validator(mode="after")
+    def _scope(self):
+        if bool(self.token) == bool(self.references):
+            raise ValueError("请选择明确的词条，或使用全量预览令牌")
+        if self.token and (self.action == "merge" or self.revisions):
+            raise ValueError("全量操作只需提交预览令牌，不支持合并")
+        if self.action == "merge":
+            if not self.target_reference or len(self.references or []) != 1:
+                raise ValueError("合并须明确选择一个候选和一个目标")
+        elif self.target_reference:
+            raise ValueError("仅合并可指定目标词条")
+        selected = set(self.references or ())
+        if set(self.revisions) - selected:
+            raise ValueError("词条版本必须对应本次选择")
+        if self.action in ("enable", "disable") and set(self.revisions) != selected:
+            raise ValueError("启停操作需提供每条选中词条的修订号")
+        return self
+
+
+class SourcesQuery(PageRequest, OperationsCatalogFilter):
     """标准词引用来源的筛选和分组条件。"""
 
-    catalog: CatalogName | None = Field(
-        default=None, description="业务所属的标准词库类别"
-    )
     reference: ShortText | None = Field(
         default=None, description="标准词标识，根据词库使用编码或记录 ID"
+    )
+    occurrence_id: RecordId | None = Field(default=None, description="精确定位业务来源")
+    candidate_reference: str | None = Field(
+        default=None, pattern=r"^SK[A-Z0-9]{10}$", description="查看某个技能候选的当前画像来源"
     )
     subject_type: MappingSubject | None = Field(
         default=None, description="来源所属业务域，包括简历、人才和岗位"
@@ -112,13 +204,16 @@ class ChangeTerm(ApiModel):
     label: RequiredName | None = Field(default=None, description="面向用户展示的名称")
     description: (
         Annotated[str, StringConstraints(strip_whitespace=True, max_length=512)] | None
-    ) = Field(default=None, description="岗位职责和典型工作；空串清空，不传则保留")
+    ) = Field(default=None, description="词条描述，空串清空，不传则保留")
     language_tag: Literal["大语种", "小语种", "方言", "标准语"] | None = Field(
         default=None, description="单选语种标签"
     )
     language_tags: list[str] | None = Field(default=None, min_length=1, max_length=1, description="每条词只保存一个语种标签")
     aliases: list[RequiredName] | None = Field(
         default=None, max_length=256, description="别名"
+    )
+    attributes: dict[str, str | int | None] = Field(
+        default_factory=dict, description="编辑时修改的业务属性，空值清除可选属性，未传的属性保持原值"
     )
     relations: dict[str, list[ShortText]] = Field(
         default_factory=dict, description="关系字段及对应的标准词引用"

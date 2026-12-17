@@ -14,7 +14,17 @@ from app.schemas.job.portrait import (
     PortraitTier,
     QualificationPolicy,
 )
+from app.schemas.job.scoring import ScorePolicy
 from app.schemas.recommendation.fit import OccupationalMatch, RequirementResult
+from app.schemas.recommendation.parallel import (
+    ConditionQuery,
+    DecisionScore,
+    FunnelSlice,
+    MaterialCoverage,
+    RecallRequest,
+    RouteHit,
+    RunId,
+)
 
 FeedbackKind = Literal["fit", "follow_up", "mapping", "calibration"]
 
@@ -257,6 +267,12 @@ class SemanticSegmentHit(ApiModel):
 class RecommendationCandidate(ApiModel):
     """候选人的召回来源、排序与逐项核验证据。"""
 
+    score_breakdown: DecisionScore | None = Field(
+        None, description="本版判断依据、逐项满分与得分"
+    )
+    route_hits: list[RouteHit] = Field(
+        default_factory=list, description="同一候选人在各次有效检索中的命中"
+    )
     semantic_hits: list[SemanticSegmentHit] = Field(
         default_factory=list, description="本次通过版本核对的语义命中经历"
     )
@@ -334,6 +350,31 @@ class PrefilterReason(ApiModel):
 class RecommendationFunnel(ApiModel):
     """推荐各阶段的去重人数、召回通道和耗时。"""
 
+    funnel_version: Literal["parallel-4"] | None = Field(
+        None, description="四组八路口径，未声明时沿用旧窗口统计"
+    )
+    overall: FunnelSlice | None = Field(None, description="所有路合并后的全局漏斗")
+    groups: list[FunnelSlice] = Field(
+        default_factory=list, description="组内按人才去重的漏斗"
+    )
+    routes: list[FunnelSlice] = Field(
+        default_factory=list, description="各业务路同一全局集合的分层人数"
+    )
+    condition_queries: list[ConditionQuery] = Field(
+        default_factory=list, description="逐项补充检索与核实情况"
+    )
+    requests: list[RecallRequest] = Field(
+        default_factory=list, description="基础与条件请求的实际执行状态"
+    )
+    coverage: MaterialCoverage | None = Field(
+        None, description="已采纳材料、雇主行业和向量输入覆盖情况"
+    )
+    comparison_reason: str | None = Field(
+        None, description="缺少关键基线时不可比较的原因"
+    )
+    partial_reasons: list[str] = Field(
+        default_factory=list, description="部分结果中缺少的查询或判断"
+    )
     base_count: int = Field(ge=0, description="本次可供筛选的人才基数")
     hard_pass_count: int = Field(ge=0, description="通过硬性条件筛选的人数")
     prefilter_reasons: list[PrefilterReason] = Field(
@@ -466,6 +507,15 @@ class RecommendationFunnel(ApiModel):
 class LiveRecommendationPage(RecommendationWindow):
     """基于当次检索快照返回的实时推荐结果。"""
 
+    run_id: RunId | None = Field(
+        None, description="本次完整计算的批次编号，区别于当页回执"
+    )
+    generated_at: str | None = Field(None, description="本批生成时间，含时区")
+    policy_version: int | None = Field(None, description="本批使用的岗位评分版本")
+    score_policy: ScorePolicy | None = Field(
+        None, description="本批次计分上限与父条件分值，仅供查看"
+    )
+    complete: bool | None = Field(None, description="本版所有可执行请求和判断是否成功")
     funnel: RecommendationFunnel | None = Field(
         default=None, description="从预筛、召回到资格核验的统计"
     )

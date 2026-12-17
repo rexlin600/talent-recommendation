@@ -122,7 +122,7 @@
     <a href="知识库自动映射架构.svg"><text x="159" y="630" class="card-title">知识库自动映射 ↗</text></a>
     <text x="96" y="674" class="body">标准词、别名与概念关系存入 MySQL</text>
     <text x="96" y="705" class="body">词条生效后按版本刷新相关档案</text>
-    <text x="96" y="738" class="key">audit_kb_mapping_occurrence</text>
+    <text x="96" y="738" class="key">ops_kb_mapping_occurrence</text>
     <text x="96" y="759" class="key">knowledgeRefresh</text>
   </g>
   <g id="index" data-graph-role="node" data-graph-bounds="726,572,1192,774">
@@ -135,7 +135,7 @@
     <a href="人才推荐管理域架构.svg#mapping"><text x="813" y="630" class="card-title">检索与召回 ↗</text></a>
     <text x="750" y="674" class="body">ES 按字段过滤、按原词与编码检索</text>
     <text x="750" y="705" class="body">Milvus 用整岗向量查任职与项目</text>
-    <text x="750" y="744" class="key">job_vector_v2 → talent_vector_v2</text>
+    <text x="750" y="744" class="key">job_vector → talent_vector</text>
   </g>
   <g id="job" data-graph-role="node" data-graph-bounds="1380,572,1846,774">
     <rect x="1380" y="572" width="466" height="202" rx="15" fill="#fcf3e8" stroke="#c3a37f" stroke-width="2"/>

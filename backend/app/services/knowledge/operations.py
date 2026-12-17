@@ -3,10 +3,14 @@
 import logging
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
 from threading import Lock
 from time import monotonic
 
+import httpx
+
 from app.common.util.database_util import database_lock
+from app.dao.knowledge.automatic_review import receipt_rows, save
 from app.dao.knowledge.catalog import current_lexicon_version
 from app.exception.errors import BusinessError
 from app.services.knowledge.binding import Stale, apply
@@ -25,7 +29,19 @@ _mutex = Lock()
 def _cooldown(name):
     with _mutex:
         attempts = _retry.get(name, (0, 0))[0] + 1
-        _retry[name] = (attempts, monotonic() + min(1800, 15 * 2 ** min(attempts, 7)))
+        seconds = min(1800, 15 * 2 ** min(attempts, 7))
+        _retry[name] = (attempts, monotonic() + seconds)
+    return seconds
+
+
+def _failure_code(exc):
+    if isinstance(exc, httpx.HTTPStatusError):
+        return "request_http", exc.response.status_code
+    if isinstance(exc, httpx.TimeoutException):
+        return "request_timeout", None
+    if isinstance(exc, httpx.RequestError):
+        return "request_transport", None
+    return "processing_error", None
 
 
 def _stage_creations(decisions):
@@ -95,28 +111,47 @@ def review(
             )
         stats = Counter(available=len(inputs), selected=len(batch))
 
+        receipts = []
+
+        def record(term, code, *, status=None, cooldown=False):
+            at = datetime.now(UTC)
+            seconds = _cooldown(identity(term)) if cooldown else 0
+            if not shadow:
+                receipts.extend(
+                    receipt_rows(
+                        term,
+                        code=code,
+                        attempted_at=at,
+                        retry_at=at + timedelta(seconds=seconds) if seconds else None,
+                        http_status=status,
+                    )
+                )
+
         def process(term):
             for attempt in range(2):
                 try:
-                    return decide(s, term, indexes[term.catalog], roles)
+                    return decide(s, term, indexes[term.catalog], roles), None
                 except Exception as exc:  # noqa: BLE001 - isolate provider failures by term
+                    code, status = _failure_code(exc)
                     log.warning(
-                        "kb_judge_error term=%s attempt=%d type=%s",
+                        "kb_judge_error term=%s attempt=%d type=%s http_status=%s",
                         term.fingerprint[:12],
                         attempt + 1,
                         type(exc).__name__,
+                        status,
                     )
-            _cooldown(identity(term))
-            return None
+            return None, (code, status)
 
         by_category = defaultdict(list)
         with ThreadPoolExecutor(max_workers=s.knowledge_review_concurrency) as pool:
-            for d in pool.map(process, batch):
-                if d is None:
+            for term, (d, failure) in zip(batch, pool.map(process, batch), strict=True):
+                if failure:
+                    code, status = failure
+                    record(term, code, status=status, cooldown=True)
                     stats["retry"] += 1
                     continue
                 if not d.results:
-                    _cooldown(identity(d.term))
+                    record(term, "no_decision", cooldown=True)
                     stats["unavailable"] += 1
                     continue
                 _retry.pop(identity(d.term), None)
@@ -135,6 +170,10 @@ def review(
             ready = _stage_creations(skill_decisions)
             if len(ready) != len(skill_decisions):
                 stats["recheck_after_release"] = len(skill_decisions) - len(ready)
+                ready_terms = {d.term.fingerprint for d in ready}
+                for d in skill_decisions:
+                    if d.term.fingerprint not in ready_terms:
+                        record(d.term, "deferred")
                 by_category["skill"] = ready
         if shadow:
             return dict(stats, shadow=1)
@@ -147,7 +186,9 @@ def review(
                         cat,
                         decisions,
                         base,
-                        on_conflict=lambda t: _cooldown(identity(t)),
+                        on_conflict=lambda t: record(
+                            t, "write_conflict", cooldown=True
+                        ),
                     )
                 if version := outcome.pop("lexicon_version", None):
                     stats["catalogs_changed"] += 1
@@ -158,7 +199,13 @@ def review(
                     "kb_batch_changed catalog=%s type=%s", cat, type(exc).__name__
                 )
                 stats["stale"] += len(decisions)
+                for d in decisions:
+                    record(d.term, "write_conflict", cooldown=True)
                 break
+        if receipts:
+            by_occurrence = {row["request_key"]: row for row in receipts}
+            with engine.begin() as c:
+                save(c, list(by_occurrence.values()))
         log.info("kb_review_complete %s", dict(stats))
         return dict(stats)
 

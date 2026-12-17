@@ -46,7 +46,7 @@ def inputs(c):
     titles = defaultdict(list)
     for row in c.execute(
         text("""SELECT SHA2(CONCAT_WS('/',subject_type,subject_id,path),256) AS case_key,
-          source_hash as input_hash,original AS label FROM audit_kb_mapping_occurrence
+          source_hash as input_hash,original AS label FROM ops_kb_mapping_occurrence
           WHERE catalog='position' AND is_active=1 AND source_hash IS NOT NULL""")
     ):
         term = norm(row.label)
@@ -131,7 +131,7 @@ def verify_applied(engine, settings):
             SELECT o.id,o.subject_id,r.file_id,r.sha256,r.size_bytes,o.original,
                    p.concept_name,w.position_concept_code,
                    w.position_concept_code=p.concept_code AND w.position_title=o.original AS aligned
-              FROM audit_kb_mapping_occurrence o
+              FROM ops_kb_mapping_occurrence o
               LEFT JOIN resume r ON r.id=o.subject_id AND r.is_deleted=0
               LEFT JOIN kb_position p ON p.concept_code=o.reference AND p.state=1 AND p.is_deleted=0
               LEFT JOIN resume_work_experience w ON w.resume_id=r.id AND w.is_deleted=0

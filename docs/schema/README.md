@@ -10,20 +10,20 @@
 
 | 库表字段 | 存储取值与页面用词 | 用途 |
 | --- | --- | --- |
-| `resume.status` | 1 待解析、2 解析中、3 已入库、4 解析失败、5 待复核、6 无效 | 简历列表筛选、行状态、详情和批次条目使用同一名称。「标记无效」是复核动作。 |
+| `resume.status` | 1 待解析、2 解析中、3 已入库、4 解析失败 | 解析成功即入库。未关联人才的简历仍属已入库。无效简历在解析失败中展示原因。 |
 | `parse_task.batch_type`、`parse_snapshot.batch_type` | 1 简历、2 岗位 | 同一个任务表和快照表按类型区分；实例 ID 仅在该类型下解释。 |
 | `parse_task.batch_status` | 1 已提交、2 处理中、3 全部成功、4 全部失败、5 部分成功或有取消、6 全部取消 | 对批次内每份输入取最近一次有效尝试。取消不计入失败。 |
 | `parse_task.batch_type`、`batch_status` | 类型 1 简历、2 岗位；批次 1 待执行、2 执行中、3 成功、4 失败、5 部分成功、6 已取消。 | 批次计数按同一输入的最新有效尝试计算，不重复累计重试。 |
-| `parse_snapshot.status` | 1 待执行、2 执行中、3 成功、4 失败、5 已取消 | 对应一次解析尝试，显示在处理日志。简历解析成功后，当前简历可以处于待复核或已入库。 |
+| `parse_snapshot.status` | 1 待执行、2 执行中、3 成功、4 失败、5 已取消 | 对应一次解析尝试，显示在处理日志。简历已入库后重解析失败，保留原档案和入库状态，失败原因记在该次尝试。 |
 | `parse_snapshot.quality_status`（岗位） | 1 通过、2 待复核、3 阻断、NULL 尚未判定 | 展示在岗位导入和解析记录。历史值 2 仍可用于发布，发布时继续校验当前档案和来源。 |
-| `job_basic.status` | 1 草稿、2 招聘中、3 暂停、4 已关闭、5 已满员 | 岗位列表筛选、详情和状态设置。发布后进入招聘中。 |
+| `job.status` | 1 草稿、2 招聘中、3 暂停、4 已关闭、5 已满员、6 待解析、7 解析中、8 解析失败 | 新岗位默认待解析。解析通过后进入草稿，只有符合发布条件的草稿可勾选和发布。暂停、已关闭可重新开启，已满员为终态。 |
 | `job_portrait.state` | 1 排队、2 推理中、3 可用、4 失败、NULL 未开始 | 当前生成任务的状态。生成或校准成功后写入 `change_token`，匹配时用它检测条件是否已变化。 |
 | `job_portrait_requirement.enabled`、`job_portrait_requirement.priority` | 启用状态为 0 已停用、1 启用。优先级为 1 补充、2 常规、3 高。 | 已停用条件保留原文和校准记录。当前资格核验和召回按生效画像版本读取启用条件及其用途。 |
 | `talent.state` | 1 正常、2 停用、3 已归档、4 已合并 | 人才档案状态，供列表筛选及详情显示。 |
 | `talent.job_search_status` | 0 未知、1 求职中、2 在看机会、3 暂不考虑 | 求职状态独立于档案状态。 |
 | `talent_portrait.state` | 1 待生成、2 可用、3 已撤下、4 生成失败、5 生成中、6 待更新 | 5 保留给历史或接口兼容。读取时会校验已发布画像的来源和修订。 |
-| `talent_match_candidate.status`、`bind_type` | 状态：0 待审核、1 已绑定、3 已拒绝；方式：0 手动、1 自动。 | 自动成功也写绑定记录；复核页只读有效待审核记录。 |
-| `ops_kb_term_occurrence.status` | `pending_auto` 待自动处理、`pending_manual` 待人工决策、`resolved` 已归一、`ignored` 已忽略 | 知识库运营四个状态入口；旧暂缓统一读取为待人工。 |
+| `talent_match_candidate.status`、`bind_type` | 状态：0 待审核、1 已绑定、3 已拒绝；方式：0 手动、1 自动。 | 只记录实际的人才候选和绑定。无候选时不写占位行。 |
+| `ops_kb_mapping_occurrence.status` | `pending` 待自动处理、`manual` / `deferred` 待人工决策、`mapped` 已归一、`ignored` 已忽略 | 状态事实源；界面还会将待处理但受人工编辑保护的有效来源引导到待人工决策。 |
 | `recommend_window_item.decision` | `eligible` 已通过、`unknown` 历史缺证、`excluded` 历史未通过 | 新窗口只保存 `eligible` 条目，历史非通过结果不占席位、不进入页面和反馈。 |
 | `recommend_match_item.verdict` | `supported` 满足、`partial` 部分满足、`gap` 明确不满足、`unknown` 资料不足 | 逐条保存岗位条件、人才事实及双方证据快照。 |
 | `recommend_match.status` | 1 待查看、2 已查看、3 已采纳、4 已忽略、5 已过期 | 记录匹配被提供后的运营处理状态。人工评价结果另存于 `fit_verdict`。 |
@@ -38,21 +38,34 @@
 
 字段归属与验证要点见[档案与解析存储边界](档案与解析存储边界.md)。
 
+### 以岗找人第四版
+
+新库按现有六份基准顺序安装。存量上一版先在 `backend/` 执行 `uv run --locked python -m tools.migrate_recommendation` 预览，备份并核对目标库后加 `--apply`。再次预览应返回空列表。MySQL DDL 分步提交，遇到冲突先核对类型、索引及实例版本，修复后可重跑。无需删除历史窗口、事实或评分。
+
+| 变更 | 写入和读取 |
+|---|---|
+| `job_portrait_requirement.rule_spec` 可空 JSON | 原句、父子关系及原出处沿用既有列。新列只存受控检索与核实说明。历史越界硬条件逐岗预览确认 |
+| `job_recommend_policy` | 按 `job_id + policy_version` 追加。记录画像令牌、岗位事实版本、父版本、匹配度满分、规则摘要和请求去重键。每一版只有一份 `items` JSON，优先与加分小计从各项求和。未定制时由当前画像生成版本 0 |
+| `talent_fact_review` | 按人和候选事实摘要去重。`candidate_json` 保存独立陈述和核准属性，`evidence_refs` 绑定已采纳来源修订，`actions` 记录带请求 ID 的操作。核准后重放至 `talent_portrait_signal` 与 `talent_portrait_evidence`，待 ES 确认发布。失效、撤回和拒绝的原文停止展示 |
+
+发布和回退步骤见[检索索引与验收](<../02 功能设计/以岗找人/ES推荐索引与验收.md#升级步骤>)。实际代码见[增量迁移工具](../../backend/tools/migrate_recommendation.py)、[岗位表](<3. schema_job.sql>)和[人才表](<2. schema_talent.sql>)。
+
 ### 推荐字段与民族
 
 [推荐字段定义](../../backend/app/common/facets.py)集中维护字段、比较方式和适用范围。[民族枚举](../../backend/app/common/enums/ethnicity.py)保存代码、名称和规范化写法。两者随代码发布，无需导入种子。
 
 ### 知识库自动审核与发布
 
-六份基准 DDL 中，知识库主表 10 张、运营主表 1 张、既有定位与回执兼容表 2 张、推荐 5 张。独立调度库不计入业务库。新部署只执行基准脚本和种子，不要追加旧版的队列、倒排和治理迁移。
+六份基准 DDL 中，知识库主表 10 张、映射出现项及审核事件各 1 张、推荐 5 张。独立调度库不计入业务库。新部署只执行基准脚本和种子，不要追加旧版的队列、倒排和治理迁移。
+
+仅迁移旧实例时，把原兼容投影保留为 `kb_mapping_projection_archive`。它不属于清洁安装，不参与线上查询、写入、统计或授权，仅供授权历史对账。旧实例升级必须以迁移脚本为准，不向已运行数据库重复执行基准 DDL。
 
 | 存储位置 | 当前职责 |
 | --- | --- |
 | 各目录 `aliases` | 仅接收通过唯一性、范围及类型检查的同义写法。 |
 | `kb_skill` | 1 启用、2 停用、3 候选。保留名称、类型、来源与相关概念；审核说明在运营回执，不存技能主表。 |
-| `ops_kb_term_occurrence` | 批审清单的运营主表：来源、脱敏词、四种状态、最终决定与目标表/引用/名称快照。人工绑定时可明确选中同时发布别名。 |
-| `audit_kb_mapping_occurrence` | 兼容期间保留解析/画像定位、版本和分组证据；旧工作台、下游回写与任务继续使用。与运营行共用稳定出现项 ID，无新增物理外键。 |
-| `audit_kb_mapping_review` | 保留自动与人工决定、局部或全局范围、目标引用和请求幂等回执。 |
+| `ops_kb_mapping_occurrence` | 映射事实源：来源定位和版本、活动状态、当前生效引用和决定快照。`review_id` 仍只表示人工审核关系；`effective_review_id` 关联生成当前决定的审核事件，可为空。 |
+| `ops_kb_mapping_review_event` | 审核和维护事件：自动尝试、人工决定、局部或全局范围以及幂等回执。`judge_attempt` 仅记录尝试，不表示模型结论已应用。 |
 | `kb_school`、`kb_company` | 院校直接保存 QS 年份和名次，企业分别保存《财富》中国和世界 500 强的年度与名次。各项只保留最新结果。 |
 | 各目录 `catalog_revision` | 词条生效、改名、编辑关系、启停或别名变更时，在同一事务中递增所属目录的修订号。词库版本等于 1 加上 10 个目录各自最大修订号之和。 |
 | 词条关系 | `standard_code` 表示同库等价，不能与 `parent_code` 的层级混用。职位词库以 `parent_code` 表达职位层级、以 `industry_json` 表达辅助召回的行业关联，不维护适用职能或弱关联字段。职位的 `description` 描述该职位的工作性质，不是候选人的事实证据，不代替来源核对或职位层级审核。证书以主键 `id` 作为绑定引用，保留正式名称、发证机构、类别、行业和别名，不维护同库等价、弱关联或关系规则。其余目录保留各自现有关系字段；技能的 `implies_json` 按目录校验。 |
@@ -91,15 +104,122 @@ uv --directory backend run --locked python -m tools.migrate_knowledge_management
 3. 部署匹配版本的 Web 与 Task，运行 `python -m app.apps.task.install_resume_jobs` 清理下线的五个旧处理器，保留现有任务的启停状态和参数。对齐历史词条和索引后恢复调度，核对 `knowledgeAutoReview`、`knowledgeRefresh`、`talentProfileBuild`、`talentSearchRefresh`。
 4. 复查 [知识库 ER 图](../ER图/知识库ER图.svg)、[推荐 ER 图](../ER图/人才推荐ER图.svg) 和[实测与运行说明](<../02 功能设计/知识库运营/plan/05-词条审核重构与实测.md>)。
 
+### 岗位招聘状态迁移
+
+新库使用岗位基准 DDL。旧库先备份并暂停旧版 Web 和 Task 的写入。已有五种状态的 `job.status` 直接执行下方的「补齐解析阶段」。仅有 `job_basic.status` 的旧库先迁移原五种状态，保留原更新时间。
+
+```sql
+ALTER TABLE job
+  ADD COLUMN status tinyint unsigned NOT NULL DEFAULT 1
+    COMMENT '招聘状态 1 草稿、2 招聘中、3 暂停、4 已关闭、5 已满员' AFTER id,
+  ADD INDEX idx_job_status (status, is_deleted, id);
+UPDATE job j JOIN job_basic b ON b.job_id = j.id
+SET j.status = b.status, j.updated_at = j.updated_at
+WHERE j.status <> b.status;
+SELECT COUNT(*) AS mismatches FROM job_basic b LEFT JOIN job j ON j.id = b.job_id
+WHERE j.id IS NULL OR b.status NOT BETWEEN 1 AND 5 OR j.status <> b.status;
+```
+
+确认 `mismatches` 为 0，核对各状态数量并确认所有服务已切换到新字段后，再清理旧列。两个字段并存期间，新版只读写 `job.status`。恢复写入后不要重复回填。
+
+```sql
+ALTER TABLE job_basic DROP INDEX idx_job_basic_status, DROP COLUMN status;
+```
+
+#### 补齐解析阶段
+
+保留原编码 1 至 5。只处理当前来源的最新有效岗位快照，不改动招聘中、已满员或已正常完成解析的岗位。更新前先核对未绑定有效快照的旧记录，单独补齐来源。质量阻断、失败或取消统一进入「解析失败」，具体原因仍在快照中。
+
+```sql
+ALTER TABLE job MODIFY COLUMN status tinyint unsigned NOT NULL DEFAULT 6
+  COMMENT '岗位状态 1 草稿、2 招聘中、3 暂停、4 已关闭、5 已满员、6 待解析、7 解析中、8 解析失败',
+  ALGORITHM=INPLACE, LOCK=NONE;
+
+UPDATE job j JOIN parse_snapshot s ON s.id = (
+  SELECT p.id FROM parse_snapshot p
+  JOIN parse_task b ON b.id = p.parse_task_id AND b.batch_type = 2 AND b.is_deleted = 0
+  WHERE p.batch_type = 2 AND p.instance_id = j.id AND p.input_id = j.current_input_id
+    AND p.input_id > 0 AND p.is_deleted = 0
+  ORDER BY p.attempt_no DESC LIMIT 1
+)
+SET j.status = CASE s.status WHEN 1 THEN 6 WHEN 2 THEN 7 ELSE 8 END,
+    j.change_token = j.change_token + 1, j.updated_at = j.updated_at
+WHERE j.is_deleted = 0 AND j.status IN (1, 3, 4)
+  AND (s.status IN (1, 2, 4, 5) OR (s.status = 3 AND COALESCE(s.quality_status, 0) NOT IN (1, 2)));
+```
+
+### 工作经历确认时间升级
+
+新库直接使用基准 DDL。旧库先备份，暂停旧版画像构建与索引同步，在业务库执行一次以下 SQL。历史简历以原有确认日为基准。若有更晚的、可追溯的工作经历确认记录，应按记录修正该时间。普通编辑时间、索引重建日期均不能证明仍在职。
+
+```sql
+ALTER TABLE resume_archive_state
+  ADD COLUMN work_confirmed_at datetime(3) DEFAULT NULL
+  COMMENT '工作经历最近确认时间，累计工龄的计算截止时间' AFTER confirmed_at;
+UPDATE resume_archive_state
+SET work_confirmed_at = confirmed_at
+WHERE confirmed_at IS NOT NULL AND work_confirmed_at IS NULL;
+ALTER TABLE resume_basic
+  MODIFY COLUMN total_work_months smallint unsigned DEFAULT NULL
+  COMMENT '截至工作经历最近确认日，合并有效任职区间后的累计整月数';
+ALTER TABLE talent_portrait
+  MODIFY COLUMN total_work_months int unsigned DEFAULT NULL
+  COMMENT '截至工作经历确认日的累计工作整月数，重叠任职区间去重';
+```
+
+部署新版本后，先发布使用 `portrait-rules-33` 的人才画像，再重建 ES 推荐索引。按[集合升级步骤](<../02 功能设计/以岗找人/ES推荐索引与验收.md#升级步骤>)切换人才集合并核对已有向量。旧集合存在相同模型及文本的向量时可直接复用。岗位集合结构不变。
+
+### 简历自动入库升级
+
+使用统一解析表并已有 `work_confirmed_at` 的旧库，先备份涉及的表、停止旧版写入，再执行以下 SQL。状态 5 中已有档案或可追溯到成功解析的记录转为已入库。其余记录和旧状态 6 归入解析失败，保留原有原因。迁移不创建人才，保留真实的候选关系、历史证据和原有的入库时间。
+
+```sql
+ALTER TABLE resume
+  MODIFY COLUMN status tinyint unsigned NOT NULL DEFAULT 1
+  COMMENT '简历状态 1 待解析、2 解析中、3 已入库、4 解析失败',
+  ALGORITHM=INPLACE, LOCK=NONE;
+
+START TRANSACTION;
+UPDATE resume r
+JOIN resume_archive_state s ON s.resume_id = r.id
+LEFT JOIN parse_snapshot p ON p.id = s.profile_parse_task_id
+  AND p.batch_type = 1 AND p.instance_id = r.id AND p.is_deleted = 0 AND p.status = 3
+SET r.status = 3, r.invalid_reason = NULL,
+    s.work_confirmed_at = COALESCE(s.work_confirmed_at, s.confirmed_at, p.finished_at, p.created_at),
+    s.confirmed_at = COALESCE(s.confirmed_at, p.finished_at, p.created_at),
+    s.backfill_review_task_id = NULL
+WHERE r.status = 5 AND (s.confirmed_at IS NOT NULL OR
+  (p.id IS NOT NULL AND JSON_EXTRACT(p.parsed_json, '$.profile') IS NOT NULL
+   AND JSON_SEARCH(p.parsed_json, 'one', '%疑似非简历%', NULL, '$.warnings') IS NULL));
+
+UPDATE resume r
+LEFT JOIN resume_archive_state s ON s.resume_id = r.id
+SET r.invalid_reason = COALESCE(NULLIF(TRIM(r.invalid_reason), ''),
+      IF(r.status = 6, '历史记录标记为无效，未提供原因', '未找到可用的成功解析结果，请重新解析')),
+    r.status = 4, s.confirmed_at = NULL, s.work_confirmed_at = NULL,
+    s.backfill_review_task_id = NULL
+WHERE r.status IN (5, 6);
+
+UPDATE talent_match_candidate SET is_deleted = id
+WHERE talent_id IS NULL AND status = 0 AND is_deleted = 0 AND rule_version = 'review';
+COMMIT;
+```
+
+核对 `resume.status` 只包含 1–4，已入库记录都有入库时间。无有效归属的档案可按简历检索，不能作为人才画像来源。
+
 ### ES 增量同步与重建
 
+已有实例更换业务前缀时，先暂停旧版写入和同步任务，备份索引及 Redis 消息流。核实目标名称未被占用后，将原别名当前指向的三个索引和两个推荐记录索引设为只读并克隆到新名称。核对映射、文档 ID 和内容，确认新索引可写，再一次性发布三个新别名。两个推荐记录索引保存历史，单独运行重建无法恢复这些记录。
+
+在同一 Redis 实例中，将原前缀下的 `search:job`、`search:talent` 流及存在的 `:retry-cursor` 键一起改名，保留消费组和待确认消息。随后修改 `RECOMMENDATION_ES_PREFIX`，重载 Web 和 Task。确认推荐记录完整、任务已恢复且旧前缀没有新增写入后，再清理旧索引。
+
 - 新库执行[公共 DDL](<6. common.sql>)。检索任务从 MySQL 业务版本、ES 文档的 `sync_meta` 和 Milvus 实际记录判断差异。Redis Streams 用于加快同步，无须在 MySQL 保存同步状态。
-- Web 和 Task 使用相同的 `REDIS_URL`、`RECOMMENDATION_ES_PREFIX` 与索引配置。不同环境使用独立前缀。事务提交后写入 `<prefix>:search:talent` 或 `<prefix>:search:job`，仅含 `id`，每条流近似保留最多 10 万条。消费者组 `projection` 从已有消息开始消费。任务重读业务数据，ES 刷新可见且启用的向量交付成功后确认并删除消息。未确认消息空闲 60 秒后可重新领取。Redis 不可用时，业务提交不回滚，独立对账任务继续工作。
+- Web 和 Task 使用相同的 `REDIS_URL`、`RECOMMENDATION_ES_PREFIX` 与索引配置。默认业务前缀为 `tr`，不同环境使用独立的 ES 和 Redis 实例。事务提交后写入 `<prefix>:search:talent` 或 `<prefix>:search:job`，仅含 `id`，每条流近似保留最多 10 万条。消费者组 `projection` 从已有消息开始消费。任务重读业务数据，ES 刷新可见且启用的向量交付成功后确认并删除消息。未确认消息空闲 60 秒后可重新领取。Redis 不可用时，业务提交不回滚，独立对账任务继续工作。
 - 升级时先更新 Web 和 Task，确认旧程序停止写入。在仓库根目录运行 `uv --directory backend run --locked python -m app.apps.task.install_resume_jobs` 安装 `searchStreamConsume`。新装默认每 5 秒按域消费，每域每次最多 50 条。已有任务保留原 Cron 和启停状态。建议将 `talentSearchRefresh`、`jobSearchRefresh`、`vectorSearchRefresh` 分别核对为 `10 0/5 * * * ?`、`25 0/5 * * * ?`、`7 1/10 * * * ?`。三个任务分页扫描全部主体，`limit` 是批大小。用实际数据量评估扫描时间和超时设置。
 - 当前聚合索引可直接增量升级，首次对账会补充映射并重发缺少摘要的文档。依次运行 ES 对账、向量对账和只读审计。确认所有旧版进程退出且对账通过后，执行旧版「移除旧检索状态表」脚本（不随当前基准提供）。旧版应用仍依赖这些表，回退前需恢复对应结构并重建索引。
-- 简历索引按确认档案独立对账。岗位与人才在 MySQL 一致性快照下构建包含职责、条件或经历的聚合文档，核对数量后同时切换两个别名，解除旧的经历和条款别名。重建保留 `_recommend_window` 和 `_recommend_feedback`。索引与集合结构见[检索数据结构](<../02 功能设计/以岗找人/ES推荐索引与验收.md>)。
-- 从旧版分段索引升级时按[切换步骤](<../02 功能设计/以岗找人/ES推荐索引与验收.md#升级步骤>)先初始化 `talent_vector_v2` 和 `job_vector_v2`，再在 `backend/` 执行 `uv run --locked python -m tools.sync_recommendation_es --rebuild`。日常对账去掉 `--rebuild`。启用投递后，等待 `vectorSearchRefresh`，也可用 `uv run --locked python -m tools.sync_vectors --batches 10` 处理待投递记录。
-- 以 ES 代次和向量代次分别确认交付。向量写入失败不回滚已成功的 ES 查询。重跑只接受当前代次，审计时同时检查业务版本、范围主键、输入摘要和有效行数。
+- 简历索引按确认档案独立对账。岗位与人才在 MySQL 一致性快照下构建包含职责、条件或经历的聚合文档，核对数量后同时切换两个别名，解除旧的经历和条款别名。每次重建按北京时间分配 `<别名>-YYYYMMDD-NNN` 物理名，同批岗位和人才共用序号，未完成的批次也占用序号。重建保留 `tr_recommend_window` 和 `tr_recommend_feedback`。索引与集合结构见[检索数据结构](<../02 功能设计/以岗找人/ES推荐索引与验收.md>)。
+- 从旧版分段索引升级时按[切换步骤](<../02 功能设计/以岗找人/ES推荐索引与验收.md#升级步骤>)先初始化 `talent_vector` 和 `job_vector`，再在 `backend/` 执行 `uv run --locked python -m tools.sync_recommendation_es --rebuild`。日常对账去掉 `--rebuild`。启用投递后，等待 `vectorSearchRefresh`，也可用 `uv run --locked python -m tools.sync_vectors --batches 10` 处理待投递记录。
+- 向量投递前后检查 ES 代次，审计时核对来源、输入、预筛条件和有效行数。向量投递失败不回滚 ES。旧版同名 Milvus 集合需按[升级步骤](<../02 功能设计/以岗找人/ES推荐索引与验收.md#升级步骤>)单独切换。
 
 在 `backend/` 目录下运行以下命令。向量投递停用时只执行第一条。向量投递可能调用配置的嵌入服务。
 
@@ -115,15 +235,15 @@ uv run --locked python -m tools.audit_vectors
 
 ### MySQL 历史推荐窗口与迁移
 
-以下描述迁移前的表结构。迁移后 `_recommend_window` 和 `_recommend_feedback` 是新凭证与评价的唯一存储，重建检索索引不会替换它们。
+以下描述迁移前的表结构。迁移后 `tr_recommend_window` 和 `tr_recommend_feedback` 是新凭证与评价的唯一存储，重建检索索引不会替换它们。
 
 已有实例在部署新版推荐服务前执行一次旧版「窗口召回融合分迁移」脚本（不随当前基准提供）。同一天的不同查询可以复用同一份人岗核验结果，召回顺序却可能随索引更新而改变。每次查询将本次复核后的融合分保存在 `recommend_window_item.recall_score`，用于条件命中数、优先级、职业相关度与求职意向相同时的排序。历史窗口仍按原席位回放。
 
 保留 `recommend_window`（扫描与补位进度）、`recommend_window_item`（合格候选及席位）、`recommend_match`（人岗结果）、`recommend_match_item`（条件命中证据）和 `recommend_match_feedback`（反馈）。新窗口只保存全部生效硬项通过且有相关职业经历的候选人。实时推荐只记录当页席位及证据。任一硬项已知不符时不生成推荐席位。性别和年龄未知时仍可通过筛选，其余硬项需要有据满足。结果快照用 `allowUnknown` 记录这一例外，核验状态仍为 `unknown`。旧版核验明细保留用于历史追溯，离线评测可用独立输入分析未入选原因。
 
-### 知识库编码迁移
+### 历史知识库编码迁移（仅旧三表）
 
-新库直接使用最新 DDL 与种子。已有 MySQL 库在切换应用版本时运行一次[迁移工具](../../backend/tools/migrate_kb_codes.py)。请先停止写入、完整备份数据库并核对目标库。在 `backend/` 目录执行以下命令。第一次只读预检，确认涉及的表和行数后执行更新。对照文件应使用尚未占用的路径，妥善保管。
+新库直接使用最新 DDL 与种子；已使用两表运营结构的库不运行本节命令。仅仍处在旧三表且尚有旧编码的库才使用[迁移工具](../../backend/tools/migrate_kb_codes.py)。请先停止写入、完整备份数据库并核对目标库。在 `backend/` 目录执行以下命令。第一次只读预检，确认涉及的表和行数后执行更新。对照文件应使用尚未占用的路径，妥善保管。
 
 ```sh
 mkdir -p .runtime/db-backups
@@ -143,3 +263,24 @@ uv run --locked python -m tools.migrate_kb_codes
 已有职位库在上述迁移后执行 `2026-12-15-kb-position-source.sql`，回填空来源并设为非空，默认 `100`（其他）。行业库执行 `2026-12-15-kb-industry-source.sql`，同样将空来源回填为 `100` 并设为非空，保留现有渠道编码。移除行业的 `standard_code` 前，务必预检该列无数据。保留 `parent_code`，`related_json` 和 `relation_rules` 的行业关联只用于召回，不用于硬条件。
 
 职位、技能的描述是目录说明，不证明候选人实际从事过相关工作。无明确上级的根节点保留空值。证书有效期为颁发规则的常见期限，实际个人到期日以证件为准。
+
+### 知识库运营表统一为 `ops_` 前缀
+
+新库直接执行基准 DDL。尚处在旧三表版本的数据库，先用
+[`migrate_kb_mapping_storage.py`](../../backend/tools/migrate_kb_mapping_storage.py)
+完成并验收前一轮迁移；该工具的物理表名和校验清单保留历史版本语义。
+
+已经使用 `kb_mapping_occurrence`、`kb_mapping_review_event` 的库，
+先确认两张目标表不存在、备份，并停止写入这些表的 API 和执行器。
+将[`rename_kb_mapping_ops.sql`](../../backend/tools/rename_kb_mapping_ops.sql)
+对目标库执行一次，同时部署匹配的新代码。核对两表行数、主键及生效事件关联后，
+再恢复写入与调度。改名本身不处理历史归档 `kb_mapping_projection_archive`；若明确要清理归档，先将备份在独立库恢复并核对行数和校验值，再删除该归档表，不影响两张运营表。
+
+如果必须回退命名，停写后原子执行如下语句，同时切回改名前的应用。
+这一步只回退名称，不回退期间的业务数据，不能用来回退前一轮三表收敛。
+
+```sql
+RENAME TABLE
+  `ops_kb_mapping_occurrence` TO `kb_mapping_occurrence`,
+  `ops_kb_mapping_review_event` TO `kb_mapping_review_event`;
+```

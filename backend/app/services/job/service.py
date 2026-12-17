@@ -12,8 +12,9 @@ from app.common.enums.job_enums import (
 from app.common.util.datetime_util import api_time, database_time
 from app.common.util.resume_crypto_util import ResumeCrypto
 from app.common.util.value_util import idstr
+from app.core.recommendation_access import permitted, require_permission
 from app.core.search.events import search_transaction
-from app.dao.job.archive import JobDAO
+from app.dao.job.archive import JobDAO, allowed_transitions, publication_blocker
 from app.dao.job.portrait import JobPortraitDAO
 from app.dao.system.operations import list_operation_logs, write_operation_log
 from app.exception.error_codes import ErrorCode
@@ -40,6 +41,7 @@ from app.schemas.job.portrait import (
     JobPortraitView,
     UpdateJobPortrait,
 )
+from app.schemas.job.scoring import ConfirmMigration, UpdateScorePolicy
 from app.services.job.archive_write import save_current
 from app.services.job.intake import JobIntake
 from app.services.job.knowledge import (
@@ -103,14 +105,19 @@ class JobService:
         with self.engine.connect() as conn:
             dao = JobDAO(conn)
             rows, counts = dao.search(params)
+        statuses = params.filtered_statuses
         return JobPage(
             items=[_summary(row) for row in rows],
-            total=sum(counts.values())
-            if params.status is None
-            else counts.get(params.status, 0),
+            total=sum(counts[s] for s in statuses)
+            if statuses
+            else sum(counts.values()),
             page_no=params.page_no,
             page_size=params.page_size,
-            status_counts={status.value: counts.get(status, 0) for status in JobStatus},
+            status_counts=counts,
+            parse_status_counts={
+                1: counts[JobStatus.PENDING],
+                2: counts[JobStatus.PARSING],
+            },
         )
 
     def detail(self, job_id: int) -> JobDetail:
@@ -312,6 +319,28 @@ class JobService:
                 )
             return _detail(dao, job_id), False
 
+    def _portrait(self, result):
+        from dataclasses import asdict
+
+        from app.common.fact_definitions import DEFINITIONS
+
+        result["fact_definitions"] = [asdict(d) for d in DEFINITIONS.values()]
+        if result.get("score_policy"):
+            result["score_policy"]["can_edit"] = permitted(
+                self.actor, self.settings.recommendation_score_actors
+            )
+        return _portrait_view(result)
+
+    def save_score_policy(
+        self, job_id: int, body: UpdateScorePolicy
+    ) -> JobPortraitView:
+        require_permission(self.actor, self.settings.recommendation_score_actors)
+        with search_transaction(self.write_engine) as conn:
+            result, saved = JobPortraitDAO(conn).save_policy(job_id, body, self.actor)
+            if saved:
+                self._record(JobDAO(conn), job_id, "update_score_policy")
+            return self._portrait(result)
+
     def portrait(self, job_id: int) -> JobPortraitView | None:
         with self.engine.connect() as conn:
             _job(JobDAO(conn), job_id)
@@ -323,7 +352,7 @@ class JobService:
                 and self.settings.job_portrait_model_enabled
                 and self.settings.dashscope_api_key is not None
             )
-            return _portrait_view(result)
+            return self._portrait(result)
 
     def request_portrait(self, job_id: int) -> JobPortraitView:
         if (
@@ -348,18 +377,27 @@ class JobService:
             )
             if latest["state"] == JobPortraitState.FAILED:
                 latest = portraits.retry(job_id, int(latest["id"]), self.actor)
-            return _portrait_view(latest)
+            return self._portrait(latest)
 
     def calibrate_portrait(
-        self, job_id: int, body: UpdateJobPortrait
+        self, job_id: int, body: UpdateJobPortrait | ConfirmMigration
     ) -> JobPortraitView:
         with search_transaction(self.write_engine) as conn:
             dao = JobDAO(conn)
             _job(dao, job_id, lock=True)
+            if isinstance(body, ConfirmMigration):
+                require_permission(
+                    self.actor, self.settings.recommendation_score_actors
+                )
+                result = JobPortraitDAO(conn).confirm_migration(
+                    job_id, body, self.actor
+                )
+                self._record(dao, job_id, "confirm_condition_migration")
+                return self._portrait(result)
             result = JobPortraitDAO(conn).calibrate(job_id, body, self.actor)
             if result["change_token"] != body.expected_change_token:
                 self._record(dao, job_id, "calibrate_portrait")
-            return _portrait_view(result)
+            return self._portrait(result)
 
     def set_portrait_condition_enabled(
         self,
@@ -387,7 +425,27 @@ class JobService:
                     if enabled
                     else "delete_portrait_condition",
                 )
-            return _portrait_view(result)
+            return self._portrait(result)
+
+    def deliver_portrait(self, job_id: int) -> None:
+        """Publish the committed job promptly. Stream delivery still repairs a busy alias."""
+        if (
+            not self.settings.elasticsearch_url
+            or not self.settings.recommendation_es_prefix
+        ):
+            return
+        from app.services.search.es_sync import sync
+
+        try:
+            sync(
+                self.engine,
+                self.settings,
+                domain="job",
+                owners=[job_id],
+                allow_bootstrap=False,
+            )
+        except Exception as exc:  # noqa: BLE001 - this transaction has already committed
+            logger.warning("Job portrait delivery deferred (%s)", type(exc).__name__)
 
     def dispatch_portraits(self, job_id: int) -> None:
         from app.services.job.portrait.service import JobPortraitWorker
@@ -402,8 +460,10 @@ class JobService:
         with search_transaction(self.write_engine) as conn:
             dao = JobDAO(conn)
             row = _job(dao, job_id, lock=True)
-            if row.status == JobStatus.RECRUITING:
-                return _detail(dao, job_id), False
+            if row.status != JobStatus.DRAFT:
+                raise BusinessError(
+                    ErrorCode.VERSION_CONFLICT, "只有解析成功的草稿可以发布。"
+                )
             return self._update_recruiting(
                 dao,
                 row,
@@ -478,7 +538,10 @@ class JobService:
                 row.id, row.facts_token, self.settings.job_portrait_model, self.actor
             )
             queued = portrait["state"] == JobPortraitState.QUEUED
-        self._record(dao, row.id, "publish_job" if publishing else "update_recruiting")
+        action = "update_recruiting"
+        if publishing:
+            action = "publish_job" if row.status == JobStatus.DRAFT else "reopen_job"
+        self._record(dao, row.id, action)
         return _detail(dao, row.id), queued
 
     def parse_snapshot(self, job_id: int, task_id: int) -> JobSnapshot:
@@ -612,6 +675,8 @@ def _summary(row):
     fields = {name: row[name] for name in JobSummary.model_fields if name in row}
     fields.update(
         id=str(row.id),
+        publish_blocker=publication_blocker(row),
+        allowed_transitions=allowed_transitions(row),
         created_at=api_time(row.created_at),
         updated_at=api_time(row.updated_at),
         benefits=row.benefits or [],

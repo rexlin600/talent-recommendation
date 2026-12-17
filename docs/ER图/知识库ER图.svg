@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="diagram-title diagram-desc" data-style-id="1" data-diagram-type="er" data-quality-profile="standard" viewBox="0 0 2040 2070" width="2040" height="2070">
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="diagram-title diagram-desc" data-style-id="1" data-diagram-type="er" data-quality-profile="standard" viewBox="0 0 2040 2247" width="2040" height="2247">
   <title id="diagram-title">知识库 ER 图</title>
   <desc id="diagram-desc">从岗位与行业主链到标准目录、映射审核、别名与召回关系。表与字段来自基准 DDL，保留关键字段、基数和逻辑关联。省略常规审计字段。</desc>
   <style>
@@ -24,7 +24,7 @@
     .json { fill: none; stroke: #2c7a59; stroke-width: 1.6; stroke-dasharray: 4 4; }
     .derived { fill: none; stroke: #7c63a9; stroke-width: 1.6; stroke-dasharray: 3 4; }
   </style>
-  <rect x="0" y="0" width="2040" height="2070" fill="#ffffff" data-graph-role="background"/>
+  <rect x="0" y="0" width="2040" height="2247" fill="#ffffff" data-graph-role="background"/>
   <g id="heading" data-graph-role="reserved">
     <text x="40" y="62" class="title">知识库 ER 图</text>
     <text x="41" y="91" class="subtitle">从岗位与行业主链到标准目录、映射审核、别名与召回关系</text>
@@ -32,15 +32,16 @@
   <line x1="40" y1="110" x2="2000" y2="110" stroke="#e2e8f0"/>
   <g id="kb-master-chain" data-graph-role="container" data-graph-bounds="40 122 2000 974"><rect x="40" y="122" width="1960" height="852" rx="12" fill="#f5f9ff" stroke="#bfdbfe" data-graph-role="background"/><text x="62" y="150" class="group-title" fill="#1e40af">岗位、行业与实体主链</text><text x="62" y="172" class="group-detail">职位、企业和证书引用行业编码，专业引用院校编码。企业和院校各自保留当前排名与年度。</text></g>
   <g id="kb-vocabularies" data-graph-role="container" data-graph-bounds="40 995 2000 1435"><rect x="40" y="995" width="1960" height="440" rx="12" fill="#f5faf9" stroke="#c7e2de" data-graph-role="background"/><text x="62" y="1023" class="group-title" fill="#115e59">能力与通用词典</text><text x="62" y="1045" class="group-detail">standard_code 表示同库等价；部分目录保留 related_json 弱关联与 relation_rules 例外。岗位只保留层级、行业关联和同库等价。</text></g>
-  <g id="kb-review-and-sources" data-graph-role="container" data-graph-bounds="40 1456 2000 1988"><rect x="40" y="1456" width="1960" height="532" rx="12" fill="#fdf7ed" stroke="#e6c89d" data-graph-role="background"/><text x="62" y="1484" class="group-title" fill="#754820">词条映射审核与业务来源</text><text x="62" y="1506" class="group-detail">单表记录一处词条的来源、状态和最终决定；目录和正式别名仍由各词库管理。</text></g>
-  <g id="relation-wires" aria-hidden="true"><line x1="610" y1="316" x2="750" y2="316" class="json"/><line x1="1290" y1="316" x2="1430" y2="316" class="json"/><line x1="340" y1="575" x2="1020" y2="575" class="json"/><line x1="1290" y1="735" x2="1430" y2="735" class="json"/><line x1="340" y1="575" x2="340" y2="620" class="json"/><line x1="1020" y1="501" x2="1020" y2="575" class="json"/><line x1="958" y1="1566" x2="1150" y2="1566" class="logic"/><line x1="958" y1="1677" x2="1150" y2="1677" class="logic"/><line x1="958" y1="1771" x2="1150" y2="1771" class="logic"/></g>
+  <g id="kb-review-and-sources" data-graph-role="container" data-graph-bounds="40 1456 2000 2165"><rect x="40" y="1456" width="1960" height="709" rx="12" fill="#fdf7ed" stroke="#e6c89d" data-graph-role="background"/><text x="62" y="1484" class="group-title" fill="#754820">词条映射审核与业务来源</text><text x="62" y="1506" class="group-detail">出现项保存状态和结果快照，事件表保存尝试与决定；正式词条及别名仍由各词库管理。</text></g>
+  <g id="relation-wires" aria-hidden="true"><line x1="610" y1="316" x2="750" y2="316" class="json"/><line x1="1290" y1="316" x2="1430" y2="316" class="json"/><line x1="340" y1="575" x2="1020" y2="575" class="json"/><line x1="1290" y1="735" x2="1430" y2="735" class="json"/><line x1="340" y1="575" x2="340" y2="620" class="json"/><line x1="1020" y1="501" x2="1020" y2="575" class="json"/><line x1="970" y1="1566" x2="1150" y2="1566" class="logic"/><line x1="970" y1="1677" x2="1150" y2="1677" class="logic"/><line x1="970" y1="1771" x2="1150" y2="1771" class="logic"/><line x1="970" y1="1885" x2="1150" y2="1885" class="logic"/></g>
   <path id="kb_position--kb_industry--industry_json" d="M 610 316 L 750 316" visibility="hidden" data-graph-role="edge" data-source="kb_position" data-target="kb_industry" data-relation-field="industry_json" data-source-cardinality="0..*" data-target-cardinality="1..*"/>
   <path id="kb_company--kb_industry--industry_json" d="M 1430 316 L 1290 316" visibility="hidden" data-graph-role="edge" data-source="kb_company" data-target="kb_industry" data-relation-field="industry_json" data-source-cardinality="0..*" data-target-cardinality="0..*"/>
   <path id="kb_certificate--kb_industry--industry_json" d="M 340 620 L 340 575 L 1020 575 L 1020 501" visibility="hidden" data-graph-role="edge" data-source="kb_certificate" data-target="kb_industry" data-relation-field="industry_json" data-source-cardinality="0..*" data-target-cardinality="0..*"/>
   <path id="kb_major--kb_school--school_json" d="M 1290 735 L 1430 735" visibility="hidden" data-graph-role="edge" data-source="kb_major" data-target="kb_school" data-relation-field="school_json" data-source-cardinality="0..*" data-target-cardinality="0..*"/>
-  <path id="resume--ops_kb_term_occurrence--source_id" d="M 1150 1566 L 958 1566" visibility="hidden" data-graph-role="edge" data-source="resume" data-target="ops_kb_term_occurrence" data-relation-field="source_id" data-source-cardinality="1" data-target-cardinality="0..*" data-condition="source_type=resume"/>
-  <path id="job--ops_kb_term_occurrence--source_id" d="M 1150 1677 L 958 1677" visibility="hidden" data-graph-role="edge" data-source="job" data-target="ops_kb_term_occurrence" data-relation-field="source_id" data-source-cardinality="1" data-target-cardinality="0..*" data-condition="source_type=job"/>
-  <path id="talent--ops_kb_term_occurrence--source_id" d="M 1150 1771 L 958 1771" visibility="hidden" data-graph-role="edge" data-source="talent" data-target="ops_kb_term_occurrence" data-relation-field="source_id" data-source-cardinality="1" data-target-cardinality="0..*" data-condition="source_type=talent"/>
+  <path id="resume--ops_kb_mapping_occurrence--subject_id" d="M 1150 1566 L 970 1566" visibility="hidden" data-graph-role="edge" data-source="resume" data-target="ops_kb_mapping_occurrence" data-relation-field="subject_id" data-source-cardinality="1" data-target-cardinality="0..*" data-condition="subject_type=resume"/>
+  <path id="job--ops_kb_mapping_occurrence--subject_id" d="M 1150 1677 L 970 1677" visibility="hidden" data-graph-role="edge" data-source="job" data-target="ops_kb_mapping_occurrence" data-relation-field="subject_id" data-source-cardinality="1" data-target-cardinality="0..*" data-condition="subject_type=job"/>
+  <path id="talent--ops_kb_mapping_occurrence--subject_id" d="M 1150 1771 L 970 1771" visibility="hidden" data-graph-role="edge" data-source="talent" data-target="ops_kb_mapping_occurrence" data-relation-field="subject_id" data-source-cardinality="1" data-target-cardinality="0..*" data-condition="subject_type=talent"/>
+  <path id="ops_kb_mapping_occurrence--ops_kb_mapping_review_event--effective_review_id" d="M 970 1885 L 1150 1885" visibility="hidden" data-graph-role="edge" data-source="ops_kb_mapping_occurrence" data-target="ops_kb_mapping_review_event" data-relation-field="effective_review_id" data-source-cardinality="0..*" data-target-cardinality="0..1"/>
   <g id="kb_position" data-graph-role="node" data-node-id="kb_position" data-graph-bounds="70 194 610 484" data-section="kb-master-chain" data-schema="5. schema_kb.sql" data-domain="local">
     <title>kb_position · 职位族与具体职位</title>
     <rect x="70" y="194" width="540" height="290" fill="#ffffff" rx="8"/>
@@ -56,7 +57,7 @@
     <text x="595" y="275" class="type" text-anchor="end">CHAR(12)</text>
     <text x="110" y="292" class="column" data-column="concept_name" data-nullable="false"><title>标准名称</title>concept_name</text>
     <text x="595" y="292" class="type" text-anchor="end">VARCHAR(192)</text>
-    <text x="110" y="309" class="column" data-column="source" data-nullable="false">source</text>
+    <text x="110" y="309" class="column" data-column="source" data-nullable="false"><title>职位来源编号\n    10 BOSS 直聘、11 58 同城、12 智联招聘、13 鱼泡直聘、\n    14 拉勾网、15 猎聘、16 前程无忧、17 赶集网、\n    18 Job Radar、19 JobResearchHub、20 中华英才网、21 中智招聘网、\n    22 DAIJOB、23 店长直聘、24 597 直聘、25 中国公共招聘网、\n    26 国聘、27 高校人才网、28 汇博招聘、29 Indeed、\n    30 卓博人才网、31 兼职猫、32 就业在线、33 LinkedIn、\n    34 脉脉、35 MYNAVI、36 南方人才网、37 牛客、\n    38 国家大学生就业服务平台、39 齐鲁人才网、40 SEEK、41 实习僧、\n    42 应届生求职网、43 一览英才网、44 智通直聘、100 其他（非招聘渠道或未知）</title>source</text>
     <text x="595" y="309" class="type" text-anchor="end">TINYINT UNSIGNED</text>
     <text x="110" y="326" class="column" data-column="description" data-nullable="true"><title>岗位职责和典型工作概述</title>description</text>
     <text x="595" y="326" class="type" text-anchor="end">VARCHAR(512) ?</text>
@@ -92,7 +93,7 @@
     <text x="1275" y="275" class="type" text-anchor="end">CHAR(12)</text>
     <text x="790" y="292" class="column" data-column="concept_name" data-nullable="false"><title>标准名称</title>concept_name</text>
     <text x="1275" y="292" class="type" text-anchor="end">VARCHAR(192)</text>
-    <text x="790" y="309" class="column" data-column="source" data-nullable="false">source</text>
+    <text x="790" y="309" class="column" data-column="source" data-nullable="false"><title>唯一可归属的招聘渠道编号\n    10 BOSS 直聘、11 58 同城、12 智联招聘、13 鱼泡直聘、\n    14 拉勾网、15 猎聘、16 前程无忧、17 赶集网、\n    18 Job Radar、19 JobResearchHub、20 中华英才网、21 中智招聘网、\n    22 DAIJOB、23 店长直聘、24 597 直聘、25 中国公共招聘网、\n    26 国聘、27 高校人才网、28 汇博招聘、29 Indeed、\n    30 卓博人才网、31 兼职猫、32 就业在线、33 LinkedIn、\n    34 脉脉、35 MYNAVI、36 南方人才网、37 牛客、\n    38 国家大学生就业服务平台、39 齐鲁人才网、40 SEEK、41 实习僧、\n    42 应届生求职网、43 一览英才网、44 智通直聘、100 其他（非单一招聘渠道或未知）</title>source</text>
     <text x="1275" y="309" class="type" text-anchor="end">TINYINT UNSIGNED</text>
     <text x="790" y="326" class="column" data-column="description" data-nullable="true"><title>行业描述</title>description</text>
     <text x="1275" y="326" class="type" text-anchor="end">VARCHAR(512) ?</text>
@@ -144,7 +145,7 @@
     <text x="1955" y="394" class="type" text-anchor="end">INT UNSIGNED</text>
     <line x1="1445" y1="405" x2="1955" y2="405" stroke="#e2e8f0"/>
     <text x="1445" y="418" class="uk-tag">UK</text>
-    <text x="1470" y="418" class="unique">company_code, is_deleted</text>
+    <text x="1470" y="418" class="unique">company_code,is_deleted</text>
   </g>
   <g id="kb_certificate" data-graph-role="node" data-node-id="kb_certificate" data-graph-bounds="70 620 610 927" data-section="kb-master-chain" data-schema="5. schema_kb.sql" data-domain="local">
     <title>kb_certificate · 证书主数据</title>
@@ -255,7 +256,7 @@
     <text x="1955" y="905" class="type" text-anchor="end">INT UNSIGNED</text>
     <line x1="1445" y1="916" x2="1955" y2="916" stroke="#e2e8f0"/>
     <text x="1445" y="929" class="uk-tag">UK</text>
-    <text x="1470" y="929" class="unique">school_code, is_deleted</text>
+    <text x="1470" y="929" class="unique">school_code,is_deleted</text>
   </g>
   <g id="kb_function" data-graph-role="node" data-node-id="kb_function" data-graph-bounds="70 1067 500 1357" data-section="kb-vocabularies" data-schema="5. schema_kb.sql" data-domain="local">
     <title>kb_function · 职能词典</title>
@@ -332,7 +333,7 @@
     <text x="575" y="1359" class="uk-tag">UK</text>
     <text x="600" y="1359" class="unique">concept_code</text>
     <text x="575" y="1375" class="uk-tag">UK</text>
-    <text x="600" y="1375" class="unique">concept_name, is_deleted</text>
+    <text x="600" y="1375" class="unique">concept_name,is_deleted</text>
     <text x="575" y="1391" class="note">parent_code → 本表 concept_code</text>
   </g>
   <g id="kb_language" data-graph-role="node" data-node-id="kb_language" data-graph-bounds="1050 1067 1480 1340" data-section="kb-vocabularies" data-schema="5. schema_kb.sql" data-domain="local">
@@ -399,59 +400,51 @@
     <text x="1580" y="1274" class="unique">region_code</text>
     <text x="1555" y="1290" class="note">parent_code → 本表 region_code</text>
   </g>
-  <g id="ops_kb_term_occurrence" data-graph-role="node" data-node-id="ops_kb_term_occurrence" data-graph-bounds="560 1528 958 1960" data-section="kb-review-and-sources" data-schema="5. schema_kb.sql" data-domain="external">
-    <title>ops_kb_term_occurrence · 一行 = 一处词条出现项</title>
-    <rect x="560" y="1528" width="398" height="432" fill="#ffffff" rx="8"/>
-    <path d="M 560 1574 V 1536 Q 560 1528 568 1528 H 950 Q 958 1528 958 1536 V 1574 Z" fill="#f9e8cc"/>
-    <rect x="560" y="1528" width="398" height="432" fill="none" stroke="#cbd5e1" stroke-width="1.4" rx="8"/>
-    <line x1="561" y1="1574" x2="957" y2="1574" stroke="#e2e8f0"/>
-    <text x="575" y="1549" class="table">ops_kb_term_occurrence</text>
-    <text x="575" y="1565" class="caption" fill="#754820">一行 = 一处词条出现项</text>
-    <text x="575" y="1592" class="pk-tag">PK</text>
-    <text x="600" y="1592" class="column pk" data-column="id" data-nullable="false"><title>主键</title>id</text>
-    <text x="943" y="1592" class="type" text-anchor="end">BIGINT UNSIGNED</text>
-    <text x="600" y="1609" class="column" data-column="source_type" data-nullable="false"><title>来源类型：resume 简历、job 岗位、talent 人才等</title>source_type</text>
-    <text x="943" y="1609" class="type" text-anchor="end">VARCHAR(24)</text>
-    <text x="600" y="1626" class="column ref" data-column="source_id" data-nullable="false"><title>来源对象 ID</title>source_id</text>
-    <text x="943" y="1626" class="type" text-anchor="end">BIGINT UNSIGNED</text>
-    <text x="600" y="1643" class="column" data-column="source_path" data-nullable="false"><title>字段或出现位置</title>source_path</text>
-    <text x="943" y="1643" class="type" text-anchor="end">VARCHAR(192)</text>
-    <text x="600" y="1660" class="column" data-column="source_text" data-nullable="false"><title>原文片段，不存整份文档；仅授权可见</title>source_text</text>
-    <text x="943" y="1660" class="type" text-anchor="end">TEXT</text>
-    <text x="600" y="1677" class="column" data-column="term_text" data-nullable="false"><title>提取的词条原文，仅授权可见</title>term_text</text>
-    <text x="943" y="1677" class="type" text-anchor="end">VARCHAR(192)</text>
-    <text x="600" y="1694" class="column" data-column="term_text_masked" data-nullable="false"><title>脱敏词条，用于运营列表及模型输入</title>term_text_masked</text>
-    <text x="943" y="1694" class="type" text-anchor="end">VARCHAR(192)</text>
-    <text x="600" y="1711" class="column" data-column="catalog" data-nullable="true"><title>待审核词库；未知时可为空，同名词不跨库合并</title>catalog</text>
-    <text x="943" y="1711" class="type" text-anchor="end">VARCHAR(32) ?</text>
-    <text x="600" y="1728" class="column" data-column="status" data-nullable="false"><title>pending_auto 待自动处理、pending_manual 待人工决策、resolved 已归一、ignored 已忽略</title>status</text>
-    <text x="943" y="1728" class="type" text-anchor="end">VARCHAR(24)</text>
-    <text x="600" y="1745" class="column" data-column="status_reason" data-nullable="true"><title>脱敏的流转原因或结论</title>status_reason</text>
-    <text x="943" y="1745" class="type" text-anchor="end">VARCHAR(512) ?</text>
-    <text x="600" y="1762" class="column" data-column="decision_action" data-nullable="true"><title>create 新增并绑定、bind 绑定现有、ignore 忽略</title>decision_action</text>
-    <text x="943" y="1762" class="type" text-anchor="end">VARCHAR(16) ?</text>
-    <text x="600" y="1779" class="column" data-column="decision_source" data-nullable="true"><title>direct 直接命中、judge 模型、manual 人工</title>decision_source</text>
-    <text x="943" y="1779" class="type" text-anchor="end">VARCHAR(16) ?</text>
-    <text x="600" y="1796" class="column" data-column="target_table" data-nullable="true"><title>目标知识库物理表名，仅从服务端注册表取值</title>target_table</text>
-    <text x="943" y="1796" class="type" text-anchor="end">VARCHAR(64) ?</text>
-    <text x="600" y="1813" class="column ref" data-column="target_ref" data-nullable="true"><title>目标词条稳定引用：各库标准编码或主键 ID（字符串）</title>target_ref</text>
-    <text x="943" y="1813" class="type" text-anchor="end">VARCHAR(64) ?</text>
-    <text x="600" y="1830" class="column" data-column="target_name" data-nullable="true"><title>决策时的标准词条名称快照</title>target_name</text>
-    <text x="943" y="1830" class="type" text-anchor="end">VARCHAR(192) ?</text>
-    <text x="600" y="1847" class="column" data-column="publish_alias" data-nullable="false"><title>0 未发布；1 人工绑定现有词时，同时确认本词为该目标的正式别名</title>publish_alias</text>
-    <text x="943" y="1847" class="type" text-anchor="end">TINYINT UNSIGNED</text>
-    <text x="600" y="1864" class="column" data-column="decided_at" data-nullable="true"><title>最终决策生效时间</title>decided_at</text>
-    <text x="943" y="1864" class="type" text-anchor="end">DATETIME(3) ?</text>
-    <text x="600" y="1881" class="column" data-column="created_by" data-nullable="false"><title>创建人或系统身份，由应用写入</title>created_by</text>
-    <text x="943" y="1881" class="type" text-anchor="end">VARCHAR(64)</text>
-    <text x="600" y="1898" class="column" data-column="created_at" data-nullable="false"><title>创建时间</title>created_at</text>
-    <text x="943" y="1898" class="type" text-anchor="end">DATETIME(3)</text>
-    <text x="600" y="1915" class="column" data-column="updated_by" data-nullable="false"><title>最后更新人或系统身份，由应用写入</title>updated_by</text>
-    <text x="943" y="1915" class="type" text-anchor="end">VARCHAR(64)</text>
-    <text x="600" y="1932" class="column" data-column="updated_at" data-nullable="false"><title>最后更新时间</title>updated_at</text>
-    <text x="943" y="1932" class="type" text-anchor="end">DATETIME(3)</text>
-    <text x="600" y="1949" class="column" data-column="is_deleted" data-nullable="false"><title>逻辑删除：0 未删除，删除时写入本行 ID</title>is_deleted</text>
-    <text x="943" y="1949" class="type" text-anchor="end">BIGINT UNSIGNED</text>
+  <g id="ops_kb_mapping_occurrence" data-graph-role="node" data-node-id="ops_kb_mapping_occurrence" data-graph-bounds="520 1528 970 1904" data-section="kb-review-and-sources" data-schema="5. schema_kb.sql" data-domain="local">
+    <title>ops_kb_mapping_occurrence · 一行 = 一处业务词条出现项</title>
+    <rect x="520" y="1528" width="450" height="376" fill="#ffffff" rx="8"/>
+    <path d="M 520 1574 V 1536 Q 520 1528 528 1528 H 962 Q 970 1528 970 1536 V 1574 Z" fill="#f9e8cc"/>
+    <rect x="520" y="1528" width="450" height="376" fill="none" stroke="#cbd5e1" stroke-width="1.4" rx="8"/>
+    <line x1="521" y1="1574" x2="969" y2="1574" stroke="#e2e8f0"/>
+    <text x="535" y="1549" class="table">ops_kb_mapping_occurrence</text>
+    <text x="535" y="1565" class="caption" fill="#754820">一行 = 一处业务词条出现项</text>
+    <text x="535" y="1592" class="pk-tag">PK</text>
+    <text x="560" y="1592" class="column pk" data-column="id" data-nullable="false"><title>主键</title>id</text>
+    <text x="955" y="1592" class="type" text-anchor="end">BIGINT</text>
+    <text x="560" y="1609" class="column" data-column="subject_type" data-nullable="false"><title>业务对象类型，resume 简历、talent 人才画像、job 岗位画像</title>subject_type</text>
+    <text x="955" y="1609" class="type" text-anchor="end">VARCHAR(24)</text>
+    <text x="560" y="1626" class="column ref" data-column="subject_id" data-nullable="false"><title>所属业务对象 ID</title>subject_id</text>
+    <text x="955" y="1626" class="type" text-anchor="end">BIGINT</text>
+    <text x="560" y="1643" class="column" data-column="path" data-nullable="false"><title>字段路径，semantic. 语义片段，mention. 画像技能原词</title>path</text>
+    <text x="955" y="1643" class="type" text-anchor="end">VARCHAR(128)</text>
+    <text x="560" y="1660" class="column" data-column="catalog" data-nullable="false"><title>词库类型，school 院校、major 专业、company 企业、position 职位、industry 行业、function 职能、skill 技能、language 语言、certificate 证书资质、ethnicity 民族、region 地区</title>catalog</text>
+    <text x="955" y="1660" class="type" text-anchor="end">VARCHAR(32)</text>
+    <text x="560" y="1677" class="column" data-column="original" data-nullable="false"><title>脱敏原词</title>original</text>
+    <text x="955" y="1677" class="type" text-anchor="end">VARCHAR(192)</text>
+    <text x="560" y="1694" class="column" data-column="is_active" data-nullable="false"><title>记录有效标记，1 当前活动、0 历史记录</title>is_active</text>
+    <text x="955" y="1694" class="type" text-anchor="end">TINYINT(1)</text>
+    <text x="560" y="1711" class="column" data-column="status" data-nullable="false"><title>处理状态，pending 待自动处理、manual 待人工、deferred 暂缓、ignored 忽略、mapped 已映射</title>status</text>
+    <text x="955" y="1711" class="type" text-anchor="end">VARCHAR(16)</text>
+    <text x="560" y="1728" class="column ref" data-column="reference" data-nullable="true"><title>命中的词条编码或 ID</title>reference</text>
+    <text x="955" y="1728" class="type" text-anchor="end">VARCHAR(64) ?</text>
+    <text x="560" y="1745" class="column ref" data-column="review_id" data-nullable="true"><title>关联的人工审核决定 ID</title>review_id</text>
+    <text x="955" y="1745" class="type" text-anchor="end">BIGINT ?</text>
+    <text x="560" y="1762" class="column ref" data-column="effective_review_id" data-nullable="true"><title>产生当前生效决定的审核事件 ID，可为空；不指向模型尝试</title>effective_review_id</text>
+    <text x="955" y="1762" class="type" text-anchor="end">BIGINT ?</text>
+    <text x="560" y="1779" class="column" data-column="decision_action" data-nullable="true"><title>当前生效决定动作，不包括模型尝试</title>decision_action</text>
+    <text x="955" y="1779" class="type" text-anchor="end">VARCHAR(16) ?</text>
+    <text x="560" y="1796" class="column" data-column="decision_source" data-nullable="true"><title>当前生效决定来源</title>decision_source</text>
+    <text x="955" y="1796" class="type" text-anchor="end">VARCHAR(16) ?</text>
+    <text x="560" y="1813" class="column" data-column="decided_at" data-nullable="true"><title>当前决定生效时间</title>decided_at</text>
+    <text x="955" y="1813" class="type" text-anchor="end">DATETIME(3) ?</text>
+    <text x="560" y="1830" class="column" data-column="target_name_snapshot" data-nullable="true"><title>决定生效时的目标名称快照</title>target_name_snapshot</text>
+    <text x="955" y="1830" class="type" text-anchor="end">VARCHAR(192) ?</text>
+    <text x="560" y="1847" class="column" data-column="decision_reason_snapshot" data-nullable="true"><title>决定生效时的脱敏解释快照</title>decision_reason_snapshot</text>
+    <text x="955" y="1847" class="type" text-anchor="end">VARCHAR(512) ?</text>
+    <text x="560" y="1864" class="column" data-column="publish_alias" data-nullable="false"><title>是否由本次决定发布正式别名，0 否、1 是</title>publish_alias</text>
+    <text x="955" y="1864" class="type" text-anchor="end">TINYINT UNSIGNED</text>
+    <line x1="535" y1="1875" x2="955" y2="1875" stroke="#e2e8f0"/>
+    <text x="535" y="1888" class="note">review_id 仅关联人工审核；effective_review_id 关联生效决定。</text>
   </g>
   <g id="resume" data-graph-role="node" data-node-id="resume" data-graph-bounds="1150 1528 1488 1620" data-section="kb-review-and-sources" data-schema="1. schema_resume.sql" data-domain="external">
     <title>resume · 简历域 · 简历对象</title>
@@ -464,7 +457,7 @@
     <text x="1165" y="1592" class="pk-tag">PK</text>
     <text x="1190" y="1592" class="column pk" data-column="id" data-nullable="false"><title>主键</title>id</text>
     <text x="1473" y="1592" class="type" text-anchor="end">BIGINT</text>
-    <text x="1190" y="1609" class="column" data-column="status" data-nullable="false"><title>简历状态 1 待解析、2 解析中、3 已入库、4 解析失败、5 待复核、6 无效</title>status</text>
+    <text x="1190" y="1609" class="column" data-column="status" data-nullable="false"><title>简历状态 1 待解析、2 解析中、3 已入库、4 解析失败</title>status</text>
     <text x="1473" y="1609" class="type" text-anchor="end">TINYINT UNSIGNED</text>
   </g>
   <g id="job" data-graph-role="node" data-node-id="job" data-graph-bounds="1150 1639 1488 1714" data-section="kb-review-and-sources" data-schema="3. schema_job.sql" data-domain="external">
@@ -491,6 +484,42 @@
     <text x="1190" y="1797" class="column pk" data-column="id" data-nullable="false"><title>人才主键</title>id</text>
     <text x="1473" y="1797" class="type" text-anchor="end">BIGINT</text>
   </g>
+  <g id="ops_kb_mapping_review_event" data-graph-role="node" data-node-id="ops_kb_mapping_review_event" data-graph-bounds="1150 1847 1568 2137" data-section="kb-review-and-sources" data-schema="5. schema_kb.sql" data-domain="local">
+    <title>ops_kb_mapping_review_event · 一行 = 一次审核、尝试或管理事件</title>
+    <rect x="1150" y="1847" width="418" height="290" fill="#ffffff" rx="8"/>
+    <path d="M 1150 1893 V 1855 Q 1150 1847 1158 1847 H 1560 Q 1568 1847 1568 1855 V 1893 Z" fill="#f9e8cc"/>
+    <rect x="1150" y="1847" width="418" height="290" fill="none" stroke="#cbd5e1" stroke-width="1.4" rx="8"/>
+    <line x1="1151" y1="1893" x2="1567" y2="1893" stroke="#e2e8f0"/>
+    <text x="1165" y="1868" class="table">ops_kb_mapping_review_event</text>
+    <text x="1165" y="1884" class="caption" fill="#754820">一行 = 一次审核、尝试或管理事件</text>
+    <text x="1165" y="1911" class="pk-tag">PK</text>
+    <text x="1190" y="1911" class="column pk" data-column="id" data-nullable="false"><title>主键</title>id</text>
+    <text x="1553" y="1911" class="type" text-anchor="end">BIGINT</text>
+    <text x="1190" y="1928" class="column" data-column="subject_type" data-nullable="false"><title>业务对象类型，resume 简历、talent 人才画像、job 岗位画像</title>subject_type</text>
+    <text x="1553" y="1928" class="type" text-anchor="end">VARCHAR(24)</text>
+    <text x="1190" y="1945" class="column" data-column="request_key" data-nullable="false"><title>按业务对象类型去重的请求 UUID</title>request_key</text>
+    <text x="1553" y="1945" class="type" text-anchor="end">VARCHAR(36)</text>
+    <text x="1190" y="1962" class="column" data-column="catalog" data-nullable="false"><title>词库类型，school 院校、major 专业、company 企业、position 职位、industry 行业、function 职能、skill 技能、language 语言、certificate 证书资质、ethnicity 民族、region 地区</title>catalog</text>
+    <text x="1553" y="1962" class="type" text-anchor="end">VARCHAR(32)</text>
+    <text x="1190" y="1979" class="column" data-column="action" data-nullable="false"><title>审核动作，bind 绑定已有词条、create 新增并绑定、ignore 忽略、defer 暂缓；judge_attempt 仅为模型尝试，不代表生效</title>action</text>
+    <text x="1553" y="1979" class="type" text-anchor="end">VARCHAR(16)</text>
+    <text x="1190" y="1996" class="column" data-column="reason" data-nullable="false"><title>脱敏审核理由</title>reason</text>
+    <text x="1553" y="1996" class="type" text-anchor="end">VARCHAR(1000)</text>
+    <text x="1190" y="2013" class="column" data-column="result" data-nullable="true"><title>审核回执、所选出现项及别名发布选项</title>result</text>
+    <text x="1553" y="2013" class="type" text-anchor="end">JSON ?</text>
+    <text x="1190" y="2030" class="column" data-column="decision_source" data-nullable="false"><title>决策来源 rule judge manual</title>decision_source</text>
+    <text x="1553" y="2030" class="type" text-anchor="end">VARCHAR(16)</text>
+    <text x="1190" y="2047" class="column ref" data-column="target_reference" data-nullable="true"><title>生效目标</title>target_reference</text>
+    <text x="1553" y="2047" class="type" text-anchor="end">VARCHAR(64) ?</text>
+    <text x="1190" y="2064" class="column" data-column="decision_scope" data-nullable="false"><title>local 局部 catalog 全局</title>decision_scope</text>
+    <text x="1553" y="2064" class="type" text-anchor="end">VARCHAR(16)</text>
+    <text x="1190" y="2081" class="column" data-column="created_at" data-nullable="false"><title>创建时间</title>created_at</text>
+    <text x="1553" y="2081" class="type" text-anchor="end">DATETIME(3)</text>
+    <line x1="1165" y1="2092" x2="1553" y2="2092" stroke="#e2e8f0"/>
+    <text x="1165" y="2105" class="uk-tag">UK</text>
+    <text x="1190" y="2105" class="unique">subject_type,request_key</text>
+    <text x="1165" y="2121" class="note">judge_attempt 只记录尝试，不表示已生效。</text>
+  </g>
   <text x="617" y="309" class="cardinality" data-graph-role="label" data-owner="kb_position--kb_industry--industry_json" text-anchor="start">0..*</text>
   <text x="743" y="309" class="cardinality" data-graph-role="label" data-owner="kb_position--kb_industry--industry_json" text-anchor="end">1..*</text>
   <text x="680" y="334" class="note" data-graph-role="label" data-owner="kb_position--kb_industry--industry_json" text-anchor="middle">行业编码</text>
@@ -506,37 +535,40 @@
   <g data-graph-role="reserved" data-graph-bounds="70 1719 450 1843">
       <rect x="70" y="1719" width="380" height="124" rx="8" fill="#ffffff" stroke="#dbe2e9"/>
       <text x="85" y="1745" class="section">正式知识库（上方十类目录）</text>
-      <text x="85" y="1771" class="note">target_table 选择对应正式 kb_* 表</text>
-      <text x="85" y="1794" class="note">target_ref 使用该库的编码或主键 ID</text>
+      <text x="85" y="1771" class="note">catalog 选择对应正式 kb_* 表</text>
+      <text x="85" y="1794" class="note">reference 使用该库的编码或主键 ID</text>
       <text x="85" y="1817" class="note">可选发布正式别名仍写目录 aliases</text>
     </g>
-    <line x1="450" y1="1781" x2="560" y2="1781" class="logic"/>
+    <line x1="450" y1="1781" x2="520" y2="1781" class="logic"/>
     <text x="505" y="1773" class="note" text-anchor="middle">归一目标</text>
-  <text x="1143" y="1559" class="cardinality" data-graph-role="label" data-owner="resume--ops_kb_term_occurrence--source_id" text-anchor="end">1</text>
-  <text x="965" y="1559" class="cardinality" data-graph-role="label" data-owner="resume--ops_kb_term_occurrence--source_id" text-anchor="start">0..*</text>
-  <text x="1054" y="1584" class="note" data-graph-role="label" data-owner="resume--ops_kb_term_occurrence--source_id" text-anchor="middle">简历来源</text>
-  <text x="1143" y="1670" class="cardinality" data-graph-role="label" data-owner="job--ops_kb_term_occurrence--source_id" text-anchor="end">1</text>
-  <text x="965" y="1670" class="cardinality" data-graph-role="label" data-owner="job--ops_kb_term_occurrence--source_id" text-anchor="start">0..*</text>
-  <text x="1054" y="1695" class="note" data-graph-role="label" data-owner="job--ops_kb_term_occurrence--source_id" text-anchor="middle">岗位来源</text>
-  <text x="1143" y="1764" class="cardinality" data-graph-role="label" data-owner="talent--ops_kb_term_occurrence--source_id" text-anchor="end">1</text>
-  <text x="965" y="1764" class="cardinality" data-graph-role="label" data-owner="talent--ops_kb_term_occurrence--source_id" text-anchor="start">0..*</text>
-  <text x="1054" y="1789" class="note" data-graph-role="label" data-owner="talent--ops_kb_term_occurrence--source_id" text-anchor="middle">人才来源</text>
+  <text x="1143" y="1559" class="cardinality" data-graph-role="label" data-owner="resume--ops_kb_mapping_occurrence--subject_id" text-anchor="end">1</text>
+  <text x="977" y="1559" class="cardinality" data-graph-role="label" data-owner="resume--ops_kb_mapping_occurrence--subject_id" text-anchor="start">0..*</text>
+  <text x="1054" y="1584" class="note" data-graph-role="label" data-owner="resume--ops_kb_mapping_occurrence--subject_id" text-anchor="middle">简历来源</text>
+  <text x="1143" y="1670" class="cardinality" data-graph-role="label" data-owner="job--ops_kb_mapping_occurrence--subject_id" text-anchor="end">1</text>
+  <text x="977" y="1670" class="cardinality" data-graph-role="label" data-owner="job--ops_kb_mapping_occurrence--subject_id" text-anchor="start">0..*</text>
+  <text x="1054" y="1695" class="note" data-graph-role="label" data-owner="job--ops_kb_mapping_occurrence--subject_id" text-anchor="middle">岗位来源</text>
+  <text x="1143" y="1764" class="cardinality" data-graph-role="label" data-owner="talent--ops_kb_mapping_occurrence--subject_id" text-anchor="end">1</text>
+  <text x="977" y="1764" class="cardinality" data-graph-role="label" data-owner="talent--ops_kb_mapping_occurrence--subject_id" text-anchor="start">0..*</text>
+  <text x="1054" y="1789" class="note" data-graph-role="label" data-owner="talent--ops_kb_mapping_occurrence--subject_id" text-anchor="middle">人才来源</text>
+  <text x="977" y="1878" class="cardinality" data-graph-role="label" data-owner="ops_kb_mapping_occurrence--ops_kb_mapping_review_event--effective_review_id" text-anchor="start">0..*</text>
+  <text x="1143" y="1878" class="cardinality" data-graph-role="label" data-owner="ops_kb_mapping_occurrence--ops_kb_mapping_review_event--effective_review_id" text-anchor="end">0..1</text>
+  <text x="1060" y="1903" class="note" data-graph-role="label" data-owner="ops_kb_mapping_occurrence--ops_kb_mapping_review_event--effective_review_id" text-anchor="middle">生效决定事件</text>
   <g data-graph-role="reserved" data-graph-bounds="1540 1528 1957 1714">
       <rect x="1540" y="1528" width="417" height="186" rx="8" fill="#ffffff" stroke="#dbe2e9"/>
       <text x="1557" y="1553" class="section">读图提示</text>
-      <text x="1557" y="1577" class="note">业务对象由 source_type 和 source_id 共同确定。</text>
-      <text x="1557" y="1601" class="note">source_path 定位出现处；未授权不展示原文。</text>
+      <text x="1557" y="1577" class="note">业务对象由 subject_type 和 subject_id 共同确定。</text>
+      <text x="1557" y="1601" class="note">path 定位出现处；未授权不展示原文。</text>
       <text x="1557" y="1625" class="note">已忽略不写目标；已归一保留名称快照。</text>
       <text x="1557" y="1649" class="note">词库目标为应用层关联，不设物理外键。</text>
       <text x="1557" y="1673" class="note">可选别名、绑定和运营回写同事务提交。</text>
-      <text x="1557" y="1697" class="note">历史审核表及运维兼容对象不在此图展开。</text>
+      <text x="1557" y="1697" class="note">迁移归档不是基准表，不参与查询和写入。</text>
     </g>
   <g id="legend" data-graph-role="reserved">
-    <line x1="42" y1="2026" x2="90" y2="2026" class="logic"/>
-    <text x="101" y="2030" class="note">应用层逻辑关联</text>
-    <line x1="245" y1="2026" x2="293" y2="2026" class="json"/>
-    <text x="304" y="2030" class="note">JSON 数组关联</text>
-    <text x="760" y="2030" class="note">PK 主键 · UK 唯一键 · ? 允许为空 · 1 / 0..1 / 0..* 基数</text>
-    <text x="42" y="2052" class="source">字段定义见 docs/schema/5. schema_kb.sql · 11 张本域表与 3 张引用表 · 展示关键字段，业务字段说明可悬停查看</text>
+    <line x1="42" y1="2203" x2="90" y2="2203" class="logic"/>
+    <text x="101" y="2207" class="note">应用层逻辑关联</text>
+    <line x1="245" y1="2203" x2="293" y2="2203" class="json"/>
+    <text x="304" y="2207" class="note">JSON 数组关联</text>
+    <text x="760" y="2207" class="note">PK 主键 · UK 唯一键 · ? 允许为空 · 1 / 0..1 / 0..* 基数</text>
+    <text x="42" y="2229" class="source">字段定义见 docs/schema/5. schema_kb.sql · 12 张本域表与 3 张引用表 · 展示关键字段，业务字段说明可悬停查看</text>
   </g>
 </svg>

@@ -11,8 +11,8 @@ from app.models.table_columns import (
 from ._metadata import _ascii, metadata
 from .catalog import _CATALOG_COMMENT, _SUBJECT_TYPE_COMMENT
 
-audit_kb_mapping_occurrence = Table(
-    "audit_kb_mapping_occurrence",
+ops_kb_mapping_occurrence = Table(
+    "ops_kb_mapping_occurrence",
     metadata,
     primary_id(comment="主键"),
     Column("subject_type", _ascii(24), nullable=False, comment=_SUBJECT_TYPE_COMMENT),
@@ -60,6 +60,27 @@ audit_kb_mapping_occurrence = Table(
     Column("reference", _ascii(64), comment="命中的词条编码或 ID"),
     Column("candidate_name", mysql.VARCHAR(128), comment="候选人显示名称，经脱敏处理"),
     Column("review_id", mysql.BIGINT(), comment="关联的人工审核决定 ID"),
+    Column(
+        "effective_review_id",
+        mysql.BIGINT(),
+        comment="最近生效的审核事件 ID；历史未知时留空",
+    ),
+    Column("decision_action", mysql.VARCHAR(16), comment="最终决定动作快照"),
+    Column("decision_source", mysql.VARCHAR(16), comment="最终决定来源快照"),
+    Column("decided_at", mysql.DATETIME(fsp=3), comment="最终决定生效时间快照"),
+    Column("target_name_snapshot", mysql.VARCHAR(192), comment="决定时的目标词条名称"),
+    Column(
+        "decision_reason_snapshot",
+        mysql.VARCHAR(512),
+        comment="生效决定或兼容历史原因快照",
+    ),
+    Column(
+        "publish_alias",
+        mysql.TINYINT(unsigned=True),
+        nullable=False,
+        server_default=text("0"),
+        comment="该决定是否发布正式别名",
+    ),
     Column(
         "source_hash",
         _ascii(64),
@@ -116,28 +137,29 @@ audit_kb_mapping_occurrence = Table(
 )
 Index(
     "uk_kb_mapping_active_path",
-    audit_kb_mapping_occurrence.c.subject_type,
-    audit_kb_mapping_occurrence.c.subject_id,
-    audit_kb_mapping_occurrence.c.path,
-    audit_kb_mapping_occurrence.c.active_key,
+    ops_kb_mapping_occurrence.c.subject_type,
+    ops_kb_mapping_occurrence.c.subject_id,
+    ops_kb_mapping_occurrence.c.path,
+    ops_kb_mapping_occurrence.c.active_key,
     unique=True,
 )
 Index(
     "idx_kb_mapping_queue",
-    audit_kb_mapping_occurrence.c.subject_type,
-    audit_kb_mapping_occurrence.c.is_active,
-    audit_kb_mapping_occurrence.c.status,
-    audit_kb_mapping_occurrence.c.catalog,
-    audit_kb_mapping_occurrence.c.term_key,
-    audit_kb_mapping_occurrence.c.id,
+    ops_kb_mapping_occurrence.c.subject_type,
+    ops_kb_mapping_occurrence.c.is_active,
+    ops_kb_mapping_occurrence.c.status,
+    ops_kb_mapping_occurrence.c.catalog,
+    ops_kb_mapping_occurrence.c.term_key,
+    ops_kb_mapping_occurrence.c.id,
 )
-Index("idx_kb_mapping_review", audit_kb_mapping_occurrence.c.review_id)
+Index("idx_kb_mapping_review", ops_kb_mapping_occurrence.c.review_id)
+Index("idx_kb_mapping_effective_review", ops_kb_mapping_occurrence.c.effective_review_id)
 
 Index(
     "idx_mapping_terms",
-    audit_kb_mapping_occurrence.c.is_active,
-    audit_kb_mapping_occurrence.c.status,
-    audit_kb_mapping_occurrence.c.catalog,
-    audit_kb_mapping_occurrence.c.term_key,
+    ops_kb_mapping_occurrence.c.is_active,
+    ops_kb_mapping_occurrence.c.status,
+    ops_kb_mapping_occurrence.c.catalog,
+    ops_kb_mapping_occurrence.c.term_key,
     mysql_length={"term_key": 128},
 )

@@ -242,13 +242,22 @@ watch(
   },
   { immediate: true },
 )
-const parseState = computed(() => job.value?.latestParseStatus)
-const running = computed(() => parseState.value === 1 || parseState.value === 2)
+const running = computed(() => job.value?.status === 6 || job.value?.status === 7)
+const failed = computed(() => job.value?.status === 8)
 const recruiting = computed(() => job.value?.status === 2)
 const canEdit = computed(() => Boolean(job.value?.hasArchive) && !running.value && !recruiting.value)
 const canPublish = computed(() => job.value && !jobPublishBlocker(job.value))
-const stateChoices = Object.entries(jobStatuses).map(
-  ([value, label]) => [Number(value) as JobStatus, label] as const,
+const canReopen = computed(
+  () => (job.value?.status === 3 || job.value?.status === 4) && job.value.allowedTransitions?.includes(2),
+)
+const primaryAction = computed(() => {
+  if (canPublish.value) return { label: '发布', run: publishProfile }
+  if (canReopen.value) return { label: '重新开启', run: reopenJob }
+  if (failed.value && data.value?.selectedSourceId) return { label: '重新解析', run: retryCurrent }
+  return undefined
+})
+const stateChoices = computed(() =>
+  job.value ? [job.value.status, ...(job.value.allowedTransitions ?? [])] : [],
 )
 const recruitingFields = computed<JobField[]>(() =>
   recruitingGroup.fields.map(field => {
@@ -256,11 +265,7 @@ const recruitingFields = computed<JobField[]>(() =>
       return {
         ...field,
         required: true,
-        options: stateChoices.map(([value, label]) => [
-          value,
-          label,
-          (value === 2 && !recruiting.value && !canPublish.value) || (value === 1 && recruiting.value),
-        ]),
+        options: stateChoices.value.map(value => [value, jobStatuses[value]]),
       }
     return field.key === 'openHeadcount' ? { ...field, max: 4294967295 } : field
   }),
@@ -273,6 +278,7 @@ const activityLabels: Record<string, string> = {
   restore_portrait_condition: '恢复岗位画像条件',
   confirm_profile: '档案确认',
   publish_job: '发布岗位',
+  reopen_job: '重新开启招聘',
   update_recruiting: '更新招聘状态',
   initialize_recruiting: '初始化招聘缺口',
   select_source: '选用岗位来源',
@@ -329,7 +335,7 @@ watch(
         const previous = data.value
         data.value = detail
         error.value = ''
-        if (polling && previous?.job.latestParseStatus !== detail.job.latestParseStatus) emit('changed')
+        if (polling && previous?.job.status !== detail.job.status) emit('changed')
       } catch (cause) {
         if (!controller.signal.aborted) error.value = jobError(cause, '无法读取岗位详情。')
       } finally {
@@ -554,7 +560,7 @@ function saveAddition(addition: JobAddition) {
 }
 
 function startRecruiting() {
-  if (!job.value || action.value || busy.value) return
+  if (!job.value || action.value || busy.value || running.value || failed.value) return
   if (tab.value !== 'profile') changeTab('profile')
   actionToken = job.value.editToken
   recruitingDraft.value = {
@@ -663,6 +669,21 @@ function publishProfile() {
   }, '岗位已发布，当前为招聘中。')
 }
 
+function reopenJob() {
+  const current = job.value
+  if (!current || !canReopen.value) return
+  void mutate(
+    () => jobApi.save(current.id, current.editToken, { recruiting: { status: 2 } }),
+    '已重新开启招聘。',
+  )
+}
+
+function retryCurrent() {
+  const sourceId = data.value?.selectedSourceId
+  if (!sourceId || !failed.value) return
+  void mutate(() => parsingApi.retry<'job'>(props.id, { purpose: 'job', sourceId }), '已提交重新解析。')
+}
+
 function updateRecruiting() {
   const current = recruitingDraft.value
   if (!current) return
@@ -704,7 +725,7 @@ function viewAttemptEvidence(sourceId: string, attemptId: string) {
 }
 
 function canRetry(source: JobSource) {
-  if (recruiting.value || (!source.jdText && !source.originalUrl)) return false
+  if (recruiting.value || job.value?.status === 5 || (!source.jdText && !source.originalUrl)) return false
   const latest = source.attempts[0]
   if (!latest) return source.selected
   if (latest.status === 1 || latest.status === 2) return false
@@ -734,14 +755,14 @@ function discardAndReload() {
       >
         {{ label }}
       </button>
-      <div v-if="job && canPublish" class="job-publish-actions" role="group" aria-label="岗位操作">
+      <div v-if="primaryAction" class="job-publish-actions" role="group" aria-label="岗位操作">
         <button
           type="button"
           class="register-button primary"
           :disabled="busy || loading || inlineAction"
-          @click="publishProfile"
+          @click="primaryAction.run()"
         >
-          发布
+          {{ primaryAction.label }}
         </button>
       </div>
     </template>
@@ -785,8 +806,11 @@ function discardAndReload() {
           </dl>
         </header>
         <section v-if="tab === 'profile'" class="job-overview-information" aria-label="岗位档案">
-          <p v-if="!job.hasArchive || running" class="drawer-note job-profile-notice">
-            {{ running ? '正在解析岗位信息，档案暂为只读。' : '暂无结构化岗位信息。' }}
+          <p v-if="failed" class="register-warning" role="status">
+            {{ job.publishBlocker }} 可在处理日志中查看详情。
+          </p>
+          <p v-else-if="!job.hasArchive || running" class="drawer-note job-profile-notice">
+            {{ running ? '解析完成前，岗位档案暂为只读。' : '暂无结构化岗位信息。' }}
           </p>
           <form
             @submit.prevent="
@@ -799,7 +823,7 @@ function discardAndReload() {
                 :recruiting-details="job"
                 :saved-profile="shownFields.profile"
                 :recruiting-draft="recruitingDraft"
-                :recruiting-fields="recruitingFields"
+                :recruiting-fields="running || failed ? undefined : recruitingFields"
                 :original-round="originalRound"
                 :editable="canEdit"
                 :edit-block="editBlock"

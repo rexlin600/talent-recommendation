@@ -649,6 +649,23 @@ def condition_metadata(row, *, honor_registered_uses=True):
     row = selection_row(row)
     kind = row["kind"]
     rule = row.get("rule")
+    if spec := row.get("rule_spec"):
+        purpose = spec["purpose"]
+        enabled = bool(row.get("enabled", True))
+        return {
+            "use": {"score": "ranking", "recall": "recall", "review": "review"}[
+                purpose
+            ],
+            "use_gate": False,
+            "use_rank": enabled and purpose == "score",
+            "use_recall": enabled
+            and purpose != "review"
+            and spec.get("allow_recall", True),
+            "talent_target": TALENT_TARGETS.get(kind) or "本人已采纳的材料及已发布事实",
+            "review_reason": "仅提示核实，不参与筛选或计分。"
+            if purpose == "review"
+            else None,
+        }
     if rule:
         rule = rule if isinstance(rule, dict) else rule.model_dump()
         target = " · ".join(

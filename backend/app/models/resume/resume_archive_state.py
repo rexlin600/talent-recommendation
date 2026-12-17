@@ -31,6 +31,11 @@ resume_archive_state = Table(
         comment="简历档案最近确认时间，未确认时为空",
     ),
     Column(
+        "work_confirmed_at",
+        mysql.DATETIME(fsp=3),
+        comment="工作经历最近确认时间，累计工龄的计算截止时间",
+    ),
+    Column(
         "profile_parse_task_id", mysql.BIGINT(), comment="当前简历档案采用的解析详情 ID"
     ),
     Column(

@@ -4,20 +4,22 @@
 
 | 对象 | 业务域与 ES 逻辑索引 | 一份文档包含什么 | Milvus 生效行数 |
 |---|---|---|---|
-| 简历 | 简历域 `tr_dev_resume` | 一份已确认简历的当前修订，保留原始章节及来源 | 0 |
-| 人才 | 人才域 `tr_dev_talent` | 一个人的画像及采纳事实，内嵌工作和项目经历 | 每段有效任职 1 条，每个有效项目 1 条 |
-| 职位 | 岗位域 `tr_dev_job` | 一个岗位的画像、职责、条件、分组逻辑与证据 | 一个有效岗位 1 条 |
-| 展示和反馈 | 推荐域 `tr_dev_recommend_window`、`tr_dev_recommend_feedback` | 保留既有历史回执与反馈语义，不加入业务候选池 | 0 |
+| 简历 | 简历域 `tr_resume` | 一份已确认简历的当前修订，保留原始章节及来源 | 0 |
+| 人才 | 人才域 `tr_talent` | 一个人的画像及采纳事实，内嵌工作和项目经历 | 每段有效任职 1 条，每个有效项目 1 条 |
+| 职位 | 岗位域 `tr_job` | 一个岗位的画像、职责、条件、分组逻辑与证据 | 一个有效岗位 1 条 |
+| 展示和反馈 | 推荐域 `tr_recommend_window`、`tr_recommend_feedback` | 保留既有历史回执与反馈语义，不加入业务候选池 | 0 |
 
-新版将 `tr_dev_talent_experience` 并入人才的 `experiences[]`，将 `tr_dev_job_segment` 并入岗位的 `duties[]` 和 `requirements[]`。独立业务检索索引由 5 个收敛为 3 个，另保留 2 个推荐记录索引。字段参考由当前建库代码核对，示例环境前缀使用 `tr_dev`。
+新版将 `tr_talent_experience` 并入人才的 `experiences[]`，将 `tr_job_segment` 并入岗位的 `duties[]` 和 `requirements[]`。独立业务检索索引由 5 个收敛为 3 个，另保留 2 个推荐记录索引。字段参考由当前建库代码核对，业务前缀使用 `tr`，不同环境通过独立的 ES 和 Redis 实例隔离。
+
+简历、人才和岗位通过固定别名读写。物理名由别名、北京时间日期和当日批次组成，例如 `tr_job-20261216-001`。岗位和人才同批切换，简历单独编号。推荐窗口和反馈使用独立别名，岗位与人才重建不会替换历史记录。
 
 ## 1　ES 的字段和查询边界
 
-以租户和主体 ID 组成 `_id`，格式为 `tenant_id:业务ID`。三个别名指向各自的物理版本。`nested` 在此表示一个根文档内可独立匹配的对象数组。`stored` 表示保留在 `_source` 且该对象设置 `enabled:false`。完整 [ES 映射](ES-mappings.json) 以别名为键，对应各自的建索引请求体。
+三个业务索引直接使用主体 ID 的十进制字符串作为 `_id`。三个别名指向各自的物理版本。`nested` 在此表示一个根文档内可独立匹配的对象数组。`stored` 表示保留在 `_source` 且该对象设置 `enabled:false`。完整 [ES 映射](ES-mappings.json) 以别名为键，对应各自的建索引请求体。
 
 ```text
-tr_dev_resume                         # _id = tenant_id:resume_id
-  tenant_id, resume_id, revision, talent_id, generation, lexicon_version  long
+tr_resume                             # _id = resume_id
+  resume_id, revision, talent_id, generation, lexicon_version  long
   status, channel_code, platform_code, ingest_method                    integer
   source_key, source_hash keyword     confirmed_at, updated_at date
   basic object                         # 允许检索的基本资料
@@ -31,13 +33,19 @@ tr_dev_resume                         # _id = tenant_id:resume_id
 简历以原始披露为准。保留职责和工作内容两个经脱敏的原始字段，即便两者恰好相同。附件、未确认的解析版本、电话、邮箱、证件号、对象存储路径不进入聚合检索文档。人才页用来源 ID、修订号回查经授权的简历详情。
 
 ```text
-tr_dev_talent                         # _id = tenant_id:talent_id
-  tenant_id, talent_id, profile_id, profile_version, primary_resume_id  long
+tr_talent                             # _id = talent_id
+  talent_id, profile_id, profile_version, primary_resume_id  long
   generation, lexicon_version, facet_version long    active boolean
   status, basic object                 # 可见性、联系许可、保留期限、当前地区等
   portrait object                      # 画像摘要、资历、任职总月数、风险、待核验事项
   resume_sources[] nested              # 所有已采纳来源、版本、主简历标志、补充资料 ID
   educations[], credentials[], job_intents[], self_reported_skills[] nested
+  evidence_passages[] nested     片段 ID、章节、同记录键、脱敏正文、来源、摘要和修订
+  evidence_coverage stored       每章的记录、覆盖、片段、超限计数和缺口原因
+  match_scopes[] nested          同记录范围与来源类型
+    values[] nested              code、part、definition_version、unit、evidence_ref
+      value_code / value_num / value_date    枚举、数值、日期，按类型使用
+      valid_from / valid_to date             生效起止，读取时按同一评估日核实
   experiences[] nested                 # 同一数组内，每段任职或项目一个对象
     scope_id, kind, parent_scope_id keyword      # work / project，项目可挂靠任职
     start_date, end_date date          months integer    ongoing boolean
@@ -49,13 +57,16 @@ tr_dev_talent                         # _id = tenant_id:talent_id
     environment[] text + keyword       # 技术环境，与本人实践、自述分别存储
     source_refs stored                 # 路径 → 来源简历、修订、表、行和字段
     input_state, input_hash keyword    # 这段经历能否生成向量、实际输入摘要
+    source_content text               # 当前经历在简历中的引文，遮蔽隐私后只存储不索引
+    semantic_sources stored            # 正文版本、来源路径、因长度省略的片段数
+    semantic_expansions stored         # 可选的标准活动与对应原句路径
 ```
 
 人才文档保留可独立检索和复核的有效事实。人才文档不再保存 `resume_archive`、`occupational_facts.experiences`、`semantic_segments` 等正文副本。画像通过经历标识引用证据。详情中的多个来源通过 `source_refs` 成组保存。要求“同一任职中担任某职位并做过某业务”时，把两项条件放在同一次 `nested(path=experiences)` 查询中，返回 `inner_hits` 定位证据。跨经历年限需按实际任职区间计算。
 
 ```text
-tr_dev_job                            # _id = tenant_id:job_id
-  tenant_id, job_id, job_profile_id, facts_token, generation long
+tr_job                                # _id = job_id
+  job_id, job_profile_id, facts_token, generation long
   portrait_token, scope_id keyword     status integer   ready boolean   valid_until date
   title, company text + keyword        basic, addresses[], schedule, compensation
   portrait object                      # 目标职能、行业、业务、画像结论与风险
@@ -68,8 +79,17 @@ tr_dev_job                            # _id = tenant_id:job_id
     unit, group_operator, experience_group, concept_code keyword
     terms[] nested                     # 复合逻辑的子项，简单条件直接用上层字段
     source_refs, adjustment stored      # 引用职责 ID、原文位置、校准依据
+    rule_spec stored            经校验的证据范围、用途、比较值和检索提示
+  execution_plan stored        condition_routes、基础查询、预算、依赖和封印
+  policy_version long          岗位内策略版本
+  policy_state, policy_digest, rules_version, condition_version, recall_version keyword
+  score_policy stored          逐项满分和父条件绑定，组小计由程序生成
+  condition_context stored     目录分组与事实定义依赖
   archive_extras stored                # 其他未在主字段表达的许可章节
   input_state, input_hash keyword      # 本岗只有一份整岗语义输入
+  source_content text                 # 当前确认的 JD 原文，遮蔽隐私后只存储不索引
+  semantic_sources stored              # 正文版本、模式、来源路径、因长度省略的片段数
+  semantic_expansions stored           # 可选的典型任务引用和标准活动
 ```
 
 相同岗位标题来自基本信息和画像条件时，条件写 `value_ref="title"`，由核验程序取值。需要全文检索时搜索标题及职责字段。结构化条件中的数值和证据仍保留。派生的月数用于预筛，最终核验遵守原始单位、上下界和时长口径。
@@ -78,74 +98,113 @@ tr_dev_job                            # _id = tenant_id:job_id
 
 ## 2　Milvus 的两张集合
 
-沿用本地数据库 `talent_recommendation`。下列为带注释的类型表，非 SQL 建表脚本。完整 [Milvus 字段、类型和索引](Milvus-schema.json) 采用显式主键、禁用动态字段，每表 12 个非空字段。
+业务数据库默认使用 `talent_recommendation`，岗位和人才集合分别使用 `job_vector` 与 `talent_vector`。模型、维度及输入规则的版本独立管理，集合名不附加版本号。两张集合均使用显式主键，关闭动态字段。完整类型、可空性和索引见 [Milvus-schema.json](Milvus-schema.json)。ES 保存发布代次、业务版本、来源关系和输入摘要。Milvus 保留能直接定位原始记录、预筛候选和计算相似度的字段。
 
-```sql
--- 两个 Collection 共有 9 列
-id                 VARCHAR(64) PRIMARY KEY   -- 同一逻辑范围固定一个主键
-tenant_id          INT64                     -- 所属租户
-scope_id           VARCHAR(256)              -- 对应 ES 中的经历或岗位标识
-generation         INT64                     -- 同 ES 主文档的发布代次
-input_hash         VARCHAR(64)               -- SHA-256(embedding_text 的 UTF-8 字节)
-model_version      VARCHAR(128)              -- text-embedding-v4，升级时固定模型版本
-embedding_version  VARCHAR(64)               -- 组装规则版本，提议 whole_v2
-embedding_text     VARCHAR(32768)            -- 实际送模的脱敏整段文本，方便 Attu 检查
-embedding          FLOAT_VECTOR(1024)        -- 每行唯一向量，本地沿用 FLAT / COSINE
+| 用途 | `job_vector`（整岗，query） | `talent_vector`（每段经历，document） |
+|---|---|---|
+| 来源 | `job_id` INT64 | `resume_id`、`experience_id` INT64，`scope_type` VARCHAR(16)，取 work 或 project |
+| 性别 | `gender_code` INT32，明确的硬性要求 | `gender_code` INT32，1 男、2 女 |
+| 年龄 | `min_age`、`max_age` INT32，周岁上下限均包含 | `birth_year`、`birth_month` INT32，按查询日换算 |
+| 学历 | `min_education_level` INT32 | `education_level` INT32，已取得的可比最高学历 |
+| 总工龄 | `min_work_months`、`max_work_months` INT32，含边界 | `work_months` INT32，按人计算，所有经历共用。主简历确认仍在职时另存 `ongoing_confirmed_ym` INT32（YYYYMM），否则为空 |
+| 工作城市 | `city_codes` ARRAY&lt;INT32&gt;，现居或意向满足一项即可 | `expected_city_codes` ARRAY&lt;INT32&gt;，有效期望城市。两类资料齐全时 `city_complete` 为真 |
+| 所在地 | 与期望城市共用工作城市选项 | `current_city_codes` ARRAY&lt;INT32&gt;，现居地的可比市级编码 |
+| 主键与向量 | `id` VARCHAR(64) 主键，`embedding` FLOAT_VECTOR(1024) | 同左 |
+| 原文 | `source_content` VARCHAR(65535)，已确认 JD 原文 | `source_content` VARCHAR(65535)，本段任职或项目的原文引文 |
+| 模型输入 | `content` VARCHAR(8192)，岗位原文片段 | `content` VARCHAR(8192)，单段经历原文片段 |
+| 知识库辅助检索文本 | `expanded_content` VARCHAR(4096)，无扩展时为空串 | 同左 |
 
--- talent_vector_v2 另加 3 列，编码模式 document
-talent_id          INT64                     -- 命中后按人聚合
-profile_version    INT64                     -- 生效人才画像版本
-scope_type         VARCHAR(16)               -- work / project，标识证据出处
+**预筛口径**
 
--- job_vector_v2 另加 3 列，编码模式 query
-job_id             INT64                     -- 按岗位取当版查询向量
-facts_token        INT64                     -- 岗位事实版本
-portrait_token     VARCHAR(64)               -- 生效岗位画像令牌
+- 只下推推荐规则中可以独立判断的硬项。学历沿用 ES 比较级别（大专 2、本科 3、硕士 4、博士 5）。总工龄下限向上取整到月，上限向下取整。可放宽的上限、偏好、单项技能时长和同段实践要求留给后续核验。
+- 周岁按查询当日计算。人才侧只存出生年月，月份未知时保留该年所有可能生日。生日所在月无法确定是否已过生日时，先保留人才，再由 ES 和资格规则按原始日期核验。跨月和跨年无需重算向量。
+- 岗位按市招聘时，现居地和每个有效期望地在向量写入和查询时分别归到所属城市，再按市去重。成都（`510100`）可召回武侯区（`510107`）、金堂县（`510121`）和都江堰市（`510181`），不会把绵阳（`510700`）当作成都。直辖市各区归到直辖市，省直辖县级行政区保留各自编码。
+- 只有一组可比的市级硬条件且现居和意向允许的城市相同时，才用两者的并集比对工作城市。两类证据不全时保留候选。只填四川省不能证明符合成都要求。岗位明确限定某区县时，用 ES 中的原始区县证据核验。文字地名、复杂组合和按市去重后超过 64 个编码的集合也留给后续核验。
+- 工龄按已确认任职区间合并后累计整月，空窗不计，并行任职不重复。首次确认、修改任职起止时间或在职状态、增删任职和主动核实仍在职会更新 `resume_archive_state.work_confirmed_at`。补充说明、词库变更、自动回补、重建画像或索引均不会将该日期推进到今天。
+- 主简历确认时仍在职且已跨月时，ES 和 Milvus 预筛保留可能达到下限的记录。向量命中和资格核验按查询月份减去最近在职确认月份，所得月数加已确认工龄只作可能上界。与岗位要求没有交集则排除。仅部分重叠时，以“待核实”展示，不能得到工龄命中分，也不能放宽专项技能或行业年限。已确认超过硬性上限仍排除。无需按月改写索引。
+- 数值字段的 `null` 代表没有可比较的值，区别于已知工龄为 0。城市空数组表示本次不限制。任一侧资料不足时保留候选，最终资格由原文证据和规则判定。职位、行业与技能用语继续参与语义召回，避免精确词项过滤挡住同义表达。
+- 简历或岗位编号、经历类型与硬条件建倒排索引。向量沿用 FLAT / COSINE。按岗位找人时，初查和扩查都在 Milvus 的 `filter` 中应用相同约束。反向查询岗位时，向量访问层也可按人才事实比较岗位上下限。
+
+以 2026 年 12 月查询为例，某岗位明确要求本科及以上、至少两年工作经验，城市可选上海或深圳。以下表达式在相似度排序前排除已知冲突，未知项仍进入核验。
+
+```text
+(education_level is null or education_level >= 3)
+and (work_months is null or work_months >= 24 or ongoing_confirmed_ym < 202612)
+and (city_complete == false
+     or array_contains_any(current_city_codes, [310000, 440300])
+     or array_contains_any(expected_city_codes, [310000, 440300]))
 ```
 
-**唯一性。** `id = SHA256(UTF8(紧凑JSON数组 [domain, tenant_id, owner_id, scope_id]))`。域是 `talent` 或 `job`，前两个业务 ID 是整数。人才范围为 `{resume_id}/resume_work_experience/{record_id}` 或 `{resume_id}/resume_project_experience/{record_id}`，岗位为 `job/{job_id}`。代次与摘要不计入行主键。同一段内容改动时覆盖同一行。不同经历即使文本相同也各有一行。相同输入仅在同租户、同域、同模型和同模板下复用计算。
+**来源与去重**
 
-**输入规则**　同一来源行的重复描述保留一份，`source_refs` 记录全部原始字段。按已采纳的来源 ID 区分经历，不根据同名公司或文案相似度自动合并跨简历记录。项目以 `parent_scope_id` 关联任职。只有标题、孤立环境清单或无可用内容时标为 `insufficient`。实践技能要能在本段活动或成果中定位证据，技术环境和自述分别保存。清洗时保留限定词、否定、职业用语和有效短词。
-
-**长度与交付**　`embedding_text` 上限为 32768 个 UTF-8 字节。当前无本地模型分词器，发布前保守限制整段输入为 8192 个 UTF-8 字节。该限制可能跳过模型实际可接受的长中文段落。超长标为 `too_long`，ES 保留事实供查询，不截尾或切碎。`eligible` 表示可投递，是否送达以 ES 和 Milvus 逐行核对为准。
+- 人才向量按实际来源简历定位，包括已采纳的补充简历。用 `resume_id` 在当前 ES 快照的 `source_resume_ids` 查到人才，按经历类型和来源行号核对 `experiences[]`。同一人的多段有效经历保留全部证据，按最佳有效命中计一次。简历换绑后按当前归属核验。
+- 主键的前 32 个十六进制字符取自域、模型、正文格式版本、部署配置版本和正文摘要的组合哈希，供相同输入复用。后 32 个字符取自岗位 ID 或来源简历、经历类型和经历行号的组合哈希。两段均取紧凑 JSON 数组的 SHA-256 前半段。复用时还要逐字比对输入。只修改硬条件时可覆盖同一行，模型或文本变化时先发布新行，再精确删除旧主键。
+- `source_content` 用于逐条复核，保留原序和标点并遮蔽隐私。ES 的 `semantic_sources.source_hash` 单独校验原文及所属范围，`source_bytes` 记录字节数。缺少可核验的原文时留空。超过 65,535 字节时仅保留在 ES，Milvus 原文列为空。
+- 模型只接收 [`content` 中的脱敏原文片段](向量内容构建设计提案.md)。保留完整句，正文总长含换行最多 8,192 个 UTF-8 字节。因容量省略的有效片段数仅记录在 ES 的 `semantic_sources.omitted_count`。仅有超长核心句时标记 `too_long`。
+- 岗位没有职责和可用要求时，优先保留明确的职位名、职位类型和所属行业，`semantic_sources.mode` 为 `title_context`。确实只有可召回的职位名时为 `title_only`。只有职称、环境清单或缺少本人工作与可归属成果的人才经历标为 `insufficient`。只有 `eligible` 的记录发布向量。两端 `semantic_sources.paths` 记录选用的来源位置，`source_content[n]` 表示原文第 n + 1 行。
+- ES 的 `semantic_expansions.position` 保留核准的职位编码和词库原句，`semantic_expansions.activities` 保留标准活动和对应原句路径。Milvus 的 `expanded_content` 供核对，独立于输入摘要、主键、向量与资格判定。只改扩展时同步更新该列并复用原向量。
 
 ## 3　在 Attu 核对一段经历或一个岗位
 
-1. 在 [本地 Attu](http://127.0.0.1:13000) 连接 `milvus:19530`，选择数据库 `talent_recommendation`。先用 [ES 查询](ES只读查询.txt) 获取目标租户的主体 ID、代次和范围。
-2. 在 `talent_vector_v2` 用 `tenant_id == <租户> and talent_id == <人才>` 过滤。检查 `scope_type`、`scope_id`、`embedding_text` 与 `input_hash`。按范围回查同一 `tr_dev_talent` 文档内的 `experiences[]`，再用 `source_refs` 定位到简历、修订、表、行、字段。
-3. 在 `job_vector_v2` 用 `tenant_id == <租户> and job_id == <岗位>` 过滤。同一有效岗位期望一行。职责和经验语境组合到 `embedding_text`，时长、上下界和同段要求仍在 ES 的 `requirements[]` 核验。
-4. 将尖括号换成真实整数。若无行，先看 ES 的 `input_state`、`vector_count` 和发布状态。若存在旧行，先核对 `generation`、版本和输入摘要，避免把未完成清理的旧行计入当前结果。输入文本仅限获授权的本地调试，避免导出原文和向量。
+1. 在 [本地 Attu](http://127.0.0.1:13000) 连接 `milvus:19530`，选择数据库 `talent_recommendation`。用 [ES 只读查询](ES只读查询.txt) 获取岗位或经历的来源编号。
+2. 在 `talent_vector` 使用 `resume_id == 123 and scope_type == "work" and experience_id == 456`。示例对应 ES 的 `123/resume_work_experience/456`。项目对应 `resume_project_experience`。通过 `source_refs` 可回查简历修订和原始字段。
+3. 在 `job_vector` 使用 `job_id == 789`。将示例数字替换为实际编号。核对性别、年龄范围、学历、工龄、城市和脱敏输入。两张集合都应分别核对 `source_content`、`content` 和 `expanded_content`。无行时先看 ES 的 `input_state`、`vector_count` 和可见状态。避免导出原文和向量。
 
 ## 4　发布、召回和切换
 
-- `resumeSearchRefresh` 只发布已确认的简历。`talentSearchRefresh` 和 `jobSearchRefresh` 分别按画像和生效来源更新聚合文档。MySQL 保存业务事实、知识词条和别名。本次没有独立简历或知识库向量集合。
-- 事务提交后按域写入 Redis Streams。`searchStreamConsume` 合并同一主体的通知，按最新业务数据重建 ES。ES 刷新可见后，按固定顺序重组原文，校验输入摘要，复用或生成向量。写前复核代次，写后回读核对主键、版本、摘要和数量。未完成的消息留在消费组重试。
-- `talentSearchRefresh` 和 `jobSearchRefresh` 独立核对 MySQL 与 ES，处理漏发、过期和删除。`vectorSearchRefresh` 从 ES 和 Milvus 两侧收集主体，修复缺失、错版和多余的向量。对账不依赖消息留存。调度频率与升级流程见[同步说明](../../schema/README.md#es-增量同步与重建)。
-- 选岗只读已发布数据。ES 走可见性、硬条件、规范词和关键词路径。Milvus 取同版整岗查询向量，在同租户、同模型和模板的任职与项目间一起搜索。首查最多 100 行，命中满额时可在同一时限内扩查，默认上限 400 行。回到 ES 当前快照复验两端 ID、可见性、代次、画像版本、范围和摘要。同一人的多段有效证据均保留，按最佳有效命中计一次。缺失、错版或超时则继续 ES 路径。相似度不能证明时长、资质或同一段实践。
-- 旧窗口与反馈沿用原索引和历史字段。新版回执增加两侧范围、代次和摘要，可从结果定位到命中经历。
+- `resumeSearchRefresh` 只发布已确认的简历。`talentSearchRefresh` 和 `jobSearchRefresh` 分别按画像和生效来源更新聚合文档。MySQL 保存业务事实、知识词条和别名。
+- `searchStreamConsume` 更新人才前记录旧简历来源。ES 刷新后按最新文档重组输入并校验摘要。向量写入前后复查 ES 代次、来源和预期行数，读回比对主键、原文、正文、扩展和预筛字段。移除来源前再次核查当前归属，避免误删转移给其他人的经历。
+- `vectorSearchRefresh` 分页比对 ES 和 Milvus，补齐遗漏、修正预筛字段并清理多余向量。ES 与 Milvus 独立发布，同步间隙新资料可能暂时缺席语义通道。调度与补偿见[同步说明](../../schema/README.md#es-增量同步与重建)。
+- [四组八路](README.md#四组八路)对每个基础与补充请求单独执行正向检索及硬条件。D2 整岗向量缺失时仍可使用临时条件向量。每条请求按人去重前核对来源简历、经历主键、正文摘要、过滤标量和可见性。失败、资料未覆盖与执行完成但零命中分别记录。
 
 ### 升级步骤
 
-先暂停旧版发布器，保留原有别名指向、集合名和版本。使用新版配置 `MILVUS_TALENT_COLLECTION=talent_vector_v2`、`MILVUS_JOB_COLLECTION=job_vector_v2`、`VECTOR_EMBEDDING_VERSION=whole_v2`。按[本地 Milvus 与 Attu](../../../README.md#本地-milvus-与-attu)初始化两个新集合。切换期间可关闭 `RECOMMENDATION_VECTOR_ENABLED`，独立启用 `VECTOR_INDEX_ENABLED` 进行交付。请先核对环境和发布范围，有效数据的向量投递会调用配置的嵌入服务。
+以下命令在 `backend/` 执行。先核对环境和数据范围。上一版已使用 `whole_v4` 且模型、维度、正文和集合匹配时，沿用现有 Milvus 行。首次接入向量或输入确实改变时再做增量投递。库存版本的前置条件是岗位状态已迁至 `job.status`，且 ES 按人才和岗位聚合。更旧版本应先完成相应领域迁移。
+
+1. 备份业务库、记录当前 ES 别名与向量核对结果。协调 Web、RPC 和由操作人管理的 Task 使用同一份配置和发行版本。在加载新代码前先以 `RECOMMENDATION_PARALLEL_JOB_IDS=-` 暂停新版选岗，避免发布期间读到混合版本。
+2. 先预览并执行[增量结构升级](../../schema/README.md#以岗找人第四版)。升级只补充缺失的列和表。不会替岗位负责人确认历史条件。
 
 ```sh
-# 在 backend/ 下执行。简历独立换别名，人才和岗位成对切换。
-uv run --locked python -m tools.sync_recommendation_es --rebuild
-# 按 ES 和 Milvus 的差异补齐向量，或交由 vectorSearchRefresh 定时执行
-uv run --locked python -m tools.sync_vectors --limit 32 --batches 10
+uv run --locked python -m tools.migrate_recommendation
+uv run --locked python -m tools.migrate_recommendation --apply
+uv run --locked python -m tools.migrate_recommendation
+```
+
+3. 确认检索端使用 `MILVUS_DATABASE=talent_recommendation`、`MILVUS_JOB_COLLECTION=job_vector`、`MILVUS_TALENT_COLLECTION=talent_vector`。两个集合使用同一模型空间。只重建岗位与人才，独立的简历别名、窗口和反馈保持原状。
+
+```sh
+uv run --locked python -m tools.sync_recommendation_es --job-talent-only --rebuild
+uv run --locked python -m tools.sync_recommendation_es --job-talent-only
 uv run --locked python -m tools.audit_vectors
 ```
 
-审计报告中 `missing`、`unexpected`、`source_mismatch`、`provenance_mismatch` 和 `orphan_scopes` 均应为零。同步期间有变更时，在发布稳定后复查。
+4. 重建在新物理索引校验分片和文档数，完成后原子切换两侧别名。新计划必须能校验，已采纳章节和通用事实须能按来源回查。核对 `es_failed` 和 `es_deferred`。如向量有缺口，在已配置嵌入服务和 `VECTOR_INDEX_ENABLED=true` 时执行 `uv run --locked python -m tools.sync_vectors --limit 32 --batches 10` 并再次对账。重点排查 `missing`、`unexpected`、`source_mismatch`、`provenance_mismatch` 和 `orphan_scopes`。不能靠重命名或临时造空集合消除差异。
+5. 刷新运行中的 Web、RPC 与 Task 配置。本地 Task 由使用人从仓库根目录在前台执行 `./backend/start-local.sh task`。有旧进程时在原终端完成切换。旧程序无需改动业务源也可能用旧格式发布新资料。兼容摘要仅避免未变化文档被重复覆盖，不能替代进程升级。
+6. 用英文逗号分隔的岗位 ID 逐步启用，验证首次选岗、调整分值、刷新、翻页、最新反馈和事实撤回。确认稳定后使用 `*` 开放全部。上线前按实际身份配置授权名单。生产回退前先暂停新批次和写入，追平撤回、授权和来源变更，核对旧物理索引能安全读取后再成对回切。会恢复已废止硬条件的岗位保持暂停。保留新增表和审核历史，不依赖下线的 Milvus 历史库。
 
-重建成功后解除旧经历和条款别名，保留旧物理索引及旧集合。对账通过后再启用在线语义召回。跨库切换没有全局事务。回退时需停写、恢复配套程序、旧别名和集合配置，并按对应版本重新对账。
+### 生效范围和依赖
+
+| 参数 | 默认 | 影响 |
+|---|---|---|
+| `RECOMMENDATION_PARALLEL_JOB_IDS` | `*` | 全部岗位、指定岗位列表或 `-` 暂停。超出范围明确提示 |
+| `RECOMMENDATION_CONDITION_QUERIES_ENABLED` | `true` | 控制独立条件请求，关闭后继续执行基础八路与候选内核实 |
+| `RECOMMENDATION_TEMPORARY_VECTORS_ENABLED` | `true` | 只影响临时条件向量。D2 整体还受 `RECOMMENDATION_VECTOR_ENABLED` 控制 |
+| `TALENT_FACT_PUBLICATION_ENABLED` | `true` | 暂停新增事实核准与新检索值发布。已发布且仍有效的历史值可查，撤回仍可操作 |
+| `RECOMMENDATION_SCORE_ACTORS`、`TALENT_FACT_REVIEW_ACTORS` | 默认服务账号 | 独立配置允许评分和审核的服务身份。使用当前服务器身份，客户端不能指定操作者 |
+| `RECOMMENDATION_QUERY_TIMEOUT_MS` | 5000 | ES 多请求和 D2 等待时限。单次 ES 检索模板另设 2000 毫秒上限 |
+| `RECOMMENDATION_DECISION_WORKERS`、`RECOMMENDATION_DECISION_TIMEOUT_SECONDS` | 6、25 | 每批并发判断数与单次判断时限。最多重试一次 |
+| `RECOMMENDATION_BATCH_SECONDS`、`RECOMMENDATION_RUN_TTL_SECONDS` | 600、1800 | 批次判断预算与短期缓存有效秒数。网页主动刷新重新召回并重新判断 |
+
+- 推荐服务需要 Redis、可用的 ES 业务及回执别名和已配置的决策模型。D2 启用时还需可用的 Milvus，临时语义句使用 query 模式编码。脱敏内容是否可发送给配置的模型服务要按部署环境确认。
+- 单分片从同一 PIT 取最新序号的发布标记和精确总数。多分片额外核对各主分片写序号，要求能够读取对应索引的统计信息。未完成发布、快照失效或分片结果不完整时不能复用旧批次。ES 与 Milvus 不共享事务，需在同批 ES 重新确认向量来源。
+- 注册事实和材料覆盖属于检索投影。`sync_meta.observed_key` 是档案兼容摘要，`recommendation_key` 另含评分、条件计划、词库、定义与审定事实的依赖。重复对账不应生成多余的人才版本。
 
 ## 5　验收与风险
 
 | 核对项 | 通过口径 |
 |---|---|
-| 聚合完整性 | 按租户统计三个索引的根文档主键，分别与当前可入库的简历、人才、岗位核对。无额外经历或条件业务索引。主简历、补充来源、项目归属和证据引用均能解析。 |
-| 行数及重复 | 每个有效主体范围恰好 1 个主键。向量总数等于有效工作段数加有效项目数、有效岗位数。重复发布不新增行。修改同一段时主键不变，文本变更后摘要变化。不同真实经历禁止按文本强行合并。 |
+| 聚合完整性 | 统计三个索引的根文档主键，分别与当前可入库的简历、人才、岗位核对。无额外经历或条件业务索引。主简历、补充来源、项目归属和证据引用均能解析。 |
+| 行数及重复 | 每个有效主体范围恰好 1 个主键。向量总数等于有效工作段数加有效项目数、有效岗位数。重复发布不新增行。仅原文、扩展或筛选字段变化且模型输入相同时主键不变，文本变化后旧主键撤回。不同真实经历禁止按文本强行合并。 |
 | 语义质量 | 对照脱敏样本，单字“等”没有独立行，电话客服保留，工具与团队环境不自动升级为个人能力。无有效文本时拒绝空向量并记录原因。 |
 | 跨类型与资格 | 受控用例中同一个岗位可以搜到任职和项目证据。验收范围还包含不同经历拼接、客户行业冒充本人业务、同一人占满候选、职业相似但时长不足等反例。 |
 | 版本与删除 | 测试旧任务晚到、主简历更换、项目撤回、停招、过期和发布中断。错误版本不能显示，最新任务能重放，最终无孤儿行。 |

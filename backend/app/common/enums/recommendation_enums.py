@@ -1,6 +1,6 @@
 from enum import IntEnum, StrEnum
 
-MATCH_MODEL_VERSION = "facet-match-v33-five-fields"
+MATCH_MODEL_VERSION = "facet-match-v34-task-evidence"
 
 
 class RecommendationStatus(IntEnum):

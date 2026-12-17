@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { selectRowControl } from './selectRow'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, ArrowRight, Collection, Document, Search } from '@element-plus/icons-vue'
@@ -491,11 +492,11 @@ function pageLabel(page: number, total: number, size: number) {
               </tr>
             </thead>
             <tbody>
-              <tr v-for="item in occurrences.list" :key="item.id" :data-occurrence-id="item.id">
+              <tr v-for="item in occurrences.list" :key="item.id" :data-occurrence-id="item.id" @click="selectRowControl">
                 <td v-if="view === 'term'">
                   <input
                     type="checkbox"
-                    :aria-label="'选择 ' + item.original + ' · ' + item.id"
+                    data-row-select :aria-label="'选择 ' + item.original + ' · ' + item.id"
                     :checked="selectedIds.has(item.id)"
                     :disabled="
                       !item.editable ||

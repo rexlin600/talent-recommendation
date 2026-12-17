@@ -140,7 +140,7 @@ RESUME_MAPPING = {
     "dynamic": "strict",
     "properties": {
         **_properties(
-            long="tenant_id resume_id talent_id revision generation lexicon_version",
+            long="resume_id talent_id revision generation lexicon_version",
             integer="status channel_code platform_code ingest_method",
             date="confirmed_at updated_at",
             keyword="source_hash source_key",

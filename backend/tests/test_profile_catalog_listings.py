@@ -215,7 +215,7 @@ class PortraitCatalogTests(unittest.TestCase):
                 self.assertIn("211", attrs[0]["value"])
                 self.assertIn("36", attrs[0]["value"])
                 db.exec_driver_sql(
-                    "UPDATE kb_company SET fortune_cn_rank=NULL, fortune_cn_year=NULL WHERE id=933003"
+                    "UPDATE kb_company SET main_business='合成主营业务' WHERE id=933003"
                 )
                 new = _knowledge(db, facts)
                 self.assertNotEqual(input_digest(kb), input_digest(new))

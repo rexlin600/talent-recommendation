@@ -6,13 +6,21 @@ from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
+import httpx
 from pydantic import ValidationError
 
+from app.cli.bailian_cli import BailianClient
 from app.core.config import Settings
 from app.services.knowledge.alignment import Option
 from app.services.knowledge.concepts import _expanded_relations
 from app.services.knowledge.judge import Application, Decision, _check, decide, senses
-from app.services.knowledge.model_review import Verdict, adjudicate, ask, public_word
+from app.services.knowledge.model_review import (
+    Verdict,
+    adjudicate,
+    ask,
+    public_word,
+    search,
+)
 from app.services.knowledge.operations import _stage_creations
 from app.services.knowledge.term_groups import Evidence, Term
 
@@ -43,6 +51,157 @@ SETTINGS = Settings(
 
 def verdict(action, **values):
     return Verdict(group=1, action=action, reason="合同校验", **values)
+
+
+class SupplementalSearchContract(TestCase):
+    def test_multimodal_and_text_models_keep_native_search_and_citations(self):
+        for model, endpoint, response_content in (
+            (
+                "qwen3.8-flash",
+                "multimodal-generation",
+                [
+                    {"text": "公开说明[1]。"},
+                    {"image": "https://example.invalid/not-a-source"},
+                    {"text": " 联系 people@example.invalid"},
+                ],
+            ),
+            (
+                "qwen3.8-max-0902",
+                "multimodal-generation",
+                "公开说明[1]。 联系 people@example.invalid",
+            ),
+            (
+                "qwen-plus",
+                "text-generation",
+                "公开说明[1]。 联系 people@example.invalid",
+            ),
+            (
+                "qwen3.7-max",
+                "text-generation",
+                "公开说明[1]。 联系 people@example.invalid",
+            ),
+        ):
+            with self.subTest(model=model):
+                requests = []
+                settings = SETTINGS.model_copy(
+                    update={
+                        "knowledge_web_search_enabled": True,
+                        "knowledge_search_model": model,
+                    }
+                )
+
+                def reply(
+                    request, requests=requests, response_content=response_content
+                ):
+                    requests.append(request)
+                    return httpx.Response(
+                        200,
+                        json={
+                            "output": {
+                                "choices": [{"message": {"content": response_content}}],
+                                "search_info": {
+                                    "search_results": [
+                                        {
+                                            "url": "https://docs.example.org/product?record=redact",
+                                            "title": "公开文档 people@example.invalid",
+                                            "index": 1,
+                                        },
+                                        {
+                                            "url": "file://private.example/account",
+                                            "title": "不可用",
+                                            "index": 2,
+                                        },
+                                        {"url": "https://[broken", "index": 3},
+                                    ]
+                                },
+                            },
+                            "usage": {"input_tokens": 11, "output_tokens": 8},
+                        },
+                    )
+
+                with httpx.Client(transport=httpx.MockTransport(reply)) as http:
+                    data = search(
+                        settings, BailianClient(settings, http), "skill", "SQL Server"
+                    )
+                self.assertEqual(len(requests), 1)
+                request = requests[0]
+                self.assertTrue(
+                    request.url.path.endswith(f"/services/aigc/{endpoint}/generation")
+                )
+                payload = json.loads(request.content)
+                messages = payload["input"]["messages"]
+                self.assertTrue(payload["parameters"]["enable_search"])
+                self.assertEqual(
+                    payload["parameters"]["search_options"],
+                    {
+                        "forced_search": True,
+                        "enable_source": True,
+                        "enable_citation": True,
+                    },
+                )
+                self.assertEqual(
+                    [message["role"] for message in messages], ["system", "user"]
+                )
+                if endpoint == "multimodal-generation":
+                    self.assertTrue(
+                        all(
+                            isinstance(message["content"], list) for message in messages
+                        )
+                    )
+                    term = messages[1]["content"][0]["text"]
+                else:
+                    self.assertTrue(
+                        all(isinstance(message["content"], str) for message in messages)
+                    )
+                    term = messages[1]["content"]
+                self.assertEqual(
+                    json.loads(term), {"catalog": "skill", "term": "SQL Server"}
+                )
+                self.assertEqual(
+                    [(source["host"], source["index"]) for source in data["sources"]],
+                    [
+                        ("docs.example.org", 1),
+                    ],
+                )
+                self.assertIn("公开说明[1]。", data["summary"])
+                self.assertNotIn("people@example.invalid", str(data))
+                self.assertNotIn("not-a-source", str(data))
+                self.assertNotIn("record=redact", str(data))
+
+    def test_disabled_private_or_no_citations_fail_closed(self):
+        client = Mock()
+        settings = SETTINGS.model_copy(update={"knowledge_web_search_enabled": True})
+        for catalog, term in (
+            ("skill", "张女士联系电话123456789"),
+            ("company", "疑似内部简称"),
+            ("school", "疑似个人备注"),
+        ):
+            self.assertIsNone(search(settings, client, catalog, term))
+        disabled = settings.model_copy(update={"knowledge_web_search_enabled": False})
+        self.assertIsNone(search(disabled, client, "skill", "SQL Server"))
+        client._post.assert_not_called()
+
+        client._post.return_value = {
+            "output": {
+                "choices": [{"message": {"content": [{"text": "无出处的猜测"}]}}]
+            },
+        }
+        self.assertIsNone(search(settings, client, "skill", "SQL Server"))
+        client._post.return_value = {
+            "output": {
+                "choices": [
+                    {
+                        "message": {
+                            "content": [{"image": "https://docs.example.org/image"}]
+                        }
+                    }
+                ],
+                "search_info": {
+                    "search_results": [{"url": "https://docs.example.org/path"}]
+                },
+            },
+        }
+        self.assertIsNone(search(settings, client, "skill", "SQL Server"))
 
 
 class TermContracts(TestCase):

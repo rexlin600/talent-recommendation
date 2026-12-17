@@ -90,7 +90,7 @@ def read_published_demographics_batch(connection, publications):
         .where(
             tuple_(r.id, state.revision).in_(keys),
             state.confirmed_at.is_not(None),
-            r.status != ResumeStatus.INVALID,
+            r.status != ResumeStatus.FAILED,
             r.is_deleted == 0,
             basic.is_deleted == 0,
         )

@@ -1,81 +1,53 @@
 {
-  "talent_vector_v2": {
+  "talent_vector": {
     "database": "talent_recommendation",
     "auto_id": false,
     "enable_dynamic_field": false,
     "input_mode": "document",
+    "description": "人才经历向量，每段有效任职或项目一条，用于按岗位召回相似经历。",
     "fields": [
       {
         "name": "id",
         "type": "VARCHAR",
-        "description": "SHA-256([domain,tenant_id,owner_id,scope_id])，稳定主键",
+        "description": "经历向量主键，由来源简历、经历类型、经历记录及向量输入生成",
         "nullable": false,
         "max_length": 64,
         "is_primary": true
       },
       {
-        "name": "tenant_id",
-        "type": "INT64",
-        "description": "租户，所有检索先隔离租户",
-        "nullable": false,
+        "name": "gender_code",
+        "type": "INT32",
+        "description": "人才性别，1 男，2 女，未知时为空",
+        "nullable": true,
         "index": {
           "index_type": "INVERTED"
         }
       },
       {
-        "name": "scope_id",
+        "name": "source_content",
         "type": "VARCHAR",
-        "description": "人才经历标识或岗位整体标识，回查 ES 同名字段",
+        "description": "当前任职或项目对应的简历原文片段，仅遮蔽隐私，无法核对或超长时为空串",
         "nullable": false,
-        "max_length": 256
+        "max_length": 65535
       },
       {
-        "name": "generation",
-        "type": "INT64",
-        "description": "与 ES 主文档同代，迟到结果丢弃",
+        "name": "content",
+        "type": "VARCHAR",
+        "description": "生成经历向量的脱敏原文片段，来自同一段已采纳任职或项目，不含词库扩展",
         "nullable": false,
-        "index": {
-          "index_type": "INVERTED"
-        }
+        "max_length": 8192
       },
       {
-        "name": "input_hash",
+        "name": "expanded_content",
         "type": "VARCHAR",
-        "description": "实际模型输入 UTF-8 字节的 SHA-256",
+        "description": "独立的知识库辅助检索文本，无扩展时为空串，不参与主向量编码或资格核验",
         "nullable": false,
-        "max_length": 64
-      },
-      {
-        "name": "model_version",
-        "type": "VARCHAR",
-        "description": "锁定的嵌入模型版本，示例采用 text-embedding-v4",
-        "nullable": false,
-        "max_length": 128,
-        "index": {
-          "index_type": "INVERTED"
-        }
-      },
-      {
-        "name": "embedding_version",
-        "type": "VARCHAR",
-        "description": "清洗和组织模板版本，示例采用 whole_v2",
-        "nullable": false,
-        "max_length": 64,
-        "index": {
-          "index_type": "INVERTED"
-        }
-      },
-      {
-        "name": "embedding_text",
-        "type": "VARCHAR",
-        "description": "实际模型输入，脱敏后仅一份，便于本地 Attu 核对",
-        "nullable": false,
-        "max_length": 32768
+        "max_length": 4096
       },
       {
         "name": "embedding",
         "type": "FLOAT_VECTOR",
-        "description": "与当前模型维度一致，每行唯一向量",
+        "description": "由 content 生成的经历向量，按余弦相似度与岗位向量匹配",
         "nullable": false,
         "dim": 1024,
         "index": {
@@ -84,109 +56,157 @@
         }
       },
       {
-        "name": "talent_id",
+        "name": "resume_id",
         "type": "INT64",
-        "description": "人才 ID，按人去重",
+        "description": "该段经历的来源简历 ID，可指向主简历或已采纳的补充简历",
         "nullable": false,
         "index": {
           "index_type": "INVERTED"
         }
       },
       {
-        "name": "profile_version",
+        "name": "experience_id",
         "type": "INT64",
-        "description": "候选人画像版本",
+        "description": "来源简历中任职或项目记录的 ID，结合 scope_type 定位原始经历",
         "nullable": false
       },
       {
         "name": "scope_type",
         "type": "VARCHAR",
-        "description": "work 或 project，解释来源及多样性采样",
+        "description": "经历类型，work 表示任职，project 表示项目",
         "nullable": false,
         "max_length": 16,
+        "index": {
+          "index_type": "INVERTED"
+        }
+      },
+      {
+        "name": "birth_year",
+        "type": "INT32",
+        "description": "出生年份，结合出生月份和查询日期计算周岁，未知时为空",
+        "nullable": true,
+        "index": {
+          "index_type": "INVERTED"
+        }
+      },
+      {
+        "name": "birth_month",
+        "type": "INT32",
+        "description": "出生月份，取值 1 至 12，仅知出生年份时为空",
+        "nullable": true,
+        "index": {
+          "index_type": "INVERTED"
+        }
+      },
+      {
+        "name": "current_city_codes",
+        "type": "ARRAY",
+        "description": "现居地所属城市编码，区县归入上级城市，省直辖县级行政区保留原编码",
+        "nullable": false,
+        "element_type": "INT32",
+        "max_capacity": 64,
+        "index": {
+          "index_type": "INVERTED"
+        }
+      },
+      {
+        "name": "expected_city_codes",
+        "type": "ARRAY",
+        "description": "有效求职意向中的期望城市编码，区县归入所属城市后去重",
+        "nullable": false,
+        "element_type": "INT32",
+        "max_capacity": 64,
+        "index": {
+          "index_type": "INVERTED"
+        }
+      },
+      {
+        "name": "city_complete",
+        "type": "BOOL",
+        "description": "现居地和期望城市均可核对时为真，为假时不按城市排除候选人",
+        "nullable": false,
+        "index": {
+          "index_type": "INVERTED"
+        }
+      },
+      {
+        "name": "education_level",
+        "type": "INT32",
+        "description": "已取得的最高学历，0 初中及以下，1 高中或中专，2 大专，3 本科，4 硕士，5 博士，未知时为空",
+        "nullable": true,
+        "index": {
+          "index_type": "INVERTED"
+        }
+      },
+      {
+        "name": "work_months",
+        "type": "INT32",
+        "description": "截至工作经历确认日，合并任职区间后的累计整月数，各段经历共用，未知时为空",
+        "nullable": true,
+        "index": {
+          "index_type": "INVERTED"
+        }
+      },
+      {
+        "name": "ongoing_confirmed_ym",
+        "type": "INT32",
+        "description": "主简历最近确认仍在职的年月（YYYYMM），无在职记录时为空，仅用于放宽待核实的工龄下限",
+        "nullable": true,
         "index": {
           "index_type": "INVERTED"
         }
       }
     ]
   },
-  "job_vector_v2": {
+  "job_vector": {
     "database": "talent_recommendation",
     "auto_id": false,
     "enable_dynamic_field": false,
     "input_mode": "query",
+    "description": "岗位向量，每个有效岗位一条，用于按招聘硬性条件筛选并检索相似经历。",
     "fields": [
       {
         "name": "id",
         "type": "VARCHAR",
-        "description": "SHA-256([domain,tenant_id,owner_id,scope_id])，稳定主键",
+        "description": "岗位向量主键，由岗位 ID 和向量输入生成",
         "nullable": false,
         "max_length": 64,
         "is_primary": true
       },
       {
-        "name": "tenant_id",
-        "type": "INT64",
-        "description": "租户，所有检索先隔离租户",
-        "nullable": false,
+        "name": "gender_code",
+        "type": "INT32",
+        "description": "岗位明确要求的性别，1 男，2 女，不限时为空",
+        "nullable": true,
         "index": {
           "index_type": "INVERTED"
         }
       },
       {
-        "name": "scope_id",
+        "name": "source_content",
         "type": "VARCHAR",
-        "description": "人才经历标识或岗位整体标识，回查 ES 同名字段",
+        "description": "已确认岗位对应的 JD 原文，仅遮蔽隐私，无法核对或超长时为空串",
         "nullable": false,
-        "max_length": 256
+        "max_length": 65535
       },
       {
-        "name": "generation",
-        "type": "INT64",
-        "description": "与 ES 主文档同代，迟到结果丢弃",
+        "name": "content",
+        "type": "VARCHAR",
+        "description": "生成查询向量的岗位脱敏原文片段，允许仅有明确职位名，不含词库扩展",
         "nullable": false,
-        "index": {
-          "index_type": "INVERTED"
-        }
+        "max_length": 8192
       },
       {
-        "name": "input_hash",
+        "name": "expanded_content",
         "type": "VARCHAR",
-        "description": "实际模型输入 UTF-8 字节的 SHA-256",
+        "description": "独立的知识库辅助检索文本，无扩展时为空串，不参与主向量编码或资格核验",
         "nullable": false,
-        "max_length": 64
-      },
-      {
-        "name": "model_version",
-        "type": "VARCHAR",
-        "description": "锁定的嵌入模型版本，示例采用 text-embedding-v4",
-        "nullable": false,
-        "max_length": 128,
-        "index": {
-          "index_type": "INVERTED"
-        }
-      },
-      {
-        "name": "embedding_version",
-        "type": "VARCHAR",
-        "description": "清洗和组织模板版本，示例采用 whole_v2",
-        "nullable": false,
-        "max_length": 64,
-        "index": {
-          "index_type": "INVERTED"
-        }
-      },
-      {
-        "name": "embedding_text",
-        "type": "VARCHAR",
-        "description": "实际模型输入，脱敏后仅一份，便于本地 Attu 核对",
-        "nullable": false,
-        "max_length": 32768
+        "max_length": 4096
       },
       {
         "name": "embedding",
         "type": "FLOAT_VECTOR",
-        "description": "与当前模型维度一致，每行唯一向量",
+        "description": "由 content 生成的岗位查询向量，按余弦相似度检索人才经历",
         "nullable": false,
         "dim": 1024,
         "index": {
@@ -197,24 +217,67 @@
       {
         "name": "job_id",
         "type": "INT64",
-        "description": "岗位 ID，取当版查询向量",
+        "description": "该向量对应的岗位 ID，用于回查岗位档案",
         "nullable": false,
         "index": {
           "index_type": "INVERTED"
         }
       },
       {
-        "name": "facts_token",
-        "type": "INT64",
-        "description": "岗位事实版本",
-        "nullable": false
+        "name": "min_age",
+        "type": "INT32",
+        "description": "最低年龄要求，按周岁计算，含下限，不限时为空",
+        "nullable": true,
+        "index": {
+          "index_type": "INVERTED"
+        }
       },
       {
-        "name": "portrait_token",
-        "type": "VARCHAR",
-        "description": "岗位画像版本令牌",
+        "name": "max_age",
+        "type": "INT32",
+        "description": "最高年龄要求，按周岁计算，含上限，不限时为空",
+        "nullable": true,
+        "index": {
+          "index_type": "INVERTED"
+        }
+      },
+      {
+        "name": "city_codes",
+        "type": "ARRAY",
+        "description": "可选工作城市编码，现居地或期望地属于任一城市即可，空数组表示不按城市预筛",
         "nullable": false,
-        "max_length": 64
+        "element_type": "INT32",
+        "max_capacity": 64,
+        "index": {
+          "index_type": "INVERTED"
+        }
+      },
+      {
+        "name": "min_education_level",
+        "type": "INT32",
+        "description": "最低学历要求，0 初中及以下，1 高中或中专，2 大专，3 本科，4 硕士，5 博士，不限时为空",
+        "nullable": true,
+        "index": {
+          "index_type": "INVERTED"
+        }
+      },
+      {
+        "name": "min_work_months",
+        "type": "INT32",
+        "description": "最低工作年限，单位为月，含下限，不限时为空",
+        "nullable": true,
+        "index": {
+          "index_type": "INVERTED"
+        }
+      },
+      {
+        "name": "max_work_months",
+        "type": "INT32",
+        "description": "最高工作年限，单位为月，含上限，可放宽或不限时为空",
+        "nullable": true,
+        "index": {
+          "index_type": "INVERTED"
+        }
       }
     ]
   }

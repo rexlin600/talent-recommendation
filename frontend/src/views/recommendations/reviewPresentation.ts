@@ -127,7 +127,12 @@ function allowsUnknownQualification(item: Requirement) {
 }
 
 export function showRecommendedCandidate(
-  { requirements, occupationalMatches }: Pick<Candidate, 'requirements' | 'occupationalMatches'>,
+  {
+    requirements,
+    occupationalMatches,
+    scoreBreakdown,
+    routeHits,
+  }: Pick<Candidate, 'requirements' | 'occupationalMatches' | 'scoreBreakdown' | 'routeHits'>,
   {
     hasEffectiveCriteria,
     hasQualificationRules,
@@ -138,6 +143,17 @@ export function showRecommendedCandidate(
   >,
 ) {
   if (hasEffectiveCriteria === false) return false
+  if (scoreBreakdown) {
+    // V4 already has the verified decision and trace. Legacy occupational snippets
+    // and per-field rank evidence cannot be used as the inclusion rule here.
+    const hard = requirements.filter(r => r.required)
+    return Boolean(
+      routeHits?.length &&
+      scoreBreakdown.evidenceRefs.length &&
+      (!hasQualificationRules || hard.length) &&
+      hard.every(c => c.state === 'supported' || allowsUnknownQualification(c)),
+    )
+  }
   if (
     !occupationalMatches?.some(
       match =>
@@ -352,6 +368,7 @@ export function conditionSummary(
   criteria?: components['schemas']['RecommendationCriteria'] | null,
 ) {
   const hard = hardChecks(candidate.requirements)
+  const workReview = hard.allowedUnknown.find(item => item.facetCode === 'BASIC.WORK_MONTHS')
   const soft = (tier: 'preferred' | 'tag') => {
     const groups = rankingGroups(candidate.requirements, tier)
     const counts = tier === 'preferred' ? candidate.preferredHits : candidate.tagHits
@@ -364,15 +381,18 @@ export function conditionSummary(
   return {
     hard: {
       ...hardFieldCounts(hard.hard),
+      ...(workReview && { workReview: workReview.observation || '后续工龄待核实' }),
       unknown: [
         ...new Set(
-          hard.allowedUnknown.map(item =>
-            item.facetCode === 'BASIC.GENDER'
-              ? '性别'
-              : item.facetCode === 'BASIC.AGE'
-                ? '年龄'
-                : item.facetName || item.requirement,
-          ),
+          hard.allowedUnknown
+            .filter(item => item.facetCode !== 'BASIC.WORK_MONTHS')
+            .map(item =>
+              item.facetCode === 'BASIC.GENDER'
+                ? '性别'
+                : item.facetCode === 'BASIC.AGE'
+                  ? '年龄'
+                  : item.facetName || item.requirement,
+            ),
         ),
       ],
     },

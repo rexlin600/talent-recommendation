@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { computed, ref, useId } from 'vue'
+import { computed, defineAsyncComponent, ref, useId } from 'vue'
 import { DocumentChecked, Check, Filter, ArrowDown, SortDown } from '@element-plus/icons-vue'
 import type { components } from '../../api/schema'
 import RecommendationFeedback from '../../components/management/RecommendationFeedback.vue'
 import RecommendationCandidateFit from './RecommendationCandidateFit.vue'
 import RecommendationReasons from './RecommendationReasons.vue'
 import RecommendationCandidateProfile from './RecommendationCandidateProfile.vue'
+import FunnelDetails from './FunnelDetails.vue'
+import ParallelFunnel from './ParallelFunnel.vue'
+import { localTime } from './parallelPresentation'
 import RecommendationFunnel from './RecommendationFunnel.vue'
 import {
   conditionSummary,
@@ -15,12 +18,23 @@ import {
 } from './reviewPresentation'
 import type { MatchWindow } from './useRecommendationDesk'
 
-const props = defineProps<{ data: MatchWindow; busy?: boolean }>()
+const props = defineProps<{ data: MatchWindow; busy?: boolean; canReviewFacts?: boolean }>()
+const FactReviews = defineAsyncComponent(() => import('./FactReviews.vue'))
+const reviewTalent = ref<string>()
+function closeReviews(changed: boolean) {
+  reviewTalent.value = undefined
+  if (changed) emit('factsChanged')
+}
 const funnelId = useId()
-const showFunnel = ref(false)
+const parallel = computed(() => props.data.funnel?.funnelVersion === 'parallel-4')
+const showFunnel = ref(parallel.value)
+const showDetails = ref(false)
 const vectorState = computed(() => semanticRecall(props.data.funnel))
 type Feedback = components['schemas']['RecommendationFeedback']
-const emit = defineEmits<{ feedback: [record: Feedback, windowId: string, talentId: string] }>()
+const emit = defineEmits<{
+  factsChanged: []
+  feedback: [record: Feedback, windowId: string, talentId: string]
+}>()
 const filterLabels = { position: '岗位相似', industry: '行业相关', work_content: '工作内容相似' } as const
 const requirePreferredHit = ref(false)
 const requireBonusHit = ref(false)
@@ -32,6 +46,7 @@ function resetFilters() {
 }
 const eligibleRows = computed(() => props.data.items.filter(row => showRecommendedCandidate(row, props.data)))
 const rankingNote = computed(() => {
+  if (parallel.value) return '按岗位匹配度、优先条件与加分项的总分降序'
   const { preferred, bonus } = props.data.criteria ?? {}
   if (preferred?.length && bonus?.length) return '先看经历相关度，同等时依次看优先条件和加分项'
   if (preferred?.length) return '经历相关度相同时，优先条件命中多的靠前'
@@ -39,6 +54,7 @@ const rankingNote = computed(() => {
   return '职业经历越相关，排名越靠前'
 })
 const availableDimensions = computed(() => {
+  if (parallel.value) return []
   const target = props.data.criteria?.occupationalTarget
   const keys = { position: 'positions', industry: 'industries', work_content: 'workContent' } as const
   return (Object.keys(keys) as OccupationalDimension[]).filter(
@@ -53,6 +69,14 @@ const narrowed = computed(
 const rows = computed(() =>
   eligibleRows.value.filter(row => {
     if (!narrowed.value) return true
+    if (row.scoreBreakdown) {
+      const items = row.scoreBreakdown.items
+      return (
+        (!requirePreferredHit.value ||
+          items.some(item => item.tier === 'preferred' && item.state === 'supported')) &&
+        (!requireBonusHit.value || items.some(item => item.tier === 'tag' && item.state === 'supported'))
+      )
+    }
     const hits = conditionSummary(row, props.data.criteria)
     return (
       (!requirePreferredHit.value || hits.preferred.count > 0) &&
@@ -76,6 +100,24 @@ const rows = computed(() =>
         @click="showFunnel = !showFunnel"
       >
         推荐漏斗<ArrowDown aria-hidden="true" />
+      </button>
+      <button
+        v-if="parallel"
+        class="text-button"
+        type="button"
+        aria-haspopup="dialog"
+        @click="showDetails = true"
+      >
+        漏斗明细
+      </button>
+      <button
+        v-if="canReviewFacts"
+        class="text-button"
+        type="button"
+        aria-haspopup="dialog"
+        @click="reviewTalent = ''"
+      >
+        人才事实审核
       </button>
       <span v-if="eligibleRows.length" class="ranking-note" role="note" aria-label="推荐排序规则">
         <SortDown aria-hidden="true" />{{ rankingNote }}
@@ -105,10 +147,33 @@ const rows = computed(() =>
       </div>
       <slot name="actions" />
     </header>
-    <p v-if="vectorState?.warning" class="recall-notice" role="status">{{ vectorState.warning }}</p>
-    <p v-if="showFunnel && vectorState" class="recall-detail">{{ vectorState.detail }}</p>
+    <p v-if="parallel" class="recall-detail generation">
+      <span>{{ localTime(data.generatedAt) }} 生成 · 本批 {{ data.total }} 人</span>
+      <span>刷新将重新召回、判断并更新本岗位缓存。</span>
+    </p>
+    <p v-if="parallel && data.complete === false" class="recall-notice" role="alert">
+      <strong>本次为部分推荐结果</strong> ·
+      {{ data.funnel?.partialReasons?.join('，') || '有未完成的检索或判断' }}。可查看漏斗明细或刷新重试。
+    </p>
+    <FactReviews
+      v-if="canReviewFacts && reviewTalent !== undefined"
+      :talent-id="reviewTalent || undefined"
+      @close="closeReviews"
+    />
+    <FunnelDetails
+      v-if="parallel && data.funnel && showDetails"
+      :key="data.runId || data.id"
+      :stats="data.funnel"
+      :time="localTime(data.generatedAt)"
+      @close="showDetails = false"
+    />
+    <ParallelFunnel v-if="parallel && data.funnel && showFunnel" :id="funnelId" :stats="data.funnel" />
+    <p v-if="!parallel && vectorState?.warning" class="recall-notice" role="status">
+      {{ vectorState.warning }}
+    </p>
+    <p v-if="!parallel && showFunnel && vectorState" class="recall-detail">{{ vectorState.detail }}</p>
     <RecommendationFunnel
-      v-if="data.funnel && showFunnel"
+      v-if="!parallel && data.funnel && showFunnel"
       :id="funnelId"
       :stats="data.funnel"
       :window-count="data.total"
@@ -130,8 +195,21 @@ const rows = computed(() =>
             <template #heading>
               <RecommendationCandidateProfile :candidate="candidate" />
               <div class="match-context">
-                <RecommendationCandidateFit :candidate="candidate" :criteria="data.criteria" />
-                <RecommendationReasons :candidate="candidate" />
+                <RecommendationCandidateFit
+                  :stats="data.funnel"
+                  :candidate="candidate"
+                  :criteria="data.criteria"
+                />
+                <button
+                  v-if="canReviewFacts"
+                  type="button"
+                  class="text-button review-person"
+                  aria-haspopup="dialog"
+                  @click="reviewTalent = candidate.talentId"
+                >
+                  审核此人事实
+                </button>
+                <RecommendationReasons v-if="!candidate.scoreBreakdown" :candidate="candidate" />
               </div>
             </template>
           </RecommendationFeedback>
@@ -148,13 +226,23 @@ const rows = computed(() =>
     </div>
     <div v-else class="desk-empty" role="status">
       <DocumentChecked aria-hidden="true" /><strong>暂无可推荐的人才</strong>
-      <p v-if="data.hasQualificationRules">人才需有相关经历，并符合岗位设置的硬性条件。</p>
+      <p v-if="parallel">只显示硬条件通过、岗位判断完整且有依据的人才。可展开漏斗查看各层去向。</p>
+      <p v-else-if="data.hasQualificationRules">人才需有相关经历，并符合岗位设置的硬性条件。</p>
       <p v-else>仅推荐有相关岗位、行业或工作内容经历的人才。</p>
     </div>
   </div>
 </template>
 
 <style scoped>
+.review-person {
+  justify-self: start;
+}
+.generation {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
 .match-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -305,11 +393,23 @@ const rows = computed(() =>
   .match {
     padding: 16px 12px;
   }
+  .generation {
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
   .match-toolbar {
     padding: 10px 12px;
   }
   .hit-filters label {
     padding: 5px 7px;
+  }
+  .generation {
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px;
   }
   .match-toolbar {
     gap: 7px;

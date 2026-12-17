@@ -111,7 +111,7 @@ class SnapshotTests(unittest.TestCase):
         }
         result = s.scan((q, {}, aggs))
         hits = result["hits"]["hits"]
-        self.assertEqual([h["_id"] for h in hits], ["0:9"])
+        self.assertEqual([h["_id"] for h in hits], ["9"])
         self.assertEqual(hits[0]["matched_queries"], ["skill", "position"])
         self.assertEqual(
             result["aggregations"]["roster"]["early_hard"]["by"]["buckets"]["skill"][
@@ -149,7 +149,7 @@ class ProjectionTests(unittest.TestCase):
     def test_bad_optional_projection_does_not_bypass_identity_or_escape_in_pointer(
         self,
     ):
-        src = {"talent_id": 7, "profile_version": 2, "tenant_id": 0, "proof_key": "d"}
+        src = {"talent_id": 7, "profile_version": 2, "proof_key": "d"}
 
         def packet(doc):
             return src | {

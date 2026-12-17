@@ -465,15 +465,15 @@
     <g transform="translate(1952 1034) scale(0.54167)" fill="none" stroke="#466847" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" data-graph-role="decoration"><ellipse cx="24" cy="10" rx="15.4" ry="5.8"/><path d="m8.6 10 .4 26.9c.1 7 30.3 6.7 30.1-.4L39.4 10M9 19.2c1.7 6.8 27.5 6.8 30.3.1M9.1 28c2.1 6.8 27.6 6.8 30.1.4"/><path d="m15 18 .7.2m-.7 8.4.7.2m-.7 8.2.7.2"/></g>
     <text x="1986" y="1050" class="subheading" fill="#466847">发布时校验当前档案</text>
     <text x="1954" y="1072" class="detail">校验标题、当前来源、快照质量与有效期。</text>
-    <text x="1954" y="1090" class="detail">当前来源解析完成且具有可用档案时方可发布。</text>
+    <text x="1954" y="1090" class="detail">仅当前来源解析成功且档案可用的草稿可发布。</text>
   </g>
   <path id="verify-to-publish-validation" data-edge-id="verify-to-publish-validation" data-graph-role="edge" data-source="verify" data-target="publish-validation" d="M 2566,670 L 2587,670 L 2587,1067 L 2566,1067" fill="none" stroke="#466847" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-green)"/>
   <g id="recruiting" data-graph-role="node" data-node-id="recruiting" data-graph-bounds="1942,1149,2566,1243">
     <rect x="1942" y="1149" width="624" height="94" rx="9" fill="#fffefd" stroke="#dec4a7"/>
     <text x="1954" y="1174" class="subheading" fill="#8a5e24">发布岗位 · 招聘中</text>
     <text x="1954" y="1195" class="detail">在同一事务内确认档案、切换为招聘中并登记画像构建。</text>
-    <text x="1954" y="1213" class="detail">招聘状态 · 1 草稿、2 招聘中、3 暂停、4 已关闭、5 已满员</text>
-    <text x="1954" y="1231" class="detail">修改流程  暂停招聘 → 修改档案 → 再次发布。</text>
+    <text x="1954" y="1213" class="detail">job.status · 1 草稿、2 招聘中、3 暂停、4 已关闭、5 已满员</text>
+    <text x="1954" y="1231" class="detail">修改流程  暂停招聘 → 修改档案 → 转回草稿 → 发布。</text>
   </g>
   <path id="publish-validation-to-recruiting" data-edge-id="publish-validation-to-recruiting" data-graph-role="edge" data-source="publish-validation" data-target="recruiting" d="M 2259,1109 L 2259,1149" fill="none" stroke="#466847" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-green)"/>
   <g id="portrait-lane" data-graph-role="container" data-graph-bounds="48,1310,2602,1664">
@@ -489,7 +489,7 @@
   <g id="portrait-input" data-graph-role="node" data-node-id="portrait-input" data-graph-bounds="74,1420,470,1535">
     <rect x="74" y="1420" width="396" height="115" rx="9" fill="#fffefd" stroke="#bbcdc0"/>
     <text x="90" y="1448" class="subheading" fill="#15756b">已发布档案与待构建任务</text>
-    <text x="90" y="1471" class="code">job_basic · job_portrait</text>
+    <text x="90" y="1471" class="code">job · job_basic · job_portrait</text>
 <text x="90" y="1490" class="detail">读取已确认章节、明细与快照引文。</text>
 <text x="90" y="1509" class="detail">拆分行业限定与并列或可选技能。</text>
 <text x="90" y="1528" class="detail">档案令牌与输入摘要一致时复用。</text>
@@ -522,7 +522,7 @@
     <text x="2026" y="1448" class="subheading" fill="#466847">职位域发布岗位文档和整岗向量</text>
     <text x="2026" y="1471" class="detail">jobSearchRefresh 将画像条件、档案、地址和状态写入 ES 的 job。</text>
     <text x="2026" y="1490" class="detail">duties 和 requirements 内嵌职责、组合关系、条件子项与依据。</text>
-    <text x="2026" y="1509" class="detail">vectorSearchRefresh 将整岗输入编码后写入 job_vector_v2。</text>
+    <text x="2026" y="1509" class="detail">vectorSearchRefresh 将整岗输入编码后写入 job_vector。</text>
     <line x1="2026" x2="2558" y1="1532" y2="1532" stroke="#b4cbb0"/>
     <text x="2026" y="1564" class="lane-title" fill="#466847">选岗时读取已发布版本</text>
     <text x="2026" y="1588" class="detail">一条整岗向量同时查找相似的工作和项目经历。</text>
@@ -578,8 +578,8 @@
   <g id="storage-labels" data-graph-role="reserved" data-graph-bounds="72,2027,2578,2113">
     <g transform="translate(72 2035) scale(0.79167)" fill="none" stroke="#23484d" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" data-graph-role="decoration"><path d="m7.5 16 .3-6.8 32.6-.3-.1 7.2zM10.2 16.3l.3 23.9 27.4-.2.4-23.6"/><path d="m20.1 22.3 8.5-.1-.1 4.7-8.3.2zM16 35l5.5-.1m7.2.2 4.3-.1"/></g>
     <text x="121" y="2052" class="subheading" fill="#23484d">岗位主档与当前原文</text>
-    <text x="121" y="2077" class="code">job · jd_text · file_id</text>
-    <text x="121" y="2100" class="detail">主表保存来源、原文、文件引用及确认信息。</text>
+    <text x="121" y="2077" class="code">job · status · jd_text · file_id</text>
+    <text x="121" y="2100" class="detail">主表保存招聘状态、来源、原文、文件引用及确认信息。</text>
     <path d="M694 2030 L694 2110" stroke="#b3cac6" stroke-width="1" stroke-linecap="round" fill="none"/>
     <g transform="translate(712 2035) scale(0.79167)" fill="none" stroke="#23484d" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" data-graph-role="decoration"><rect x="11.5" y="11.5" width="25" height="25" rx="3.7"/><path d="M17 5v6m7-6v6m7-6v6m-14 26v6m7-6v6m7-6v6M5 17h6m-6 7h6m-6 7h6m26-14h6m-6 7h6m-6 7h6"/><path d="m26.3 16.2-8.6 9.1 5.7-.1-1.8 6.6 8.4-9.4-5.7.1z"/></g>
     <text x="761" y="2052" class="subheading" fill="#23484d">解析批次与单份快照</text>
@@ -589,7 +589,7 @@
     <g transform="translate(1352 2035) scale(0.79167)" fill="none" stroke="#23484d" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" data-graph-role="decoration"><path d="M14 13.5 14.2 7l17.4-.2 5.8 5.6-.2 22-5.4.4M10 13.5l15.6-.1 6.4 6.4-.3 21.6-21.5.4zM25.5 13.9v6.2l6.4-.4"/><path d="m15.5 28.4 3.7 3.7 6.7-7.2M14.8 36.2l11.5-.3"/></g>
     <text x="1401" y="2052" class="subheading" fill="#23484d">当前章节、明细与招聘数据</text>
     <text x="1401" y="2077" class="code">job_* · job_id 关联章节和岗位</text>
-    <text x="1401" y="2100" class="detail">十张档案业务表保存当前事实，招聘状态随基本信息维护。</text>
+    <text x="1401" y="2100" class="detail">档案业务表保存当前事实，基本信息表维护招聘名额和日期。</text>
     <path d="M1974 2030 L1974 2110" stroke="#b3cac6" stroke-width="1" stroke-linecap="round" fill="none"/>
     <g transform="translate(1992 2035) scale(0.79167)" fill="none" stroke="#23484d" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" data-graph-role="decoration"><rect x="13" y="8" width="26" height="32" rx="3.3"/><path d="M17 12H8m9 7H8m9 7H8m9 7H8m12.7-16.6 12.2-.4M20.7 22l11.7-.2M20.7 28l11.9-.3m-11.9 6 7.2-.3"/></g>
     <text x="2041" y="2052" class="subheading" fill="#23484d">独立岗位画像与审计</text>

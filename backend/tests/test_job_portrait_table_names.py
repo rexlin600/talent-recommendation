@@ -9,7 +9,7 @@ class JobPortraitTableNamesTest(unittest.TestCase):
     def test_baseline_and_model_have_same_portrait_tables(self):
         schema = Path(__file__).resolve().parents[2] / "docs/schema/3. schema_job.sql"
         ddl = schema.read_text(encoding="utf-8")
-        ddl_names = set(re.findall(r"^CREATE TABLE (\w+)", ddl, re.MULTILINE))
+        ddl_names = set(re.findall(r"^CREATE TABLE `?(\w+)`?", ddl, re.MULTILINE))
         requirement_tables = {
             "job_portrait_requirement",
             "job_portrait_requirement_term",

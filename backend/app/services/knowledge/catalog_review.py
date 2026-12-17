@@ -16,7 +16,7 @@ from app.common.util.resume_text_util import resume_compact_key
 from app.exception.errors import BusinessError
 from app.exception.resume_errors import resume_conflict
 from app.models.knowledge import CATALOGS
-from app.models.knowledge import audit_kb_mapping_review as audit
+from app.models.knowledge import ops_kb_mapping_review_event as audit
 from app.models.knowledge.catalog import HIERARCHIES
 from app.services.knowledge.management import (
     _check_links,

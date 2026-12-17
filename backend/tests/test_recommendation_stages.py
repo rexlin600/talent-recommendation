@@ -23,7 +23,6 @@ class FeasibilityTests(unittest.TestCase):
         rule = Criterion("现居广州", True, "广州", "current_location", ref="440100")
         day = date(2026, 1, 1)
         denied = {
-            "tenant_id": 0,
             "active": True,
             "gate_version": GATE_VERSION,
             "gate_denials": ["residence"],
@@ -31,7 +30,7 @@ class FeasibilityTests(unittest.TestCase):
         rows = [
             denied,
             denied | {"gate_version": GATE_VERSION - 1},
-            {"tenant_id": 0, "active": True},
+            {"active": True},
         ]
         engine = es_bitmaps.BitmapEngine(rows)
         _, coarse = es_live._prefilter({}, day, [], [rule])
@@ -52,7 +51,7 @@ class FeasibilityTests(unittest.TestCase):
             )
 
     def test_same_pit_required_even_when_local_bitmap_has_no_owner(self):
-        row = record(5, tenant_id=0, active=False)
+        row = record(5, active=False)
         snap = es_bitmaps.Snapshot([row])
         store = SimpleNamespace(
             today=date(2026, 12, 13),

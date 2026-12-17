@@ -37,6 +37,7 @@ from app.common.util.download_util import attachment, open_stored_file
 from app.common.util.file_util import original_key
 from app.common.util.resume_file_util import decode_text, docx_text, mail_text
 from app.common.util.resume_response_util import (
+    resume_issue,
     talent_construction_path,
     talent_outcome,
 )
@@ -52,6 +53,7 @@ from app.common.util.value_util import fingerprint
 from app.core.config import Settings
 from app.core.task.job_logging import log_job_step
 from app.dao.resume.archive import ResumeDAO
+from app.dao.resume.projection import latest_resume_parse_id
 from app.dao.system.operations import write_operation_log
 from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError
@@ -151,13 +153,22 @@ BATCH_DOCUMENT_COLUMNS = (
 
 
 def _batch_receipt_query():
+    latest = resume_parse_task.alias("latest_parse_task")
     return select(
         *BATCH_DOCUMENT_COLUMNS,
+        resume.c.invalid_reason,
+        latest.c.status.label("parse_status"),
+        latest.c.failure_reason.label("parse_issue"),
         talent_resume.c.talent_id,
         talent_resume.c.bind_method,
         talent_resume.c.bind_reason,
     ).select_from(
         resume_archive_source.outerjoin(
+            latest,
+            (latest.c.resume_id == resume.c.id)
+            & (latest.c.batch_type == ParseBatchType.RESUME)
+            & (latest.c.id == latest_resume_parse_id()),
+        ).outerjoin(
             talent_resume,
             (talent_resume.c.resume_id == resume.c.id)
             & (talent_resume.c.is_deleted == 0),
@@ -192,7 +203,7 @@ class IntakeService:
         )
         if record["is_deleted"]:
             return IntakeReceipt(
-                resume_id=str(record["id"]), status=ResumeStatus.INVALID, replayed=True
+                resume_id=str(record["id"]), status=ResumeStatus.FAILED, replayed=True
             )
         replayed = task_id is not None or record["status"] != ResumeStatus.PENDING
         if not replayed:
@@ -463,15 +474,18 @@ class IntakeService:
         deleted = row["is_deleted"]
         bound = (
             not deleted
-            and row["status"] != ResumeStatus.INVALID
+            and row["status"] != ResumeStatus.FAILED
             and row.get("talent_id")
         )
-        status = ResumeStatus.INVALID if deleted else row["status"]
+        status = ResumeStatus.FAILED if deleted else row["status"]
         return BatchItem(
             ordinal=cls._ordinal(row),
             file_name=row["file_name"],
             resume_id=None if deleted else str(row["id"]),
             status=status,
+            error_message=resume_issue(row)
+            if not deleted and status == ResumeStatus.FAILED and "parse_status" in row
+            else None,
             talent_id=str(row["talent_id"]) if bound else None,
             talent_outcome=talent_outcome(row.get("bind_reason")) if bound else None,
             talent_construction_path=talent_construction_path(

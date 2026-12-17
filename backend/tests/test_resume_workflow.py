@@ -272,8 +272,6 @@ class ResumeWorkflowTests(unittest.TestCase):
                     in {
                         ResumeStatus.PARSED,
                         ResumeStatus.FAILED,
-                        ResumeStatus.REVIEW,
-                        ResumeStatus.INVALID,
                     }
                 ),
             )
@@ -344,7 +342,7 @@ class ResumeWorkflowTests(unittest.TestCase):
         self.assertIn("original.txt", original_response.headers["Content-Disposition"])
         self.assertIn("no-store", original_response.headers["Cache-Control"])
         (parsed,) = self.parse([resume_id])
-        self.assertEqual(parsed["status"], ResumeStatus.REVIEW)
+        self.assertEqual(parsed["status"], ResumeStatus.PARSED)
         attempts = self.attempts(resume_id)
         self.assertEqual([row["status"] for row in attempts], [ParseStatus.SUCCEEDED])
         evidence = self.client.get(
@@ -428,13 +426,13 @@ class ResumeWorkflowTests(unittest.TestCase):
             ),
         ):
             (draft,) = self.parse([resume_id])
-        self.assertEqual(draft["status"], ResumeStatus.REVIEW)
+        self.assertEqual(draft["status"], ResumeStatus.PARSED)
         self.assertIsNone(draft["profile"]["basic"]["name"])
         self.assertEqual(draft["profile"]["education"][0]["schoolName"], "示例大学")
         self.assertEqual(draft["profile"]["contacts"], [])
         error = self.confirm(draft, want=422)
         self.assertEqual(error["errorCode"], ErrorCode.INVALID_REQUEST.value)
-        self.assertEqual(error["errorMsg"], "确认入库前请填写姓名")
+        self.assertEqual(error["errorMsg"], "关联人才前请填写姓名")
         self.assertIsNone(self.detail(resume_id)["talentId"])
 
     def test_parse_source_preserves_quotes_and_validates_the_task(self):
@@ -921,7 +919,7 @@ class ResumeWorkflowTests(unittest.TestCase):
         batch = self.upload([("evidenced.txt", SYNTHETIC_TEXT, "text/plain")])
         resume_id = batch["items"][0]["resumeId"]
         (parsed,) = self.parse([resume_id])
-        self.assertEqual(parsed["status"], ResumeStatus.REVIEW)
+        self.assertEqual(parsed["status"], ResumeStatus.PARSED)
         first = self.confirm(parsed)
         self.action(first, "parse-tasks", want=202)
         (automatic,) = self.parse([resume_id])
@@ -940,6 +938,52 @@ class ResumeWorkflowTests(unittest.TestCase):
             )
         )
         self.assertIn("测试企业", latest["rawText"])
+
+    def test_work_confirmation_clock_survives_unrelated_edits(self):
+        original = self.upload([("clock.txt", SYNTHETIC_TEXT, "text/plain")])
+        resume_id = original["items"][0]["resumeId"]
+        (parsed,) = self.parse([resume_id])
+        profile = self.profile("确认工龄")
+        profile["work"][0].update(
+            startDate="2020-01-01", startPrecision=2, isOngoing=True
+        )
+        saved = self.save(resume_id, parsed["revision"], profile)
+        first = self.confirm(saved)
+        state = resume_archive_state.c
+
+        def stamp():
+            with self.engine.connect() as connection:
+                return connection.scalar(
+                    select(state.work_confirmed_at).where(
+                        state.resume_id == int(resume_id)
+                    )
+                )
+
+        self.assertIsNotNone(stamp())
+        old = datetime(2021, 12, 31)
+        with self.engine.begin() as connection:
+            connection.execute(
+                update(resume_archive_state)
+                .where(state.resume_id == int(resume_id))
+                .values(work_confirmed_at=old)
+            )
+            connection.execute(
+                update(resume_basic)
+                .where(resume_basic.c.resume_id == int(resume_id))
+                .values(total_work_months=24)
+            )
+        profile["basic"].update(currentLocation="其他城市", totalWorkMonths=555)
+        profile["work"][0].update(responsibilities="新增文字说明")
+        edited = self.save(resume_id, first["revision"], profile)
+        self.assertEqual(stamp(), old)
+        self.assertEqual(edited["profile"]["basic"]["totalWorkMonths"], 24)
+        renewed = self.action(edited, "profile", profile=profile, confirmWork=True)
+        self.assertGreater(stamp(), old)
+        self.assertEqual(renewed["confirmedAt"], first["confirmedAt"])
+        self.assertGreater(renewed["profile"]["basic"]["totalWorkMonths"], 24)
+        profile["work"][0].update(isOngoing=False, endDate="2022-03-01", endPrecision=2)
+        ended = self.save(resume_id, renewed["revision"], profile)
+        self.assertEqual(ended["profile"]["basic"]["totalWorkMonths"], 27)
 
     def test_confirmed_resume_can_be_edited_searched_and_invalidated(self):
         original = self.upload([("confirmed.txt", SYNTHETIC_TEXT, "text/plain")])
@@ -990,8 +1034,17 @@ class ResumeWorkflowTests(unittest.TestCase):
         self.assertEqual(current["talentId"], first["talentId"])
 
         invalidated = self.action(current, "invalidate")
-        self.assertEqual(invalidated["status"], ResumeStatus.INVALID)
+        self.assertEqual(invalidated["status"], ResumeStatus.FAILED)
         self.assertTrue(invalidated["invalidReason"])
+        self.assertIsNone(invalidated["confirmedAt"])
+        self.assertIsNone(invalidated["talentId"])
+        batch = self.envelope(
+            self.client.get(f"/v1/parsing/batches/resume/{original['id']}")
+        )
+        (item,) = batch["items"]
+        self.assertEqual(item["status"], ResumeStatus.FAILED)
+        self.assertEqual(item["errorMessage"], invalidated["issue"])
+        self.assertIn(invalidated["invalidReason"], item["errorMessage"])
 
     def test_lease_recovery_retries_then_cancel_blocks_the_old_attempt(self):
         key = f"workflow-lease-{uuid4()}"
@@ -1014,7 +1067,7 @@ class ResumeWorkflowTests(unittest.TestCase):
         self.assertEqual(attempts[1]["failureCode"], "LEASE_EXPIRED")
         current = self.detail(resumed)
         result = self.action(current, "cancel-parse")
-        self.assertEqual(result["status"], ResumeStatus.REVIEW)
+        self.assertEqual(result["status"], ResumeStatus.FAILED)
         again = self.action(result, "cancel-parse")
         self.assertEqual(again["revision"], result["revision"])
         self.assertEqual(self.attempts(resumed)[0]["status"], ParseStatus.CANCELLED)
@@ -1331,7 +1384,7 @@ class ResumeWorkflowTests(unittest.TestCase):
                     crypto.contact_hash(item.contact_type, item.value),
                 )
 
-    def test_list_uses_the_same_ranked_previews_before_and_after_confirmation(self):
+    def test_list_uses_the_same_ranked_previews_before_and_after_binding(self):
         name = f"合成摘要{uuid4().hex}"
         profile = {
             "basic": {
@@ -1403,7 +1456,7 @@ class ResumeWorkflowTests(unittest.TestCase):
         )
         self.assertEqual(draft_page["total"], 1)
         draft = draft_page["list"][0]
-        self.assertIsNone(draft["confirmedAt"])
+        self.assertIsNotNone(draft["confirmedAt"])
         self.assertEqual(draft["fileExtension"], "txt")
         parsing = draft["parseConsumption"]
         self.assertGreaterEqual(
@@ -1489,7 +1542,14 @@ class ResumeWorkflowTests(unittest.TestCase):
             {"schoolName": "北校", "majorName": "声学", "educationLevel": 3},
         ]
         profile["work"] = [
-            {"companyName": "海天%_" + marker, "positionTitle": "编辑"},
+            {
+                "companyName": "海天%_" + marker,
+                "positionTitle": "编辑",
+                "startDate": "2020-01-01",
+                "startPrecision": 2,
+                "endDate": "2020-12-01",
+                "endPrecision": 2,
+            },
             {"companyName": "林业单位", "positionTitle": "设计师"},
         ]
         profile["intents"] = [
@@ -1739,7 +1799,7 @@ class ResumeWorkflowTests(unittest.TestCase):
         check(explicit, (2021, 6), False, 3)
         check(self.confirm(explicit), (2021, 6), False, 3)
 
-    def test_pagination_and_status_counts_include_review_and_confirmed_once(self):
+    def test_archived_resumes_count_once_with_and_without_owner(self):
         marker = uuid4().hex
         ids = [
             self.upload_profile(str(uuid4()), {"basic": {"name": marker + suffix}})[
@@ -1749,9 +1809,11 @@ class ResumeWorkflowTests(unittest.TestCase):
         ]
         drafts = self.parse(ids)
         confirmed = self.confirm(drafts[0])
-        expected_status = sorted(
-            [confirmed["status"], drafts[1]["status"], drafts[2]["status"]]
-        )
+        self.assertTrue(confirmed["talentId"])
+        for archived in drafts:
+            self.assertIsNone(archived["talentId"])
+            self.assertIsNotNone(archived["confirmedAt"])
+            self.assertEqual(archived["status"], ResumeStatus.PARSED)
         seen = []
         for number in range(1, 4):
             page = self.envelope(
@@ -1761,10 +1823,7 @@ class ResumeWorkflowTests(unittest.TestCase):
             )
             self.assertEqual(page["total"], 3)
             self.assertEqual(sum(page["statusCounts"].values()), 3)
-            for status in set(expected_status):
-                self.assertEqual(
-                    page["statusCounts"][str(status)], expected_status.count(status)
-                )
+            self.assertEqual(page["statusCounts"], {"1": 0, "2": 0, "3": 3, "4": 0})
             seen.append(page["list"][0]["id"])
         self.assertCountEqual(seen, ids)
 
@@ -1925,7 +1984,7 @@ class ResumeWorkflowTests(unittest.TestCase):
             archive.finish(resume_id, task_id, owner, claim["revision"], success)
         )
         actual = self.detail(resume_id)
-        self.assertEqual(actual["status"], ResumeStatus.REVIEW)
+        self.assertEqual(actual["status"], ResumeStatus.PARSED)
         self.assertEqual(actual["profile"], saved["profile"])
         self.assertEqual(self.attempts(resume_id)[0]["status"], ParseStatus.SUCCEEDED)
 
@@ -2046,9 +2105,9 @@ class ResumeWorkflowTests(unittest.TestCase):
             )
         )
         after = self.detail(str(resume_id))
-        self.assertEqual(after["status"], ResumeStatus.REVIEW)
+        self.assertEqual(after["status"], ResumeStatus.PARSED)
         self.assertEqual(after["profile"], saved["profile"])
-        self.assertIsNone(after["confirmedAt"])
+        self.assertIsNotNone(after["confirmedAt"])
         source = self.envelope(
             self.client.get(
                 f"/v1/parsing/records/resume/{resume_id}/attempts/{task_id}/source"
@@ -2110,7 +2169,7 @@ class ResumeWorkflowTests(unittest.TestCase):
             self.assertEqual(response.status_code, 200)
             self.assertTrue(response.content == content, "Original file bytes changed.")
         for result in self.parse(resume_ids):
-            self.assertIn(result["status"], {ResumeStatus.REVIEW, ResumeStatus.FAILED})
+            self.assertIn(result["status"], {ResumeStatus.PARSED, ResumeStatus.FAILED})
             self.assertIsNotNone(result["latestTask"])
             if result["status"] == ResumeStatus.FAILED:
                 self.assertTrue(result["latestTask"]["failureCode"])

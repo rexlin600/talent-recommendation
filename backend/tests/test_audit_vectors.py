@@ -16,9 +16,9 @@ class VectorAuditTests(TestCase):
     def setUp(self):
         self.settings = Settings(_env_file=None)
         self.doc = {
-            "tenant_id": 0,
             "talent_id": 1,
             "active": True,
+            "source_resume_ids": [11],
             "generation": 1,
             "vector_count": 1,
         }
@@ -40,18 +40,23 @@ class VectorAuditTests(TestCase):
         self.assertFalse(failed(result))
         self.assertEqual(result["verified"], 1)
         for field in (
-            "scope_id",
-            "embedding_text",
+            "resume_id",
+            "experience_id",
+            "content",
+            "expanded_content",
+            "source_content",
             "scope_type",
-            "profile_version",
-            "input_hash",
+            "work_months",
+            "current_city_codes",
+            "expected_city_codes",
+            "city_complete",
         ):
             mismatch = self.compare(self.row | {field: None})
             self.assertTrue(failed(mismatch))
             self.assertEqual(mismatch["provenance_mismatch"], 1)
 
-    def test_equal_counts_cannot_mask_old_generation_or_missing_inputs(self):
-        stale = prepare_row(self.settings, "talent", segment(generation=0))
+    def test_equal_counts_cannot_mask_old_filters_or_missing_inputs(self):
+        stale = prepare_row(self.settings, "talent", segment(work_months=0))
         report = self.compare(stale)
         self.assertEqual(report["provenance_mismatch"], 1)
         self.assertTrue(failed(report))
@@ -66,7 +71,7 @@ class VectorAuditTests(TestCase):
         vectors = Mock()
         store = SimpleNamespace(settings=self.settings)
         self.enterContext(patch("tools.audit_vectors.indexed_owners", return_value=[1]))
-        vectors.manifest.return_value = {"known": (1,), "unknown": (2,)}
+        vectors.manifest.return_value = {"known": (11,), "unknown": (2,)}
         vectors.query.return_value = [self.row]
         with patch("tools.audit_vectors.documents", return_value={1: self.doc}):
             report = audit(store, vectors, "talent")
@@ -93,7 +98,14 @@ class SyncVectorsTests(TestCase):
             deliver(None, settings, limit=2, batches=5)["vector_owners"], 3
         )
         self.assertEqual(worker.call_count, 2)
-        worker.assert_called_with(None, settings, limit=2, max_changes=2)
+        worker.assert_called_with(
+            None, settings, limit=2, max_changes=2, reuse_only_from=None
+        )
+        worker.side_effect = [{"vector_owners": 1}]
+        deliver(None, settings, limit=2, reuse_only_from="previous")
+        worker.assert_called_with(
+            None, settings, limit=2, max_changes=2, reuse_only_from="previous"
+        )
 
     @patch("tools.sync_vectors.sync")
     def test_disabled_or_unavailable_delivery_is_never_silent(self, worker):

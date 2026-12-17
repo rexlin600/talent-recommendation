@@ -3,6 +3,7 @@ from hashlib import sha256
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
+from app.common.util.resume_text_util import resume_lookup_key
 from app.services.knowledge.mentions import extract_mentions
 from app.services.knowledge.skill_candidates import (
     Observation,
@@ -99,6 +100,8 @@ class SharedSkillMentionTests(unittest.TestCase):
                 "subject_type": "job",
                 "subject_id": 7,
                 "path": "mention.verified",
+                "term_key": resume_lookup_key("Excel"),
+                "context": "熟练Excel",
                 "source_hash": sha256(
                     "verified\nqualifications\n熟练Excel".encode()
                 ).hexdigest(),

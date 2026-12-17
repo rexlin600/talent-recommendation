@@ -29,7 +29,6 @@ class RecommendationSelectionTests(unittest.TestCase):
             "ready": True,
         }
         self.doc = {
-            "tenant_id": 0,
             "job_id": self.job,
             "status": 2,
             "project": self.project,

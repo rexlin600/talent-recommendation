@@ -22,7 +22,7 @@ def confirmed_resume(document=resume):
     state = resume_archive_state.alias()
     return and_(
         r.is_deleted == 0,
-        r.status != ResumeStatus.INVALID,
+        r.status != ResumeStatus.FAILED,
         select(state.c.resume_id)
         .where(state.c.resume_id == r.id, state.c.confirmed_at.is_not(None))
         .correlate(document)

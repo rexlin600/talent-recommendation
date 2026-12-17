@@ -209,8 +209,9 @@ onUnmounted(() => {
               <small v-if="item.errorMessage" class="batch-issue">{{ item.errorMessage }}</small>
               <small v-else-if="item.replayed">重复复用</small>
               <small v-if="item.talentConstructionPath">
-                {{ resumeConstructionPathLabel(item.talentConstructionPath, Boolean(item.talentId)) }}
+                {{ resumeConstructionPathLabel(item.talentConstructionPath, item.talentOutcome) }}
               </small>
+              <small v-else-if="item.status === 3 && !item.talentId">未关联人才</small>
               <small v-if="item.talentId" class="batch-outcome">
                 <span>{{ item.talentOutcome ? outcomes[item.talentOutcome] : '已关联人才' }}</span>
                 <RouterLink

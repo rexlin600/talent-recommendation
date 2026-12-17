@@ -2,7 +2,6 @@
 
 import logging
 from itertools import batched
-from uuid import uuid4
 
 from elasticsearch import ApiError, TransportError
 from elasticsearch.helpers import scan
@@ -17,6 +16,7 @@ from app.core.search.indices import (
     _refresh,
     _write,
     owner_id,
+    rebuild_names,
 )
 
 from .mapping import RESUME_MAPPING
@@ -47,7 +47,7 @@ def _sync(engine, store, *, rebuild, limit):
     rebuild = rebuild or not client.indices.exists_alias(name=alias)
     if not rebuild:
         return _project(engine, store, alias, limit=limit)
-    target = f"{alias}_{uuid4().hex}"
+    (target,) = rebuild_names(client, alias)
     _new_index(client, target, RESUME_MAPPING, settings.recommendation_es_shards)
     try:
         return _project(engine, store, target, limit=None)

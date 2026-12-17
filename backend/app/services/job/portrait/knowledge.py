@@ -13,7 +13,7 @@ from app.common.util.resume_text_util import resume_lookup_key
 from app.models.knowledge import (
     CATALOGS,
     JOB_MAPPING_SUBJECT,
-    audit_kb_mapping_occurrence,
+    ops_kb_mapping_occurrence,
 )
 from app.services.job.knowledge import JobRegions
 from app.services.job.portrait.occupational_terms import (
@@ -92,7 +92,7 @@ def refine_soft_requirement(connection, row, protected=()):
 
 
 def reviewed_job_terms(connection, job_id):
-    t = audit_kb_mapping_occurrence.c
+    t = ops_kb_mapping_occurrence.c
     return {
         str(key)
         for key in connection.scalars(
@@ -237,7 +237,7 @@ def sync_job_portrait_occurrences(
     connection, job_id, portrait_token, occurrences, *, actor=None
 ):
     """Retire old condition locators and retain applicable decisions in the new release."""
-    table = audit_kb_mapping_occurrence
+    table = ops_kb_mapping_occurrence
     active = (
         table.c.subject_type == JOB_MAPPING_SUBJECT,
         table.c.subject_id == job_id,
@@ -314,10 +314,6 @@ def sync_job_portrait_occurrences(
                 "source_field": source_field[:128],
                 "catalog": catalog,
                 "original": original,
-                "_ops_originals": {
-                    "source": (proof.get("quote") or item["label"])[:256],
-                    "term": item["label"][:192],
-                },
                 "term_key": term_key[:512],
                 "qualifiers": list(qualifiers),
                 "context": redact_resume_text(proof.get("quote") or "")[:256],

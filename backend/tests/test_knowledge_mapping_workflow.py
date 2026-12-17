@@ -4,16 +4,17 @@ import json
 import os
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from unittest.mock import patch
 from uuid import uuid4
 
+import httpx
 from sqlalchemy import select, text
 
 from app.common.enums.resume_enums import ResumeStatus
 from app.models.knowledge import (
     RESUME_MAPPING_SUBJECT,
-    audit_kb_mapping_occurrence,
-    audit_kb_mapping_review,
-    ops_kb_term_occurrence,
+    ops_kb_mapping_occurrence,
+    ops_kb_mapping_review_event,
 )
 from app.models.resume import resume_skill
 from app.services.knowledge.ops_occurrence import sync as sync_operations
@@ -55,8 +56,8 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
             ids.append(receipt["resumeId"])
         drafts = self.parse(ids)
         for draft in drafts:
-            self.assertEqual(draft["status"], ResumeStatus.REVIEW)
-            self.assertIsNone(draft["confirmedAt"])
+            self.assertEqual(draft["status"], ResumeStatus.PARSED)
+            self.assertIsNotNone(draft["confirmedAt"])
         return drafts
 
     def page(self, resource, **query):
@@ -173,6 +174,96 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
             tuple(self.active_skill(confirmed["id"])), (item["original"], replacement)
         )
 
+    def test_manually_protected_source_is_reviewable_but_not_a_judge_failure(self):
+        from app.models.resume import resume_archive_state
+        from app.services.knowledge.operations import review
+        from app.services.knowledge.source_review_routing import PROTECTED_REASON
+
+        original = "人工保护合成词 " + uuid4().hex
+        protected, other = self.create_resumes(original, count=2)
+        selected = self.occurrence(protected, original)
+        edited_profile = protected["profile"]
+        edited_profile["basic"]["workStartYear"] = 2021
+        edited = self.save(protected["id"], protected["revision"], edited_profile)
+        source_path = "/v1/knowledge/operations/sources"
+        common = {"occurrenceId": selected["id"], "catalog": "skill"}
+        manual = self.envelope(self.client.get(source_path, params={**common, "status": "manual"}))
+        self.assertEqual(manual["total"], 1)
+        self.assertEqual(manual["list"][0]["reason"], PROTECTED_REASON)
+        self.assertIsNone(manual["list"][0].get("method"))
+        self.assertEqual(self.envelope(self.client.get(
+            source_path, params={**common, "status": "pending"},
+        ))["total"], 0)
+        source = self.occurrence(edited, original, "manual")
+        self.assertEqual(source["decisionReason"], PROTECTED_REASON)
+        o = ops_kb_mapping_occurrence.c
+        with self.engine.connect() as c:
+            self.assertEqual(c.scalar(select(o.status).where(o.id == int(source["id"]))), "pending")
+        s = self.settings.model_copy(update={
+            "knowledge_governance_mode": "live", "knowledge_model_review_enabled": False,
+        })
+        with patch("app.services.knowledge.operations.decide") as decide:
+            def no_protected_input(_settings, term, *_args):
+                self.assertNotIn(int(source["id"]), [row.id for row in term.rows])
+                from app.services.knowledge.judge import Decision
+                return Decision(term, ())
+            decide.side_effect = no_protected_input
+            self.assertEqual(review(self.engine, s, catalog="skill", terms=[original])["selected"], 1)
+            decide.assert_called_once()
+
+        code, _ = self.seed_skill()
+        grouped = self.envelope(self.client.get(source_path, params={
+            "catalog": "skill", "status": "manual", "grouped": True, "q": original,
+        }))
+        (group,) = grouped["list"]
+        self.assertEqual(group["groupCount"], 1)
+        bound = self.decide(self.request(
+            "bind", targetReference=code,
+            group={"sense": group["sense"], "token": group["groupToken"]},
+        ))
+        self.assertEqual(bound["applied"], 1)
+        self.assertEqual(tuple(self.active_skill(edited["id"])), (original, code))
+        self.assertEqual(tuple(self.active_skill(other["id"])), (original, None))
+        a = resume_archive_state.c
+        with self.engine.connect() as c:
+            guard = c.scalar(select(a.manual_profile_protection).where(a.resume_id == int(edited["id"])))
+            self.assertTrue(guard)
+            self.assertTrue(guard["workStartEdited"])
+
+    def test_successful_uncertainty_routes_manual_but_http_retry_stays_pending(self):
+        from app.services.knowledge.judge import Application, Decision, uncertain
+        from app.services.knowledge.operations import review
+
+        s = self.settings.model_copy(update={"knowledge_governance_mode": "live"})
+        reason = "候选含义尚需人工确认"
+        uncertain_term = "模型待确认 " + uuid4().hex
+        retry_term = "网络重试 " + uuid4().hex
+        (uncertain_source,) = self.create_resumes(uncertain_term)
+        (retry_source,) = self.create_resumes(retry_term)
+
+        def judge(_settings, term, *_args):
+            if term.label == retry_term:
+                req = httpx.Request("POST", "https://synthetic.invalid")
+                raise httpx.HTTPStatusError("synthetic", request=req, response=httpx.Response(503, request=req))
+            return Decision(term, (Application(term.rows, uncertain(1, reason), "judge"),))
+
+        with patch("app.services.knowledge.operations.decide", side_effect=judge):
+            outcome = review(self.engine, s, catalog="skill", terms=[uncertain_term, retry_term])
+        self.assertEqual((outcome["manual"], outcome["retry"]), (1, 1))
+        manual = self.occurrence(uncertain_source, uncertain_term, "manual")
+        pending = self.occurrence(retry_source, retry_term)
+        self.assertEqual(manual["decisionReason"], reason)
+        ops_path = "/v1/knowledge/operations/sources"
+        def page(id_, status):
+            return self.envelope(self.client.get(ops_path, params={
+                "occurrenceId": id_, "catalog": "skill", "status": status,
+            }))["list"]
+        self.assertEqual(page(manual["id"], "manual")[0]["method"], "judge")
+        self.assertEqual(page(pending["id"], "manual"), [])
+        (pending_result,) = page(pending["id"], "pending")
+        (attempt,) = pending_result["automaticReview"]
+        self.assertEqual((attempt["code"], attempt["httpStatus"]), ("request_http", 503))
+
     def test_results_are_aggregates_without_personal_evidence(self):
         base = "/v1/knowledge/operations"
         result = self.envelope(self.client.get(base + "/overview"))
@@ -239,7 +330,7 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
             "occurrences", catalog="region", resumeId=draft["id"], status="mapped"
         )
         self.assertEqual([item["id"] for item in mapped["list"]], [selected["id"]])
-        remaining = self.page("occurrences", catalog="region", resumeId=draft["id"])
+        remaining = self.page("occurrences", catalog="region", resumeId=draft["id"], status="manual")
         (intent,) = remaining["list"]
         self.assertEqual(intent["path"], "intents.0.expectedCityCode")
         self.decide(
@@ -324,7 +415,7 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
         selected = self.occurrence(first, original)
         self.assertEqual(selected["revision"], first["revision"])
         self.assertEqual(selected["parseTaskId"], first["profileParseTaskId"])
-        self.assertFalse(selected["confirmed"])
+        self.assertTrue(selected["confirmed"])
         self.assertIsNone(self.skill_reference(first))
 
         result = self.decide(self.request("bind", selected, targetReference=code))
@@ -335,8 +426,8 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
         )
         self.assertEqual(result["conflicts"], [])
         patched = self.detail(first["id"])
-        self.assertEqual(patched["status"], ResumeStatus.REVIEW)
-        self.assertIsNone(patched["confirmedAt"])
+        self.assertEqual(patched["status"], ResumeStatus.PARSED)
+        self.assertIsNotNone(patched["confirmedAt"])
         self.assertEqual(
             result["resumes"],
             [{"resumeId": first["id"], "revision": patched["revision"]}],
@@ -437,7 +528,7 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
         )
         self.assertEqual(self.skill_reference(saved), code)
 
-        occurrences = audit_kb_mapping_occurrence.c
+        occurrences = ops_kb_mapping_occurrence.c
         with self.engine.connect() as connection:
             self.assertEqual(
                 connection.scalar(
@@ -487,7 +578,7 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
         original = "模型队列合成词 " + uuid4().hex
         records = self.create_resumes(original, count=4)
         rows = [self.occurrence(record, original) for record in records]
-        o = audit_kb_mapping_occurrence
+        o = ops_kb_mapping_occurrence
         with self.engine.begin() as connection:
             connection.execute(
                 text(
@@ -594,7 +685,7 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
         original = "分组核对 " + uuid4().hex
         records = self.create_resumes(original, count=3)
         rows = [self.occurrence(record, original) for record in records]
-        o = audit_kb_mapping_occurrence
+        o = ops_kb_mapping_occurrence
         with self.engine.begin() as c:
             c.execute(
                 o.update()
@@ -641,7 +732,7 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
         records = self.create_resumes(original, count=4)
         rows = [self.occurrence(record, original) for record in records]
         sense, unrelated = uuid4().hex * 2, uuid4().hex * 2
-        o = audit_kb_mapping_occurrence
+        o = ops_kb_mapping_occurrence
         with self.engine.begin() as c:
             c.execute(
                 o.update()
@@ -722,7 +813,7 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
         records = self.create_resumes(original, count=2)
         rows = [self.occurrence(record, original) for record in records]
         sense = uuid4().hex * 2
-        o = audit_kb_mapping_occurrence
+        o = ops_kb_mapping_occurrence
         with self.engine.begin() as c:
             for row, catalog in zip(rows, ("skill", "position"), strict=True):
                 c.execute(
@@ -787,8 +878,8 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
         for before in (first, second):
             after = self.detail(before["id"])
             self.assertGreater(after["revision"], before["revision"])
-            self.assertEqual(after["status"], ResumeStatus.REVIEW)
-            self.assertIsNone(after["confirmedAt"])
+            self.assertEqual(after["status"], ResumeStatus.PARSED)
+            self.assertIsNotNone(after["confirmedAt"])
 
         updated_profile = third["profile"]
         updated_profile["basic"]["currentLocation"] = "合成档案新修订"
@@ -804,17 +895,17 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
         self.assertEqual(self.decide(request), receipt)
         for row in (first, second):
             latest = self.detail(row["id"])
-            self.assertEqual(latest["status"], ResumeStatus.REVIEW)
+            self.assertEqual(latest["status"], ResumeStatus.PARSED)
             self.assertEqual(self.skill_reference(latest), code)
         untouched = self.detail(third["id"])
         self.assertEqual(untouched["revision"], new_third["revision"])
         self.assertIsNone(self.skill_reference(untouched))
-        self.occurrence(untouched, original)
+        self.occurrence(untouched, original, "manual")
         with self.engine.connect() as connection:
             for request, receipt in previous_decisions:
                 audit = connection.scalar(
-                    select(audit_kb_mapping_review.c.result).where(
-                        audit_kb_mapping_review.c.request_key == request["requestKey"]
+                    select(ops_kb_mapping_review_event.c.result).where(
+                        ops_kb_mapping_review_event.c.request_key == request["requestKey"]
                     )
                 )
                 self.assertEqual(audit["selection"], request["items"])
@@ -824,21 +915,49 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
         original = f"合成新词 {uuid4().hex}"
         (draft,) = self.create_resumes(original)
         selected = self.occurrence(draft, original)
+        parent, _ = self.seed_skill()
+        related, _ = self.seed_skill()
         request = self.request(
-            "create", selected, newTerm={"label": original, "qualifier": "SKILL"}
+            "create",
+            selected,
+            newTerm={"label": original, "qualifier": "SKILL"},
+            attributes={"level_no": 2, "description": "测试技能释义"},
+            relations={"parent_code": [parent], "related_json": [related]},
         )
+        invalid = {
+            **request,
+            "requestKey": str(uuid4()),
+            "relations": {"parent_code": ["SKMISSING000"]},
+        }
+        response = self.client.post(f"{MAPPINGS}/decisions", json=invalid)
+        self.assertGreaterEqual(response.status_code, 400)
+        self.assertLess(response.status_code, 500)
+        self.assertEqual(self.page("terms", catalog="skill", q=original)["total"], 0)
         initial = self.decide(request)
         self.assertEqual((initial["applied"], initial["resumeCount"]), (1, 1))
         self.assertEqual(initial["conflicts"], [])
         code = initial["reference"]
         self.assertTrue(code)
         self.assertEqual(self.decide(request), initial)
+        entry = self.envelope(
+            self.client.get(
+                "/v1/knowledge/management/entry",
+                params={"catalog": "skill", "reference": code},
+            )
+        )
+        self.assertEqual(entry["fields"]["description"], "测试技能释义")
+        self.assertEqual(entry["fields"]["level_no"], 2)
+        self.assertEqual(entry["relations"]["parent_code"]["refs"], [parent])
+        self.assertEqual(entry["relations"]["related_json"]["refs"], [related])
+        changed = {**request, "attributes": {"level_no": 1}}
+        response = self.client.post(f"{MAPPINGS}/decisions", json=changed)
+        self.assertEqual(response.status_code, 409)
         result = self.page("terms", catalog="skill", q=original)
         self.assertEqual(result["total"], 1)
         self.assertEqual(result["list"][0]["reference"], code)
         latest = self.detail(draft["id"])
-        self.assertEqual(latest["status"], ResumeStatus.REVIEW)
-        self.assertIsNone(latest["confirmedAt"])
+        self.assertEqual(latest["status"], ResumeStatus.PARSED)
+        self.assertIsNotNone(latest["confirmedAt"])
         self.assertEqual(self.skill_reference(latest), code)
 
     def test_operational_row_keeps_alias_choice_and_target_name_snapshot(self):
@@ -858,8 +977,8 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
         with self.engine.begin() as c:
             row = (
                 c.execute(
-                    select(ops_kb_term_occurrence).where(
-                        ops_kb_term_occurrence.c.id == int(selected["id"])
+                    select(ops_kb_mapping_occurrence).where(
+                        ops_kb_mapping_occurrence.c.id == int(selected["id"])
                     )
                 )
                 .mappings()
@@ -867,19 +986,18 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
             )
             self.assertEqual(
                 (row["status"], row["decision_action"], row["decision_source"]),
-                ("resolved", "bind", "manual"),
+                ("mapped", "bind", "manual"),
             )
             self.assertEqual(
                 (
-                    row["target_table"],
-                    row["target_ref"],
-                    row["target_name"],
+                    row["reference"],
+                    row["target_name_snapshot"],
                     row["publish_alias"],
                 ),
-                ("kb_skill", target, saved_label, 1),
+                (target, saved_label, 1),
             )
-            self.assertTrue(row["created_by"])
-            self.assertTrue(row["updated_by"])
+            self.assertIsNotNone(row["effective_review_id"])
+            self.assertEqual(row["effective_review_id"], row["review_id"])
             c.execute(
                 text("UPDATE kb_skill SET concept_name=:new WHERE concept_code=:ref"),
                 {"new": f"已改名 {uuid4().hex}", "ref": target},
@@ -923,21 +1041,21 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
         with self.engine.connect() as c:
             tracked = (
                 c.execute(
-                    select(ops_kb_term_occurrence).where(
-                        ops_kb_term_occurrence.c.id == int(selected["id"])
+                    select(ops_kb_mapping_occurrence).where(
+                        ops_kb_mapping_occurrence.c.id == int(selected["id"])
                     )
                 )
                 .mappings()
                 .one()
             )
             self.assertEqual(
-                (tracked["status"], tracked["target_ref"], tracked["publish_alias"]),
-                ("pending_auto", None, 0),
+                (tracked["status"], tracked["reference"], tracked["publish_alias"]),
+                ("pending", None, 0),
             )
             self.assertIsNone(
                 c.scalar(
-                    select(audit_kb_mapping_review.c.id).where(
-                        audit_kb_mapping_review.c.request_key == request["requestKey"]
+                    select(ops_kb_mapping_review_event.c.id).where(
+                        ops_kb_mapping_review_event.c.request_key == request["requestKey"]
                     )
                 )
             )
@@ -975,7 +1093,7 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
         current = self.detail(draft["id"])
         current["profile"]["skills"][0]["skillName"] = replacement
         updated = self.save(draft["id"], current["revision"], current["profile"])
-        revised = self.occurrence(updated, replacement)
+        revised = self.occurrence(updated, replacement, "manual")
         self.assertNotEqual(revised["id"], previous["id"])
         self.assertIsNone(revised["parseTaskId"])
         self.assertEqual(
@@ -987,8 +1105,8 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
         with self.engine.connect() as connection:
             prior = (
                 connection.execute(
-                    select(audit_kb_mapping_occurrence).where(
-                        audit_kb_mapping_occurrence.c.id == int(previous["id"])
+                    select(ops_kb_mapping_occurrence).where(
+                        ops_kb_mapping_occurrence.c.id == int(previous["id"])
                     )
                 )
                 .mappings()
@@ -1030,8 +1148,11 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
         from app.services.talent.profile.worker import ProfileWorker
         from tests.test_profile_worker_workflow import ProfileLifecycleTests
 
-        token = f"TestSuite{uuid4().hex[:12]}"
-        standard = f"合成软件 {uuid4().hex}"
+        # Random decimal runs can look like a real phone number and trigger
+        # the résumé redactor. Use unique, purely alphabetic fixture labels.
+        letters = str.maketrans("0123456789", "ghijklmnop")
+        token = "TestSuite" + uuid4().hex[:12].translate(letters)
+        standard = "合成软件 " + uuid4().hex.translate(letters)
         work = [
             {"companyName": "合成公司", "responsibilities": f"使用{token}整理数据。"}
         ]
@@ -1199,7 +1320,7 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
         changed_source = publish(first)
         raw_tag = next(t for t in changed_source["tags"] if t["name"] == raw)
         self.assertIsNone(raw_tag["conceptCode"])
-        replacement = self.occurrence(first, raw)
+        replacement = self.occurrence(first, raw, "manual")
         self.assertTrue(replacement["editable"])
         self.assertIsNone(replacement["talentId"])
         self.assertEqual(raw_tag["review"]["path"], replacement["path"])

@@ -9,7 +9,7 @@ from app.common.util.resume_text_util import resume_lookup_key
 from app.models.knowledge import (
     RESUME_MAPPING_SUBJECT,
     TALENT_MAPPING_SUBJECT,
-    audit_kb_mapping_occurrence,
+    ops_kb_mapping_occurrence,
 )
 from app.models.talent import (
     talent_portrait_evidence,
@@ -335,7 +335,7 @@ def portrait_tags(connection, owner, manifest, dimensions, summary, supplements)
 
 def _tag_reviews(connection, owner, manifest, revisions, tags):
     if "knowledge" in manifest and any(not tag.concept_code for tag in tags):
-        c = audit_kb_mapping_occurrence.c
+        c = ops_kb_mapping_occurrence.c
         origins = manifest.get("resume_review_sources", {})
         scopes = [and_(c.subject_type == TALENT_MAPPING_SUBJECT, c.subject_id == owner)]
         if origins:

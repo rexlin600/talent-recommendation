@@ -15,6 +15,7 @@ from app.schemas.common.identifiers import RecordId
 from app.schemas.common.model import ApiModel, Precision
 from app.schemas.resume.profile import ResumeProfile
 
+TalentOutcome = Literal["new", "existing"]
 TalentConstructionPath = Literal["auto_new", "secondary_confirmation", "manual_review"]
 
 
@@ -118,7 +119,7 @@ class ResumeItem(ApiModel):
     file_extension: str | None = Field(default=None, description="原始文件后缀，不含点")
     file_available: bool = Field(description="是否有可读取的原始文件")
     confirmed_at: datetime | None = Field(
-        default=None, description="当前档案的确认时间"
+        default=None, description="简历入库时间，与是否已关联人才无关"
     )
     created_at: datetime = Field(description="记录创建时间")
     updated_at: datetime = Field(description="最近修改时间")
@@ -132,7 +133,10 @@ class ResumeItem(ApiModel):
     mapping_consumption: ResumeStageConsumption | None = Field(
         default=None, description="标准词映射阶段的用量和耗时"
     )
-    issue: str | None = Field(default=None, description="需要审核的问题类别")
+    issue: str | None = Field(default=None, description="解析失败原因或排队提示")
+    talent_outcome: TalentOutcome | None = Field(
+        default=None, description="已确认的归属结果，尚未归属时为空"
+    )
     talent_construction_path: TalentConstructionPath | None = Field(
         default=None, description="创建或关联人才采用的处理路径"
     )
@@ -145,7 +149,7 @@ class ResumeList(ApiModel):
     total: int = Field(ge=0, description="符合查询条件的总条数")
     page_no: int = Field(description="页码，从 1 开始")
     page_size: int = Field(description="每页记录数，最多 100 条")
-    status_counts: dict[Literal["1", "2", "3", "4", "5", "6"], int] = Field(
+    status_counts: dict[Literal["1", "2", "3", "4"], int] = Field(
         description="各状态下的记录数量"
     )
 
@@ -299,7 +303,6 @@ class ParseSource(ApiModel):
     )
 
 
-TalentOutcome = Literal["new", "existing"]
 ContactEvidence = Literal["PHONE", "EMAIL", "WECHAT"]
 CorroboratingEvidence = Literal["NAME", "EDUCATION", "WORK", "PROJECT"]
 IdentityConflict = Literal["NAME_CONFLICT", "BIRTH_DATE_CONFLICT", "UNAVAILABLE"]
@@ -316,10 +319,10 @@ TalentReviewReason = Literal[
 
 
 class MatchCandidate(ApiModel):
-    """等待审核的简历身份匹配候选。"""
+    """简历身份匹配候选。"""
 
     talent_id: RecordId = Field(description="人才 ID")
-    name: str | None = Field(default=None, description="待审核的候选人才姓名")
+    name: str | None = Field(default=None, description="候选人才姓名")
     contact_types: list[ContactEvidence] = Field(description="联系方式类型列表")
     corroborating_types: list[CorroboratingEvidence] = Field(
         description="共同支持本次判断的证据类型"
@@ -371,17 +374,14 @@ class ResumeDetail(ResumeItem):
     )
     talent_id: RecordId | None = Field(default=None, description="人才 ID")
     talent_name: str | None = Field(default=None, description="当前归属人才档案的姓名")
-    talent_outcome: TalentOutcome | None = Field(
-        default=None, description="已确认的归属结果，尚未归属时为空"
-    )
     identity_match_allowed: bool = Field(
         default=False, description="当前简历是否已获身份比对授权"
     )
     talent_review_reason: TalentReviewReason | None = Field(
-        default=None, description="待复核且未确认归属时的主要原因"
+        default=None, description="已入库但未关联人才时的主要原因"
     )
     match_candidates: list[MatchCandidate] = Field(
-        default_factory=list, description="当前待审核候选及脱敏证据类型"
+        default_factory=list, description="可能关联的人才及脱敏证据类型"
     )
     latest_task: ParseAttempt | None = Field(
         default=None, description="最近一次解析任务"
@@ -411,7 +411,7 @@ class BatchItem(ApiModel):
     )
     talent_id: RecordId | None = Field(default=None, description="人才 ID")
     talent_outcome: TalentOutcome | None = Field(
-        default=None, description="异步解析或待审核等尚未归属时为空"
+        default=None, description="尚未关联人才时为空"
     )
     talent_construction_path: TalentConstructionPath | None = Field(
         default=None, description="创建或关联人才采用的处理路径"

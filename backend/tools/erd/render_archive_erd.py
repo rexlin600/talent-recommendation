@@ -12,12 +12,12 @@ from pathlib import Path
 DOCS = Path(__file__).resolve().parents[3] / "docs"
 SCHEMA = DOCS / "schema"
 SQL_TABLE = re.compile(
-    r"^CREATE TABLE (\w+) \(\n(.*?)^\)\s*ENGINE=", re.MULTILINE | re.DOTALL
+    r"^CREATE TABLE `?(\w+)`? \(\n(.*?)^\)\s*ENGINE=", re.MULTILINE | re.DOTALL
 )
 SQL_COLUMN = re.compile(
-    r"(?m)^(?:  |\t)`?(\w+)`? ([A-Z]+(?:\([\d,]+\))?(?: UNSIGNED)?)(?=[ ,\n])"
+    r"(?im)^(?:  |\t)`?(\w+)`? ([A-Z]+(?:\([\d,]+\))?(?: UNSIGNED)?)(?=[ ,\n])"
 )
-SQL_KEY = re.compile(r"(?m)^(?:  |\t)(PRIMARY KEY|UNIQUE KEY \w+) \(([^)]*)\)")
+SQL_KEY = re.compile(r"(?m)^(?:  |\t)(PRIMARY KEY|UNIQUE KEY `?\w+`?) \(([^)]*)\)")
 PALETTE = {
     "blue": ("#f5f9ff", "#bfdbfe", "#dbeafe", "#1e40af"),
     "teal": ("#f5faf9", "#c7e2de", "#dcefeb", "#115e59"),
@@ -94,11 +94,11 @@ CARDS = {
     ),
     "job": (
         "岗位主表",
-        "id tenant_id source_system source_job_key parse_snapshot_id facts_token confirmed_at",
+        "id status source_system source_job_key current_input_id parse_snapshot_id facts_token confirmed_at",
     ),
     "job_basic": (
-        "基本信息与招聘状态",
-        "id job_id title company_name industry_name title_concept_code industry_concept_code urgency recruitment_purpose employment_type work_mode position_coefficient performance_coefficient planned_headcount open_headcount expected_start_date recruiting_started_on recruiting_ends_on status",
+        "基本信息与招聘计划",
+        "id job_id title company_name industry_name title_concept_code industry_concept_code urgency recruitment_purpose employment_type work_mode position_coefficient performance_coefficient planned_headcount open_headcount expected_start_date recruiting_started_on recruiting_ends_on",
     ),
     "job_duty": (
         "岗位职责",
@@ -152,7 +152,7 @@ CARDS = {
     ),
     "talent": (
         "人才主档",
-        "id tenant_id resume_primary_id state job_search_status do_not_contact",
+        "id resume_primary_id state job_search_status do_not_contact",
     ),
     "talent_resume": (
         "简历的当前与历史归属",
@@ -192,7 +192,7 @@ CARDS = {
     ),
     "parse_task": (
         "共用解析批次 · 1 简历、2 岗位",
-        "id batch_type tenant_id batch_key batch_label submitted_at batch_status total_count succeeded_count failed_count",
+        "id batch_type batch_key batch_label submitted_at batch_status total_count succeeded_count failed_count",
     ),
     "parse_snapshot": (
         "共用解析快照 · 每次尝试一行",
@@ -246,7 +246,7 @@ def read_tables():
                 )[0]
                 comment = re.search(r"COMMENT '((?:[^']|'')*)'", line)
                 columns[m[1]] = (
-                    m[2],
+                    m[2].upper(),
                     not re.search(r"\bNOT NULL\b", line),
                     comment[1].replace("''", "'") if comment else "",
                 )
@@ -460,26 +460,6 @@ class Diagram:
             **kwargs,
         )
 
-    def branches(
-        self, parent, groups, field, rail_x, start_y, start_x=None, counts=None
-    ):
-        """Route repeated parent links on a common left spine and separate row buses."""
-        for row in groups:
-            for child in row:
-                y = child.y - 22
-                start = start_x if start_x is not None else parent.x + 15
-                pts = [
-                    (start, parent.bottom),
-                    (start, start_y),
-                    (rail_x, start_y),
-                    (rail_x, y),
-                    (child.cx, y),
-                    (child.cx, child.y),
-                ]
-                self.edge(
-                    parent, child, field, pts, (counts or {}).get(child.name, "0..*")
-                )
-
     def wires(self):
         """Draw overlapping logical paths once, without sacrificing per-edge metadata."""
         layer = []
@@ -660,7 +640,7 @@ def job(t):
         master,
         "violet",
         external=True,
-        fields="id batch_type parse_task_id instance_id input_id status parsed_json",
+        fields="id batch_type parse_task_id instance_id input_id attempt_no status quality_status parsed_json",
     )
     batch = g.card("parse_task", 1887, 184, 448, master, "violet", external=True)
     top_end = max(r.bottom, snapshot.bottom, batch.bottom) + 27
@@ -671,14 +651,15 @@ def job(t):
         2456,
         top_end - 122,
         "岗位主表与解析来源",
-        "按 batch_type = 2 区分岗位解析；快照保留原文和解析结果。",
+        "job.status 保存招聘状态。按 batch_type = 2 和当前输入查最新解析尝试。",
         "gray",
+        mark_background=True,
     )
     g.direct(r, snapshot, "instance_id", 250)
     g.direct(r, snapshot, "parse_snapshot_id", 303, "0..1", origin="0..1")
     g.direct(batch, snapshot, "parse_task_id", 250, solid=True)
 
-    top_y = top_end + 128
+    top_y = top_end + 184
     core = g.card("job_basic", 100, top_y, 384, details, "blue")
     pay = g.card("job_compensation", 100, core.bottom + 52, 384, details, "blue")
     rows = []
@@ -709,26 +690,69 @@ def job(t):
         2456,
         end + 26 - gy,
         "岗位档案",
-        "从 job_id 主干分出招聘与薪酬、工作安排、面试与入职。",
+        "各表按 job_id 关联岗位。",
         "blue",
+        mark_background=True,
     )
-    # Left rail follows the archive anchor. Right rail connects ordered work
-    # and interview rows without traversing the tall job_basic card.
     single = {
         name: "0..1"
         for name in (
-            "job_basic",
             "job_duty",
             "job_qualification",
             "job_work_content",
             "job_work_time",
-            "job_compensation",
             "job_onboarding",
         )
     }
-    rail_y = top_end + 22
-    g.branches(r, [[core], [pay]], "job_id", 57, rail_y, start_x=r.cx, counts=single)
-    g.branches(r, rows, "job_id", 514, rail_y, start_x=r.cx, counts=single)
+    # Keep the links from job distinct. Alternate top-row ports with the
+    # gutters leading to the second row, in their physical left-to-right order.
+    g.edge(
+        r,
+        core,
+        "job_id",
+        [
+            (484, r.bottom),
+            (484, top_end + 20),
+            (core.cx, top_end + 20),
+            (core.cx, top_y),
+        ],
+        "0..1",
+    )
+    g.edge(
+        r,
+        pay,
+        "job_id",
+        [
+            (456, r.bottom),
+            (456, top_end - 10),
+            (30, top_end - 10),
+            (30, pay.y + 72),
+            (pay.x, pay.y + 72),
+        ],
+        "0..1",
+    )
+    for i, upper in enumerate(rows[0]):
+        x = 548 + 68 * i
+        y = top_y - 26 - 36 * i
+        g.edge(
+            r,
+            upper,
+            "job_id",
+            [(x, r.bottom), (x, y), (upper.cx, y), (upper.cx, top_y)],
+            single.get(upper.name, "0..*"),
+        )
+        if i < len(rows[1]):
+            lower = rows[1][i]
+            gutter = upper.x - 36 if i == 0 else upper.x - 25
+            points = (
+                [(gutter, r.bottom)]
+                if not i
+                else [(x - 34, r.bottom), (x - 34, y + 18), (gutter, y + 18)]
+            )
+            points.extend(
+                [(gutter, lower.y - 26), (lower.cx, lower.y - 26), (lower.cx, lower.y)]
+            )
+            g.edge(r, lower, "job_id", points, single.get(lower.name, "0..*"))
     contact, interview = rows[1][:2]
     g.direct(contact, interview, "contact_id", contact.y + 112, origin="0..1")
 
@@ -750,17 +774,18 @@ def job(t):
         "岗位画像与推荐条件",
         "画像发布后，按版本读取硬性、优先和加分条件及原文证据。",
         "amber",
+        mark_background=True,
     )
-    anchor = r.cx
+    anchor = r.x + 18
     g.edge(
         r,
         p,
         "job_id",
         [
             (anchor, r.bottom),
-            (anchor, rail_y),
-            (57, rail_y),
-            (57, lower_y + 76),
+            (anchor, top_end - 28),
+            (12, top_end - 28),
+            (12, lower_y + 76),
             (p.x, lower_y + 76),
         ],
         "0..1",
@@ -802,20 +827,20 @@ def talent(t):
         external=True,
         fields="id channel_code source_key file_id sha256 status",
     )
-    tenant = g.card("talent", 820, 196, 450, main, "blue")
+    talent_card = g.card("talent", 820, 196, 450, main, "blue")
     portrait = g.card("talent_portrait", 1560, 196, 474, main, "violet")
     g.group(
         main,
         40,
         122,
         2100,
-        max(resume.bottom, tenant.bottom, portrait.bottom) - 104,
+        max(resume.bottom, talent_card.bottom, portrait.bottom) - 104,
         "简历、人才与画像",
         "先看主简历与当前画像。",
         "gray",
     )
-    g.direct(tenant, resume, "resume_primary_id", 251, "0..1")
-    g.direct(tenant, portrait, "talent_id", 251, "0..1")
+    g.direct(talent_card, resume, "resume_primary_id", 251, "0..1")
+    g.direct(talent_card, portrait, "talent_id", 251, "0..1")
 
     # Lower rails are separate: résumé pointers, talent-owned bindings and
     # fingerprints, and the portrait's versioned children.
@@ -862,7 +887,7 @@ def talent(t):
 
     # The middle column is the junction: résumé ports face left and
     # talent ports face right. Keep the two trunks apart from one another.
-    rx, tx, resume_rail, talent_rail = resume.cx, tenant.cx, 448, 854
+    rx, tx, resume_rail, talent_rail = resume.cx, talent_card.cx, 448, 854
     g.edge(
         resume,
         state,
@@ -885,11 +910,11 @@ def talent(t):
             ],
         )
         g.edge(
-            tenant,
+            talent_card,
             target,
             "talent_id",
             [
-                (tx, tenant.bottom),
+                (tx, talent_card.bottom),
                 (tx, 488),
                 (talent_rail, 488),
                 (talent_rail, port_y),
@@ -898,22 +923,22 @@ def talent(t):
             origin="0..1" if target == ledger else "1",
         )
     g.edge(
-        tenant,
+        talent_card,
         fingerprints,
         "talent_id",
         [
-            (tx, tenant.bottom),
+            (tx, talent_card.bottom),
             (tx, 488),
             (fingerprints.cx, 488),
             (fingerprints.cx, fingerprints.y),
         ],
     )
     g.edge(
-        tenant,
+        talent_card,
         consent,
         "talent_id",
         [
-            (tx, tenant.bottom),
+            (tx, talent_card.bottom),
             (tx, 488),
             (talent_rail, 488),
             (talent_rail, consent.y - 27),
@@ -925,12 +950,12 @@ def talent(t):
     # Supplements refer to talent directly. Route around the portrait group
     # so that their source is not mistaken for the profile-version rail.
     g.edge(
-        tenant,
+        talent_card,
         supplement,
         "talent_id",
         [
-            (tenant.right - 35, tenant.bottom),
-            (tenant.right - 35, 396),
+            (talent_card.right - 35, talent_card.bottom),
+            (talent_card.right - 35, 396),
             (1289, 396),
             (1289, 746),
             (supplement.cx, 746),

@@ -1,128 +1,382 @@
-# 在 Kibana Dev Tools 中逐条执行。换环境时替换 tr_dev 前缀。
-# 查询只列标识、版本和召回字段，避免将简历个人资料输出到控制台。
+# 人才推荐  |  Elasticsearch 业务查询
+# 00 总览 · 01 简历 · 02 人才 · 03 岗位 · 04 推荐窗口 · 05 推荐反馈
+# 光标放在 GET 行，按 ⌘ + Enter 或点 ▶ 执行。所有请求均为只读。
+# 列表默认每页 10 条。第 2 页把 from 改为 10。
+# hits.total.value 是总数。详情可直接用列表命中的 _id，保留引号。
 
-# 三个业务别名。重建后始终按别名检索，避免重复读取历史物理索引。
-GET /_cat/aliases/tr_dev_*?v&h=alias,index,is_write_index&s=alias
-
-# 两个持久索引保存推荐展示回执和反馈。
-GET /_cat/indices/tr_dev_recommend_window,tr_dev_recommend_feedback?v&h=index,health,store.size&s=index
-
-# 查看字段、nested 边界和分词器
-GET /tr_dev_resume,tr_dev_talent,tr_dev_job,tr_dev_recommend_window,tr_dev_recommend_feedback/_mapping
-
-# 已确认的简历档案
-GET /tr_dev_resume/_search
-{
-  "size": 5,
-  "track_total_hits": true,
-  "_source": ["tenant_id", "resume_id", "revision", "talent_id", "confirmed_at"],
-  "query": {"term": {"tenant_id": 0}},
-  "sort": [{"resume_id": "desc"}]
-}
-
-# 人才根文档。主简历 ID 和生效画像版本用于定位，vector_count 是本代预期行数
-GET /tr_dev_talent/_search
-{
-  "size": 5,
-  "track_total_hits": true,
-  "_source": ["tenant_id","talent_id","primary_resume_id","profile_id","profile_version","generation","vector_count","experiences.scope_id","experiences.kind","experiences.input_state","experiences.input_hash"],
-  "query": {"bool": {"filter": [{"term": {"tenant_id": 0}}, {"term": {"active": true}}]}},
-  "sort": [{"talent_id": "desc"}]
-}
-
-# 同一段任职中查找客服相关经历。可把 match 的检索词替换为目标业务
-GET /tr_dev_talent/_search
-{
-  "size": 5,
-  "_source": ["tenant_id","talent_id","generation","profile_version"],
-  "query": {
-    "bool": {
-      "filter": [{"term": {"tenant_id": 0}}, {"term": {"active": true}}],
-      "must": [{
-        "nested": {
-          "path": "experiences",
-          "query": {"bool": {
-            "filter": [{"term": {"experiences.kind": "work"}}],
-            "must": [{"match": {"experiences.activities": "客诉"}}]
-          }},
-          "inner_hits": {
-            "size": 5,
-            "_source": ["experiences.scope_id","experiences.source_refs","experiences.input_state","experiences.input_hash"]
-          }
-        }
-      }]
-    }
-  }
-}
-
-# 按工作或项目、投递资格分别计数。eligible 的段数应等于根文档 vector_count 的总和
-GET /tr_dev_talent/_search
+# 00  总览
+# 统计全部业务文档，包含空索引。嵌套经历和岗位条件不重复计数。
+GET /tr_resume,tr_talent,tr_job,tr_recommend_window,tr_recommend_feedback/_search?filter_path=aggregations.docs.buckets
 {
   "size": 0,
-  "query": {"term": {"tenant_id": 0}},
   "aggs": {
-    "expected_vectors": {"sum": {"field": "vector_count"}},
-    "scopes": {
-      "nested": {"path": "experiences"},
-      "aggs": {
-        "by_kind": {
-          "terms": {"field": "experiences.kind"},
-          "aggs": {"state": {"terms": {"field": "experiences.input_state"}}}
+    "docs": {
+      "filters": {
+        "filters": {
+          "简历": { "term": { "_index": "tr_resume" } },
+          "人才": { "term": { "_index": "tr_talent" } },
+          "岗位": { "term": { "_index": "tr_job" } },
+          "推荐窗口": { "term": { "_index": "tr_recommend_window" } },
+          "推荐反馈": { "term": { "_index": "tr_recommend_feedback" } }
         }
       }
     }
   }
 }
 
-# 按就绪岗位查询整岗向量的范围、输入摘要与两个业务版本
-GET /tr_dev_job/_search
+# 物理索引的健康状态、主分片数、副本数和存储占用
+GET /_cat/indices/tr_*?v&s=index&h=health,index,pri,rep,store.size
+
+# 查看当前读写版本。下方业务查询始终使用别名或固定索引名。
+GET /_cat/aliases/tr_*?v&s=alias&h=alias,index,is_write_index
+
+# 01  简历  |  tr_resume
+# 01.1  分页查询已确认简历，按确认时间倒序，同一时间按简历 ID 排序
+GET /tr_resume/_search
 {
-  "size": 5,
+  "from": 0,
+  "size": 10,
   "track_total_hits": true,
-  "_source": ["tenant_id","job_id","job_profile_id","ready","valid_until","facts_token","portrait_token","scope_id","generation","vector_count","input_hash","input_state","duties.duty_id"],
-  "query": {"bool": {"filter": [{"term": {"tenant_id": 0}}, {"term": {"ready": true}}]}},
-  "sort": [{"job_id": "desc"}],
+  "_source": [
+    "resume_id", "talent_id", "revision", "confirmed_at",
+    "basic.total_work_months", "work_experiences.position_title"
+  ],
+  "query": { "match_all": {} },
+  "sort": [{ "confirmed_at": "desc" }, { "resume_id": "desc" }]
+}
+
+# 01.2  简历详情。按简历 ID 2 查询，用 talent_id 继续查人才。
+GET /tr_resume/_search
+{
+  "size": 1,
+  "query": { "ids": { "values": ["2"] } },
+  "_source": [
+    "resume_id", "talent_id", "revision", "confirmed_at",
+    "basic.total_work_months", "educations.major_name", "educations.degree_name",
+    "work_experiences.position_title", "work_experiences.start_date",
+    "work_experiences.end_date", "skills.skill_name", "intents.expected_title"
+  ]
+}
+
+# 01.3  按任职岗位搜简历。替换“主播”可查其他职位，inner_hits 只列命中经历。
+GET /tr_resume/_search
+{
+  "from": 0,
+  "size": 10,
+  "track_total_hits": true,
+  "_source": ["resume_id", "talent_id", "confirmed_at"],
+  "query": {
+    "bool": {
+      "filter": [
+        {
+          "nested": {
+            "path": "work_experiences",
+            "query": { "match": { "work_experiences.position_title": "主播" } },
+            "inner_hits": { "_source": ["work_experiences.position_title"] }
+          }
+        }
+      ]
+    }
+  },
+  "sort": [{ "confirmed_at": "desc" }, { "resume_id": "desc" }]
+}
+
+# 01.4  索引配置。分别查看分片与副本、字段映射与分词器。
+GET /tr_resume/_settings?flat_settings=true
+
+GET /tr_resume/_mapping
+
+# 02  人才  |  tr_talent
+# 02.1  分页查询有效人才。示例筛选至少有 12 个月工作经验的人才。
+GET /tr_talent/_search
+{
+  "from": 0,
+  "size": 10,
+  "track_total_hits": true,
+  "_source": [
+    "talent_id", "primary_resume_id", "work_months", "job_intents.role",
+    "experiences.position", "updated_at"
+  ],
+  "query": {
+    "bool": {
+      "filter": [
+        { "term": { "active": true } },
+        { "range": { "work_months": { "gte": 12 } } }
+      ]
+    }
+  },
+  "sort": [{ "updated_at": "desc" }, { "talent_id": "desc" }]
+}
+
+# 02.2  人才详情。人才 1 的主简历可通过 primary_resume_id 回查。
+GET /tr_talent/_search
+{
+  "size": 1,
+  "query": { "ids": { "values": ["1"] } },
+  "_source": [
+    "talent_id", "active", "primary_resume_id", "source_resume_ids",
+    "work_months", "job_intents.role", "skills", "profile_version", "generation",
+    "experiences.kind", "experiences.position", "experiences.months",
+    "experiences.scope_id", "experiences.input_state", "experiences.input_hash",
+    "experiences.source_content", "experiences.semantic_sources",
+    "experiences.semantic_expansions", "experiences.source_refs",
+    "vector_count"
+  ]
+}
+
+# 02.3  统计有效人才的任职和项目经历。eligible 表示该段经历可生成向量。
+GET /tr_talent/_search
+{
+  "size": 0,
+  "query": {
+    "bool": {
+      "filter": [{ "term": { "active": true } }]
+    }
+  },
   "aggs": {
-    "state": {"terms": {"field": "input_state"}},
-    "expected_vectors": {"sum": {"field": "vector_count"}}
+    "expected_vectors": { "sum": { "field": "vector_count" } },
+    "scopes": {
+      "nested": { "path": "experiences" },
+      "aggs": {
+        "by_kind": {
+          "terms": { "field": "experiences.kind" },
+          "aggs": {
+            "by_state": { "terms": { "field": "experiences.input_state" } }
+          }
+        }
+      }
+    }
   }
 }
 
-# 查看存在最低月数门槛的生效条件。同一条件内检查 use_gate 和 min_months
-GET /tr_dev_job/_search
+# 02.4  索引配置。查看分片与副本、画像字段和经历的嵌套结构。
+GET /tr_talent/_settings?flat_settings=true
+
+GET /tr_talent/_mapping
+
+# 02.5  只统计已发布人才的证据章节和通用属性。这里统计的是片段或属性条数。
+# 这是管理侧的覆盖检查。岗位漏斗必须另加岗位硬条件、留存期、授权和反馈排除。
+GET /tr_talent/_search
 {
-  "size": 5,
-  "_source": ["job_id","generation","scope_id"],
-  "query": {"bool": {"filter": [
-    {"term": {"tenant_id": 0}},
-    {"term": {"ready": true}},
-    {"nested": {
-      "path": "requirements",
-      "query": {"bool": {"filter": [
-        {"term": {"requirements.enabled": true}},
-        {"term": {"requirements.use_gate": true}},
-        {"exists": {"field": "requirements.min_months"}}
-      ]}},
-      "inner_hits": {
-        "_source": ["requirements.requirement_id","requirements.kind","requirements.min_months","requirements.max_months","requirements.same_experience"]
+  "size": 0,
+  "track_total_hits": true,
+  "query": { "term": { "active": true } },
+  "aggs": {
+    "passages": {
+      "nested": { "path": "evidence_passages" },
+      "aggs": { "sections": { "terms": { "field": "evidence_passages.section", "size": 20 } } }
+    },
+    "scopes": {
+      "nested": { "path": "match_scopes" },
+      "aggs": {
+        "values": {
+          "nested": { "path": "match_scopes.values" },
+          "aggs": { "by_attribute": { "terms": { "field": "match_scopes.values.part", "size": 32 } } }
+        }
       }
-    }}
-  ]}}
+    }
+  }
 }
 
-# 推荐窗口和反馈。只查看所属项目、版本及处理时间
-GET /tr_dev_recommend_window/_search
+# 02.6  查询同一任职里经确认的同期直接管理门店数。阈值和单位是查询参数。
+# 这是属性调试片段。实际 B1、B2 还要求命中岗位或工作内容，返回后再复核证据和定义。
+GET /tr_talent/_search
 {
   "size": 5,
-  "_source": ["id", "job_id", "created_at", "facts_token", "portrait_token", "model_version"],
-  "query": {"term": {"tenant_id": 0}},
-  "sort": [{"created_at": "desc"}]
+  "_source": ["talent_id", "profile_version", "evidence_coverage"],
+  "query": {
+    "bool": {
+      "filter": [
+        { "term": { "active": true } },
+        { "nested": {
+          "path": "match_scopes",
+          "query": { "bool": { "filter": [
+            { "term": { "match_scopes.scope_type": "work" } },
+            { "nested": {
+              "path": "match_scopes.values",
+              "query": { "bool": {
+                "filter": [
+                  { "term": { "match_scopes.values.code": "EXP.EMPLOYMENT_HISTORY" } },
+                  { "term": { "match_scopes.values.part": "direct_stores" } },
+                  { "term": { "match_scopes.values.definition_version": 1 } },
+                  { "term": { "match_scopes.values.unit": "stores" } },
+                  { "range": { "match_scopes.values.value_num": { "gte": 8 } } }
+                ],
+                "must_not": [
+                  { "range": { "match_scopes.values.valid_from": { "gt": "now/d", "time_zone": "+08:00" } } },
+                  { "range": { "match_scopes.values.valid_to": { "lt": "now/d", "time_zone": "+08:00" } } }
+                ]
+              } }
+            } }
+          ] } }
+        } }
+      ]
+    }
+  }
 }
 
-GET /tr_dev_recommend_feedback/_search
+# 03  岗位  |  tr_job
+# 03.1  分页查在招且已就绪的岗位。status 为 2，未设截止时间或尚未到期。
+GET /tr_job/_search
+{
+  "from": 0,
+  "size": 10,
+  "track_total_hits": true,
+  "_source": [
+    "job_id", "title", "company", "addresses.city_name", "status",
+    "ready", "valid_until", "updated_at"
+  ],
+  "query": {
+    "bool": {
+      "filter": [
+        { "term": { "status": 2 } },
+        { "term": { "ready": true } }
+      ],
+      "should": [
+        { "bool": { "must_not": [{ "exists": { "field": "valid_until" } }] } },
+        { "range": { "valid_until": { "gt": "now" } } }
+      ],
+      "minimum_should_match": 1
+    }
+  },
+  "sort": [{ "updated_at": "desc" }, { "job_id": "desc" }]
+}
+
+# 03.2  岗位详情。查看岗位 1 的职责、招聘要求和版本，用 job_id 查推荐窗口。
+GET /tr_job/_search
+{
+  "size": 1,
+  "query": { "ids": { "values": ["1"] } },
+  "_source": [
+    "job_id", "title", "company", "ready", "valid_until",
+    "basic.work_mode", "addresses.city_name", "duties.text",
+    "requirements.kind", "requirements.label", "requirements.enabled",
+    "requirements.use_gate", "requirements.min_months", "requirements.max_months",
+    "facts_token", "portrait_token", "generation", "scope_id",
+    "vector_count", "input_state", "input_hash",
+    "source_content", "semantic_sources", "semantic_expansions"
+  ]
+}
+
+# 03.3  按标题搜岗位，并在同一条要求内筛选已启用的硬条件
+GET /tr_job/_search
+{
+  "size": 10,
+  "_source": ["job_id", "title"],
+  "query": {
+    "bool": {
+      "must": [{ "match": { "title": "导购" } }],
+      "filter": [
+        {
+          "nested": {
+            "path": "requirements",
+            "query": {
+              "bool": {
+                "filter": [
+                  { "term": { "requirements.enabled": true } },
+                  { "term": { "requirements.use_gate": true } }
+                ]
+              }
+            },
+            "inner_hits": {
+              "size": 10,
+              "_source": ["requirements.kind", "requirements.label"]
+            }
+          }
+        }
+      ]
+    }
+  }
+}
+
+# 03.4  索引配置。查看排序设置、标题分词器和岗位要求的字段类型。
+GET /tr_job/_settings?flat_settings=true
+
+GET /tr_job/_mapping
+
+# 03.5  查看已就绪岗位的条件计划和计分版本。计划仅可取回，不能对其内部键执行检索。
+GET /tr_job/_search
 {
   "size": 5,
+  "query": { "term": { "ready": true } },
+  "sort": [{ "job_id": "asc" }],
+  "_source": [
+    "job_id", "portrait_token", "policy_version", "policy_state", "policy_digest",
+    "condition_version", "rules_version", "recall_version", "score_policy",
+    "execution_plan.condition_routes", "execution_plan.budget", "execution_plan.plan_digest"
+  ]
+}
+
+# 04  推荐窗口  |  tr_recommend_window
+# 04.1  按岗位分页查推荐历史。将 job_id 换成岗位列表中的 ID。
+# 返回的 size 是窗口容量。复制命中的 _id 可查对应的推荐快照。
+GET /tr_recommend_window/_search
+{
+  "from": 0,
+  "size": 10,
+  "track_total_hits": true,
+  "_source": ["id", "job_id", "title", "created_at", "live", "size", "model_version"],
+  "query": {
+    "bool": {
+      "filter": [{ "term": { "job_id": 1 } }]
+    }
+  },
+  "sort": [{ "created_at": "desc" }, { "id": "desc" }]
+}
+
+# 04.2  窗口详情。用上一条的 _id 字符串替换示例值，避免长整数精度丢失。
+# snapshot.items 列出当次推荐的人才和名次，无候选时可能为空。
+GET /tr_recommend_window/_search
+{
+  "size": 1,
+  "query": {
+    "bool": {
+      "filter": [
+        { "ids": { "values": ["1797385395008411000"] } }
+      ]
+    }
+  },
+  "_source": [
+    "id", "job_id", "title", "created_at", "facts_token", "model_version",
+    "snapshot.scan_complete", "snapshot.items.talent_id", "snapshot.items.position",
+    "snapshot.items.match_id", "replacement_window_id"
+  ]
+}
+
+# 04.3  索引配置。snapshot 只保留原始内容，应先按窗口或岗位定位。
+GET /tr_recommend_window/_settings?flat_settings=true
+
+GET /tr_recommend_window/_mapping
+
+# 05  推荐反馈  |  tr_recommend_feedback
+# 05.1  按岗位分页查已评价人才，最近评价的排在前面。未评价时总数为 0。
+GET /tr_recommend_feedback/_search
+{
+  "from": 0,
+  "size": 10,
+  "track_total_hits": true,
   "_source": ["job_id", "talent_id", "verdict", "reviewed_at"],
-  "query": {"term": {"tenant_id": 0}},
-  "sort": [{"reviewed_at": "desc"}]
+  "query": {
+    "bool": {
+      "filter": [{ "term": { "job_id": 1 } }]
+    }
+  },
+  "sort": [{ "reviewed_at": "desc" }, { "talent_id": "asc" }]
 }
+
+# 05.2  反馈详情。_id 依次由岗位、人才 ID 组成，示例为 1:1。
+# receipts 中的 window_id 可回查推荐窗口。没有评价时返回空列表。
+GET /tr_recommend_feedback/_search
+{
+  "size": 1,
+  "query": { "ids": { "values": ["1:1"] } },
+  "_source": [
+    "job_id", "talent_id", "verdict", "reviewed_at",
+    "receipts.window_id", "receipts.match_id", "receipts.feedback.verdict"
+  ]
+}
+
+# 05.3  索引配置。查看反馈结论、评价时间和凭证的字段类型。
+GET /tr_recommend_feedback/_settings?flat_settings=true
+
+GET /tr_recommend_feedback/_mapping

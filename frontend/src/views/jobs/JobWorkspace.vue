@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { List, Plus } from '@element-plus/icons-vue'
+import { List, Plus, StarFilled } from '@element-plus/icons-vue'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   jobApi,
   jobError,
   jobPublishBlocker,
+  jobStatusOrder,
   jobStatuses,
   type JobList,
   type JobPasteReceipt,
@@ -21,7 +22,6 @@ import {
   registerDateRange,
   type FilterField,
 } from '../../components/management/useRegister'
-import JobBenefits from './JobBenefits.vue'
 import JobDetail from './JobDetail.vue'
 import JobIntake from './JobIntake.vue'
 import { employmentTypes, optionLabel, salaryPeriods, workModes } from './jobProfileFields'
@@ -43,7 +43,6 @@ const publishing = ref(false)
 const publishError = ref('')
 const publishOutcome = ref<{ published: number; skipped: PublicationIssue[]; failed: PublicationIssue[] }>()
 const jobId = computed(() => (typeof route.query.id === 'string' ? route.query.id : ''))
-const count = (status: JobStatus) => result.value?.statusCounts?.[status] ?? 0
 const tabs = computed(() => [
   {
     value: '',
@@ -52,11 +51,17 @@ const tabs = computed(() => [
       ? Object.values(result.value.statusCounts).reduce((total, value) => total + value, 0)
       : (result.value?.total ?? 0),
   },
-  ...Object.entries(jobStatuses).map(([status, label]) => ({
-    value: status,
-    label,
-    count: count(Number(status) as JobStatus),
+  ...jobStatusOrder.map(status => ({
+    value: String(status),
+    label: jobStatuses[status],
+    icon: status === 2 ? StarFilled : undefined,
+    count: result.value?.statusCounts?.[status] ?? 0,
   })),
+  {
+    value: 'ended',
+    label: '暂停/已关闭/已满员',
+    count: [3, 4, 5].reduce((sum, status) => sum + (result.value?.statusCounts?.[status] ?? 0), 0),
+  },
 ])
 const quick: FilterField[] = [
   { key: 'q', label: '搜索岗位', type: 'search', placeholder: '岗位名称、编号、用人单位' },
@@ -76,7 +81,7 @@ const columns = [
   { key: 'title', label: '基本信息', width: 250, minWidth: 170, grow: true, required: true },
   { key: 'position', label: '岗位信息', width: 330, minWidth: 270, grow: true, required: true },
   { key: 'terms', label: '薪酬与用工', width: 225, minWidth: 175, grow: true, required: true },
-  { key: 'state', label: '招聘状态', width: 122, minWidth: 100, required: true },
+  { key: 'state', label: '岗位状态', width: 122, minWidth: 100, required: true },
   { key: 'update', label: '最近更新', width: 102, minWidth: 86, required: true },
   { key: 'actions', label: '操作', width: 102, minWidth: 94, required: true },
 ]
@@ -101,10 +106,30 @@ function formatClock(value: string | null) {
   return value?.replace(/^(\d\d:\d\d):00$/, '$1') || ''
 }
 
+function compensationHighlights(items: string[]) {
+  const categories = new Set<string>()
+  for (const item of items) {
+    // List view shows labels only. Keep amounts, formulas and supporting notes in the detail.
+    const [prefix = '', ...rest] = item.trim().split(/[\/／:：]/)
+    const category = prefix.trim()
+    if (!category || /^(?:不提供|未提供|不含|无|否)(?:$|[\s。；;])/.test(rest.join(' ').trim())) continue
+    const group = /^(?:无责任|有责任)?底薪$/.test(category)
+      ? '底薪'
+      : /^其他薪资构成$/.test(category) || [...category].length > 12
+        ? '其他'
+        : category
+    categories.add(group)
+  }
+  const labels = [...categories]
+  return { labels: labels.slice(0, 3).join(' · '), remaining: Math.max(0, labels.length - 3) }
+}
+
 const rows = computed(() =>
   (result.value?.list ?? []).map(row => ({
     ...row,
-    benefits: row.benefits ?? [],
+    displayName: row.title?.trim() || row.sourceFileName || `岗位 #${row.id}`,
+    statusLabel: jobStatuses[row.status],
+    payHighlights: compensationHighlights(row.benefits ?? []),
     publishBlocker: jobPublishBlocker(row),
     salary: formatSalary(row),
     employmentLabel: optionLabel(row.employmentType, employmentTypes),
@@ -114,8 +139,25 @@ const rows = computed(() =>
     endTimeLabel: formatClock(row.endTime),
   })),
 )
-const selectedRows = computed(() => rows.value.filter(row => selected.value.includes(row.id)))
+const selectedRows = computed(() =>
+  rows.value.filter(row => !row.publishBlocker && selected.value.includes(row.id)),
+)
 type JobRow = (typeof rows.value)[number]
+
+// A retry or an edit can invalidate a checked draft between polls.
+watch(rows, (current, previous) => {
+  if (!selected.value.length) return
+  const versions = new Map(previous.map(row => [row.id, row.editToken]))
+  selected.value = current
+    .filter(
+      row => !row.publishBlocker && selected.value.includes(row.id) && versions.get(row.id) === row.editToken,
+    )
+    .map(row => row.id)
+})
+
+function jobSelectionLabel(row: JobRow) {
+  return '选择 ' + [row.displayName, row.companyName?.trim(), row.workCity?.trim()].filter(Boolean).join('，')
+}
 
 watch(
   [filter, active, pageSize],
@@ -144,7 +186,7 @@ watch(
         const data = await jobApi.list(
           {
             q: values.q,
-            status: selected ? (Number(selected) as JobStatus) : undefined,
+            status: selected === 'ended' ? selected : selected ? (Number(selected) as JobStatus) : undefined,
             city: values.city,
             employmentType: employmentTypes.find(([, label]) => label === values.employment)?.[0],
             workMode: workModes.find(([, label]) => label === values.workMode)?.[0],
@@ -160,7 +202,7 @@ watch(
         error.value = ''
         const lastPage = Math.max(1, Math.ceil(data.total / size))
         if (number > lastPage) page.value = lastPage
-        else if (data.list.some(item => item.latestParseStatus === 1 || item.latestParseStatus === 2)) {
+        else if (data.statusCounts?.[6] || data.statusCounts?.[7]) {
           timer = setTimeout(() => void load(true), 5000)
         }
       } catch (cause) {
@@ -294,6 +336,8 @@ async function publishJobs(targets: JobRow[]) {
       label="岗位记录"
       :columns="columns"
       :rows="rows"
+      :row-selection-label="jobSelectionLabel"
+      :row-selectable="row => !busy && !publishing && !row.publishBlocker"
       :total="result?.total ?? 0"
       :busy="busy"
       :empty="error ? '暂时无法显示岗位' : hasFilters ? '没有符合条件的岗位' : '暂无岗位记录'"
@@ -318,10 +362,10 @@ async function publishJobs(targets: JobRow[]) {
           <button
             type="button"
             class="text-button record-name"
-            :title="row.title ?? undefined"
+            :title="row.displayName"
             @click="open(row.id)"
           >
-            {{ row.title || '未命名岗位' }}
+            {{ row.displayName }}
           </button>
           <dl class="job-row-facts">
             <div>
@@ -367,15 +411,20 @@ async function publishJobs(targets: JobRow[]) {
             <dt>用工方式</dt>
             <dd>{{ [row.employmentLabel, row.workModeLabel].filter(Boolean).join(' · ') }}</dd>
           </template>
-          <template v-if="row.benefits.length">
-            <dt>薪酬福利项</dt>
-            <dd><JobBenefits :items="row.benefits" /></dd>
+          <template v-if="row.payHighlights.labels">
+            <dt>薪酬福利</dt>
+            <dd class="job-pay-highlights">
+              <span class="job-row-truncate" :title="row.payHighlights.labels">{{
+                row.payHighlights.labels
+              }}</span>
+              <small v-if="row.payHighlights.remaining">另 {{ row.payHighlights.remaining }} 项</small>
+            </dd>
           </template>
         </dl>
         <div v-else-if="column === 'state'" class="cell-block job-row-progress">
-          <RecordStatus :status="jobStatuses[row.status]" />
+          <RecordStatus :status="row.statusLabel" />
           <small
-            v-if="row.status !== 2 && row.publishBlocker"
+            v-if="(row.status === 1 || row.status === 8) && row.publishBlocker"
             class="job-publish-blocker"
             :title="row.publishBlocker"
           >
@@ -387,7 +436,7 @@ async function publishJobs(targets: JobRow[]) {
           <button
             type="button"
             class="text-button"
-            :aria-label="`查看 ${row.title || '岗位 #' + row.id}`"
+            :aria-label="`查看 ${row.displayName}`"
             @click="open(row.id)"
           >
             详情
@@ -397,7 +446,7 @@ async function publishJobs(targets: JobRow[]) {
             class="text-button"
             :disabled="busy || publishing || Boolean(row.publishBlocker)"
             :title="row.publishBlocker || undefined"
-            :aria-label="`发布 ${row.title || '岗位 #' + row.id}`"
+            :aria-label="`发布 ${row.displayName}`"
             @click="publishJobs([row])"
           >
             发布
@@ -449,6 +498,17 @@ async function publishJobs(targets: JobRow[]) {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+.job-pay-highlights {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.job-pay-highlights small {
+  flex: none;
+  color: var(--quiet);
+  font-size: var(--font-size-caption);
+  white-space: nowrap;
 }
 .job-row-identity .record-name {
   text-align: start;
@@ -539,12 +599,32 @@ async function publishJobs(targets: JobRow[]) {
   font-weight: var(--font-weight-regular);
 }
 @media (width > 880px) {
-  .job-workspace
-    :deep(.register-table td:is([data-column='title'], [data-column='position'], [data-column='terms'])) {
+  .job-workspace :deep(.register-table tbody td) {
+    vertical-align: top;
+  }
+  .job-workspace :deep(.register-table td.check-column input) {
+    margin: 2px 0 0;
     vertical-align: top;
   }
 }
 @media (width <= 880px) {
+  .job-workspace :deep(.register-table td.check-column) {
+    position: absolute;
+    inset: 8px 6px auto auto;
+    padding: 0;
+  }
+  .job-workspace :deep(.register-table td.check-column label) {
+    display: grid;
+    place-items: center;
+    inline-size: 28px;
+    block-size: 28px;
+  }
+  .job-workspace :deep(.register-table td.check-column .mobile-cell-label) {
+    display: none;
+  }
+  .job-workspace :deep(.register-table td[data-column='title']) {
+    padding-inline-end: 36px;
+  }
   .job-workspace :deep(.register-table td:is([data-column='position'], [data-column='terms'])) {
     grid-column: 1 / -1;
   }

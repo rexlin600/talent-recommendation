@@ -15,19 +15,23 @@ from app.common.util.search_document import (
     LONG,
     MONEY,
     NUMBER,
+    SOURCE_CONTENT,
     STORED,
     TEXT,
     Redactor,
     nested,
     obj,
-    semantic_state,
     text_key,
 )
+from app.services.talent.search import passages
 from app.services.talent.search.archive import load
+from app.services.talent.search.content import passage
+from app.services.talent.search.content import render as render
 
 _WORK = "resume_work_experience"
 _PROJECT = "resume_project_experience"
 MAIN_PROPERTIES = {
+    **passages.PROPERTIES,
     "status": obj(
         state=NUMBER,
         profile_state=NUMBER,
@@ -164,6 +168,9 @@ MAIN_PROPERTIES = {
         source_refs=STORED,
         input_state=KEY,
         input_hash=KEY,
+        source_content=SOURCE_CONTENT,
+        semantic_sources=STORED,
+        semantic_expansions=STORED,
         matching=STORED,
     ),
     "review_refs": STORED,
@@ -227,37 +234,6 @@ def _months(row, as_of):
         end += f"-{last_day:02d}"
     b = date.fromisoformat(end[:10])
     return _whole_months(a, b + timedelta(days=1)) if b >= a else None
-
-
-def render(unit):
-    project = unit["kind"] == "project"
-    # Job titles, employer facts, self-reports and a stack alone prove no activity.
-    if not (unit["activities"] or unit["outcomes"]):
-        return ""
-    lines = []
-    for label, field in (
-        ("岗位", "position"),
-        ("角色", "role"),
-        ("职能", "function_name"),
-        ("雇主行业", "employer_industries"),
-        ("客户行业", "customer_industries"),
-        ("业务", "business"),
-        ("项目场景" if project else "原文提及", "context"),
-        ("项目内容" if project else "工作事项", "activities"),
-        ("项目总结" if project else "工作成果", "outcomes"),
-        ("实践技能", "practiced_skills"),
-        ("技术环境（原文列举）", "environment"),
-    ):
-        values = unit.get(field)
-        if not values:
-            continue
-        if field == "practiced_skills":
-            values = [v["name"] for v in values]
-        sep = "；" if field in ("activities", "outcomes") else "、"
-        value = sep.join(values) if isinstance(values, list) else values
-        if value:
-            lines.append(f"{label}：{value}")
-    return "\n".join(lines)
 
 
 def _ref(source, path, *fields):
@@ -330,12 +306,14 @@ def _clauses(row, episode, archive, scrub):
         if field not in fields:
             fields.append(field)
 
-    for key, field, attr in (
-        ("activities", "responsibilities", "responsibilities"),
-        ("activities", kind + "_content", "activity"),
-        ("outcomes", kind + "_achievements", "achievements"),
+    for key, field in (
+        ("activities", "responsibilities"),
+        ("activities", kind + "_content"),
+        ("outcomes", kind + "_achievements"),
     ):
-        raw = archive.get(field) or episode.get(attr) or ""
+        # The published portrait may have normalized or inferred values.
+        # Keep those in matching, and take vector material from the adopted row.
+        raw = archive.get(field) or ""
         # A pasted list of support channels and shifts is context, not proof
         # of having performed every listed activity.
         lines = (
@@ -366,7 +344,8 @@ def _clauses(row, episode, archive, scrub):
     row["source_refs"].extend(refs.values())
 
 
-def _experience(doc, data, episode, archive, signals, scrub):
+def _experience(doc, data, episode, archive, signals, redactor):
+    scrub = redactor.scrub
     source = episode["source"]
     rid = int(source["resume_id"])
     if (
@@ -407,17 +386,20 @@ def _experience(doc, data, episode, archive, signals, scrub):
     ):
         if episode.get(field) is not None:
             row[field] = episode[field]
-    row["months"] = _months(row, data["metrics"].get("assessed_at"))
+    as_of = data["metrics"].get("assessed_at")
+    if row["kind"] == "work" and rid == data["primary_id"]:
+        as_of = data.get("work_confirmed_at") or as_of
+    row["months"] = _months(row, as_of)
     row["project_name"] = episode.get("project")
     for name, field in (
         ("position", "position_title"),
         ("role", "role_name"),
         ("function_name", "function_name"),
     ):
-        if label := scrub(episode.get(name) or archive.get(field)):
+        if label := scrub(archive.get(field)):
             row[name] = label
             row["source_refs"].append(_ref(source, name, field))
-    if stack := archive.get("tech_stack") or episode.get("tech_stack"):
+    if stack := archive.get("tech_stack"):
         row["environment"] = list(
             dict.fromkeys(
                 value
@@ -489,7 +471,9 @@ def _experience(doc, data, episode, archive, signals, scrub):
                 "evidence_refs": refs,
             }
         )
-    semantic_state(row, render(row), doc.get("active", False))
+    passage(row).publish(
+        row, doc.get("active", False), redactor.source(archive.get("source_content"))
+    )
     # Retain only the extra attributes and original wording needed for exact
     # comparisons. Identical strings are addressed within this same scope.
     row["matching"] = _comparison_fields(row, episode)
@@ -550,7 +534,7 @@ def build(doc, data):
     facts = doc.get("facts") or {}
     occupation = facts.get("occupational_facts") or {}
     episodes = occupation.get("experiences", ())
-    scrub = Redactor(_private_names(data, episodes)).scrub
+    redactor = Redactor(_private_names(data, episodes))
     sources, by_scope, signals = defaultdict(set), {}, defaultdict(list)
     archive = data["archive"]
     for table, rows in archive.items():
@@ -566,7 +550,7 @@ def build(doc, data):
         key = _scope(episode["source"])
         if key not in by_scope:
             raise ValueError("画像引用了缺失的任职或项目")
-        unit = _experience(doc, data, episode, by_scope[key], signals[key], scrub)
+        unit = _experience(doc, data, episode, by_scope[key], signals[key], redactor)
         if key in units and units[key] != unit:
             raise ValueError("同一经历有相互冲突的采纳事实")
         units[key] = unit
@@ -584,6 +568,7 @@ def build(doc, data):
         return {k: row[k] for k in MAIN_PROPERTIES[name]["properties"] if k in row}
 
     return {
+        **passages.projection(doc, data, redactor),
         "updated_at": data.get("updated_at"),
         "status": select_fields("status", data["status"]),
         "basic": select_fields("basic", data["basic"])
@@ -666,10 +651,12 @@ def restore_facts(doc):
     }
 
 
-def project_many(conn, docs):
+def project_many(conn, docs, *, publish_facts=True):
     result = {}
     for batch in batched(docs, 100):
-        materials = load(conn, {key: docs[key] for key in batch})
+        materials = load(
+            conn, {key: docs[key] for key in batch}, publish_facts=publish_facts
+        )
         result.update((key, build(docs[key], materials[key])) for key in batch)
     return result
 

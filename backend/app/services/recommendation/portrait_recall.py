@@ -32,6 +32,7 @@ def current_indexes(connection, rows):
         owner: {
             "education_level": _education_level(facts),
             "work_months": facts.total_work_months,
+            "ongoing_confirmed_ym": facts.ongoing_confirmed_ym,
             "tokens": posting_tokens(normalize_occupations(connection, facts)),
         }
         for owner, key in editions.items()

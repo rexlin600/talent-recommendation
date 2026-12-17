@@ -22,6 +22,7 @@ from .job_portrait_requirement_term import (
     job_portrait_requirement_term as job_portrait_requirement_term,
 )
 from .job_qualification import job_qualification as job_qualification
+from .job_recommend_policy import job_recommend_policy as job_recommend_policy
 from .job_work_address import job_primary_address as job_primary_address
 from .job_work_address import job_work_address as job_work_address
 from .job_work_address import primary_job_address_id as primary_job_address_id

@@ -25,9 +25,7 @@ def _routes(app):
 def _plans(store):
     page = store.client.search(
         index=store.jobs,
-        query={
-            "bool": {"filter": [{"term": {"ready": True}}, {"term": {"tenant_id": 0}}]}
-        },
+        query={"bool": {"filter": [{"term": {"ready": True}}]}},
         size=512,
         sort=[{"job_id": "desc"}],
         source_includes=[

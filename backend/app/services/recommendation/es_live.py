@@ -8,7 +8,6 @@ from dataclasses import replace
 from datetime import date
 from heapq import nsmallest
 from itertools import batched
-from math import ceil, floor
 from time import perf_counter
 
 from app.common.enums.recommendation_enums import (
@@ -36,7 +35,13 @@ from app.services.recommendation.es_evidence import (
     fingerprint,
     read_proofs,
 )
-from app.services.recommendation.es_gates import reject_queries, residence_denials
+from app.services.recommendation.es_gates import (
+    basic_bounds,
+    demographic_bound,
+    months_conflict,
+    reject_queries,
+    residence_denials,
+)
 from app.services.recommendation.es_jobs import require_job
 from app.services.recommendation.es_narrow import (
     count_early,
@@ -63,11 +68,8 @@ from app.services.recommendation.funnel import (
     reason_order,
 )
 from app.services.recommendation.job_fit import (
-    _ACADEMIC,
     compare_criteria,
-    norm,
     published_hard_requirement,
-    unrestricted_requirement,
 )
 from app.services.recommendation.occupational_index import (
     OCCUPATIONAL_INDEX_VERSION,
@@ -112,38 +114,22 @@ def _birthday(today, years):
 
 def _contradictions(rule, today):
     """A range query on a missing field cannot prove a conflict."""
-    if (
-        rule.experience_group
-        or rule.same_experience
-        or rule.recency_months
-        or rule.acceptance_options
-    ):
+    if not rule.demographic:
+        for field, op, value in basic_bounds(rule):
+            if field == "work_months":
+                yield months_conflict(field, op, value, today)
+            else:
+                yield {"range": {field: {op: value}}}
         return
-    if rule.options:
-        if rule.operator == "all" and all(r.kind == "years" for r in rule.options):
-            for child in rule.options:
-                yield from _contradictions(child, today)
+    req = demographic_bound(rule)
+    if not req:
         return
-    if unrestricted_requirement(rule.text):
-        return
-    if req := rule.demographic:
-        if req.gender in ("男", "女"):
-            yield {"term": {"gender_code": 2 if req.gender == "男" else 1}}
-        if req.min_age is not None:
-            yield {"range": {"born_from": {"gt": _birthday(today, req.min_age)}}}
-        if req.max_age is not None:
-            yield {"range": {"born_to": {"lte": _birthday(today, req.max_age + 1)}}}
-    elif rule.kind == "degree" and rule.facet_code in (None, "BASIC.EDU_LEVEL"):
-        minimum = _ACADEMIC.get(norm(rule.subject))
-        if minimum is not None:
-            yield {"range": {"education_level": {"lt": minimum}}}
-    elif rule.kind == "years" and not rule.max_soft:
-        months = rule.months_threshold
-        if months is None and rule.years is not None:
-            months = rule.years * 12
-        if months is not None:
-            bound = {"gt": floor(months)} if rule.maximum else {"lt": ceil(months)}
-            yield {"range": {"work_months": bound}}
+    if req.gender in ("男", "女"):
+        yield {"term": {"gender_code": 2 if req.gender == "男" else 1}}
+    if req.min_age is not None:
+        yield {"range": {"born_from": {"gt": _birthday(today, req.min_age)}}}
+    if req.max_age is not None:
+        yield {"range": {"born_to": {"lte": _birthday(today, req.max_age + 1)}}}
 
 
 def _active(today, excluded=()):
@@ -155,7 +141,7 @@ def _active(today, excluded=()):
         denies.append({"terms": {"talent_id": list(ids)}})
     return {
         "bool": {
-            "filter": [{"term": {"tenant_id": 0}}, {"term": {"active": True}}],
+            "filter": [{"term": {"active": True}}],
             "must_not": denies,
         }
     }
@@ -472,34 +458,70 @@ def _experience_query(doc):
 
 
 def _editions(client, pit, active, local, ids):
+    """Look up the owners of source resumes under this request's visibility mask."""
     if local:
         try:
-            return local[0].editions(active, ids, provenance=True)
+            snapshot = local[0]
+            owners = {
+                snapshot.resume_owners[i] for i in ids if i in snapshot.resume_owners
+            }
+            people = snapshot.editions(active, owners, provenance=True)
+            return {
+                i: people[owner]
+                for i in ids
+                if (owner := snapshot.resume_owners.get(i)) in people
+            }
         except (KeyError, TypeError, ValueError, AttributeError, IndexError):
             local.clear()
     current = {}
     for chunk in batched(sorted(ids), 2000):
         page = client.search(
             pit=pit,
-            size=len(chunk),
+            size=len(chunk) + 1,
             source_includes=[
-                "tenant_id",
                 "active",
                 "talent_id",
                 "generation",
-                "profile_version",
+                "source_resume_ids",
+                "gender_code",
+                "birth_year",
+                "birth_month",
+                "born_from",
+                "born_to",
+                "education_level",
+                "work_months",
+                "ongoing_confirmed_ym",
+                "gate_regions",
+                "gate_version",
+                "gate_city_complete",
+                "gate_intent_regions",
                 "experiences.scope_id",
                 "experiences.kind",
                 "experiences.input_hash",
                 "experiences.input_state",
             ],
-            query={"bool": {"filter": [active, {"terms": {"talent_id": list(chunk)}}]}},
+            query={
+                "bool": {
+                    "filter": [active, {"terms": {"source_resume_ids": list(chunk)}}]
+                }
+            },
             allow_partial_search_results=False,
         )
         pit["id"] = page.get("pit_id", pit["id"])
         search_time("vector_verify", page)
-        for hit in _checked(page):
-            current[owner_id(hit["_id"])] = hit["_source"]
+        hits = _checked(page)
+        if len(hits) > len(chunk):
+            # More active owners than source resumes: ambiguous ownership.
+            continue
+        for hit in hits:
+            person = hit["_source"]
+            if person["talent_id"] != owner_id(hit["_id"]):
+                continue
+            for resume in ids.intersection(person.get("source_resume_ids", ())):
+                if resume in current and current[resume] != person:
+                    current[resume] = None
+                else:
+                    current[resume] = person
     return current
 
 
@@ -551,7 +573,7 @@ def _extra(store, doc, pit, hard=None, *, local=None, counts=None, batch=None):
         counts.vector_backend = "milvus" if enabled else "off"
         counts.vector_status = "no_query" if enabled else "disabled"
     if enabled and doc.get("vector_count") and batch is None:
-        batch = milvus_live.begin(store.settings, doc)
+        batch = milvus_live.begin(store.settings, doc, as_of=store.today)
     if snapshot is not None:
         names.append(
             "release" if getattr(snapshot, "publication", None) else "snapshot"
@@ -599,27 +621,33 @@ def _extra(store, doc, pit, hard=None, *, local=None, counts=None, batch=None):
             (row for group in neighbors for row in group),
             key=lambda row: (-row["score"], row["rank"]),
         )
-        ids = {row["talent_id"] for row in ordered}
+        ids = {row["resume_id"] for row in ordered}
         with phase("vector_verify"):
             current = _editions(client, pit, active, local, ids)
-        if ordered:
-            verified = [
-                row
-                for row in ordered
-                if (person := current.get(row["talent_id"]))
-                and milvus_live.current_hit(row, person)
-            ]
-            results["vector"] = list(
-                dict.fromkeys(row["talent_id"] for row in verified)
-            )
-            stale = (ids & current.keys()) - set(results["vector"])
+            verified = []
+            evidence = {}
+            seen = set()
+            for row in ordered:
+                person = current.get(row["resume_id"])
+                if not person:
+                    continue
+                owner = person["talent_id"]
+                seen.add(owner)
+                hit = milvus_live.current_hit(store.settings, row, person)
+                if hit:
+                    verified.append(hit | {"talent_id": owner})
+                    evidence.setdefault(owner, {}).setdefault(
+                        hit["scope_id"], milvus_live.receipt(hit)
+                    )
+            results["vector"] = list(evidence)
+            stale = seen - evidence.keys()
             if counts is not None and stale:
                 counts.vector_stale_count = len(stale)
                 counts.vector_status = "partial"
                 if counts.vector_stop != "deadline":
                     counts.vector_stop = "partial"
-            scoped = scope_votes(doc, verified, set(results["vector"]))
-            traces = milvus_live.receipts(verified)
+            scoped = scope_votes(doc, verified, set(evidence))
+            traces = {owner: list(rows.values()) for owner, rows in evidence.items()}
     fusion = {}
     for name, owners in results.items():
         if name == "skill_hint":
@@ -1316,7 +1344,6 @@ def _profiles(store, rows):
         store.talents,
         (p["talent_id"] for p, _ in rows),
         fields=[
-            "tenant_id",
             "talent_id",
             "profile_version",
             "proof_key",
@@ -1422,7 +1449,7 @@ def _leaders(store, doc, counts, page, *, matcher=None, defer_load=False):
                 _feasible(active, matcher.criteria, store.today),
             )
         if not defer:
-            batch = milvus_live.begin(settings, doc)
+            batch = milvus_live.begin(settings, doc, as_of=store.today)
     with phase("pit_open"):
         ctx = client.open_point_in_time(
             index=store.talents, keep_alive="2m", allow_partial_search_results=False
@@ -1607,6 +1634,17 @@ def live_page(store, job_id, page, *, job_doc=None):
             if doc["job_id"] != int(job_id) or not doc.get("ready"):
                 raise BusinessError(
                     ErrorCode.VERSION_CONFLICT, "推荐岗位版本已变更，请重新选择。"
+                )
+            # Historical API clients cannot bypass a migration or a confirmed
+            # V4 strategy simply by omitting mode / runId.
+            if (
+                doc.get("policy_state") in {"migration", "pending"}
+                or doc.get("policy_version")
+                or any(c.get("rule_spec") for c in doc.get("requirements") or ())
+            ):
+                raise BusinessError(
+                    ErrorCode.VERSION_CONFLICT,
+                    "请使用新版选岗流程，核对条件和评分后重新计算。",
                 )
             matcher = _Matcher(store, doc)
         counts = FunnelCounts()

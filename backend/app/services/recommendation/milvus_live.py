@@ -2,24 +2,30 @@
 
 import logging
 import os
-from collections import defaultdict
 from concurrent.futures import Future, ThreadPoolExecutor, wait
 from contextlib import suppress
+from datetime import datetime
 from hashlib import sha256
 from math import isfinite
 from threading import Lock
 from time import perf_counter
 
+from app.common.constants.database_constants import DATABASE_TIME_ZONE
+from app.common.util.work_duration import possible_work_months
 from app.core.vector import VectorError, VectorStore, field_names, vector_id
+from app.core.vector.schema import AUXILIARY_FIELDS
 from app.services.recommendation import latency
+from app.services.search.vector_inputs import job_conditions, talent_conditions
 
 logger = logging.getLogger(__name__)
 
 _FIRST = 100
 # The query passage is only needed for an optional, local text verifier. Never
 # fetch the candidate text or source JSON again for each nearest neighbour.
-_JOB_FIELDS = field_names("job")
-_TALENT_FIELDS = [k for k in field_names("talent") if k != "embedding_text"]
+_JOB_FIELDS = [k for k in field_names("job") if k not in AUXILIARY_FIELDS]
+_TALENT_FIELDS = [
+    k for k in field_names("talent") if k not in {"content", *AUXILIARY_FIELDS}
+]
 
 _LOCK = Lock()
 _RESOURCES = {}
@@ -55,96 +61,77 @@ def preconnect(settings):
             pool.submit(getattr, store, "client")
 
 
-def _valid(row, settings, tenant, domain):
-    owner = row.get(f"{domain}_id")
-    scope = row.get("scope_id")
-    return (
-        row.get("tenant_id") == tenant
-        and owner is not None
-        and bool(scope)
-        and row.get("model_version") == settings.dashscope_embedding_model
-        and row.get("embedding_version") == settings.vector_embedding_version
-        and row.get("id") == vector_id(domain, tenant, owner, scope)
-        and len(row.get("input_hash") or "") == 64
-    )
-
-
-def _job_current(row, doc, settings):
-    text = row.get("embedding_text")
+def _job_current(row, doc, settings, conditions):
+    text = row.get("content")
     return (
         doc.get("ready") is True
         and doc.get("input_state") == "eligible"
-        and _valid(row, settings, doc["tenant_id"], "job")
-        and row.get("scope_id") == f"job/{doc['job_id']}"
+        and row.get("job_id") == doc["job_id"]
+        and doc.get("scope_id") == f"job/{doc['job_id']}"
         and isinstance(text, str)
         and bool(text)
-        and row["input_hash"] == sha256(text.encode()).hexdigest()
-        and all(
-            row.get(k) is not None and row[k] == doc.get(k)
-            for k in (
-                "job_id",
-                "facts_token",
-                "portrait_token",
-                "scope_id",
-                "input_hash",
-                "generation",
-            )
-        )
+        and doc.get("input_hash") == sha256(text.encode()).hexdigest()
+        and row.get("id") == vector_id(settings, "job", row, doc["input_hash"])
+        and all(k in row and row[k] == value for k, value in conditions.items())
     )
 
 
-def current_hit(row, person):
-    """The exact scope must still be eligible on the active ES snapshot."""
-    return (
-        person.get("active") is True
-        and all(
-            row.get(key) is not None and row[key] == person.get(key)
-            for key in ("tenant_id", "talent_id", "profile_version", "generation")
+def current_hit(settings, row, person):
+    """Bind a neighbor to its current adopted ES experience before giving it a vote."""
+    if (
+        not person.get("active")
+        or row["resume_id"] not in person.get("source_resume_ids", ())
+        or any(
+            k not in row or row[k] != v for k, v in talent_conditions(person).items()
         )
-        and any(
-            unit.get("scope_id") == row["scope_id"]
+    ):
+        return None
+    scope = f"{row['resume_id']}/resume_{row['scope_type']}_experience/{row['experience_id']}"
+    for unit in person.get("experiences", ()):
+        if (
+            unit.get("scope_id") == scope
             and unit.get("kind") == row["scope_type"]
             and unit.get("input_state") == "eligible"
-            and unit.get("input_hash") == row["input_hash"]
-            for unit in person.get("experiences", ())
+            and unit.get("input_hash")
+            and row["id"] == vector_id(settings, "talent", row, unit["input_hash"])
+        ):
+            return row | {
+                "scope_id": scope,
+                "input_hash": unit["input_hash"],
+                "generation": person["generation"],
+            }
+    return None
+
+
+def receipt(row):
+    """Persist the ES witnesses and nearest-neighbor rank, without source text."""
+    return {
+        k: row[k]
+        for k in (
+            "job_segment_id",
+            "scope_id",
+            "job_scope_id",
+            "job_input_hash",
+            "job_generation",
+            "input_hash",
+            "generation",
+            "scope_type",
+            "rank",
+            "score",
         )
-    )
-
-
-def receipts(rows):
-    """Retain all verified scopes without text. Old receipt IDs now identify stable rows."""
-    by_owner = defaultdict(dict)
-    for row in rows:
-        pair = {
-            k: row[k]
-            for k in (
-                "job_segment_id",
-                "scope_id",
-                "job_scope_id",
-                "job_input_hash",
-                "job_generation",
-                "input_hash",
-                "generation",
-                "scope_type",
-                "rank",
-                "score",
-            )
-        }
-        pair.update(talent_segment_id=row["id"], vector_type=row["scope_type"])
-        by_owner[row["talent_id"]].setdefault(row["scope_id"], pair)
-    return {owner: list(items.values()) for owner, items in by_owner.items()}
+    } | {"talent_segment_id": row["id"], "vector_type": row["scope_type"]}
 
 
 class Batch:
     """Use one deadline across the job read, batched searches and optional expansion."""
 
-    def __init__(self, settings, doc):
+    def __init__(self, settings, doc, as_of):
         self.start = self.finished = perf_counter()
         self._timing = Lock()
         self.deadline = self.start + settings.recommendation_vector_timeout_ms / 1000
         self.max_depth = settings.recommendation_vector_max_depth
         self.settings = settings
-        self.tenant = doc["tenant_id"]
+        self.as_of = as_of or datetime.now(DATABASE_TIME_ZONE).date()
         try:
             self.store, self.pool = _resources(settings)
             self.pending = latency.submit(
@@ -182,22 +169,27 @@ class Batch:
     def _dispatch(self, doc):
         rows = self.store.query(
             "job",
-            self.tenant,
             [doc["job_id"]],
-            generation=doc["generation"],
             include_embedding=True,
             expected_count=doc["vector_count"],
             output_fields=_JOB_FIELDS,
             timeout=self._timeout(),
         )
         self._timeout()
+        conditions = job_conditions(doc)
         if (
             len(rows) != 1
             or doc["vector_count"] != 1
-            or not _job_current(rows[0], doc, self.settings)
+            or not _job_current(rows[0], doc, self.settings, conditions)
         ):
             return {}, 0
-        return self._submit(rows[0], min(self.max_depth, _FIRST)), 1
+        source = rows[0] | {
+            "conditions": conditions,
+            "job_scope_id": doc["scope_id"],
+            "job_generation": doc["generation"],
+            "job_input_hash": doc["input_hash"],
+        }
+        return self._submit(source, min(self.max_depth, _FIRST)), 1
 
     def _submit(self, source, limit):
         task = latency.submit(
@@ -218,27 +210,39 @@ class Batch:
         # owner aggregation and expand a full result within the original deadline.
         (hits,) = self.store.search(
             "talent",
-            self.tenant,
             [source["embedding"]],
             limit=limit,
+            conditions=source["conditions"],
+            as_of=self.as_of,
             output_fields=_TALENT_FIELDS,
             timeout=self._timeout(),
         )
+        minimum = source["conditions"].get("min_work_months")
         rows = [
             hit
             | {
                 "job_segment_id": source["id"],
-                "job_scope_id": source["scope_id"],
-                "job_generation": source["generation"],
-                "job_input_hash": source["input_hash"],
+                "job_scope_id": source["job_scope_id"],
+                "job_generation": source["job_generation"],
+                "job_input_hash": source["job_input_hash"],
                 "segment_id": hit["id"],
-                "query_text": source["embedding_text"],
+                "query_text": source["content"],
                 "query_type": hit["scope_type"],
             }
             for hit in hits
             if hit.get("scope_type") in ("work", "project")
-            and _valid(hit, self.settings, self.tenant, "talent")
+            and type(hit.get("resume_id")) is int
+            and type(hit.get("experience_id")) is int
+            and isinstance(hit.get("id"), str)
             and isfinite(hit["score"])
+            and (
+                minimum is None
+                or hit.get("work_months") is None
+                or possible_work_months(
+                    hit["work_months"], hit.get("ongoing_confirmed_ym"), self.as_of
+                )
+                >= minimum
+            )
         ]
         expand = len(hits) == limit and limit < self.max_depth
         return {source["id"]: rows}, self._submit(
@@ -326,5 +330,5 @@ class Batch:
         return list(found.values())
 
 
-def begin(settings, doc):
-    return Batch(settings, doc)
+def begin(settings, doc, *, as_of=None):
+    return Batch(settings, doc, as_of)

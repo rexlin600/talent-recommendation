@@ -23,8 +23,9 @@ from app.services.recommendation.rules import (
     qualification_decision,
     recommendation_criteria,
 )
+from app.services.search.vector_inputs import job_conditions, talent_conditions
 from app.services.talent.profile.residence import normalize_residence
-from tests.test_location_travel import publish
+from tests.test_location_travel import assess, publish
 from tests.test_recommendation_residence import DAY, facts
 
 
@@ -45,6 +46,60 @@ class CityAdmission(unittest.TestCase):
     def setUp(self):
         self.rows = publish("", (("四川省/成都市", "510100"),))
         self.rules = recommendation_criteria(self.rows)
+
+    def test_chengdu_covers_district_county_and_county_level_city(self):
+        job = job_conditions({"requirements": self.rows})
+        self.assertEqual(job["city_codes"], [510100])
+        hard = filters({}, DAY, (), criteria=self.rules)["hard"]
+        for code in ("510104", "510107", "510121", "510181", "510185", "510703"):
+            for as_home in (False, True):
+                with self.subTest(code=code, as_home=as_home):
+                    home, dest = (code, "440300") if as_home else ("440300", code)
+                    profile = facts("现居城市", home)
+                    profile.occupational_facts.job_intent_options = [option(dest)]
+                    projected = gate_projection(profile, DAY, basics=None)
+                    doc = {"active": True, **projected}
+                    vector = talent_conditions(doc)
+                    self.assertTrue(vector["city_complete"])
+                    cities = (
+                        vector["current_city_codes"] + vector["expected_city_codes"]
+                    )
+                    accepted = code != "510703"
+                    self.assertEqual(510100 in cities, accepted)
+                    self.assertEqual(bool(BitmapEngine([doc]).mask(hard)), accepted)
+                    [match] = compare_criteria(
+                        profile, self.rules, None, DAY, strict=True
+                    )
+                    self.assertEqual(match.state == "supported", accepted)
+
+    def test_district_only_codes_survive_mixed_city_intents_and_deduplicate(self):
+        doc = {
+            "gate_version": GATE_VERSION,
+            "gate_regions": ["440305"],
+            "gate_intent_regions": ["510107", "510104", "510700"],
+            "gate_city_complete": True,
+        }
+        vector = talent_conditions(doc)
+        self.assertTrue(vector["city_complete"])
+        self.assertEqual(vector["expected_city_codes"], [510100, 510700])
+        self.assertEqual(vector["current_city_codes"], [440300])
+        doc["gate_intent_regions"] = ["510000", "510100", "510107", "510104"]
+        self.assertEqual(talent_conditions(doc)["expected_city_codes"], [510100])
+
+    def test_explicit_district_still_needs_district_evidence(self):
+        rows = publish("必须现居锦江区", (("四川省/成都市", "510100"),))
+        [district] = [row for row in rows if row["kind"] == "current_location"]
+        district["concept_code"] = "510104"
+        self.assertFalse(job_conditions({"requirements": rows})["city_codes"])
+        for code, expected in (
+            ("510104", "supported"),
+            ("510107", "gap"),
+            ("510100", "unknown"),
+        ):
+            [result] = assess(
+                rows, "深圳市", "440300", intents=[{"location": {"code": code}}]
+            )
+            self.assertEqual(result.state, expected)
 
     def test_qualification_bitmap_cache_and_grade(self):
         ranks = {}
@@ -74,7 +129,6 @@ class CityAdmission(unittest.TestCase):
                     eligible,
                 )
                 doc = dict(
-                    tenant_id=0,
                     active=True,
                     **gate_projection(profile, DAY, basics=None),
                 )

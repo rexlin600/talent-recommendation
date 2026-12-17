@@ -13,7 +13,15 @@ import {
   sourceTier,
 } from '../../domain/jobRequirementTiers'
 
-const props = defineProps<{ criteria: components['schemas']['RecommendationCriteria']; jobId: string }>()
+const props = defineProps<{
+  criteria: components['schemas']['RecommendationCriteria']
+  jobId: string
+  scorePolicy?: components['schemas']['ScorePolicy'] | null
+}>()
+function points(id?: string | null) {
+  const entry = props.scorePolicy?.items.find(item => item.requirementId === id)
+  return entry ? ' · ' + entry.points + ' 分' : ''
+}
 const directions = computed(() => {
   const { occupationalTarget, hard, preferred } = props.criteria
   const remaining = relatedTarget(occupationalTarget, [...hard, ...preferred])
@@ -40,6 +48,15 @@ const blocks = computed(() =>
 
 <template>
   <section class="job-criteria" aria-label="岗位匹配条件">
+    <div v-if="scorePolicy" class="criteria-line scoring">
+      <strong>综合评分</strong>
+      <div class="criteria-values">
+        <span>岗位匹配度 {{ scorePolicy.matchPoints }} 分</span>
+        <span>优先条件 {{ scorePolicy.preferredPoints }} 分</span>
+        <span>加分项 {{ scorePolicy.bonusPoints }} 分</span>
+        <RecordLink :to="{ name: 'jobs', query: { id: jobId, tab: 'portrait' } }">查看评分规则</RecordLink>
+      </div>
+    </div>
     <div v-for="block in blocks" :key="block.tier" class="criteria-line" :data-tier="block.tier">
       <strong>{{ policyLabels[block.tier] }}</strong>
       <div class="criteria-values">
@@ -55,7 +72,7 @@ const blocks = computed(() =>
                   name: 'jobs',
                   query: { id: jobId, tab: 'portrait', requirement: entry.requirementId },
                 }"
-                >{{ basicValue(entry) }}</RecordLink
+                >{{ basicValue(entry) }}{{ points(entry.requirementId) }}</RecordLink
               >
               <template v-else>{{ basicValue(entry) }}</template>
               <small v-if="entry.use === 'review'">（不参与自动筛选）</small>
@@ -69,7 +86,7 @@ const blocks = computed(() =>
           <RecordLink
             v-if="rule.requirementId && /^\d+$/.test(rule.requirementId)"
             :to="{ name: 'jobs', query: { id: jobId, tab: 'portrait', requirement: rule.requirementId } }"
-            >{{ rule.text }}</RecordLink
+            >{{ rule.text }}{{ points(rule.requirementId) }}</RecordLink
           >
           <template v-else>{{ rule.text }}</template>
           <small v-if="rule.projectRequirement">（项目公共要求）</small>
@@ -107,6 +124,14 @@ const blocks = computed(() =>
 }
 [data-tier='bonus'] > strong {
   color: var(--candidate-purple);
+}
+.scoring .criteria-values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+.scoring span {
+  white-space: nowrap;
 }
 .criteria-values {
   min-width: 0;

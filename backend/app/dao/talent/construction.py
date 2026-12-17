@@ -106,6 +106,10 @@ def current_binding(connection, resume_id):
     )
 
 
+def create_talent(connection, actor):
+    return inserted(connection, talent, **actor_fields(actor))
+
+
 def add_binding(
     connection,
     resume_id,
@@ -324,7 +328,7 @@ def _confirmed_sources(talent_id, *columns):
             b.talent_id == talent_id,
             b.is_deleted == 0,
             r.is_deleted == 0,
-            r.status != ResumeStatus.INVALID,
+            r.status != ResumeStatus.FAILED,
             resume_archive_state.c.confirmed_at.is_not(None),
         )
     )
@@ -338,7 +342,6 @@ def lock_talents(connection, talent_ids):
             select(*talent.c, available_talent().label("available"))
             .where(
                 talent.c.id == talent_id,
-                talent.c.tenant_id == 0,
                 talent.c.is_deleted == 0,
             )
             .with_for_update(),
@@ -360,11 +363,10 @@ def source_query(*columns):
         )
         .where(
             binding.is_deleted == 0,
-            t.tenant_id == 0,
             t.is_deleted == 0,
             resume_archive_state.c.identity_match_allowed == 1,
             r.is_deleted == 0,
-            r.status != ResumeStatus.INVALID,
+            r.status != ResumeStatus.FAILED,
             resume_archive_state.c.confirmed_at.is_not(None),
         )
     )
@@ -608,51 +610,6 @@ def refresh_candidates(connection, resume_id, candidates, rule_version, actor):
             )
     expire_candidates(
         connection, resume_id, [row["id"] for row in existing.values()], actor
-    )
-
-
-def sync_review_placeholder(connection, resume_id, actor, *, needs_review=True):
-    """Track one review without an identified person, never as a fake candidate.
-
-    Call under the existing résumé-row lock used for portrait and binding edits.
-    """
-    c = talent_match_candidate.c
-    unassigned = (
-        c.resume_id == resume_id,
-        c.talent_id.is_(None),
-        c.is_deleted == 0,
-    )
-    if needs_review:
-        # A real pending proposal or an established owner already represents
-        # the case; never leave an unassigned row alongside it.
-        represented = connection.scalar(
-            select(c.id)
-            .where(
-                c.resume_id == resume_id,
-                c.talent_id.is_not(None),
-                c.is_deleted == 0,
-                c.status.in_((MatchStatus.PENDING, MatchStatus.BOUND)),
-            )
-            .limit(1)
-        )
-        if represented is None:
-            if connection.scalar(select(c.id).where(*unassigned)) is None:
-                inserted(
-                    connection,
-                    talent_match_candidate,
-                    resume_id=resume_id,
-                    status=MatchStatus.PENDING,
-                    bind_type=CandidateBindType.MANUAL,
-                    score=0,
-                    matched_evidence={"outcome": "unassigned"},
-                    rule_version="review",
-                    **actor_fields(actor),
-                )
-            return
-    connection.execute(
-        update(talent_match_candidate)
-        .where(*unassigned, c.status == MatchStatus.PENDING)
-        .values(is_deleted=c.id, updated_by=actor)
     )
 
 

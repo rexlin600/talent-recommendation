@@ -1,285 +1,454 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="2304" height="1668" viewBox="0 0 2304 1668" role="img" aria-labelledby="diagram-title diagram-description" data-diagram-type="architecture" data-style-id="1" data-quality-profile="showcase" data-min-node-gap="40" data-min-container-gutter="20" data-max-total-bends="8" data-max-bends-per-edge="2" data-max-route-stretch="1.35" data-max-bridged-crossings="0" data-min-label-clearance="4" data-min-segment-length="16">
-<title id="diagram-title">知识库自动映射架构</title>
-<desc id="diagram-description">简历、人才和岗位复用 MySQL 中的词条、别名和映射。各域按词条修订更新检索数据。相近概念只参与召回。</desc>
-<defs><g id="i-database" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="24" cy="10" rx="15.4" ry="5.8"/><path d="m8.6 10 .4 26.9c.1 7 30.3 6.7 30.1-.4L39.4 10M9 19.2c1.7 6.8 27.5 6.8 30.3.1M9.1 28c2.1 6.8 27.6 6.8 30.1.4"/><path d="m15 18 .7.2m-.7 8.4.7.2m-.7 8.2.7.2"/></g><g id="i-worker" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="11.5" y="11.5" width="25" height="25" rx="3.7"/><path d="M17 5v6m7-6v6m7-6v6m-14 26v6m7-6v6m7-6v6M5 17h6m-6 7h6m-6 7h6m26-14h6m-6 7h6m-6 7h6"/><path d="m26.3 16.2-8.6 9.1 5.7-.1-1.8 6.6 8.4-9.4-5.7.1z"/></g><g id="i-file-text" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5.5 29 5l8.8 8.8-.2 28.9-25.8-.5zM28.8 5.6l-.1 8.4 8.8-.3M17 21.1l15-.4m-15 6.9 14.8-.5m-14.8 7 9.6-.2"/></g><g id="i-evidence" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 5.4h17.2l7.5 7.1v6.4M26.5 5.6l-.2 7.5 7.6-.3M10 5.6l-.2 36 16.9-.3M15 17l12-.2m-12 5.4 6.9.1m-6.9 5.4 5.6-.2m-5.6 5.4 6.2-.2"/><circle cx="32" cy="28.9" r="7.4"/><path d="m37 34.4 6.1 6.4"/></g><g id="i-person" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="24.2" cy="12.2" r="6.8"/><path d="M11 39.3l.6-6.8c.6-5.6 5.3-9.5 12.6-9.5 7.1 0 12 3.8 12.3 9.4l.5 7.4zM17 39.2v-6.1m13.9 6.1v-5.8"/></g><g id="i-search" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="20.6" cy="20.3" rx="11.7" ry="11.8"/><path d="m29.4 29 10.4 10.8m-10.5-8.7 9 9.8M16 18l9-.2m-9 5.6 6-.2"/></g>
-<marker id="arrow-ink" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 1 L11 6 L0 11 Z" fill="#23474f"/></marker>
-<marker id="arrow-gold" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 1 L11 6 L0 11 Z" fill="#885611"/></marker>
-<marker id="arrow-blue" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 1 L11 6 L0 11 Z" fill="#1a637f"/></marker>
-<marker id="arrow-teal" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 1 L11 6 L0 11 Z" fill="#11695e"/></marker>
-<marker id="arrow-violet" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 1 L11 6 L0 11 Z" fill="#694398"/></marker>
-<marker id="arrow-coral" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 1 L11 6 L0 11 Z" fill="#934528"/></marker>
-<marker id="arrow-green" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 1 L11 6 L0 11 Z" fill="#395f39"/></marker>
-</defs>
-<style>
-text {font-family:"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;}
-.code {font-family:"SFMono-Regular",Menlo,monospace;}
-.step {font-family:"Bradley Hand",Chalkboard,sans-serif;}
-</style>
-<rect x="0" y="0" width="2304" height="1668" rx="0" fill="#fffefd" stroke="none" stroke-width="1.6" />
-<text x="44" y="68" font-size="51" font-weight="780" fill="#203638" text-anchor="start" class="">知识库自动映射架构</text>
-<text x="46" y="103" font-size="21" font-weight="460" fill="#4c6566" text-anchor="start" class="">一份原文保留来源，一条标准引用贯通简历、人才和岗位。</text>
-<rect x="1480" y="42" width="184" height="42" rx="9" fill="#e6f4ee" stroke="none" stroke-width="1.6" />
-<text x="1572" y="70" font-size="18" font-weight="690" fill="#11695e" text-anchor="middle" class="">原始证据</text>
-<rect x="1678" y="42" width="184" height="42" rx="9" fill="#f1ebfa" stroke="none" stroke-width="1.6" />
-<text x="1770" y="70" font-size="18" font-weight="690" fill="#694398" text-anchor="middle" class="">LLM 审核</text>
-<rect x="1876" y="42" width="184" height="42" rx="9" fill="#fceddf" stroke="none" stroke-width="1.6" />
-<text x="1968" y="70" font-size="18" font-weight="690" fill="#934528" text-anchor="middle" class="">人工处理</text>
-<rect x="2074" y="42" width="184" height="42" rx="9" fill="#eaf4e6" stroke="none" stroke-width="1.6" />
-<text x="2166" y="70" font-size="18" font-weight="690" fill="#395f39" text-anchor="middle" class="">标准引用</text>
-<g id="s0" data-graph-role="node" data-node-id="s0" data-graph-bounds="44 136 370 320">
-<rect x="44" y="136" width="326" height="184" rx="11" fill="#fff4ce" stroke="#d1a353" stroke-width="1.6" />
-<path d="M62 154 q15 -4 37 0" fill="none" stroke="#885611" stroke-width="4" stroke-linecap="round"/>
-<text x="64" y="182" font-size="24" font-weight="710" fill="#885611" text-anchor="start" class="step">01</text>
-<g color="#885611" transform="translate(57 193)"><use href="#i-file-text"/></g>
-<text x="116" y="229" font-size="29" font-weight="760" fill="#223a3b" text-anchor="start" class="">原件接入</text>
-<path d="M64 246 L350 246" stroke="#d1a353" stroke-width="1.3" fill="none"/>
-<text x="64" y="276" font-size="20" font-weight="460" fill="#253a3b" text-anchor="start" class="">简历  /  岗位批次</text>
-<text x="64" y="304" font-size="17" font-weight="500" fill="#885611" text-anchor="start" class="code">MinIO · SHA-256</text>
-</g>
-<g id="s1" data-graph-role="node" data-node-id="s1" data-graph-bounds="422 136 748 320">
-<rect x="422" y="136" width="326" height="184" rx="11" fill="#e6f4f9" stroke="#87b6c9" stroke-width="1.6" />
-<path d="M440 154 q15 -4 37 0" fill="none" stroke="#1a637f" stroke-width="4" stroke-linecap="round"/>
-<text x="442" y="182" font-size="24" font-weight="710" fill="#1a637f" text-anchor="start" class="step">02</text>
-<g color="#1a637f" transform="translate(435 193)"><use href="#i-worker"/></g>
-<text x="494" y="229" font-size="29" font-weight="760" fill="#223a3b" text-anchor="start" class="">解析与入库</text>
-<path d="M442 246 L728 246" stroke="#87b6c9" stroke-width="1.3" fill="none"/>
-<text x="442" y="276" font-size="20" font-weight="460" fill="#253a3b" text-anchor="start" class="">字段校验 · 入库确认</text>
-<text x="442" y="304" font-size="17" font-weight="500" fill="#1a637f" text-anchor="start" class="code">parse_snapshot</text>
-</g>
-<path id="e-s0-s1" data-graph-role="edge" data-source="s0" data-target="s1" d="M370 228 H421" fill="none" stroke="#23474f" stroke-width="4" marker-end="url(#arrow-ink)" />
-<g id="s2" data-graph-role="node" data-node-id="s2" data-graph-bounds="800 136 1126 320">
-<rect x="800" y="136" width="326" height="184" rx="11" fill="#e6f4ee" stroke="#7bb5a9" stroke-width="1.6" />
-<path d="M818 154 q15 -4 37 0" fill="none" stroke="#11695e" stroke-width="4" stroke-linecap="round"/>
-<text x="820" y="182" font-size="24" font-weight="710" fill="#11695e" text-anchor="start" class="step">03</text>
-<g color="#11695e" transform="translate(813 193)"><use href="#i-person"/></g>
-<text x="872" y="229" font-size="29" font-weight="760" fill="#223a3b" text-anchor="start" class="">画像取词</text>
-<path d="M820 246 L1106 246" stroke="#7bb5a9" stroke-width="1.3" fill="none"/>
-<text x="820" y="276" font-size="20" font-weight="460" fill="#253a3b" text-anchor="start" class="">任职与项目 · 岗位条件</text>
-<text x="820" y="304" font-size="17" font-weight="500" fill="#11695e" text-anchor="start" class="code">skill_fragments</text>
-</g>
-<path id="e-s1-s2" data-graph-role="edge" data-source="s1" data-target="s2" d="M748 228 H799" fill="none" stroke="#23474f" stroke-width="4" marker-end="url(#arrow-ink)" />
-<g id="s3" data-graph-role="node" data-node-id="s3" data-graph-bounds="1178 136 1504 320">
-<rect x="1178" y="136" width="326" height="184" rx="11" fill="#f1ebfa" stroke="#ad93d6" stroke-width="1.6" />
-<path d="M1196 154 q15 -4 37 0" fill="none" stroke="#694398" stroke-width="4" stroke-linecap="round"/>
-<text x="1198" y="182" font-size="24" font-weight="710" fill="#694398" text-anchor="start" class="step">04</text>
-<g color="#694398" transform="translate(1191 193)"><use href="#i-evidence"/></g>
-<text x="1250" y="229" font-size="29" font-weight="760" fill="#223a3b" text-anchor="start" class="">按词条审核</text>
-<path d="M1198 246 L1484 246" stroke="#ad93d6" stroke-width="1.3" fill="none"/>
-<text x="1198" y="276" font-size="20" font-weight="460" fill="#253a3b" text-anchor="start" class="">分义 · 主审 · 复核</text>
-<text x="1198" y="304" font-size="17" font-weight="500" fill="#694398" text-anchor="start" class="code">knowledgeAutoReview</text>
-</g>
-<path id="e-s2-s3" data-graph-role="edge" data-source="s2" data-target="s3" d="M1126 228 H1177" fill="none" stroke="#23474f" stroke-width="4" marker-end="url(#arrow-ink)" />
-<g id="s4" data-graph-role="node" data-node-id="s4" data-graph-bounds="1556 136 1882 320">
-<rect x="1556" y="136" width="326" height="184" rx="11" fill="#fceddf" stroke="#d5a18c" stroke-width="1.6" />
-<path d="M1574 154 q15 -4 37 0" fill="none" stroke="#934528" stroke-width="4" stroke-linecap="round"/>
-<text x="1576" y="182" font-size="24" font-weight="710" fill="#934528" text-anchor="start" class="step">05</text>
-<g color="#934528" transform="translate(1569 193)"><use href="#i-database"/></g>
-<text x="1628" y="229" font-size="29" font-weight="760" fill="#223a3b" text-anchor="start" class="">归一与发布</text>
-<path d="M1576 246 L1862 246" stroke="#d5a18c" stroke-width="1.3" fill="none"/>
-<text x="1576" y="276" font-size="20" font-weight="460" fill="#253a3b" text-anchor="start" class="">标准词 · 别名 · 关联</text>
-<text x="1576" y="304" font-size="17" font-weight="500" fill="#934528" text-anchor="start" class="code">catalog_revision</text>
-</g>
-<path id="e-s3-s4" data-graph-role="edge" data-source="s3" data-target="s4" d="M1504 228 H1555" fill="none" stroke="#23474f" stroke-width="4" marker-end="url(#arrow-ink)" />
-<g id="s5" data-graph-role="node" data-node-id="s5" data-graph-bounds="1934 136 2260 320">
-<rect x="1934" y="136" width="326" height="184" rx="11" fill="#eaf4e6" stroke="#93b692" stroke-width="1.6" />
-<path d="M1952 154 q15 -4 37 0" fill="none" stroke="#395f39" stroke-width="4" stroke-linecap="round"/>
-<text x="1954" y="182" font-size="24" font-weight="710" fill="#395f39" text-anchor="start" class="step">06</text>
-<g color="#395f39" transform="translate(1947 193)"><use href="#i-search"/></g>
-<text x="2006" y="229" font-size="29" font-weight="760" fill="#223a3b" text-anchor="start" class="">人才推荐</text>
-<path d="M1954 246 L2240 246" stroke="#93b692" stroke-width="1.3" fill="none"/>
-<text x="1954" y="276" font-size="20" font-weight="460" fill="#253a3b" text-anchor="start" class="">召回 · 硬条件 · 排序</text>
-<text x="1954" y="304" font-size="17" font-weight="500" fill="#395f39" text-anchor="start" class="code">Elasticsearch</text>
-</g>
-<path id="e-s4-s5" data-graph-role="edge" data-source="s4" data-target="s5" d="M1882 228 H1933" fill="none" stroke="#23474f" stroke-width="4" marker-end="url(#arrow-ink)" />
-<g id="inputs" data-graph-role="container" data-graph-bounds="44 366 1070 890">
-<rect x="44" y="366" width="1026" height="524" rx="16" fill="#e6f4ee" stroke="#11695e" stroke-width="1.6" data-graph-role="container" fill-opacity=".5" stroke-dasharray="2 5"/>
-<text x="68" y="409" font-size="27" font-weight="740" fill="#11695e" text-anchor="start" class="">三种业务来源</text>
-<text x="1046" y="408" font-size="17" font-weight="550" fill="#11695e" text-anchor="end" class="code">ops_kb_term_occurrence</text>
-</g>
-<g id="matching" data-graph-role="container" data-graph-bounds="1116 366 2260 890">
-<rect x="1116" y="366" width="1144" height="524" rx="16" fill="#f1ebfa" stroke="#694398" stroke-width="1.6" data-graph-role="container" fill-opacity=".5" stroke-dasharray="2 5"/>
-<text x="1140" y="409" font-size="27" font-weight="740" fill="#694398" text-anchor="start" class="">归一与消歧</text>
-<text x="2236" y="408" font-size="17" font-weight="550" fill="#694398" text-anchor="end" class="code">词库 + 可验证的词义范围</text>
-</g>
-<g id="resume" data-graph-role="node" data-node-id="resume" data-graph-bounds="70 444 406 552" data-section="inputs">
-<rect x="70" y="444" width="336" height="108" rx="11" fill="#ffffff" stroke="#7bb5a9" stroke-width="1.6" />
-<text x="88" y="477" font-size="22" font-weight="730" fill="#11695e" text-anchor="start" class="">简历明细</text>
-<text x="88" y="508" font-size="18" font-weight="460" fill="#253a3b" text-anchor="start" class="">确认修订 · 字段路径</text>
-<text x="88" y="535" font-size="16" font-weight="490" fill="#11695e" text-anchor="start" class="code">resume_archive_state</text>
-</g>
-<g id="talent" data-graph-role="node" data-node-id="talent" data-graph-bounds="70 593 406 701" data-section="inputs">
-<rect x="70" y="593" width="336" height="108" rx="11" fill="#ffffff" stroke="#7bb5a9" stroke-width="1.6" />
-<text x="88" y="626" font-size="22" font-weight="730" fill="#11695e" text-anchor="start" class="">人才画像</text>
-<text x="88" y="657" font-size="18" font-weight="460" fill="#253a3b" text-anchor="start" class="">主简历 · 采纳来源</text>
-<text x="88" y="684" font-size="16" font-weight="490" fill="#11695e" text-anchor="start" class="code">talent_portrait</text>
-</g>
-<g id="job" data-graph-role="node" data-node-id="job" data-graph-bounds="70 742 406 850" data-section="inputs">
-<rect x="70" y="742" width="336" height="108" rx="11" fill="#ffffff" stroke="#7bb5a9" stroke-width="1.6" />
-<text x="88" y="775" font-size="22" font-weight="730" fill="#11695e" text-anchor="start" class="">岗位画像</text>
-<text x="88" y="806" font-size="18" font-weight="460" fill="#253a3b" text-anchor="start" class="">招聘状态 · 条件子项</text>
-<text x="88" y="833" font-size="16" font-weight="490" fill="#11695e" text-anchor="start" class="code">job_portrait_requirement</text>
-</g>
-<g id="occ" data-graph-role="node" data-node-id="occ" data-graph-bounds="490 438 1044 858" data-section="inputs">
-<rect x="490" y="438" width="554" height="420" rx="11" fill="#e6f4ee" stroke="#7bb5a9" stroke-width="1.6" />
-<text x="514" y="477" font-size="25" font-weight="740" fill="#11695e" text-anchor="start" class="">原词与当前结果</text>
-<text x="1018" y="477" font-size="17" font-weight="500" fill="#11695e" text-anchor="end" class="code">is_active = 1</text>
-<path d="M514 499 L1018 499" stroke="#bad6cd" stroke-width="1.3" fill="none"/>
-<text x="514" y="531" font-size="19" font-weight="660" fill="#11695e" text-anchor="start" class="">主体</text>
-<text x="622" y="531" font-size="18" font-weight="540" fill="#284b4a" text-anchor="start" class="code">subject_type · subject_id</text>
-<path d="M514 547 L1018 547" stroke="#bad6cd" stroke-width="1.3" fill="none"/>
-<text x="514" y="579" font-size="19" font-weight="660" fill="#11695e" text-anchor="start" class="">原文</text>
-<text x="622" y="579" font-size="18" font-weight="540" fill="#284b4a" text-anchor="start" class="code">original · context</text>
-<path d="M514 595 L1018 595" stroke="#bad6cd" stroke-width="1.3" fill="none"/>
-<text x="514" y="627" font-size="19" font-weight="660" fill="#11695e" text-anchor="start" class="">定位</text>
-<text x="622" y="627" font-size="18" font-weight="540" fill="#284b4a" text-anchor="start" class="code">path · source_hash</text>
-<path d="M514 643 L1018 643" stroke="#bad6cd" stroke-width="1.3" fill="none"/>
-<text x="514" y="675" font-size="19" font-weight="660" fill="#11695e" text-anchor="start" class="">类型</text>
-<text x="622" y="675" font-size="18" font-weight="540" fill="#284b4a" text-anchor="start" class="code">catalog · qualifiers</text>
-<path d="M514 691 L1018 691" stroke="#bad6cd" stroke-width="1.3" fill="none"/>
-<text x="514" y="723" font-size="19" font-weight="660" fill="#11695e" text-anchor="start" class="">结论</text>
-<text x="622" y="723" font-size="18" font-weight="540" fill="#284b4a" text-anchor="start" class="code">status · reference</text>
-<path d="M514 739 L1018 739" stroke="#bad6cd" stroke-width="1.3" fill="none"/>
-<text x="514" y="771" font-size="19" font-weight="660" fill="#11695e" text-anchor="start" class="">保护</text>
-<text x="622" y="771" font-size="18" font-weight="540" fill="#284b4a" text-anchor="start" class="code">review_id · auto_revision</text>
-<text x="514" y="829" font-size="19" font-weight="580" fill="#11695e" text-anchor="start" class="">画像技能原词复用 mention. 路径</text>
-</g>
-<path id="e-resume-occ" data-graph-role="edge" data-source="resume" data-target="occ" d="M406 498 H489" fill="none" stroke="#11695e" stroke-width="2.6" marker-end="url(#arrow-teal)" />
-<path id="e-talent-occ" data-graph-role="edge" data-source="talent" data-target="occ" d="M406 647 H489" fill="none" stroke="#11695e" stroke-width="2.6" marker-end="url(#arrow-teal)" />
-<path id="e-job-occ" data-graph-role="edge" data-source="job" data-target="occ" d="M406 796 H489" fill="none" stroke="#11695e" stroke-width="2.6" marker-end="url(#arrow-teal)" />
-<g id="names" data-graph-role="node" data-node-id="names" data-graph-bounds="1142 438 1554 560" data-section="matching">
-<rect x="1142" y="438" width="412" height="122" rx="11" fill="#ffffff" stroke="#ad93d6" stroke-width="1.6" />
-<text x="1160" y="471" font-size="22" font-weight="730" fill="#694398" text-anchor="start" class="">启用词库检索</text>
-<text x="1160" y="502" font-size="18" font-weight="460" fill="#253a3b" text-anchor="start" class="">标准名 · aliases · 类型限定</text>
-<text x="1160" y="543" font-size="16" font-weight="490" fill="#694398" text-anchor="start" class="code">CatalogIndex.retrieve</text>
-</g>
-<g id="exact" data-graph-role="node" data-node-id="exact" data-graph-bounds="1632 438 2234 560" data-section="matching">
-<rect x="1632" y="438" width="602" height="122" rx="11" fill="#eaf4e6" stroke="#93b692" stroke-width="1.6" />
-<text x="1650" y="471" font-size="22" font-weight="730" fill="#395f39" text-anchor="start" class="">唯一等价命中  →  本处绑定</text>
-<text x="1650" y="502" font-size="18" font-weight="460" fill="#253a3b" text-anchor="start" class="">保留原文与已有人工决定</text>
-<text x="1650" y="543" font-size="16" font-weight="490" fill="#395f39" text-anchor="start" class="code">BIND    /    reference</text>
-</g>
-<g id="sense" data-graph-role="node" data-node-id="sense" data-graph-bounds="1142 638 1554 760" data-section="matching">
-<rect x="1142" y="638" width="412" height="122" rx="11" fill="#ffffff" stroke="#ad93d6" stroke-width="1.6" />
-<text x="1160" y="671" font-size="22" font-weight="730" fill="#694398" text-anchor="start" class="">未命中或多义</text>
-<text x="1160" y="702" font-size="18" font-weight="460" fill="#253a3b" text-anchor="start" class="">按限定、上下文和字段角色拆分</text>
-<text x="1160" y="743" font-size="16" font-weight="490" fill="#694398" text-anchor="start" class="code">senses(term)</text>
-</g>
-<g id="model" data-graph-role="node" data-node-id="model" data-graph-bounds="1632 638 2234 760" data-section="matching">
-<rect x="1632" y="638" width="602" height="122" rx="11" fill="#f1ebfa" stroke="#ad93d6" stroke-width="1.6" />
-<text x="1650" y="671" font-size="22" font-weight="730" fill="#694398" text-anchor="start" class="">LLM as Judge</text>
-<text x="1650" y="702" font-size="18" font-weight="460" fill="#253a3b" text-anchor="start" class="">脱敏词 · 语义线索 · 本组候选编号</text>
-<text x="1650" y="743" font-size="16" font-weight="490" fill="#694398" text-anchor="start" class="code">judge    /    decisions[group]</text>
-</g>
-<path id="e-occ-names" data-graph-role="edge" data-source="occ" data-target="names" d="M1044 500 H1141" fill="none" stroke="#11695e" stroke-width="2.6" marker-end="url(#arrow-teal)" />
-<path id="e-names-exact" data-graph-role="edge" data-source="names" data-target="exact" d="M1554 499 H1631" fill="none" stroke="#395f39" stroke-width="2.6" marker-end="url(#arrow-green)" />
-<path id="e-names-sense" data-graph-role="edge" data-source="names" data-target="sense" d="M1348 560 V637" fill="none" stroke="#694398" stroke-width="2.6" marker-end="url(#arrow-violet)" />
-<path id="e-sense-model" data-graph-role="edge" data-source="sense" data-target="model" d="M1554 699 H1631" fill="none" stroke="#694398" stroke-width="2.6" marker-end="url(#arrow-violet)" />
-<text x="1143" y="807" font-size="19" font-weight="710" fill="#694398" text-anchor="start" class="">命中校验</text>
-<text x="1256" y="807" font-size="19" font-weight="460" fill="#253a3b" text-anchor="start" class="">限定同一目录与类型，否定、他人实践和硬性要求单独处理。</text>
-<text x="1143" y="847" font-size="19" font-weight="710" fill="#694398" text-anchor="start" class="">重复来源</text>
-<text x="1256" y="847" font-size="19" font-weight="460" fill="#253a3b" text-anchor="start" class="">简历与继承该简历的人才画像合并计证。</text>
-<g id="review" data-graph-role="container" data-graph-bounds="44 934 2260 1224">
-<rect x="44" y="934" width="2216" height="290" rx="16" fill="#f1ebfa" stroke="#694398" stroke-width="1.6" data-graph-role="container" fill-opacity=".5" stroke-dasharray="2 5"/>
-<text x="68" y="977" font-size="27" font-weight="740" fill="#694398" text-anchor="start" class="">疑难词与全局变更</text>
-<text x="2236" y="976" font-size="17" font-weight="550" fill="#694398" text-anchor="end" class="code">knowledgeAutoReview</text>
-</g>
-<g id="proof" data-graph-role="node" data-node-id="proof" data-graph-bounds="70 1005 458 1131" data-section="review">
-<rect x="70" y="1005" width="388" height="126" rx="11" fill="#ffffff" stroke="#87b6c9" stroke-width="1.6" />
-<text x="88" y="1038" font-size="22" font-weight="730" fill="#1a637f" text-anchor="start" class="">按需补证</text>
-<text x="88" y="1069" font-size="18" font-weight="460" fill="#253a3b" text-anchor="start" class="">原件职位分类 · 公开目录</text>
-<text x="88" y="1114" font-size="16" font-weight="490" fill="#1a637f" text-anchor="start" class="code">source_roles / search</text>
-</g>
-<g id="verify" data-graph-role="node" data-node-id="verify" data-graph-bounds="514 1005 902 1131" data-section="review">
-<rect x="514" y="1005" width="388" height="126" rx="11" fill="#ffffff" stroke="#ad93d6" stroke-width="1.6" />
-<text x="532" y="1038" font-size="22" font-weight="730" fill="#694398" text-anchor="start" class="">独立复核</text>
-<text x="532" y="1069" font-size="18" font-weight="460" fill="#253a3b" text-anchor="start" class="">新词 · 别名 · 硬条件</text>
-<text x="532" y="1114" font-size="16" font-weight="490" fill="#694398" text-anchor="start" class="code">verify</text>
-</g>
-<g id="arbitrate" data-graph-role="node" data-node-id="arbitrate" data-graph-bounds="958 1005 1346 1131" data-section="review">
-<rect x="958" y="1005" width="388" height="126" rx="11" fill="#ffffff" stroke="#ad93d6" stroke-width="1.6" />
-<text x="976" y="1038" font-size="22" font-weight="730" fill="#694398" text-anchor="start" class="">分歧仲裁</text>
-<text x="976" y="1069" font-size="18" font-weight="460" fill="#253a3b" text-anchor="start" class="">核实反例与适用范围</text>
-<text x="976" y="1114" font-size="16" font-weight="490" fill="#694398" text-anchor="start" class="code">arbitrate</text>
-</g>
-<g id="manual" data-graph-role="node" data-node-id="manual" data-graph-bounds="1402 1005 1790 1131" data-section="review">
-<rect x="1402" y="1005" width="388" height="126" rx="11" fill="#fceddf" stroke="#d5a18c" stroke-width="1.6" />
-<text x="1420" y="1038" font-size="22" font-weight="730" fill="#934528" text-anchor="start" class="">仍有歧义 → 人工</text>
-<text x="1420" y="1069" font-size="18" font-weight="460" fill="#253a3b" text-anchor="start" class="">按词条查看来源和备注</text>
-<text x="1420" y="1114" font-size="16" font-weight="490" fill="#934528" text-anchor="start" class="code">manual / review_note</text>
-</g>
-<g id="retry" data-graph-role="node" data-node-id="retry" data-graph-bounds="1846 1005 2234 1131" data-section="review">
-<rect x="1846" y="1005" width="388" height="126" rx="11" fill="#fff4ce" stroke="#d1a353" stroke-width="1.6" />
-<text x="1864" y="1038" font-size="22" font-weight="730" fill="#885611" text-anchor="start" class="">调用失败 → 重试</text>
-<text x="1864" y="1069" font-size="18" font-weight="460" fill="#253a3b" text-anchor="start" class="">不生成审核结论</text>
-<text x="1864" y="1114" font-size="16" font-weight="490" fill="#885611" text-anchor="start" class="code">pending / backoff</text>
-</g>
-<path id="e-proof-verify" data-graph-role="edge" data-source="proof" data-target="verify" d="M458 1068 H513" fill="none" stroke="#694398" stroke-width="2.6" marker-end="url(#arrow-violet)" />
-<path id="e-verify-arbitrate" data-graph-role="edge" data-source="verify" data-target="arbitrate" d="M902 1068 H957" fill="none" stroke="#694398" stroke-width="2.6" marker-end="url(#arrow-violet)" />
-<path id="e-arbitrate-manual" data-graph-role="edge" data-source="arbitrate" data-target="manual" d="M1346 1068 H1401" fill="none" stroke="#934528" stroke-width="2.6" marker-end="url(#arrow-coral)" />
-<text x="70" y="1184" font-size="21" font-weight="740" fill="#684395" text-anchor="start" class="">发布前复查</text>
-<text x="211" y="1184" font-size="19" font-weight="460" fill="#253a3b" text-anchor="start" class="">来源摘要、画像版本、有效状态和人工保护</text>
-<text x="765" y="1184" font-size="21" font-weight="740" fill="#684395" text-anchor="start" class="">同名分义</text>
-<text x="885" y="1184" font-size="19" font-weight="460" fill="#253a3b" text-anchor="start" class="">不同语境分别绑定，仅等价词可共用别名</text>
-<text x="1514" y="1184" font-size="21" font-weight="740" fill="#684395" text-anchor="start" class="">外部查询</text>
-<text x="1634" y="1184" font-size="19" font-weight="460" fill="#253a3b" text-anchor="start" class="">只检索公开词条，个人事实以原件为准</text>
-<g id="publish" data-graph-role="container" data-graph-bounds="44 1268 1160 1574">
-<rect x="44" y="1268" width="1116" height="306" rx="16" fill="#eaf4e6" stroke="#395f39" stroke-width="1.6" data-graph-role="container" fill-opacity=".5" stroke-dasharray="2 5"/>
-<text x="68" y="1311" font-size="27" font-weight="740" fill="#395f39" text-anchor="start" class="">写入最终结果</text>
-<text x="1136" y="1310" font-size="17" font-weight="550" fill="#395f39" text-anchor="end" class="code">catalog_revision</text>
-</g>
-<g id="projection" data-graph-role="container" data-graph-bounds="1204 1268 2260 1574">
-<rect x="1204" y="1268" width="1056" height="306" rx="16" fill="#e6f4f9" stroke="#1a637f" stroke-width="1.6" data-graph-role="container" fill-opacity=".5" stroke-dasharray="2 5"/>
-<text x="1228" y="1311" font-size="27" font-weight="740" fill="#1a637f" text-anchor="start" class="">按版本刷新与推荐</text>
-<text x="2236" y="1310" font-size="17" font-weight="550" fill="#1a637f" text-anchor="end" class="code">knowledgeRefresh</text>
-</g>
-<g id="create" data-graph-role="node" data-node-id="create" data-graph-bounds="70 1342 398 1458" data-section="publish">
-<rect x="70" y="1342" width="328" height="116" rx="11" fill="#ffffff" stroke="#93b692" stroke-width="1.6" />
-<text x="88" y="1375" font-size="22" font-weight="730" fill="#395f39" text-anchor="start" class="">新增或批准</text>
-<text x="88" y="1406" font-size="18" font-weight="460" fill="#253a3b" text-anchor="start" class="">完整、独立的标准词</text>
-<text x="88" y="1441" font-size="16" font-weight="490" fill="#395f39" text-anchor="start" class="code">kb_skill.state = 1</text>
-</g>
-<g id="alias" data-graph-role="node" data-node-id="alias" data-graph-bounds="438 1342 766 1458" data-section="publish">
-<rect x="438" y="1342" width="328" height="116" rx="11" fill="#ffffff" stroke="#93b692" stroke-width="1.6" />
-<text x="456" y="1375" font-size="22" font-weight="730" fill="#395f39" text-anchor="start" class="">同义或别名</text>
-<text x="456" y="1406" font-size="18" font-weight="460" fill="#253a3b" text-anchor="start" class="">跨语境等价</text>
-<text x="456" y="1441" font-size="16" font-weight="490" fill="#395f39" text-anchor="start" class="code">aliases[]</text>
-</g>
-<g id="related" data-graph-role="node" data-node-id="related" data-graph-bounds="806 1342 1134 1458" data-section="publish">
-<rect x="806" y="1342" width="328" height="116" rx="11" fill="#ffffff" stroke="#93b692" stroke-width="1.6" />
-<text x="824" y="1375" font-size="22" font-weight="730" fill="#395f39" text-anchor="start" class="">近义关联</text>
-<text x="824" y="1406" font-size="18" font-weight="460" fill="#253a3b" text-anchor="start" class="">RELATED · 仅召回，职位和证书库不适用</text>
-<text x="824" y="1441" font-size="16" font-weight="490" fill="#395f39" text-anchor="start" class="code">related_json</text>
-</g>
-<text x="70" y="1502" font-size="20" font-weight="720" fill="#395f39" text-anchor="start" class="">局部绑定</text>
-<text x="184" y="1502" font-size="19" font-weight="460" fill="#253a3b" text-anchor="start" class="">写入对应字段的标准 ID 或编码，保留原文、等级、年限。</text>
-<text x="70" y="1540" font-size="20" font-weight="720" fill="#395f39" text-anchor="start" class="">全局发布</text>
-<text x="184" y="1540" font-size="19" font-weight="460" fill="#253a3b" text-anchor="start" class="">关系写入词条，按修订号计算推荐扩展。</text>
-<g id="refresh" data-graph-role="node" data-node-id="refresh" data-graph-bounds="1230 1342 1524 1458" data-section="projection">
-<rect x="1230" y="1342" width="294" height="116" rx="11" fill="#ffffff" stroke="#87b6c9" stroke-width="1.6" />
-<text x="1248" y="1375" font-size="22" font-weight="730" fill="#1a637f" text-anchor="start" class="">校验修订</text>
-<text x="1248" y="1406" font-size="18" font-weight="460" fill="#253a3b" text-anchor="start" class="">简历 → 两侧画像</text>
-<text x="1248" y="1441" font-size="16" font-weight="490" fill="#1a637f" text-anchor="start" class="code">lexicon_version</text>
-</g>
-<g id="index" data-graph-role="node" data-node-id="index" data-graph-bounds="1585 1342 1879 1458" data-section="projection">
-<rect x="1585" y="1342" width="294" height="116" rx="11" fill="#ffffff" stroke="#87b6c9" stroke-width="1.6" />
-<text x="1603" y="1375" font-size="22" font-weight="730" fill="#1a637f" text-anchor="start" class="">各域同步</text>
-<text x="1603" y="1406" font-size="18" font-weight="460" fill="#253a3b" text-anchor="start" class="">按词库版本更新检索</text>
-<text x="1603" y="1441" font-size="16" font-weight="490" fill="#1a637f" text-anchor="start" class="code">lexicon_version</text>
-</g>
-<g id="recall" data-graph-role="node" data-node-id="recall" data-graph-bounds="1940 1342 2234 1458" data-section="projection">
-<rect x="1940" y="1342" width="294" height="116" rx="11" fill="#eaf4e6" stroke="#93b692" stroke-width="1.6" />
-<text x="1958" y="1375" font-size="22" font-weight="730" fill="#395f39" text-anchor="start" class="">实时推荐</text>
-<text x="1958" y="1406" font-size="18" font-weight="460" fill="#253a3b" text-anchor="start" class="">按经历核对证据</text>
-<text x="1958" y="1441" font-size="16" font-weight="490" fill="#395f39" text-anchor="start" class="code">allow_gate</text>
-</g>
-<path id="e-refresh-index" data-graph-role="edge" data-source="refresh" data-target="index" d="M1524 1400 H1584" fill="none" stroke="#1a637f" stroke-width="2.6" marker-end="url(#arrow-blue)" />
-<path id="e-index-recall" data-graph-role="edge" data-source="index" data-target="recall" d="M1879 1400 H1939" fill="none" stroke="#395f39" stroke-width="2.6" marker-end="url(#arrow-green)" />
-<text x="1230" y="1502" font-size="20" font-weight="720" fill="#1a637f" text-anchor="start" class="">召回</text>
-<text x="1300" y="1502" font-size="19" font-weight="460" fill="#253a3b" text-anchor="start" class="">ES 词项、标准技能与 Milvus 整段经历</text>
-<text x="1230" y="1540" font-size="20" font-weight="720" fill="#1a637f" text-anchor="start" class="">硬条件</text>
-<text x="1318" y="1540" font-size="19" font-weight="460" fill="#253a3b" text-anchor="start" class="">核对同段证据，近义关联不放宽条件。</text>
-<rect x="44" y="1608" width="2216" height="39" rx="9" fill="#edf4f3" stroke="none" stroke-width="1.6" />
-<text x="65" y="1635" font-size="18" font-weight="710" fill="#11695e" text-anchor="start" class="">后续入库复用已发布标准词与别名</text>
-<text x="785" y="1635" font-size="18" font-weight="580" fill="#23474f" text-anchor="start" class="">MySQL   ·   原词、引用、结论、修订号</text>
-<text x="1680" y="1635" font-size="18" font-weight="580" fill="#23474f" text-anchor="start" class="">XXL-JOB   ·   模型调用与异常写入日志</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="2240" height="3054" viewBox="0 0 2240 3054" role="img" aria-labelledby="diagram-title diagram-description" data-diagram-type="architecture" data-style-id="1" data-quality-profile="showcase" data-min-node-gap="40" data-min-container-gutter="20" data-max-total-bends="8" data-max-bends-per-edge="2" data-max-route-stretch="1.35" data-max-bridged-crossings="0" data-min-label-clearance="4" data-min-segment-length="16">
+  <title id="diagram-title">知识库自动映射架构</title>
+  <desc id="diagram-description">简历、人才与岗位按来源登记原词。XXL-JOB 独立触发 knowledgeAutoReview 和 knowledgeRefresh。审核先查十类词库，再按需调用百炼主审、补证、复核和仲裁。人工处理歧义，技术失败保留待重试。图中列出实际回写字段、审核事件与运营快照，以及画像和检索同步路径。下划线链接指向仓库内的实现、提示词与表结构。</desc>
+  <defs>
+    <marker id="arrow-main" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 1 L11 6 L0 11 Z" fill="#24494F"/></marker>
+    <marker id="arrow-timer" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 1 L11 6 L0 11 Z" fill="#1A637F"/></marker>
+    <marker id="arrow-model" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 1 L11 6 L0 11 Z" fill="#694398"/></marker>
+    <marker id="arrow-manual" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 1 L11 6 L0 11 Z" fill="#934528"/></marker>
+    <marker id="arrow-write" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 1 L11 6 L0 11 Z" fill="#35643C"/></marker>
+  </defs>
+  <style>
+    text { font-family:"Helvetica Neue",Helvetica,Arial,"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif; }
+    .code { font-family:Menlo,Consolas,"DejaVu Sans Mono","PingFang SC","Noto Sans CJK SC","Microsoft YaHei",monospace; }
+    a text { text-decoration:underline; text-underline-offset:4px; }
+    a:hover text { fill:#132B46; }
+  </style>
+  <rect data-graph-role="background" width="2240" height="3054" fill="#FFFEFD"/>
+  <g id="heading" data-graph-role="reserved" data-graph-bounds="35 0 1144 141">
+    <text x="48" y="74" font-size="51" font-weight="770" fill="#20393C">知识库自动映射架构</text>
+    <text x="50" y="119" font-size="23" font-weight="480" fill="#455F65">从简历和画像中提取原词，按词义审核并回写标准引用，再刷新画像和检索索引。</text>
+  </g>
+  <g id="binding-example" data-graph-role="reserved" data-graph-bounds="1230 8 2206 141">
+    <path d="M1244 33 L1244 116" stroke="#79B4A8" stroke-width="3" fill="none" data-graph-role="decoration"/>
+    <text x="1274" y="60" font-size="21" font-weight="680" fill="#11695E">局部绑定示例</text>
+    <text x="1460" y="62" font-size="29" font-weight="680" fill="#20393C">ERP系统</text>
+    <text x="1610" y="61" font-size="31" font-weight="700" fill="#11695E">→</text>
+    <text x="1670" y="62" font-size="29" font-weight="680" fill="#20393C">ERP</text>
+    <text x="1785" y="60" font-size="22" font-weight="600" fill="#11695E">仅对本处生效，保留原写法</text>
+    <text x="1274" y="106" font-size="21" font-weight="400" fill="#455F65">resume_skill.skill_name 保留「ERP系统」，concept_code 写入 ERP 的标准编码。</text>
+  </g>
+
+  <!-- 01  从业务原文提取词条 -->
+  <g id="sources" data-graph-role="container" data-graph-bounds="48 152 2192 648">
+    <rect x="48" y="152" width="2144" height="496" rx="18" fill="#F2FAF7" stroke="none" stroke-width="1.7" data-graph-role="background"/>
+    <path d="M66 152 Q48 152 48 170 V630 Q48 648 66 648 M2174 152 Q2192 152 2192 170 V630 Q2192 648 2174 648 M66 152 H2174 M66 648 H1106 M1134 648 H2174" stroke="#79B4A8" fill="none" stroke-dasharray="6 6" stroke-width="1.8" data-graph-role="decoration"/>
+  </g>
+  <g id="sources-heading" data-graph-role="reserved" data-graph-bounds="70 155 790 213">
+    <rect x="72" y="168" width="57" height="42" rx="10" fill="#11695E" stroke="none" stroke-width="1.7" data-graph-role="decoration"/>
+    <text x="100" y="198" font-size="24" font-weight="700" fill="#FFFFFF" class="code" text-anchor="middle">01</text>
+    <text x="146" y="201" font-size="31" font-weight="730" fill="#20393C">从业务原文提取词条</text>
+  </g>
+  <g id="intake-brief" data-graph-role="reserved" data-graph-bounds="638 155 2182 222">
+    <text x="2166" y="199" font-size="21" font-weight="400" fill="#455F65" text-anchor="end">原件存入 MinIO，批次与快照写入 parse_task、parse_snapshot。jobParseDispatch 每 10 秒派发岗位解析。结构化映射和画像辅助默认用 qwen3.8-flash。</text>
+  </g>
+  <g id="resume" data-graph-role="node" data-node-id="resume" data-graph-bounds="72 228 736 418" data-section="sources">
+    <title>简历原文与结构化档案的字段映射</title>
+    <rect x="72" y="228" width="664" height="190" rx="12" fill="#FFFFFF" stroke="#79B4A8" stroke-width="1.7"/>
+    <g transform="translate(90 242) scale(0.79167)" fill="none" stroke="#11695E" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" data-graph-role="decoration"><path d="M12 5.5 29 5l8.8 8.8-.2 28.9-25.8-.5zM28.8 5.6l-.1 8.4 8.8-.3M17 21.1l15-.4m-15 6.9 14.8-.5m-14.8 7 9.6-.2"/></g>
+    <text x="140" y="271" font-size="26" font-weight="710" fill="#11695E">简历入库</text>
+    <a href="../../backend/app/apps/task/jobs/resume_jobs.py"><text x="710" y="270" font-size="19" font-weight="600" fill="#11695E" class="code" text-anchor="end">resumeParseDispatch  ·  每 10 秒</text></a>
+    <path d="M96 290 L712 290" stroke="#CDDFDE" stroke-width="1.5" fill="none" data-graph-role="decoration"/>
+    <text x="97" y="323" font-size="21" font-weight="600" fill="#20393C" class="code">resume  ·  resume_archive_state</text>
+    <text x="97" y="358" font-size="21" font-weight="400" fill="#273F44">档案确认后，核对经历、教育、技能和证书的原文与路径。</text>
+    <a href="../../backend/app/prompts/resume/struct_mapping_prompt.md"><text x="97" y="394" font-size="19" font-weight="600" fill="#11695E" class="code">resume/struct_mapping_prompt.md</text></a>
+  </g>
+  <g id="talent" data-graph-role="node" data-node-id="talent" data-graph-bounds="788 228 1452 418" data-section="sources">
+    <title>补充经历语义，冲突核验另用 talent/portrait_conflicts_prompt.md</title>
+    <rect x="788" y="228" width="664" height="190" rx="12" fill="#FFFFFF" stroke="#79B4A8" stroke-width="1.7"/>
+    <g transform="translate(806 242) scale(0.79167)" fill="none" stroke="#11695E" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" data-graph-role="decoration"><circle cx="24.2" cy="12.2" r="6.8"/><path d="M11 39.3l.6-6.8c.6-5.6 5.3-9.5 12.6-9.5 7.1 0 12 3.8 12.3 9.4l.5 7.4zM17 39.2v-6.1m13.9 6.1v-5.8"/></g>
+    <text x="856" y="271" font-size="26" font-weight="710" fill="#11695E">人才画像</text>
+    <a href="../../backend/app/apps/task/jobs/talent_jobs.py"><text x="1426" y="270" font-size="19" font-weight="600" fill="#11695E" class="code" text-anchor="end">talentProfileBuild  ·  每 30 秒</text></a>
+    <path d="M812 290 L1428 290" stroke="#CDDFDE" stroke-width="1.5" fill="none" data-graph-role="decoration"/>
+    <text x="813" y="323" font-size="21" font-weight="600" fill="#20393C" class="code">talent_resume  ·  talent_portrait</text>
+    <text x="813" y="358" font-size="21" font-weight="400" fill="#273F44">从主简历和已采纳的补充经历中提取有原文依据的词。</text>
+    <a href="../../backend/app/prompts/talent/portrait_semantics_prompt.md"><text x="813" y="394" font-size="19" font-weight="600" fill="#11695E" class="code">talent/portrait_semantics_prompt.md</text></a>
+  </g>
+  <g id="job" data-graph-role="node" data-node-id="job" data-graph-bounds="1504 228 2168 418" data-section="sources">
+    <title>jobParseDispatch 每 10 秒派发岗位解析，jobPortraitBuild 生成条件和引文</title>
+    <rect x="1504" y="228" width="664" height="190" rx="12" fill="#FFFFFF" stroke="#79B4A8" stroke-width="1.7"/>
+    <g transform="translate(1522 242) scale(0.79167)" fill="none" stroke="#11695E" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" data-graph-role="decoration"><rect x="4" y="13" width="40" height="28" rx="4"/><path d="M16 13V9a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v4M4 23q20 8 40 0M21 25v6h6v-6"/></g>
+    <text x="1572" y="271" font-size="26" font-weight="710" fill="#11695E">岗位画像</text>
+    <a href="../../backend/app/apps/task/jobs/job_jobs.py"><text x="2142" y="270" font-size="19" font-weight="600" fill="#11695E" class="code" text-anchor="end">jobPortraitBuild  ·  每 15 秒</text></a>
+    <path d="M1528 290 L2144 290" stroke="#CDDFDE" stroke-width="1.5" fill="none" data-graph-role="decoration"/>
+    <text x="1529" y="323" font-size="21" font-weight="600" fill="#20393C" class="code">job_portrait  ·  job_portrait_requirement</text>
+    <text x="1529" y="358" font-size="21" font-weight="400" fill="#273F44">仅审核在招岗位当前启用、未经人工调整的条件。</text>
+    <a href="../../backend/app/prompts/job/struct_mapping_prompt.md"><text x="1529" y="394" font-size="19" font-weight="600" fill="#11695E" class="code">job/struct_mapping_prompt.md</text></a>
+    <a href="../../backend/app/prompts/job/job_portrait.md"><text x="1904" y="394" font-size="19" font-weight="600" fill="#11695E" class="code">job/job_portrait.md</text></a>
+  </g>
+  <path id="e-resume-occurrences" data-graph-role="edge" data-source="resume" data-target="occurrences" d="M404 418 V462" stroke="#24494F" stroke-width="3.3" fill="none" stroke-linejoin="round" marker-end="url(#arrow-main)"><title>按来源和路径登记出现项</title></path>
+  <path id="e-talent-occurrences" data-graph-role="edge" data-source="talent" data-target="occurrences" d="M1120 418 V462" stroke="#24494F" stroke-width="3.3" fill="none" stroke-linejoin="round" marker-end="url(#arrow-main)"><title>按来源和路径登记出现项</title></path>
+  <path id="e-job-occurrences" data-graph-role="edge" data-source="job" data-target="occurrences" d="M1836 418 V462" stroke="#24494F" stroke-width="3.3" fill="none" stroke-linejoin="round" marker-end="url(#arrow-main)"><title>按来源和路径登记出现项</title></path>
+  <g id="occurrences" data-graph-role="node" data-node-id="occurrences" data-graph-bounds="72 462 2168 624" data-section="sources">
+    <title>一处原词对应一条当前记录。来源变化后停用旧记录，按新来源登记。</title>
+    <rect x="72" y="462" width="2096" height="162" rx="12" fill="#E4F3ED" stroke="#79B4A8" stroke-width="1.7"/>
+    <path d="M762 483 L762 603" stroke="#AED2C7" stroke-width="1.5" fill="none" data-graph-role="decoration"/>
+    <path d="M1478 483 L1478 603" stroke="#AED2C7" stroke-width="1.5" fill="none" data-graph-role="decoration"/>
+    <g transform="translate(92 479) scale(0.83333)" fill="none" stroke="#11695E" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" data-graph-role="decoration"><ellipse cx="24" cy="10" rx="15.4" ry="5.8"/><path d="m8.6 10 .4 26.9c.1 7 30.3 6.7 30.1-.4L39.4 10M9 19.2c1.7 6.8 27.5 6.8 30.3.1M9.1 28c2.1 6.8 27.6 6.8 30.1.4"/><path d="m15 18 .7.2m-.7 8.4.7.2m-.7 8.2.7.2"/></g>
+    <a href="../schema/5.%20schema_kb.sql"><text x="146" y="509" font-size="24" font-weight="600" fill="#11695E" class="code">ops_kb_mapping_occurrence</text></a>
+    <text x="96" y="552" font-size="22" font-weight="400" fill="#273F44">同一主体的同一路径只保留一条 is_active = 1 的记录。</text>
+    <text x="96" y="592" font-size="21" font-weight="500" fill="#11695E" class="code">subject_type  +  subject_id  +  path</text>
+    <text x="812" y="507" font-size="21" font-weight="680" fill="#11695E">原词与来源校验</text>
+    <text x="812" y="550" font-size="20.5" font-weight="400" fill="#273F44">保存脱敏原词 original、限定 qualifiers 和来源摘要 source_hash。</text>
+    <text x="812" y="591" font-size="21" font-weight="400" fill="#273F44">明示字段按路径定位，经历语义片段使用 semantic.*。</text>
+    <text x="1528" y="507" font-size="21" font-weight="680" fill="#11695E">直接命中记为 mapped，未命中记为 pending</text>
+    <text x="1528" y="550" font-size="21" font-weight="400" fill="#273F44">画像技能按 mention. 加原技能编码定位，绑定后路径不变。</text>
+    <text x="1528" y="591" font-size="21" font-weight="400" fill="#273F44">新技能先写入 kb_skill。state = 3 待确认，state = 1 已启用。</text>
+  </g>
+
+  <!-- 02  定时选词与候选检索 -->
+  <g id="batch" data-graph-role="container" data-graph-bounds="48 676 2192 1046">
+    <rect x="48" y="676" width="2144" height="370" rx="18" fill="#F3F9FC" stroke="none" stroke-width="1.7" data-graph-role="background"/>
+    <path d="M66 676 Q48 676 48 694 V1028 Q48 1046 66 1046 M2174 676 Q2192 676 2192 694 V1028 Q2192 1046 2174 1046 M66 676 H1106 M1134 676 H2174 M66 1046 H922 M950 1046 H1106 M1134 1046 H1290 M1318 1046 H2174" stroke="#88B6CB" fill="none" stroke-dasharray="6 6" stroke-width="1.8" data-graph-role="decoration"/>
+  </g>
+  <g id="batch-heading" data-graph-role="reserved" data-graph-bounds="70 679 790 737">
+    <rect x="72" y="692" width="57" height="42" rx="10" fill="#1A637F" stroke="none" stroke-width="1.7" data-graph-role="decoration"/>
+    <text x="100" y="722" font-size="24" font-weight="700" fill="#FFFFFF" class="code" text-anchor="middle">02</text>
+    <text x="146" y="725" font-size="31" font-weight="730" fill="#20393C">定时选词与候选检索</text>
+  </g>
+  <g id="batch-config" data-graph-role="reserved" data-graph-bounds="1250 680 2183 746">
+    <text x="2165" y="722" font-size="21" font-weight="400" fill="#455F65" text-anchor="end">XXL-JOB 按 Cron 向 Task 执行器发送 POST /run，由执行器校验参数并分派任务。</text>
+  </g>
+  <g id="review-trigger" data-graph-role="node" data-node-id="review-trigger" data-graph-bounds="72 752 736 1022" data-section="batch">
+    <title>knowledge_jobs.py 注册 knowledgeAutoReview，调用 operations.run 的 review 分支。默认启用。</title>
+    <rect x="72" y="752" width="664" height="270" rx="12" fill="#E6F3F9" stroke="#88B6CB" stroke-width="1.7"/>
+    <g transform="translate(90 766) scale(0.79167)" fill="none" stroke="#1A637F" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" data-graph-role="decoration"><circle cx="24" cy="24" r="18.5"/><path d="M24 12v12l8.5 5.5M15 3 6 9m27-6 9 6"/></g>
+    <text x="140" y="795" font-size="26" font-weight="710" fill="#1A637F">定时审核</text>
+    <a href="../../backend/app/apps/task/jobs/knowledge_jobs.py"><text x="710" y="794" font-size="22" font-weight="600" fill="#1A637F" class="code" text-anchor="end">knowledgeAutoReview</text></a>
+    <text x="96" y="839" font-size="22" font-weight="650" fill="#20393C" class="code">10 0/3 * * * ?</text>
+    <text x="710" y="839" font-size="21" font-weight="620" fill="#1A637F" text-anchor="end">每 3 分钟的第 10 秒</text>
+    <text x="96" y="877" font-size="22" font-weight="400" fill="#273F44">每轮最多 50 个词组，默认并发 4，超时 300 秒。</text>
+    <text x="96" y="914" font-size="21" font-weight="400" fill="#273F44">用 kb-judge 互斥锁防止多个批次同时审核。</text>
+    <path d="M96 936 L712 936" stroke="#B5D5E1" stroke-width="1.5" fill="none" data-graph-role="decoration"/>
+    <a href="../../backend/app/services/knowledge/catalog_review.py"><text x="96" y="971" font-size="19" font-weight="600" fill="#1A637F" class="code">catalog_review.py</text></a>
+    <text x="324" y="971" font-size="20" font-weight="400" fill="#273F44">批次有余量时另审至多 1 对同库重名词。</text>
+    <text x="96" y="1003" font-size="20" font-weight="400" fill="#273F44">双审一致时可保留独立或建立弱关联，合并须人工确认。</text>
+  </g>
+  <g id="selection" data-graph-role="node" data-node-id="selection" data-graph-bounds="788 752 1452 1022" data-section="batch">
+    <title>常规来源须有效且无人工决定。当前画像的待确认技能单独校验，按目录和规范化词合并。</title>
+    <rect x="788" y="752" width="664" height="270" rx="12" fill="#FFFFFF" stroke="#88B6CB" stroke-width="1.7"/>
+    <g transform="translate(806 766) scale(0.79167)" fill="none" stroke="#1A637F" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" data-graph-role="decoration"><path d="M9.5 5.4h17.2l7.5 7.1v6.4M26.5 5.6l-.2 7.5 7.6-.3M10 5.6l-.2 36 16.9-.3M15 17l12-.2m-12 5.4 6.9.1m-6.9 5.4 5.6-.2m-5.6 5.4 6.2-.2"/><circle cx="32" cy="28.9" r="7.4"/><path d="m37 34.4 6.1 6.4"/></g>
+    <text x="856" y="795" font-size="26" font-weight="710" fill="#1A637F">归集原词，拆分词义</text>
+    <a href="../../backend/app/services/knowledge/term_groups.py"><text x="1426" y="794" font-size="19" font-weight="600" fill="#1A637F" class="code" text-anchor="end">term_groups.py</text></a>
+    <path d="M812 815 L1428 815" stroke="#CDDFDE" stroke-width="1.5" fill="none" data-graph-role="decoration"/>
+    <text x="812" y="852" font-size="21" font-weight="400" fill="#273F44">只取当前来源，排除人工保护和已有人工决定的字段。</text>
+    <text x="812" y="889" font-size="21" font-weight="400" fill="#273F44">按词库和规范化原词分组，每组至少有一处 pending。</text>
+    <text x="812" y="926" font-size="21" font-weight="400" fill="#273F44">优先审核高频词，同一简历与其画像只算一份证据。</text>
+    <text x="812" y="963" font-size="21" font-weight="400" fill="#273F44">按类型限定、字段角色、硬条件和上下文拆分词义。</text>
+    <a href="../../backend/app/services/knowledge/vocabulary.py"><text x="812" y="1002" font-size="19" font-weight="600" fill="#1A637F" class="code">CatalogIndex.retrieve</text></a>
+    <text x="1080" y="1002" font-size="20" font-weight="400" fill="#273F44">每个词义最多保留 8 个候选。</text>
+  </g>
+  <g id="catalogs" data-graph-role="node" data-node-id="catalogs" data-graph-bounds="1504 752 2168 1022" data-section="batch">
+    <title>检索启用且未删除的标准名和 aliases。引用列由 CATALOGS 定义。</title>
+    <rect x="1504" y="752" width="664" height="270" rx="12" fill="#FFFFFF" stroke="#88B6CB" stroke-width="1.7"/>
+    <g transform="translate(1522 766) scale(0.79167)" fill="none" stroke="#1A637F" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" data-graph-role="decoration"><path d="M5 9a35 35 0 0 1 19 2 35 35 0 0 1 19-2v31a35 35 0 0 0-19 2 35 35 0 0 0-19-2ZM24 11v30M11 17h7m-7 8h7m12-8h7m-7 8h7"/></g>
+    <text x="1572" y="795" font-size="26" font-weight="710" fill="#1A637F">十大词库与引用字段</text>
+    <a href="../../backend/app/models/knowledge/catalog.py"><text x="2143" y="794" font-size="19" font-weight="600" fill="#1A637F" class="code" text-anchor="end">catalog.py</text></a>
+    <path d="M1528 815 L2144 815" stroke="#CDDFDE" stroke-width="1.5" fill="none" data-graph-role="decoration"/>
+    <text x="1529" y="850" font-size="19.5" font-weight="660" fill="#1A637F" class="code">concept_code</text>
+    <text x="1688" y="850" font-size="19" font-weight="500" fill="#20393C" class="code">kb_skill · kb_position · kb_language</text>
+    <text x="1688" y="886" font-size="19" font-weight="500" fill="#20393C" class="code">kb_industry · kb_function</text>
+    <text x="1529" y="924" font-size="19.5" font-weight="660" fill="#1A637F" class="code">major_code</text>
+    <text x="1688" y="924" font-size="19" font-weight="500" fill="#20393C" class="code">kb_major</text>
+    <text x="1529" y="962" font-size="19.5" font-weight="660" fill="#1A637F" class="code">region_code</text>
+    <text x="1688" y="962" font-size="19" font-weight="500" fill="#20393C" class="code">kb_region</text>
+    <text x="1529" y="1000" font-size="19.5" font-weight="660" fill="#1A637F" class="code">id</text>
+    <text x="1688" y="1000" font-size="19" font-weight="500" fill="#20393C" class="code">kb_company · kb_school · kb_certificate</text>
+  </g>
+  <path id="e-occurrences-selection" data-graph-role="edge" data-source="occurrences" data-target="selection" d="M1120 624 V752" stroke="#24494F" stroke-width="3.3" fill="none" stroke-linejoin="round" marker-end="url(#arrow-main)"></path>
+    <text x="1140" y="721" font-size="20" font-weight="620" fill="#24494F" data-graph-role="label" data-owner="e-occurrences-selection">待审来源</text>
+  <path id="e-review-trigger-selection" data-graph-role="edge" data-source="review-trigger" data-target="selection" d="M736 885 H788" stroke="#1A637F" stroke-width="3.3" fill="none" stroke-linejoin="round" marker-end="url(#arrow-timer)" stroke-dasharray="8 6"><title>定时触发 review</title></path>
+  <path id="e-catalogs-selection" data-graph-role="edge" data-source="catalogs" data-target="selection" d="M1504 885 H1452" stroke="#24494F" stroke-width="3.3" fill="none" stroke-linejoin="round" marker-end="url(#arrow-main)"><title>读取启用的词条和别名</title></path>
+
+  <!-- 03  按词义选择审核路径 -->
+  <g id="decision" data-graph-role="container" data-graph-bounds="48 1074 2192 1792">
+    <rect x="48" y="1074" width="2144" height="718" rx="18" fill="#F9F7FD" stroke="none" stroke-width="1.7" data-graph-role="background"/>
+    <path d="M66 1074 Q48 1074 48 1092 V1774 Q48 1792 66 1792 M2174 1074 Q2192 1074 2192 1092 V1774 Q2192 1792 2174 1792 M66 1074 H922 M950 1074 H1106 M1134 1074 H1290 M1318 1074 H2174 M66 1792 H1106 M1134 1792 H2174" stroke="#B29AD6" fill="none" stroke-dasharray="6 6" stroke-width="1.8" data-graph-role="decoration"/>
+  </g>
+  <g id="decision-heading" data-graph-role="reserved" data-graph-bounds="70 1077 790 1135">
+    <rect x="72" y="1090" width="57" height="42" rx="10" fill="#694398" stroke="none" stroke-width="1.7" data-graph-role="decoration"/>
+    <text x="100" y="1120" font-size="24" font-weight="700" fill="#FFFFFF" class="code" text-anchor="middle">03</text>
+    <text x="146" y="1123" font-size="31" font-weight="730" fill="#20393C">按词义选择审核路径</text>
+  </g>
+  <g id="review-settings" data-graph-role="reserved" data-graph-bounds="1355 1079 2183 1137">
+    <text x="2166" y="1120" font-size="21" font-weight="400" fill="#455F65" text-anchor="end">主审、补审、复核与仲裁共用 review.md。联网检索另用内置提示词。</text>
+  </g>
+  <path id="e-selection-rules" data-graph-role="edge" data-source="selection" data-target="rules" d="M936 1022 V1146 H314 V1190" stroke="#24494F" stroke-width="3.3" fill="none" stroke-linejoin="round" marker-end="url(#arrow-main)"><title>规则可以确定词义</title></path>
+    <text x="570" y="1174" font-size="20" font-weight="620" fill="#24494F" data-graph-role="label" data-owner="e-selection-rules">规则可判定</text>
+  <path id="e-selection-model" data-graph-role="edge" data-source="selection" data-target="model" d="M1120 1022 V1190" stroke="#694398" stroke-width="3.3" fill="none" stroke-linejoin="round" marker-end="url(#arrow-model)"><title>仅提交未决且可公开的词义</title></path>
+    <text x="1140" y="1174" font-size="20" font-weight="620" fill="#694398" data-graph-role="label" data-owner="e-selection-model">待消歧</text>
+  <path id="e-selection-human" data-graph-role="edge" data-source="selection" data-target="human" d="M1304 1022 V1146 H1926 V1190" stroke="#934528" stroke-width="3.3" fill="none" stroke-linejoin="round" marker-end="url(#arrow-manual)"><title>不宜外发的原词或证据归属冲突</title></path>
+    <text x="1530" y="1174" font-size="20" font-weight="620" fill="#934528" data-graph-role="label" data-owner="e-selection-human">不宜外发或归属冲突</text>
+  <g id="rules" data-graph-role="node" data-node-id="rules" data-graph-bounds="72 1190 556 1604" data-section="decision">
+    <title>判定时保持词库、类型和证据适用范围一致。相似候选仅供审核。</title>
+    <rect x="72" y="1190" width="484" height="414" rx="12" fill="#FFFFFF" stroke="#79B4A8" stroke-width="1.7"/>
+    <g transform="translate(90 1204) scale(0.79167)" fill="none" stroke="#11695E" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" data-graph-role="decoration"><path d="m29.2 25.5 6-6a8 8 0 1 0-11.4-11.4l-7.3 7.3a8 8 0 0 0 0 11.4M19 22.5l-6 6a8 8 0 0 0 11.4 11.4l7.3-7.3a8 8 0 0 0 0-11.4M16.5 31.5l15-15"/></g>
+    <text x="140" y="1233" font-size="26" font-weight="710" fill="#11695E">本地规则</text>
+    <a href="../../backend/app/services/knowledge/judge.py"><text x="531" y="1232" font-size="19" font-weight="600" fill="#11695E" class="code" text-anchor="end">judge.py</text></a>
+    <path d="M96 1252 L532 1252" stroke="#CDDFDE" stroke-width="1.5" fill="none" data-graph-role="decoration"/>
+    <text x="96" y="1288" font-size="21" font-weight="680" fill="#11695E">标准名或别名唯一命中</text>
+    <text x="96" y="1323" font-size="21" font-weight="400" fill="#273F44">核对启用状态、类别和限定条件，</text>
+    <text x="96" y="1355" font-size="21" font-weight="400" fill="#273F44">满足条件才绑定当前来源。</text>
+    <text x="96" y="1400" font-size="21" font-weight="680" fill="#11695E">原件中的职位分类</text>
+    <text x="96" y="1435" font-size="21" font-weight="400" fill="#273F44">校验 HTML 原件的 SHA-256，再用</text>
+    <text x="96" y="1467" font-size="21" font-weight="400" fill="#273F44">原件中独立标注的职位分类消歧。</text>
+    <text x="96" y="1512" font-size="21" font-weight="680" fill="#11695E">受控技能候选</text>
+    <text x="96" y="1547" font-size="21" font-weight="400" fill="#273F44">当前岗位和人才画像均有原文证据，</text>
+    <text x="96" y="1579" font-size="21" font-weight="400" fill="#273F44">且名称与类型一致时，可按规则启用。</text>
+  </g>
+  <g id="model" data-graph-role="node" data-node-id="model" data-graph-bounds="610 1190 1630 1604" data-section="decision">
+    <title>judge、supplement、verify、arbitrate 共用 review.md，联网搜索使用 model_review.py 中的独立提示词。每组答案必须完整并通过本地校验。</title>
+    <rect x="610" y="1190" width="1020" height="414" rx="12" fill="#FFFFFF" stroke="#B29AD6" stroke-width="1.7"/>
+    <g transform="translate(628 1204) scale(0.79167)" fill="none" stroke="#694398" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" data-graph-role="decoration"><rect x="11.5" y="11.5" width="25" height="25" rx="3.7"/><path d="M17 5v6m7-6v6m7-6v6m-14 26v6m7-6v6m7-6v6M5 17h6m-6 7h6m-6 7h6m26-14h6m-6 7h6m-6 7h6"/><path d="m26.3 16.2-8.6 9.1 5.7-.1-1.8 6.6 8.4-9.4-5.7.1z"/></g>
+    <text x="678" y="1233" font-size="26" font-weight="710" fill="#694398">百炼模型审核</text>
+    <a href="../../backend/app/prompts/knowledge/review.md"><text x="1604" y="1232" font-size="20" font-weight="600" fill="#694398" class="code" text-anchor="end">backend/app/prompts/knowledge/review.md</text></a>
+    <text x="635" y="1280" font-size="20.5" font-weight="400" fill="#273F44">仅传公开词名、类型、角色、脱敏线索与候选编号。复核时隐藏主审意见。原件和业务 ID 留在本地。</text>
+    <rect x="634" y="1301" width="972" height="42" rx="6" fill="#F0EBFA" stroke="none" stroke-width="1.7" data-graph-role="decoration"/>
+    <text x="648" y="1329" font-size="21" font-weight="680" fill="#694398">阶段</text>
+    <text x="874" y="1329" font-size="21" font-weight="680" fill="#694398">默认模型</text>
+    <text x="1195" y="1329" font-size="21" font-weight="680" fill="#694398">触发条件与输出</text>
+    <text x="648" y="1382" font-size="22" font-weight="680" fill="#694398">主审</text>
+    <text x="709" y="1382" font-size="19" font-weight="500" fill="#455F65" class="code">judge</text>
+    <text x="874" y="1382" font-size="19.5" font-weight="570" fill="#20393C" class="code">qwen3.8-flash</text>
+    <text x="1195" y="1368" font-size="19.5" font-weight="400" fill="#273F44">decisions[] 为每个词义返回一条记录，</text>
+    <text x="1195" y="1393" font-size="19.5" font-weight="400" fill="#273F44">只可选择本组候选 ref。</text>
+    <path d="M637 1405 L1603 1405" stroke="#E4DBF1" stroke-width="1.5" fill="none" data-graph-role="decoration"/>
+    <text x="648" y="1444" font-size="22" font-weight="680" fill="#694398">补证</text>
+    <a href="../../backend/app/services/knowledge/model_review.py"><text x="709" y="1444" font-size="19" font-weight="600" fill="#694398" class="code">search</text></a>
+    <text x="874" y="1444" font-size="19.5" font-weight="570" fill="#20393C" class="code">qwen3.8-flash</text>
+    <text x="1195" y="1430" font-size="19.5" font-weight="400" fill="#273F44">有疑义或涉及实体时查公开目录，</text>
+    <text x="1195" y="1455" font-size="19.5" font-weight="400" fill="#273F44">有出处才补审（supplement）。</text>
+    <path d="M637 1467 L1603 1467" stroke="#E4DBF1" stroke-width="1.5" fill="none" data-graph-role="decoration"/>
+    <text x="648" y="1506" font-size="22" font-weight="680" fill="#694398">复核</text>
+    <text x="709" y="1506" font-size="19" font-weight="500" fill="#455F65" class="code">verify</text>
+    <text x="874" y="1506" font-size="19.5" font-weight="570" fill="#20393C" class="code">deepseek-v4.1-flash-1214</text>
+    <text x="1195" y="1492" font-size="19.5" font-weight="400" fill="#273F44">新增、别名、忽略、实体、硬条件</text>
+    <text x="1195" y="1517" font-size="19.5" font-weight="400" fill="#273F44">或同词至少出现 10 次时独立复核。</text>
+    <path d="M637 1529 L1603 1529" stroke="#E4DBF1" stroke-width="1.5" fill="none" data-graph-role="decoration"/>
+    <text x="648" y="1568" font-size="22" font-weight="680" fill="#694398">仲裁</text>
+    <text x="709" y="1568" font-size="19" font-weight="500" fill="#455F65" class="code">arbitrate</text>
+    <text x="874" y="1568" font-size="19.5" font-weight="570" fill="#20393C" class="code">qwen3.8-flash</text>
+    <text x="1195" y="1554" font-size="19.5" font-weight="400" fill="#273F44">只可绑定主审或复核提出的目标。</text>
+    <text x="1195" y="1579" font-size="19.5" font-weight="400" fill="#273F44">仍有分歧则交给人工。</text>
+  </g>
+  <g id="human" data-graph-role="node" data-node-id="human" data-graph-bounds="1684 1190 2168 1604" data-section="decision">
+    <title>运营页按来源和词义分组。人工提交前复查来源、当前版本与操作范围，冲突时不部分发布别名。</title>
+    <rect x="1684" y="1190" width="484" height="414" rx="12" fill="#FCEDE2" stroke="#D69B82" stroke-width="1.7"/>
+    <g transform="translate(1702 1204) scale(0.79167)" fill="none" stroke="#934528" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" data-graph-role="decoration"><circle cx="24.2" cy="12.2" r="6.8"/><path d="M11 39.3l.6-6.8c.6-5.6 5.3-9.5 12.6-9.5 7.1 0 12 3.8 12.3 9.4l.5 7.4zM17 39.2v-6.1m13.9 6.1v-5.8"/></g>
+    <text x="1752" y="1233" font-size="26" font-weight="710" fill="#934528">人工决策</text>
+    <a href="../02%20功能设计/知识库运营/README.md"><text x="2143" y="1232" font-size="19" font-weight="600" fill="#934528" class="code" text-anchor="end">/knowledge/operations</text></a>
+    <path d="M1708 1252 L2144 1252" stroke="#EACBBE" stroke-width="1.5" fill="none" data-graph-role="decoration"/>
+    <text x="1708" y="1288" font-size="21" font-weight="680" fill="#934528">核对待审原因与候选词</text>
+    <text x="1708" y="1323" font-size="21" font-weight="400" fill="#273F44">IGNORE 和 UNCERTAIN 均转人工。</text>
+    <text x="1708" y="1355" font-size="21" font-weight="400" fill="#273F44">受保护字段跳过自动审核，交人工核对。</text>
+    <text x="1708" y="1400" font-size="21" font-weight="680" fill="#934528">只处理选定的来源</text>
+    <text x="1708" y="1435" font-size="21" font-weight="400" fill="#273F44">新增并绑定、绑定现有或忽略。</text>
+    <text x="1708" y="1467" font-size="21" font-weight="400" fill="#273F44">绑定现有时可勾选发布别名，默认关闭。</text>
+    <text x="1708" y="1512" font-size="21" font-weight="680" fill="#934528">画像技能原词</text>
+    <text x="1708" y="1547" font-size="21" font-weight="400" fill="#273F44">按当前画像版本逐条核对 mention.*。</text>
+    <text x="1708" y="1579" font-size="21" font-weight="400" fill="#273F44">批审目录候选只更新词库。</text>
+  </g>
+  <path id="e-model-human" data-graph-role="edge" data-source="model" data-target="human" d="M1630 1387 H1684" stroke="#934528" stroke-width="3.3" fill="none" stroke-linejoin="round" marker-end="url(#arrow-manual)"><title>建议忽略、证据不足或仲裁后仍有分歧，转人工确认</title></path>
+  <path id="e-rules-write-guard" data-graph-role="edge" data-source="rules" data-target="write-guard" d="M314 1604 V1646" stroke="#24494F" stroke-width="3.3" fill="none" stroke-linejoin="round" marker-end="url(#arrow-main)"></path>
+  <path id="e-model-write-guard" data-graph-role="edge" data-source="model" data-target="write-guard" d="M1120 1604 V1646" stroke="#694398" stroke-width="3.3" fill="none" stroke-linejoin="round" marker-end="url(#arrow-model)"></path>
+  <path id="e-human-write-guard" data-graph-role="edge" data-source="human" data-target="write-guard" d="M1926 1604 V1646" stroke="#934528" stroke-width="3.3" fill="none" stroke-linejoin="round" marker-end="url(#arrow-manual)"></path>
+  <g id="write-guard" data-graph-role="node" data-node-id="write-guard" data-graph-bounds="72 1646 2168 1768" data-section="decision">
+    <title>模型调用在写事务外进行。自动提交按目录串行，每个原词一个保存点。冲突时放弃过期结果。</title>
+    <rect x="72" y="1646" width="2096" height="122" rx="12" fill="#FFFFFF" stroke="#95B8B9" stroke-width="1.7"/>
+    <g transform="translate(92 1665) scale(0.85417)" fill="none" stroke="#11695E" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" data-graph-role="decoration"><path d="M24 4 6 11v12c0 10.5 10 18.5 18 21 8-2.5 18-10.5 18-21V11Z"/><path d="m15 23 6 6 12-13"/></g>
+    <text x="145" y="1697" font-size="25" font-weight="710" fill="#11695E">写入前复查</text>
+    <a href="../../backend/app/services/knowledge/binding.py"><text x="98" y="1741" font-size="20" font-weight="600" fill="#11695E" class="code">binding.py</text></a>
+    <path d="M334 1667 L334 1747" stroke="#CDDFDE" stroke-width="1.5" fill="none" data-graph-role="decoration"/>
+    <text x="363" y="1693" font-size="21.5" font-weight="400" fill="#273F44">核对词库版本、source_hash、档案修订、画像版本和人工保护。</text>
+    <text x="363" y="1737" font-size="21.5" font-weight="400" fill="#273F44">在事务外调用模型。写入时按目录加锁，来源变化则放弃旧结果。</text>
+    <path d="M1084 1667 L1084 1747" stroke="#CDDFDE" stroke-width="1.5" fill="none" data-graph-role="decoration"/>
+    <text x="1112" y="1693" font-size="21" font-weight="680" fill="#694398">模型建议</text>
+    <text x="1238" y="1693" font-size="21" font-weight="400" fill="#273F44">ALIAS 按 BIND 处理，只绑定本处。硬条件仅允许同义绑定。</text>
+    <text x="1112" y="1737" font-size="21" font-weight="680" fill="#85530D">技术失败</text>
+    <text x="1238" y="1737" font-size="21" font-weight="400" fill="#273F44">同一词组尝试两次仍失败，保留 pending，退避 30 秒至 30 分钟后可再次入选。</text>
+  </g>
+
+  <!-- 04  回写业务引用，记录审核结果 -->
+  <g id="commit" data-graph-role="container" data-graph-bounds="48 1820 2192 2390">
+    <rect x="48" y="1820" width="2144" height="570" rx="18" fill="#F6FAF4" stroke="none" stroke-width="1.7" data-graph-role="background"/>
+    <path d="M66 1820 Q48 1820 48 1838 V2372 Q48 2390 66 2390 M2174 1820 Q2192 1820 2192 1838 V2372 Q2192 2390 2174 2390 M66 1820 H1106 M1134 1820 H2174 M66 2390 H1106 M1134 2390 H1822 M1850 2390 H2174" stroke="#93B691" fill="none" stroke-dasharray="6 6" stroke-width="1.8" data-graph-role="decoration"/>
+  </g>
+  <g id="commit-heading" data-graph-role="reserved" data-graph-bounds="70 1823 790 1881">
+    <rect x="72" y="1836" width="57" height="42" rx="10" fill="#35643C" stroke="none" stroke-width="1.7" data-graph-role="decoration"/>
+    <text x="100" y="1866" font-size="24" font-weight="700" fill="#FFFFFF" class="code" text-anchor="middle">04</text>
+    <text x="146" y="1869" font-size="31" font-weight="730" fill="#20393C">回写业务引用，记录审核结果</text>
+  </g>
+  <g id="commit-links" data-graph-role="reserved" data-graph-bounds="1314 1826 2185 1888">
+    <text x="1342" y="1867" font-size="21" font-weight="400" fill="#455F65">保留业务原文、等级、年限和招聘条件。</text>
+    <a href="../02%20功能设计/知识库运营/design/05-三表职责与收敛方案.md"><text x="1875" y="1867" font-size="20" font-weight="600" fill="#35643C">两表职责</text></a>
+    <a href="../schema/5.%20schema_kb.sql"><text x="2165" y="1867" font-size="20" font-weight="600" fill="#35643C" text-anchor="end">MySQL 表结构</text></a>
+  </g>
+  <path id="e-write-guard-mapping-writes" data-graph-role="edge" data-source="write-guard" data-target="mapping-writes" d="M1120 1768 V1896" stroke="#35643C" stroke-width="3.3" fill="none" stroke-linejoin="round" marker-end="url(#arrow-write)"></path>
+    <text x="1140" y="1866" font-size="20" font-weight="620" fill="#35643C" data-graph-role="label" data-owner="e-write-guard-mapping-writes">记录结果</text>
+  <g id="mapping-writes" data-graph-role="node" data-node-id="mapping-writes" data-graph-bounds="72 1896 2168 2098" data-section="commit">
+    <title>当前映射、审核或重试事件、决策时的结果快照各有职责。生效决定、业务写入和出现项快照在同一事务提交。</title>
+    <rect x="72" y="1896" width="2096" height="202" rx="12" fill="#EAF4E6" stroke="#93B691" stroke-width="1.7"/>
+    <path d="M762 1917 L762 2077" stroke="#BCD7BC" stroke-width="1.5" fill="none" data-graph-role="decoration"/>
+    <path d="M1478 1917 L1478 2077" stroke="#BCD7BC" stroke-width="1.5" fill="none" data-graph-role="decoration"/>
+    <text x="96" y="1936" font-size="21" font-weight="680" fill="#35643C">出现项</text>
+    <text x="224" y="1936" font-size="21" font-weight="540" fill="#455F65">当前状态与生效引用</text>
+    <a href="../schema/5.%20schema_kb.sql"><text x="96" y="1977" font-size="22" font-weight="600" fill="#35643C" class="code">ops_kb_mapping_occurrence</text></a>
+    <text x="812" y="1936" font-size="21" font-weight="680" fill="#35643C">审核事件</text>
+    <text x="940" y="1936" font-size="21" font-weight="540" fill="#455F65">审核决定和重试证据</text>
+    <a href="../schema/5.%20schema_kb.sql"><text x="812" y="1977" font-size="22" font-weight="600" fill="#35643C" class="code">ops_kb_mapping_review_event</text></a>
+    <text x="1528" y="1936" font-size="21" font-weight="680" fill="#35643C">结果快照</text>
+    <text x="1656" y="1936" font-size="21" font-weight="540" fill="#455F65">属于出现项，不另建表</text>
+    <text x="1528" y="1977" font-size="22" font-weight="600" fill="#35643C" class="code">ops_kb_mapping_occurrence</text>
+    <text x="96" y="2015" font-size="21" font-weight="400" fill="#273F44">status 决定排队，reference 保存生效编码或 ID。</text>
+    <text x="96" y="2048" font-size="21" font-weight="400" fill="#273F44">已归一 mapped，待人工 manual，人工忽略 ignored。</text>
+    <text x="96" y="2080" font-size="21" font-weight="400" fill="#273F44">自动生效写 auto_revision，人工决定写 review_id。</text>
+    <text x="812" y="2015" font-size="21" font-weight="400" fill="#273F44">用 request_key 防止重复提交，一次决定可覆盖多处。</text>
+    <text x="812" y="2048" font-size="21" font-weight="400" fill="#273F44">保存 action、target_reference、理由和 result 回执。</text>
+    <text x="812" y="2080" font-size="21" font-weight="400" fill="#273F44">judge_attempt 记录尝试，不能当作生效决定。</text>
+    <text x="1528" y="2015" font-size="21" font-weight="400" fill="#273F44">生效时保存 target_name_snapshot 和脱敏理由。</text>
+    <text x="1528" y="2048" font-size="21" font-weight="400" fill="#273F44">保留 decision_action、decided_at 和 publish_alias。</text>
+    <text x="1528" y="2080" font-size="21" font-weight="400" fill="#273F44">列表不查询旧投影；只从出现项读取结果。</text>
+  </g>
+  <path id="e-mapping-writes-archive-write" data-graph-role="edge" data-source="mapping-writes" data-target="archive-write" d="M404 2098 V2140" stroke="#35643C" stroke-width="3.3" fill="none" stroke-linejoin="round" marker-end="url(#arrow-write)"><title>简历字段或语义引用</title></path>
+    <text x="422" y="2126" font-size="20" font-weight="620" fill="#35643C" data-graph-role="label" data-owner="e-mapping-writes-archive-write">字段绑定</text>
+  <path id="e-mapping-writes-catalog-write" data-graph-role="edge" data-source="mapping-writes" data-target="catalog-write" d="M1120 2098 V2140" stroke="#35643C" stroke-width="3.3" fill="none" stroke-linejoin="round" marker-end="url(#arrow-write)"><title>新增、启用、别名和弱关联</title></path>
+    <text x="1138" y="2126" font-size="20" font-weight="620" fill="#35643C" data-graph-role="label" data-owner="e-mapping-writes-catalog-write">词条变更</text>
+  <path id="e-mapping-writes-portrait-write" data-graph-role="edge" data-source="mapping-writes" data-target="portrait-write" d="M1836 2098 V2140" stroke="#35643C" stroke-width="3.3" fill="none" stroke-linejoin="round" marker-end="url(#arrow-write)"><title>按来源更新岗位条件或标记人才重建</title></path>
+    <text x="1854" y="2126" font-size="20" font-weight="620" fill="#35643C" data-graph-role="label" data-owner="e-mapping-writes-portrait-write">画像更新</text>
+  <g id="archive-write" data-graph-role="node" data-node-id="archive-write" data-graph-bounds="72 2140 736 2366" data-section="commit">
+    <title>常规字段按原定位写回。技能、学历、经历、证书等各自使用明细表。语义候选仅复用原有得分。</title>
+    <rect x="72" y="2140" width="664" height="226" rx="12" fill="#FFFFFF" stroke="#93B691" stroke-width="1.7"/>
+    <g transform="translate(90 2154) scale(0.79167)" fill="none" stroke="#35643C" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" data-graph-role="decoration"><path d="M12 5.5 29 5l8.8 8.8-.2 28.9-25.8-.5zM28.8 5.6l-.1 8.4 8.8-.3M17 21.1l15-.4m-15 6.9 14.8-.5m-14.8 7 9.6-.2"/></g>
+    <text x="140" y="2183" font-size="26" font-weight="710" fill="#35643C">简历明细与语义快照</text>
+    <a href="../../backend/app/services/resume/dictionary.py"><text x="710" y="2182" font-size="19" font-weight="600" fill="#35643C" class="code" text-anchor="end">dictionary.py</text></a>
+    <path d="M96 2200 L712 2200" stroke="#CDDFDE" stroke-width="1.5" fill="none" data-graph-role="decoration"/>
+    <text x="96" y="2231" font-size="20" font-weight="650" fill="#35643C">技能</text>
+    <text x="158" y="2231" font-size="19" font-weight="500" fill="#20393C" class="code">resume_skill.concept_code</text>
+    <text x="96" y="2260" font-size="20" font-weight="650" fill="#35643C">院校</text>
+    <text x="158" y="2260" font-size="19" font-weight="500" fill="#20393C" class="code">resume_education.school_id</text>
+    <text x="96" y="2289" font-size="20" font-weight="650" fill="#35643C">证书</text>
+    <text x="158" y="2289" font-size="19" font-weight="500" fill="#20393C" class="code">resume_award.certificate_id</text>
+    <text x="96" y="2318" font-size="20" font-weight="650" fill="#35643C">职位</text>
+    <text x="158" y="2318" font-size="19" font-weight="500" fill="#20393C" class="code">resume_work_experience.position_concept_code</text>
+    <text x="96" y="2347" font-size="20" font-weight="650" fill="#35643C">语义</text>
+    <text x="158" y="2347" font-size="19" font-weight="500" fill="#20393C" class="code">resume_archive_state.portrait_knowledge_snapshot</text>
+  </g>
+  <g id="catalog-write" data-graph-role="node" data-node-id="catalog-write" data-graph-bounds="788 2140 1452 2366" data-section="commit">
+    <title>局部绑定不提高词库版本。CREATE 要求各组一致且满足词库写入条件。支持近义字段时可附带双方确认的同类关联。</title>
+    <rect x="788" y="2140" width="664" height="226" rx="12" fill="#FFFFFF" stroke="#93B691" stroke-width="1.7"/>
+    <g transform="translate(806 2154) scale(0.79167)" fill="none" stroke="#35643C" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" data-graph-role="decoration"><ellipse cx="24" cy="10" rx="15.4" ry="5.8"/><path d="m8.6 10 .4 26.9c.1 7 30.3 6.7 30.1-.4L39.4 10M9 19.2c1.7 6.8 27.5 6.8 30.3.1M9.1 28c2.1 6.8 27.6 6.8 30.1.4"/><path d="m15 18 .7.2m-.7 8.4.7.2m-.7 8.2.7.2"/></g>
+    <text x="856" y="2183" font-size="26" font-weight="710" fill="#35643C">正式词库</text>
+    <a href="../../backend/app/services/knowledge/mapping_catalog.py"><text x="1426" y="2182" font-size="19" font-weight="600" fill="#35643C" class="code" text-anchor="end">mapping_catalog.py</text></a>
+    <path d="M812 2200 L1428 2200" stroke="#CDDFDE" stroke-width="1.5" fill="none" data-graph-role="decoration"/>
+    <text x="812" y="2234" font-size="21" font-weight="400" fill="#273F44">BIND 只改本处引用。CREATE 要求各词义一致且资料齐全。</text>
+    <text x="812" y="2272" font-size="21" font-weight="400" fill="#273F44">新建词条或启用 kb_skill 候选，启用时保留原编码。</text>
+    <text x="812" y="2307" font-size="21" font-weight="400" fill="#273F44">人工确认的别名写入 aliases，近义关系写入 related_json。</text>
+    <text x="812" y="2342" font-size="21" font-weight="400" fill="#273F44">词条变更递增 catalog_revision，单处绑定不改库版本。</text>
+  </g>
+  <g id="portrait-write" data-graph-role="node" data-node-id="portrait-write" data-graph-bounds="1504 2140 2168 2366" data-section="commit">
+    <title>人才画像标记待构建，由 talentProfileBuild 处理。岗位条件子项按条件版本重新发布。画像技能原词只更新出现项及召回依据。</title>
+    <rect x="1504" y="2140" width="664" height="226" rx="12" fill="#FFFFFF" stroke="#93B691" stroke-width="1.7"/>
+    <g transform="translate(1522 2154) scale(0.79167)" fill="none" stroke="#35643C" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" data-graph-role="decoration"><rect x="4" y="13" width="40" height="28" rx="4"/><path d="M16 13V9a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v4M4 23q20 8 40 0M21 25v6h6v-6"/></g>
+    <text x="1572" y="2183" font-size="26" font-weight="710" fill="#35643C">人才与岗位画像</text>
+    <a href="../../backend/app/dao/job/portrait.py"><text x="2142" y="2182" font-size="19" font-weight="600" fill="#35643C" class="code" text-anchor="end">apply_mapping_review</text></a>
+    <path d="M1528 2200 L2144 2200" stroke="#CDDFDE" stroke-width="1.5" fill="none" data-graph-role="decoration"/>
+    <text x="1528" y="2234" font-size="21" font-weight="400" fill="#273F44">简历或人才字段归一后，标记 talent_portrait 待重建。</text>
+    <text x="1528" y="2272" font-size="21" font-weight="400" fill="#273F44">岗位按条件子项写入 concept_code 或 certificate_id。</text>
+    <text x="1528" y="2307" font-size="21" font-weight="400" fill="#273F44">同步更新下列引用和 job_portrait.change_token。</text>
+    <text x="1528" y="2342" font-size="20" font-weight="500" fill="#35643C" class="code">job_portrait_requirement_term.concept_ref</text>
+  </g>
+
+  <!-- 05  按版本刷新画像与检索索引 -->
+  <g id="refresh" data-graph-role="container" data-graph-bounds="48 2418 2192 2822">
+    <rect x="48" y="2418" width="2144" height="404" rx="18" fill="#F3F9FC" stroke="none" stroke-width="1.7" data-graph-role="background"/>
+    <path d="M66 2418 Q48 2418 48 2436 V2804 Q48 2822 66 2822 M2174 2418 Q2192 2418 2192 2436 V2804 Q2192 2822 2174 2822 M66 2418 H1106 M1134 2418 H1822 M1850 2418 H2174 M66 2822 H2174" stroke="#88B6CB" fill="none" stroke-dasharray="6 6" stroke-width="1.8" data-graph-role="decoration"/>
+  </g>
+  <g id="refresh-heading" data-graph-role="reserved" data-graph-bounds="70 2421 790 2479">
+    <rect x="72" y="2434" width="57" height="42" rx="10" fill="#1A637F" stroke="none" stroke-width="1.7" data-graph-role="decoration"/>
+    <text x="100" y="2464" font-size="24" font-weight="700" fill="#FFFFFF" class="code" text-anchor="middle">05</text>
+    <text x="146" y="2467" font-size="31" font-weight="730" fill="#20393C">按版本刷新画像与检索索引</text>
+  </g>
+  <path id="e-catalog-write-reconcile" data-graph-role="edge" data-source="catalog-write" data-target="reconcile" d="M1120 2366 V2494" stroke="#35643C" stroke-width="3.3" fill="none" stroke-linejoin="round" marker-end="url(#arrow-write)"></path>
+    <text x="1140" y="2464" font-size="20" font-weight="620" fill="#35643C" data-graph-role="label" data-owner="e-catalog-write-reconcile">目录修订变化</text>
+  <path id="e-portrait-write-delivery" data-graph-role="edge" data-source="portrait-write" data-target="delivery" d="M1836 2366 V2494" stroke="#35643C" stroke-width="3.3" fill="none" stroke-linejoin="round" marker-end="url(#arrow-write)"></path>
+    <text x="1856" y="2464" font-size="20" font-weight="620" fill="#35643C" data-graph-role="label" data-owner="e-portrait-write-delivery">人才或岗位提交变更</text>
+  <g id="refresh-trigger" data-graph-role="node" data-node-id="refresh-trigger" data-graph-bounds="72 2494 736 2724" data-section="refresh">
+    <title>按独立 Cron 调用 operations.run 的 refresh 分支，与审核完成时间无关。需要 live 模式和 KNOWLEDGE_REFRESH_ENABLED。</title>
+    <rect x="72" y="2494" width="664" height="230" rx="12" fill="#E6F3F9" stroke="#88B6CB" stroke-width="1.7"/>
+    <g transform="translate(90 2508) scale(0.79167)" fill="none" stroke="#1A637F" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" data-graph-role="decoration"><circle cx="24" cy="24" r="18.5"/><path d="M24 12v12l8.5 5.5M15 3 6 9m27-6 9 6"/></g>
+    <text x="140" y="2537" font-size="26" font-weight="710" fill="#1A637F">定时刷新</text>
+    <a href="../../backend/app/apps/task/jobs/knowledge_jobs.py"><text x="710" y="2537" font-size="22" font-weight="600" fill="#1A637F" class="code" text-anchor="end">knowledgeRefresh</text></a>
+    <text x="96" y="2582" font-size="22" font-weight="650" fill="#20393C" class="code">50 * * * * ?</text>
+    <text x="710" y="2582" font-size="21" font-weight="620" fill="#1A637F" text-anchor="end">每分钟的第 50 秒</text>
+    <text x="96" y="2622" font-size="22" font-weight="400" fill="#273F44">每轮每类最多 500 个对象，超时 300 秒。</text>
+    <text x="96" y="2662" font-size="21" font-weight="400" fill="#273F44">独立于审核任务执行，使用 kb-refresh 互斥锁。</text>
+    <text x="96" y="2701" font-size="20" font-weight="600" fill="#1A637F" class="code">live  +  KNOWLEDGE_REFRESH_ENABLED=true</text>
+  </g>
+  <g id="reconcile" data-graph-role="node" data-node-id="reconcile" data-graph-bounds="788 2494 1452 2724" data-section="refresh">
+    <title>词库版本为 1 加上各目录 catalog_revision 最大值之和。先更新简历，再刷新岗位与人才。人才须等待来源简历完成刷新。</title>
+    <rect x="788" y="2494" width="664" height="230" rx="12" fill="#FFFFFF" stroke="#88B6CB" stroke-width="1.7"/>
+    <g transform="translate(806 2508) scale(0.79167)" fill="none" stroke="#1A637F" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" data-graph-role="decoration"><path d="M42 19A18 18 0 0 0 10 12l-4 6m1-11-1 11h12m-12 11A18 18 0 0 0 38 36l4-6m-1 11 1-11H30"/></g>
+    <text x="856" y="2537" font-size="26" font-weight="710" fill="#1A637F">只处理版本落后的对象</text>
+    <a href="../../backend/app/services/knowledge/reconcile.py"><text x="1426" y="2537" font-size="19" font-weight="600" fill="#1A637F" class="code" text-anchor="end">reconcile.py</text></a>
+    <path d="M812 2556 L1428 2556" stroke="#CDDFDE" stroke-width="1.5" fill="none" data-graph-role="decoration"/>
+    <text x="812" y="2593" font-size="21" font-weight="560" fill="#20393C">lexicon_version = 1 + 各目录最大 catalog_revision 之和</text>
+    <text x="812" y="2631" font-size="21" font-weight="400" fill="#273F44">简历比对 skill_refresh 中的提取器、词库与档案版本。</text>
+    <text x="812" y="2668" font-size="21" font-weight="400" fill="#273F44">再更新岗位技能条件，等来源简历就绪后刷新人才画像。</text>
+    <text x="812" y="2704" font-size="21" font-weight="400" fill="#273F44">人才画像可复用则更新版本，否则交给 talentProfileBuild。</text>
+  </g>
+  <g id="delivery" data-graph-role="node" data-node-id="delivery" data-graph-bounds="1504 2494 2168 2724" data-section="refresh">
+    <title>提交成功后，人才和岗位通过各自的 Redis Stream 发主体 ID。消费端重读当前发布，更新 ES 后按需投递 Milvus，定时任务补漏。</title>
+    <rect x="1504" y="2494" width="664" height="230" rx="12" fill="#FFFFFF" stroke="#88B6CB" stroke-width="1.7"/>
+    <g transform="translate(1522 2508) scale(0.79167)" fill="none" stroke="#1A637F" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" data-graph-role="decoration"><ellipse cx="20.6" cy="20.3" rx="11.7" ry="11.8"/><path d="m29.4 29 10.4 10.8m-10.5-8.7 9 9.8M16 18l9-.2m-9 5.6 6-.2"/></g>
+    <text x="1572" y="2537" font-size="26" font-weight="710" fill="#1A637F">增量同步</text>
+    <a href="../../backend/app/apps/task/jobs/search_jobs.py"><text x="2142" y="2537" font-size="19" font-weight="600" fill="#1A637F" class="code" text-anchor="end">searchStreamConsume  ·  每 5 秒</text></a>
+    <path d="M1528 2556 L2144 2556" stroke="#CDDFDE" stroke-width="1.5" fill="none" data-graph-role="decoration"/>
+    <text x="1528" y="2593" font-size="21" font-weight="400" fill="#273F44">Redis Streams 按域传主体 ID，消费端重读 MySQL。</text>
+    <text x="1528" y="2631" font-size="21" font-weight="400" fill="#273F44">先刷新 Elasticsearch，再按需写入并校验 Milvus。</text>
+    <text x="1528" y="2668" font-size="21" font-weight="400" fill="#273F44">近义关系只用于扩大召回范围。</text>
+    <text x="1528" y="2704" font-size="21" font-weight="400" fill="#273F44">推荐时，硬条件仍需在同一段经历中核对证据。</text>
+  </g>
+  <path id="e-refresh-trigger-reconcile" data-graph-role="edge" data-source="refresh-trigger" data-target="reconcile" d="M736 2609 H788" stroke="#1A637F" stroke-width="3.3" fill="none" stroke-linejoin="round" marker-end="url(#arrow-timer)" stroke-dasharray="8 6"><title>独立触发 refresh</title></path>
+  <path id="e-reconcile-delivery" data-graph-role="edge" data-source="reconcile" data-target="delivery" d="M1452 2609 H1504" stroke="#24494F" stroke-width="3.3" fill="none" stroke-linejoin="round" marker-end="url(#arrow-main)"><title>画像发布后发送变更</title></path>
+  <g id="repair-jobs" data-graph-role="reserved" data-graph-bounds="71 2737 2169 2810">
+    <path d="M74 2746 L2166 2746" stroke="#B6D5E3" stroke-width="1.5" fill="none" data-graph-role="decoration"/>
+    <text x="85" y="2793" font-size="21" font-weight="680" fill="#1A637F">独立对账</text>
+    <a href="../../backend/app/apps/task/jobs/search_jobs.py"><text x="236" y="2793" font-size="19" font-weight="600" fill="#1A637F" class="code">resumeSearchRefresh</text></a>
+    <text x="472" y="2793" font-size="21" font-weight="400" fill="#273F44">简历 ES 每 30 秒</text>
+    <a href="../../backend/app/apps/task/jobs/search_jobs.py"><text x="735" y="2793" font-size="19" font-weight="600" fill="#1A637F" class="code">talentSearchRefresh</text></a>
+    <text x="967" y="2793" font-size="21" font-weight="400" fill="#273F44">和</text>
+    <a href="../../backend/app/apps/task/jobs/search_jobs.py"><text x="1003" y="2793" font-size="19" font-weight="600" fill="#1A637F" class="code">jobSearchRefresh</text></a>
+    <text x="1204" y="2793" font-size="21" font-weight="400" fill="#273F44">人才与岗位 ES 每 5 分钟</text>
+    <a href="../../backend/app/apps/task/jobs/search_jobs.py"><text x="1555" y="2793" font-size="19" font-weight="600" fill="#1A637F" class="code">vectorSearchRefresh</text></a>
+    <text x="1796" y="2793" font-size="21" font-weight="400" fill="#273F44">Milvus 每 10 分钟</text>
+  </g>
+  <g id="operations-config" data-graph-role="reserved" data-graph-bounds="48 2844 2192 2965">
+    <rect x="48" y="2844" width="2144" height="121" rx="12" fill="#F1F6F5" stroke="none" stroke-width="1.7" data-graph-role="background"/>
+    <path d="M1116 2862 L1116 2948" stroke="#BDD4D0" stroke-width="1.5" fill="none" data-graph-role="decoration"/>
+    <text x="74" y="2883" font-size="21" font-weight="680" fill="#11695E">调度注册</text>
+    <a href="../../backend/app/apps/task/install_resume_jobs.py"><text x="208" y="2883" font-size="19" font-weight="600" fill="#11695E" class="code">install_resume_jobs.py</text></a>
+    <text x="504" y="2883" font-size="21" font-weight="400" fill="#273F44">将缺失的任务写入 xxl_job_info，新装默认启用。</text>
+    <a href="../../backend/app/services/knowledge/operations.py"><text x="74" y="2930" font-size="19" font-weight="600" fill="#11695E" class="code">operations.run</text></a>
+    <text x="273" y="2930" font-size="21" font-weight="400" fill="#273F44">按任务名进入 review 或 refresh 分支，执行器回传本轮统计。</text>
+    <text x="1145" y="2883" font-size="21" font-weight="680" fill="#11695E">运行模式</text>
+    <a href="../../backend/app/core/config.py"><text x="1276" y="2883" font-size="19" font-weight="600" fill="#11695E" class="code">KNOWLEDGE_GOVERNANCE_MODE</text></a>
+    <text x="1603" y="2883" font-size="21" font-weight="400" fill="#273F44">live 回写结果，off 关闭自动审核与刷新。</text>
+    <text x="1145" y="2930" font-size="21" font-weight="400" fill="#273F44">shadow 仅预览，仍可能调用模型和联网检索。浏览运营页面不会触发模型。</text>
+  </g>
+  <g id="legend" data-graph-role="reserved" data-graph-bounds="36 2981 1110 3050">
+    <path d="M51 3012 h42" fill="none" stroke="#24494F" stroke-width="3.3" data-graph-role="decoration"/><path d="M87 3005 l14 7 -14 7 Z" fill="#24494F" data-graph-role="decoration"/>
+    <text x="113" y="3019" font-size="21" font-weight="630" fill="#24494F">数据流</text>
+    <path d="M220 3012 h42" fill="none" stroke="#1A637F" stroke-width="3.3" stroke-dasharray="8 6" data-graph-role="decoration"/><path d="M256 3005 l14 7 -14 7 Z" fill="#1A637F" data-graph-role="decoration"/>
+    <text x="282" y="3019" font-size="21" font-weight="630" fill="#1A637F">定时触发</text>
+    <path d="M419 3012 h42" fill="none" stroke="#694398" stroke-width="3.3" data-graph-role="decoration"/><path d="M455 3005 l14 7 -14 7 Z" fill="#694398" data-graph-role="decoration"/>
+    <text x="481" y="3019" font-size="21" font-weight="630" fill="#694398">模型审核</text>
+    <path d="M625 3012 h42" fill="none" stroke="#934528" stroke-width="3.3" data-graph-role="decoration"/><path d="M661 3005 l14 7 -14 7 Z" fill="#934528" data-graph-role="decoration"/>
+    <text x="687" y="3019" font-size="21" font-weight="630" fill="#934528">人工处理</text>
+    <path d="M826 3012 h42" fill="none" stroke="#35643C" stroke-width="3.3" data-graph-role="decoration"/><path d="M862 3005 l14 7 -14 7 Z" fill="#35643C" data-graph-role="decoration"/>
+    <text x="888" y="3019" font-size="21" font-weight="630" fill="#35643C">结果回写</text>
+  </g>
+  <g id="defaults" data-graph-role="reserved" data-graph-bounds="1110 2979 2200 3051">
+    <a href="../../backend/.env.example"><text x="1140" y="3019" font-size="19" font-weight="600" fill="#1A637F" class="code">backend/.env.example</text></a>
+    <text x="1399" y="3019" font-size="21" font-weight="400" fill="#455F65">图示为新装默认值。已有任务沿用调度中心的 Cron、批量和启停状态。</text>
+  </g>
 </svg>

@@ -63,7 +63,6 @@ def _sources(connection, owner):
     primary = connection.scalar(
         select(talent.c.resume_primary_id).where(
             talent.c.id == owner,
-            talent.c.tenant_id == 0,
             talent.c.is_deleted == 0,
             available_talent(),
         )

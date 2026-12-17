@@ -3,7 +3,6 @@ from sqlalchemy.dialects import mysql
 
 from app.common.enums.job_enums import (
     EmploymentType,
-    JobStatus,
     JobUrgency,
     RecruitmentPurpose,
     WorkMode,
@@ -82,13 +81,6 @@ job_basic = _table(
         comment="招聘性质 1 实际需求、2 人才储备",
     ),
     Column("expected_start_date", mysql.DATE(), comment="预计到岗日期"),
-    Column(
-        "status",
-        mysql.TINYINT(unsigned=True),
-        nullable=False,
-        server_default=text("1"),
-        comment=JobStatus.__doc__,
-    ),
     Column("open_headcount", mysql.INTEGER(unsigned=True), comment="当前待招人数"),
     Column("headcount_change_note", mysql.TEXT(), comment="最近一次待招人数调整说明"),
     Column("recruiting_started_on", mysql.DATE(), comment="本轮招聘开始日期"),
@@ -97,12 +89,6 @@ job_basic = _table(
 )
 Index("uk_job_basic_job", job_basic.c.job_id, unique=True)
 Index("idx_job_basic_title", job_basic.c.title, job_basic.c.is_deleted)
-Index(
-    "idx_job_basic_status",
-    job_basic.c.status,
-    job_basic.c.is_deleted,
-    job_basic.c.job_id,
-)
 Index(
     "idx_job_basic_industry",
     job_basic.c.industry_concept_code,

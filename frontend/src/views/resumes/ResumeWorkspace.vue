@@ -15,6 +15,7 @@ import {
   type ResumeStatus,
 } from '../../api/resumes'
 import { apiErrorMessage } from '../../api/client'
+import { parsingApi } from '../../api/parsing'
 import { maskPhone } from '../../domain/recruitment'
 import FilterBar from '../../components/management/FilterBar.vue'
 import ResumeHistoryPreview from './ResumeHistoryPreview.vue'
@@ -61,12 +62,14 @@ const intakeButton = ref<HTMLButtonElement>()
 const detailId = computed(() => (typeof route.query.id === 'string' ? route.query.id : ''))
 const detailAction = computed(() => {
   const action = route.query.action
-  return action === 'edit' || action === 'review' || action === 'source' ? action : undefined
+  return action === 'edit' || action === 'source' ? action : undefined
 })
-const stateOptions = [1, 2, 3, 4, 5, 6] as const
+const stateOptions = [1, 2, 3, 4] as const
 const legacyStatusQueries = new Map<string, ResumeStatus>([
   ['已解析', 3],
-  ['标记无效', 6],
+  ['待复核', 3],
+  ['无效', 4],
+  ['标记无效', 4],
 ])
 const education = [1, 2, 3, 4, 5, 6].map(resumeEducationLabel)
 
@@ -80,6 +83,13 @@ const quick: FilterField[] = [
       /^[+()\d\s-]+$/.test(value) && value.replace(/\D/g, '').length >= 11 ? maskPhone(value) : value,
   },
   { key: 'source', label: '来源渠道', options: resumeChannels.map(source => source.label) },
+  {
+    key: 'ownership',
+    label: '人才归属',
+    placeholder: '全部归属',
+    options: ['未关联人才', '已关联人才'],
+    hint: '仅筛选已入库简历',
+  },
 ]
 const advanced: FilterField[] = [
   { key: 'city', label: '当前城市' },
@@ -123,6 +133,7 @@ const requestFilters = (): ResumeSearch => {
     q: value.query,
     status: tab.value ? (Number(tab.value) as ResumeStatus) : undefined,
     channelCode: resumeChannels.find(channel => channel.label === value.source)?.value,
+    talentLinked: value.ownership ? value.ownership === '已关联人才' : undefined,
     educationLevel: degree >= 0 ? degree + 1 : undefined,
     minWorkYears: value.years ? Number(value.years) : undefined,
     city: value.city,
@@ -135,6 +146,8 @@ const requestFilters = (): ResumeSearch => {
 }
 
 let activeRequest: AbortController | undefined
+const hiddenReparses = new Set<string>()
+let reparseRequest: AbortController | undefined
 let poll: ReturnType<typeof setInterval> | undefined
 let detailInvoker: HTMLButtonElement | undefined
 
@@ -174,6 +187,16 @@ watch(
   },
   { immediate: true },
 )
+watch(
+  () => filter.value.ownership,
+  value => {
+    if (!value) {
+      hiddenReparses.clear()
+      reparseRequest?.abort()
+    }
+    if (value && tab.value && tab.value !== '3') tab.value = '3'
+  },
+)
 watch([tab, filter, pageSize], () => {
   page.value = 1
 })
@@ -185,10 +208,34 @@ watch(
   { immediate: true, flush: 'post' },
 )
 
-function backgroundRefresh() {
+function resumeChanged(id: string, status: ResumeStatus) {
+  if (filter.value.ownership && (status === 1 || status === 2)) hiddenReparses.add(id)
+  else hiddenReparses.delete(id)
+  void load()
+}
+
+async function backgroundRefresh() {
   if (document.visibilityState !== 'visible') return
   const counts = result.value?.statusCounts
   if ((counts?.['1'] ?? 0) + (counts?.['2'] ?? 0) > 0) void load(true)
+  // Ownership filters hide queued/running rows. Once the drawer closes, follow
+  // their parse attempts until the records can re-enter the filtered list.
+  if (reparseRequest || !hiddenReparses.size || detailId.value) return
+  const request = new AbortController()
+  reparseRequest = request
+  try {
+    const finished = await Promise.allSettled(
+      [...hiddenReparses].map(async id => {
+        const attempts = await parsingApi.history('resume', id, request.signal)
+        if (attempts.some(task => task.status === 1 || task.status === 2)) return false
+        return hiddenReparses.delete(id)
+      }),
+    )
+    if (!request.signal.aborted && finished.some(item => item.status === 'fulfilled' && item.value))
+      void load()
+  } finally {
+    reparseRequest = undefined
+  }
 }
 
 onMounted(() => {
@@ -197,6 +244,7 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   activeRequest?.abort()
+  reparseRequest?.abort()
   clearInterval(poll)
   document.removeEventListener('visibilitychange', backgroundRefresh)
 })
@@ -209,7 +257,7 @@ function showAllResumes() {
 }
 
 async function closeDetail() {
-  const { id, action, mappingField, mappingTask, ...query } = route.query
+  const { id, action, mappingField, mappingTask, proof, fromTalent, ...query } = route.query
   if (mappingField && /^\/knowledge\/mappings(?:\?|$)/.test(window.history.state?.back || '')) {
     router.back()
     return
@@ -222,10 +270,10 @@ async function closeDetail() {
   detailInvoker = undefined
 }
 
-function openDetail(resumeId: string, action?: 'edit' | 'review' | 'source', invoker?: EventTarget | null) {
+function openDetail(resumeId: string, action?: 'edit' | 'source', invoker?: EventTarget | null) {
   detailInvoker = invoker instanceof HTMLButtonElement ? invoker : undefined
   importing.value = false
-  const { mappingField, mappingTask, ...query } = route.query
+  const { mappingField, mappingTask, proof, fromTalent, ...query } = route.query
   void router.replace({ name: 'resumes', query: { ...query, id: resumeId, action } })
 }
 
@@ -349,8 +397,9 @@ async function closeBatches() {
             {{ row.issue.trim() }}
           </span>
           <small v-if="row.talentConstructionPath">
-            {{ resumeConstructionPathLabel(row.talentConstructionPath, Boolean(row.confirmedAt)) }}
+            {{ resumeConstructionPathLabel(row.talentConstructionPath, row.talentOutcome) }}
           </small>
+          <small v-else-if="row.status === 3">未关联人才</small>
         </div>
         <RecordTime v-else-if="column === 'createdAt'" :value="row.createdAt" />
         <RecordTime v-else-if="column === 'completedAt'" :value="row.parsedAt ?? ''" />
@@ -364,20 +413,12 @@ async function closeBatches() {
             详情
           </button>
           <button
-            v-if="row.status === 3 || row.status === 4 || row.status === 5"
+            v-if="row.status === 3"
             type="button"
             class="text-button"
             @click="openDetail(row.id, 'edit', $event.currentTarget)"
           >
             编辑
-          </button>
-          <button
-            v-if="row.status === 4 || row.status === 5"
-            type="button"
-            class="text-button"
-            @click="openDetail(row.id, 'review', $event.currentTarget)"
-          >
-            处理
           </button>
         </div>
       </template>
@@ -414,7 +455,7 @@ async function closeBatches() {
           :resume-id="detailId"
           :initial-action="detailAction"
           @close="closeDetail"
-          @changed="load()"
+          @changed="resumeChanged"
         />
       </template>
     </template>

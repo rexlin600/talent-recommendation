@@ -1,5 +1,6 @@
 import os
 import unittest
+from datetime import timedelta
 from unittest.mock import Mock, patch
 from uuid import uuid4
 
@@ -9,6 +10,8 @@ from pydantic import SecretStr
 from sqlalchemy import delete, select
 
 from app.apps.web.main import create_app
+from app.common.enums.job_enums import JobParseStatus, JobQualityStatus, JobStatus
+from app.common.util.database_util import database_now
 from app.core.config import Settings
 from app.core.database.engine import database_engine
 from app.dao.job.archive import JobDAO
@@ -26,7 +29,7 @@ from app.models.job import (
     job_portrait_requirement_evidence,
     job_portrait_requirement_term,
 )
-from app.models.knowledge import audit_kb_mapping_occurrence
+from app.models.knowledge import ops_kb_mapping_occurrence
 from app.models.system import sys_operation_log
 from app.schemas.job.archive import JobPublishResult
 from app.services.job.intake import JobIntake
@@ -43,7 +46,7 @@ def _recruiting_update(payload):
 
 
 class JobPublishRouteTests(unittest.TestCase):
-    def test_parse_snapshot_query_keeps_job_tenant_and_attempt_scope(self):
+    def test_parse_snapshot_query_keeps_job_and_attempt_scope(self):
         connection = Mock()
         dao = JobDAO(connection)
         dao.snapshot(7281, job_id=9152)
@@ -53,8 +56,6 @@ class JobPublishRouteTests(unittest.TestCase):
         self.assertIn("parse_snapshot.instance_id =", outer_where)
         self.assertIn("parse_snapshot.id =", outer_where)
         self.assertIn("parse_snapshot.status =", outer_where)
-        self.assertIn("job.tenant_id =", outer_where)
-        self.assertIn("parse_task.tenant_id =", outer_where)
         self.assertIsNotNone(
             next(
                 (
@@ -178,9 +179,9 @@ class JobAPIMySQLTests(unittest.TestCase):
                 )
             )
             conn.execute(
-                delete(audit_kb_mapping_occurrence).where(
-                    audit_kb_mapping_occurrence.c.subject_type == "job",
-                    audit_kb_mapping_occurrence.c.subject_id.in_(ids),
+                delete(ops_kb_mapping_occurrence).where(
+                    ops_kb_mapping_occurrence.c.subject_type == "job",
+                    ops_kb_mapping_occurrence.c.subject_id.in_(ids),
                 )
             )
             conn.execute(delete(job_portrait).where(job_portrait.c.job_id.in_(ids)))
@@ -621,8 +622,9 @@ class JobAPIMySQLTests(unittest.TestCase):
                 "profile": {"title": "覆盖当前"},
             },
         )
-        self.publish_one(job_id, changed["job"]["editToken"])
-        detail = self.request("GET", target)
+        self.publish_one(job_id, changed["job"]["editToken"], published=False)
+        self.change_status(changed, JobStatus.DRAFT, code=409)
+        detail = self.change_status(changed, JobStatus.RECRUITING)
         self.assertEqual(detail["profile"]["title"], revised_title)
         self.assertTrue(detail["job"]["archiveConfirmed"])
         self.assertEqual(detail["job"]["status"], 2)
@@ -639,7 +641,21 @@ class JobAPIMySQLTests(unittest.TestCase):
         )
         self.assertEqual(
             [row["action"] for row in activity[:4]],
-            ["publish_job", "edit_profile", "update_recruiting", "publish_job"],
+            [
+                "reopen_job",
+                "edit_profile",
+                "update_recruiting",
+                "publish_job",
+            ],
+        )
+
+    def change_status(self, detail, status, *, code=200):
+        item = detail["job"]
+        return self.request(
+            "PUT",
+            f"/v1/jobs/{item['id']}/facts",
+            code=code,
+            json={"editToken": item["editToken"], "recruiting": {"status": status}},
         )
 
     def publish_one(self, job_id, token, *, published=True):
@@ -652,6 +668,137 @@ class JobAPIMySQLTests(unittest.TestCase):
         self.assertEqual(
             (results[0]["jobId"], results[0]["published"]), (job_id, published)
         )
+
+    def test_parse_tabs_and_publication_follow_the_latest_current_input_attempt(self):
+        draft = self.paste_and_save(
+            {"requestKey": self.key, "profile": {"title": self.key}}
+        )
+        job_id = draft["job"]["id"]
+        token = draft["job"]["editToken"]
+        actor = self.job_service.actor
+        self.assertIsNone(draft["job"]["publishBlocker"])
+
+        def retry():
+            with self.engine.begin() as conn:
+                return JobDAO(conn).retry_parse(
+                    int(draft["selectedSourceId"]), "retry", actor
+                )
+
+        def search(**filters):
+            return self.request("GET", "/v1/jobs", params={"q": self.key, **filters})
+
+        def blocked(expected, state=JobStatus.FAILED):
+            detail = self.request("GET", f"/v1/jobs/{job_id}")
+            self.assertEqual(detail["job"]["latestParseStatus"], expected)
+            self.assertEqual(detail["job"]["status"], state)
+            self.assertEqual(detail["job"]["allowedTransitions"], [])
+            with self.engine.connect() as conn:
+                self.assertEqual(JobDAO(conn).get(int(job_id)).status, state)
+            page = search(status=state)
+            self.assertEqual(page["list"], [detail["job"]])
+            self.assertEqual(page["statusCounts"][str(int(state))], 1)
+            self.assertEqual(sum(page["statusCounts"].values()), 1)
+            self.assertTrue(detail["job"]["hasArchive"])
+            self.assertTrue(detail["job"]["publishBlocker"])
+            self.publish_one(job_id, detail["job"]["editToken"], published=False)
+            self.change_status(detail, JobStatus.DRAFT, code=409)
+            self.change_status(detail, JobStatus.RECRUITING, code=409)
+            self.assertEqual(self.request("GET", f"/v1/jobs/{job_id}"), detail)
+
+        self.request(
+            "GET", "/v1/jobs", params={"status": 1, "parseStatus": 1}, code=422
+        )
+        task_id = retry()
+        pending = search(parseStatus=1)
+        self.assertEqual(pending["total"], 1)
+        self.assertEqual(pending["list"][0]["id"], job_id)
+        self.assertEqual(pending["parseStatusCounts"], {"1": 1, "2": 0})
+        self.assertEqual(pending["statusCounts"]["1"], 0)
+        self.assertEqual(search(status=1)["total"], 0)
+        self.assertEqual(search()["total"], 1)
+        blocked(JobParseStatus.PENDING, JobStatus.PENDING)
+        with self.engine.begin() as conn:
+            now = database_now(conn)
+            self.assertTrue(
+                JobDAO(conn).claim_task(task_id, actor, now, now + timedelta(minutes=1))
+            )
+        self.assertEqual(search(parseStatus=1)["total"], 0)
+        running = search(parseStatus=2)
+        self.assertEqual(running["parseStatusCounts"], {"1": 0, "2": 1})
+        self.assertEqual(running["list"][0]["id"], job_id)
+        blocked(JobParseStatus.RUNNING, JobStatus.PARSING)
+        with self.engine.begin() as conn:
+            self.assertTrue(
+                JobDAO(conn).finish_task(
+                    task_id, actor, database_now(conn), failure_code="TEST_FAILED"
+                )
+            )
+        blocked(JobParseStatus.FAILED)
+        task_id = retry()
+        with self.engine.begin() as conn:
+            self.assertTrue(JobDAO(conn).cancel_attempt(int(job_id), task_id, actor))
+        blocked(JobParseStatus.CANCELLED)
+        for quality in (JobQualityStatus.BLOCKED, JobQualityStatus.PASSED):
+            task_id = retry()
+            with self.engine.begin() as conn:
+                dao = JobDAO(conn)
+                now = database_now(conn)
+                self.assertTrue(
+                    dao.claim_task(task_id, actor, now, now + timedelta(minutes=1))
+                )
+                self.assertTrue(
+                    dao.finish_task(
+                        task_id, actor, now, parsed_json={}, quality_status=quality
+                    )
+                )
+            if quality == JobQualityStatus.BLOCKED:
+                blocked(JobParseStatus.SUCCEEDED)
+        completed = search(status=1)
+        self.assertEqual(completed["total"], 1)
+        self.assertEqual(completed["parseStatusCounts"], {"1": 0, "2": 0})
+        self.assertIsNone(completed["list"][0]["publishBlocker"])
+        self.publish_one(job_id, token, published=False)
+        self.publish_one(job_id, completed["list"][0]["editToken"])
+
+    def test_only_paused_and_closed_jobs_can_reopen_without_batch_publication(self):
+        detail = self.paste_and_save(
+            {"requestKey": self.key, "profile": {"title": self.key}}
+        )
+        self.assertEqual(detail["job"]["allowedTransitions"], [JobStatus.RECRUITING])
+        for state in set(JobStatus) - {JobStatus.DRAFT, JobStatus.RECRUITING}:
+            self.change_status(detail, state, code=409)
+        detail = self.change_status(detail, JobStatus.RECRUITING)
+        for state in (JobStatus.PAUSED, JobStatus.CLOSED, JobStatus.FILLED):
+            self.assertEqual(detail["job"]["allowedTransitions"], [3, 4, 5])
+            self.change_status(detail, JobStatus.DRAFT, code=409)
+            detail = self.change_status(detail, state)
+            item = detail["job"]
+            self.assertEqual(item["status"], state)
+            ended = self.request(
+                "GET", "/v1/jobs", params={"q": self.key, "status": "ended"}
+            )
+            self.assertEqual(ended["total"], 1)
+            self.assertEqual(ended["list"], [item])
+            self.assertTrue(item["publishBlocker"])
+            self.publish_one(item["id"], item["editToken"], published=False)
+            self.change_status(detail, JobStatus.DRAFT, code=409)
+            if state == JobStatus.FILLED:
+                self.assertEqual(item["allowedTransitions"], [])
+                self.change_status(detail, JobStatus.RECRUITING, code=409)
+                with self.assertRaises(BusinessError):
+                    self.job_service.intake.retry(
+                        int(item["id"]), int(detail["selectedSourceId"])
+                    )
+            else:
+                self.assertEqual(item["allowedTransitions"], [JobStatus.RECRUITING])
+                detail = self.change_status(detail, JobStatus.RECRUITING)
+                self.assertEqual(detail["job"]["status"], JobStatus.RECRUITING)
+                self.assertEqual(
+                    self.request(
+                        "GET", "/v1/jobs", params={"q": self.key, "status": "ended"}
+                    )["total"],
+                    0,
+                )
 
     def test_publish_queues_the_current_facts_and_batch_keeps_per_job_results(self):
         service = self.job_service
@@ -690,7 +837,22 @@ class JobAPIMySQLTests(unittest.TestCase):
         self.assertIsNone(self.request("GET", portrait))
         service.dispatch_portraits.assert_not_called()
 
-        self.publish_one(job_id, token)
+        missing = "9223372036854775807"
+        results = self.request(
+            "POST",
+            "/v1/jobs/publish",
+            json={
+                "jobs": [
+                    {"jobId": missing, "editToken": 1},
+                    {"jobId": job_id, "editToken": token},
+                ]
+            },
+        )
+        self.assertEqual(
+            [(item["jobId"], item["published"]) for item in results],
+            [(missing, False), (job_id, True)],
+        )
+        self.assertIn("岗位不存在", results[0]["message"])
         active = self.request("GET", target)
         self.assertEqual(active["job"]["status"], 2)
         self.assertTrue(active["job"]["archiveConfirmed"])
@@ -702,7 +864,8 @@ class JobAPIMySQLTests(unittest.TestCase):
         )
         with self.engine.connect() as connection:
             first_facts = connection.scalar(profile_facts)
-        self.publish_one(job_id, token)
+        self.publish_one(job_id, token, published=False)
+        self.publish_one(job_id, active["job"]["editToken"], published=False)
         service.dispatch_portraits.assert_called_once_with(int(job_id))
 
         self.request(
@@ -733,8 +896,8 @@ class JobAPIMySQLTests(unittest.TestCase):
                 {"editToken": active["job"]["editToken"], "status": 3}
             ),
         )
-        self.publish_one(job_id, paused["job"]["editToken"])
-        resumed = self.request("GET", target)
+        self.publish_one(job_id, paused["job"]["editToken"], published=False)
+        resumed = self.change_status(paused, JobStatus.RECRUITING)
         self.assertEqual(self.request("GET", portrait), first_portrait)
         self.assertEqual(resumed["job"]["openHeadcount"], 3)
         self.assertEqual(
@@ -753,29 +916,14 @@ class JobAPIMySQLTests(unittest.TestCase):
             facts,
             json={
                 "editToken": paused["job"]["editToken"],
-                "profile": {"title": "重新发布岗位"},
+                "profile": {"title": "重新开启岗位"},
             },
         )
         self.assertFalse(edited["job"]["archiveConfirmed"])
         self.assertIsNone(self.request("GET", portrait))
         service.dispatch_portraits.reset_mock()
-        missing = "9223372036854775807"
-        results = self.request(
-            "POST",
-            "/v1/jobs/publish",
-            json={
-                "jobs": [
-                    {"jobId": missing, "editToken": 1},
-                    {"jobId": job_id, "editToken": edited["job"]["editToken"]},
-                ]
-            },
-        )
-        self.assertEqual(
-            [(item["jobId"], item["published"]) for item in results],
-            [(missing, False), (job_id, True)],
-        )
-        self.assertIn("岗位不存在", results[0]["message"])
-        published = self.request("GET", target)
+        self.publish_one(job_id, edited["job"]["editToken"], published=False)
+        published = self.change_status(edited, JobStatus.RECRUITING)
         self.assertEqual(published["job"]["status"], 2)
         self.assertTrue(published["job"]["archiveConfirmed"])
         next_portrait = self.request("GET", portrait)

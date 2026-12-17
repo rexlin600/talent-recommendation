@@ -7,6 +7,7 @@ from sqlalchemy.engine import URL, make_url
 
 from app.common.constants.resume_constants import DEFAULT_RESUME_ACTOR
 from app.common.enums.storage_enums import ObjectStoreProvider
+from app.core.vector.schema import CONTENT_VERSION
 from app.exception.errors import MissingSetting
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
@@ -38,6 +39,20 @@ class Settings(BaseSettings):
     )
     recommendation_es_shards: int = Field(default=1, ge=1, le=1024)
     recommendation_es_batch_size: int = Field(default=200, ge=1, le=2000)
+    # This workbench has one trusted service actor. Never trust client-supplied roles.
+    recommendation_query_timeout_ms: int = Field(default=5000, ge=100, le=20000)
+    recommendation_decision_workers: int = Field(default=6, ge=1, le=32)
+    recommendation_decision_timeout_seconds: float = Field(default=25, gt=0, le=180)
+    recommendation_batch_seconds: int = Field(default=600, ge=10, le=3600)
+    recommendation_run_ttl_seconds: int = Field(default=1800, ge=60, le=86400)
+    recommendation_parallel_job_ids: str = Field(
+        default="*", pattern=r"^(?:\*|-|[1-9]\d*(?:,[1-9]\d*)*)$"
+    )
+    recommendation_condition_queries_enabled: bool = True
+    recommendation_temporary_vectors_enabled: bool = True
+    talent_fact_publication_enabled: bool = True
+    recommendation_score_actors: str = DEFAULT_RESUME_ACTOR
+    talent_fact_review_actors: str = DEFAULT_RESUME_ACTOR
     recommendation_vector_enabled: bool = False
     recommendation_vector_backend: Literal["milvus"] = "milvus"
     recommendation_vector_timeout_ms: int = Field(default=320, ge=20, le=5000)
@@ -66,7 +81,7 @@ class Settings(BaseSettings):
         "https://dashscope.aliyuncs.com/compatible-mode/v1"
     )
     dashscope_http_base_url: str = "https://dashscope.aliyuncs.com/api/v1"
-    dashscope_chat_model: str = "qwen-plus"
+    dashscope_chat_model: str = "qwen3.8-flash"
     dashscope_vision_model: str = "qwen3-vl-plus"
     dashscope_embedding_model: str = "text-embedding-v4"
     dashscope_embedding_dimension: int = Field(default=1024, gt=0)
@@ -95,10 +110,10 @@ class Settings(BaseSettings):
     knowledge_governance_mode: Literal["off", "shadow", "live"] = "live"
     knowledge_model_review_enabled: bool = True
     knowledge_review_model: str = "qwen3.8-flash"
-    knowledge_verify_model: str = "qwen-plus"
-    knowledge_arbitration_model: str = "qwen-max"
+    knowledge_verify_model: str = "deepseek-v4.1-flash-1214"
+    knowledge_arbitration_model: str = "qwen3.8-flash"
     knowledge_web_search_enabled: bool = True
-    knowledge_search_model: str = "qwen-plus"
+    knowledge_search_model: str = "qwen3.8-flash"
     knowledge_review_concurrency: int = Field(default=4, ge=1, le=16)
     knowledge_refresh_enabled: bool = True
 
@@ -118,7 +133,7 @@ class Settings(BaseSettings):
     # Domain publication can run while online semantic retrieval stays disabled.
     vector_index_enabled: bool = False
     vector_embedding_version: str = Field(
-        default="whole_v2", pattern=r"^[a-zA-Z0-9_.-]{1,64}$"
+        default=CONTENT_VERSION, pattern=r"^[a-zA-Z0-9_.-]{1,64}$"
     )
     milvus_uri: str = "http://127.0.0.1:19530"
     milvus_token: SecretStr | None = None
@@ -126,10 +141,10 @@ class Settings(BaseSettings):
         default="talent_recommendation", pattern=r"^[a-zA-Z_][a-zA-Z0-9_]{0,127}$"
     )
     milvus_talent_collection: str = Field(
-        default="talent_vector_v2", pattern=r"^[a-zA-Z_][a-zA-Z0-9_]{0,127}$"
+        default="talent_vector", pattern=r"^[a-zA-Z_][a-zA-Z0-9_]{0,127}$"
     )
     milvus_job_collection: str = Field(
-        default="job_vector_v2", pattern=r"^[a-zA-Z_][a-zA-Z0-9_]{0,127}$"
+        default="job_vector", pattern=r"^[a-zA-Z_][a-zA-Z0-9_]{0,127}$"
     )
     milvus_timeout_seconds: float = Field(default=10.0, gt=0, allow_inf_nan=False)
 

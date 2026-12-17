@@ -11,6 +11,7 @@ from app.common.util.resume_text_util import resume_lookup_key as key
 from app.dao.knowledge.catalog import catalog_table
 from app.models.talent import talent
 from app.services.knowledge.skill_review import current_skill_sources
+from app.services.knowledge.source_review_routing import has_manual_edit_protection
 
 ACTOR = "kb-judge"
 
@@ -55,14 +56,14 @@ SELECT o.id,o.status,o.term_key,o.subject_type,o.subject_id,o.source_resume_id,o
 o.context,o.original,o.catalog,o.qualifiers,o.job_portrait_token,a.revision,
 p.profile_version,coalesce(r.id,o.subject_id) as source_owner,r.status as resume_status,
 a.confirmed_at,a.manual_profile_protection,jr.use_gate,jr.adjustment,jr.enabled
-FROM audit_kb_mapping_occurrence o
+FROM ops_kb_mapping_occurrence o
 LEFT JOIN resume r ON o.subject_type<>'job' AND r.id=coalesce(o.source_resume_id,o.subject_id) AND r.is_deleted=0
 LEFT JOIN resume_archive_state a ON a.resume_id=r.id
 LEFT JOIN talent_portrait p ON o.subject_type='talent' AND p.talent_id=o.subject_id AND p.is_deleted=0 AND p.state=2
 LEFT JOIN talent t ON t.id=p.talent_id AND t.state=1 AND t.is_deleted=0
 LEFT JOIN talent_resume tr ON tr.talent_id=t.id AND tr.resume_id=r.id AND tr.is_deleted=0
-LEFT JOIN job j ON o.subject_type='job' AND j.id=o.subject_id AND j.is_deleted=0
-LEFT JOIN job_basic jb ON jb.job_id=j.id AND jb.is_deleted=0 AND jb.status=2
+LEFT JOIN job j ON o.subject_type='job' AND j.id=o.subject_id AND j.is_deleted=0 AND j.status=2
+LEFT JOIN job_basic jb ON jb.job_id=j.id AND jb.is_deleted=0
 LEFT JOIN job_portrait jp ON jp.job_id=j.id AND jp.facts_token=j.facts_token AND jp.state=3
  AND jp.is_deleted=0 AND jp.change_token=o.job_portrait_token
 LEFT JOIN job_portrait_requirement jr ON jr.id=o.job_requirement_id AND jr.portrait_token=jp.change_token AND jr.is_deleted=0
@@ -85,12 +86,7 @@ def _business(c, ids=None, lock=False):
         sql += " FOR UPDATE"
     for r in c.execute(text(sql), args).mappings():
         subject = r["subject_type"]
-        if subject != "job" and r["manual_profile_protection"] not in (
-            None,
-            "null",
-            "{}",
-            {},
-        ):
+        if subject != "job" and has_manual_edit_protection(r["manual_profile_protection"]):
             continue
         relation = (
             ("hard" if r["use_gate"] else "requirement")

@@ -18,7 +18,7 @@ class TalentDirectoryFieldsTests(unittest.TestCase):
         self.connection = self.enterContext(self.engine.connect())
         for statement in (
             """CREATE TABLE talent (
-                id INTEGER PRIMARY KEY, resume_primary_id INTEGER, tenant_id INTEGER DEFAULT 0,
+                id INTEGER PRIMARY KEY, resume_primary_id INTEGER,
                 state INTEGER DEFAULT 1, retention_until DATE, is_deleted INTEGER DEFAULT 0,
                 job_search_status INTEGER DEFAULT 0, version INTEGER DEFAULT 1,
                 job_search_status_source INTEGER, job_search_status_at DATETIME,

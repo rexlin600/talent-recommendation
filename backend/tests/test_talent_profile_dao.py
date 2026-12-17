@@ -12,7 +12,7 @@ from app.core.database.engine import database_engine
 from app.dao.talent import profile as dao
 from app.dao.talent.construction import mark_revised_source_pending
 from app.models import resume as r
-from app.models.knowledge import audit_kb_mapping_occurrence
+from app.models.knowledge import ops_kb_mapping_occurrence
 from app.models.talent import (
     talent,
     talent_portrait,
@@ -326,7 +326,7 @@ class PortraitDAOMySQLTests(unittest.TestCase):
                 if model not in (dao._awards, dao._certificates, dao._evaluations)
             ),
             talent_portrait_supplement,
-            audit_kb_mapping_occurrence,
+            ops_kb_mapping_occurrence,
         ]
         for name in [model.name for model in models] + ["kb_skill"]:
             ddl = self.c.exec_driver_sql(f"SHOW CREATE TABLE `{name}`").one()[1]

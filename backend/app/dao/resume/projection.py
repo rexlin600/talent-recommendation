@@ -1,7 +1,6 @@
 """SQL projections and filters for the resume archive."""
 
 from collections import defaultdict
-from datetime import date
 
 from sqlalchemy import (
     and_,
@@ -12,15 +11,13 @@ from sqlalchemy import (
     select,
 )
 
-from app.common.constants.resume_constants import RESUME_DOMAIN
-from app.common.enums.resume_enums import ParseStatus, ResumeStatus
+from app.common.enums.resume_enums import ResumeStatus
 from app.common.util.datetime_util import database_time
 from app.common.util.resume_education_order import education_recency_order
 from app.dao.resume.contacts import phone_hash_matches
 from app.dao.talent.sources import primary_resume_source
 from app.models import resume as model
 from app.models.parsing import ParseBatchType
-from app.models.system import sys_operation_log
 from app.models.talent import talent, talent_resume
 from app.schemas.resume.request import ResumeSearch
 
@@ -115,41 +112,16 @@ def _keyword_work_match(columns, query):
 
 def _work_duration_months():
     basic = model.resume_basic.c
-    work = model.resume_work_experience.c
-    today = func.current_date()
-    current_month = func.year(today) * 12 + func.month(today)
-    stored_start = basic.work_start_year * 12 + func.coalesce(basic.work_start_month, 1)
-    earliest_work_month = (
-        select(func.min(func.year(work.start_date) * 12 + func.month(work.start_date)))
-        .where(
-            work.resume_id == model.resume.c.id,
-            work.is_deleted == 0,
-            work.start_date.between(date(1900, 1, 1), today),
-        )
-        .correlate(model.resume)
-        .scalar_subquery()
-    )
-    first_work_month = func.coalesce(
-        case(
-            (
-                and_(basic.work_start_year >= 1900, stored_start <= current_month),
-                stored_start,
-            ),
-        ),
-        earliest_work_month,
-    )
+    # A first job date alone says nothing about later gaps in employment.
     return func.coalesce(
         func.round(basic.work_duration_years * 12),
         basic.total_work_months,
-        current_month - first_work_month,
     )
 
 
-def resume_search_projection(*, include_talent: bool = False):
+def latest_resume_parse_id():
     resume = model.resume
-    basic = model.resume_basic
-    latest = model.resume_parse_task.alias("latest_parse_task")
-    latest_id = (
+    return (
         select(model.resume_parse_task.c.id)
         .where(
             model.resume_parse_task.c.resume_id == resume.c.id,
@@ -161,17 +133,14 @@ def resume_search_projection(*, include_talent: bool = False):
         .correlate(resume)
         .scalar_subquery()
     )
+
+
+def resume_search_projection(*, include_talent: bool = False):
+    resume = model.resume
+    basic = model.resume_basic
+    latest = model.resume_parse_task.alias("latest_parse_task")
+    latest_id = latest_resume_parse_id()
     parsed = latest.c.finished_at
-    snapshot = model.resume_parse_snapshot.alias("resume_review_snapshot")
-    operation = sys_operation_log.c
-    manual_review_issue = (
-        select(case((operation.action == "保留待复核", operation.reason)))
-        .where(operation.domain == RESUME_DOMAIN, operation.subject_id == resume.c.id)
-        .order_by(operation.id.desc())
-        .limit(1)
-        .correlate(resume)
-        .scalar_subquery()
-    )
     source = model.resume_archive_source.outerjoin(
         basic, and_(basic.c.resume_id == resume.c.id, basic.c.is_deleted == 0)
     ).outerjoin(
@@ -183,19 +152,6 @@ def resume_search_projection(*, include_talent: bool = False):
         ),
     )
     status_source = source.outerjoin(
-        snapshot,
-        and_(
-            resume.c.status == ResumeStatus.REVIEW,
-            snapshot.c.id
-            == func.coalesce(
-                model.resume_archive_state.c.backfill_review_task_id,
-                case((latest.c.status == ParseStatus.SUCCEEDED, latest.c.id)),
-            ),
-            snapshot.c.is_deleted == 0,
-            snapshot.c.batch_type == ParseBatchType.RESUME,
-            snapshot.c.has_result == 1,
-        ),
-    ).outerjoin(
         talent_resume,
         and_(talent_resume.c.resume_id == resume.c.id, talent_resume.c.is_deleted == 0),
     )
@@ -208,7 +164,6 @@ def resume_search_projection(*, include_talent: bool = False):
                 talent,
                 and_(
                     owner.id == talent_resume.c.talent_id,
-                    owner.tenant_id == 0,
                     owner.is_deleted == 0,
                     or_(
                         owner.retention_until.is_(None),
@@ -266,8 +221,6 @@ def resume_search_projection(*, include_talent: bool = False):
         latest.c.mapping_token_usage,
         latest.c.status.label("parse_status"),
         latest.c.failure_reason.label("parse_issue"),
-        snapshot.c.parsed_json["warnings"].label("review_warnings"),
-        manual_review_issue.label("manual_review_issue"),
         talent_resume.c.bind_method,
         talent_resume.c.bind_reason,
         *talent_fields,
@@ -283,6 +236,19 @@ def resume_search_filters(
     work = model.resume_work_experience
     intent = model.resume_intent
     parts = [r.is_deleted == 0]
+    if params.talent_linked is not None:
+        linked = (
+            exists()
+            .where(talent_resume.c.resume_id == r.id, talent_resume.c.is_deleted == 0)
+            .correlate(model.resume)
+        )
+        parts.extend(
+            (
+                r.status == ResumeStatus.PARSED,
+                model.resume_archive_state.c.confirmed_at.is_not(None),
+                linked if params.talent_linked else ~linked,
+            )
+        )
     if params.channel_code is not None:
         parts.append(r.channel_code == params.channel_code)
     if params.city:
@@ -309,7 +275,6 @@ def resume_search_filters(
                     talent_resume.c.is_deleted == 0,
                     talent.c.is_deleted == 0,
                     talent.c.state == 1,
-                    talent.c.tenant_id == 0,
                     talent.c.job_search_status == params.job_search_status,
                 )
             ).correlate(model.resume)

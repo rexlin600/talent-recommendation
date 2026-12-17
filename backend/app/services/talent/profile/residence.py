@@ -5,6 +5,7 @@ from weakref import WeakKeyDictionary
 
 from sqlalchemy import inspect
 
+from app.common.util.region_util import MUNICIPALITIES
 from app.common.util.resume_text_util import resume_lookup_key
 from app.services.job.knowledge import JobRegions, work_area_city_code
 from app.services.resume.dictionary import _entry_names
@@ -15,7 +16,6 @@ _AMBIGUOUS = re.compile(
     r"[、，,;；|]|或|期望|意向|户籍|籍贯|准备|计划|曾住|出差|搬迁|不限"
 )
 _STREET = ("路", "街", "大街", "大道", "大厦", "广场")
-_MUNICIPALITIES = {"110000", "120000", "310000", "500000"}
 # Capture one labelled cell only. Bare addresses, place of origin, expected
 # cities, and a location on the next line are not evidence of current residence.
 _CURRENT = re.compile(
@@ -89,7 +89,7 @@ def _identify(regions, label):
         # A municipality is itself a city. An incomplete county dictionary
         # must not redirect “重庆 江北区” to a district in a different province.
         if (
-            first in _MUNICIPALITIES
+            first in MUNICIPALITIES
             and re.fullmatch(r"[^省市区县/ ]{1,10}[区县]", suffix)
             and not _other_city(regions, suffix, first)
         ):
@@ -113,7 +113,7 @@ def _identify(regions, label):
     regions.resolve(area)
     code = work_area_city_code(area)
     city = regions.regions.get(code)
-    if not city or (code.endswith("0000") and code not in _MUNICIPALITIES):
+    if not city or (code.endswith("0000") and code not in MUNICIPALITIES):
         return None
     parents = {""}
     if province := regions.regions.get(city["parent_code"]):

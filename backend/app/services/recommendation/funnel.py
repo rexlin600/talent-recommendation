@@ -3,6 +3,7 @@
 from dataclasses import dataclass, field
 from time import perf_counter
 
+from app.common.util.work_duration import possible_work_months
 from app.schemas.recommendation.workspace import PrefilterReason, RecommendationFunnel
 from app.services.recommendation.demographic_qualification import (
     compare_demographic,
@@ -276,7 +277,12 @@ def _conflict(rule, index, basics, today):
         if threshold is None and rule.years is not None:
             threshold = rule.years * 12
         if threshold is not None and months is not None:
-            return months > threshold if rule.maximum else months < threshold
+            if rule.maximum:
+                return months > threshold
+            return (
+                possible_work_months(months, index.get("ongoing_confirmed_ym"), today)
+                < threshold
+            )
     return False
 
 

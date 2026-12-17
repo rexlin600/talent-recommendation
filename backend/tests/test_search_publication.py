@@ -93,7 +93,7 @@ class ConsumerTests(TestCase):
         self.assertEqual(streams.consume(None, self.settings)["acknowledged"], 2)
         self.es.assert_called_once_with(None, self.settings, domain="job", owners=[5])
         self.vector.assert_called_once_with(
-            None, self.settings, domain="job", owners=[5]
+            None, self.settings, domain="job", owners=[5], previous_resume_ids=()
         )
         self.pipe.xack.assert_called_once_with(
             "test:search:job", streams.GROUP, b"1-0", b"2-0"
@@ -154,14 +154,14 @@ class VectorDeliveryTests(TestCase):
         self.vectors = Mock()
         self.doc = {
             "talent_id": 1,
-            "tenant_id": 0,
             "generation": 1,
             "source_key": "abc",
+            "source_resume_ids": [11],
             "active": True,
             "vector_count": 1,
         }
         self.row = prepare_row(self.store.settings, "talent", segment())
-        self.hit = {"_id": "0:1", "_source": self.doc, "found": True}
+        self.hit = {"_id": "1", "_source": self.doc, "found": True}
         self.store.client.mget.return_value = {"docs": [self.hit]}
         self.inputs = self.enterContext(
             patch.object(vector_sync, "vector_inputs", return_value=[segment()])
@@ -191,18 +191,46 @@ class VectorDeliveryTests(TestCase):
 
     def test_incomplete_read_does_not_withdraw(self):
         self.store.client.mget.return_value = {
-            "docs": [{"_id": "0:1", "error": "timeout"}]
+            "docs": [{"_id": "1", "error": "timeout"}]
         }
         with self.assertRaises(vector_sync.VectorError):
             self.deliver()
         self.vectors.withdraw.assert_not_called()
 
-    def test_orphan_is_removed_after_explicit_absence_and_verified(self):
-        self.store.client.mget.return_value = {"docs": [{"_id": "0:1", "found": False}]}
-        self.vectors.query.side_effect = [[self.row], []]
+    def test_extra_experience_is_removed_without_touching_current_ones(self):
+        old = prepare_row(self.store.settings, "talent", segment(experience_id=12))
+        self.vectors.query.side_effect = [[self.row, old], [self.row]]
         self.deliver()
-        self.vectors.withdraw.assert_called_once_with("talent", 0, 1, generation=1)
+        self.vectors.withdraw.assert_called_once_with("talent", {old["id"]})
+        self.vectors.upsert.assert_not_called()
         self.assertEqual(self.counts["vector_owners"], 1)
+
+    def test_orphan_removal_preserves_transferred_resumes(self):
+        self.store.client.search.return_value = {
+            "_shards": {"failed": 0},
+            "hits": {
+                "total": {"value": 1, "relation": "eq"},
+                "hits": [{"_source": {"source_resume_ids": [14]}}],
+            },
+        }
+        self.vectors.query.side_effect = [[self.row], []]
+        vector_sync._retire_orphans(
+            self.store, self.vectors, {11, 14}, self.counts, 32, None
+        )
+        self.assertEqual(self.vectors.query.call_args_list[0].args[1], {11})
+        self.vectors.withdraw.assert_called_once_with("talent", [self.row["id"]])
+        self.assertEqual(self.counts["vector_owners"], 1)
+
+    def test_partial_ownership_search_cannot_retire_orphans(self):
+        self.store.client.search.return_value = {
+            "_shards": {"failed": 0},
+            "hits": {"total": {"relation": "gte", "value": 0}, "hits": []},
+        }
+        with self.assertRaises(vector_sync.VectorError):
+            vector_sync._retire_orphans(
+                self.store, self.vectors, {11}, self.counts, 32, None
+            )
+        self.vectors.withdraw.assert_not_called()
 
     def test_readback_mismatch_is_never_accepted(self):
         self.vectors.query.return_value = []

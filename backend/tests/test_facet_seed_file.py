@@ -15,7 +15,7 @@ class CodeRegistryTests(unittest.TestCase):
             Path(__file__).resolve().parents[2] / "docs/schema/5. schema_kb.sql"
         ).read_text()
         self.assertEqual(
-            set(re.findall("CREATE TABLE (kb_\\w+)", sql)),
+            set(re.findall("CREATE TABLE `?(kb_\\w+)", sql)),
             {v.name for v in CATALOGS.values()},
         )
         self.assertEqual(len(CATALOGS), 10)

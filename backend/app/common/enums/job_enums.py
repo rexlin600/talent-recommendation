@@ -2,13 +2,16 @@ from enum import IntEnum
 
 
 class JobStatus(IntEnum):
-    """招聘状态 1 草稿、2 招聘中、3 暂停、4 已关闭、5 已满员"""
+    """岗位状态 1 草稿、2 招聘中、3 暂停、4 已关闭、5 已满员、6 待解析、7 解析中、8 解析失败"""
 
     DRAFT = 1
     RECRUITING = 2
     PAUSED = 3
     CLOSED = 4
     FILLED = 5
+    PENDING = 6
+    PARSING = 7
+    FAILED = 8
 
 
 class JobParseStatus(IntEnum):

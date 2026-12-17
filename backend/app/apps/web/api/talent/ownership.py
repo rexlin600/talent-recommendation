@@ -7,6 +7,7 @@ from app.apps.web.api.parameters import ResumeId
 from app.common.util.request_util import RequestId
 from app.schemas.common.response import ApiResponse, ErrorDetails
 from app.schemas.resume.request import (
+    CreateLinkedTalent,
     IdentityMatchPermission,
     LinkTalent,
     ResumeAction,
@@ -48,11 +49,11 @@ def set_resume_identity_match_permission(
 )
 def link_resume_talent(
     resume_id: ResumeId,
-    body: LinkTalent,
+    body: LinkTalent | CreateLinkedTalent,
     service: Service,
     request_id: RequestId,
 ) -> ApiResponse[ResumeDetail]:
-    """指定要关联的人才 ID 并提交本次归属决定。"""
+    """传 talentId 关联已有档案，或传 mode=new 新建人才并转移当前简历。"""
     return ApiResponse[ResumeDetail].ok(
         service.link_talent(resume_id, body), request_id
     )

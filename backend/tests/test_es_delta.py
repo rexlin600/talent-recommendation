@@ -27,7 +27,7 @@ class SourceVersionTests(unittest.TestCase):
 
     def test_embedding_space_invalidates_jobs_and_talents_without_source_changes(self):
         self.sql(
-            "CREATE TABLE audit_kb_mapping_occurrence (id INTEGER PRIMARY KEY,subject_type,subject_id,reference,source_field,context,path DEFAULT 'mention.raw',catalog DEFAULT 'skill',is_active DEFAULT 1,status DEFAULT 'mapped',source_hash)"
+            "CREATE TABLE ops_kb_mapping_occurrence (id INTEGER PRIMARY KEY,subject_type,subject_id,reference,source_field,context,path DEFAULT 'mention.raw',catalog DEFAULT 'skill',is_active DEFAULT 1,status DEFAULT 'mapped',source_hash)"
         )
         self.sql(
             "CREATE TABLE kb_skill (concept_code,concept_name,aliases,skill_kind,state,updated_at,is_deleted,catalog_revision DEFAULT 0)"
@@ -62,11 +62,11 @@ class SourceVersionTests(unittest.TestCase):
             self.assertNotEqual(previous[0], released[0])
             self.assertNotEqual(previous[1], released[1])
             for statement in (
-                "INSERT INTO audit_kb_mapping_occurrence(subject_type,subject_id,reference,source_field,context) VALUES ('talent',2,'S','work','销售')",
+                "INSERT INTO ops_kb_mapping_occurrence(subject_type,subject_id,reference,source_field,context) VALUES ('talent',2,'S','work','销售')",
                 "INSERT INTO kb_skill VALUES ('S','销售',NULL,'SKILL',3,NULL,0,0)",
                 "UPDATE kb_skill SET state=1",
                 "UPDATE kb_skill SET aliases='[\"销售顾问\"]'",
-                "UPDATE audit_kb_mapping_occurrence SET context='渠道销售'",
+                "UPDATE ops_kb_mapping_occurrence SET context='渠道销售'",
             ):
                 before = keys()
                 self.sql(statement)
@@ -78,33 +78,34 @@ class SourceVersionTests(unittest.TestCase):
     ):
         for statement in (
             (
-                "CREATE TABLE job (id,tenant_id,is_deleted,facts_token,change_token,"
-                "parse_snapshot_id,confirmed_at,valid_until)"
+                "CREATE TABLE job (id,is_deleted,facts_token,change_token,"
+                "parse_snapshot_id,confirmed_at,valid_until,status)"
             ),
             (
-                "CREATE TABLE job_basic (job_id,status,is_deleted,updated_at,"
+                "CREATE TABLE job_basic (job_id,is_deleted,updated_at,"
                 "planned_headcount,open_headcount)"
             ),
             (
                 "CREATE TABLE job_portrait (id,job_id,facts_token,change_token,facet_version,"
                 "lexicon_version,is_deleted,updated_at)"
             ),
+            "CREATE TABLE job_recommend_policy (job_id,policy_version,is_deleted)",
             "CREATE TABLE job_portrait_requirement (id,job_profile_id,portrait_token,is_deleted)",
             (
                 "CREATE TABLE job_portrait_requirement_term (requirement_id,catalog,kind,"
                 "concept_ref,concept_code,is_deleted)"
             ),
-            "CREATE TABLE audit_kb_mapping_occurrence (id INTEGER PRIMARY KEY,subject_type,subject_id,reference,source_field,context,path DEFAULT 'mention.raw',catalog DEFAULT 'skill',is_active DEFAULT 1,status DEFAULT 'mapped',source_hash)",
+            "CREATE TABLE ops_kb_mapping_occurrence (id INTEGER PRIMARY KEY,subject_type,subject_id,reference,source_field,context,path DEFAULT 'mention.raw',catalog DEFAULT 'skill',is_active DEFAULT 1,status DEFAULT 'mapped',source_hash)",
             "CREATE TABLE kb_skill (concept_code,state,is_deleted,updated_at,catalog_revision DEFAULT 0)",
             (
-                "INSERT INTO job VALUES (1,0,0,3,1,10,NULL,NULL), (2,0,0,4,2,11,NULL,NULL),"
-                "(3,1,0,1,1,12,NULL,NULL)"
+                "INSERT INTO job VALUES (1,0,3,1,10,NULL,NULL,2), (2,0,4,2,11,NULL,NULL,3),"
+                "(3,1,1,1,12,NULL,NULL,1)"
             ),
-            "INSERT INTO job_basic VALUES (1,2,0,NULL,5,3),(2,3,0,NULL,6,4)",
+            "INSERT INTO job_basic VALUES (1,0,NULL,5,3),(2,0,NULL,6,4)",
             "INSERT INTO job_portrait VALUES (6,1,3,'alpha',1,1,0,NULL)",
             "INSERT INTO job_portrait_requirement VALUES (5,6,'alpha',0)",
             "INSERT INTO job_portrait_requirement_term VALUES (5,'skill','tool','X',NULL,0)",
-            "INSERT INTO audit_kb_mapping_occurrence(subject_type,subject_id,reference) VALUES ('job',1,'Y')",
+            "INSERT INTO ops_kb_mapping_occurrence(subject_type,subject_id,reference) VALUES ('job',1,'Y')",
             "INSERT INTO kb_skill VALUES ('X',3,0,NULL,0),('Y',3,0,NULL,0)",
         ):
             self.sql(statement)
@@ -119,10 +120,11 @@ class SourceVersionTests(unittest.TestCase):
             "UPDATE kb_skill SET state=1 WHERE concept_code='X'",
             "UPDATE kb_skill SET state=1 WHERE concept_code='Y'",
             "UPDATE kb_skill SET state=2 WHERE concept_code='X'",
-            "DELETE FROM audit_kb_mapping_occurrence",
+            "DELETE FROM ops_kb_mapping_occurrence",
             "UPDATE job_portrait SET updated_at='2026-01-01 00:00:00'",
             "UPDATE job_portrait SET change_token='beta'",
-            "UPDATE job_basic SET status=3 WHERE job_id=1",
+            "INSERT INTO job_recommend_policy VALUES (1,1,0)",
+            "UPDATE job SET status=3 WHERE id=1",
         ):
             before = keys()
             self.sql(statement)
@@ -137,15 +139,16 @@ class SourceVersionTests(unittest.TestCase):
     def test_talent_visibility_expiry_and_business_version(self):
         for statement in (
             (
-                "CREATE TABLE talent (id,tenant_id,version,updated_at,job_search_status,"
+                "CREATE TABLE talent (id,version,updated_at,job_search_status,"
                 "state,retention_until,resume_primary_id,is_deleted,do_not_contact)"
             ),
             (
                 "CREATE TABLE talent_portrait (id,talent_id,state,profile_version,"
                 "next_recheck_on,is_deleted)"
             ),
+            "CREATE TABLE talent_fact_review (id,talent_id,is_deleted,state)",
             "CREATE TABLE talent_contact_preference (talent_id,consent_status)",
-            "INSERT INTO talent VALUES (1,0,2,NULL,1,1,'2026-12-12',99,0,0)",
+            "INSERT INTO talent VALUES (1,2,NULL,1,1,'2026-12-12',99,0,0)",
             "INSERT INTO talent_portrait VALUES (3,1,2,1,NULL,0)",
             "CREATE TABLE resume (id,is_deleted,status)",
             "CREATE TABLE resume_archive_state (resume_id,revision,confirmed_at)",

@@ -28,6 +28,7 @@ from app.models.talent import (
 from tests.test_resume_dao import assert_mysql_table_matches
 
 TALENT_TABLES = {
+    "talent_fact_review",
     "talent",
     "talent_contact_preference",
     "talent_identity",
@@ -157,17 +158,26 @@ class TalentDAOMySQLTests(unittest.TestCase):
             (MatchStatus.PENDING, expired["id"]),
         )
 
-    def test_review_without_a_real_person_has_one_pending_record(self):
+    def test_empty_proposals_and_legacy_unassigned_review_slot(self):
         connection = self.connection
         ddl = connection.exec_driver_sql(
             "SHOW CREATE TABLE talent_match_candidate"
         ).one()[1]
         connection.exec_driver_sql(self.temporary_candidate_ddl(ddl))
-        # Duplicate index values are rejected by MySQL even though talent_id is NULL.
+        # The current matcher does not fabricate a person or a pending slot.
         resume_id = 989
-        for _ in range(2):
-            talent_construction.sync_review_placeholder(connection, resume_id, "worker")
         c = talent_match_candidate.c
+        for _ in range(2):
+            talent_construction.refresh_candidates(
+                connection, resume_id, [], "match", "worker"
+            )
+        self.assertEqual(connection.execute(select(c.id)).all(), [])
+        # Historical unassigned slots remain protected by the generated key.
+        connection.execute(
+            insert(talent_match_candidate).values(
+                resume_id=resume_id, score=0, matched_evidence={}, rule_version="review"
+            )
+        )
         (unassigned,) = (
             connection.execute(select(talent_match_candidate)).mappings().all()
         )
@@ -187,7 +197,10 @@ class TalentDAOMySQLTests(unittest.TestCase):
         talent_construction.refresh_candidates(
             connection, resume_id, [(997, 60, {})], "match", "worker"
         )
-        talent_construction.sync_review_placeholder(connection, resume_id, "worker")
+        # Expiring a historical slot must leave the current proposal intact.
+        talent_construction.expire_candidates(
+            connection, resume_id, [unassigned["id"]], "worker"
+        )
         (real,) = talent_construction.candidate_rows(connection, resume_id)
         self.assertEqual(real["talent_id"], 997)
         self.assertEqual(

@@ -338,7 +338,7 @@ export interface paths {
         get?: never;
         /**
          * 保存档案
-         * @description 保存简历内容或处理决定；待复核状态由解析或档案校验自动产生。
+         * @description 保存简历内容、指定归属或记录无效原因。解析成功后自动入库。
          */
         put: operations["saveResumeProfile"];
         post?: never;
@@ -462,7 +462,7 @@ export interface paths {
         get: operations["getJobPortrait"];
         /**
          * 校准画像
-         * @description 提交人工修订的画像条件，返回更新后的版本。
+         * @description 提交人工修订的画像条件或已预览的迁移确认，返回更新后的版本。
          */
         put: operations["calibrateJobPortrait"];
         /**
@@ -470,6 +470,26 @@ export interface paths {
          * @description 为指定岗位提交画像构建请求，通过画像接口查看进度。
          */
         post: operations["requestJobPortrait"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/job-portraits/{job_id}/score-policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * 保存岗位评分分值
+         * @description 按当前画像与策略版本校验全部父条件，一次保存总计一百分的分配。
+         */
+        put: operations["saveJobScorePolicy"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -610,7 +630,7 @@ export interface paths {
         get?: never;
         /**
          * 更改人才归属
-         * @description 指定要关联的人才 ID 并提交本次归属决定。
+         * @description 传 talentId 关联已有档案，或传 mode=new 新建人才并转移当前简历。
          */
         put: operations["linkResumeTalent"];
         post?: never;
@@ -698,6 +718,46 @@ export interface paths {
          * @description 提交画像重建请求，后续可查询生成进度和结果。
          */
         post: operations["rebuildTalentProfile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/talent-fact-reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 查看个人事实审核记录
+         * @description 仅授权审核人可查看脱敏证据与登记属性。
+         */
+        get: operations["listTalentFactReviews"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/talent-fact-reviews/{id}/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 核准、驳回或撤回个人事实
+         * @description 校验证据修订与审核版本，通过画像发布链路生效。
+         */
+        post: operations["reviewTalentFact"];
         delete?: never;
         options?: never;
         head?: never;
@@ -906,6 +966,86 @@ export interface paths {
         get: operations["listKnowledgeTermHistory"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/knowledge/management/candidates/batch-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 预览当前筛选条件的全量词条处理
+         * @description 冻结当前词库筛选结果，返回待处理数量和预览令牌。
+         */
+        post: operations["previewKnowledgeCandidateBatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/knowledge/management/candidates/batch-decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 批量审核或启停知识库词条
+         * @description 校验选择范围或预览令牌，批量提交词条审核或启停动作。
+         */
+        post: operations["reviewKnowledgeCandidateBatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/knowledge/management/skill-candidates/{code}/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 审核技能候选
+         * @description 依据技能候选项的当前状态提交单条审核结论。
+         */
+        post: operations["reviewManagedSkillCandidate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/knowledge/management/skill-candidates/batch-decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 审核选中的技能候选
+         * @description 在技能目录中提交批量审核并返回本次处理回执。
+         */
+        post: operations["reviewManagedSkillCandidateBatch"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1128,6 +1268,33 @@ export interface components {
             requestId: string;
         };
         /**
+         * ApiResponse[CandidateBatchPreviewResult]
+         * @description 统一响应，成功时返回业务数据，失败时附带错误码和可公开的说明。
+         */
+        ApiResponse_CandidateBatchPreviewResult_: {
+            /** @description 请求结果，ok 表示成功，error 表示失败 */
+            status: components["schemas"]["ResponseStatus"];
+            /**
+             * Msg
+             * @description 面向调用方的结果提示
+             */
+            msg: string;
+            /** @description 成功时为业务结果，失败时可包含参数错误和重试提示 */
+            data: components["schemas"]["CandidateBatchPreviewResult"] | null;
+            /** @description 八位业务错误码，成功时为空 */
+            errorCode: components["schemas"]["ErrorCode"] | null;
+            /**
+             * Errormsg
+             * @description 失败时与提示信息一致，成功时为空
+             */
+            errorMsg: string | null;
+            /**
+             * Requestid
+             * @description 服务端生成的请求追踪标识，与响应头 X-Request-ID 一致
+             */
+            requestId: string;
+        };
+        /**
          * ApiResponse[ChangedTerm]
          * @description 统一响应，成功时返回业务数据，失败时附带错误码和可公开的说明。
          */
@@ -1276,6 +1443,60 @@ export interface components {
             msg: string;
             /** @description 成功时为业务结果，失败时可包含参数错误和重试提示 */
             data: components["schemas"]["ErrorDetails"] | null;
+            /** @description 八位业务错误码，成功时为空 */
+            errorCode: components["schemas"]["ErrorCode"] | null;
+            /**
+             * Errormsg
+             * @description 失败时与提示信息一致，成功时为空
+             */
+            errorMsg: string | null;
+            /**
+             * Requestid
+             * @description 服务端生成的请求追踪标识，与响应头 X-Request-ID 一致
+             */
+            requestId: string;
+        };
+        /**
+         * ApiResponse[FactReviewItem]
+         * @description 统一响应，成功时返回业务数据，失败时附带错误码和可公开的说明。
+         */
+        ApiResponse_FactReviewItem_: {
+            /** @description 请求结果，ok 表示成功，error 表示失败 */
+            status: components["schemas"]["ResponseStatus"];
+            /**
+             * Msg
+             * @description 面向调用方的结果提示
+             */
+            msg: string;
+            /** @description 成功时为业务结果，失败时可包含参数错误和重试提示 */
+            data: components["schemas"]["FactReviewItem"] | null;
+            /** @description 八位业务错误码，成功时为空 */
+            errorCode: components["schemas"]["ErrorCode"] | null;
+            /**
+             * Errormsg
+             * @description 失败时与提示信息一致，成功时为空
+             */
+            errorMsg: string | null;
+            /**
+             * Requestid
+             * @description 服务端生成的请求追踪标识，与响应头 X-Request-ID 一致
+             */
+            requestId: string;
+        };
+        /**
+         * ApiResponse[FactReviewPage]
+         * @description 统一响应，成功时返回业务数据，失败时附带错误码和可公开的说明。
+         */
+        ApiResponse_FactReviewPage_: {
+            /** @description 请求结果，ok 表示成功，error 表示失败 */
+            status: components["schemas"]["ResponseStatus"];
+            /**
+             * Msg
+             * @description 面向调用方的结果提示
+             */
+            msg: string;
+            /** @description 成功时为业务结果，失败时可包含参数错误和重试提示 */
+            data: components["schemas"]["FactReviewPage"] | null;
             /** @description 八位业务错误码，成功时为空 */
             errorCode: components["schemas"]["ErrorCode"] | null;
             /**
@@ -2597,6 +2818,38 @@ export interface components {
             promptVersion: string;
         };
         /**
+         * AutomaticReviewSummary
+         * @description 当前分页项关联的同类处理回执。
+         */
+        AutomaticReviewSummary: {
+            /**
+             * Code
+             * @description 自动审核处理状态
+             * @enum {string}
+             */
+            code: "not_recorded" | "protected" | "request_http" | "request_timeout" | "request_transport" | "processing_error" | "no_decision" | "deferred" | "write_conflict";
+            /**
+             * Count
+             * @description 本组处理记录数
+             */
+            count: number;
+            /**
+             * Httpstatus
+             * @description 下游接口响应状态码
+             */
+            httpStatus?: number | null;
+            /**
+             * Attemptedat
+             * @description 最近一次尝试时间
+             */
+            attemptedAt?: string | null;
+            /**
+             * Retryat
+             * @description 下次重试时间
+             */
+            retryAt?: string | null;
+        };
+        /**
          * Award
          * @description 奖励、荣誉和取得时间。
          */
@@ -2719,7 +2972,7 @@ export interface components {
             workStartYearInferred?: boolean | null;
             /**
              * Totalworkmonths
-             * @description 保存档案时由有效任职区间合并计算的累计整月数
+             * @description 截至工作经历最近确认日，合并有效任职区间后的累计整月数
              */
             totalWorkMonths?: number | null;
             /**
@@ -2825,7 +3078,7 @@ export interface components {
             workStartYearInferred?: boolean | null;
             /**
              * Totalworkmonths
-             * @description 保存档案时由有效任职区间合并计算的累计整月数
+             * @description 截至工作经历最近确认日，合并有效任职区间后的累计整月数
              */
             totalWorkMonths?: number | null;
             /**
@@ -2934,7 +3187,7 @@ export interface components {
             talentId?: string | null;
             /**
              * Talentoutcome
-             * @description 异步解析或待审核等尚未归属时为空
+             * @description 尚未关联人才时为空
              */
             talentOutcome?: ("new" | "existing") | null;
             /**
@@ -2961,7 +3214,7 @@ export interface components {
         };
         /**
          * BatchSkillDecision
-         * @description Explicit candidates selected by an operator, never an unbounded query.
+         * @description 批量审核操作人明确选中的技能候选。
          */
         BatchSkillDecision: {
             /**
@@ -2976,11 +3229,26 @@ export interface components {
              */
             action: "approve" | "reject";
         };
-        /** BatchSkillDecisionReceipt */
+        /**
+         * BatchSkillDecisionReceipt
+         * @description 技能候选批量审核结果。
+         */
         BatchSkillDecisionReceipt: {
-            /** Applied */
+            /**
+             * Applied
+             * @description 已成功处理的候选数量
+             */
             applied: number;
-            /** Conflicts */
+            /**
+             * Skipped
+             * @description 跳过项的总数，冲突示例可能截断
+             * @default 0
+             */
+            skipped: number;
+            /**
+             * Conflicts
+             * @description 未能处理的候选及冲突原因
+             */
             conflicts: components["schemas"]["SkillBatchConflict"][];
         };
         /**
@@ -3065,6 +3333,155 @@ export interface components {
              * @description 仅可取消待执行或执行中的解析尝试
              */
             taskId: string;
+        };
+        /**
+         * CandidateBatchDecision
+         * @description 提交明确选中的词条审核或启停，或确认冻结的单库全量预览。
+         */
+        CandidateBatchDecision: {
+            /**
+             * Catalog
+             * @description 批量操作的词库
+             * @enum {string}
+             */
+            catalog: "region" | "school" | "major" | "company" | "position" | "industry" | "function" | "skill" | "language" | "certificate";
+            /**
+             * Action
+             * @description 确认执行的审核或启停操作
+             * @enum {string}
+             */
+            action: "approve" | "reject" | "merge" | "enable" | "disable";
+            /**
+             * References
+             * @description 明确选中的词条引用列表
+             */
+            references?: string[] | null;
+            /**
+             * Token
+             * @description 全量操作对应的预览令牌
+             */
+            token?: string | null;
+            /**
+             * Revisions
+             * @description 逐条校验所选词条的版本
+             */
+            revisions?: {
+                [key: string]: number;
+            };
+            /**
+             * Targetreference
+             * @description 合并操作的目标词条引用
+             */
+            targetReference?: string | null;
+        };
+        /**
+         * CandidateBatchFilters
+         * @description 当前目录已应用的筛选条件，不含分页。
+         */
+        CandidateBatchFilters: {
+            /**
+             * Parentcode
+             * @description 按上级标准词编码过滤
+             */
+            parentCode?: string | null;
+            /**
+             * Skillkind
+             * @description 技能分类
+             */
+            skillKind?: ("SKILL" | "TOOL" | "METHOD" | "EXPERIENCE" | "CONDITION") | null;
+            /**
+             * Languagekind
+             * @description 语言所属分类
+             */
+            languageKind?: string | null;
+            /**
+             * Languagetag
+             * @description 语言标签
+             */
+            languageTag?: ("大语种" | "小语种" | "方言" | "标准语") | null;
+            /**
+             * Languageusage
+             * @description 语言常用范围
+             */
+            languageUsage?: ("major" | "small") | null;
+            /**
+             * Languagescope
+             * @description 方言、地区或检索范围
+             */
+            languageScope?: ("dialect" | "regional" | "lookup") | null;
+            /**
+             * Q
+             * @description 当前词条检索词
+             */
+            q?: string | null;
+            /**
+             * Origin
+             * @description 词条来源类别
+             */
+            origin?: (1 | 2 | 3 | 4) | null;
+            /**
+             * Reference
+             * @description 标准目录词条引用
+             */
+            reference?: string | null;
+            /**
+             * Evidence
+             * @description 是否已有来源证据
+             */
+            evidence?: ("present" | "missing") | null;
+            /**
+             * Source
+             * @description 指定来源或来源组合编号
+             */
+            source?: number | 100 | null;
+            /**
+             * Unused
+             * @description 是否仅限未使用的词条
+             * @default false
+             */
+            unused: boolean;
+        };
+        /**
+         * CandidateBatchPreview
+         * @description 冻结单一词库、指定状态与当前筛选条件下的词条。
+         */
+        CandidateBatchPreview: {
+            /**
+             * Catalog
+             * @description 批量操作的词库
+             * @enum {string}
+             */
+            catalog: "region" | "school" | "major" | "company" | "position" | "industry" | "function" | "skill" | "language" | "certificate";
+            /**
+             * Action
+             * @description 拟执行的批量操作
+             * @enum {string}
+             */
+            action: "approve" | "reject" | "enable" | "disable";
+            /**
+             * State
+             * @description 当前词条状态
+             */
+            state?: (1 | 2 | 3) | null;
+            /** @description 生成预览时的目录筛选条件 */
+            filters?: components["schemas"]["CandidateBatchFilters"];
+        };
+        /**
+         * CandidateBatchPreviewResult
+         * @description 全量批次的范围、数量与确认令牌。
+         */
+        CandidateBatchPreviewResult: {
+            /**
+             * Total
+             * @description 已冻结的词条总数
+             */
+            total: number;
+            /**
+             * Token
+             * Format: uuid
+             * @description 确认本次预览时使用的令牌
+             */
+            token: string;
         };
         /**
          * Certificate
@@ -3162,7 +3579,7 @@ export interface components {
             label?: string | null;
             /**
              * Description
-             * @description 岗位职责和典型工作；空串清空，不传则保留
+             * @description 词条描述，空串清空，不传则保留
              */
             description?: string | null;
             /**
@@ -3180,6 +3597,13 @@ export interface components {
              * @description 别名
              */
             aliases?: string[] | null;
+            /**
+             * Attributes
+             * @description 编辑时修改的业务属性，空值清除可选属性，未传的属性保持原值
+             */
+            attributes?: {
+                [key: string]: string | number | null;
+            };
             /**
              * Relations
              * @description 关系字段及对应的标准词引用
@@ -3224,8 +3648,289 @@ export interface components {
             version: number;
         };
         /**
+         * ConditionQuery
+         * @description 单个条件在某条召回路中的覆盖、独立贡献与核实结果。
+         */
+        ConditionQuery: {
+            /**
+             * Requirementid
+             * @description 岗位条件编号
+             */
+            requirementId: string;
+            /**
+             * Label
+             * @description 岗位条件名称
+             */
+            label: string;
+            /**
+             * Routeid
+             * @description 参与的补充检索路，仅核实时为空
+             */
+            routeId?: ("A1" | "A2" | "B1" | "B2" | "C1" | "C2" | "D1" | "D2") | null;
+            /**
+             * Queryid
+             * @description 对应的实际请求编号
+             */
+            queryId?: string | null;
+            /**
+             * Status
+             * @description 执行状态
+             * @enum {string}
+             */
+            status: "completed" | "skipped" | "failed";
+            /**
+             * Reason
+             * @description 未执行、仅核实或失败说明
+             */
+            reason?: string | null;
+            /**
+             * Hits
+             * @description 本路用该条件实际带回的人数
+             */
+            hits?: number | null;
+            /**
+             * Overlap
+             * @description 与八路基础查询重叠人数
+             */
+            overlap?: number | null;
+            /**
+             * Addedcount
+             * @description 相对本路基础命中的新增人数
+             */
+            addedCount?: number | null;
+            /**
+             * Globaladded
+             * @description 扣除全部基础命中的人数，不能按条件相加
+             */
+            globalAdded?: number | null;
+            /**
+             * Supported
+             * @description 本次查询命中后已核实满足该条件的人数
+             */
+            supported?: number | null;
+            /**
+             * Unknown
+             * @description 该条件核实证据不足的人数
+             */
+            unknown?: number | null;
+            /**
+             * Finaladded
+             * @description 实际进入全局展示范围的整体新增人数
+             */
+            finalAdded?: number | null;
+        };
+        /**
+         * ConditionRuleSpec
+         * @description 单条岗位条件的检索范围与核实要求，字段名和检索语句由服务端生成。
+         */
+        "ConditionRuleSpec-Input": {
+            /**
+             * Version
+             * @description 规则说明格式版本
+             * @default 1
+             * @constant
+             */
+            version: 1;
+            /**
+             * Purpose
+             * @description 计分、仅核实提示或仅正向检索
+             * @default score
+             * @enum {string}
+             */
+            purpose: "score" | "review" | "recall";
+            /**
+             * Allowrecall
+             * @description 是否允许在岗位依据之外发起补充查询
+             * @default true
+             */
+            allowRecall: boolean;
+            /**
+             * Sections
+             * @description 允许查找证据的原文章节
+             */
+            sections?: ("work" | "project" | "education" | "credential" | "intent" | "skill" | "summary")[];
+            /**
+             * Phrases
+             * @description 直接查已采纳材料的词组或别称
+             */
+            phrases?: string[];
+            /**
+             * Experiencequery
+             * @description 仅用于可独立描述工作动作及对象的经历语义句
+             */
+            experienceQuery?: string | null;
+            /**
+             * Evidencerequirement
+             * @description 判定成立须提供的本人证据
+             */
+            evidenceRequirement?: string | null;
+            /**
+             * Samerecord
+             * @description 复合条件必须在同一条来源记录成立
+             * @default false
+             */
+            sameRecord: boolean;
+            /**
+             * Factcode
+             * @description 可选的已发布标准事实编码
+             */
+            factCode?: string | null;
+            /**
+             * Part
+             * @description 标准事实内可比较的属性
+             */
+            part?: string | null;
+            /**
+             * Operator
+             * @description 按证据、枚举、数值区间或日期判定
+             * @default evidence
+             * @enum {string}
+             */
+            operator: "evidence" | "in" | "range" | "on_or_after";
+            /**
+             * Values
+             * @description 可接受的编码或目录成员，任一匹配即可
+             */
+            values?: string[];
+            /**
+             * Minimum
+             * @description 包含的数值下限
+             */
+            minimum?: number | string | null;
+            /**
+             * Maximum
+             * @description 包含的数值上限
+             */
+            maximum?: number | string | null;
+            /**
+             * Unit
+             * @description 数值比较使用的标准单位
+             */
+            unit?: string | null;
+            /**
+             * Onorafter
+             * @description 允许的最早日期
+             */
+            onOrAfter?: string | null;
+        };
+        /**
+         * ConditionRuleSpec
+         * @description 单条岗位条件的检索范围与核实要求，字段名和检索语句由服务端生成。
+         */
+        "ConditionRuleSpec-Output": {
+            /**
+             * Version
+             * @description 规则说明格式版本
+             * @default 1
+             * @constant
+             */
+            version: 1;
+            /**
+             * Purpose
+             * @description 计分、仅核实提示或仅正向检索
+             * @default score
+             * @enum {string}
+             */
+            purpose: "score" | "review" | "recall";
+            /**
+             * Allowrecall
+             * @description 是否允许在岗位依据之外发起补充查询
+             * @default true
+             */
+            allowRecall: boolean;
+            /**
+             * Sections
+             * @description 允许查找证据的原文章节
+             */
+            sections?: ("work" | "project" | "education" | "credential" | "intent" | "skill" | "summary")[];
+            /**
+             * Phrases
+             * @description 直接查已采纳材料的词组或别称
+             */
+            phrases?: string[];
+            /**
+             * Experiencequery
+             * @description 仅用于可独立描述工作动作及对象的经历语义句
+             */
+            experienceQuery?: string | null;
+            /**
+             * Evidencerequirement
+             * @description 判定成立须提供的本人证据
+             */
+            evidenceRequirement?: string | null;
+            /**
+             * Samerecord
+             * @description 复合条件必须在同一条来源记录成立
+             * @default false
+             */
+            sameRecord: boolean;
+            /**
+             * Factcode
+             * @description 可选的已发布标准事实编码
+             */
+            factCode?: string | null;
+            /**
+             * Part
+             * @description 标准事实内可比较的属性
+             */
+            part?: string | null;
+            /**
+             * Operator
+             * @description 按证据、枚举、数值区间或日期判定
+             * @default evidence
+             * @enum {string}
+             */
+            operator: "evidence" | "in" | "range" | "on_or_after";
+            /**
+             * Values
+             * @description 可接受的编码或目录成员，任一匹配即可
+             */
+            values?: string[];
+            /**
+             * Minimum
+             * @description 包含的数值下限
+             */
+            minimum?: string | null;
+            /**
+             * Maximum
+             * @description 包含的数值上限
+             */
+            maximum?: string | null;
+            /**
+             * Unit
+             * @description 数值比较使用的标准单位
+             */
+            unit?: string | null;
+            /**
+             * Onorafter
+             * @description 允许的最早日期
+             */
+            onOrAfter?: string | null;
+        };
+        /**
+         * ConfirmMigration
+         * @description 仅对当前预览过的条件迁移进行确认。
+         */
+        ConfirmMigration: {
+            /**
+             * Expectedchangetoken
+             * @description 当前岗位画像的版本令牌
+             */
+            expectedChangeToken: string;
+            /**
+             * Expectedpolicyversion
+             * @description 预览时的评分版本
+             */
+            expectedPolicyVersion: number;
+            /**
+             * Migrationdigest
+             * @description 经岗位负责人确认的完整变更摘要
+             */
+            migrationDigest: string;
+        };
+        /**
          * ConfirmResumeReview
-         * @description 确认入库并保留归属选择。
+         * @description 为已入库简历指定人才归属。
          */
         ConfirmResumeReview: {
             /**
@@ -3242,9 +3947,9 @@ export interface components {
              * Talent
              * @description 人才档案
              */
-            talent: components["schemas"]["ExistingTalent"] | components["schemas"]["NewTalent"] | components["schemas"]["KeepArchive"];
+            talent: components["schemas"]["ExistingTalent"] | components["schemas"]["NewTalent"];
             /**
-             * @description 确认入库并保留归属选择 (enum property replaced by openapi-typescript)
+             * @description 为已入库简历指定人才归属 (enum property replaced by openapi-typescript)
              * @enum {string}
              */
             decision: "confirm";
@@ -3311,6 +4016,28 @@ export interface components {
             reason: string;
         };
         /**
+         * CreateLinkedTalent
+         * @description 从已入库简历新建人才并将简历归入新档案。
+         */
+        CreateLinkedTalent: {
+            /**
+             * Expectedrevision
+             * @description 上次读取的档案修订号，保存时用于冲突检测
+             */
+            expectedRevision: number;
+            /**
+             * Reason
+             * @description 审核决定或处理结果的依据
+             */
+            reason: string;
+            /**
+             * Mode
+             * @description 明确选择新建人才，已有归属时仅转移本份简历
+             * @constant
+             */
+            mode: "new";
+        };
+        /**
          * CreatedTerm
          * @description 新建标准词的回执。
          */
@@ -3325,6 +4052,159 @@ export interface components {
              * @description 知识库当前全局版本号，区别于单条修订号
              */
             version: number;
+        };
+        /**
+         * DecisionEvidence
+         * @description 已核对的本人资料出处及授权展示的原文。
+         */
+        DecisionEvidence: {
+            /**
+             * Section
+             * @description 资料来源章节
+             */
+            section: string;
+            /**
+             * Scopekey
+             * @description 同一条本人资料的稳定定位
+             */
+            scopeKey: string;
+            /**
+             * Sourceref
+             * @description 简历、记录及字段的受限来源定位
+             */
+            sourceRef: string;
+            /**
+             * Revision
+             * @description 已核对的来源修订
+             */
+            revision: number;
+            /**
+             * Passageid
+             * @description 引用的脱敏原文片段编号
+             */
+            passageId?: string | null;
+            /**
+             * Excerpt
+             * @description 仅展示时按当前权限取回的脱敏短句
+             */
+            excerpt?: string | null;
+        };
+        /**
+         * DecisionScore
+         * @description 同一批次下按本岗分值折算的完整得分。
+         */
+        DecisionScore: {
+            /**
+             * Grade
+             * @description 岗位核心工作匹配等级
+             * @enum {string}
+             */
+            grade: "full" | "high" | "partial" | "weak";
+            /**
+             * Label
+             * @description 岗位匹配等级的中文名称
+             */
+            label: string;
+            /**
+             * Percent
+             * @description 等级换算百分数
+             */
+            percent: number;
+            /**
+             * Matchmaximum
+             * @description 本岗位匹配度满分
+             */
+            matchMaximum: number;
+            /**
+             * Matchearned
+             * @description 岗位匹配度满分乘以等级比例
+             */
+            matchEarned: number;
+            /**
+             * Preferredearned
+             * @description 优先条件得分小计
+             */
+            preferredEarned: number;
+            /**
+             * Bonusearned
+             * @description 加分项得分小计
+             */
+            bonusEarned: number;
+            /**
+             * Total
+             * @description 三部分之和，满分一百
+             */
+            total: number;
+            /**
+             * Qualification
+             * @description 已确认放行或有待核资格
+             * @enum {string}
+             */
+            qualification: "confirmed" | "allowed_unknown";
+            /**
+             * Evidencerefs
+             * @description 核心工作判断所用的本人材料
+             */
+            evidenceRefs: components["schemas"]["DecisionEvidence"][];
+            /**
+             * Items
+             * @description 逐条核实的优先条件和加分项
+             */
+            items: components["schemas"]["DecisionScoreItem"][];
+        };
+        /**
+         * DecisionScoreItem
+         * @description 一条计分条件的判定、依据与得分。
+         */
+        DecisionScoreItem: {
+            /**
+             * Requirementid
+             * @description 本版画像计分父条件编号
+             */
+            requirementId: string;
+            /**
+             * Label
+             * @description 条件原句
+             */
+            label: string;
+            /**
+             * Tier
+             * @description 优先条件或加分项
+             * @enum {string}
+             */
+            tier: "preferred" | "tag";
+            /**
+             * Maximum
+             * @description 本项满分
+             */
+            maximum: number;
+            /**
+             * Earned
+             * @description 本项实际得分
+             */
+            earned: number;
+            /**
+             * State
+             * @description 满足、不满足或证据不足
+             * @enum {string}
+             */
+            state: "supported" | "gap" | "unknown";
+            /**
+             * Method
+             * @description 由程序核定或模型依据原文判断
+             * @enum {string}
+             */
+            method: "rule" | "model";
+            /**
+             * Reason
+             * @description 本人条件的核实依据
+             */
+            reason: string;
+            /**
+             * Evidencerefs
+             * @description 经授权、来源和同一记录核验的依据
+             */
+            evidenceRefs: components["schemas"]["DecisionEvidence"][];
         };
         /**
          * DirectoryDetail
@@ -3504,9 +4384,16 @@ export interface components {
             list: components["schemas"]["DirectoryEntry"][];
             /**
              * Catalogs
-             * @description 各词库尚未删除的条目数量
+             * @description 各词库符合当前状态且未删除的条目数量，不受当前词库、搜索或分页影响
              */
             catalogs: {
+                [key: string]: number;
+            };
+            /**
+             * Statecounts
+             * @description 在当前目录和其他筛选条件下，忽略状态筛选和分页的各状态词条数
+             */
+            stateCounts: {
                 [key: string]: number;
             };
             /**
@@ -3676,6 +4563,11 @@ export interface components {
              */
             reason: string | null;
             /**
+             * Automaticreview
+             * @description 待自动处理列表的脱敏审核回执，按结果归类
+             */
+            automaticReview?: components["schemas"]["AutomaticReviewSummary"][] | null;
+            /**
              * Qualifiers
              * @description 词条适用限定，如学历层次、技能类型或发证机构
              */
@@ -3695,6 +4587,11 @@ export interface components {
              * @description 最近修改时间
              */
             updatedAt: string;
+            /**
+             * Sourceversion
+             * @description 画像技能来源的当前发布版本；仅显式逐来源操作使用
+             */
+            sourceVersion?: string | null;
         };
         /**
          * DirectorySources
@@ -3837,13 +4734,14 @@ export interface components {
          *     - 10000009 上游服务暂不可用
          *     - 10000010 请求超过资源限制
          *     - 10000011 记录已更新
+         *     - 10000012 无权执行此操作
          *     - 20000001 已有批次正在上传，请稍后重试
          *     - 20000002 批次键已绑定其他文件或接入参数
          *     - 20000003 当前状态无法完成此操作
          *     - 21000001 仅正常且有已确认主简历的人才档案可重建画像
          * @enum {integer}
          */
-        ErrorCode: 10000001 | 10000002 | 10000003 | 10000004 | 10000005 | 10000006 | 10000007 | 10000008 | 10000009 | 10000010 | 10000011 | 20000001 | 20000002 | 20000003 | 21000001;
+        ErrorCode: 10000001 | 10000002 | 10000003 | 10000004 | 10000005 | 10000006 | 10000007 | 10000008 | 10000009 | 10000010 | 10000011 | 10000012 | 20000001 | 20000002 | 20000003 | 21000001;
         /**
          * ErrorDetails
          * @description 请求失败的重试提示和参数错误位置。
@@ -4128,6 +5026,174 @@ export interface components {
             evidence: string;
         };
         /**
+         * FactDefinitionView
+         * @description 可用于核实的已登记人才事实定义。
+         */
+        FactDefinitionView: {
+            /**
+             * Semantic
+             * @description 是否允许用本人经历语义补充检索
+             * @default false
+             */
+            semantic: boolean;
+            /**
+             * Code
+             * @description 事实编码
+             */
+            code: string;
+            /**
+             * Part
+             * @description 属性编码
+             */
+            part: string;
+            /**
+             * Title
+             * @description 属性名称
+             */
+            title: string;
+            /**
+             * Operator
+             * @description 声明、数值、枚举或日期
+             * @enum {string}
+             */
+            operator: "evidence" | "range" | "in" | "on_or_after";
+            /**
+             * Sections
+             * @description 可接受的本人证据范围
+             */
+            sections: ("work" | "project" | "education" | "credential" | "intent" | "skill" | "summary")[];
+            /**
+             * Unit
+             * @description 标准数值单位
+             */
+            unit?: string | null;
+            /**
+             * Version
+             * @description 当前定义版本
+             */
+            version: number;
+        };
+        /**
+         * FactReviewAction
+         * @description 以审核人当前看到的材料做并发校验。
+         */
+        FactReviewAction: {
+            /**
+             * Requestid
+             * @description 审核请求的幂等键
+             */
+            requestId: string;
+            /**
+             * Expectedversion
+             * @description 审核页读取的行版本
+             */
+            expectedVersion: number;
+            /**
+             * Evidencedigest
+             * @description 当前已核实的资料修订和证据摘要
+             */
+            evidenceDigest: string;
+            /**
+             * Action
+             * @description 核准、驳回或撤回
+             * @enum {string}
+             */
+            action: "approve" | "reject" | "revoke";
+            /**
+             * Reason
+             * @description 本次审核的依据或纠错原因
+             */
+            reason: string;
+            /** @description 仅核准时填写已登记的属性与本人事实值 */
+            value?: components["schemas"]["ReviewedValue-Input"] | null;
+        };
+        /**
+         * FactReviewItem
+         * @description 本人资料产生的事实候选和当前发布状态。
+         */
+        FactReviewItem: {
+            /**
+             * Id
+             * @description 审核记录编号
+             */
+            id: string;
+            /**
+             * Talentid
+             * @description 所属人才编号
+             */
+            talentId: string;
+            /**
+             * State
+             * @description 待核、待发布、已发布、驳回、撤回或已失效
+             * @enum {string}
+             */
+            state: "pending" | "approved" | "published" | "rejected" | "revoked" | "invalid";
+            /**
+             * Rowversion
+             * @description 当前审核版本
+             */
+            rowVersion: number;
+            /**
+             * Section
+             * @description 证据所属资料章节
+             * @enum {string}
+             */
+            section: "work" | "project" | "education" | "credential" | "intent" | "skill" | "summary";
+            /**
+             * Description
+             * @description 来源仍有效时显示的独立事实
+             */
+            description?: string | null;
+            /**
+             * Evidence
+             * @description 当前可核实的脱敏原文
+             */
+            evidence?: string | null;
+            /**
+             * Revision
+             * @description 证据所在资料修订号
+             */
+            revision: number;
+            /**
+             * Evidencedigest
+             * @description 本次审核所绑定的来源与正文摘要
+             */
+            evidenceDigest: string;
+            /** @description 已核准的事实属性和值 */
+            value?: components["schemas"]["ReviewedValue-Output"] | null;
+            /**
+             * Reason
+             * @description 最近一次审核或失效说明
+             */
+            reason?: string | null;
+            /**
+             * Profileversion
+             * @description 已写入信号的画像版本
+             */
+            profileVersion?: number | null;
+        };
+        /**
+         * FactReviewPage
+         * @description 授权范围内的事实审核列表、可选属性与后续游标。
+         */
+        FactReviewPage: {
+            /**
+             * Items
+             * @description 审核记录，失去授权的原文不返回
+             */
+            items: components["schemas"]["FactReviewItem"][];
+            /**
+             * Definitions
+             * @description 可用的标准定义
+             */
+            definitions: components["schemas"]["FactDefinitionView"][];
+            /**
+             * Nextcursor
+             * @description 下一页起始游标
+             */
+            nextCursor?: string | null;
+        };
+        /**
          * FeatureCatalogRef
          * @description 画像特征关联的标准词引用。
          */
@@ -4171,6 +5237,138 @@ export interface components {
             value: string;
         };
         /**
+         * FunnelSlice
+         * @description 全批、一个分组或一条召回路的五层计数。
+         */
+        FunnelSlice: {
+            /**
+             * Id
+             * @description 整体、组或业务路标识
+             */
+            id: string;
+            /**
+             * Name
+             * @description 分组或业务路名称
+             */
+            name: string;
+            /**
+             * Status
+             * @description 实际检索完成度
+             * @enum {string}
+             */
+            status: "completed" | "partial" | "skipped" | "failed";
+            /**
+             * Reason
+             * @description 未执行或失败的原因
+             */
+            reason?: string | null;
+            /**
+             * Hits
+             * @description 分路有效命中次数，同一路内已按人去重
+             */
+            hits: number;
+            /**
+             * Distinct
+             * @description 合并去重人数
+             */
+            distinct: number;
+            /**
+             * Overlaps
+             * @description 同时由其他路或组召回的人数
+             */
+            overlaps: number;
+            /**
+             * Exclusive
+             * @description 仅由本路或本组找到的人数
+             */
+            exclusive: number;
+            /**
+             * Confirmed
+             * @description 五类资格有依据或不限，确认通过人数
+             */
+            confirmed: number;
+            /**
+             * Allowedunknown
+             * @description 按明确规则允许继续但仍有待核资格的人数
+             */
+            allowedUnknown: number;
+            /**
+             * Qualified
+             * @description 硬条件复核通过人数，包含允许继续的待核人数
+             */
+            qualified: number;
+            /**
+             * Conflict
+             * @description 有证据证明存在资格冲突的人数
+             */
+            conflict: number;
+            /**
+             * Insufficient
+             * @description 缺少必要资格依据未放行人数
+             */
+            insufficient: number;
+            /**
+             * Invalid
+             * @description 检索后失效或资料无法核对人数
+             */
+            invalid: number;
+            /**
+             * Decisionpass
+             * @description 有可推荐等级且逐项判断完整人数
+             */
+            decisionPass: number;
+            /**
+             * Mismatch
+             * @description 岗位不匹配人数
+             */
+            mismatch: number;
+            /**
+             * Missingcore
+             * @description 缺少核心工作证据人数
+             */
+            missingCore: number;
+            /**
+             * Failed
+             * @description 模型或核实技术失败人数
+             */
+            failed: number;
+            /**
+             * Unfinished
+             * @description 预算内未完成判断人数
+             */
+            unfinished: number;
+            /**
+             * Recommended
+             * @description 进入全局最终展示范围的人数
+             */
+            recommended: number;
+            /**
+             * Basecount
+             * @description 基础查询命中人数
+             */
+            baseCount: number;
+            /**
+             * Extracount
+             * @description 补充查询命中人数，包含重叠
+             */
+            extraCount: number;
+            /**
+             * Addedcount
+             * @description 本范围补充查询扣除同范围基础命中的人数，不可比较时为空
+             */
+            addedCount?: number | null;
+            /**
+             * Globaladded
+             * @description 本范围内扣除八路全部基础命中的人数
+             */
+            globalAdded?: number | null;
+            /**
+             * Finaladded
+             * @description 本范围整体新增中进入全局展示范围的人数
+             */
+            finalAdded?: number | null;
+        };
+        /**
          * GovernanceCatalog
          * @description 单类词库的处理进度。
          */
@@ -4201,6 +5399,13 @@ export interface components {
              * @description 已自动忽略的来源数
              */
             ignored: number;
+            /**
+             * Sourcecounts
+             * @description 该词库按处理状态统计的有效来源数，包含 Judge 和直接归一子集
+             */
+            sourceCounts: {
+                [key: string]: number;
+            };
         };
         /**
          * GovernanceCount
@@ -4813,7 +6018,7 @@ export interface components {
         InterviewMode: 1 | 2 | 3;
         /**
          * InvalidateResumeReview
-         * @description 标记当前简历无效。
+         * @description 将无效简历归入解析失败并保留原因。
          */
         InvalidateResumeReview: {
             /**
@@ -4827,7 +6032,7 @@ export interface components {
              */
             reason: string;
             /**
-             * @description 标记当前简历无效 (enum property replaced by openapi-typescript)
+             * @description 将无效简历归入解析失败并保留原因 (enum property replaced by openapi-typescript)
              * @enum {string}
              */
             decision: "invalidate";
@@ -5533,9 +6738,16 @@ export interface components {
             pageSize: number;
             /**
              * Statuscounts
-             * @description 各状态下的记录数量
+             * @description 按 job.status 统计各状态的岗位数，合计为全部岗位数
              */
             statusCounts: {
+                [key: string]: number;
+            };
+            /**
+             * Parsestatuscounts
+             * @description 兼容旧版，分别对应 statusCounts 中的 6 和 7，已包含在岗位总数中
+             */
+            parseStatusCounts: {
                 [key: string]: number;
             };
         };
@@ -5720,6 +6932,18 @@ export interface components {
              * @description 条件子项标识
              */
             termId?: string | null;
+            /** @description 已校验的查询范围、条件属性和证据要求 */
+            ruleSpec?: components["schemas"]["ConditionRuleSpec-Output"] | null;
+            /**
+             * Recallmethods
+             * @description 可用于本项条件的召回或核实方式
+             */
+            recallMethods?: string[];
+            /**
+             * Coveragestatus
+             * @description 当前可检索或待补采状态，实际覆盖以本批发布记录为准
+             */
+            coverageStatus?: string | null;
             /**
              * Projectrequirement
              * @description 项目经历要求
@@ -5998,6 +7222,8 @@ export interface components {
              * @description 最低熟练度：0 无门槛、1 了解、2 掌握、3 熟练、4 精通、5 专家、NULL 未设门槛
              */
             minProficiencyCode?: number | null;
+            /** @description 该要求允许的查询方式和核实依据 */
+            ruleSpec?: components["schemas"]["ConditionRuleSpec-Input"] | null;
             /**
              * Conditionid
              * @description 岗位画像条件标识
@@ -6308,6 +7534,15 @@ export interface components {
          * @description 岗位画像、职业目标和可核验条件。
          */
         JobPortraitView: {
+            /**
+             * Factdefinitions
+             * @description 本版可选的已发布通用事实属性，不包含人才审核数据
+             */
+            factDefinitions?: components["schemas"]["FactDefinitionView"][];
+            /** @description 当前画像版本绑定的岗位评分策略 */
+            scorePolicy?: components["schemas"]["ScorePolicy"] | null;
+            /** @description 切换新版之前需要确认的旧门槛用途变更 */
+            migrationReview?: components["schemas"]["MigrationReview"] | null;
             /**
              * Calibrationnotices
              * @description 校准过程中需要提示的事项
@@ -6916,7 +8151,7 @@ export interface components {
          * @description 调整招聘状态和名额。
          */
         JobRecruitingChanges: {
-            /** @description 调整后的招聘状态 */
+            /** @description 保留当前招聘状态或选择 allowedTransitions 中的目标状态，解析阶段由系统维护 */
             status: components["schemas"]["JobStatus"];
             /**
              * Openheadcount
@@ -7097,10 +8332,10 @@ export interface components {
         };
         /**
          * JobStatus
-         * @description 招聘状态 1 草稿、2 招聘中、3 暂停、4 已关闭、5 已满员
+         * @description 岗位状态 1 草稿、2 招聘中、3 暂停、4 已关闭、5 已满员、6 待解析、7 解析中、8 解析失败
          * @enum {integer}
          */
-        JobStatus: 1 | 2 | 3 | 4 | 5;
+        JobStatus: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
         /**
          * JobSummary
          * @description 岗位列表摘要和最新解析状态。
@@ -7116,8 +8351,18 @@ export interface components {
              * @description 读取档案时取得的并发编辑版本，提交变更时原样传回
              */
             editToken: number;
-            /** @description 岗位招聘状态 */
+            /** @description 岗位当前状态，与 job.status 一致 */
             status: components["schemas"]["JobStatus"];
+            /**
+             * Allowedtransitions
+             * @description 详情可手动切换的目标状态，不含当前状态
+             */
+            allowedTransitions: components["schemas"]["JobStatus"][];
+            /**
+             * Publishblocker
+             * @description 当前不能发布的原因，空值表示可发布
+             */
+            publishBlocker: string | null;
             /**
              * Openheadcount
              * @description 当前待招人数
@@ -7347,17 +8592,6 @@ export interface components {
         /** @description 可序列化的 JSON 值，包括对象、数组、标量和空值。 */
         JsonValue: unknown;
         /**
-         * KeepArchive
-         * @description 保留简历档案及其归属决定。
-         */
-        KeepArchive: {
-            /**
-             * @description 确认简历时的人才归属方式 (enum property replaced by openapi-typescript)
-             * @enum {string}
-             */
-            mode: "keep";
-        };
-        /**
          * Language
          * @description 语言能力及等级。
          */
@@ -7522,6 +8756,28 @@ export interface components {
              * @default false
              */
             archived: boolean;
+            /**
+             * Runid
+             * @description 本次完整计算的批次编号，区别于当页回执
+             */
+            runId?: string | null;
+            /**
+             * Generatedat
+             * @description 本批生成时间，含时区
+             */
+            generatedAt?: string | null;
+            /**
+             * Policyversion
+             * @description 本批使用的岗位评分版本
+             */
+            policyVersion?: number | null;
+            /** @description 本批次计分上限与父条件分值，仅供查看 */
+            scorePolicy?: components["schemas"]["ScorePolicy"] | null;
+            /**
+             * Complete
+             * @description 本版所有可执行请求和判断是否成功
+             */
+            complete?: boolean | null;
             /** @description 从预筛、召回到资格核验的统计 */
             funnel?: components["schemas"]["RecommendationFunnel"] | null;
             /**
@@ -7593,6 +8849,20 @@ export interface components {
             targetReference?: string | null;
             /** @description 待创建的标准词信息 */
             newTerm?: components["schemas"]["NewTerm"] | null;
+            /**
+             * Attributes
+             * @description 新增并绑定时填写的词库业务属性
+             */
+            attributes?: {
+                [key: string]: string | number;
+            };
+            /**
+             * Relations
+             * @description 新增并绑定时填写的关联标准词引用
+             */
+            relations?: {
+                [key: string]: string[];
+            };
             /**
              * Publishalias
              * @description 是否将原词作为标准词别名发布
@@ -7968,6 +9238,11 @@ export interface components {
              * @description 当前记录修订号，更新时需校验
              */
             revision: number;
+            /**
+             * Sourceversion
+             * @description 画像技能来源的当前发布版本
+             */
+            sourceVersion?: string | null;
         };
         /**
          * MappingSuggestion
@@ -7990,7 +9265,7 @@ export interface components {
         };
         /**
          * MatchCandidate
-         * @description 等待审核的简历身份匹配候选。
+         * @description 简历身份匹配候选。
          */
         MatchCandidate: {
             /**
@@ -8000,7 +9275,7 @@ export interface components {
             talentId: string;
             /**
              * Name
-             * @description 待审核的候选人才姓名
+             * @description 候选人才姓名
              */
             name?: string | null;
             /**
@@ -8025,6 +9300,87 @@ export interface components {
             canConfirm: boolean;
         };
         /**
+         * MaterialCoverage
+         * @description 当前可查范围内资料章节和确定性证据的覆盖情况。
+         */
+        MaterialCoverage: {
+            /**
+             * Scope
+             * @description 本次同口径过滤后可查询的资料人数，仅用于掌握覆盖
+             */
+            scope: number;
+            /**
+             * Sections
+             * @description 各章节有可用正文的人数，不能直接相加
+             */
+            sections: {
+                [key: string]: number;
+            };
+            /**
+             * Confirmedfacts
+             * @description 已发布通用事实覆盖人数
+             */
+            confirmedFacts: number;
+            /**
+             * Employerindustry
+             * @description 有雇主行业码的任职资料人数
+             */
+            employerIndustry: number;
+            /**
+             * Vectorinputs
+             * @description 具有可编码经历的人数，不等于向量库行数
+             */
+            vectorInputs: number;
+        };
+        /**
+         * MigrationChange
+         * @description 原准入条件与建议用途，保留原有父子和任选语义。
+         */
+        MigrationChange: {
+            /**
+             * Requirementid
+             * @description 待确认的父条件 ID
+             */
+            requirementId: string;
+            /**
+             * Label
+             * @description 历史要求的原始文字
+             */
+            label: string;
+            /**
+             * Previoustier
+             * @description 原条件层级
+             */
+            previousTier: string;
+            /**
+             * Proposeduse
+             * @description 拟调整为优先条件或仅核实提示
+             * @enum {string}
+             */
+            proposedUse: "preferred" | "review";
+            /**
+             * Reason
+             * @description 调整原因与需要核实的内容
+             */
+            reason: string;
+        };
+        /**
+         * MigrationReview
+         * @description 确认历史硬条件用途变化时校验完整差异。
+         */
+        MigrationReview: {
+            /**
+             * Digest
+             * @description 岗位版本和全部待确认条件的摘要
+             */
+            digest: string;
+            /**
+             * Changes
+             * @description 确认后一次发布的差异清单
+             */
+            changes: components["schemas"]["MigrationChange"][];
+        };
+        /**
          * NewTalent
          * @description 从当前简历创建新人才。
          */
@@ -8046,6 +9402,11 @@ export interface components {
              */
             label: string;
             /**
+             * Aliases
+             * @description 新增词条最多携带 20 个别名
+             */
+            aliases?: string[] | null;
+            /**
              * Code
              * @description 标准词或业务类别编码
              */
@@ -8060,6 +9421,11 @@ export interface components {
              * @description 标准行业编码
              */
             industryCode?: string | null;
+            /**
+             * Industrycodes
+             * @description 所属行业编码，首项为首选
+             */
+            industryCodes?: string[] | null;
             /**
              * Languagetag
              * @description 单选语种标签
@@ -8080,6 +9446,16 @@ export interface components {
              * @description 证书类型 1 职业资格、2 专业认证、3 其他证书
              */
             certificateType?: number | null;
+            /**
+             * Validitymonths
+             * @description 证书有效期（月），0 表示长期有效，不填表示待核实
+             */
+            validityMonths?: number | null;
+            /**
+             * Validitydays
+             * @description 按天计的证书有效期，与按月有效期互斥
+             */
+            validityDays?: number | null;
         };
         /**
          * OccupationalCredential
@@ -8644,24 +10020,6 @@ export interface components {
              * @description 操作人标识
              */
             createdBy: string;
-        };
-        /**
-         * PageRequest
-         * @description 分页请求，页码从 1 开始，每页最多 100 条。
-         */
-        PageRequest: {
-            /**
-             * Pageno
-             * @description 页码，从 1 开始
-             * @default 1
-             */
-            pageNo: number;
-            /**
-             * Pagesize
-             * @description 每页记录数，最多 100 条
-             * @default 20
-             */
-            pageSize: number;
         };
         /**
          * Page[BatchSummary]
@@ -9231,6 +10589,48 @@ export interface components {
              * @description 当前结果包含的明细
              */
             list: components["schemas"]["PendingPair"][];
+        };
+        /**
+         * PolicyItem
+         * @description 当前版本中能追溯来源和条件语义的分值条目。
+         */
+        PolicyItem: {
+            /**
+             * Requirementid
+             * @description 当前画像的父条件 ID
+             */
+            requirementId: string;
+            /**
+             * Points
+             * @description 此条件满足时获得的整数分值
+             */
+            points: number;
+            /**
+             * Tier
+             * @description 优先条件或加分项
+             * @enum {string}
+             */
+            tier: "preferred" | "tag";
+            /**
+             * Label
+             * @description 岗位条件显示名称
+             */
+            label: string;
+            /**
+             * Logicalkey
+             * @description 跨版本的来源与语义绑定键
+             */
+            logicalKey: string;
+            /**
+             * Semanticdigest
+             * @description 条件语义、用途与证据范围摘要
+             */
+            semanticDigest: string;
+            /**
+             * Sortorder
+             * @description 显示和余分分配的稳定顺序
+             */
+            sortOrder: number;
         };
         /**
          * PrefilterReason
@@ -9912,10 +11312,10 @@ export interface components {
             operator: "require" | "exclude" | "range" | "minimum_level";
             /**
              * Unknownpolicy
-             * @description 缺少判断依据时采用的处理策略
+             * @description 缺少判断依据时采用的处理策略，verify_ongoing 仅保留有在职证据且工龄可能达标的待核实人选
              * @enum {string}
              */
-            unknownPolicy: "allow" | "require_proof";
+            unknownPolicy: "allow" | "require_proof" | "verify_ongoing";
             /**
              * Evidencescope
              * @description 允许使用的证据范围
@@ -9957,10 +11357,81 @@ export interface components {
             reason: string;
         };
         /**
+         * RecallRequest
+         * @description 一次独立请求的状态、额度、读取进度与结果。
+         */
+        RecallRequest: {
+            /**
+             * Queryid
+             * @description 独立检索请求编号
+             */
+            queryId: string;
+            /**
+             * Routeid
+             * @description 执行此请求的业务路
+             * @enum {string}
+             */
+            routeId: "A1" | "A2" | "B1" | "B2" | "C1" | "C2" | "D1" | "D2";
+            /**
+             * Requirementids
+             * @description 被合并到此请求的条件编号
+             */
+            requirementIds: string[];
+            /**
+             * Kind
+             * @description 基础查询或独立补充查询
+             * @enum {string}
+             */
+            kind: "base" | "condition";
+            /**
+             * Status
+             * @description 完成、跳过或失败
+             * @enum {string}
+             */
+            status: "completed" | "skipped" | "failed";
+            /**
+             * Reason
+             * @description 未成功完成的原因
+             */
+            reason?: string | null;
+            /**
+             * Limit
+             * @description 本请求最多返回的人数
+             */
+            limit: number;
+            /**
+             * Depth
+             * @description 实际读取的文档或向量行数
+             */
+            depth: number;
+            /**
+             * Materialcount
+             * @description 同一过滤范围内有相应可比属性的人数，未按属性查询或统计不可用时为空
+             */
+            materialCount?: number | null;
+            /**
+             * Truncated
+             * @description 是否达到请求或路内上限
+             */
+            truncated: boolean;
+            /**
+             * Hitcount
+             * @description 请求有效命中人数，未执行或失败时没有数值
+             */
+            hitCount?: number | null;
+        };
+        /**
          * RecommendationCandidate
          * @description 候选人的召回来源、排序与逐项核验证据。
          */
         RecommendationCandidate: {
+            /** @description 本版判断依据、逐项满分与得分 */
+            scoreBreakdown?: components["schemas"]["DecisionScore"] | null;
+            /**
+             * Routehits
+             * @description 同一候选人在各次有效检索中的命中
+             */
+            routeHits?: components["schemas"]["RouteHit"][];
             /**
              * Semantichits
              * @description 本次通过版本核对的语义命中经历
@@ -10190,6 +11661,45 @@ export interface components {
          * @description 推荐各阶段的去重人数、召回通道和耗时。
          */
         RecommendationFunnel: {
+            /**
+             * Funnelversion
+             * @description 四组八路口径，未声明时沿用旧窗口统计
+             */
+            funnelVersion?: "parallel-4" | null;
+            /** @description 所有路合并后的全局漏斗 */
+            overall?: components["schemas"]["FunnelSlice"] | null;
+            /**
+             * Groups
+             * @description 组内按人才去重的漏斗
+             */
+            groups?: components["schemas"]["FunnelSlice"][];
+            /**
+             * Routes
+             * @description 各业务路同一全局集合的分层人数
+             */
+            routes?: components["schemas"]["FunnelSlice"][];
+            /**
+             * Conditionqueries
+             * @description 逐项补充检索与核实情况
+             */
+            conditionQueries?: components["schemas"]["ConditionQuery"][];
+            /**
+             * Requests
+             * @description 基础与条件请求的实际执行状态
+             */
+            requests?: components["schemas"]["RecallRequest"][];
+            /** @description 已采纳材料、雇主行业和向量输入覆盖情况 */
+            coverage?: components["schemas"]["MaterialCoverage"] | null;
+            /**
+             * Comparisonreason
+             * @description 缺少关键基线时不可比较的原因
+             */
+            comparisonReason?: string | null;
+            /**
+             * Partialreasons
+             * @description 部分结果中缺少的查询或判断
+             */
+            partialReasons?: string[];
             /**
              * Basecount
              * @description 本次可供筛选的人才基数
@@ -10547,6 +12057,29 @@ export interface components {
             elapsedMs: number;
         };
         /**
+         * RecommendationPageRequest
+         * @description 在同一计算批次中取页。
+         */
+        RecommendationPageRequest: {
+            /**
+             * Pageno
+             * @description 页码，从 1 开始
+             * @default 1
+             */
+            pageNo: number;
+            /**
+             * Pagesize
+             * @description 每页记录数，最多 100 条
+             * @default 20
+             */
+            pageSize: number;
+            /**
+             * Runid
+             * @description 读取指定的完整计算批次，缺省兼容历史实时取页
+             */
+            runId?: string | null;
+        };
+        /**
          * RecommendationProfileSummary
          * @description 候选人的画像摘要和风险提示。
          */
@@ -10701,6 +12234,24 @@ export interface components {
          * @description 同一岗位版本下的项目资料和实时推荐页。
          */
         RecommendationSelection: {
+            /** @description 当前计算进度，可与正在展示的上次成功批次不同 */
+            calculation?: components["schemas"]["RunProgress"] | null;
+            /**
+             * Policyversion
+             * @description 已发布的评分版本
+             */
+            policyVersion?: number | null;
+            /**
+             * Policystate
+             * @description 策略可用、等待确认分值或历史条件迁移
+             */
+            policyState?: ("active" | "pending" | "migration") | null;
+            /**
+             * Canreviewfacts
+             * @description 是否拥有独立的个人事实审核权限
+             * @default false
+             */
+            canReviewFacts: boolean;
             /** @description 与推荐页基于同一版本的招聘项目 */
             project: components["schemas"]["RecommendationProject"];
             /** @description 实时推荐页，画像尚未就绪时可为空 */
@@ -10734,6 +12285,26 @@ export interface components {
              * @default 20
              */
             pageSize: number;
+            /**
+             * Mode
+             * @description 正常选岗、显式刷新或只查计算进度，缺省兼容旧窗口
+             */
+            mode?: ("auto" | "recompute" | "poll") | null;
+            /**
+             * Runid
+             * @description 仅轮询时指定的计算批次
+             */
+            runId?: string | null;
+            /**
+             * Requestid
+             * @description 显式刷新动作的幂等请求编号
+             */
+            requestId?: string | null;
+            /**
+             * Expectedpolicyversion
+             * @description 预期读取的评分策略版本
+             */
+            expectedPolicyVersion?: number | null;
             /**
              * Expectedportraittoken
              * @description 刷新时指定已保存的画像版本。推荐索引尚未同步时不生成旧版推荐。
@@ -11300,7 +12871,7 @@ export interface components {
             fileAvailable: boolean;
             /**
              * Confirmedat
-             * @description 当前档案的确认时间
+             * @description 简历入库时间，与是否已关联人才无关
              */
             confirmedAt?: string | null;
             /**
@@ -11331,9 +12902,14 @@ export interface components {
             mappingConsumption?: components["schemas"]["ResumeStageConsumption"] | null;
             /**
              * Issue
-             * @description 需要审核的问题类别
+             * @description 解析失败原因或排队提示
              */
             issue?: string | null;
+            /**
+             * Talentoutcome
+             * @description 已确认的归属结果，尚未归属时为空
+             */
+            talentOutcome?: ("new" | "existing") | null;
             /**
              * Talentconstructionpath
              * @description 创建或关联人才采用的处理路径
@@ -11384,11 +12960,6 @@ export interface components {
              */
             talentName?: string | null;
             /**
-             * Talentoutcome
-             * @description 已确认的归属结果，尚未归属时为空
-             */
-            talentOutcome?: ("new" | "existing") | null;
-            /**
              * Identitymatchallowed
              * @description 当前简历是否已获身份比对授权
              * @default false
@@ -11396,12 +12967,12 @@ export interface components {
             identityMatchAllowed: boolean;
             /**
              * Talentreviewreason
-             * @description 待复核且未确认归属时的主要原因
+             * @description 已入库但未关联人才时的主要原因
              */
             talentReviewReason?: ("permission_required" | "missing_contact" | "profile_review" | "insufficient_corroboration" | "multiple_candidates" | "restricted_candidate" | "identity_conflict" | "candidate_rejected") | null;
             /**
              * Matchcandidates
-             * @description 当前待审核候选及脱敏证据类型
+             * @description 可能关联的人才及脱敏证据类型
              */
             matchCandidates?: components["schemas"]["MatchCandidate"][];
             /** @description 最近一次解析任务 */
@@ -11592,7 +13163,7 @@ export interface components {
             fileAvailable: boolean;
             /**
              * Confirmedat
-             * @description 当前档案的确认时间
+             * @description 简历入库时间，与是否已关联人才无关
              */
             confirmedAt?: string | null;
             /**
@@ -11623,9 +13194,14 @@ export interface components {
             mappingConsumption?: components["schemas"]["ResumeStageConsumption"] | null;
             /**
              * Issue
-             * @description 需要审核的问题类别
+             * @description 解析失败原因或排队提示
              */
             issue?: string | null;
+            /**
+             * Talentoutcome
+             * @description 已确认的归属结果，尚未归属时为空
+             */
+            talentOutcome?: ("new" | "existing") | null;
             /**
              * Talentconstructionpath
              * @description 创建或关联人才采用的处理路径
@@ -11876,10 +13452,10 @@ export interface components {
         };
         /**
          * ResumeStatus
-         * @description 简历状态 1 待解析、2 解析中、3 已入库、4 解析失败、5 待复核、6 无效
+         * @description 简历状态 1 待解析、2 解析中、3 已入库、4 解析失败
          * @enum {integer}
          */
-        ResumeStatus: 1 | 2 | 3 | 4 | 5 | 6;
+        ResumeStatus: 1 | 2 | 3 | 4;
         /**
          * ResumeWorkPreview
          * @description 简历列表中的任职经历摘要。
@@ -11922,27 +13498,6 @@ export interface components {
             positionTitle?: string | null;
         };
         /**
-         * RetainResumeReview
-         * @description 保留当前简历待复核。
-         */
-        RetainResumeReview: {
-            /**
-             * Expectedrevision
-             * @description 上次读取的档案修订号，保存时用于冲突检测
-             */
-            expectedRevision: number;
-            /**
-             * Reason
-             * @description 审核决定或处理结果的依据
-             */
-            reason: string;
-            /**
-             * @description 保留当前简历待复核 (enum property replaced by openapi-typescript)
-             * @enum {string}
-             */
-            decision: "retain";
-        };
-        /**
          * RetryJobRequest
          * @description 按已关联的来源重新解析岗位。
          */
@@ -11981,6 +13536,203 @@ export interface components {
             purpose: "resume";
         };
         /**
+         * ReviewedValue
+         * @description 确认标准定义及其有明确依据的值。
+         */
+        "ReviewedValue-Input": {
+            /**
+             * Code
+             * @description 已注册的事实编码
+             */
+            code: string;
+            /**
+             * Part
+             * @description 该事实的属性编码
+             */
+            part: string;
+            /**
+             * Version
+             * @description 本次确认使用的标准定义版本
+             */
+            version: number;
+            /**
+             * Valuecode
+             * @description 明确披露的枚举值或标准目录编码
+             */
+            valueCode?: string | null;
+            /**
+             * Valuenum
+             * @description 换算至定义单位的数值
+             */
+            valueNum?: number | string | null;
+            /**
+             * Valuedate
+             * @description 证据明确到日的实际日期
+             */
+            valueDate?: string | null;
+            /**
+             * Unit
+             * @description 与定义一致的标准单位
+             */
+            unit?: string | null;
+            /**
+             * Validfrom
+             * @description 材料明确的有效期起始日
+             */
+            validFrom?: string | null;
+            /**
+             * Validto
+             * @description 材料明确的有效期截止日
+             */
+            validTo?: string | null;
+        };
+        /**
+         * ReviewedValue
+         * @description 确认标准定义及其有明确依据的值。
+         */
+        "ReviewedValue-Output": {
+            /**
+             * Code
+             * @description 已注册的事实编码
+             */
+            code: string;
+            /**
+             * Part
+             * @description 该事实的属性编码
+             */
+            part: string;
+            /**
+             * Version
+             * @description 本次确认使用的标准定义版本
+             */
+            version: number;
+            /**
+             * Valuecode
+             * @description 明确披露的枚举值或标准目录编码
+             */
+            valueCode?: string | null;
+            /**
+             * Valuenum
+             * @description 换算至定义单位的数值
+             */
+            valueNum?: string | null;
+            /**
+             * Valuedate
+             * @description 证据明确到日的实际日期
+             */
+            valueDate?: string | null;
+            /**
+             * Unit
+             * @description 与定义一致的标准单位
+             */
+            unit?: string | null;
+            /**
+             * Validfrom
+             * @description 材料明确的有效期起始日
+             */
+            validFrom?: string | null;
+            /**
+             * Validto
+             * @description 材料明确的有效期截止日
+             */
+            validTo?: string | null;
+        };
+        /**
+         * RouteHit
+         * @description 候选人在同批召回中命中的一条具体检索来源。
+         */
+        RouteHit: {
+            /**
+             * Routeid
+             * @description 命中的业务召回路
+             * @enum {string}
+             */
+            routeId: "A1" | "A2" | "B1" | "B2" | "C1" | "C2" | "D1" | "D2";
+            /**
+             * Queryid
+             * @description 本批基础或补充查询编号
+             */
+            queryId: string;
+            /**
+             * Requirementids
+             * @description 同次查询所关联的父条件编号
+             */
+            requirementIds: string[];
+            /**
+             * Rank
+             * @description 在原始子查询中的名次
+             */
+            rank: number;
+            /**
+             * Routerank
+             * @description 本路内按人合并后的名次，每人每路只参与一次同分判断
+             */
+            routeRank: number;
+            /**
+             * Score
+             * @description 该检索请求的相关度或余弦相似度，不参与百分制计分
+             */
+            score?: number | null;
+            /**
+             * Scopekeys
+             * @description 本路命中的经历范围
+             */
+            scopeKeys: string[];
+            /**
+             * Passageids
+             * @description 本路命中的已采纳资料片段
+             */
+            passageIds: string[];
+        };
+        /**
+         * RunProgress
+         * @description 本次计算批次的状态、人数进度与时间。
+         */
+        RunProgress: {
+            /**
+             * Runid
+             * @description 当前计算或失败批次的编号
+             */
+            runId: string;
+            /**
+             * Status
+             * @description 运行中、完成、部分完成、失败或失效
+             * @enum {string}
+             */
+            status: "running" | "completed" | "partial" | "failed" | "invalid";
+            /**
+             * Stage
+             * @description 本次计算所处阶段或失败说明
+             */
+            stage: string;
+            /**
+             * Completed
+             * @description 已处理的去重人数
+             */
+            completed: number;
+            /**
+             * Total
+             * @description 待处理的去重人数
+             */
+            total: number;
+            /**
+             * Startedat
+             * @description 批次开始时间，包含时区
+             */
+            startedAt: string;
+            /**
+             * Finishedat
+             * @description 批次结束时间，包含时区
+             */
+            finishedAt?: string | null;
+            /**
+             * Reused
+             * @description 本批复用判断的人数
+             * @default 0
+             */
+            reused: number;
+        };
+        /**
          * SaveResume
          * @description 按修订号保存简历档案。
          */
@@ -11993,6 +13745,12 @@ export interface components {
             /** @description 结构化档案内容 */
             profile: components["schemas"]["ResumeProfile-Input"];
             /**
+             * Confirmwork
+             * @description 已重新核实工作经历及在职状态，按本次确认日期更新累计工龄
+             * @default false
+             */
+            confirmWork: boolean;
+            /**
              * Reason
              * @description 审核决定或处理结果的依据
              */
@@ -12002,6 +13760,86 @@ export interface components {
              * @description 本次复核所依据的解析任务 ID
              */
             reviewedParseTaskId?: string | null;
+        };
+        /**
+         * ScoreAssignment
+         * @description 一个有计分用途的父条件及其满分。
+         */
+        ScoreAssignment: {
+            /**
+             * Requirementid
+             * @description 当前画像的父条件 ID
+             */
+            requirementId: string;
+            /**
+             * Points
+             * @description 此条件满足时获得的整数分值
+             */
+            points: number;
+        };
+        /**
+         * ScorePolicy
+         * @description 一个岗位版本的百分制评分明细及计算得到的组小计。
+         */
+        ScorePolicy: {
+            /**
+             * Version
+             * @description 岗位内递增的评分策略版本
+             */
+            version: number;
+            /**
+             * Mode
+             * @description 默认分配或岗位自定义
+             * @enum {string}
+             */
+            mode: "default" | "custom";
+            /**
+             * State
+             * @description 已生效或需确认新旧条件绑定
+             * @enum {string}
+             */
+            state: "active" | "pending";
+            /**
+             * Matchpoints
+             * @description 岗位匹配度满分
+             */
+            matchPoints: number;
+            /**
+             * Preferredpoints
+             * @description 优先条件满分合计
+             */
+            preferredPoints: number;
+            /**
+             * Bonuspoints
+             * @description 加分项满分合计
+             */
+            bonusPoints: number;
+            /**
+             * Items
+             * @description 计分父条件及分值
+             */
+            items: components["schemas"]["PolicyItem"][];
+            /**
+             * Conditiondigest
+             * @description 条件语义和来源的版本摘要
+             */
+            conditionDigest: string;
+            /**
+             * Policydigest
+             * @description 评分规则及条目绑定的版本摘要
+             */
+            policyDigest: string;
+            /**
+             * Rulesversion
+             * @description 程序换算及排序规则版本
+             */
+            rulesVersion: string;
+            /**
+             * Canedit
+             * @description 当前操作者有权独立保存分值
+             * @default false
+             */
+            canEdit: boolean;
         };
         /**
          * SemanticSegmentHit
@@ -12156,11 +13994,20 @@ export interface components {
              */
             lastUsedDate?: string | null;
         };
-        /** SkillBatchConflict */
+        /**
+         * SkillBatchConflict
+         * @description 单个技能候选的审核冲突。
+         */
         SkillBatchConflict: {
-            /** Code */
+            /**
+             * Code
+             * @description 发生冲突的技能候选编码
+             */
             code: string;
-            /** Reason */
+            /**
+             * Reason
+             * @description 无法应用本次审核决定的原因
+             */
             reason: string;
         };
         /**
@@ -12311,6 +14158,11 @@ export interface components {
              */
             qualifier?: string | null;
             /**
+             * Description
+             * @description 词库中的词条描述，未维护时为空
+             */
+            description?: string | null;
+            /**
              * Aliases
              * @description 候选标准词当前的别名
              */
@@ -12375,6 +14227,11 @@ export interface components {
              * @description 区分同名标准词的限定值
              */
             qualifier?: string | null;
+            /**
+             * Description
+             * @description 词库中的词条描述，未维护时为空
+             */
+            description?: string | null;
         };
         /**
          * SupplementCandidate
@@ -13303,6 +15160,37 @@ export interface components {
             targetUse?: ("qualification" | "ranking") | null;
         };
         /**
+         * UpdateScorePolicy
+         * @description 每次提交一个完整的岗位评分版本，重复请求按请求 ID 校验。
+         */
+        UpdateScorePolicy: {
+            /**
+             * Expectedportraittoken
+             * @description 当前岗位画像的版本令牌
+             */
+            expectedPortraitToken: string;
+            /**
+             * Expectedpolicyversion
+             * @description 读取时的策略版本，零表示从未定制
+             */
+            expectedPolicyVersion: number;
+            /**
+             * Requestid
+             * @description 同一保存动作重试时复用的请求 ID
+             */
+            requestId: string;
+            /**
+             * Matchpoints
+             * @description 岗位匹配度满分
+             */
+            matchPoints: number;
+            /**
+             * Items
+             * @description 所有可计分的优先和加分父条件
+             */
+            items: components["schemas"]["ScoreAssignment"][];
+        };
+        /**
          * UpdateTalentDirectory
          * @description 更新人才管理字段和联系许可。
          */
@@ -13345,6 +15233,12 @@ export interface components {
             expectedRevision: number;
             /** @description 结构化档案内容 */
             profile: components["schemas"]["ResumeProfile-Input"];
+            /**
+             * Confirmwork
+             * @description 已重新核实工作经历及在职状态，按本次确认日期更新累计工龄
+             * @default false
+             */
+            confirmWork: boolean;
             /**
              * Reason
              * @description 审核决定或处理结果的依据
@@ -15108,6 +17002,8 @@ export interface operations {
                 q?: string | null;
                 /** @description 仅返回该处理状态的简历 */
                 status?: components["schemas"]["ResumeStatus"] | null;
+                /** @description 按已入库简历的当前人才归属筛选，false 表示未关联人才 */
+                talentLinked?: boolean | null;
                 /** @description 简历接入渠道编码 */
                 channelCode?: components["schemas"]["ResumeChannel"] | null;
                 /** @description 仅筛选已归属人才的求职状态 */
@@ -15354,7 +17250,7 @@ export interface operations {
         /** @description 保存档案 */
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SaveResume"] | (components["schemas"]["ConfirmResumeReview"] | components["schemas"]["RetainResumeReview"] | components["schemas"]["InvalidateResumeReview"]);
+                "application/json": components["schemas"]["SaveResume"] | (components["schemas"]["ConfirmResumeReview"] | components["schemas"]["InvalidateResumeReview"]);
             };
         };
         responses: {
@@ -15561,8 +17457,10 @@ export interface operations {
                 pageSize?: number;
                 /** @description 岗位列表查询关键词 */
                 q?: string;
-                /** @description 按岗位招聘状态筛选 */
-                status?: components["schemas"]["JobStatus"] | null;
+                /** @description 按 job.status 筛选，ended 合并查询暂停、已关闭和已满员 */
+                status?: components["schemas"]["JobStatus"] | "ended" | null;
+                /** @description 兼容旧筛选，1 对应 status=6，2 对应 status=7，与 status 互斥 */
+                parseStatus?: components["schemas"]["JobParseStatus"] | null;
                 /** @description 所在城市名称或检索条件 */
                 city?: string | null;
                 /** @description 雇佣类型 1 全职、2 兼职、3 实习、4 外包或派遣、5 自由职业、空值表示未记录或不能确认 */
@@ -16095,10 +17993,10 @@ export interface operations {
             };
             cookie?: never;
         };
-        /** @description 带版本校验的岗位画像更新。 */
+        /** @description 校准画像 */
         requestBody: {
             content: {
-                "application/json": components["schemas"]["UpdateJobPortrait"];
+                "application/json": components["schemas"]["UpdateJobPortrait"] | components["schemas"]["ConfirmMigration"];
             };
         };
         responses: {
@@ -16205,6 +18103,113 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description 生成画像的结果。 */
+            200: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_JobPortraitView_"];
+                };
+            };
+            /** @description 请求格式错误或业务输入无效。 */
+            400: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 当前操作未获许可。 */
+            403: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 请求的业务记录或文件不存在。 */
+            404: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 当前状态或记录版本冲突，请重新读取后确认。 */
+            409: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 参数校验失败，字段位置见 data.fields。 */
+            422: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 服务内部异常，排查时请提供 requestId。 */
+            500: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 服务或所依赖的组件暂不可用。 */
+            503: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+        };
+    };
+    saveJobScorePolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 岗位 ID，使用十进制字符串 */
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 每次提交一个完整的岗位评分版本，重复请求按请求 ID 校验。 */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateScorePolicy"];
+            };
+        };
+        responses: {
+            /** @description 保存岗位评分分值的结果。 */
             200: {
                 headers: {
                     /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
@@ -17061,10 +19066,10 @@ export interface operations {
             };
             cookie?: never;
         };
-        /** @description 手工关联简历和目标人才。 */
+        /** @description 更改人才归属 */
         requestBody: {
             content: {
-                "application/json": components["schemas"]["LinkTalent"];
+                "application/json": components["schemas"]["LinkTalent"] | components["schemas"]["CreateLinkedTalent"];
             };
         };
         responses: {
@@ -17686,6 +19691,221 @@ export interface operations {
             };
         };
     };
+    listTalentFactReviews: {
+        parameters: {
+            query?: {
+                /** @description 按审核状态查询 */
+                state?: ("pending" | "approved" | "published" | "rejected" | "revoked" | "invalid") | null;
+                /** @description 所属人才编号 */
+                talentId?: string | null;
+                /** @description 继续查询的审核记录游标 */
+                cursor?: string | null;
+                /** @description 每页记录数 */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 查看个人事实审核记录的结果。 */
+            200: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_FactReviewPage_"];
+                };
+            };
+            /** @description 请求格式错误或业务输入无效。 */
+            400: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 当前操作未获许可。 */
+            403: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 请求的业务记录或文件不存在。 */
+            404: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 当前状态或记录版本冲突，请重新读取后确认。 */
+            409: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 参数校验失败，字段位置见 data.fields。 */
+            422: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 服务内部异常，排查时请提供 requestId。 */
+            500: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 服务或所依赖的组件暂不可用。 */
+            503: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+        };
+    };
+    reviewTalentFact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 审核记录编号 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 以审核人当前看到的材料做并发校验。 */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FactReviewAction"];
+            };
+        };
+        responses: {
+            /** @description 核准、驳回或撤回个人事实的结果。 */
+            200: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_FactReviewItem_"];
+                };
+            };
+            /** @description 请求格式错误或业务输入无效。 */
+            400: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 当前操作未获许可。 */
+            403: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 请求的业务记录或文件不存在。 */
+            404: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 当前状态或记录版本冲突，请重新读取后确认。 */
+            409: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 参数校验失败，字段位置见 data.fields。 */
+            422: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 服务内部异常，排查时请提供 requestId。 */
+            500: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 服务或所依赖的组件暂不可用。 */
+            503: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+        };
+    };
     listRecommendationDeskProjects: {
         parameters: {
             query?: {
@@ -17909,10 +20129,10 @@ export interface operations {
             };
             cookie?: never;
         };
-        /** @description 分页请求，页码从 1 开始，每页最多 100 条。 */
+        /** @description 在同一计算批次中取页。 */
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PageRequest"];
+                "application/json": components["schemas"]["RecommendationPageRequest"];
             };
         };
         responses: {
@@ -18233,6 +20453,10 @@ export interface operations {
                 languageUsage?: ("major" | "small") | null;
                 /** @description 词条范围：方言、地区语言或检索用称谓，仅语言库 */
                 languageScope?: ("dialect" | "regional" | "lookup") | null;
+                /** @description 精确定位词条，只在指定词库内匹配外部引用 */
+                reference?: string | null;
+                /** @description 当前业务来源是否具有非空原文，只用于待确认词条 */
+                evidence?: ("present" | "missing") | null;
                 /** @description 仅查询指定词库中直接从属于此编码的词条 */
                 parentCode?: string | null;
                 /** @description 按当前目录支持的字段执行关键词检索 */
@@ -18459,6 +20683,8 @@ export interface operations {
                 q?: string | null;
                 /** @description 学历层次 1 高中及以下、2 大专、3 本科、4 硕士、5 博士、6 其他、空值表示未记录或不能确认 */
                 educationLevel?: number | null;
+                /** @description 仅在技能库中按技能类型筛选 */
+                skillKind?: ("SKILL" | "TOOL" | "METHOD" | "EXPERIENCE" | "CONDITION") | null;
             };
             header?: never;
             path?: never;
@@ -18967,6 +21193,425 @@ export interface operations {
             };
         };
     };
+    previewKnowledgeCandidateBatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 冻结单一词库、指定状态与当前筛选条件下的词条。 */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CandidateBatchPreview"];
+            };
+        };
+        responses: {
+            /** @description 预览当前筛选条件的全量词条处理的结果。 */
+            200: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_CandidateBatchPreviewResult_"];
+                };
+            };
+            /** @description 请求格式错误或业务输入无效。 */
+            400: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 当前操作未获许可。 */
+            403: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 请求的业务记录或文件不存在。 */
+            404: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 当前状态或记录版本冲突，请重新读取后确认。 */
+            409: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 参数校验失败，字段位置见 data.fields。 */
+            422: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 服务内部异常，排查时请提供 requestId。 */
+            500: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 服务或所依赖的组件暂不可用。 */
+            503: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+        };
+    };
+    reviewKnowledgeCandidateBatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 提交明确选中的词条审核或启停，或确认冻结的单库全量预览。 */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CandidateBatchDecision"];
+            };
+        };
+        responses: {
+            /** @description 批量审核或启停知识库词条的结果。 */
+            200: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_BatchSkillDecisionReceipt_"];
+                };
+            };
+            /** @description 请求格式错误或业务输入无效。 */
+            400: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 当前操作未获许可。 */
+            403: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 请求的业务记录或文件不存在。 */
+            404: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 当前状态或记录版本冲突，请重新读取后确认。 */
+            409: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 参数校验失败，字段位置见 data.fields。 */
+            422: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 服务内部异常，排查时请提供 requestId。 */
+            500: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 服务或所依赖的组件暂不可用。 */
+            503: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+        };
+    };
+    reviewManagedSkillCandidate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 待确认技能编码 */
+                code: string;
+            };
+            cookie?: never;
+        };
+        /** @description 技能候选的审核动作、目标与理由。 */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SkillDecision"];
+            };
+        };
+        responses: {
+            /** @description 审核技能候选的结果。 */
+            200: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_SkillDecisionReceipt_"];
+                };
+            };
+            /** @description 请求格式错误或业务输入无效。 */
+            400: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 当前操作未获许可。 */
+            403: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 请求的业务记录或文件不存在。 */
+            404: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 当前状态或记录版本冲突，请重新读取后确认。 */
+            409: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 参数校验失败，字段位置见 data.fields。 */
+            422: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 服务内部异常，排查时请提供 requestId。 */
+            500: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 服务或所依赖的组件暂不可用。 */
+            503: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+        };
+    };
+    reviewManagedSkillCandidateBatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 批量审核操作人明确选中的技能候选。 */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BatchSkillDecision"];
+            };
+        };
+        responses: {
+            /** @description 审核选中的技能候选的结果。 */
+            200: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_BatchSkillDecisionReceipt_"];
+                };
+            };
+            /** @description 请求格式错误或业务输入无效。 */
+            400: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 当前操作未获许可。 */
+            403: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 请求的业务记录或文件不存在。 */
+            404: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 当前状态或记录版本冲突，请重新读取后确认。 */
+            409: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 参数校验失败，字段位置见 data.fields。 */
+            422: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 服务内部异常，排查时请提供 requestId。 */
+            500: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+            /** @description 服务或所依赖的组件暂不可用。 */
+            503: {
+                headers: {
+                    /** @description 本次请求的追踪标识，与 JSON 响应中的 requestId 一致。 */
+                    "X-Request-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ErrorDetails_"];
+                };
+            };
+        };
+    };
     knowledgeOverview: {
         parameters: {
             query?: never;
@@ -19069,14 +21714,20 @@ export interface operations {
     knowledgeSources: {
         parameters: {
             query?: {
+                /** @description 业务所属的标准词库类别 */
+                catalog?: ("region" | "school" | "major" | "company" | "position" | "industry" | "function" | "skill" | "language" | "certificate") | null;
+                /** @description 英文逗号分隔的多个词库类别，不能与 catalog 同时使用 */
+                catalogs?: string | null;
                 /** @description 页码，从 1 开始 */
                 pageNo?: number;
                 /** @description 每页记录数，最多 100 条 */
                 pageSize?: number;
-                /** @description 业务所属的标准词库类别 */
-                catalog?: ("region" | "school" | "major" | "company" | "position" | "industry" | "function" | "skill" | "language" | "certificate") | null;
                 /** @description 标准词标识，根据词库使用编码或记录 ID */
                 reference?: string | null;
+                /** @description 精确定位业务来源 */
+                occurrenceId?: string | null;
+                /** @description 查看某个技能候选的当前画像来源 */
+                candidateReference?: string | null;
                 /** @description 来源所属业务域，包括简历、人才和岗位 */
                 subjectType?: ("resume" | "talent" | "job") | null;
                 /** @description 对应业务主体的 ID */
@@ -19407,6 +22058,10 @@ export interface operations {
     mappingGroups: {
         parameters: {
             query?: {
+                /** @description 业务所属的标准词库类别 */
+                catalog?: ("region" | "school" | "major" | "company" | "position" | "industry" | "function" | "skill" | "language" | "certificate") | null;
+                /** @description 英文逗号分隔的多个词库类别，不能与 catalog 同时使用 */
+                catalogs?: string | null;
                 /** @description 页码，从 1 开始 */
                 pageNo?: number;
                 /** @description 每页记录数，最多 100 条 */
@@ -19415,8 +22070,6 @@ export interface operations {
                 view?: "resume" | "term";
                 /** @description 原词审核状态，区分待处理、人工核对、暂缓、忽略和已映射 */
                 status?: ("pending" | "manual" | "deferred" | "ignored" | "mapped") | "all";
-                /** @description 业务所属的标准词库类别 */
-                catalog?: ("region" | "school" | "major" | "company" | "position" | "industry" | "function" | "skill" | "language" | "certificate") | null;
                 /** @description 按当前目录支持的字段执行关键词检索 */
                 q?: string | null;
                 /** @description 简历 ID */
@@ -19429,6 +22082,8 @@ export interface operations {
                 parseTaskId?: string | null;
                 /** @description 原词规范化键，用于分组和检索 */
                 termKey?: string | null;
+                /** @description 待审原因编码 */
+                issue?: string | null;
                 /** @description 对应字段在业务档案中的路径 */
                 path?: string | null;
             };
@@ -19531,6 +22186,10 @@ export interface operations {
     mappingOccurrences: {
         parameters: {
             query?: {
+                /** @description 业务所属的标准词库类别 */
+                catalog?: ("region" | "school" | "major" | "company" | "position" | "industry" | "function" | "skill" | "language" | "certificate") | null;
+                /** @description 英文逗号分隔的多个词库类别，不能与 catalog 同时使用 */
+                catalogs?: string | null;
                 /** @description 页码，从 1 开始 */
                 pageNo?: number;
                 /** @description 每页记录数，最多 100 条 */
@@ -19539,8 +22198,6 @@ export interface operations {
                 view?: "resume" | "term";
                 /** @description 原词审核状态，区分待处理、人工核对、暂缓、忽略和已映射 */
                 status?: ("pending" | "manual" | "deferred" | "ignored" | "mapped") | "all";
-                /** @description 业务所属的标准词库类别 */
-                catalog?: ("region" | "school" | "major" | "company" | "position" | "industry" | "function" | "skill" | "language" | "certificate") | null;
                 /** @description 按当前目录支持的字段执行关键词检索 */
                 q?: string | null;
                 /** @description 简历 ID */
@@ -19553,6 +22210,8 @@ export interface operations {
                 parseTaskId?: string | null;
                 /** @description 原词规范化键，用于分组和检索 */
                 termKey?: string | null;
+                /** @description 待审原因编码 */
+                issue?: string | null;
                 /** @description 对应字段在业务档案中的路径 */
                 path?: string | null;
             };
@@ -19986,7 +22645,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description Explicit candidates selected by an operator, never an unbounded query. */
+        /** @description 批量审核操作人明确选中的技能候选。 */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["BatchSkillDecision"];

@@ -171,8 +171,7 @@ class ResidenceGateTests(unittest.TestCase):
             facts(None),
         ]
         records = [
-            {"active": True, "tenant_id": 0, **gate_projection(p, DAY, basics=None)}
-            for p in people
+            {"active": True, **gate_projection(p, DAY, basics=None)} for p in people
         ]
         # Stale evidence cannot veto a current claim.
         records.append({**records[2], "gate_version": GATE_VERSION - 1})

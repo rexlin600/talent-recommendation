@@ -7,12 +7,16 @@ from uuid import uuid4
 
 from sqlalchemy import text
 
+from app.common.util.knowledge_code import concept_code
 from app.core.config import Settings
 from app.core.database.engine import database_engine
 from app.dao.knowledge.catalog import current_lexicon_version
-from app.common.util.knowledge_code import concept_code
 from app.models.knowledge import CATALOGS
-from app.schemas.knowledge.skill_candidates import BatchSkillDecision, SkillCandidateQuery, SkillDecision
+from app.schemas.knowledge.skill_candidates import (
+    BatchSkillDecision,
+    SkillCandidateQuery,
+    SkillDecision,
+)
 from app.services.knowledge.service import KnowledgeService
 from app.services.knowledge.skill_candidates import (
     Observation,
@@ -138,7 +142,7 @@ class SkillPublicationMySQLTests(unittest.TestCase):
         self.assertEqual(
             self.c.execute(
                 text(
-                    "SELECT count(*) FROM audit_kb_mapping_occurrence WHERE path=CONCAT('mention.',:code) AND is_active=1"
+                    "SELECT count(*) FROM ops_kb_mapping_occurrence WHERE path=CONCAT('mention.',:code) AND is_active=1"
                 ),
                 {"code": code},
             ).scalar(),
@@ -177,11 +181,11 @@ class SkillPublicationMySQLTests(unittest.TestCase):
         self.assertEqual(
             self.c.execute(
                 text(
-                    "SELECT reference FROM audit_kb_mapping_occurrence WHERE is_active AND path LIKE 'mention.%' AND subject_type='job' AND subject_id=:owner"
+                    "SELECT status, reference FROM ops_kb_mapping_occurrence WHERE is_active AND path LIKE 'mention.%' AND subject_type='job' AND subject_id=:owner"
                 ),
                 {"owner": self.owner},
-            ).scalar(),
-            target,
+            ).one(),
+            ("pending", None),
         )
         self.assertEqual(current_lexicon_version(self.c), before + 2)
         other = self.name + " rejected"
@@ -199,7 +203,7 @@ class SkillPublicationMySQLTests(unittest.TestCase):
             2,
         )
 
-    def test_approval_republishes_job_binding_and_talent_practice(self):
+    def test_approval_keeps_sources_pending_until_explicit_versioned_binding(self):
         from app.dao.job.portrait import JobPortraitDAO
         from app.dao.job.published import read_job_requirements
         from tests.test_recommendation_windows import RecommendationWindowMySQLTests
@@ -208,6 +212,7 @@ class SkillPublicationMySQLTests(unittest.TestCase):
             "test_live_page_recalculates_caps_and_fills_matches_only_for_this_job"
         )
         desk.setUp()
+        desk.client.app.state.resume_service.archive = desk.archive
         self.addCleanup(desk.doCleanups)
         # The fixture normally seeds approved tools. Use this new spelling in
         # the actual work responsibilities and in an original job condition.
@@ -222,7 +227,7 @@ class SkillPublicationMySQLTests(unittest.TestCase):
             with desk.engine.begin() as conn:
                 conn.execute(
                     text("""
-                        DELETE FROM audit_kb_mapping_occurrence
+                        DELETE FROM ops_kb_mapping_occurrence
                         WHERE (subject_type='job' AND subject_id=:job)
                            OR (subject_type='talent' AND subject_id=:person)
                     """),
@@ -273,32 +278,74 @@ class SkillPublicationMySQLTests(unittest.TestCase):
             self.assertEqual(
                 conn.scalar(
                     text(
-                        "SELECT COUNT(*) FROM audit_kb_mapping_occurrence WHERE path=CONCAT('mention.',:c) AND is_active=1"
+                        "SELECT COUNT(*) FROM ops_kb_mapping_occurrence WHERE path=CONCAT('mention.',:c) AND is_active=1"
                     ),
                     {"c": code},
                 ),
                 2,
             )
-        response = desk.client.post(
-            f"/v1/knowledge/operations/skill-candidates/{code}/decisions",
-            json={"action": "approve"},
-        )
-        result = desk.envelope(response)
-        self.assertEqual((result["jobsUpdated"], result["talentsQueued"]), (1, 1))
-        desk.publish(person)
+        common_filters = {"catalog": "skill", "state": 3, "reference": code, "origin": 3}
+        evidence_page = desk.envelope(desk.client.get(
+            "/v1/knowledge/management/directory",
+            params={**common_filters, "evidence": "present"},
+        ))
+        self.assertEqual([r["reference"] for r in evidence_page["list"]], [code])
+        self.assertEqual(desk.envelope(desk.client.get(
+            "/v1/knowledge/management/directory",
+            params={**common_filters, "evidence": "missing"},
+        ))["total"], 0)
+        preview_path = "/v1/knowledge/management/candidates/batch-preview"
+        filters = {"origin": 3, "reference": code}
+        preview_base = {"catalog": "skill", "state": 3, "action": "approve"}
+        for evidence, expected in (("missing", 0), ("present", 1)):
+            scope = desk.envelope(desk.client.post(preview_path, json={
+                **preview_base, "filters": {**filters, "evidence": evidence},
+            }))
+            self.assertEqual(scope["total"], expected)
+        result = desk.envelope(desk.client.post(
+            "/v1/knowledge/management/candidates/batch-decisions",
+            json={"action": "approve", "catalog": "skill", "token": scope["token"]},
+        ))
+        self.assertEqual((result["applied"], result["skipped"]), (1, 0))
         with desk.engine.connect() as conn:
             _, requirements = read_job_requirements(conn, job)
-            self.assertTrue(any(r.get("concept_ref") == code for r in requirements))
-            signals = conn.execute(
-                text("""
-                SELECT s.facet_code, s.details_json->>'$.relationship'
-                FROM talent_portrait_signal s JOIN talent_portrait p
-                  ON p.id=s.profile_id AND s.profile_version=p.profile_version
-                WHERE p.talent_id=:owner AND s.concept_code=:code AND s.signal_type='facet_fact'
-            """),
-                {"owner": person, "code": code},
-            ).all()
-            self.assertIn(("SKILL.TOOL", "practiced_skill"), signals)
+            self.assertFalse(any(r.get("concept_ref") == code for r in requirements))
+            before_sources = conn.execute(text(
+                "SELECT status, reference FROM ops_kb_mapping_occurrence "
+                "WHERE path=CONCAT('mention.',:code) AND is_active=1"
+            ), {"code": code}).all()
+            self.assertEqual(before_sources, [("pending", None), ("pending", None)])
+
+        page = desk.envelope(desk.client.get(
+            "/v1/knowledge/operations/sources",
+            params={
+                "catalog": "skill", "status": "manual", "subjectType": "job",
+                "candidateReference": code,
+            },
+        ))
+        self.assertEqual(page["total"], 1)
+        item = page["list"][0]
+        self.assertEqual(item["sourceVersion"], token)
+        body = {
+            "requestKey": str(uuid4()), "action": "bind", "catalog": "skill",
+            "items": [{k: item[k] for k in ("id", "revision", "sense", "sourceVersion")}],
+            "targetReference": code, "reason": "仅审核此岗位画像技能来源", "selectedOnly": True,
+        }
+        stale_body = {
+            **body, "items": [{**body["items"][0], "sourceVersion": uuid4().hex}]
+        }
+        self.assertEqual(desk.client.post(
+            "/v1/knowledge/operations/mappings/decisions", json=stale_body
+        ).status_code, 409)
+        self.assertEqual(desk.envelope(desk.client.post(
+            "/v1/knowledge/operations/mappings/decisions", json=body
+        ))["applied"], 1)
+        with desk.engine.connect() as conn:
+            applied = dict(conn.execute(text(
+                "SELECT subject_type, status FROM ops_kb_mapping_occurrence "
+                "WHERE path=CONCAT('mention.',:code) AND is_active=1"
+            ), {"code": code}).all())
+            self.assertEqual(applied, {"job": "mapped", "talent": "pending"})
 
         def reviewed_sources():
             payload = desk.envelope(
@@ -321,7 +368,5 @@ class SkillPublicationMySQLTests(unittest.TestCase):
         self.assertEqual((stale["jobCount"], stale["talentCount"]), (1, 0))
         self.assertEqual({item["subjectType"] for item in stale["sources"]}, {"job"})
         with desk.engine.begin() as conn:
-            conn.execute(
-                text("UPDATE job_basic SET status=4 WHERE job_id=:id"), {"id": job}
-            )
+            conn.execute(text("UPDATE job SET status=4 WHERE id=:id"), {"id": job})
         self.assertEqual(reviewed_sources()["sources"], [])

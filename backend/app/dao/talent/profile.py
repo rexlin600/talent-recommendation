@@ -28,8 +28,8 @@ from app.common.util.database_util import database_now, one
 from app.common.util.experience_catalog import (
     ExperienceClue,
     canonical_catalog_entry,
-    function_redirect,
     catalog_term_index,
+    function_redirect,
     industry_clues,
     industry_pattern,
     position_clues,
@@ -1487,6 +1487,8 @@ def freeze_inputs(
             select(
                 d.id.label("resume_id"),
                 state.revision,
+                state.confirmed_at,
+                state.work_confirmed_at,
                 state.portrait_knowledge_snapshot,
                 t.resume_primary_id,
             )
@@ -1497,13 +1499,12 @@ def freeze_inputs(
             )
             .where(
                 t.id == talent_id,
-                t.tenant_id == 0,
                 t.is_deleted == 0,
                 available_talent(),
                 b.is_deleted == 0,
                 d.is_deleted == 0,
                 state.confirmed_at.is_not(None),
-                d.status != ResumeStatus.INVALID,
+                d.status != ResumeStatus.FAILED,
             )
             .order_by(d.id)
         )
@@ -1514,6 +1515,8 @@ def freeze_inputs(
     primary = owners[0]["resume_primary_id"] if owners else None
     if primary not in sources:
         return None
+    main = next(row for row in owners if row["resume_id"] == primary)
+    work_cutoff = main["work_confirmed_at"] or main["confirmed_at"]
     adopted = _adopted(connection, talent_id, sources.keys() - {primary})
     published_supplements = (
         set(published_manifest.get("supplement_ids", ()))
@@ -1559,6 +1562,7 @@ def freeze_inputs(
     frozen = {
         "talent_id": talent_id,
         "primary_resume_id": primary,
+        "work_confirmed_on": work_cutoff.date().isoformat(),
         "sources": [
             {"resume_id": key, "revision": sources[key]} for key in sorted(used)
         ],
@@ -1583,6 +1587,9 @@ def freeze_inputs(
         )
     if residence:
         frozen["primary_residence"] = residence
+    from app.dao.talent.reviewed_facts import freeze
+
+    freeze(connection, frozen)
     return frozen
 
 
@@ -1621,6 +1628,8 @@ def source_manifest(frozen: dict, dimensions=None, *, occupational_facts=None) -
             }
         ),
     }
+    if frozen.get("reviewed_facts"):
+        manifest["reviewed_fact_digest"] = input_digest(frozen["reviewed_facts"]).hex()
     if frozen.get("resume_review_sources"):
         manifest["resume_review_sources"] = frozen["resume_review_sources"]
     if frozen.get("primary_residence"):

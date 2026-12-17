@@ -7,7 +7,7 @@
 
 CREATE TABLE `job` (
   `id` bigint NOT NULL AUTO_INCREMENT COMMENT '岗位主键',
-  `tenant_id` bigint unsigned NOT NULL DEFAULT '0' COMMENT '租户 ID',
+  `status` tinyint unsigned NOT NULL DEFAULT '6' COMMENT '岗位状态 1 草稿、2 招聘中、3 暂停、4 已关闭、5 已满员、6 待解析、7 解析中、8 解析失败',
   `source_system` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '来源连接标识',
   `source_job_key` varchar(256) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '来源岗位键',
   `current_input_id` bigint DEFAULT NULL COMMENT '当前输入编号，与其历史解析快照归为一组',
@@ -39,8 +39,9 @@ CREATE TABLE `job` (
   `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间',
   `is_deleted` bigint unsigned NOT NULL DEFAULT '0' COMMENT '删除标记 0 未删除、正整数 已删除',
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_job_source_identity` (`tenant_id`,`source_system`,`source_job_key`),
-  KEY `idx_job_tenant` (`tenant_id`,`is_deleted`,`id`),
+  UNIQUE KEY `uk_job_source_identity` (`source_system`,`source_job_key`),
+  KEY `idx_job_status` (`status`,`is_deleted`,`id`),
+  KEY `idx_job_deleted` (`is_deleted`,`id`),
   KEY `idx_job_file` (`file_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='岗位当前档案、来源和原文';
 
@@ -61,7 +62,6 @@ CREATE TABLE `job_basic` (
   `urgency` tinyint unsigned NOT NULL DEFAULT '1' COMMENT '紧急程度 1 普通、2 紧急、3 特急',
   `recruitment_purpose` tinyint unsigned NOT NULL DEFAULT '1' COMMENT '招聘性质 1 实际需求、2 人才储备',
   `expected_start_date` date DEFAULT NULL COMMENT '预计到岗日期',
-  `status` tinyint unsigned NOT NULL DEFAULT '1' COMMENT '招聘状态 1 草稿、2 招聘中、3 暂停、4 已关闭、5 已满员',
   `open_headcount` int unsigned DEFAULT NULL COMMENT '当前待招人数',
   `headcount_change_note` text COMMENT '最近一次待招人数调整说明',
   `recruiting_started_on` date DEFAULT NULL COMMENT '本轮招聘开始日期',
@@ -74,7 +74,6 @@ CREATE TABLE `job_basic` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_job_basic_job` (`job_id`),
   KEY `idx_job_basic_title` (`title`,`is_deleted`),
-  KEY `idx_job_basic_status` (`status`,`is_deleted`,`job_id`),
   KEY `idx_job_basic_industry` (`industry_concept_code`,`is_deleted`,`job_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='岗位基本信息、用工方式、招聘计划与当前缺口';
 
@@ -313,6 +312,7 @@ CREATE TABLE `job_portrait_requirement` (
   `experience_group` varchar(64) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL COMMENT '要求在同一段经历中匹配的条件组标识',
   `group_operator` varchar(3) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL COMMENT '条件组运算：all 全部满足、any 任一满足、NULL 非组合条件',
   `same_experience` tinyint unsigned NOT NULL COMMENT '子项必须在同一段经历成立：0 否、1 是',
+  `rule_spec` json DEFAULT NULL COMMENT '带版本的条件用途、受控比较式、范围与证据要求',
   `adjustment` json DEFAULT NULL COMMENT '人工校准的变更前内容及操作审计',
   `legacy_table` varchar(32) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL COMMENT '迁移前条件所在的历史表名',
   `legacy_id` bigint DEFAULT NULL COMMENT '迁移前条件的历史记录 ID',
@@ -370,3 +370,32 @@ CREATE TABLE `job_portrait_requirement_evidence` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_job_requirement_evidence_order` (`requirement_id`,`sort_order`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='岗位条件与原始资料的引文及定位证据';
+
+CREATE TABLE `job_recommend_policy` (
+  `id` BIGINT NOT NULL COMMENT '记录主键' AUTO_INCREMENT,
+  `job_id` BIGINT NOT NULL COMMENT '所属岗位 ID',
+  `job_profile_id` BIGINT NOT NULL COMMENT '所属岗位画像 ID',
+  `portrait_token` VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '绑定的岗位画像版本令牌',
+  `facts_token` INTEGER UNSIGNED NOT NULL COMMENT '岗位事实版本',
+  `policy_version` BIGINT NOT NULL COMMENT '岗位内递增的策略版本，零预留给系统默认',
+  `parent_policy_id` BIGINT COMMENT '上一版策略 ID',
+  `policy_mode` VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '分值来源 default 默认或 custom 自定义',
+  `state` VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT 'active 已生效，pending 需重新确认',
+  `match_points` TINYINT UNSIGNED NOT NULL COMMENT '岗位匹配度满分',
+  `items` JSON NOT NULL COMMENT '各父条件的逻辑键、语义摘要、层级、分值与顺序',
+  `condition_digest` BINARY(32) NOT NULL COMMENT '条件语义与来源摘要',
+  `policy_digest` BINARY(32) NOT NULL COMMENT '评分规则及条目绑定摘要',
+  `rules_version` VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '分值换算和排序规则版本',
+  `request_id` VARCHAR(96) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '按岗位控制重复提交的请求标识',
+  `request_digest` BINARY(32) NOT NULL COMMENT '请求正文摘要，防止重复使用同一标识更改内容',
+  `effective_at` DATETIME(3) COMMENT '生效时间，待确认时为空',
+  `created_by` VARCHAR(64) NOT NULL COMMENT '创建人标识' DEFAULT '9527',
+  `created_at` DATETIME(3) NOT NULL COMMENT '创建时间' DEFAULT CURRENT_TIMESTAMP(3),
+  `updated_by` VARCHAR(64) NOT NULL COMMENT '最后修改人标识' DEFAULT '9527',
+  `updated_at` DATETIME(3) NOT NULL COMMENT '最后修改时间' DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  `is_deleted` BIGINT UNSIGNED NOT NULL COMMENT '逻辑删除标记，0 表示有效，删除后为原记录主键' DEFAULT 0,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_job_policy_request` (`job_id`,`request_id`),
+  UNIQUE KEY `uk_job_policy_version` (`job_id`,`policy_version`),
+  KEY `idx_job_policy_portrait` (`job_id`,`portrait_token`,`policy_version`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='按岗位和画像版本追加的推荐评分策略';

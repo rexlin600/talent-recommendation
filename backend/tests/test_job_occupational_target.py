@@ -98,6 +98,13 @@ class JobOccupationalTargetTests(unittest.TestCase):
             self.assertNotIn("客户开发", indexed_practice_labels(no))
         self.assertIn("客户开发", indexed_practice_labels("负责拓展新客户"))
         self.assertNotIn("客户开发", work_activity_terms("开发客户管理系统"))
+        for text in (
+            "开发客户投诉处理系统",
+            "客服系统用于处理客户投诉",
+            "负责客户投诉处理系统开发",
+        ):
+            self.assertNotIn("客户开发", work_activity_terms(text))
+            self.assertNotIn("客户投诉处理", work_activity_terms(text))
         self.assertIn("设备检修", work_activity_terms("检修机械设备"))
         self.assertEqual(
             work_activity_terms("账目核对等工作"), work_activity_terms("核对账目")

@@ -241,7 +241,6 @@ def _select_summary(source=None, cities=None, *, include_demographics=False):
 def _visible_talents():
     t = talent.c
     return (
-        t.tenant_id == 0,
         t.is_deleted == 0,
         or_(t.retention_until.is_(None), t.retention_until >= func.current_date()),
     )
@@ -421,7 +420,7 @@ def _published_filter(
 def list_simple_talents(
     engine: Engine, params: TalentPageRequest
 ) -> Page[TalentOption]:
-    """分页读取可以关联的人才，保留租户、状态和搜索范围。"""
+    """分页读取可以关联的人才，保留状态和搜索范围。"""
     t, basic = talent.c, resume_basic.c
     source = primary_resume_source()
     location = primary_resume_city(

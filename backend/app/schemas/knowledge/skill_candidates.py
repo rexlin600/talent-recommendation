@@ -13,7 +13,8 @@ class SkillCandidateQuery(PageRequest, ApiModel):
 
     manual_only: bool = Field(default=False, description="是否仅查看待人工处理的条目")
     include_unlinked: bool = Field(
-        default=False, description="待确认状态下同时列出没有当前画像来源的候选；仅待人工筛选优先"
+        default=False,
+        description="待确认状态下同时列出没有当前画像来源的候选；仅待人工筛选优先",
     )
     code: str | None = Field(
         default=None, max_length=64, description="标准词或业务类别编码"
@@ -84,7 +85,7 @@ class SkillDecisionReceipt(ApiModel):
 
 
 class BatchSkillDecision(ApiModel):
-    """Explicit candidates selected by an operator, never an unbounded query."""
+    """批量审核操作人明确选中的技能候选。"""
 
     codes: list[Annotated[str, Field(pattern=r"^SK[A-Z0-9]{10}$")]] = Field(
         min_length=1, max_length=100, description="本批选择的候选编码，最多 100 条"
@@ -93,10 +94,15 @@ class BatchSkillDecision(ApiModel):
 
 
 class SkillBatchConflict(ApiModel):
-    code: str
-    reason: str
+    """单个技能候选的审核冲突。"""
+
+    code: str = Field(description="发生冲突的技能候选编码")
+    reason: str = Field(description="无法应用本次审核决定的原因")
 
 
 class BatchSkillDecisionReceipt(ApiModel):
-    applied: int
-    conflicts: list[SkillBatchConflict]
+    """技能候选批量审核结果。"""
+
+    applied: int = Field(description="已成功处理的候选数量")
+    skipped: int = Field(default=0, description="跳过项的总数，冲突示例可能截断")
+    conflicts: list[SkillBatchConflict] = Field(description="未能处理的候选及冲突原因")

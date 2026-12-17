@@ -4,17 +4,14 @@ from __future__ import annotations
 
 import argparse
 import itertools
-import re
 from html import escape
 from textwrap import wrap
 
 from render_archive_erd import (
     DOCS,
     PALETTE,
-    SCHEMA,
     Diagram,
     Node,
-    SchemaTable,
     read_tables,
 )
 
@@ -30,7 +27,8 @@ CAPTIONS = {
     "kb_skill": "技能标准词与候选",
     "kb_language": "语种与方言",
     "kb_region": "地区知识库",
-    "ops_kb_term_occurrence": "一行 = 一处词条出现项",
+    "ops_kb_mapping_occurrence": "一行 = 一处业务词条出现项",
+    "ops_kb_mapping_review_event": "一行 = 一次审核、尝试或管理事件",
     "resume": "简历域 · 简历对象",
     "job": "岗位域 · 岗位对象",
     "talent": "人才域 · 人才对象",
@@ -46,7 +44,8 @@ FIELDS = {
     "kb_skill": "id concept_code concept_name description aliases skill_kind implies_json related_json parent_code level_no state is_deleted",
     "kb_language": "id concept_code concept_name description aliases language_tag lookup_only parent_code state",
     "kb_region": "id region_code region_name aliases parent_code level_no state",
-    "ops_kb_term_occurrence": "id source_type source_id source_path source_text term_text term_text_masked catalog status status_reason decision_action decision_source target_table target_ref target_name publish_alias decided_at created_by created_at updated_by updated_at is_deleted",
+    "ops_kb_mapping_occurrence": "id subject_type subject_id path catalog original is_active status reference review_id effective_review_id decision_action decision_source decided_at target_name_snapshot decision_reason_snapshot publish_alias",
+    "ops_kb_mapping_review_event": "id subject_type request_key catalog action reason result decision_source target_reference decision_scope created_at",
     "resume": "id status",
     "job": "id",
     "talent": "id",
@@ -60,78 +59,25 @@ NOTES = {
     "kb_certificate": ("绑定使用主键 ID；同名证书需核对发证机构。",),
     "kb_language": ("parent_code → 本表 concept_code",),
     "kb_region": ("parent_code → 本表 region_code",),
+    "ops_kb_mapping_occurrence": (
+        "review_id 仅关联人工审核；effective_review_id 关联生效决定。",
+    ),
+    "ops_kb_mapping_review_event": ("judge_attempt 只记录尝试，不表示已生效。",),
 }
 RELATED = {
     "industry_json",
     "school_json",
     "parent_code",
     "standard_code",
-    "source_id",
-    "target_ref",
+    "subject_id",
+    "reference",
+    "review_id",
+    "effective_review_id",
     "related_json",
     "implies_json",
     "function_json",
     "target_reference",
 }
-COLUMN = re.compile(
-    r"^\s{1,2}`?(\w+)`?\s+([A-Z]+(?:\([\d, ]+\))?(?: UNSIGNED)?)(?=[ ,]|$)"
-)
-COMMENT = re.compile(r"COMMENT '((?:[^']|'')*)'")
-DDL = re.compile(
-    r"^CREATE TABLE (?:IF NOT EXISTS )?(\w+) \(\n(.*?)^\)\s*ENGINE=",
-    re.MULTILINE | re.DOTALL,
-)
-KEY = re.compile(r"^\s+(PRIMARY KEY|UNIQUE KEY \w+) \(([^)]*)\)", re.MULTILINE)
-
-
-def kb_schema():
-    """Read the KB tables, including DDL containing tab-indented columns."""
-    schema = SCHEMA / "5. schema_kb.sql"
-    result = {}
-    for name, sql in DDL.findall(schema.read_text()):
-        cols = {}
-        active = None
-        for line in sql.splitlines():
-            match = COLUMN.match(line)
-            if (
-                match
-                and match[1].upper()
-                not in {
-                    "PRIMARY",
-                    "UNIQUE",
-                    "KEY",
-                    "INDEX",
-                    "CHECK",
-                    "CONSTRAINT",
-                    "FOREIGN",
-                }
-                and match[1].islower()
-            ):
-                active = match[1]
-                dtype = match[2]
-                cols[active] = (dtype, "NOT NULL" not in line, "")
-            elif KEY.match(line) or re.match(
-                r"\s+(?:KEY|CONSTRAINT|CHECK|FOREIGN) ", line
-            ):
-                active = None
-            if active and (comment := COMMENT.search(line)):
-                col_type, nullable, _ = cols[active]
-                cols[active] = (col_type, nullable, comment[1].replace("''", "'"))
-        keys = [
-            (kind, tuple(cols_.replace("`", "").replace(" ", "").split(",")))
-            for kind, cols_ in KEY.findall(sql)
-        ]
-        primary = set(next(columns for kind, columns in keys if kind == "PRIMARY KEY"))
-        for field in primary:
-            kind, _, comment = cols[field]
-            cols[field] = (kind, False, comment)
-        result[name] = SchemaTable(
-            schema.name,
-            cols,
-            primary,
-            [", ".join(columns) for kind, columns in keys if kind.startswith("UNIQUE")],
-        )
-    return result
 
 
 class KnowledgeDiagram(Diagram):
@@ -171,7 +117,7 @@ class KnowledgeDiagram(Diagram):
         n = Node(name, x, y, width, h)
         _, _, header, ink = PALETTE[theme]
         self.bottom = max(self.bottom, n.bottom)
-        domain = "local" if name.startswith(("kb_", "audit_kb_")) else "external"
+        domain = "local" if name.startswith(("kb_", "ops_kb_mapping_")) else "external"
         caption = escape(CAPTIONS[name])
         out = [
             f'<g id="{name}" data-graph-role="node" data-node-id="{name}" data-graph-bounds="{x} {y} {n.right} {n.bottom}" data-section="{group}" data-schema="{escape(table.file)}" data-domain="{domain}">',
@@ -285,7 +231,7 @@ class KnowledgeDiagram(Diagram):
     <line x1="245" y1="{y}" x2="293" y2="{y}" class="json"/>
     <text x="304" y="{y + 4}" class="note">JSON 数组关联</text>
     <text x="760" y="{y + 4}" class="note">PK 主键 · UK 唯一键 · ? 允许为空 · 1 / 0..1 / 0..* 基数</text>
-    <text x="42" y="{y + 26}" class="source">字段定义见 docs/schema/5. schema_kb.sql · {sum(name.startswith(("kb_", "ops_kb_")) for name in FIELDS)} 张本域表与 3 张引用表 · 展示关键字段，业务字段说明可悬停查看</text>
+    <text x="42" y="{y + 26}" class="source">字段定义见 docs/schema/5. schema_kb.sql · {sum(name.startswith(("kb_", "ops_kb_mapping_")) for name in FIELDS)} 张本域表与 3 张引用表 · 展示关键字段，业务字段说明可悬停查看</text>
   </g>
 </svg>
 '''
@@ -293,11 +239,12 @@ class KnowledgeDiagram(Diagram):
 
 
 def render():
-    tables = read_tables() | kb_schema()
-    namespaces = ("kb_", "ops_kb_", "audit_kb_")
-    own = {key for key in FIELDS if key.startswith(namespaces)}
-    legacy = {"audit_kb_mapping_review", "audit_kb_mapping_occurrence"}
-    if own != {key for key in tables if key.startswith(namespaces)} - legacy:
+    tables = read_tables()
+    own = {key for key in FIELDS if key.startswith(("kb_", "ops_kb_mapping_"))}
+    baseline = {
+        name for name, table in tables.items() if table.file == "5. schema_kb.sql"
+    }
+    if own != baseline:
         raise ValueError("The diagram coverage no longer matches the knowledge DDL")
     d = KnowledgeDiagram(
         "知识库 ER 图",
@@ -389,12 +336,20 @@ def render():
 
     review = "kb-review-and-sources"
     top = vocab_end + 21
-    occurrence = d.node("ops_kb_term_occurrence", 560, top + 72, 398, review, "amber")
+    occurrence = d.node("ops_kb_mapping_occurrence", 520, top + 72, 450, review, "amber")
     source_x, source_w = 1150, 338
     r = d.node("resume", source_x, top + 72, source_w, review, "gray")
     j = d.node("job", source_x, r.bottom + 19, source_w, review, "gray")
     t = d.node("talent", source_x, j.bottom + 19, source_w, review, "gray")
-    mapping_end = max(occurrence.bottom, t.bottom) + 28
+    events = d.node(
+        "ops_kb_mapping_review_event",
+        source_x,
+        t.bottom + 39,
+        source_w + 80,
+        review,
+        "amber",
+    )
+    mapping_end = max(occurrence.bottom, events.bottom) + 28
     d.group(
         review,
         40,
@@ -402,15 +357,15 @@ def render():
         1960,
         mapping_end - top,
         "词条映射审核与业务来源",
-        "单表记录一处词条的来源、状态和最终决定；目录和正式别名仍由各词库管理。",
+        "出现项保存状态和结果快照，事件表保存尝试与决定；正式词条及别名仍由各词库管理。",
         "amber",
     )
     by = top + 263
     d.labels.append(f'''<g data-graph-role="reserved" data-graph-bounds="70 {by} 450 {by + 124}">
       <rect x="70" y="{by}" width="380" height="124" rx="8" fill="#ffffff" stroke="#dbe2e9"/>
       <text x="85" y="{by + 26}" class="section">正式知识库（上方十类目录）</text>
-      <text x="85" y="{by + 52}" class="note">target_table 选择对应正式 kb_* 表</text>
-      <text x="85" y="{by + 75}" class="note">target_ref 使用该库的编码或主键 ID</text>
+      <text x="85" y="{by + 52}" class="note">catalog 选择对应正式 kb_* 表</text>
+      <text x="85" y="{by + 75}" class="note">reference 使用该库的编码或主键 ID</text>
       <text x="85" y="{by + 98}" class="note">可选发布正式别名仍写目录 aliases</text>
     </g>
     <line x1="450" y1="{by + 62}" x2="{occurrence.x}" y2="{by + 62}" class="logic"/>
@@ -420,21 +375,31 @@ def render():
         d.link(
             src,
             occurrence,
-            "source_id",
+            "subject_id",
             [(src.x, port_y), (occurrence.right, port_y)],
             label=(1054, port_y + 18, "middle", description + "来源"),
-            condition=f"source_type={src.name}",
+            condition=f"subject_type={src.name}",
         )
+    event_y = events.y + 38
+    d.link(
+        occurrence,
+        events,
+        "effective_review_id",
+        [(occurrence.right, event_y), (events.x, event_y)],
+        label=(1060, event_y + 18, "middle", "生效决定事件"),
+        count="0..1",
+        origin="0..*",
+    )
     nx, ny = 1540, top + 72
     d.labels.append(f'''<g data-graph-role="reserved" data-graph-bounds="{nx} {ny} 1957 {ny + 186}">
       <rect x="{nx}" y="{ny}" width="417" height="186" rx="8" fill="#ffffff" stroke="#dbe2e9"/>
       <text x="{nx + 17}" y="{ny + 25}" class="section">读图提示</text>
-      <text x="{nx + 17}" y="{ny + 49}" class="note">业务对象由 source_type 和 source_id 共同确定。</text>
-      <text x="{nx + 17}" y="{ny + 73}" class="note">source_path 定位出现处；未授权不展示原文。</text>
+      <text x="{nx + 17}" y="{ny + 49}" class="note">业务对象由 subject_type 和 subject_id 共同确定。</text>
+      <text x="{nx + 17}" y="{ny + 73}" class="note">path 定位出现处；未授权不展示原文。</text>
       <text x="{nx + 17}" y="{ny + 97}" class="note">已忽略不写目标；已归一保留名称快照。</text>
       <text x="{nx + 17}" y="{ny + 121}" class="note">词库目标为应用层关联，不设物理外键。</text>
       <text x="{nx + 17}" y="{ny + 145}" class="note">可选别名、绑定和运营回写同事务提交。</text>
-      <text x="{nx + 17}" y="{ny + 169}" class="note">历史审核表及运维兼容对象不在此图展开。</text>
+      <text x="{nx + 17}" y="{ny + 169}" class="note">迁移归档不是基准表，不参与查询和写入。</text>
     </g>''')
     return d.render()
 

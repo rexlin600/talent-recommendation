@@ -31,7 +31,12 @@ class RecommendationStore(SearchStore):
                 if index in (self.talents, self.jobs, self.resumes)
                 else str(identifier)
             )
-            return self.client.get(index=index, id=key)["_source"]
+            # Original excerpts are for vector delivery and inspection only.
+            return self.client.get(
+                index=index,
+                id=key,
+                source_excludes=["source_content", "experiences.source_content"],
+            )["_source"]
         except NotFoundError as exc:
             if exc.body.get("found") is False:
                 return None

@@ -16,7 +16,7 @@ from app.dao.talent.construction import mark_profile_pending
 from app.dao.talent.profile import refresh_resume_portrait_knowledge
 from app.exception.errors import BusinessError
 from app.models.knowledge import CATALOGS
-from app.models.knowledge import audit_kb_mapping_occurrence as occ
+from app.models.knowledge import ops_kb_mapping_occurrence as occ
 from app.models.resume import resume_basic
 from app.models.talent import talent_resume
 from app.schemas.knowledge.mapping import NewTerm
@@ -29,6 +29,7 @@ from app.services.knowledge.mapping_catalog import (
 )
 from app.services.knowledge.ops_occurrence import sync as sync_operations
 from app.services.knowledge.skill_review import current_skill_sources
+from app.services.knowledge.source_review_routing import has_manual_edit_protection
 from app.services.knowledge.term_groups import ACTOR, _business
 from app.services.resume.dictionary import _links
 from app.services.resume.mapping_index import occurrence_values
@@ -46,7 +47,7 @@ def set_archive(c, s, item, target, expected):
         not row
         or row["status"] != 3
         or not row["confirmed_at"]
-        or row["manual_profile_protection"]
+        or has_manual_edit_protection(row["manual_profile_protection"])
     ):
         raise Stale("人工保护或未确认")
     if item["path"].startswith("semantic."):
@@ -245,22 +246,21 @@ def _term(c, settings, decision, live, revision):
             else {"issue_type": None, "sense_key": None, "suggestion_json": None}
         )
         method = "judge" if a.method == "judge" else "rule"
-        if action != "UNCERTAIN":
-            receipt(
-                c,
-                catalog=cat,
-                action=action.lower(),
-                target=target,
-                source=method,
-                scope="catalog" if action == "CREATE" else "local",
-                actor=ACTOR,
-                reason=note,
-                result={
-                    "items": [str(r.id) for r in a.rows],
-                    "revision": revision,
-                    "related": related,
-                },
-            )
+        event_id = receipt(
+            c,
+            catalog=cat,
+            action=action.lower(),
+            target=target,
+            source=method,
+            scope="catalog" if action == "CREATE" else "local",
+            actor=ACTOR,
+            reason=note,
+            result={
+                "items": [str(r.id) for r in a.rows],
+                "revision": revision,
+                "related": related,
+            },
+        )
         touched = []
         applied = {}
         for r in a.rows:
@@ -298,13 +298,14 @@ def _term(c, settings, decision, live, revision):
                     **outcome,
                     reference=target,
                     auto_revision=revision if status != "manual" else None,
+                    effective_review_id=event_id if status != "manual" else None,
                 )
             )
             if action != "UNCERTAIN":
                 applied[r.id] = (
-                    "create" if action == "CREATE" else "bind",
+                    {"CREATE": "create", "IGNORE": "ignore"}.get(action, "bind"),
                     "judge" if method == "judge" else "direct",
-                    False,
+                    action == "ALIAS",
                     None,
                 )
             touched.append(r.id)
@@ -325,6 +326,8 @@ def apply(c, settings, category, decisions, base_version, *, on_conflict=None):
         people = set()
         for d in decisions:
             if not all(r.id in live for a in d.results for r in a.rows):
+                if on_conflict:
+                    on_conflict(d.term)
                 totals["stale"] += 1
                 continue
             try:

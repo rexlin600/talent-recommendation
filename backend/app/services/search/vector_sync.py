@@ -2,7 +2,7 @@
 
 import logging
 from collections import Counter
-from itertools import islice
+from itertools import batched, islice
 
 from elasticsearch.helpers import scan
 
@@ -11,6 +11,7 @@ from app.core.search.connection import create_elasticsearch
 from app.core.search.events import DOMAINS
 from app.core.search.indices import SearchStore, document_id, owner_id
 from app.core.vector import VectorError, VectorStore, prepare_row
+from app.core.vector.schema import SOURCE, source_key
 from app.services.search.es_sync import _check_targets
 from app.services.search.vector_inputs import vector_inputs
 
@@ -21,21 +22,23 @@ def _index(store, domain):
     return store.jobs if domain == "job" else store.talents
 
 
-def indexed_owners(store, domain, tenant=0):
+def indexed_owners(store, domain):
     """Include documents with zero scopes so revoked material is checked too."""
     for hit in scan(
         store.client,
         index=_index(store, domain),
-        query={"query": {"term": {"tenant_id": tenant}}, "_source": False},
+        query={"query": {"match_all": {}}, "_source": False},
         allow_partial_search_results=False,
         size=500,
     ):
-        yield owner_id(hit["_id"], tenant)
+        yield owner_id(hit["_id"])
 
 
-def documents(store, domain, owners, tenant=0, *, versions_only=False):
-    ids = [document_id(i, tenant) for i in owners]
-    fields = ["tenant_id", f"{domain}_id", "generation", "source_key", "vector_count"]
+def documents(store, domain, owners, *, versions_only=False):
+    ids = [document_id(i) for i in owners]
+    fields = [f"{domain}_id", "generation", "source_key", "vector_count"]
+    if domain == "talent":
+        fields.extend(["active", "source_resume_ids"])
     response = store.client.mget(
         index=_index(store, domain),
         ids=ids,
@@ -49,11 +52,10 @@ def documents(store, domain, owners, tenant=0, *, versions_only=False):
             raise VectorError("Incomplete ES vector source page")
         if not hit["found"]:
             continue
-        owner = owner_id(key, tenant)
+        owner = owner_id(key)
         doc = hit["_source"]
         if (
-            doc.get("tenant_id") != tenant
-            or doc.get(f"{domain}_id") != owner
+            doc.get(f"{domain}_id") != owner
             or not doc.get("generation")
             or not doc.get("source_key")
             or doc.get("vector_count", -1) < 0
@@ -63,9 +65,35 @@ def documents(store, domain, owners, tenant=0, *, versions_only=False):
     return docs
 
 
+def source_owners(domain, docs):
+    """ES owns the mapping from adopted resumes to people, including supplements."""
+    if domain == "job":
+        return {owner: owner for owner in docs}
+    sources = {}
+    for owner, doc in docs.items():
+        if not doc.get("active"):
+            continue
+        for resume in doc.get("source_resume_ids", ()):
+            if sources.setdefault(int(resume), owner) != owner:
+                raise VectorError("Ambiguous resume ownership")
+    return sources
+
+
+def previous_resumes(settings, owners):
+    """Capture sources before the stream worker replaces or removes a document."""
+    with create_elasticsearch(settings) as client:
+        store = SearchStore(client, settings)
+        if not client.indices.exists_alias(name=store.talents):
+            return set()
+        docs = documents(store, "talent", owners, versions_only=True)
+        return set(source_owners("talent", docs))
+
+
 def expected_rows(settings, domain, docs):
     expected = {}
-    for doc in docs.values():
+    seen = set()
+    sources = source_owners(domain, docs)
+    for owner, doc in docs.items():
         if doc["vector_count"] and not doc.get(
             "active" if domain == "talent" else "ready"
         ):
@@ -75,39 +103,35 @@ def expected_rows(settings, domain, docs):
             raise VectorError("Incomplete semantic input")
         for scope in scopes:
             row = prepare_row(settings, domain, scope)
-            if row["id"] in expected:
+            if sources.get(row[SOURCE[domain]]) != owner:
+                raise VectorError("Unbound vector source")
+            origin = source_key(domain, row)
+            if origin in seen:
                 raise VectorError("Duplicate scope identity")
+            seen.add(origin)
             expected[row["id"]] = row
     return expected
 
 
 def matches(expected, actual):
-    return all(actual.get(key) == value for key, value in expected.items())
+    return all(
+        key in actual and actual[key] == value for key, value in expected.items()
+    )
 
 
 def _deliver(store, vectors, domain, owners, counters):
     docs = documents(store, domain, owners)
     expected = expected_rows(store.settings, domain, docs)
-    actual = {r["id"]: r for r in vectors.query(domain, 0, owners)}
-    different = {
-        k for k, row in expected.items() if not matches(row, actual.get(k, {}))
-    }
+    sources = source_owners(domain, docs)
+    if domain == "job":
+        sources.update({owner: owner for owner in owners})
+    actual = {r["id"]: r for r in vectors.query(domain, sources)}
+    batch = [row for k, row in expected.items() if not matches(row, actual.get(k, {}))]
     extra = actual.keys() - expected.keys()
-    if not different and not extra:
-        return
-    owner_key = f"{domain}_id"
-    # Retire only observed generations. If a corrupt extra scope shares a
-    # generation with a good scope, restore that entire owner in the same pass.
-    retire = {(actual[k][owner_key], actual[k]["generation"]) for k in extra}
-    rewrite = {
-        owner for owner, gen in retire if docs.get(owner, {}).get("generation") == gen
-    }
-    batch = [
-        row
-        for k, row in expected.items()
-        if k in different or row[owner_key] in rewrite
-    ]
-    affected = {owner for owner, _ in retire} | {row[owner_key] for row in batch}
+    if not batch and not extra:
+        return sources
+    affected = {sources[row[SOURCE[domain]]] for row in batch}
+    affected.update(sources[actual[k][SOURCE[domain]]] for k in extra)
 
     def guard():
         live = documents(store, domain, affected, versions_only=True)
@@ -116,18 +140,12 @@ def _deliver(store, vectors, domain, owners, counters):
                 if live.get(owner, {}).get(field) != docs.get(owner, {}).get(field):
                     raise VectorError("ES edition superseded during vector delivery")
 
-    if rewrite:
-        guard()
-        for owner, generation in retire:
-            if owner in rewrite and generation == docs[owner]["generation"]:
-                vectors.withdraw(domain, 0, owner, generation=generation)
     if batch and vectors.upsert(domain, batch, guard=guard) != len(batch):
         raise VectorError("Milvus delivery incomplete")
     guard()
-    for owner, generation in retire:
-        if generation != docs.get(owner, {}).get("generation"):
-            vectors.withdraw(domain, 0, owner, generation=generation)
-    found = vectors.query(domain, 0, owners)
+    if extra:
+        vectors.withdraw(domain, extra)
+    found = vectors.query(domain, sources)
     if (
         len(found) != len(expected)
         or {r["id"] for r in found} != expected.keys()
@@ -137,9 +155,62 @@ def _deliver(store, vectors, domain, owners, counters):
     guard()
     counters["vector_owners"] += len(affected)
     counters["vector_scopes"] += len(batch)
+    return sources
 
 
-def sync(engine, settings, limit=32, *, domain=None, owners=None, max_changes=None):
+def _retire_orphans(store, vectors, resumes, counters, limit, max_changes):
+    # An unlinked resume may have moved to another person since the scan.
+    for batch in batched(sorted(resumes), limit):
+        if max_changes is not None:
+            remaining = max_changes - counters["vector_owners"]
+            if remaining <= 0:
+                break
+            batch = batch[:remaining]
+        query = {
+            "bool": {
+                "filter": [
+                    {"term": {"active": True}},
+                    {"terms": {"source_resume_ids": list(batch)}},
+                ]
+            }
+        }
+        current = store.client.search(
+            index=store.talents,
+            query=query,
+            source_includes=["source_resume_ids"],
+            size=len(batch),
+            track_total_hits=True,
+            allow_partial_search_results=False,
+        )
+        if (
+            current.get("timed_out")
+            or current["_shards"]["failed"]
+            or current["hits"]["total"]["relation"] != "eq"
+            or current["hits"]["total"]["value"] != len(current["hits"]["hits"])
+        ):
+            raise VectorError("Incomplete ES resume ownership check")
+        unowned = set(batch)
+        for hit in current["hits"]["hits"]:
+            unowned.difference_update(map(int, hit["_source"]["source_resume_ids"]))
+        rows = vectors.query("talent", unowned, output_fields=["id", "resume_id"])
+        if rows:
+            vectors.withdraw("talent", [row["id"] for row in rows])
+            if vectors.query("talent", unowned, output_fields=["id"]):
+                raise VectorError("Orphan vector withdrawal incomplete")
+            counters["vector_owners"] += len({row["resume_id"] for row in rows})
+
+
+def sync(
+    engine,
+    settings,
+    limit=32,
+    *,
+    domain=None,
+    owners=None,
+    max_changes=None,
+    previous_resume_ids=(),
+    reuse_only_from=None,
+):
     if (
         not settings.vector_index_enabled
         or not settings.elasticsearch_url
@@ -152,16 +223,21 @@ def sync(engine, settings, limit=32, *, domain=None, owners=None, max_changes=No
         if not acquired:
             return {"deferred": 1}
         counters = Counter(vector_owners=0, vector_scopes=0, failed=0, deferred=0)
-        with create_elasticsearch(settings) as client, VectorStore(settings) as vectors:
+        with (
+            create_elasticsearch(settings) as client,
+            VectorStore(settings, reuse_only_from=reuse_only_from) as vectors,
+        ):
             store = SearchStore(client.options(request_timeout=60), settings)
             _check_targets(store.client, (store.jobs, store.talents))
             vectors.ensure()
             for kind in (domain,) if domain else DOMAINS:
+                unmatched = set(previous_resume_ids)
                 if owners is None:
-                    # Scan BOTH stores. A hard deletion or lost stream must
-                    # not leave Milvus-only owners behind indefinitely.
-                    ids = vectors.owner_ids(kind, 0)
-                    ids.update(indexed_owners(store, kind))
+                    ids = set(indexed_owners(store, kind))
+                    if kind == "job":
+                        ids.update(vectors.source_ids(kind))
+                    else:
+                        unmatched = vectors.source_ids(kind)
                 else:
                     ids = set(owners)
                 remaining = iter(sorted(ids))
@@ -177,7 +253,8 @@ def sync(engine, settings, limit=32, *, domain=None, owners=None, max_changes=No
                     if not page:
                         break
                     try:
-                        _deliver(store, vectors, kind, page, counters)
+                        sources = _deliver(store, vectors, kind, page, counters)
+                        unmatched.difference_update(sources)
                     except Exception as exc:  # noqa: BLE001 - isolate independent batches for retry
                         logger.warning(
                             "Milvus reconciliation failed (%s, %s)",
@@ -185,4 +262,8 @@ def sync(engine, settings, limit=32, *, domain=None, owners=None, max_changes=No
                             type(exc).__name__,
                         )
                         counters["failed"] += len(page)
+                if kind == "talent" and unmatched and not counters["failed"]:
+                    _retire_orphans(
+                        store, vectors, unmatched, counters, limit, max_changes
+                    )
         return dict(counters)

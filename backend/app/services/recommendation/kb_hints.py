@@ -4,7 +4,7 @@ import re
 from collections import defaultdict
 from functools import lru_cache
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 
 from app.common.util.project_industry_context import industry_alias_names
 from app.common.util.resume_text_util import resume_lookup_key
@@ -142,6 +142,7 @@ def _source_skills(connection, subject, owners, muted=()):
             src.subject_type == subject,
             src.subject_id.in_(owners),
             kb.state.in_((1, 3) if subject == "job" else (3,)),
+            or_(kb.state == 3, src.status == "mapped"),
             kb.is_deleted == 0,
             kb.skill_kind.in_(("SKILL", "METHOD", "TOOL", "EXPERIENCE")),
         )

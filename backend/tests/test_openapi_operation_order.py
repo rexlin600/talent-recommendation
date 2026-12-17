@@ -11,6 +11,7 @@ from app.apps.web.api.recommendation.routes import router as recommendations
 from app.apps.web.api.resume.routes import router as resumes
 from app.apps.web.api.talent.ownership import router as ownership
 from app.apps.web.api.talent.routes import router as talents
+from app.apps.web.api.talent_portrait.fact_review import router as talent_fact_reviews
 from app.apps.web.api.talent_portrait.routes import router as talent_portraits
 from app.apps.web.main import app
 from app.core.openapi import documented_operation_ranks
@@ -44,6 +45,7 @@ EXPECTED = (
             "requestJobPortrait",
             "getJobPortrait",
             "calibrateJobPortrait",
+            "saveJobScorePolicy",
             "deleteJobPortraitCondition",
         ),
     ),
@@ -63,12 +65,14 @@ EXPECTED = (
     ),
     (
         "人才画像",
-        (talent_portraits,),
+        (talent_portraits, talent_fact_reviews),
         (
             "getTalentProfile",
             "listProfileSupplements",
             "reviewProfileSupplement",
             "rebuildTalentProfile",
+            "listTalentFactReviews",
+            "reviewTalentFact",
         ),
     ),
     (
@@ -93,6 +97,10 @@ EXPECTED = (
             "knowledgeEntry",
             "listKnowledgeTermHistory",
             "changeKnowledgeEntry",
+            "previewKnowledgeCandidateBatch",
+            "reviewKnowledgeCandidateBatch",
+            "reviewManagedSkillCandidate",
+            "reviewManagedSkillCandidateBatch",
         ),
     ),
     (

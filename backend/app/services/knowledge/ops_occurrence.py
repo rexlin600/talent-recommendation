@@ -1,47 +1,38 @@
-"""Store the operations lifecycle while old locators keep domain revision fences.
-
-The tables share a stable occurrence ID during the compatible migration. This
-module does not replace the source checks or receipt replay in existing writers.
-"""
+"""Maintain the decision snapshot on its canonical occurrence, in the source transaction."""
 
 from collections import defaultdict
 
-from sqlalchemy import case, func, or_, select, tuple_
-from sqlalchemy.dialects.mysql import insert
+from sqlalchemy import and_, bindparam, case, or_, select, tuple_, update
 
-from app.models.knowledge import (
-    CATALOGS,
-)
-from app.models.knowledge import (
-    audit_kb_mapping_occurrence as locator,
-)
-from app.models.knowledge import (
-    audit_kb_mapping_review as review,
-)
-from app.models.knowledge import (
-    ops_kb_term_occurrence as record,
-)
-
-_STATUS = {
-    "pending": "pending_auto",
-    "manual": "pending_manual",
-    "deferred": "pending_manual",
-    "mapped": "resolved",
-    "ignored": "ignored",
-}
-_LEGACY_STATUS = {v: k for k, v in _STATUS.items() if k != "deferred"}
+from app.models.knowledge import CATALOGS
+from app.models.knowledge import mapping_occurrence as locator
+from app.models.knowledge import mapping_review_event as review
+from app.services.knowledge.source_review_routing import protected_business_source
 
 
 def status_for_queries():
-    """Expose the established wire status while preferring the operations row."""
-    value = case(_LEGACY_STATUS, value=record.c.status, else_=locator.c.status)
-    return func.coalesce(value, locator.c.status)
+    """Derive display routing from the canonical occurrence, not its mirror."""
+    state = locator.c.status
+    # Portrait skill observations have no automatic reconciliation worker.
+    # Keep their underlying audit state intact, but expose them ready for
+    # explicit source review instead of trapping them in “待自动处理”.
+    return case(
+        (
+            and_(
+                state == "pending",
+                locator.c.catalog == "skill",
+                locator.c.path.startswith("mention."),
+            ),
+            "manual",
+        ),
+        (and_(state == "pending", protected_business_source()), "manual"),
+        (state == "deferred", "manual"),
+        else_=state,
+    )
 
 
 def available_for_queries():
-    # During rollout, isolated fixtures or a pre-cutover source may not yet have
-    # a projection. A projected, retired record is never resurrected by fallback.
-    return or_(record.c.id.is_(None), record.c.is_deleted == 0)
+    return locator.c.is_active.is_(True)
 
 
 def status_filter(value):
@@ -74,82 +65,109 @@ def _label_lookup(c, locators):
     return result
 
 
-def _historic_automatic(c, locators, existing, applied):
-    wanted = {
-        (row["catalog"], str(row["auto_revision"]), row["id"])
-        for row in locators
-        if row["auto_revision"]
-        and row["review_id"] is None
-        and row["id"] not in applied
-        and not existing.get(row["id"], {}).get("decision_action")
-    }
-    if not wanted:
-        return {}
-    revision = func.json_unquote(func.json_extract(review.c.result, "$.revision"))
-    rows = c.execute(
-        select(
-            review.c.catalog,
-            revision,
-            review.c.action,
-            review.c.decision_source,
-            review.c.result,
-            review.c.created_at,
-        )
-        .where(
-            review.c.subject_type.in_(("mapping", "catalog")),
-            tuple_(review.c.catalog, revision).in_(
-                {(cat, revision) for cat, revision, _ in wanted}
-            ),
-            review.c.action.in_(("create", "bind", "alias", "ignore")),
-        )
-        .order_by(review.c.id)
-    )
-    result = {}
-    for cat, version, action, origin, receipt, at in rows:
-        for item in (receipt or {}).get("items", ()):
-            if not str(item).isdecimal():
-                continue
-            id_ = int(item)
-            if (cat, version, id_) in wanted:
-                result[id_] = (
-                    "bind" if action == "alias" else action,
-                    "judge" if origin == "judge" else "direct",
-                    action == "alias",
-                    at,
-                )
-    return result
+_TERMINAL_ACTIONS = {"create", "bind", "alias", "ignore"}
+_SNAPSHOT_FIELDS = (
+    "effective_review_id",
+    "decision_action",
+    "decision_source",
+    "decided_at",
+    "target_name_snapshot",
+    "decision_reason_snapshot",
+    "publish_alias",
+)
+_EMPTY = dict.fromkeys(_SNAPSHOT_FIELDS) | {"publish_alias": 0}
 
 
-def _decision(row, old_review, applied):
-    state, ref = row["status"], row["reference"]
-    if applied:
-        action, origin, alias, decided_at = applied
-        return action, origin, alias, decided_at or row["updated_at"]
-    if state not in ("mapped", "ignored") or (state == "mapped" and not ref):
-        return None, None, False, None
+def _from_event(row, event):
+    if (
+        not event
+        or event["catalog"] != row["catalog"]
+        or event["action"] not in _TERMINAL_ACTIONS
+    ):
+        return None
+    if str(event["target_reference"] or "") != str(row["reference"] or ""):
+        return None
+    if (event["action"] == "ignore") != (row["status"] == "ignored"):
+        return None
+    if event["subject_type"] not in (
+        "mapping",
+        "catalog",
+        "resume",
+        row["subject_type"],
+    ):
+        return None
+    return event
+
+
+def _snapshot(row, *, exact, event, parent, name):
+    if row["status"] not in ("mapped", "ignored") or (
+        row["status"] == "mapped" and row["reference"] is None
+    ):
+        return _EMPTY
+    if (
+        not exact
+        and parent
+        and (parent["catalog"], parent["status"], parent["reference"])
+        == (row["catalog"], row["status"], row["reference"])
+        and (
+            parent["effective_review_id"]
+            or parent["decided_at"]
+            or parent["decision_action"]
+        )
+    ):
+        return {key: parent[key] for key in _SNAPSHOT_FIELDS}
+    # Resyncing or retiring a locator must preserve its previous target-name
+    # snapshot. A new explicit decision is the only normal replacement.
+    if (
+        not exact
+        and (row["decided_at"] or row["decision_action"])
+        and (event is None or event["id"] == row["effective_review_id"])
+    ):
+        return {key: row[key] for key in _SNAPSHOT_FIELDS}
     method = row["mapping_method"]
-    if old_review:
-        action = old_review["action"]
-        return (
-            action if action in ("create", "bind", "ignore") else None,
-            "manual",
-            bool((old_review["result"] or {}).get("publishAlias")),
-            old_review["created_at"],
-        )
-    if method in ("name", "alias") or (method == "rule" and not row["auto_revision"]):
-        return "bind", "direct", False, row["updated_at"]
-    # Old automatic decisions did not always store a per-row action pointer.
-    # Preserve known channel and target rather than invent historical actions.
+    action = "ignore" if row["status"] == "ignored" else None
     origin = (
         "judge"
         if method == "judge"
         else "direct"
-        if method == "rule"
-        else method
+        if method in ("name", "alias", "rule")
+        else "manual"
         if method == "manual"
         else None
     )
-    return "ignore" if state == "ignored" else None, origin, False, row["updated_at"]
+    at = row["updated_at"]
+    publish_alias = False
+    if action is None and (
+        method in ("name", "alias") or (method == "rule" and not row["auto_revision"])
+    ):
+        action = "bind"
+    if exact:
+        action, origin, publish_alias, timestamp = exact
+        at = timestamp or at
+    if event:
+        event_action = event["action"]
+        action = "bind" if event_action == "alias" else event_action
+        origin = (
+            "direct"
+            if event["decision_source"] in ("rule", "direct")
+            else event["decision_source"]
+        )
+        at = event["created_at"]
+        publish_alias = (
+            publish_alias
+            or event_action == "alias"
+            or bool((event["result"] or {}).get("publishAlias"))
+        )
+    reason = (event or {}).get("reason") or row["review_note"]
+    return {
+        "effective_review_id": event["id"] if event else None,
+        "decision_action": action,
+        "decision_source": origin,
+        "decided_at": at,
+        "target_name_snapshot": name[:192] if name else None,
+        "decision_reason_snapshot": reason[:512] if reason else None,
+        "publish_alias": int(publish_alias),
+    }
 
 
 def sync(
@@ -160,10 +178,9 @@ def sync(
     actor="system:kb",
     applied=None,
     active_only=False,
-    originals=None,
     inherited=None,
 ):
-    """Mirror only the changed occurrences inside the source/decision transaction."""
+    """Save only decision metadata; no duplicate source or raw text is written."""
     clauses = []
     if ids:
         clauses.append(locator.c.id.in_(ids))
@@ -179,155 +196,65 @@ def sync(
     source = c.execute(query).mappings().all()
     if not source:
         return 0
-    existing = {
-        row["id"]: row
-        for row in c.execute(
-            select(record).where(record.c.id.in_([r["id"] for r in source]))
-        ).mappings()
-    }
+    ancestor_ids = set((inherited or {}).values())
     ancestors = (
         {
             row["id"]: row
             for row in c.execute(
-                select(record).where(record.c.id.in_(set(inherited.values())))
+                select(locator).where(locator.c.id.in_(ancestor_ids))
             ).mappings()
         }
-        if inherited
+        if ancestor_ids
         else {}
     )
-    review_ids = {row["review_id"] for row in source if row["review_id"] is not None}
-    receipts = (
+    event_ids = {
+        id_
+        for row in source
+        for id_ in (row["review_id"], row["effective_review_id"])
+        if id_
+    }
+    events = (
         {
             row["id"]: row
             for row in c.execute(
-                select(review).where(review.c.id.in_(review_ids))
+                select(review).where(review.c.id.in_(event_ids))
             ).mappings()
         }
-        if review_ids
+        if event_ids
         else {}
     )
     labels = _label_lookup(c, source)
-    historical = _historic_automatic(c, source, existing, applied or {})
     values = []
     for row in source:
-        catalog = CATALOGS.get(row["catalog"])
-        if catalog is None:
-            continue
-        old = existing.get(row["id"])
-        receipt = receipts.get(row["review_id"])
+        subject_path = (row["subject_type"], row["subject_id"], row["path"])
         exact = (applied or {}).get(row["id"])
-        recovered = exact or historical.get(row["id"])
-        action, origin, alias, decided_at = _decision(row, receipt, recovered)
-        status = _STATUS[row["status"]]
-        ref = (
-            str(row["reference"])
-            if status == "resolved" and row["reference"] is not None
-            else None
+        event = _from_event(
+            row, events.get(row["review_id"] or row["effective_review_id"])
         )
-        name = labels.get((row["catalog"], ref))
-        raw_key = (row["subject_type"], row["subject_id"], row["path"])
-        parent = ancestors.get((inherited or {}).get(raw_key))
-        if (
-            not old
-            and exact is None
-            and parent
-            and status in ("resolved", "ignored")
-            and (parent["status"], parent["target_table"], parent["target_ref"])
-            == (status, catalog.table.name if ref else None, ref)
-        ):
-            if parent["decision_action"] is not None:
-                action, origin, alias, decided_at = (
-                    parent["decision_action"],
-                    parent["decision_source"],
-                    parent["publish_alias"],
-                    parent["decided_at"],
-                )
-            name = parent["target_name"] or name
-        if (
-            old
-            and exact is None
-            and (old["status"], old["target_table"], old["target_ref"])
-            == (status, catalog.table.name if ref else None, ref)
-        ):
-            if old["decision_action"] is not None:
-                action, origin, alias, decided_at = (
-                    old["decision_action"],
-                    old["decision_source"],
-                    old["publish_alias"],
-                    old["decided_at"],
-                )
-            name = old["target_name"] or name
-        raw = (originals or {}).get(raw_key, {})
-        reason = (receipt or {}).get("reason") or row["review_note"]
-        payload = {
-            "id": row["id"],
-            "source_type": row["subject_type"],
-            "source_id": row["subject_id"],
-            "source_path": row["path"],
-            # Legacy locators are already redacted. Never fabricate an unredacted
-            # copy or expose source snippets to new audiences during migration.
-            "source_text": raw.get("source")
-            if raw.get("source") is not None
-            else old["source_text"]
-            if old
-            else row["context"],
-            "term_text": raw.get("term")
-            if raw.get("term") is not None
-            else old["term_text"]
-            if old
-            else row["original"],
-            "term_text_masked": row["original"],
-            "catalog": row["catalog"],
-            "status": status,
-            "status_reason": reason[:512] if reason else None,
-            "decision_action": action,
-            "decision_source": origin,
-            "target_table": catalog.table.name if ref else None,
-            "target_ref": ref,
-            "target_name": name[:192] if name else None,
-            "publish_alias": int(alias),
-            "decided_at": decided_at,
-            "is_deleted": 0 if row["is_active"] else row["id"],
-        }
-        if old and all(old[key] == value for key, value in payload.items()):
-            continue
-        payload.update(
-            created_by=actor,
-            created_at=row["created_at"],
-            updated_by=actor,
-            updated_at=row["updated_at"],
+        parent = ancestors.get((inherited or {}).get(subject_path))
+        next_state = _snapshot(
+            row,
+            exact=exact,
+            event=event,
+            parent=parent,
+            name=labels.get((row["catalog"], str(row["reference"]))),
         )
-        values.append(payload)
-    if values:
-        stmt = insert(record).values(values)
-        c.execute(
-            stmt.on_duplicate_key_update(
-                **{
-                    key: stmt.inserted[key]
-                    for key in values[0]
-                    if key not in ("id", "created_by", "created_at")
+        if any(row[key] != next_state[key] for key in _SNAPSHOT_FIELDS):
+            values.append(
+                next_state
+                | {
+                    "outcome_id": row["id"],
+                    "preserved_updated_at": row["updated_at"],
                 }
             )
+    if values:
+        c.execute(
+            update(locator)
+            .where(locator.c.id == bindparam("outcome_id"))
+            .values(
+                **{key: bindparam(key) for key in _SNAPSHOT_FIELDS},
+                updated_at=bindparam("preserved_updated_at"),
+            ),
+            values,
         )
     return len(values)
-
-
-def backfill(engine, *, batch=400):
-    """Idempotent batched replay; keep old locators/receipts for comparison."""
-    cursor = 0
-    count = 0
-    while True:
-        with engine.begin() as c:
-            ids = list(
-                c.scalars(
-                    select(locator.c.id)
-                    .where(locator.c.id > cursor)
-                    .order_by(locator.c.id)
-                    .limit(batch)
-                    .with_for_update()
-                )
-            )
-            if not ids:
-                return count
-            count += sync(c, ids=ids, actor="system:kb-backfill")
-        cursor = ids[-1]

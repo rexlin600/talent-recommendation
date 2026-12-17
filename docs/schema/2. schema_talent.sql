@@ -1,6 +1,6 @@
 -- 人才域表结构参考，适用于 MySQL 8.0 / PolarDB MySQL 8.0 兼容库。
 -- 审计时间和应用连接统一使用 UTC+08:00。
--- 首期按单一数据范围设计 tenant_id 固定为 0。应用负责数据范围、枚举、状态流转、时间区间和 JSON 结构校验。
+-- 应用负责数据范围、枚举、状态流转、时间区间和 JSON 结构校验。
 -- 应用在事务内校验人才、简历与证据明细的归属和有效状态。
 -- 逻辑删除时将 is_deleted 更新为该行 ID。解绑或撤回线索通过 state 表示。
 -- 连接时选择目标业务库。
@@ -11,7 +11,6 @@
 
 CREATE TABLE `talent` (
   `id` bigint NOT NULL AUTO_INCREMENT COMMENT '人才主键',
-  `tenant_id` bigint unsigned NOT NULL DEFAULT '0' COMMENT '租户 ID',
   `resume_primary_id` bigint DEFAULT NULL COMMENT '主简历 ID',
   `resume_contact_phone_id` bigint DEFAULT NULL COMMENT '主手机号记录 ID',
   `resume_contact_email_id` bigint DEFAULT NULL COMMENT '主邮箱记录 ID',
@@ -31,7 +30,7 @@ CREATE TABLE `talent` (
   `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间',
   `is_deleted` bigint unsigned NOT NULL DEFAULT '0' COMMENT '删除标记 0 未删除、正整数 已删除',
   PRIMARY KEY (`id`),
-  KEY `idx_talent_tenant_state` (`tenant_id`,`is_deleted`,`state`,`id`),
+  KEY `idx_talent_state` (`is_deleted`,`state`,`id`),
   KEY `idx_talent_merged` (`merged_into_talent_id`),
   KEY `idx_talent_active` (`is_deleted`,`state`,`last_active_at`,`id`),
   KEY `idx_talent_job_search` (`is_deleted`,`state`,`job_search_status`,`last_active_at`,`id`)
@@ -131,7 +130,7 @@ CREATE TABLE `talent_portrait` (
   `summary_text` text COMMENT '画像摘要',
   `summary_method` varchar(16) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL COMMENT '摘要生成方式：RULE 规则生成、RULE_LLM 规则结合模型生成、NULL 尚无已发布摘要方式',
   `seniority_level` tinyint unsigned DEFAULT NULL COMMENT '资历层级 1 初级、2 中级、3 高级、4 专家、5 管理、NULL 未记录或不能确认',
-  `total_work_months` int unsigned DEFAULT NULL COMMENT '累计工作时长，按月记录',
+  `total_work_months` int unsigned DEFAULT NULL COMMENT '截至工作经历确认日的累计工作整月数，重叠任职区间去重',
   `total_work_basis` varchar(32) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL COMMENT '累计工龄的计算依据：MERGED_PERIODS 合并任职区间、RESUME_ARCHIVE 采用简历档案工龄、NULL 依据不足',
   `management_months` int unsigned DEFAULT NULL COMMENT '有依据的直接管理经历累计月数',
   `avg_tenure_months` decimal(5,1) DEFAULT NULL COMMENT '平均单段任职月数',
@@ -273,3 +272,39 @@ CREATE TABLE `talent_portrait_evidence` (
   KEY `idx_talent_profile_evidence_source` (`source_resume_id`,`source_revision`,`is_deleted`,`profile_id`),
   KEY `idx_talent_profile_evidence_supplement` (`supplement_id`,`is_deleted`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='画像结论与简历修订及原文证据的关联';
+
+CREATE TABLE `talent_fact_review` (
+  `id` BIGINT NOT NULL COMMENT '记录主键' AUTO_INCREMENT,
+  `talent_id` BIGINT NOT NULL COMMENT '人才 ID',
+  `profile_id` BIGINT NOT NULL COMMENT '候选事实的来源画像 ID',
+  `profile_version` INTEGER UNSIGNED NOT NULL COMMENT '提议时的画像版本',
+  `scope_type` VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '证据所属的任职、项目、教育、证照或意向范围',
+  `scope_key` VARCHAR(192) COLLATE utf8mb4_bin NOT NULL COMMENT '稳定的简历及记录范围键',
+  `facet_code` VARCHAR(48) CHARACTER SET ascii COLLATE ascii_bin COMMENT '标准事实定义编码，待归一时为空',
+  `definition_version` INTEGER UNSIGNED COMMENT '已核准的标准事实定义版本',
+  `candidate_json` JSON NOT NULL COMMENT '独立事实的描述、属性、类型值、单位与有效区间',
+  `evidence_refs` JSON NOT NULL COMMENT '可核验的来源记录与证据位置，不保存客户条件或岗位评分',
+  `source_digest` BINARY(32) NOT NULL COMMENT '来源版本及脱敏证据摘要',
+  `candidate_key` BINARY(32) NOT NULL COMMENT '绑定来源、作用范围与规范事实的去重摘要',
+  `producer_version` VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '提出事实的程序或模型版本',
+  `run_id` VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin COMMENT '提议时的受限推荐批次标识',
+  `state` VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT 'pending 待核、approved 待发布、published 已发布、rejected 驳回、revoked 撤回、invalid 失效',
+  `reason` VARCHAR(512) COMMENT '最近一次审核或失效原因',
+  `reviewed_by` VARCHAR(64) COMMENT '最近一次审核人',
+  `reviewed_at` DATETIME(3) COMMENT '最近一次审核时间',
+  `published_profile_version` INTEGER UNSIGNED COMMENT '已写入信号的人才画像版本',
+  `published_signal_id` BIGINT COMMENT '已发布的画像信号 ID',
+  `revoked_at` DATETIME(3) COMMENT '失效或撤销时间',
+  `row_version` INTEGER UNSIGNED NOT NULL COMMENT '审核并发控制版本' DEFAULT 1,
+  `actions` JSON NOT NULL COMMENT '操作人、时间、请求 ID、摘要、动作和原因的幂等审计记录',
+  `created_by` VARCHAR(64) NOT NULL COMMENT '创建人标识' DEFAULT '9527',
+  `created_at` DATETIME(3) NOT NULL COMMENT '创建时间' DEFAULT CURRENT_TIMESTAMP(3),
+  `updated_by` VARCHAR(64) NOT NULL COMMENT '最后修改人标识' DEFAULT '9527',
+  `updated_at` DATETIME(3) NOT NULL COMMENT '最后修改时间' DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  `is_deleted` BIGINT UNSIGNED NOT NULL COMMENT '逻辑删除标记，0 表示有效，删除后为原记录主键' DEFAULT 0,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_fact_review_key` (`talent_id`,`candidate_key`),
+  KEY `idx_fact_review_publish` (`talent_id`,`state`,`id`),
+  KEY `idx_fact_review_queue` (`state`,`updated_at`,`id`),
+  KEY `idx_fact_review_source` (`talent_id`,`source_digest`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='可跨岗位复用的独立人才事实审核与发布记录';

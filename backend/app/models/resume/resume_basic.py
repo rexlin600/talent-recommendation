@@ -41,7 +41,7 @@ resume_basic = Table(
     Column(
         "total_work_months",
         mysql.SMALLINT(unsigned=True),
-        comment="保存档案时由有效任职区间合并计算的累计整月数",
+        comment="截至工作经历最近确认日，合并有效任职区间后的累计整月数",
     ),
     Column(
         "work_start_month",

@@ -73,7 +73,6 @@ class ResumeService:
             "confirm",
             "set_identity_match_permission",
             "recheck_talent",
-            "retain_review",
             "invalidate",
             "link_talent",
             "retry",

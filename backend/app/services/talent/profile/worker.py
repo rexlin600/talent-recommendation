@@ -335,12 +335,13 @@ class ProfileWorker:
                 or not (
                     row["generator_version"] == GENERATOR_VERSION
                     or (
-                        GENERATOR_VERSION == "portrait-rules-32"
+                        GENERATOR_VERSION == "portrait-rules-33"
                         and row["generator_version"]
                         in {
                             "portrait-rules-29",
                             "portrait-rules-30",
                             "portrait-rules-31",
+                            "portrait-rules-32",
                         }
                     )
                 )
@@ -449,6 +450,16 @@ class ProfileWorker:
             career_metrics=metrics,
             lexicon_version=staged.lexicon_version,
         )
+        from app.dao.talent.reviewed_facts import replay
+
+        replay(
+            c,
+            fresh,
+            self.actor,
+            profile_id=row["id"],
+            profile_version=version,
+            lexicon_version=staged.lexicon_version,
+        )
         occupation = result["occupational_facts"]
         manifest = source_manifest(staged.inputs, dimensions)
         assessment = summary["risk_assessment"]
@@ -477,6 +488,12 @@ class ProfileWorker:
             occupation["credentials"],
             staged.assessed_at.date(),
         )
+        for fact in fresh.get("reviewed_facts", ()):
+            if end := fact["value"].get("valid_to"):
+                from datetime import date, timedelta
+
+                next_day = date.fromisoformat(end) + timedelta(days=1)
+                recheck_on = min(recheck_on, next_day) if recheck_on else next_day
         primary = inputs["primary_resume_id"]
         revision = next(
             source["revision"]

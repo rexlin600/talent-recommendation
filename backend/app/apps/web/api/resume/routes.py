@@ -13,7 +13,6 @@ from app.common.util.request_util import RequestId
 from app.schemas.common.response import ApiResponse, ErrorDetails
 from app.schemas.resume.request import (
     ConfirmResumeReview,
-    InvalidateResumeReview,
     PastedResume,
     ResumeReviewDecision,
     ResumeSearch,
@@ -87,13 +86,11 @@ def save_resume_profile(
     service: Service,
     request_id: RequestId,
 ) -> ApiResponse[ResumeDetail]:
-    """保存简历内容或处理决定；待复核状态由解析或档案校验自动产生。"""
+    """保存简历内容、指定归属或记录无效原因。解析成功后自动入库。"""
     if isinstance(body, SaveResume):
         detail = service.save_profile(resume_id, body)
     elif isinstance(body, ConfirmResumeReview):
         detail = service.confirm(resume_id, body)
-    elif isinstance(body, InvalidateResumeReview):
-        detail = service.invalidate(resume_id, body)
     else:
-        detail = service.retain_review(resume_id, body)
+        detail = service.invalidate(resume_id, body)
     return ApiResponse[ResumeDetail].ok(detail, request_id)

@@ -47,7 +47,7 @@ const tabs = [
 ]
 const linked = computed(() =>
   store.data.resumes
-    .filter(row => row.personId === props.person?.id && row.confirmed !== null && row.status !== '标记无效')
+    .filter(row => row.personId === props.person?.id && row.confirmed !== null && row.status === '已入库')
     .sort((a, b) => b.at.localeCompare(a.at)),
 )
 const eligible = computed(() => linked.value.filter(row => publishedProfile(row)))
@@ -157,7 +157,7 @@ function updateSources(sourceId?: string) {
         if (!person || person.updatedAt !== expected) throw new Error('人才档案已更新，请刷新后重试。')
         if (person.state === '冻结') throw new Error('请先启用该人才。')
         const sources = state.resumes.filter(
-          row => row.personId === personId && row.status !== '标记无效' && publishedProfile(row),
+          row => row.personId === personId && row.status === '已入库' && publishedProfile(row),
         )
         const at = now()
         if (sourceId) {
@@ -279,8 +279,8 @@ function selectTab(key: string) {
         <h3>关联简历（{{ eligible.length }}）</h3>
         <div v-if="!eligible.length" class="talent-empty">
           <p class="secondary">暂无关联的确认简历。</p>
-          <RouterLink class="text-button" :to="{ name: 'resumes', query: { status: '待复核' } }"
-            >前往简历复核</RouterLink
+          <RouterLink class="text-button" :to="{ name: 'resumes', query: { status: '已入库' } }"
+            >查看已入库简历</RouterLink
           >
         </div>
         <ul v-else class="drawer-list">

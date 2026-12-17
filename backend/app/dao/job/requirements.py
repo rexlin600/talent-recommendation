@@ -8,6 +8,7 @@ from sqlalchemy import select
 
 from app.common.facets import FACETS, facet_for_job_kind
 from app.common.util.database_util import actor_fields, inserted
+from app.common.util.work_pattern_util import is_simple_travel_condition
 from app.models.job import (
     job_portrait_requirement,
     job_portrait_requirement_evidence,
@@ -18,8 +19,10 @@ from app.services.job.portrait.declarations import demographic_requirement
 from app.services.job.portrait.rules import (
     comparable_problem,
     condition_metadata,
+    hard_dimension,
     is_work_acceptance,
     risk_review_key,
+    school_tiers,
     selection_row,
     term_data,
 )
@@ -40,6 +43,7 @@ _ROOT_FIELDS = (
     "use_recall",
     "experience_group",
     "adjustment",
+    "rule_spec",
 )
 _VALUE_FIELDS = (
     "concept_code",
@@ -80,10 +84,25 @@ def _term_values(term, facet):
     }
 
 
+def _term_uses(term):
+    # Only the published, lookup-backed lists can take part in a scored
+    # school preference. The general school-attribute facet stays review-only.
+    if term["kind"] == "school_tier":
+        tiers = set(school_tiers(term["label"]))
+        if tiers and tiers <= {"985", "211"}:
+            return ("ranking", "recall")
+    return _facet(term).uses
+
+
 def requirement_uses(row):
     from app.services.job.portrait.verification import preference_check
 
     row = selection_row(row)
+    if not row.get("enabled", True):
+        return False, False, False
+    if row.get("rule_spec"):
+        flags = condition_metadata(row)
+        return False, flags["use_rank"], flags["use_recall"]
     if preference_check(row):
         return False, True, False
     metadata = condition_metadata(row, honor_registered_uses=False)
@@ -93,19 +112,24 @@ def requirement_uses(row):
     if demographic_requirement(row):
         return True, False, False
     if is_work_acceptance(row):
-        return use == "qualification", use == "ranking", False
+        return (
+            False,
+            use == "ranking",
+            use == "ranking" and is_simple_travel_condition(row["label"]),
+        )
     tier = row["tier"]
     terms = row["rule"]["terms"] if row.get("rule") else (row,)
-    term_facets = [(term, _facet(term)) for term in terms]
+    term_uses = [(term, _term_uses(term)) for term in terms]
     return (
         use == "qualification"
-        and all("qualification" in facet.uses for _, facet in term_facets),
+        and bool(hard_dimension(row))
+        and all("qualification" in uses for _, uses in term_uses),
         metadata.get("use_rank", True)
         and tier in {"preferred", "tag"}
-        and all("ranking" in facet.uses for _, facet in term_facets),
+        and all("ranking" in uses for _, uses in term_uses),
         any(
-            "recall" in facet.uses and not comparable_problem(term | {"rule": None})
-            for term, facet in term_facets
+            "recall" in uses and not comparable_problem(term | {"rule": None})
+            for term, uses in term_uses
         ),
     )
 
@@ -137,7 +161,14 @@ def insert_job_requirements(
         term_facets = [(term, _facet(term)) for term in terms]
         # During a scoped upgrade, copied rows retain the exact published flags.
         # Newly extracted rows have no published ID and always compile their uses.
-        if preserve_uses and row.get("id") is not None and row is source:
+        if (
+            preserve_uses
+            and row.get("id") is not None
+            and row is source
+            and not row.get("rule_spec")
+            and (not row.get("use_gate") or hard_dimension(row))
+            and row.get("enabled", True)
+        ):
             gate, rank, recall = row["use_gate"], row["use_rank"], row["use_recall"]
         else:
             gate, rank, recall = requirement_uses(row)
@@ -164,6 +195,7 @@ def insert_job_requirements(
             group_operator=rule["operator"] if rule else None,
             same_experience=bool(rule and rule.get("same_experience")),
             adjustment=row.get("adjustment"),
+            rule_spec=row.get("rule_spec"),
             legacy_table=row.get("legacy_table"),
             legacy_id=row.get("legacy_id", row.get("id"))
             if row.get("legacy_table")

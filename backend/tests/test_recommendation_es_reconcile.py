@@ -53,14 +53,14 @@ class IncrementalTests(unittest.TestCase):
         self.sql(
             "INSERT INTO job (id,source_system,source_job_key) VALUES "
             "(40,'synthetic','40'),(41,'synthetic','41'),(42,'synthetic','42')",
-            "INSERT INTO kb_skill (concept_code,concept_name,skill_kind,state) VALUES ('S','销售','SKILL',3)",
-            "INSERT INTO audit_kb_mapping_occurrence(subject_type,subject_id,path,source_field,catalog,original,term_key,qualifiers,context,status,reference)"
-            " VALUES ('job',41,'mention.S','work','skill','销售','销售',JSON_ARRAY('SKILL'),'销售','mapped','S')",
+            "INSERT INTO kb_skill (concept_code,concept_name,skill_kind,state) VALUES ('SK0000000001','销售','SKILL',3)",
+            "INSERT INTO ops_kb_mapping_occurrence(subject_type,subject_id,path,source_field,catalog,original,term_key,qualifiers,context,status,reference)"
+            " VALUES ('job',41,'mention.S','work','skill','销售','销售',JSON_ARRAY('SKILL'),'销售','mapped','SK0000000001')",
         )
         self.addCleanup(
             self.sql,
-            "DELETE FROM audit_kb_mapping_occurrence WHERE subject_type='job' AND subject_id=41 AND path='mention.S'",
-            "DELETE FROM kb_skill WHERE concept_code='S' AND concept_name='销售'",
+            "DELETE FROM ops_kb_mapping_occurrence WHERE subject_type='job' AND subject_id=41 AND path='mention.S'",
+            "DELETE FROM kb_skill WHERE concept_code='SK0000000001' AND concept_name='销售'",
             "DELETE FROM job WHERE source_system='synthetic' AND id IN (40,41,42)",
         )
         keys = self.enterContext(
@@ -83,14 +83,16 @@ class IncrementalTests(unittest.TestCase):
         keys.reset_mock()
         self.assertEqual(tick()["es_jobs"], 0)
         self.assertTrue(keys.called)
-        self.sql("UPDATE kb_skill SET state=1 WHERE concept_code='S'")
+        self.sql("UPDATE kb_skill SET state=1 WHERE concept_code='SK0000000001'")
         changed = tick()
         # These drafts do not publish skills. A reviewed hint triggers comparison,
         # but identical output must not invalidate a whole Milvus collection.
         self.assertEqual(changed["es_jobs"], 0)
         self.assertEqual(changed["es_reused"], 1)
         self.assertTrue(any(41 in c.kwargs["job_ids"] for c in keys.call_args_list))
-        self.sql("UPDATE kb_skill SET catalog_revision=1 WHERE concept_code='S'")
+        self.sql(
+            "UPDATE kb_skill SET catalog_revision=1 WHERE concept_code='SK0000000001'"
+        )
         unchanged = tick()
         self.assertEqual(unchanged["es_jobs"], 0)
         self.assertEqual(unchanged["es_reused"], 3)
@@ -107,13 +109,13 @@ class IncrementalTests(unittest.TestCase):
             es_sync.job_search, "project_many", side_effect=update_during_build
         ):
             self.assertEqual(tick()["es_jobs"], 0)
-        self.assertFalse(client.exists(index=store.jobs, id="0:41"))
+        self.assertFalse(client.exists(index=store.jobs, id="41"))
         self.assertEqual(tick()["es_jobs"], 1)
         self.assertEqual(store.get(store.jobs, 41)["facts_token"], 2)
         # Expired documents may have no triggering transaction and must disappear anyway.
         client.index(
             index=store.talents,
-            id="0:99",
+            id="99",
             document={
                 "talent_id": 99,
                 "active": True,
@@ -128,5 +130,5 @@ class IncrementalTests(unittest.TestCase):
             (store.jobs, 40),
             (store.talents, 99),
         ):
-            self.assertFalse(client.exists(index=index, id=f"0:{owner}"))
+            self.assertFalse(client.exists(index=index, id=f"{owner}"))
         self.assertEqual(tick()["es_withdrawn"], 0)

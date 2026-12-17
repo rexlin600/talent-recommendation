@@ -55,9 +55,7 @@ class ResumeArchiveIndexTests(unittest.TestCase):
                 "VALUES (1,3,0,100,500,?)",
                 (now.isoformat(),),
             )
-            conn.exec_driver_sql(
-                "INSERT INTO talent (id,tenant_id,is_deleted) VALUES (7,0,0)"
-            )
+            conn.exec_driver_sql("INSERT INTO talent (id,is_deleted) VALUES (7,0)")
             conn.exec_driver_sql(
                 "INSERT INTO talent_resume (resume_id,talent_id,is_deleted) VALUES (1,7,0)"
             )
@@ -198,9 +196,9 @@ class ResumeArchiveIndexTests(unittest.TestCase):
             self.assertEqual(self.sync(limit=None)["es_resume_withdrawn"], 1)
         self.assertFalse(self.index)
 
-    def test_invalid_or_unconfirmed_or_other_tenant_does_not_publish(self):
+    def test_invalid_or_unconfirmed_or_deleted_does_not_publish(self):
         for sql in (
-            "UPDATE talent SET tenant_id=2",
+            "UPDATE talent SET is_deleted=1",
             "UPDATE talent SET retention_until='2000-01-01'",
             "UPDATE resume_archive_state SET confirmed_at=NULL",
             "UPDATE resume SET is_deleted=1",
@@ -209,6 +207,22 @@ class ResumeArchiveIndexTests(unittest.TestCase):
             with self.subTest(sql=sql), self.engine.connect() as c:
                 c.exec_driver_sql(sql)
                 self.assertEqual(headers(c), {})
+
+    def test_rebuild_uses_next_daily_index_even_with_orphaned_indices(self):
+        with patch("app.core.search.indices.datetime") as clock:
+            clock.now.return_value = datetime(2026, 12, 16)
+            self.client.indices.get_settings.return_value = {
+                f"{self.alias}-20261216-009": {},
+                f"{self.alias}-20261216-002": {},
+                f"{self.alias}-20261216-bad": {},
+                f"{self.alias}-20261216-test-100": {},
+            }
+            self.sync(rebuild=True)
+        target = f"{self.alias}-20261216-010"
+        self.assertEqual(search._new_index.call_args.args[1], target)
+        search._publish_aliases.assert_called_once_with(
+            self.client, {self.alias: target}
+        )
 
     def test_partial_rebuild_does_not_switch_alias(self):
         self.client.indices.get_alias.side_effect = lambda *, index: {

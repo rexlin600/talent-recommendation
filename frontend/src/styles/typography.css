@@ -78,6 +78,13 @@
   font-size: var(--font-size-body);
 }
 
+.workbench-dialog.kb-batch-dialog {
+  --font-size-title: 1.125rem;
+  --font-size-section: 0.875rem;
+  --font-size-subheading: 0.8125rem;
+  --font-size-body: 0.8125rem;
+}
+
 body {
   font-size: var(--font-size-body);
   font-weight: var(--font-weight-regular);

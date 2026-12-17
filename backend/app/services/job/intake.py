@@ -311,7 +311,6 @@ class JobIntake:
                 t.batch_type == ParseBatchType.JOB,
                 t.parse_task_id == batch_id,
                 t.is_deleted == 0,
-                j.tenant_id == 0,
                 j.is_deleted == 0,
             )
             .order_by(t.input_id)
@@ -381,9 +380,10 @@ class JobIntake:
     def retry(self, job_id: int, source_id: int) -> dict:
         with search_transaction(self.write_engine) as conn:
             dao = JobDAO(conn)
-            if dao.get(job_id, lock=True) is None:
+            head = dao.get(job_id, lock=True)
+            if head is None:
                 raise BusinessError(ErrorCode.NOT_FOUND, "找不到岗位。")
-            dao.require_archive_editable(job_id)
+            dao.require_archive_editable(head)
             source = self._source(dao, job_id, source_id)
             if source.file_id is None and not source.jd_text:
                 raise BusinessError(

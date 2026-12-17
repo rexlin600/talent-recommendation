@@ -364,32 +364,29 @@ class ResumeContractTests(unittest.TestCase):
         )
         self.assertEqual(self.service.confirm.call_args.args[1].talent.mode, "new")
 
-    def test_review_dispatches_non_confirm_decisions_and_rejects_extra_fields(self):
+    def test_invalid_reason_is_supported_but_retained_review_is_retired(self):
         path = f"{BASE}/{BIG_ID}/profile"
-        body = {"expectedRevision": 7, "reason": "  人工核对  "}
-        for decision, method in (
-            ("retain", self.service.retain_review),
-            ("invalidate", self.service.invalidate),
+        body = {"expectedRevision": 7, "reason": "  非简历文件  "}
+        self.service.invalidate.return_value = self.detail()
+        self.envelope(
+            self.client.put(path, json={**body, "decision": "invalidate"}), 200
+        )
+        resume_id, command = self.service.invalidate.call_args.args
+        self.assertEqual(
+            (resume_id, command.expected_revision, command.reason),
+            (BIG_ID, 7, "非简历文件"),
+        )
+        for extra in (
+            {"decision": "invalidate", "talent": {"mode": "new"}},
+            {"decision": "retain"},
+            {"decision": "unknown"},
+            {"decision": "confirm", "talent": {"mode": "keep"}},
         ):
-            with self.subTest(decision=decision):
-                method.return_value = self.detail()
-                self.envelope(
-                    self.client.put(path, json={**body, "decision": decision}), 200
-                )
-                resume_id, command = method.call_args.args
-                self.assertEqual(
-                    (resume_id, command.expected_revision, command.reason),
-                    (BIG_ID, 7, "人工核对"),
-                )
-                self.invalid(
-                    self.client.put(
-                        path,
-                        json={**body, "decision": decision, "talent": {"mode": "new"}},
-                    )
-                )
-                method.assert_called_once()
-        self.invalid(self.client.put(path, json={**body, "decision": "unknown"}))
+            self.invalid(self.client.put(path, json={**body, **extra}))
+        self.service.invalidate.assert_called_once()
         self.service.confirm.assert_not_called()
+        for retired in (5, 6):
+            self.invalid(self.client.get(BASE, params={"status": retired}))
 
     def test_save_does_not_allow_arbitrary_status_or_mixed_decisions(self):
         body = {

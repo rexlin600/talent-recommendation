@@ -1,6 +1,6 @@
 """Read mapping groups and occurrences from current résumé fields."""
 
-from sqlalchemy import String, and_, case, cast, func, or_, select
+from sqlalchemy import String, and_, case, cast, func, literal, or_, select
 from sqlalchemy.engine import Connection, Engine
 
 from app.common.constants.resume_constants import SEMANTIC_OCCURRENCE_PREFIX
@@ -14,8 +14,8 @@ from app.models.knowledge import (
     JOB_MAPPING_SUBJECT,
     RESUME_MAPPING_SUBJECT,
     TALENT_MAPPING_SUBJECT,
-    audit_kb_mapping_occurrence,
-    audit_kb_mapping_review,
+    ops_kb_mapping_occurrence,
+    ops_kb_mapping_review_event,
 )
 from app.models.resume import (
     resume,
@@ -31,17 +31,29 @@ from app.schemas.knowledge.mapping import (
     MappingOccurrence,
     MappingQuery,
 )
+from app.services.knowledge.source_review_routing import (
+    PROTECTED_REASON,
+    protected_business_source,
+)
+
+
+def _protected_pending(o):
+    return and_(o.status == "pending", protected_business_source())
+
+
+def _review_status(o):
+    return case((_protected_pending(o), "manual"), else_=o.status)
 
 
 def mapping_selection(params: MappingQuery, *, complete=False):
-    o, r = audit_kb_mapping_occurrence.c, resume.c
+    o, r = ops_kb_mapping_occurrence.c, resume.c
     portrait = o.subject_type == TALENT_MAPPING_SUBJECT
     job_occurrence = o.subject_type == JOB_MAPPING_SUBJECT
     primary = resume.alias("primary_resume")
     primary_basic = resume_basic.alias("primary_resume_basic")
     source = (
         primary_resume_source(
-            audit_kb_mapping_occurrence.outerjoin(
+            ops_kb_mapping_occurrence.outerjoin(
                 resume_archive_source,
                 and_(
                     ~job_occurrence,
@@ -76,7 +88,6 @@ def mapping_selection(params: MappingQuery, *, complete=False):
                 job_occurrence,
                 job.c.id == o.subject_id,
                 job.c.is_deleted == 0,
-                job.c.tenant_id == 0,
             ),
         )
         .outerjoin(
@@ -96,13 +107,12 @@ def mapping_selection(params: MappingQuery, *, complete=False):
         or_(
             and_(
                 r.is_deleted == 0,
-                r.status != ResumeStatus.INVALID,
+                r.status != ResumeStatus.FAILED,
                 or_(
                     o.subject_type == RESUME_MAPPING_SUBJECT,
                     and_(
                         portrait,
                         available_talent(),
-                        talent.c.tenant_id == 0,
                         talent_resume.c.id.is_not(None),
                         resume_archive_state.c.confirmed_at.is_not(None),
                         talent_portrait.c.state == ProfileState.AVAILABLE,
@@ -123,10 +133,12 @@ def mapping_selection(params: MappingQuery, *, complete=False):
     ]
     if params.subject_type:
         filters.append(o.subject_type == params.subject_type)
+    if params.issue:
+        filters.append(o.issue_type == params.issue)
     if params.status != "all":
-        filters.append(o.status == params.status)
-    if params.catalog:
-        filters.append(o.catalog == params.catalog)
+        filters.append(_review_status(o) == params.status)
+    if params.selected_catalogs:
+        filters.append(o.catalog.in_(params.selected_catalogs))
     if params.resume_id:
         filters.append(r.id == int(params.resume_id))
     if params.job_id:
@@ -155,6 +167,23 @@ def mapping_selection(params: MappingQuery, *, complete=False):
             matches.append(r.id == int(params.q))
             matches.append(job.c.id == int(params.q))
         filters.append(or_(*matches))
+    if complete:
+        # The operations directory links to the business subject itself, not its
+        # historical candidate-name snapshot (or the résumé behind a portrait).
+        return source, filters, case(
+            (job_occurrence, func.nullif(func.trim(job_basic.c.title), "")),
+            (
+                portrait,
+                func.coalesce(
+                    func.nullif(func.trim(primary_basic.c.name), ""),
+                    func.nullif(func.trim(o.candidate_name), ""),
+                ),
+            ),
+            else_=func.coalesce(
+                func.nullif(func.trim(r.file_name), ""),
+                func.nullif(func.trim(o.candidate_name), ""),
+            ),
+        )
     name = func.coalesce(
         job_basic.c.title,
         func.nullif(o.candidate_name, ""),
@@ -168,7 +197,7 @@ def mapping_selection(params: MappingQuery, *, complete=False):
 
 def mapping_groups(engine: Engine, params: MappingQuery) -> MappingGroups:
     source, filters, name = mapping_selection(params)
-    o = audit_kb_mapping_occurrence.c
+    o = ops_kb_mapping_occurrence.c
     count = func.count()
     people = func.count(func.distinct(resume.c.id))
     jobs = func.count(func.distinct(job.c.id))
@@ -227,8 +256,8 @@ def mapping_occurrences(
     connection: Connection, params: MappingQuery
 ) -> Page[MappingOccurrence]:
     source, filters, name = mapping_selection(params)
-    o = audit_kb_mapping_occurrence.c
-    review = audit_kb_mapping_review.c
+    o = ops_kb_mapping_occurrence.c
+    review = ops_kb_mapping_review_event.c
     query = (
         select(
             o.id,
@@ -272,17 +301,20 @@ def mapping_occurrences(
             o.term_key,
             o.context,
             o.qualifiers,
-            o.status,
+            _review_status(o).label("status"),
             o.reference,
             o.auto_revision,
             o.parse_task_id,
-            func.coalesce(review.reason, o.review_note).label("decision_reason"),
+            case(
+                (_protected_pending(o), literal(PROTECTED_REASON)),
+                else_=func.coalesce(review.reason, o.review_note),
+            ).label("decision_reason"),
             review.created_by.label("reviewed_by"),
             review.created_at.label("reviewed_at"),
         )
         .select_from(
             source.outerjoin(
-                audit_kb_mapping_review,
+                ops_kb_mapping_review_event,
                 review.id == o.review_id,
             )
         )

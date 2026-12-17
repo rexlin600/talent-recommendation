@@ -11,8 +11,6 @@ export type ResumeDetail = Schema['ResumeDetail']
 export type ResumeProfile = Schema['ResumeProfile-Input']
 export type ParseEvidence = Schema['ParseEvidence']
 export type ParseSource = Schema['ParseSource']
-export type ReparseReview = Schema['ReparseReview']
-export type ReparseDecision = Schema['ResolveReparseReview']['decisions'][string]
 export type BatchDetail = Schema['BatchDetail']
 export type BatchSummary = Schema['BatchSummary']
 type IntakeMetadata = Omit<Schema['IntakeMetadata'], 'identityMatchAllowed'>
@@ -27,8 +25,6 @@ export const resumeStatusLabels: Record<ResumeStatus, string> = {
   2: '解析中',
   3: '已入库',
   4: '解析失败',
-  5: '待复核',
-  6: '无效',
 }
 export const parseStatusLabels = {
   1: '待执行',

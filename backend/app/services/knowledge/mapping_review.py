@@ -26,15 +26,19 @@ from app.models.knowledge import (
     JOB_MAPPING_SUBJECT,
     RESUME_MAPPING_SUBJECT,
     TALENT_MAPPING_SUBJECT,
-    audit_kb_mapping_occurrence,
-    audit_kb_mapping_review,
+    ops_kb_mapping_occurrence,
+    ops_kb_mapping_review_event,
 )
 from app.models.resume import resume, resume_archive_source, resume_archive_state
 from app.models.talent import talent_portrait
 from app.schemas.knowledge.mapping import MappingSelection
 from app.schemas.resume.profile import ResumeProfile
-from app.services.knowledge import mapping_catalog, monitor
+from app.services.knowledge import management, mapping_catalog, monitor
 from app.services.knowledge.ops_occurrence import sync as sync_operations
+from app.services.knowledge.source_review_routing import (
+    is_protected_source,
+    protected_business_source,
+)
 from app.services.resume.archive_semantics_review import (
     apply_archive_semantic_review,
     current_archive_semantic_fields,
@@ -81,21 +85,40 @@ def _receipt(result):
 def mapping_request_hash(body):
     # Old requests did not carry this optional field and must replay identically.
     value = body.model_dump(mode="json")
+    for field in ("attributes", "relations"):
+        if not value.get(field):
+            value.pop(field, None)
     if not value.get("selected_only"):
         value.pop("selected_only", None)
     if value.get("group") is None:
         value.pop("group", None)
+    if value.get("new_term") and not value["new_term"].get("aliases"):
+        value["new_term"].pop("aliases", None)
     if value.get("new_term") and value["new_term"].get("language_kind") is None:
         value["new_term"].pop("language_kind", None)
     if value.get("new_term") and value["new_term"].get("language_tags") is None:
         value["new_term"].pop("language_tags", None)
     if value.get("new_term") and value["new_term"].get("language_tag") is None:
         value["new_term"].pop("language_tag", None)
+    if body.new_term is not None:
+        term = value["new_term"]
+        for field in ("validity_months", "validity_days"):
+            if term[field] is None:
+                term.pop(field)
+        term.pop("industry_codes", None)
+        industries = body.new_term.selected_industry_codes
+        if industries:
+            # A singleton list must replay an older singular-code receipt.
+            term["industry_code"] = industries[0]
+        if len(industries) > 1:
+            term["industry_codes"] = industries
     for item in value["items"]:
         if not item.get("sense"):
             item.pop("sense", None)
         if item.get("auto_revision") is None:
             item.pop("auto_revision", None)
+        if item.get("source_version") is None:
+            item.pop("source_version", None)
     return sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
 
 
@@ -116,7 +139,23 @@ class MappingReviewService:
             # Subject identities never change. End this read before acquiring
             # parent locks so it cannot establish a stale transaction snapshot.
             initial = {} if body.group else self._subjects(connection, body.items)
+            mention = False
+            if body.catalog == "skill" and initial:
+                o = ops_kb_mapping_occurrence.c
+                mention = bool(connection.scalar(
+                    select(o.id).where(
+                        o.id.in_([int(item.id) for item in body.items]),
+                        o.catalog == "skill", o.path.startswith("mention."),
+                    ).limit(1)
+                ))
             connection.rollback()
+            if mention:
+                from app.services.knowledge.mention_review import decide_mention
+
+                with mapping_catalog.catalog_transaction(connection, "skill"):
+                    return decide_mention(
+                        connection, body, self.archive.actor, mapping_request_hash(body)
+                    )
             scopes = {kind for _, kind, _ in initial.values()}
             namespace = (
                 next(iter(scopes)) if len(scopes) == 1 else RESUME_MAPPING_SUBJECT
@@ -164,7 +203,7 @@ class MappingReviewService:
         ]
 
     def _decide(self, connection, body, request_key, request_hash, initial, namespace):
-        review = audit_kb_mapping_review
+        review = ops_kb_mapping_review_event
         locked_insert(
             connection,
             review,
@@ -208,7 +247,8 @@ class MappingReviewService:
         if group:
             if conflicts or any(
                 row["status"] not in ("manual", "deferred")
-                for *_, rows in work
+                and not (row["status"] == "pending" and is_protected_source(row, document))
+                for document, _, rows in work
                 for row in rows
             ):
                 raise resume_conflict("分组中有来源已变化，请刷新后重新核对")
@@ -283,7 +323,7 @@ class MappingReviewService:
         if affected:
             # Applying a job binding can republish the portrait, giving current
             # field locators new IDs. The same receipt identifies both versions.
-            occurrence = audit_kb_mapping_occurrence.c
+            occurrence = ops_kb_mapping_occurrence.c
             affected.update(
                 connection.scalars(
                     select(occurrence.id).where(occurrence.review_id == request["id"])
@@ -309,7 +349,7 @@ class MappingReviewService:
 
     @staticmethod
     def _subjects(connection, items):
-        occurrence = audit_kb_mapping_occurrence.c
+        occurrence = ops_kb_mapping_occurrence.c
         return {
             str(row.id): (
                 row.source_resume_id or row.subject_id,
@@ -337,7 +377,7 @@ class MappingReviewService:
 
     @staticmethod
     def _linked_selections(connection, catalog, explicit_ids):
-        o, r = audit_kb_mapping_occurrence.c, resume.c
+        o, r = ops_kb_mapping_occurrence.c, resume.c
         submitted = connection.execute(
             select(o.term_key, o.qualifiers, o.subject_type).where(
                 o.id.in_([int(identifier) for identifier in explicit_ids]),
@@ -353,7 +393,7 @@ class MappingReviewService:
             scopes[term_key, keys].add(scope)
         if not terms:
             return []
-        source = audit_kb_mapping_occurrence.outerjoin(
+        source = ops_kb_mapping_occurrence.outerjoin(
             resume_archive_source,
             and_(
                 o.subject_type == RESUME_MAPPING_SUBJECT,
@@ -378,6 +418,7 @@ class MappingReviewService:
                 o.term_key.in_(terms),
                 o.is_active.is_(True),
                 o.status == "pending",
+                ~protected_business_source(),
             )
         )
         return [
@@ -393,9 +434,10 @@ class MappingReviewService:
         ]
 
     def _prepare(self, connection, body, selections, initial, conflicts):
-        occurrence = audit_kb_mapping_occurrence
+        occurrence = ops_kb_mapping_occurrence
         per_resume = defaultdict(list)
         per_job = defaultdict(list)
+        selected_ids = {item.id for item in body.items}
         for item in selections:
             if (subject := initial.get(item.id)) is None:
                 conflicts[item.id] = _rejected(item.id, "词条出现项不存在")
@@ -441,7 +483,7 @@ class MappingReviewService:
         for resume_id, document in documents.items():
             selections = per_resume[resume_id]
             if not document or document["status"] in (
-                ResumeStatus.INVALID,
+                ResumeStatus.FAILED,
                 ResumeStatus.PENDING,
                 ResumeStatus.PARSING,
             ):
@@ -503,6 +545,8 @@ class MappingReviewService:
                     reason = "画像来源已更新，请在重新发布后审核"
                 elif row["catalog"] != body.catalog:
                     reason = "词条出现项与所选目录不一致"
+                elif item.id not in selected_ids and is_protected_source(row, document):
+                    reason = "该来源受人工编辑保护，请逐项明确选择"
                 elif not _current_auto(row, item) or (
                     not row.get("auto_revision")
                     and row["status"]
@@ -547,7 +591,6 @@ class MappingReviewService:
             select(job.c.id, job.c.facts_token)
             .where(
                 job.c.id == job_id,
-                job.c.tenant_id == 0,
                 job.c.is_deleted == 0,
             )
             .with_for_update()
@@ -566,7 +609,7 @@ class MappingReviewService:
             if owner
             else None
         )
-        occurrence = audit_kb_mapping_occurrence
+        occurrence = ops_kb_mapping_occurrence
         rows = {}
         if token:
             rows = {
@@ -602,7 +645,7 @@ class MappingReviewService:
         return accepted
 
     def _apply_job(self, connection, body, review_id, document, items, target):
-        occurrence = audit_kb_mapping_occurrence
+        occurrence = ops_kb_mapping_occurrence
         status = (
             "mapped"
             if target is not None
@@ -650,8 +693,14 @@ class MappingReviewService:
                     {tuple(row["qualifiers"]) for *_, items in work for row in items}
                 )
             ]
-            return mapping_catalog.create_term(
-                connection, body.catalog, body.new_term, qualifiers, self.archive.actor
+            return management.create_catalog_entry(
+                connection,
+                body.catalog,
+                body.new_term,
+                qualifiers,
+                self.archive.actor,
+                attributes=body.attributes,
+                relations=body.relations,
             )
 
         validated = {}
@@ -718,7 +767,7 @@ class MappingReviewService:
     ):
         archive = self.archive
         resume_id = document["id"]
-        occurrence = audit_kb_mapping_occurrence
+        occurrence = ops_kb_mapping_occurrence
         status = "ignored" if body.action == "ignore" else "deferred"
         resume_items = [
             row

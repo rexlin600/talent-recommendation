@@ -1,6 +1,7 @@
 """Milvus lifecycle, idempotent publication and strongly consistent typed recall."""
 
 import json
+import re
 from collections import OrderedDict
 from contextlib import closing
 from functools import wraps
@@ -9,12 +10,16 @@ from math import isfinite
 from threading import Lock
 
 from .schema import (
+    AUXILIARY_FIELDS,
+    SOURCE,
     Domain,
     VectorError,
     collection_schema,
     field_names,
     indexes,
+    prefilter,
     prepare_row,
+    source_key,
     verify_schema,
 )
 
@@ -68,7 +73,7 @@ def _outputs(domain, fields, *, include_embedding=False):
 
 
 class VectorStore:
-    def __init__(self, settings):
+    def __init__(self, settings, *, reuse_only_from=None):
         self.settings = settings
         self.timeout = settings.milvus_timeout_seconds
         self.dimension = settings.dashscope_embedding_dimension
@@ -81,6 +86,19 @@ class VectorStore:
         self._client = None
         self._lock = Lock()
         self._embedding_cache = OrderedDict()
+        self.embedding_source = None
+        if reuse_only_from is not None:
+            if reuse_only_from == settings.milvus_database or not re.fullmatch(
+                r"[a-zA-Z_][a-zA-Z0-9_]{0,127}", reuse_only_from
+            ):
+                raise VectorError(
+                    "Select a distinct Milvus database to read existing vectors"
+                )
+            # Only _published reads from this handle. The previous schema may
+            # have different auxiliary fields, so never provision or modify it.
+            self.embedding_source = VectorStore(
+                settings.model_copy(update={"milvus_database": reuse_only_from})
+            )
 
     def __enter__(self):
         return self
@@ -107,6 +125,8 @@ class VectorStore:
             return self._client
 
     def close(self):
+        if self.embedding_source is not None:
+            self.embedding_source.close()
         with self._lock:
             self._embedding_cache.clear()
             if self._client is not None:
@@ -177,22 +197,17 @@ class VectorStore:
     def query(
         self,
         domain: Domain,
-        tenant_id: int,
         entity_ids,
         *,
-        generation=None,
         include_embedding=False,
         timeout=None,
         output_fields=None,
         expected_count=None,
     ) -> list[dict]:
-        """Return all matching rows, for verification."""
-        tenant = _number(tenant_id)
+        """Read by source resume IDs or job IDs."""
         result = []
         for owners in batched(dict.fromkeys(entity_ids), 256):
-            expr = f"tenant_id == {tenant} and {domain}_id in {_ids(owners)}"
-            if generation is not None:
-                expr += f" and generation == {_number(generation)}"
+            expr = f"{SOURCE[domain]} in {_ids(owners)}"
             fields = _outputs(
                 domain, output_fields, include_embedding=include_embedding
             )
@@ -218,82 +233,67 @@ class VectorStore:
         return result
 
     @_operation
-    def owner_ids(self, domain: Domain, tenant_id: int) -> set[int]:
-        key = f"{domain}_id"
-        rows = self._rows(domain, f"tenant_id == {_number(tenant_id)}", ["id", key])
+    def source_ids(self, domain: Domain) -> set[int]:
+        key = SOURCE[domain]
+        rows = self._rows(domain, "", ["id", key])
         return {row[key] for row in rows}
 
     @_operation
-    def manifest(self, domain: Domain, tenant_id: int):
-        """Read versioned scope identities for the offline snapshot audit."""
+    def manifest(self, domain: Domain):
+        """Return source and filter values without exporting the input or vector."""
         fields = [
-            f"{domain}_id",
-            "generation",
-            "input_hash",
-            "model_version",
-            "embedding_version",
+            k for k in field_names(domain) if k not in {"content", *AUXILIARY_FIELDS}
         ]
-        records = self._rows(
-            domain, f"tenant_id == {_number(tenant_id)}", ["id", *fields]
-        )
-        return {row["id"]: tuple(row[k] for k in fields) for row in records}
+        rows = self._rows(domain, "", fields)
+        key = SOURCE[domain]
+        return {
+            row["id"]: (row[key], *(row[k] for k in fields if k not in (key, "id")))
+            for row in rows
+        }
 
     @_operation
-    def withdraw(
-        self,
-        domain: Domain,
-        tenant_id: int,
-        entity_id: int,
-        *,
-        generation=None,
-        before=None,
-    ) -> int:
-        """Retire one generation, all strictly older generations, or a revoked owner."""
-        expr = (
-            f"tenant_id == {_number(tenant_id)} and {domain}_id == {_number(entity_id)}"
-        )
-        if generation is not None and before is not None:
-            raise VectorError("Conflicting withdrawal generations")
-        if generation is not None:
-            expr += f" and generation == {_number(generation)}"
-        if before is not None:
-            expr += f" and generation < {_number(before)}"
-        result = self.client.delete(
-            self.collections[domain], filter=expr, timeout=self.timeout
-        )
-        return result["delete_count"]
-
-    def _current(self, tenant):
-        return (
-            f"tenant_id == {_number(tenant)}"
-            f" and model_version == {json.dumps(self.settings.dashscope_embedding_model)}"
-            f" and embedding_version == {json.dumps(self.settings.vector_embedding_version)}"
-        )
+    def withdraw(self, domain: Domain, row_ids) -> int:
+        """Remove exactly the observed obsolete rows, never a whole resume."""
+        deleted = 0
+        for batch in batched(row_ids, 256):
+            if not all(re.fullmatch(r"[0-9a-f]{64}", key) for key in batch):
+                raise VectorError("Invalid vector key")
+            result = self.client.delete(
+                self.collections[domain],
+                filter=f"id in {json.dumps(batch)}",
+                timeout=self.timeout,
+            )
+            deleted += result["delete_count"]
+        return deleted
 
     @_operation
     def search(
         self,
         domain: Domain,
-        tenant_id: int,
         vectors,
         *,
         limit=100,
         timeout=None,
         entity_ids=None,
         output_fields=None,
-        group_by_owner=False,
+        conditions=None,
+        as_of=None,
     ) -> list[list[dict]]:
         """Search both work and project scopes in the same embedding space."""
         if not vectors:
             return []
         for vector in vectors:
             _validate_vector(vector, self.dimension)
-        expr = self._current(tenant_id)
+        expr = prefilter(domain, conditions or {}, as_of=as_of)
         if entity_ids is not None:
             owners = _ids(entity_ids)
             if owners == "[]":
                 return [[] for _ in vectors]
-            expr += f" and {domain}_id in {owners}"
+            expr = " and ".join(filter(None, (expr, f"{SOURCE[domain]} in {owners}")))
+        if output_fields is None:
+            output_fields = [
+                field for field in field_names(domain) if field not in AUXILIARY_FIELDS
+            ]
         result = self.client.search(
             self.collections[domain],
             data=vectors,
@@ -302,7 +302,6 @@ class VectorStore:
             anns_field="embedding",
             output_fields=_outputs(domain, output_fields),
             search_params={"metric_type": "COSINE"},
-            **({"group_by_field": f"{domain}_id"} if group_by_owner else {}),
             consistency_level="Strong",
             timeout=timeout or self.timeout,
         )
@@ -327,7 +326,7 @@ class VectorStore:
         from .embedding import attach_embeddings
 
         records = [prepare_row(self.settings, domain, row) for row in rows]
-        if len({r["id"] for r in records}) != len(records):
+        if len({source_key(domain, r) for r in records}) != len(records):
             raise VectorError("Duplicate scope identity in publication")
         attach_embeddings(self, domain, records)
         for batch in batched(records, 256):

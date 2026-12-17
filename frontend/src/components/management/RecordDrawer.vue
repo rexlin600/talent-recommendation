@@ -76,9 +76,9 @@ onBeforeUnmount(close)
       :style="{ '--drawer-width-scale': widthScale }"
       :aria-labelledby="headingId"
       :aria-hidden="covered || undefined"
-      @cancel.prevent="emit('close')"
+      closedby="none"
+      @cancel.prevent
       @close="closed"
-      @click.self="emit('close')"
     >
       <section v-if="open" class="drawer-sheet">
         <header class="drawer-header">

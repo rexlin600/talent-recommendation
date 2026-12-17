@@ -47,7 +47,7 @@ class DirectoryTests(unittest.TestCase):
         page = self.directory(
             parentCode="a", state="1", skillKind="EXPERIENCE", pageSize=1, pageNo=2
         )
-        self.assertEqual(page.catalogs, {"skill": 5})
+        self.assertEqual(page.catalogs, {"skill": 4})
         self.assertEqual(page.total, 2)
         self.assertEqual(page.skill_kind_counts, {"EXPERIENCE": 2})
         self.assertEqual([item.reference for item in page.items], ["b"])
@@ -56,6 +56,15 @@ class DirectoryTests(unittest.TestCase):
         self.assertEqual(empty.total, 0)
         self.assertEqual(empty.items, [])
         self.assertEqual(empty.skill_kind_counts, {"EXPERIENCE": 2, "METHOD": 1})
+
+    def test_catalog_sidebar_counts_follow_state_not_other_filters(self):
+        self.assertEqual(self.directory().catalogs, {"skill": 5})
+        self.assertEqual(self.directory(state="2").catalogs, {"skill": 0})
+        pending = self.directory(state="3", parentCode="a")
+        self.assertEqual(pending.catalogs, {"skill": 1})
+        self.assertEqual(pending.state_counts, {"1": 2, "2": 0, "3": 1})
+        self.assertEqual(pending.total, 1)
+        self.assertEqual([item.state for item in pending.items], [3])
 
     def test_only_direct_undeleted_children_count(self):
         page = self.directory(skillKind="SKILL")

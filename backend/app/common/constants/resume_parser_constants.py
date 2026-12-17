@@ -335,7 +335,7 @@ WECHAT = re.compile(r"^[A-Za-z0-9_-]{5,64}$")
 URL = re.compile(r"(?i)^https?://[^\s]+$")
 REVIEW_MISSING = "字段信息不足，请核对原件并补录。"
 REVIEW_PROOF = "部分字段未通过原文证据校验，请人工核对。"
-REVIEW_FALLBACK = "模型未能生成有效档案，已保留原文中可核对的资料，请人工复核。"
+REVIEW_FALLBACK = "模型未能生成完整档案，已保留原文中可核对的资料。"
 REVIEW_HEADER = "姓名由页首排版识别，请对照原件核对姓名和联系方式。"
 REVIEW_FILENAME = "文件名与原文中的姓名可能不一致，请核对简历归属。"
 FAILURES = {
@@ -345,6 +345,8 @@ FAILURES = {
     "FILE_DAMAGED": "文件无法读取或容器已经损坏。请重新获取原件。",
     "FILE_ENCRYPTED": "文件受加密保护。请上传可读取的副本。",
     "FILE_LIMIT": "文件内容超过解析资源上限，请拆分后重新接入。",
+    "NOT_RESUME": "无效简历，原件内容被识别为非简历文件。",
+    "NO_PROFILE": "无效简历，未提取到可用的简历内容。",
     "TEXT_EMPTY": "原件未提取到可用内容，请核对原件。",
     "STRUCTURE_INVALID": "结构化字段或证据校验失败，请重试解析或人工补录。",
 }

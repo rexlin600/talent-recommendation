@@ -266,13 +266,13 @@ CREATE TABLE `kb_region` (
   KEY `idx_kb_region_revision` (`catalog_revision`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='地区知识库';
 
-CREATE TABLE `audit_kb_mapping_review` (
+CREATE TABLE `ops_kb_mapping_review_event` (
   `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键',
   `subject_type` varchar(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '业务对象类型，resume 简历、talent 人才画像、job 岗位画像',
   `request_key` varchar(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '按业务对象类型去重的请求 UUID',
   `request_hash` varchar(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '审核请求参数的 SHA-256 摘要',
   `catalog` varchar(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '词库类型，school 院校、major 专业、company 企业、position 职位、industry 行业、function 职能、skill 技能、language 语言、certificate 证书资质、ethnicity 民族、region 地区',
-  `action` varchar(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '审核动作，bind 绑定已有词条、create 新增并绑定、ignore 忽略、defer 暂缓',
+  `action` varchar(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '审核动作，bind 绑定已有词条、create 新增并绑定、ignore 忽略、defer 暂缓；judge_attempt 仅为模型尝试，不代表生效',
   `reason` varchar(1000) NOT NULL COMMENT '脱敏审核理由',
   `result` json DEFAULT NULL COMMENT '审核回执、所选出现项及别名发布选项',
   `created_by` varchar(64) NOT NULL COMMENT '审核操作人',
@@ -283,9 +283,9 @@ CREATE TABLE `audit_kb_mapping_review` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_kb_mapping_request_key` (`subject_type`,`request_key`),
   KEY `idx_review_target` (`catalog`,`target_reference`,`id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='知识库词条映射审核决定及幂等回执';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='知识库映射审核事件、模型尝试及幂等回执';
 
-CREATE TABLE `audit_kb_mapping_occurrence` (
+CREATE TABLE `ops_kb_mapping_occurrence` (
   `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键',
   `subject_type` varchar(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '业务对象类型，resume 简历、talent 人才画像、job 岗位画像',
   `subject_id` bigint NOT NULL COMMENT '所属业务对象 ID',
@@ -305,6 +305,13 @@ CREATE TABLE `audit_kb_mapping_occurrence` (
   `reference` varchar(64) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL COMMENT '命中的词条编码或 ID',
   `candidate_name` varchar(128) DEFAULT NULL COMMENT '候选人显示名称，经脱敏处理',
   `review_id` bigint DEFAULT NULL COMMENT '关联的人工审核决定 ID',
+  `effective_review_id` bigint DEFAULT NULL COMMENT '产生当前生效决定的审核事件 ID，可为空；不指向模型尝试',
+  `decision_action` varchar(16) DEFAULT NULL COMMENT '当前生效决定动作，不包括模型尝试',
+  `decision_source` varchar(16) DEFAULT NULL COMMENT '当前生效决定来源',
+  `decided_at` datetime(3) DEFAULT NULL COMMENT '当前决定生效时间',
+  `target_name_snapshot` varchar(192) DEFAULT NULL COMMENT '决定生效时的目标名称快照',
+  `decision_reason_snapshot` varchar(512) DEFAULT NULL COMMENT '决定生效时的脱敏解释快照',
+  `publish_alias` tinyint unsigned NOT NULL DEFAULT '0' COMMENT '是否由本次决定发布正式别名，0 否、1 是',
   `source_hash` varchar(64) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL COMMENT '来源字段、词库、原词、限定和上下文的 SHA-256 摘要，旧数据可为空',
   `is_active` tinyint(1) NOT NULL DEFAULT '1' COMMENT '记录有效标记，1 当前活动、0 历史记录',
   `active_key` tinyint GENERATED ALWAYS AS (if(`is_active`,1,NULL)) VIRTUAL COMMENT '活动行取 1，历史行取 NULL，保证同一对象的同一路径最多一条活动记录',
@@ -320,36 +327,8 @@ CREATE TABLE `audit_kb_mapping_occurrence` (
   UNIQUE KEY `uk_kb_mapping_active_path` (`subject_type`,`subject_id`,`path`,`active_key`),
   KEY `idx_kb_mapping_queue` (`subject_type`,`is_active`,`status`,`catalog`,`term_key`,`id`),
   KEY `idx_kb_mapping_review` (`review_id`),
+  KEY `idx_kb_mapping_effective_review` (`effective_review_id`),
   KEY `idx_mapping_terms` (`is_active`,`status`,`catalog`,`term_key`(128)),
   KEY `idx_mapping_reference` (`catalog`,`reference`,`is_active`,`subject_type`,`subject_id`),
   KEY `idx_mapping_issue` (`is_active`,`status`,`issue_type`,`catalog`,`sense_key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='知识库词条映射出现项及其来源和处理状态';
-
-CREATE TABLE `ops_kb_term_occurrence` (
-  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键',
-  `source_type` varchar(24) NOT NULL COMMENT '来源类型：resume 简历、job 岗位、talent 人才等',
-  `source_id` bigint unsigned NOT NULL COMMENT '来源对象 ID',
-  `source_path` varchar(192) NOT NULL COMMENT '字段或出现位置',
-  `source_text` text NOT NULL COMMENT '原文片段，不存整份文档；仅授权可见',
-  `term_text` varchar(192) NOT NULL COMMENT '提取的词条原文，仅授权可见',
-  `term_text_masked` varchar(192) NOT NULL COMMENT '脱敏词条，用于运营列表及模型输入',
-  `catalog` varchar(32) DEFAULT NULL COMMENT '待审核词库；未知时可为空，同名词不跨库合并',
-  `status` varchar(24) NOT NULL DEFAULT 'pending_auto' COMMENT 'pending_auto 待自动处理、pending_manual 待人工决策、resolved 已归一、ignored 已忽略',
-  `status_reason` varchar(512) DEFAULT NULL COMMENT '脱敏的流转原因或结论',
-  `decision_action` varchar(16) DEFAULT NULL COMMENT 'create 新增并绑定、bind 绑定现有、ignore 忽略',
-  `decision_source` varchar(16) DEFAULT NULL COMMENT 'direct 直接命中、judge 模型、manual 人工',
-  `target_table` varchar(64) DEFAULT NULL COMMENT '目标知识库物理表名，仅从服务端注册表取值',
-  `target_ref` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '目标词条稳定引用：各库标准编码或主键 ID（字符串）',
-  `target_name` varchar(192) DEFAULT NULL COMMENT '决策时的标准词条名称快照',
-  `publish_alias` tinyint unsigned NOT NULL DEFAULT '0' COMMENT '0 未发布；1 人工绑定现有词时，同时确认本词为该目标的正式别名',
-  `decided_at` datetime(3) DEFAULT NULL COMMENT '最终决策生效时间',
-  `created_by` varchar(64) NOT NULL COMMENT '创建人或系统身份，由应用写入',
-  `created_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
-  `updated_by` varchar(64) NOT NULL COMMENT '最后更新人或系统身份，由应用写入',
-  `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '最后更新时间',
-  `is_deleted` bigint unsigned NOT NULL DEFAULT '0' COMMENT '逻辑删除：0 未删除，删除时写入本行 ID',
-  PRIMARY KEY (`id`),
-  KEY `ix_ops_kb_status` (`is_deleted`,`status`,`catalog`,`id`),
-  KEY `ix_ops_kb_source` (`source_type`,`source_id`,`is_deleted`,`id`),
-  KEY `ix_ops_kb_target` (`target_table`,`target_ref`,`is_deleted`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='知识库运营词条：来源、流转、决定及归一目标';

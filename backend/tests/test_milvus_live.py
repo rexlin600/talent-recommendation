@@ -7,7 +7,7 @@ from threading import Event
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from app.core.vector import VectorError, vector_id
+from app.core.vector import VectorError, prepare_row
 from app.schemas.recommendation.workspace import SemanticSegmentHit
 from app.services.recommendation import es_bitmaps, es_live, latency, milvus_live
 from app.services.recommendation.funnel import FunnelCounts
@@ -18,7 +18,7 @@ def page(*people):
         "hits": {
             "hits": [
                 {
-                    "_id": "0:" + str(person["talent_id"]),
+                    "_id": str(person["talent_id"]),
                     "_source": person,
                     "fields": {
                         key: val if isinstance(val, list) else [val]
@@ -50,7 +50,6 @@ class MilvusRecallTests(unittest.TestCase):
         self.addCleanup(milvus_live.close, settings)
         self.doc = {
             "job_id": 123,
-            "tenant_id": 0,
             "generation": 42,
             "proof_key": "a" * 64,
             "facts_token": 14,
@@ -66,7 +65,6 @@ class MilvusRecallTests(unittest.TestCase):
             "boosts": {},
         }
         self.person = {
-            "tenant_id": 0,
             "talent_id": 7,
             "generation": 53,
             "proof_key": "b" * 64,
@@ -78,62 +76,61 @@ class MilvusRecallTests(unittest.TestCase):
             "source_resume_ids": [11, 12],
             "active": True,
         }
-        common = {
-            "tenant_id": 0,
-            "model_version": "model",
-            "embedding_version": "version",
-        }
         self.doc.update(
             scope_id="job/123",
             input_state="eligible",
             input_hash=sha256("分拣包裹".encode()).hexdigest(),
+            requirements=[
+                {
+                    "id": 1,
+                    "kind": "education",
+                    "tier": "hard",
+                    "basis": "explicit",
+                    "label": "本科",
+                    "use_gate": True,
+                }
+            ],
         )
-        self.query = (
-            common
-            | {
-                k: self.doc[k]
-                for k in (
-                    "job_id",
-                    "generation",
-                    "facts_token",
-                    "portrait_token",
-                    "scope_id",
-                    "input_hash",
-                )
-            }
-            | {
-                "id": vector_id("job", 0, 123, "job/123"),
-                "embedding_text": "分拣包裹",
-                "embedding": [1.0, 0.0],
-            }
-        )
+        self.query = prepare_row(
+            settings,
+            "job",
+            {
+                "job_id": 123,
+                "content": "分拣包裹",
+                "min_education_level": 3,
+                "city_codes": [],
+            },
+        ) | {"embedding": [1.0, 0.0]}
+        self.person["experiences"] = []
+        self.person["education_level"] = 4
 
-        def entry(kind, number):
-            scope = f"11/resume_{kind}_experience/{number}"
-            return common | {
-                "talent_id": 7,
-                "profile_version": 2,
-                "generation": 53,
-                "scope_id": scope,
-                "scope_type": kind,
-                "id": vector_id("talent", 0, 7, scope),
-                "input_hash": sha256(scope.encode()).hexdigest(),
-                "rank": number,
-                "score": 0.9 - number / 100,
-            }
+        def entry(kind, number, resume=11):
+            scope = f"{resume}/resume_{kind}_experience/{number}"
+            self.person["experiences"].append(
+                {
+                    "scope_id": scope,
+                    "kind": kind,
+                    "input_hash": sha256(scope.encode()).hexdigest(),
+                    "input_state": "eligible",
+                }
+            )
+            row = prepare_row(
+                settings,
+                "talent",
+                {
+                    "resume_id": resume,
+                    "experience_id": number,
+                    "scope_type": kind,
+                    "content": scope,
+                    "education_level": 4,
+                },
+            )
+            row.pop("content")
+            return row | {"rank": number, "score": 0.9 - number / 100}
 
         self.hit = entry("work", 1)
-        self.project = entry("project", 2)
+        self.project = entry("project", 2, resume=12)
         self.other = entry("work", 3)
-        self.person["experiences"] = [
-            {
-                "scope_id": h["scope_id"],
-                "kind": h["scope_type"],
-                "input_hash": h["input_hash"],
-                "input_state": "eligible",
-            }
-            for h in (self.hit, self.project, self.other)
-        ]
         self.milvus.query.return_value = [self.query]
         self.milvus.search.return_value = [[self.hit]]
         self.store.client.search.return_value = page(self.person)
@@ -152,40 +149,60 @@ class MilvusRecallTests(unittest.TestCase):
             lanes, scores = self.extra()
         self.assertEqual(self.milvus.query.call_count, 1)
         request = self.milvus.query.call_args
-        self.assertEqual(request.args, ("job", 0, [123]))
+        self.assertEqual(request.args, ("job", [123]))
         self.assertTrue(request.kwargs["include_embedding"])
-        self.assertEqual(request.kwargs["generation"], 42)
+        self.assertNotIn("expanded_content", request.kwargs["output_fields"])
+        self.assertNotIn("source_content", request.kwargs["output_fields"])
+        self.assertNotIn("generation", request.kwargs)
         self.assertEqual(self.milvus.search.call_count, 1)
         request = self.milvus.search.call_args
-        self.assertEqual(request.args, ("talent", 0, [[1.0, 0.0]]))
-        self.assertNotIn("embedding_text", request.kwargs["output_fields"])
+        self.assertEqual(request.args, ("talent", [[1.0, 0.0]]))
+        self.assertNotIn("content", request.kwargs["output_fields"])
+        self.assertNotIn("expanded_content", request.kwargs["output_fields"])
+        self.assertNotIn("source_content", request.kwargs["output_fields"])
+        self.assertEqual(request.kwargs["conditions"]["min_education_level"], 3)
+        self.assertNotIn("talent_id", request.kwargs["output_fields"])
         self.assertEqual(self.counts.vector_succeeded, 1)
         self.assertEqual(lanes["vector"], [7])
         self.assertAlmostEqual(scores[7], 1 / 21)
         pointer = es_live._pointer(
-            {"_id": "0:7", "matched_queries": ["vector"]}, self.counts, scores
+            {"_id": "7", "matched_queries": ["vector"]}, self.counts, scores
         )
         hits = [SemanticSegmentHit(**r) for r in pointer["semantic_hits"]]
         self.assertEqual([h.scope_type for h in hits], ["work", "project", "work"])
         self.assertEqual(hits[0].job_scope_id, "job/123")
-        self.assertEqual(hits[0].input_hash, self.hit["input_hash"])
+        self.assertEqual(
+            hits[0].input_hash, self.person["experiences"][0]["input_hash"]
+        )
         self.assertNotIn("分拣包裹", str(pointer["semantic_hits"]))
         self.assertTrue(scores.scopes[7][0].job_segment_id)
         self.assertEqual({e["kind"] for e in events}, {"job", "experience"})
         self.assertNotIn("分拣包裹", str(events))
 
+    def test_only_reachable_minimum_earns_a_vector_vote(self):
+        from tests.test_job_basic_requirements import published
+
+        self.doc["requirements"] = [
+            published("work_years", "工作经验", id=2, min_value="5", unit="year")
+        ]
+        self.query.update(min_work_months=60, min_education_level=None)
+        for confirmed, expected in ((202501, [7]), (202502, []), (None, [])):
+            with self.subTest(confirmed=confirmed):
+                self.person.update(work_months=48, ongoing_confirmed_ym=confirmed)
+                self.hit.update(work_months=48, ongoing_confirmed_ym=confirmed)
+                self.store.client.search.return_value = page(self.person)
+                lanes, _ = self.extra()
+                self.assertEqual(lanes.get("vector", []), expected)
+
     def test_wrong_or_duplicate_job_edition_never_searches(self):
         for key in (
             "job_id",
-            "tenant_id",
-            "generation",
-            "input_hash",
-            "scope_id",
-            "model_version",
-            "embedding_version",
-            "portrait_token",
-            "facts_token",
-            "embedding_text",
+            "min_age",
+            "max_age",
+            "gender_code",
+            "min_education_level",
+            "city_codes",
+            "content",
             "id",
         ):
             with self.subTest(key=key):
@@ -197,26 +214,48 @@ class MilvusRecallTests(unittest.TestCase):
 
     def test_invalid_scopes_never_vote(self):
         for key in (
-            "scope_id",
+            "resume_id",
+            "experience_id",
             "scope_type",
-            "input_hash",
-            "model_version",
-            "embedding_version",
-            "tenant_id",
-            "generation",
-            "profile_version",
+            "birth_year",
+            "birth_month",
+            "gender_code",
+            "expected_city_codes",
+            "current_city_codes",
+            "education_level",
             "id",
         ):
             with self.subTest(key=key):
                 self.milvus.search.return_value = [[self.hit | {key: "old"}]]
                 self.assertFalse(self.extra()[0].get("vector"))
         self.milvus.search.return_value = [[self.hit]]
-        for attr in ({"experiences": []}, {"active": False}, {"talent_id": 8}):
+        for attr in (
+            {"experiences": []},
+            {"active": False},
+            {"source_resume_ids": [12]},
+        ):
             self.store.client.search.return_value = page(self.person | attr)
             self.assertFalse(self.extra()[0].get("vector"))
 
+    def test_es_resolves_current_owner_and_edition_after_transfer(self):
+        moved = self.person | {"talent_id": 28, "generation": 99, "profile_version": 3}
+        self.store.client.search.return_value = page(moved)
+        channels, scores = self.extra()
+        self.assertEqual(channels["vector"], [28])
+        self.assertEqual(scores.traces[28][0]["generation"], 99)
+        self.store.client.search.return_value = page(self.person, moved)
+        self.assertFalse(self.extra()[0].get("vector"))
+
+    def test_wrong_model_or_changed_input_cannot_supply_a_vote(self):
+        self.settings.vector_embedding_version = "new"
+        self.assertFalse(self.collect())
+        self.milvus.search.assert_not_called()
+        self.settings.vector_embedding_version = "version"
+        self.person["experiences"][0]["input_hash"] = "0" * 64
+        self.assertFalse(self.extra()[0].get("vector"))
+
     def test_stale_experience_is_counted(self):
-        self.milvus.search.return_value = [[self.hit | {"generation": 3}]]
+        self.milvus.search.return_value = [[self.hit | {"id": "0" * 64}]]
         self.assertFalse(self.extra()[0].get("vector"))
         self.assertEqual(self.counts.vector_stale_count, 1)
         self.assertEqual(self.counts.vector_status, "partial")
@@ -254,6 +293,12 @@ class MilvusRecallTests(unittest.TestCase):
         self.assertEqual(
             [c.kwargs["limit"] for c in self.milvus.search.call_args_list], [100, 400]
         )
+        self.assertTrue(
+            all(
+                c.kwargs["conditions"]["min_education_level"] == 3
+                for c in self.milvus.search.call_args_list
+            )
+        )
         self.assertEqual(self.counts.vector_expansions, 1)
         self.assertEqual(self.counts.vector_status, "partial")
 
@@ -288,10 +333,23 @@ class MilvusRecallTests(unittest.TestCase):
         editions = snapshot.editions(
             es_live._active(self.store.today), [7, 8], provenance=True
         )
+        resolved = es_live._editions(
+            self.store.client,
+            {},
+            es_live._active(self.store.today),
+            [snapshot],
+            {11, 12, 15},
+        )
+        self.assertEqual(
+            {k: v["talent_id"] for k, v in resolved.items()}, {11: 7, 12: 7}
+        )
+        self.store.client.search.assert_not_called()
         self.assertEqual(set(editions), {7})
-        self.assertTrue(milvus_live.current_hit(self.hit, editions[7]))
+        self.assertTrue(milvus_live.current_hit(self.settings, self.hit, editions[7]))
         self.assertFalse(
-            milvus_live.current_hit(self.hit | {"input_hash": "stale"}, editions[7])
+            milvus_live.current_hit(
+                self.settings, self.hit | {"id": "stale"}, editions[7]
+            )
         )
 
     def test_initialization_failure_allows_project_list_and_lexical_fallback(self):

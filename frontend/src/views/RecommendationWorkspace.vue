@@ -26,6 +26,8 @@ const {
   projects,
   current,
   result,
+  policyBlock,
+  canReviewFacts,
   selectedId,
   outsideList,
   invalidLink,
@@ -73,7 +75,7 @@ function closeDrawer() {
   drawers.value.pop()
   if (!drawers.value.length && recordsChanged) {
     recordsChanged = false
-    void loadSelected()
+    void loadSelected(false, false, true)
   }
 }
 watch(selectedId, () => {
@@ -229,6 +231,7 @@ function selectProject(id: string) {
             :key="selectedId"
             :job-id="selectedId"
             :criteria="jobCriteria"
+            :score-policy="result?.scorePolicy"
           />
         </div>
         <p v-if="outsideList && appliedQuery && (current || result)" class="desk-notice selection-hint">
@@ -249,8 +252,10 @@ function selectProject(id: string) {
           <RecommendationResults
             :key="result.jobId"
             :data="result"
-            :busy="loadingResult"
+            :busy="loadingResult || !!resultError"
+            :can-review-facts="canReviewFacts"
             @feedback="addFeedback"
+            @facts-changed="loadSelected()"
           >
             <template #title>
               <div class="candidate-heading">
@@ -261,9 +266,12 @@ function selectProject(id: string) {
             <template #actions>
               <div class="result-actions">
                 <span v-if="refreshMessage" class="refresh-status" role="status">{{ refreshMessage }}</span>
-                <span v-else class="list-count">最多展示前 {{ result.size }} 人</span>
+                <span v-else class="list-count">{{
+                  result.runId ? '最多展示前 500 人' : '最多展示前 ' + result.size + ' 人'
+                }}</span>
                 <button
                   class="text-button refresh-action"
+                  title="刷新将重新召回、判断并更新本岗位缓存"
                   type="button"
                   :disabled="loadingResult"
                   @click="refreshSelected()"
@@ -295,6 +303,12 @@ function selectProject(id: string) {
             </button>
           </nav>
         </template>
+        <div v-else-if="!resultError && current && policyBlock" class="desk-empty" role="status">
+          <strong>{{ policyBlock }}</strong>
+          <RecordLink class="context-link" :to="{ name: 'jobs', query: { id: current.id, tab: 'portrait' } }">
+            核对岗位画像
+          </RecordLink>
+        </div>
         <div v-else-if="!resultError && current && !current.ready" class="desk-empty" role="status">
           <Document aria-hidden="true" /><strong>岗位档案或画像尚未就绪</strong>
           <p>请在岗位管理中确认岗位资料和画像。</p>
@@ -329,6 +343,8 @@ function selectProject(id: string) {
       <ResumeDetail
         v-else
         :resume-id="drawer.query.id"
+        :recommendation-proof="drawer.query.proof"
+        :proof-owner="drawer.query.fromTalent"
         @close="closeDrawer"
         @changed="recordsChanged = true"
       />

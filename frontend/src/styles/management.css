@@ -475,6 +475,7 @@
   outline-offset: -2px;
 }
 .register-table {
+  --record-cell-inset: 8px;
   table-layout: fixed;
   width: var(--register-table-width, 100%);
   border-collapse: collapse;
@@ -492,7 +493,7 @@
 }
 .register-table th {
   position: relative;
-  padding: 5px 8px;
+  padding: 5px var(--record-cell-inset);
   color: #354e5b;
   font-size: var(--font-size-meta);
   font-weight: var(--font-weight-semibold);
@@ -563,7 +564,7 @@
   user-select: none;
 }
 .register-table td {
-  padding: 5px 8px;
+  padding: 5px var(--record-cell-inset);
   border-bottom: 1px solid var(--soft-rule);
   overflow-wrap: anywhere;
 }
@@ -941,9 +942,6 @@
   flex: none;
   align-items: center;
   gap: 7px;
-}
-.record-drawer.drawer-nested::backdrop {
-  cursor: pointer;
 }
 .record-drawer[open] .drawer-sheet {
   animation: drawer-enter 170ms ease-out;

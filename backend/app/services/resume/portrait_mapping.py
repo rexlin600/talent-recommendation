@@ -14,7 +14,7 @@ from app.models.knowledge import (
     CATALOGS,
     RESUME_MAPPING_SUBJECT,
     TALENT_MAPPING_SUBJECT,
-    audit_kb_mapping_occurrence,
+    ops_kb_mapping_occurrence,
 )
 from app.models.resume import baseline_metadata, resume_award
 from app.services.knowledge.ops_occurrence import sync as sync_operations
@@ -55,7 +55,7 @@ class PortraitTerm:
 
 
 def _previous(connection, talent_id, *, lock=False):
-    occurrence = audit_kb_mapping_occurrence
+    occurrence = ops_kb_mapping_occurrence
     query = select(occurrence).where(
         occurrence.c.subject_type == TALENT_MAPPING_SUBJECT,
         occurrence.c.subject_id == talent_id,
@@ -72,7 +72,7 @@ def _shared_resume_fields(connection, candidates):
     direct = [term for term in candidates if term.resume_field]
     if not direct:
         return {}
-    o = audit_kb_mapping_occurrence.c
+    o = ops_kb_mapping_occurrence.c
     rows = connection.execute(
         select(
             o.id, o.subject_id, o.catalog, o.term_key, o.path, o.qualifiers, o.status
@@ -216,7 +216,7 @@ def resolve_portrait_terms(connection, talent_id, candidates, *, shared_origins=
 
 def sync_portrait_mappings(connection, talent_id, candidates, references, actor):
     """Publish current evidence and retire replaced occurrences in the caller's transaction."""
-    table = audit_kb_mapping_occurrence
+    table = ops_kb_mapping_occurrence
     previous = _previous(connection, talent_id, lock=True)
     additions = []
     retired = []
@@ -248,10 +248,6 @@ def sync_portrait_mappings(connection, talent_id, candidates, references, actor)
                 "source_hash": term.source_hash,
                 "catalog": term.catalog,
                 "original": original[:192],
-                "_ops_originals": {
-                    "source": (term.context or term.original)[:256],
-                    "term": term.original[:192],
-                },
                 "term_key": key,
                 "qualifiers": sorted(set(term.qualifiers)),
                 "context": (redact_resume_text(term.context) or "")[:256],

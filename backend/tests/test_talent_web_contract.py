@@ -109,7 +109,7 @@ class TalentWebContractTests(unittest.TestCase):
     def resume(self):
         return ResumeDetail(
             id=RESUME_ID,
-            status=ResumeStatus.REVIEW,
+            status=ResumeStatus.PARSED,
             channel_code=100,
             platform_code=500,
             ingest_method=1,
@@ -587,7 +587,6 @@ class TalentDirectoryMySQLTests(unittest.TestCase):
             for state in (TalentState.ACTIVE, *TalentState):
                 matches.append(add_person(state=state))
             for overrides in (
-                {"tenant_id": 4},
                 {"retention_until": date(2000, 1, 1)},
                 {"is_deleted": 1},
             ):

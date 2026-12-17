@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Path, Query
 
 from app.apps.web.api.dependencies import KnowledgeServiceDependency as Service
 from app.common.util.request_util import RequestId
@@ -14,7 +14,14 @@ from app.schemas.knowledge.directory import (
     DirectoryResult,
     TermHistory,
 )
-from app.schemas.knowledge.management import ChangeTerm, CreateEntry, DirectoryQuery
+from app.schemas.knowledge.management import (
+    CandidateBatchDecision,
+    CandidateBatchPreview,
+    CandidateBatchPreviewResult,
+    ChangeTerm,
+    CreateEntry,
+    DirectoryQuery,
+)
 from app.schemas.knowledge.mapping import (
     CatalogName,
     ShortText,
@@ -22,6 +29,12 @@ from app.schemas.knowledge.mapping import (
     TermSearch,
 )
 from app.schemas.knowledge.region import RegionOption
+from app.schemas.knowledge.skill_candidates import (
+    BatchSkillDecision,
+    BatchSkillDecisionReceipt,
+    SkillDecision,
+    SkillDecisionReceipt,
+)
 
 router = APIRouter(prefix="/knowledge/management", tags=["知识库管理"])
 
@@ -117,3 +130,58 @@ def change_entry(
 ) -> ApiResponse[ChangedTerm]:
     """根据修订号提交维护操作，返回受影响字段的前后值。"""
     return ApiResponse[ChangedTerm].ok(service.change_entry(body), request_id)
+
+
+@router.post(
+    "/candidates/batch-preview",
+    operation_id="previewKnowledgeCandidateBatch",
+    summary="预览当前筛选条件的全量词条处理",
+)
+def preview_candidates(
+    body: CandidateBatchPreview, service: Service, request_id: RequestId
+) -> ApiResponse[CandidateBatchPreviewResult]:
+    """冻结当前词库筛选结果，返回待处理数量和预览令牌。"""
+    return ApiResponse[CandidateBatchPreviewResult].ok(
+        service.preview_candidate_batch(body), request_id
+    )
+
+
+@router.post(
+    "/candidates/batch-decisions",
+    operation_id="reviewKnowledgeCandidateBatch",
+    summary="批量审核或启停知识库词条",
+)
+def review_candidates(
+    body: CandidateBatchDecision, service: Service, request_id: RequestId
+) -> ApiResponse[BatchSkillDecisionReceipt]:
+    """校验选择范围或预览令牌，批量提交词条审核或启停动作。"""
+    return ApiResponse[BatchSkillDecisionReceipt].ok(
+        service.review_candidate_batch(body), request_id
+    )
+
+
+@router.post(
+    "/skill-candidates/{code}/decisions",
+    operation_id="reviewManagedSkillCandidate",
+    summary="审核技能候选",
+)
+def review_managed_skill(
+    code: Annotated[str, Path(description="待确认技能编码")],
+    body: SkillDecision,
+    service: Service,
+    request_id: RequestId,
+) -> ApiResponse[SkillDecisionReceipt]:
+    """依据技能候选项的当前状态提交单条审核结论。"""
+    return ApiResponse[SkillDecisionReceipt].ok(service.review_skill(code, body), request_id)
+
+
+@router.post(
+    "/skill-candidates/batch-decisions",
+    operation_id="reviewManagedSkillCandidateBatch",
+    summary="审核选中的技能候选",
+)
+def review_managed_skills(
+    body: BatchSkillDecision, service: Service, request_id: RequestId
+) -> ApiResponse[BatchSkillDecisionReceipt]:
+    """在技能目录中提交批量审核并返回本次处理回执。"""
+    return ApiResponse[BatchSkillDecisionReceipt].ok(service.review_skill_batch(body), request_id)

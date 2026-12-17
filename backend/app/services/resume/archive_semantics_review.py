@@ -17,7 +17,7 @@ from app.dao.talent.construction import (
     mark_revised_source_pending,
     matching_transaction,
 )
-from app.models.knowledge import RESUME_MAPPING_SUBJECT, audit_kb_mapping_occurrence
+from app.models.knowledge import RESUME_MAPPING_SUBJECT, ops_kb_mapping_occurrence
 from app.models.resume import resume, resume_archive_source, resume_archive_state
 from app.services.knowledge.ops_occurrence import sync as sync_operations
 from app.services.resume.archive_semantics import bind_reviewed_candidate
@@ -25,7 +25,7 @@ from app.services.resume.archive_semantics import bind_reviewed_candidate
 _TABLES = {"resume_work_experience", "resume_project_experience"}
 _CATALOGS = {"industry", "position", "function", "skill"}
 _REVIEWABLE = {"no_match", "ambiguous_mapping"}
-_BLOCKED = (ResumeStatus.INVALID, ResumeStatus.PENDING, ResumeStatus.PARSING)
+_BLOCKED = (ResumeStatus.FAILED, ResumeStatus.PENDING, ResumeStatus.PARSING)
 
 
 def is_archive_semantic_path(path: str) -> bool:
@@ -114,7 +114,7 @@ def sync_archive_semantic_occurrences(
     connection, resume_id, semantic, *, parse_task_id=None, candidate_name=None
 ):
     """Index grounded terms while the archive owns the résumé row lock."""
-    table = audit_kb_mapping_occurrence
+    table = ops_kb_mapping_occurrence
     active = {
         row["path"]: row
         for row in connection.execute(
@@ -157,21 +157,6 @@ def sync_archive_semantic_occurrences(
         additions.append(
             {
                 **values,
-                "_ops_originals": {
-                    "source": next(
-                        (
-                            e["snippet"][:256]
-                            for e in source_item.get("evidence", ())
-                            if e.get("snippet")
-                        ),
-                        values["context"],
-                    ),
-                    "term": (
-                        source_item.get("rawTerm")
-                        or source_item.get("lookupTerm")
-                        or values["original"]
-                    )[:192],
-                },
                 "subject_type": RESUME_MAPPING_SUBJECT,
                 "subject_id": resume_id,
                 "parse_task_id": parse_task_id,
@@ -230,7 +215,7 @@ def carry_archive_semantic_reviews(previous, current):
 
 def _review_jobs(connection, limit):
     """A reviewed mapping is the durable queue entry, with outcomes in snapshot JSON."""
-    o, r = audit_kb_mapping_occurrence.c, resume.c
+    o, r = ops_kb_mapping_occurrence.c, resume.c
     workflow = resume_archive_state.c
     reviewed = func.json_extract(
         workflow.portrait_knowledge_snapshot,
@@ -254,7 +239,7 @@ def _review_jobs(connection, limit):
                 workflow.revision,
             )
             .select_from(
-                audit_kb_mapping_occurrence.join(
+                ops_kb_mapping_occurrence.join(
                     resume_archive_source, r.id == o.subject_id
                 )
             )
@@ -321,7 +306,7 @@ def apply_archive_semantic_review(connection, job, actor):
         return "skipped"
     if binding := current_binding(connection, document["id"]):
         lock_talents(connection, [binding["talent_id"]])
-    table = audit_kb_mapping_occurrence
+    table = ops_kb_mapping_occurrence
     current = one(
         connection, select(table).where(table.c.id == job["id"]).with_for_update()
     )

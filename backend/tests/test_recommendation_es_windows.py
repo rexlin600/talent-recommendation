@@ -52,7 +52,6 @@ def _candidate(owner):
 
 def _job(job_id):
     return {
-        "tenant_id": 0,
         "job_id": job_id,
         "title": "销售*岗",
         "company": "职场公司",
@@ -67,7 +66,6 @@ def _job(job_id):
 
 def _talent(owner):
     return {
-        "tenant_id": 0,
         "talent_id": owner,
         "profile_version": 7,
         "active": True,
@@ -98,7 +96,7 @@ class ReceiptUnits(unittest.TestCase):
         with self.assertRaises(BusinessError):
             windows._mget(store, "test", [7])
 
-    def test_rejected_foreign_stale_expired_and_withdrawn_cards(self):
+    def test_rejected_stale_expired_and_withdrawn_cards(self):
         from datetime import date
 
         today = date(2026, 12, 12)
@@ -110,7 +108,6 @@ class ReceiptUnits(unittest.TestCase):
             )
         )
         for edits in (
-            {"tenant_id": 99},
             {"active": False},
             {"profile_version": 8},
             {"retention_until": "2026-12-11"},
@@ -161,7 +158,7 @@ class ReceiptElasticsearchTests(_DisposableIndices, unittest.TestCase):
             (
                 {
                     "_index": store.talents,
-                    "_id": f"0:{owner}",
+                    "_id": f"{owner}",
                     "_source": _talent(owner),
                 }
                 for owner in range(1, 502)
@@ -172,7 +169,7 @@ class ReceiptElasticsearchTests(_DisposableIndices, unittest.TestCase):
     def put_job(self, job):
         self.store.client.index(
             index=self.store.jobs,
-            id="0:" + str(job["job_id"]),
+            id=str(job["job_id"]),
             document=job,
             refresh=True,
         )
@@ -243,7 +240,7 @@ class ReceiptElasticsearchTests(_DisposableIndices, unittest.TestCase):
             windows.record_feedback(store, first.id, 1, _fit(), "test")
         self.assertEqual(self.live().items[0].feedback, [])
         store.client.index(
-            index=store.talents, id="0:1", document=_talent(1) | {"active": False}
+            index=store.talents, id="1", document=_talent(1) | {"active": False}
         )
         with self.assertRaises(BusinessError):
             send(0)
@@ -255,7 +252,7 @@ class ReceiptElasticsearchTests(_DisposableIndices, unittest.TestCase):
         with self.assertRaises(BusinessError):
             self.live()
         store.client.index(
-            index=store.talents, id="0:2", document=_talent(2) | {"profile_version": 8}
+            index=store.talents, id="2", document=_talent(2) | {"profile_version": 8}
         )
         with self.assertRaises(BusinessError):
             self.live(2)
@@ -316,7 +313,7 @@ class ReceiptElasticsearchTests(_DisposableIndices, unittest.TestCase):
             if n:
                 self.assertEqual(rows[0]["id"], first.id)
                 self.assertFalse(rows[0]["recruiting"])
-        self.put_job(self.job | {"tenant_id": 5})
+        store.client.delete(index=store.jobs, id=str(self.job_id), refresh=True)
         self.assertEqual(
             windows.list_history(store, RecommendationHistorySearch()), ([], 0)
         )
@@ -360,7 +357,6 @@ class ReceiptElasticsearchTests(_DisposableIndices, unittest.TestCase):
         windows.record_feedback(store, first.id, 1, _fit(2), "test")
         key = windows._pair(self.job_id, 1)
         migrated = {
-            "tenant_id": 0,
             "job_id": self.job_id,
             "talent_id": 1,
             "verdict": 1,
@@ -383,6 +379,7 @@ class MigratedRecommendationTests(_DisposableIndices, unittest.TestCase):
 
         from app.apps.web.main import create_app
         from app.services.job.search.documents import job_document
+        from app.services.recommendation import es_jobs, es_live
         from app.services.recommendation import feedback as old_feedback
         from app.services.recommendation import windows as old_windows
         from app.services.talent.search.documents import talent_documents
@@ -416,7 +413,7 @@ class MigratedRecommendationTests(_DisposableIndices, unittest.TestCase):
             [
                 {
                     "_index": store.jobs,
-                    "_id": "0:" + str(job_doc["job_id"]),
+                    "_id": str(job_doc["job_id"]),
                     "_source": job_doc,
                 }
                 for job_doc in jobs
@@ -424,7 +421,7 @@ class MigratedRecommendationTests(_DisposableIndices, unittest.TestCase):
             + [
                 {
                     "_index": store.talents,
-                    "_id": f"0:{t}",
+                    "_id": f"{t}",
                     "_source": doc | {"talent_id": t, "profile_id": t},
                 }
                 for t in range(owner, owner + 501)
@@ -474,15 +471,21 @@ class MigratedRecommendationTests(_DisposableIndices, unittest.TestCase):
                     json=_fit().model_dump(mode="json", by_alias=True),
                 )
 
-            archive = request("GET", f"/windows/{sql_window.id}?historical=true")
-            self.assertEqual(archive["items"][0]["feedback"][0]["id"], old.id)
-            self.assertIsNone(archive["items"][0]["displayName"])
-            self.assertTrue(request("GET", "/projects")["total"])
+            # Archived endpoints are now internal. Exercise those reads against
+            # the same ES publication as the desk and feedback HTTP requests.
+            archive = windows.read_window(store, sql_window.id, historical=True)
+            self.assertEqual(archive.items[0].feedback[0].id, old.id)
+            self.assertIsNone(archive.items[0].display_name)
+            self.assertTrue(request("GET", "/desk-projects")["total"])
             self.assertEqual(
-                request("GET", f"/projects/{job}")["latestWindowId"], sql_window.id
+                windows.latest_windows(store, [job])[job], int(sql_window.id)
             )
-            self.assertTrue(request("GET", "/jobs"))
-            self.assertTrue(request("GET", f"/history?jobId={job}")["total"])
+            self.assertTrue(es_jobs.list_jobs(store, ""))
+            self.assertTrue(
+                windows.list_history(
+                    store, RecommendationHistorySearch(jobId=str(job))
+                )[1]
+            )
             original = live(job)
             self.assertEqual(
                 (original["total"], original["funnel"]["qualifiedCount"]), (500, 501)
@@ -495,10 +498,10 @@ class MigratedRecommendationTests(_DisposableIndices, unittest.TestCase):
             match(filled)
             self.assertEqual(live(job)["total"], 499)
             self.assertEqual(live(other_job)["items"][0]["talentId"], str(owner))
-            replacement = request("POST", f"/jobs/{job}/windows", json={"size": 2})
+            replacement = es_live.open_window(store, job, 2)
             self.assertEqual(
-                request("POST", f"/windows/{replacement['id']}/refill")["items"],
-                replacement["items"],
+                windows.read_window(store, replacement.id, refill=True).items,
+                replacement.items,
             )
         self.assertFalse(any(windows.import_history(legacy.engine, store).values()))
         self.assertIn(owner, windows.excluded_ids(store, job))

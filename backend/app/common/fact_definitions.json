@@ -1,0 +1,13 @@
+[
+  {"code":"BASIC.SCHOOL","part":"school_id","title":"毕业院校","operator":"in","sections":["education"]},
+  {"code":"BASIC.EDU_MAJOR","part":"major_code","title":"教育专业","operator":"in","sections":["education"]},
+  {"code":"CRED.CERTIFICATE","part":"license_class","title":"准驾车型","operator":"in","sections":["credential"]},
+  {"code":"CRED.CERTIFICATE","part":"certificate_id","title":"持有证书","operator":"in","sections":["credential"]},
+  {"code":"CRED.CERTIFICATE","part":"valid_until","title":"证照到期日","operator":"on_or_after","sections":["credential"]},
+  {"code":"INTENT.TRAVEL","part":"accepted","title":"本人出差意愿","operator":"in","sections":["intent"]},
+  {"code":"INTENT.TRAVEL","part":"max_days","title":"每月可出差天数","operator":"range","unit":"days_per_month","sections":["intent"]},
+  {"code":"EXP.EMPLOYMENT_HISTORY","part":"driving","title":"实际驾驶经验","operator":"evidence","sections":["work","project"],"semantic":true},
+  {"code":"EXP.EMPLOYMENT_HISTORY","part":"direct_stores","title":"同期直接管理门店数","operator":"range","unit":"stores","sections":["work","project"],"semantic":true},
+  {"code":"EXP.EMPLOYMENT_HISTORY","part":"activity","title":"经核实的本人工作行为","operator":"evidence","sections":["work","project"],"semantic":true},
+  {"code":"SKILL.USED","part":"skill_code","title":"实际使用的技能","operator":"in","sections":["work","project","skill"]}
+]

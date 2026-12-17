@@ -76,7 +76,6 @@ _LEXICAL_ERRORS = (ApiError, TransportError, MissingSetting, ValueError)
 def can_recommend(today):
     t, p = talent.c, talent_portrait.c
     return and_(
-        t.tenant_id == 0,
         t.state == TalentState.ACTIVE,
         t.is_deleted == 0,
         t.do_not_contact == 0,
@@ -131,6 +130,7 @@ def approved_skill_refs(connection, references, *, job_id=None, muted=()):
                 select(source.concept_code).where(
                     source.subject_type == "job",
                     source.subject_id == job_id,
+                    source.status == "mapped",
                 )
             )
         )

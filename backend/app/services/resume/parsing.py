@@ -438,6 +438,8 @@ class Parser:
                     diagnostics,
                 )
                 continue
+            if result.failure_code:
+                raise ParseFailure(result.failure_code, source)
             invalid_contacts = REVIEW_INVALID_CONTACT in result.warnings
             unsupported_fields = REVIEW_UNSUPPORTED_FIELDS in result.warnings
             complete_proof = REVIEW_PROOF not in result.warnings

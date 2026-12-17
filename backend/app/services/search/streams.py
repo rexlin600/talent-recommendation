@@ -63,13 +63,20 @@ def consume(engine, settings, limit=50):
                 owners = sorted(
                     {int(fields.get(b"id", fields.get("id"))) for _, fields in entries}
                 )
+                previous = ()
+                if domain == "talent" and settings.vector_index_enabled:
+                    previous = vector_sync.previous_resumes(settings, owners)
                 result = es_sync.sync(engine, settings, domain=domain, owners=owners)
                 if result.get("es_deferred") or result.get("es_failed"):
                     counters["deferred"] += len(entries)
                     continue
                 if settings.vector_index_enabled:
                     vectors = vector_sync.sync(
-                        engine, settings, domain=domain, owners=owners
+                        engine,
+                        settings,
+                        domain=domain,
+                        owners=owners,
+                        previous_resume_ids=previous,
                     )
                     if vectors.get("deferred") or vectors.get("failed"):
                         counters["deferred"] += len(entries)

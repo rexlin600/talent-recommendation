@@ -82,7 +82,7 @@ def coverage(c):
     report["skill_review"] = dict(
         c.execute(
             text("""
-        SELECT subject_type,count(*) FROM audit_kb_mapping_occurrence
+        SELECT subject_type,count(*) FROM ops_kb_mapping_occurrence
         WHERE is_active=1 AND status='pending' AND catalog='skill'
         GROUP BY subject_type
     """)

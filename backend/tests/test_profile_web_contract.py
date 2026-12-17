@@ -234,10 +234,10 @@ class ProfileWebContractTests(unittest.TestCase):
                 "insert into talent_portrait_evidence values (1,8,4,'finding',1,0,'resume_work_experience',12,10,3,'Python 开发',null,null,null,'support'),(2,8,3,'finding',1,0,'resume_work_experience',12,10,3,'旧版本',null,null,null,'support'),(3,8,4,'finding',1,0,'resume_work_experience',12,10,2,'过期修订',null,null,null,'support')"
             )
             c.exec_driver_sql(
-                "create table audit_kb_mapping_occurrence (id int, subject_type text, subject_id int, is_active bool, source_resume_id int, source_field text, catalog text, term_key text, path text, status text)"
+                "create table ops_kb_mapping_occurrence (id int, subject_type text, subject_id int, is_active bool, source_resume_id int, source_field text, catalog text, term_key text, path text, status text)"
             )
             c.exec_driver_sql(
-                "insert into audit_kb_mapping_occurrence values (1,'talent',8,1,9,'resume_skill.6','skill','新工具','portrait.skill.abc','pending'),(2,'talent',9,1,9,'resume_skill.6','skill','新工具','other','ignored')"
+                "insert into ops_kb_mapping_occurrence values (1,'talent',8,1,9,'resume_skill.6','skill','新工具','portrait.skill.abc','pending'),(2,'talent',9,1,9,'resume_skill.6','skill','新工具','other','ignored')"
             )
             (tag,) = portrait_tags(
                 c, 8, manifest, dimensions, {}, {("resume_skill", 9, 6): "7"}

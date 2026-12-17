@@ -20,7 +20,7 @@ from app.services.job.parsing.values import snapshot_value
 
 
 def cancel(engine, job_id: int, task_id: int, actor: str) -> JobParseCancelled:
-    with engine.begin() as conn:
+    with search_transaction(engine) as conn:
         if JobDAO(conn).cancel_attempt(job_id, task_id, actor):
             write_operation_log(
                 conn, "job", job_id, action="cancel_job_parse", actor=actor

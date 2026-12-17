@@ -8,7 +8,7 @@ from sqlalchemy import select, update
 from app.common.constants.resume_constants import SEMANTIC_OCCURRENCE_PREFIX
 from app.common.util.resume_profile_util import redact_resume_text
 from app.common.util.resume_text_util import resume_lookup_key
-from app.models.knowledge import RESUME_MAPPING_SUBJECT, audit_kb_mapping_occurrence
+from app.models.knowledge import RESUME_MAPPING_SUBJECT, ops_kb_mapping_occurrence
 from app.services.knowledge.ops_occurrence import sync as sync_operations
 from app.services.resume.dictionary import _links, _source_value
 
@@ -21,7 +21,7 @@ _CONTEXT_FIELDS = {
 }
 
 
-def occurrence_values(profile, *, keep_originals=False):
+def occurrence_values(profile):
     secrets = tuple(
         contact.value for contact in profile.contacts if len(contact.value.strip()) >= 4
     )
@@ -38,7 +38,6 @@ def occurrence_values(profile, *, keep_originals=False):
             else getattr(link.item, field)
             for field in _CONTEXT_FIELDS.get(section, ())
         ]
-        source_text = " / ".join(filter(None, context_values)) or (link.original or "")
         context = (
             redact_resume_text(" / ".join(filter(None, context_values)), secrets) or ""
         )
@@ -50,16 +49,6 @@ def occurrence_values(profile, *, keep_originals=False):
         yield {
             "path": link.path,
             "source_field": link.source_field,
-            **(
-                {
-                    "_ops_originals": {
-                        "source": source_text[:256],
-                        "term": (link.original or "")[:192],
-                    }
-                }
-                if keep_originals
-                else {}
-            ),
             "catalog": link.catalog,
             "original": original[:192],
             "term_key": key,
@@ -75,7 +64,7 @@ def occurrence_values(profile, *, keep_originals=False):
 
 
 def _active_occurrences(connection, resume_id, *, lock=False):
-    table = audit_kb_mapping_occurrence
+    table = ops_kb_mapping_occurrence
     statement = select(table).where(
         table.c.subject_type == RESUME_MAPPING_SUBJECT,
         table.c.subject_id == resume_id,
@@ -126,10 +115,10 @@ def sync_resume_mappings(
     actor="system:kb",
 ):
     """Keep directly matched fields, unresolved fields and applicable decisions under the parent résumé lock."""
-    table = audit_kb_mapping_occurrence
+    table = ops_kb_mapping_occurrence
     previous = _active_occurrences(connection, resume_id, lock=True)
     additions, retired = [], []
-    for current in occurrence_values(profile, keep_originals=True):
+    for current in occurrence_values(profile):
         prior = previous.pop(current["path"], None)
         if prior is not None and (
             not same_occurrence(prior, current)

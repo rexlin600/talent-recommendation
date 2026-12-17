@@ -36,6 +36,8 @@ class MappingContractTests(unittest.TestCase):
             {"action": "ignore", "targetReference": None, "publishAlias": True},
             {"action": "create", "targetReference": None},
             {"newTerm": {"label": "职位"}},
+            {"attributes": {"source": 10}},
+            {"relations": {"parent_code": ["ZW0000000001"]}},
         ):
             with self.subTest(changes=changes), self.assertRaises(ValidationError):
                 MappingDecision.model_validate({**self.bind, **changes})

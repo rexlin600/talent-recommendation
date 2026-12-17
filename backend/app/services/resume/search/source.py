@@ -73,7 +73,6 @@ def headers(connection, owners=None):
             or_(
                 binding.talent_id.is_(None),
                 and_(
-                    owner.tenant_id == 0,
                     owner.is_deleted == 0,
                     or_(
                         owner.retention_until.is_(None),
@@ -88,7 +87,7 @@ def headers(connection, owners=None):
         statement = statement.where(r.id.in_(owners))
     result = {}
     for row in connection.execute(statement).mappings():
-        data = dict(row, tenant_id=0, generation=row["revision"])
+        data = dict(row, generation=row["revision"])
         data["source_key"] = fingerprint((_FORMAT, data))
         data.pop("profile_parse_task_id")
         data.pop("snapshot_hash")

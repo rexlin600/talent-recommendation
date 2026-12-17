@@ -3,6 +3,7 @@ import os
 import unittest
 from unittest.mock import Mock
 
+from pydantic import ValidationError
 from sqlalchemy import text
 
 from app.core.config import Settings
@@ -10,7 +11,7 @@ from app.core.database.engine import database_engine
 from app.dao.knowledge.catalog import current_lexicon_version
 from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError
-from app.schemas.knowledge.mapping import MappingOccurrence, NewTerm, TermSearch
+from app.schemas.knowledge.mapping import MappingDecision, MappingOccurrence, NewTerm, TermSearch
 from app.services.knowledge.mapping_catalog import (
     catalog_transaction,
     create_term,
@@ -19,10 +20,59 @@ from app.services.knowledge.mapping_catalog import (
     resolve_target,
     search_terms,
 )
+from app.services.knowledge.mapping_review import mapping_request_hash
 from app.services.resume.dictionary import CATALOGS
 
 
 class MappingCatalogInputTest(unittest.TestCase):
+    def test_create_alias_input_is_bounded(self):
+        for aliases in (["a"] * 21, ["x" * 193], ["  "]):
+            with self.subTest(aliases=aliases), self.assertRaises(ValidationError):
+                NewTerm(label="合成词条", aliases=aliases)
+        self.assertIsNone(NewTerm(label="合成词条").aliases)
+
+    def test_industry_selection_input_and_legacy_replay(self):
+        first, second = "HYQA00000001", "HYQA00000002"
+        for invalid_fields in (
+            {"industryCodes": []},
+            {"industryCodes": ["wrong"]},
+            {"industryCodes": [first] * 51},
+            {"industryCode": second, "industryCodes": [first, second]},
+        ):
+            with self.subTest(fields=invalid_fields), self.assertRaises(ValidationError):
+                NewTerm(label="合成岗位", **invalid_fields)
+
+        def digest(**fields):
+            return mapping_request_hash(MappingDecision(
+                requestKey="169a87ed-bb28-4da9-ad8a-0829bb3502a2",
+                action="create", catalog="position", items=[{"id": "1", "revision": 0}],
+                newTerm={"label": "合成岗位", **fields}, reason="合成审核",
+            ))
+
+        self.assertEqual(digest(industryCode=first), digest(industryCodes=[first, first]))
+        self.assertEqual(digest(industryCodes=[first, second]), digest(industryCodes=[first, second, first]))
+        self.assertNotEqual(digest(industryCodes=[first, second]), digest(industryCodes=[second, first]))
+
+    def test_certificate_validity_is_optional_exclusive_and_bounded(self):
+        for fields in (
+            {"validityMonths": -1}, {"validityDays": 0}, {"validityDays": 65536},
+            {"validityMonths": 1.5}, {"validityMonths": True},
+            {"validityMonths": 0, "validityDays": 7},
+        ):
+            with self.subTest(fields=fields), self.assertRaises(ValidationError):
+                NewTerm(label="合成证书", **fields)
+
+        def digest(**fields):
+            return mapping_request_hash(MappingDecision(
+                requestKey="169a87ed-bb28-4da9-ad8a-0829bb3502a2",
+                action="create", catalog="certificate", items=[{"id": "1", "revision": 0}],
+                newTerm={"label": "合成证书", "certificateType": 2, **fields}, reason="合成审核",
+            ))
+
+        self.assertEqual(digest(), digest(validityMonths=None, validityDays=None))
+        self.assertNotEqual(digest(), digest(validityMonths=0))
+        self.assertNotEqual(digest(validityMonths=12), digest(validityDays=12))
+
     def test_rejects_invalid_new_term_without_writing(self):
         cases = (
             ("ethnicity", NewTerm(label="民族"), []),
@@ -31,9 +81,11 @@ class MappingCatalogInputTest(unittest.TestCase):
             ("company", NewTerm(label="企业"), []),
             ("company", NewTerm(label="企业", code="invalid"), []),
             ("industry", NewTerm(label="行业", code="local"), []),
+            ("industry", NewTerm(label="行业", industryCodes=["HYQA00000001"]), []),
             ("position", NewTerm(label="职位", code="local"), []),
             ("function", NewTerm(label="职能", code="invalid"), []),
             ("school", NewTerm(label="院校", qualifier="额外字段"), []),
+            ("school", NewTerm(label="院校", validityMonths=0), []),
             ("major", NewTerm(label="专业", qualifier="本科"), [{"研究生"}]),
             ("skill", NewTerm(label="技能", qualifier="SKILL"), [{"TOOL"}]),
             ("skill", NewTerm(label="技能"), [{"SKILL", "METHOD"}]),
@@ -56,6 +108,95 @@ class MappingCatalogInputTest(unittest.TestCase):
 
 @unittest.skipUnless(os.getenv("RESUME_DAO_MYSQL_TEST") == "1", "requires Docker MySQL")
 class MappingCatalogMySQLTest(unittest.TestCase):
+    def test_create_certificate_persists_optional_validity(self):
+        engine = database_engine(Settings())
+        self.addCleanup(engine.dispose)
+        with engine.connect() as connection:
+            ddl = connection.exec_driver_sql("SHOW CREATE TABLE kb_certificate").one()[1]
+            connection.exec_driver_sql(ddl.replace("CREATE TABLE", "CREATE TEMPORARY TABLE", 1))
+            connection.commit()
+            for index, fields, expected in (
+                (1, {}, (None, None)),
+                (2, {"validityMonths": 0}, (0, None)),
+                (3, {"validityMonths": 24}, (24, None)),
+                (4, {"validityDays": 7}, (None, 7)),
+            ):
+                with self.subTest(fields=fields), catalog_transaction(connection, "certificate"):
+                    ref = create_term(
+                        connection, "certificate",
+                        NewTerm(label=f"合成证书{index}", qualifier="合成机构", certificateType=2, **fields),
+                        (), "tester",
+                    )
+                    row = connection.execute(
+                        text("SELECT validity_months, validity_days FROM kb_certificate WHERE id=:ref"),
+                        {"ref": ref},
+                    ).one()
+                    self.assertEqual(tuple(row), expected)
+
+    def test_create_persists_unique_aliases_and_conflict_does_not_insert(self):
+        engine = database_engine(Settings())
+        self.addCleanup(engine.dispose)
+        with engine.connect() as connection:
+            ddl = connection.exec_driver_sql("SHOW CREATE TABLE kb_school").one()[1]
+            connection.exec_driver_sql(
+                ddl.replace("CREATE TABLE", "CREATE TEMPORARY TABLE", 1)
+            )
+            connection.commit()
+            with catalog_transaction(connection, "school"):
+                ref = create_term(
+                    connection, "school",
+                    NewTerm(label="合成院校甲", aliases=["Synthetic College", "Ｓｙｎｔｈｅｔｉｃ College", "合成院校甲"]),
+                    (), "author",
+                )
+                alias_data = connection.execute(
+                    text("SELECT aliases FROM kb_school WHERE id=:ref"), {"ref": ref}
+                ).scalar_one()
+                self.assertEqual(json.loads(alias_data), ["Synthetic College"])
+                with self.assertRaises(BusinessError):
+                    create_term(
+                        connection, "school",
+                        NewTerm(label="合成院校乙", aliases=["合成新别名", "synthetic college"]),
+                        (), "editor",
+                    )
+                self.assertEqual(
+                    connection.scalar(text("SELECT COUNT(*) FROM kb_school")), 1
+                )
+
+    def test_position_uses_all_active_industries_in_selection_order(self):
+        engine = database_engine(Settings())
+        self.addCleanup(engine.dispose)
+        with engine.connect() as connection:
+            for table in ("kb_industry", "kb_position"):
+                ddl = connection.exec_driver_sql(f"SHOW CREATE TABLE {table}").one()[1]
+                connection.exec_driver_sql(
+                    ddl.replace("CREATE TABLE", "CREATE TEMPORARY TABLE", 1)
+                )
+            connection.commit()
+            with catalog_transaction(connection, "industry"):
+                first = create_term(connection, "industry", NewTerm(label="合成行业甲"), (), "author")
+                second = create_term(connection, "industry", NewTerm(label="合成行业乙"), (), "author")
+                disabled = create_term(connection, "industry", NewTerm(label="合成行业丙"), (), "author")
+                connection.execute(text(
+                    "UPDATE kb_industry SET state=2 WHERE concept_code=:ref"
+                ), {"ref": disabled})
+            with catalog_transaction(connection, "position"):
+                ref = create_term(
+                    connection, "position",
+                    NewTerm(label="合成岗位甲", industryCodes=[second, first, second]),
+                    (), "author",
+                )
+                industries = connection.execute(text(
+                    "SELECT industry_json FROM kb_position WHERE concept_code=:ref"
+                ), {"ref": ref}).scalar_one()
+                self.assertEqual(json.loads(industries), [second, first])
+                for codes in (None, [first, disabled], [first, "HYQA00000000"]):
+                    with self.subTest(codes=codes), self.assertRaises(BusinessError):
+                        create_term(
+                            connection, "position",
+                            NewTerm(label="合成岗位乙", industryCodes=codes), (), "author",
+                        )
+                self.assertEqual(connection.scalar(text("SELECT COUNT(*) FROM kb_position")), 1)
+
     def test_supported_catalogs_and_alias_ambiguity(self):
         engine = database_engine(Settings())
         self.addCleanup(engine.dispose)
@@ -83,7 +224,7 @@ class MappingCatalogMySQLTest(unittest.TestCase):
             "company": ({"code": "911100000000000001"}, ()),
             "function": ({}, ()),
             "skill": ({"qualifier": "TOOL"}, ({"TOOL"},)),
-            "language": ({}, ()),
+            "language": ({"languageTag": "小语种"}, ()),
             "certificate": ({"certificateType": 2}, ({"合成发证机构"},)),
         }
         refs = {}

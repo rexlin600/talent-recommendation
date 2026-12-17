@@ -72,7 +72,14 @@ class JobSearch(PageRequest, ApiModel):
     """岗位列表筛选和分页参数。"""
 
     q: str = Field(default="", max_length=128, description="岗位列表查询关键词")
-    status: JobStatus | None = Field(default=None, description="按岗位招聘状态筛选")
+    status: JobStatus | Literal["ended"] | None = Field(
+        default=None,
+        description="按 job.status 筛选，ended 合并查询暂停、已关闭和已满员",
+    )
+    parse_status: JobParseStatus | None = Field(
+        default=None,
+        description="兼容旧筛选，1 对应 status=6，2 对应 status=7，与 status 互斥",
+    )
     city: str | None = Field(
         default=None, max_length=128, description="所在城市名称或检索条件"
     )
@@ -90,8 +97,26 @@ class JobSearch(PageRequest, ApiModel):
         default=None, description="最后修改时间范围终点"
     )
 
+    @property
+    def filtered_statuses(self) -> tuple[JobStatus, ...]:
+        if self.parse_status == JobParseStatus.PENDING:
+            return (JobStatus.PENDING,)
+        if self.parse_status == JobParseStatus.RUNNING:
+            return (JobStatus.PARSING,)
+        if self.status == "ended":
+            return (JobStatus.PAUSED, JobStatus.CLOSED, JobStatus.FILLED)
+        return (self.status,) if self.status is not None else ()
+
     @model_validator(mode="after")
-    def valid_update_range(self):
+    def valid_filters(self):
+        if self.parse_status is not None:
+            if self.status is not None:
+                raise ValueError("请分别按解析进度或招聘状态筛选")
+            if self.parse_status not in (
+                JobParseStatus.PENDING,
+                JobParseStatus.RUNNING,
+            ):
+                raise ValueError("解析进度仅支持待解析或解析中")
         if (
             self.updated_from
             and self.updated_to
@@ -531,7 +556,9 @@ class JobEditRequest(ApiModel):
 class JobRecruitingChanges(ApiModel):
     """调整招聘状态和名额。"""
 
-    status: JobStatus = Field(description="调整后的招聘状态")
+    status: JobStatus = Field(
+        description="保留当前招聘状态或选择 allowedTransitions 中的目标状态，解析阶段由系统维护"
+    )
     open_headcount: UInt | None = Field(default=None, description="当前待招人数")
     headcount_change_note: str | None = Field(
         default=None, max_length=2000, description="最近一次待招人数调整说明"
@@ -593,7 +620,13 @@ class JobSummary(ApiModel):
     edit_token: int = Field(
         description="读取档案时取得的并发编辑版本，提交变更时原样传回"
     )
-    status: JobStatus = Field(description="岗位招聘状态")
+    status: JobStatus = Field(description="岗位当前状态，与 job.status 一致")
+    allowed_transitions: list[JobStatus] = Field(
+        description="详情可手动切换的目标状态，不含当前状态"
+    )
+    publish_blocker: str | None = Field(
+        description="当前不能发布的原因，空值表示可发布"
+    )
     open_headcount: int | None = Field(description="当前待招人数")
     headcount_change_note: str | None = Field(description="最近一次待招人数调整说明")
     recruiting_started_on: date | None = Field(description="本轮招聘开始日期")
@@ -641,7 +674,12 @@ class JobPage(Page[JobSummary]):
     """岗位列表及状态计数。"""
 
     status_counts: dict[int, int] = Field(
-        alias="statusCounts", description="各状态下的记录数量"
+        alias="statusCounts",
+        description="按 job.status 统计各状态的岗位数，合计为全部岗位数",
+    )
+    parse_status_counts: dict[int, int] = Field(
+        alias="parseStatusCounts",
+        description="兼容旧版，分别对应 statusCounts 中的 6 和 7，已包含在岗位总数中",
     )
 
 

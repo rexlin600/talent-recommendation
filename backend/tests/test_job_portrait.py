@@ -33,7 +33,7 @@ from app.models.job import (
     job_portrait_requirement_term,
     job_qualification,
 )
-from app.models.knowledge import audit_kb_mapping_occurrence
+from app.models.knowledge import ops_kb_mapping_occurrence
 from app.models.system import sys_operation_log
 from app.schemas.job.portrait import (
     PORTRAIT_DIMENSIONS,
@@ -164,7 +164,7 @@ class JobPortraitEvidenceTests(unittest.TestCase):
             },
         )
         for label in (text for text in rows if text.startswith(("须接受", "必须接受"))):
-            self.assertEqual(requirement_uses(rows[label]), (False, True, False))
+            self.assertEqual(requirement_uses(rows[label]), (False, True, "出差" in label))
             self.assertEqual(rows[label]["evidence"][0]["quote"], label)
         for label, tier in [
             ("可以接受三班倒者优先", "preferred"),
@@ -1302,9 +1302,9 @@ class JobPortraitMySQLTests(unittest.TestCase):
                 )
             )
             connection.execute(
-                delete(audit_kb_mapping_occurrence).where(
-                    audit_kb_mapping_occurrence.c.subject_type == "job",
-                    audit_kb_mapping_occurrence.c.subject_id == self.job_id,
+                delete(ops_kb_mapping_occurrence).where(
+                    ops_kb_mapping_occurrence.c.subject_type == "job",
+                    ops_kb_mapping_occurrence.c.subject_id == self.job_id,
                 )
             )
             connection.execute(

@@ -50,6 +50,29 @@ def permits_unknown(rule):
     return rule.required and (rule.demographic is not None or is_exclusion(rule))
 
 
+def total_work_range(rule):
+    """Only plain total-tenure bounds may use an unconfirmed continuation."""
+    if (
+        rule.experience_group
+        or rule.same_experience
+        or rule.recency_months
+        or rule.acceptance_options
+        or rule.demographic
+        or rule.check
+    ):
+        return False
+    if rule.options:
+        return rule.operator == "all" and all(
+            not t.options and total_work_range(t) for t in rule.options
+        )
+    return (
+        rule.kind == "years"
+        and rule.facet_code in (None, "BASIC.WORK_MONTHS")
+        and rule.subject in {"工作经验", "总工龄"}
+        and (rule.months_threshold is not None or rule.years is not None)
+    )
+
+
 def _executable(rule):
     if rule.kind in {"review", "unrecognized"}:
         return False
@@ -105,9 +128,13 @@ def policy_for(rule):
         else ("automatic" if executable else "unsupported"),
         guidance=check.guidance if check else None,
         operator=operator,
-        unknown_policy="allow"
-        if executable and permits_unknown(rule)
-        else "require_proof",
+        unknown_policy=(
+            "allow"
+            if executable and permits_unknown(rule)
+            else "verify_ongoing"
+            if executable and total_work_range(rule)
+            else "require_proof"
+        ),
         evidence_scope=scope,
         match_mode=(
             "knowledge"
@@ -133,5 +160,8 @@ def policy_for(rule):
 def unknown_ids(criteria):
     """Allow cached unknowns only for rules that still grant the exception."""
     return {
-        r.requirement_id for r in criteria if r.requirement_id and permits_unknown(r)
+        r.requirement_id
+        for r in criteria
+        if r.requirement_id
+        and (permits_unknown(r) or (r.required and total_work_range(r)))
     }

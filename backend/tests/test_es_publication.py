@@ -22,7 +22,7 @@ def hit(owner=7, seq=15, *, marker=True, count=4, previous=None, changed=None):
     token = json.dumps(["b" * 32, count, previous, changed])
     return {
         "_index": "people-physical",
-        "_id": f"0:{owner}",
+        "_id": f"{owner}",
         "_seq_no": seq,
         "_primary_term": 1,
         "_source": {
@@ -258,7 +258,7 @@ class PublicationElasticTests(unittest.TestCase):
                 client.close_point_in_time(id=pid)
 
         for owner in range(1, 4):
-            client.index(index=name, id=f"0:{owner}", document=published(owner))
+            client.index(index=name, id=f"{owner}", document=published(owner))
         client.indices.refresh(index=name)
         self.assertIsNone(observe())
         pub.Publisher(client, name, rebuild=True).finish()
@@ -274,8 +274,8 @@ class PublicationElasticTests(unittest.TestCase):
         update = pub.Publisher(client, alias)
         update.touch([2, 4])
         self.assertIsNone(observe())
-        client.delete(index=alias, id="0:2")
-        client.index(index=alias, id="0:4", document=published(4))
+        client.delete(index=alias, id="2")
+        client.index(index=alias, id="4", document=published(4))
         client.indices.refresh(index=alias)
         update.finish()
         next_release = observe()
@@ -286,11 +286,74 @@ class PublicationElasticTests(unittest.TestCase):
         self.assertEqual(set(second.owners), {1, 3, 4})
         self.assertEqual(second.versions, es_bitmaps.load(client, alias, 100).versions)
         # Bypassing the publisher cannot leave the old version certified.
-        client.index(index=alias, id="0:1", document=published(1), refresh=True)
+        client.index(index=alias, id="1", document=published(1), refresh=True)
         self.assertIsNone(observe())
         recovered = pub.Publisher(client, alias)
         recovered.recover()
         recovered.finish()
         self.assertIsNone(observe().previous)
-        client.delete(index=alias, id="0:3", refresh=True)
+        client.delete(index=alias, id="3", refresh=True)
         self.assertIsNone(observe())
+
+    def test_parallel_multishard_stamp_detects_unpublished_edit_and_interruption(self):
+        from types import SimpleNamespace
+
+        from app.services.recommendation.parallel_search import (
+            IncompleteSearch,
+            snapshot,
+        )
+
+        name = "test_release_" + uuid4().hex
+        cfg = Settings(recommendation_es_prefix=name, recommendation_es_shards=2)
+        self.assertIn(
+            urlsplit(cfg.elasticsearch_url).hostname, {"localhost", "127.0.0.1", "::1"}
+        )
+        client = self.enterContext(create_elasticsearch(cfg))
+        alias = name + "_live"
+        client.indices.create(
+            index=name,
+            aliases={alias: {"is_write_index": True}},
+            mappings=es_sync._mapping(TALENT_MAPPING, **LIGHT_FIELDS, **pub.MAPPING)
+            | {"_source": {"excludes": ["rank_input"]}},
+            settings={
+                "number_of_replicas": 0,
+                "number_of_shards": 2,
+                "refresh_interval": "-1",
+            },
+        )
+        self.addCleanup(client.indices.delete, index=name)
+        store = SimpleNamespace(client=client, talents=alias)
+
+        def version():
+            with snapshot(store) as (_, token):
+                return token
+
+        for owner in range(1, 11):
+            client.index(index=alias, id=str(owner), document=published(owner))
+        client.indices.refresh(index=alias)
+        with self.assertRaises(IncompleteSearch):
+            version()
+        pub.Publisher(client, name, rebuild=True).finish()
+        initial = version()
+        self.assertEqual(version(), initial)
+        release = pub.Publisher(client, alias)
+        release.touch([2])
+        with self.assertRaises(IncompleteSearch):
+            version()
+        client.index(index=alias, id="2", document=published(2), refresh=True)
+        release.finish()
+        updated = version()
+        self.assertNotEqual(updated, initial)
+        # Direct write to a different person, while keeping the same count.
+        head = pub._latest(client, alias)["hits"]["hits"][0]["_id"]
+        other = 2 if head == "1" else 1
+        client.index(
+            index=alias, id=str(other), document=published(other), refresh=True
+        )
+        with self.assertRaises(IncompleteSearch):
+            version()
+        repair = pub.Publisher(client, alias)
+        repair.recover()
+        repair.finish()
+        self.assertNotEqual(version(), updated)
+        self.assertEqual(client.count(index=alias)["count"], 10)

@@ -18,7 +18,6 @@ from app.services.recommendation.es_gates import GATE_FIELDS
 
 log = logging.getLogger(__name__)
 _FIELDS = (
-    "tenant_id",
     "talent_id",
     "active",
     "retention_until",
@@ -41,7 +40,24 @@ _FIELDS = (
     *GATE_FIELDS,
 )
 _POINTER = ("proof_key", "profile_version", "rank_version", "generation")
-_ORIGIN = ("tenant_id", "active", "talent_id", "experiences")
+_ORIGIN = (
+    "active",
+    "talent_id",
+    "experiences",
+    "source_resume_ids",
+    "gender_code",
+    "birth_year",
+    "birth_month",
+    "born_from",
+    "born_to",
+    "education_level",
+    "work_months",
+    "ongoing_confirmed_ym",
+    "gate_regions",
+    "gate_version",
+    "gate_city_complete",
+    "gate_intent_regions",
+)
 _OPS = {"lt": lt, "lte": le, "gt": gt, "gte": ge}
 
 
@@ -167,6 +183,12 @@ class Snapshot:
         self.origins = [
             {k: source[k] for k in _ORIGIN if k in source} for source in sources
         ]
+        self.resume_owners = {}
+        for owner, origin in zip(self.owners, self.origins, strict=True):
+            if origin.get("active"):
+                for resume in origin.get("source_resume_ids", ()):
+                    if self.resume_owners.setdefault(resume, owner) != owner:
+                        raise Unsupported("ambiguous resume ownership")
         self.pointers = [
             {k: [r[k]] for k in _POINTER if k in r} | h.get("fields", {})
             for h, r in zip(hits, sources, strict=True)
@@ -313,7 +335,15 @@ def _increment(client, pit, old, release):
                 ],
             }
         },
-        source_includes=[*_FIELDS, *_POINTER, *RANK_SOURCE],
+        source_includes=[
+            *_FIELDS,
+            *_POINTER,
+            *RANK_SOURCE,
+            "source_resume_ids",
+            "birth_year",
+            "birth_month",
+        ],
+        source_excludes=["experiences.source_content"],
         stored_fields=["rank_input"],
         seq_no_primary_term=True,
         track_total_hits=True,
@@ -370,7 +400,15 @@ def load(client, index, limit, *, previous=None, published=True):
                 pit=pit,
                 size=min(limit, 128),
                 source=True,
-                source_includes=[*_FIELDS, *_POINTER, *RANK_SOURCE],
+                source_includes=[
+                    *_FIELDS,
+                    *_POINTER,
+                    *RANK_SOURCE,
+                    "source_resume_ids",
+                    "birth_year",
+                    "birth_month",
+                ],
+                source_excludes=["experiences.source_content"],
                 stored_fields=["rank_input"],
                 seq_no_primary_term=True,
                 sort=["_shard_doc"],

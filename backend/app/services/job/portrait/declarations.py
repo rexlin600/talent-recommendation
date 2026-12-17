@@ -11,7 +11,7 @@ _PROTECTED = re.compile(
     r"(?:仅限|只限|只接受|限招|只招|限)[男女]|[男女](?:者)?(?:优先|优选|加分|为佳)|"
     r"未婚|已婚|婚育|婚姻|怀孕|生育|民族|户籍|籍贯|国籍|外籍|出生日期|宗教|残疾|身高|体重|"
     r"政治面貌|中共党员|共产党员|党员|共青团员|团员|身份证|手机号|联系电话|微信号|二维码|"
-    r"https?://|www\.|[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}|(?<!\d)1[3-9]\d{9}(?!\d)|"
+    r"https?://|www\.|(?<![\w.+-])[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}|(?<!\d)1[3-9]\d{9}(?!\d)|"
     r"(?<![0-9A-Za-z])[1-9]\d{16}[0-9Xx](?![0-9A-Za-z])|"
     r"\b(?:age|gender|sex|male|female|marital status|date of birth|ethnicity|religion|"
     r"nationality|citizenship|disability status|health condition|passport number)\b",

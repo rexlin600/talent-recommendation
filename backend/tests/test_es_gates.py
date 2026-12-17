@@ -6,6 +6,7 @@ from datetime import date
 from decimal import Decimal
 
 from app.common.enums.recommendation_enums import RecommendationDecision
+from app.services.recommendation.es_bitmaps import BitmapEngine
 from app.services.recommendation.es_gates import (
     GATE_FIELDS,
     GATE_VERSION,
@@ -13,7 +14,11 @@ from app.services.recommendation.es_gates import (
     reject_queries,
 )
 from app.services.recommendation.job_fit import Criterion, compare_criteria
-from app.services.recommendation.rules import qualification_decision
+from app.services.recommendation.rule_policy import policy_for, unknown_ids
+from app.services.recommendation.rules import (
+    cached_qualification_is_supported,
+    qualification_decision,
+)
 from app.services.talent.profile.stage import StageFacts
 from app.services.talent.search.documents import _FACTS
 from tests.test_es_plan_b import document
@@ -75,6 +80,91 @@ def conditions(*rules):
 
 
 class GateTests(unittest.TestCase):
+    def test_unconfirmed_months_never_count_as_verified_work(self):
+        row = document(1)["facts"] | {
+            "ongoing_confirmed_ym": 202301,
+            "work_evidence": [
+                source("resume_work_experience") | {"snippet": "任职至今"}
+            ],
+        }
+        person = _FACTS.validate_python(row)
+        low = Criterion(
+            "至少2年", True, "工作经验", "years", years=Decimal(2), requirement_id="1"
+        )
+        high = replace(low, text="不超过3年", years=Decimal(3), maximum=True)
+        group = Criterion(
+            "2到3年",
+            True,
+            "工作经验",
+            "group",
+            options=(low, high),
+            operator="all",
+            facet_code="BASIC.WORK_MONTHS",
+            requirement_id="1",
+        )
+        self.assertFalse(strict_pass(person, low, date(2023, 12, 31)))
+        self.assertFalse(
+            strict_pass(replace(person, ongoing_confirmed_ym=None), low, TODAY)
+        )
+        self.assertFalse(strict_pass(replace(person, work_evidence=[]), low, TODAY))
+        self.assertFalse(
+            strict_pass(replace(person, total_work_months=37), group, TODAY)
+        )
+        self.assertFalse(
+            strict_pass(person, replace(low, months_threshold=Decimal("24.1")), TODAY)
+        )
+        for rule in (low, group):
+            self.assertTrue(strict_pass(person, rule, TODAY))
+            results = compare_criteria(
+                person,
+                [rule],
+                12,
+                TODAY,
+                strict=True,
+                work_evidence=person.work_evidence,
+            )
+            (result,) = results
+            self.assertEqual(result.state, "unknown")
+            self.assertTrue(result.allow_unknown)
+            self.assertIn("12 个月", result.observation)
+            self.assertIn("待核实", result.observation)
+            self.assertEqual(policy_for(rule).unknown_policy, "verify_ongoing")
+            self.assertTrue(
+                cached_qualification_is_supported(
+                    {"requirements": [result.model_dump(by_alias=True)]},
+                    {"1"},
+                    allowed_unknown=unknown_ids([rule]),
+                )
+            )
+        self.assertEqual(person.total_work_months, 12)
+
+    def test_bitmap_rechecks_minimum_across_calendar_months_without_reindexing(self):
+        from app.services.recommendation.es_live import _contradictions
+
+        facts = _FACTS.validate_python(
+            document(1)["facts"]
+            | {
+                "work_evidence": [
+                    source("resume_work_experience") | {"snippet": "任职记录"}
+                ],
+                "ongoing_confirmed_ym": 202312,
+            }
+        )
+        previous = date(2023, 12, 31)
+        records = [
+            gate_projection(replace(facts, ongoing_confirmed_ym=ym), previous)
+            | {"work_months": 12}
+            for ym in (202312, None)
+        ]
+        engine = BitmapEngine(records)
+        low = Criterion(
+            "至少13个月", True, "总工龄", "years", months_threshold=Decimal(13)
+        )
+        upper = replace(low, months_threshold=Decimal(11), maximum=True)
+        for rule, day, mask in ((low, previous, 3), (low, TODAY, 2), (upper, TODAY, 3)):
+            for query in [*_contradictions(rule, day), *reject_queries([rule], day)]:
+                self.assertEqual(engine.mask(query), mask)
+
     def test_education_requires_current_source_and_level(self):
         for facts in (
             graduate(),
@@ -137,7 +227,13 @@ class GateTests(unittest.TestCase):
         self.assertNotIn("months", projected["gate_denials"])
         self.assertEqual(projected["gate_months"], 12)
         fractional = replace(rule, months_threshold=Decimal("12.5"))
-        self.assertIn({"range": {"gate_months": {"lt": 13}}}, conditions(fractional))
+        self.assertEqual(
+            conditions(fractional)[0]["bool"],
+            {
+                "filter": [{"range": {"gate_months": {"lt": 13}}}],
+                "must_not": [{"range": {"ongoing_confirmed_ym": {"lt": 202401}}}],
+            },
+        )
         self.assertIn(
             {"range": {"gate_months": {"gt": 12}}},
             conditions(replace(fractional, maximum=True)),

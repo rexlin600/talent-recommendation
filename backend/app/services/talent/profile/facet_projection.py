@@ -15,6 +15,7 @@ from app.common.facets import (
 from app.common.util.credential_privacy import mask_credential_identifiers
 from app.common.util.people_actions import people_actions
 from app.common.util.resume_contact_mask import ResumeContactMask
+from app.common.util.work_duration import ongoing_confirmed_ym
 from app.dao.talent.profile import input_digest
 from app.models.talent import talent_portrait_evidence, talent_portrait_signal
 from app.schemas.talent.occupational_facts import OccupationalFacts
@@ -754,6 +755,7 @@ def projected_signals(frozen, summary, occupation, metrics, *, dimensions=None):
                     for group in _feature_groups(frozen, summary)
                 ],
                 "totalWorkMonths": work,
+                "ongoingConfirmedYm": ongoing_confirmed_ym(frozen),
             },
             "method": "RULE",
             "producer_key": "facet_match_input",
@@ -772,6 +774,7 @@ class PublishedMatchFacts:
     total_work_months: int | None
     work_evidence: list[ProfileEvidence]
     stage_facts: StageFacts | None = None
+    ongoing_confirmed_ym: int | None = None
 
 
 def published_work_evidence(connection, profile_id, profile_version):
@@ -871,6 +874,7 @@ def read_match_facts_batch(connection, keys, *, include_work_evidence=True):
             facet_version=row["facet_version"],
             lexicon_version=row["lexicon_version"],
             total_work_months=work,
+            ongoing_confirmed_ym=details.get("ongoingConfirmedYm"),
             work_evidence=evidence.get(key, []) if work is not None else [],
         )
     for key, stage in stage_facts_batch(connection, snapshots).items():

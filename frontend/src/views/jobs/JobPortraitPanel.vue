@@ -24,6 +24,8 @@ import {
   type Policy,
 } from '../../domain/jobRequirementTiers'
 import JobOccupationalTarget from './JobOccupationalTarget.vue'
+import JobScorePolicy from './JobScorePolicy.vue'
+import type { components } from '../../api/schema'
 import JobPortraitConditionEditor from './JobPortraitConditionEditor.vue'
 
 const props = defineProps<{
@@ -88,7 +90,9 @@ function yearThreshold(condition: DisplayValue) {
 const conditions = computed(() => portrait.value?.conditions ?? [])
 const activeConditions = computed(() => conditions.value.filter(condition => condition.enabled !== false))
 const visibleConditions = computed(() =>
-  activeConditions.value.filter(condition => isRequired(condition) || condition.useRank),
+  activeConditions.value.filter(
+    condition => isRequired(condition) || condition.useRank || condition.ruleSpec != null,
+  ),
 )
 const conditionTypes = computed(() =>
   (portrait.value?.dimensions ?? []).flatMap(dimension => dimension.types),
@@ -127,6 +131,7 @@ function canEditCondition(condition: Condition) {
     ['candidate_stage', 'risk'].includes(condition.kind)
   )
     return false
+  if (condition.ruleSpec) return true
   if (condition.kind === 'work_schedule') {
     return basicFields.value.some(
       field =>
@@ -256,9 +261,13 @@ watch([linkedRequirement, ready, linkedConditionPresent], async ([requirement, i
   target.focus({ preventScroll: true })
 })
 const canCalibrate = computed(() => ready.value && props.recruiting)
+const pointByCondition = computed(
+  () => new Map(portrait.value?.scorePolicy?.items.map(item => [item.requirementId, item.points])),
+)
 const canStartEditing = computed(
   () =>
     canCalibrate.value &&
+    !portrait.value?.migrationReview &&
     editing.value === null &&
     deleting.value === null &&
     !saving.value &&
@@ -315,7 +324,11 @@ watch(
       try {
         const current = await jobApi.portrait(jobId, controller.signal)
         if (controller.signal.aborted) return
-        if (!(editing.value || deleting.value) || portrait.value?.changeToken === current?.changeToken)
+        if (
+          !(editing.value || deleting.value) ||
+          (portrait.value?.changeToken === current?.changeToken &&
+            portrait.value?.scorePolicy?.version === current?.scorePolicy?.version)
+        )
           portrait.value = current
         if (current?.refreshing || current?.state === 1 || current?.state === 2)
           timer = setTimeout(() => void load(), 2500)
@@ -387,6 +400,38 @@ function cancelEditing() {
   refresh.value++
 }
 
+function editPolicy() {
+  editing.value = 'scores'
+  saveStatus.value = ''
+  saveError.value = ''
+}
+
+async function savePolicy(
+  body: components['schemas']['UpdateScorePolicy'] | components['schemas']['ConfirmMigration'],
+) {
+  const { jobId, editToken } = props
+  if (saving.value || !portrait.value?.scorePolicy?.canEdit) return
+  const migration = 'migrationDigest' in body
+  saving.value = true
+  saveError.value = ''
+  try {
+    const updated = await (migration
+      ? jobApi.confirmMigration(jobId, body)
+      : jobApi.saveScorePolicy(jobId, body))
+    if (jobId !== props.jobId || editToken !== props.editToken) return
+    portrait.value = updated
+    editing.value = null
+    saveStatus.value = migration ? '历史条件用途已确认。' : '分值已保存，推荐将在同步后按新分值排序。'
+    announcePortraitChange(jobId)
+    refresh.value++
+  } catch (cause) {
+    if (jobId === props.jobId && editToken === props.editToken)
+      saveError.value = jobError(cause, '保存失败，请重新核对岗位版本。')
+  } finally {
+    saving.value = false
+  }
+}
+
 async function saveCondition(condition: JobPortraitEdit) {
   const { jobId, editToken } = props
   const expectedChangeToken = portrait.value?.changeToken
@@ -399,7 +444,12 @@ async function saveCondition(condition: JobPortraitEdit) {
     if (jobId !== props.jobId || editToken !== props.editToken) return
     portrait.value = updated
     finishEditing(previous?.sortOrder)
-    saveStatus.value = updated.changeToken === expectedChangeToken ? '条件未变更。' : '岗位画像已生效。'
+    saveStatus.value =
+      updated.changeToken === expectedChangeToken
+        ? '条件未变更。'
+        : updated.scorePolicy?.state === 'pending'
+          ? '条件已保存，请核对新的分值。'
+          : '条件已保存，推荐将在同步后更新。'
     if (updated.changeToken !== expectedChangeToken) announcePortraitChange(jobId)
     refresh.value++
   } catch (cause) {
@@ -563,9 +613,25 @@ async function deleteCondition(condition: Condition) {
             : '该条件未在当前版本生效。'
         }}
       </p>
+      <JobScorePolicy
+        v-if="portrait?.scorePolicy && portrait.changeToken"
+        :key="portrait.changeToken + '/' + portrait.scorePolicy.version"
+        :policy="portrait.scorePolicy"
+        :token="portrait.changeToken"
+        :migration="portrait.migrationReview"
+        :available="canCalibrate && !editing && !deleting && !submitting && !portrait.refreshing"
+        :busy="saving"
+        :editing="editing === 'scores'"
+        :error="editing === 'scores' || portrait.migrationReview ? saveError : ''"
+        @edit="editPolicy"
+        @save="savePolicy"
+        @migrate="savePolicy"
+        @cancel="cancelEditing"
+      />
       <div v-if="editing === 'new' && canCalibrate" class="portrait-new-editor">
         <JobPortraitConditionEditor
           :types="editableTypes"
+          :definitions="portrait?.factDefinitions"
           :saving="saving"
           :error="saveError"
           @cancel="cancelEditing"
@@ -629,6 +695,7 @@ async function deleteCondition(condition: Condition) {
                       :condition="condition"
                       :field-label="row.label"
                       :types="editableTypes"
+                      :definitions="portrait?.factDefinitions"
                       :saving="saving"
                       :deleting="deleting === condition.id"
                       :error="saveError"
@@ -671,6 +738,12 @@ async function deleteCondition(condition: Condition) {
                             <Delete class="condition-edit" aria-hidden="true" />
                           </button>
                         </template>
+                        <b v-if="pointByCondition.has(condition.id)" class="condition-points"
+                          >{{ pointByCondition.get(condition.id) }} 分</b
+                        >
+                        <small v-else-if="condition.ruleSpec">{{
+                          condition.ruleSpec.purpose === 'recall' ? '仅召回' : '仅核实'
+                        }}</small>
                         <small v-if="condition.projectRequirement" class="condition-qualifier"
                           >项目公共要求</small
                         >
@@ -678,11 +751,29 @@ async function deleteCondition(condition: Condition) {
                           >信息未知可通过</small
                         >
                         <small
+                          v-else-if="condition.policy?.unknownPolicy === 'verify_ongoing'"
+                          class="condition-qualifier"
+                          >在职期间工龄可能达标时保留待核实</small
+                        >
+                        <small
                           v-else-if="block.key === 'hard' && row.kind === 'current_location'"
                           class="condition-qualifier"
                           >任一匹配即可</small
                         >
                       </div>
+                      <details v-if="condition.recallMethods?.length" class="condition-methods">
+                        <summary>
+                          {{ condition.recallMethods.join(' · ') }} · {{ condition.coverageStatus }}
+                        </summary>
+                        <p>{{ condition.ruleSpec?.evidenceRequirement || condition.label }}</p>
+                        <p v-if="condition.ruleSpec?.phrases?.length">
+                          查询词组 · {{ condition.ruleSpec.phrases.join('、') }}
+                        </p>
+                        <p v-if="condition.ruleSpec?.experienceQuery">
+                          经历语义 · {{ condition.ruleSpec.experienceQuery }}
+                        </p>
+                        <p v-if="condition.ruleSpec?.sameRecord">须在同一条记录核实</p>
+                      </details>
                       <div v-if="condition.rule" class="condition-group">
                         <span class="condition-operator"
                           >{{ condition.rule.operator === 'all' ? '全部满足' : '任一满足'
@@ -798,6 +889,21 @@ async function deleteCondition(condition: Condition) {
 </template>
 
 <style scoped>
+.condition-points {
+  color: var(--accent);
+  white-space: nowrap;
+}
+.condition-methods {
+  color: var(--quiet);
+  font-size: var(--font-size-meta);
+  overflow-wrap: anywhere;
+}
+.condition-methods summary {
+  cursor: pointer;
+}
+.condition-methods p {
+  margin: 4px 0 4px 12px;
+}
 .job-portrait {
   --portrait-gutter: clamp(14px, 3.2%, 26px);
   --job-label-width: 8em;

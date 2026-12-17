@@ -27,6 +27,7 @@ def _contains_resume_data(path: str) -> bool:
             "/v1/job-portraits",
             "/v1/talents",
             "/v1/talent-portraits",
+            "/v1/talent-fact-reviews",
             "/v1/knowledge",
             "/v1/recommendations",
         )

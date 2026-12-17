@@ -1,4 +1,7 @@
+import os
+import sys
 from asyncio import to_thread
+from urllib.parse import urlsplit
 
 from pyxxl.executor import JobHandler
 
@@ -75,12 +78,33 @@ def register_business_jobs(handler: JobHandler, service: ResumeService) -> None:
     register_search_jobs(handler, service)
 
 
+def require_foreground() -> None:
+    if (
+        not sys.stdin.isatty()
+        or not sys.stdout.isatty()
+        or (
+            hasattr(os, "tcgetpgrp")
+            and os.tcgetpgrp(sys.stdin.fileno()) != os.getpgrp()
+        )
+    ):
+        raise SystemExit(
+            "本地 Task 需要前台终端。请在仓库根目录手动运行 ./backend/start-local.sh task"
+        )
+
+
 def main() -> None:
     handler = JobHandler()
     handler.register(name="talentRecommendationSmoke")(smoke_job)
     service = None
     try:
         settings = Settings()
+        local = urlsplit(settings.xxl_job_admin_url or "").hostname in {
+            "localhost",
+            "127.0.0.1",
+            "::1",
+        }
+        if local:
+            require_foreground()
         if settings.database_url:
             service = ResumeService(database_engine(settings), settings)
             register_business_jobs(handler, service)
@@ -89,7 +113,11 @@ def main() -> None:
                 JobWorker(JobIntake(service.engine, settings)),
                 JobPortraitWorker(service.engine, settings),
             )
-        run_executor(settings, handler=handler)
+        run_executor(
+            settings,
+            handler=handler,
+            local_engine=service.engine if local and service is not None else None,
+        )
     except MissingSetting as error:
         raise SystemExit(str(error)) from None
     finally:

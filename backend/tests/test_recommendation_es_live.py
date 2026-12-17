@@ -77,7 +77,6 @@ class FilterContracts(unittest.TestCase):
         hits = []
         for owner, values in enumerate(fields, 1):
             row = {
-                "tenant_id": 0,
                 "index_version": OCCUPATIONAL_INDEX_VERSION,
                 "rank_version": RANK_VERSION,
             } | values
@@ -135,7 +134,6 @@ class FilterContracts(unittest.TestCase):
         hits = []
         for owner, fields in people.items():
             row = {
-                "tenant_id": 0,
                 "gate_version": GATE_VERSION,
                 "position_tokens": ["sales"],
             } | fields
@@ -198,7 +196,14 @@ class FilterContracts(unittest.TestCase):
         self.assertEqual(
             list(es_live._contradictions(both, TODAY)),
             [
-                {"range": {"work_months": {"lt": 12}}},
+                {
+                    "bool": {
+                        "filter": [{"range": {"work_months": {"lt": 12}}}],
+                        "must_not": [
+                            {"range": {"ongoing_confirmed_ym": {"lt": 202606}}}
+                        ],
+                    }
+                },
                 {"range": {"work_months": {"gt": 24}}},
             ],
         )
@@ -252,7 +257,6 @@ class LiveRecallTests(unittest.TestCase):
         actions = []
         for owner, fields in people.items():
             doc = {
-                "tenant_id": 0,
                 "talent_id": owner,
                 "active": True,
                 "profile_version": 1,
@@ -263,7 +267,7 @@ class LiveRecallTests(unittest.TestCase):
             } | fields
             _add_birth_bounds(doc, TODAY)
             actions.append(
-                {"_index": self.store.talents, "_id": f"0:{owner}", "_source": doc}
+                {"_index": self.store.talents, "_id": f"{owner}", "_source": doc}
             )
         bulk(self.store.client, actions, refresh=True)
 
@@ -337,7 +341,7 @@ class LiveRecallTests(unittest.TestCase):
                 134: {},
                 135: {"active": False},
                 136: {"next_recheck_on": TODAY.isoformat()},
-                137: {"tenant_id": 1},
+                137: {"retention_until": "2020-01-01"},
             }
         )
         scores, counts = self.recall()
@@ -375,7 +379,6 @@ class LiveRecallTests(unittest.TestCase):
             | {
                 "lexical_terms": ["销售"],
                 "skill_refs": ["crm", "erp"],
-                "tenant_id": 0,
             }
         )
         self.assertEqual(counts.channels, {"skill": 3, "lexical": 2})

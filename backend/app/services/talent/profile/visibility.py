@@ -128,7 +128,7 @@ def current_publications(connection, rows, *, for_directory=False, sources_only=
                 link.is_deleted == 0,
                 r.is_deleted == 0,
                 resume_archive_state.c.confirmed_at.is_not(None),
-                r.status != ResumeStatus.INVALID,
+                r.status != ResumeStatus.FAILED,
             )
         )
     )

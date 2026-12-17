@@ -71,7 +71,17 @@ class RecommendationProjectionTests(unittest.TestCase):
             self.assertTrue(name.startswith(self.prefix + "_"))
             self.client.indices.delete(index=name)
 
-    def _editions(self, connection, today, settings, *, job_ids, talent_ids, live=None):
+    def _editions(
+        self,
+        connection,
+        today,
+        settings,
+        *,
+        job_ids,
+        talent_ids,
+        live=None,
+        observations=None,
+    ):
         return (
             {i: f"job-{v}" for i, v in self.jobs.items() if i in job_ids},
             {i: f"talent-{v}" for i, v in self.people.items() if i in talent_ids},
@@ -80,7 +90,6 @@ class RecommendationProjectionTests(unittest.TestCase):
     def _job(self, connection, owner, today, *, compile_plan=True):
         return {
             "job_id": owner,
-            "tenant_id": 0,
             "ready": False,
             "status": 2,
             "facts_token": self.jobs[owner],
@@ -92,7 +101,6 @@ class RecommendationProjectionTests(unittest.TestCase):
         return {
             i: {
                 "talent_id": i,
-                "tenant_id": 0,
                 "active": False,
                 "generation": self.people[i],
                 "profile_version": self.people[i],
@@ -104,7 +112,7 @@ class RecommendationProjectionTests(unittest.TestCase):
         }
 
     @staticmethod
-    def _segments(conn, docs):
+    def _segments(conn, docs, *, publish_facts=True):
         return {
             i: (
                 {"duties": [{"text": "测试职责"}], "input_state": "insufficient"}
@@ -223,7 +231,7 @@ class RecommendationProjectionTests(unittest.TestCase):
         self.assertEqual(self.refresh()["es_talents"], 1)
         owner = self.store.get(self.store.talents, 11)
         self.assertEqual(owner["experiences"][0]["scope_id"], "scope/11")
-        self.assertTrue(self.client.exists(index=self.store.talents, id="0:11"))
+        self.assertTrue(self.client.exists(index=self.store.talents, id="11"))
 
     def test_manual_job_refresh_cannot_bootstrap_cold_indices(self):
         with self.assertRaisesRegex(RuntimeError, "Job index is not initialized"):
@@ -273,7 +281,26 @@ class RecommendationProjectionTests(unittest.TestCase):
         with self.assertLogs(es_sync.logger, level="WARNING"):
             self.assertGreater(self.refresh()["es_failed"], 0)
         self.assertFalse(self.client.indices.exists(index=self.store.jobs))
-        self.assertEqual(self.store.get(target, "0:71")["facts_token"], 1)
+        self.assertEqual(self.store.get(target, "71")["facts_token"], 1)
+
+    def test_same_daily_batch_for_both_aliases_after_interrupted_build(self):
+        with patch("app.core.search.indices.datetime") as clock:
+            clock.now.return_value = datetime(2026, 12, 16)
+            self.rebuild()
+            job, talent = self.store.jobs, self.store.talents
+            self.assertEqual(
+                self.targets(), [(f"{job}-20261216-001",), (f"{talent}-20261216-001",)]
+            )
+            self.client.indices.create(index=f"{job}-20261216-002")
+            self.rebuild()
+            self.assertEqual(
+                self.targets(), [(f"{job}-20261216-003",), (f"{talent}-20261216-003",)]
+            )
+            clock.now.return_value = datetime(2026, 12, 17)
+            self.rebuild()
+            self.assertEqual(
+                self.targets(), [(f"{job}-20261217-001",), (f"{talent}-20261217-001",)]
+            )
 
     def test_alias_switch_requires_a_complete_build_and_preserves_feedback(self):
         self.rebuild()
@@ -281,13 +308,13 @@ class RecommendationProjectionTests(unittest.TestCase):
         self.client.index(
             index=self.store.feedback,
             id="71:11",
-            document={"tenant_id": 0, "job_id": 71, "talent_id": 11, "verdict": 1},
+            document={"job_id": 71, "talent_id": 11, "verdict": 1},
             refresh=True,
         )
         self.people[11] += 1
         self.jobs[71] += 1
         # Force a strict mapping error inside a real bulk request.
-        self.fetch.side_effect = lambda conn, docs: {
+        self.fetch.side_effect = lambda conn, docs, *, publish_facts: {
             i: {"unexpected_field": "x", "experiences": []} for i in docs
         }
         with self.assertRaises(RuntimeError):

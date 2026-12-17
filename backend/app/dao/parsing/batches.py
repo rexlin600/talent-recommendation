@@ -19,7 +19,6 @@ def resume_batch(connection, batch_key, actor, *, label=None):
     t = parse_task.c
     fields = dict(
         batch_type=ParseBatchType.RESUME,
-        tenant_id=0,
         batch_key=batch_key,
         batch_label=label,
         submitted_at=database_now(connection),
@@ -32,7 +31,6 @@ def resume_batch(connection, batch_key, actor, *, label=None):
         select(t.id)
         .where(
             t.batch_type == ParseBatchType.RESUME,
-            t.tenant_id == 0,
             t.batch_key == batch_key,
             t.is_deleted == 0,
         )
@@ -41,6 +39,7 @@ def resume_batch(connection, batch_key, actor, *, label=None):
 
 
 def add_progress(connection, snapshot_id, *, old=None, new=None):
+    """Return the counted attempt's identity, or None for a superseded attempt."""
     s = parse_snapshot.c
     record = one(
         connection,
@@ -122,3 +121,4 @@ def add_progress(connection, snapshot_id, *, old=None, new=None):
             cancelled_count=counts[_CANCELLED],
         )
     )
+    return record

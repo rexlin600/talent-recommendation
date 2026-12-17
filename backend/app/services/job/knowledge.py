@@ -5,14 +5,12 @@ from collections import defaultdict
 
 from sqlalchemy import JSON, column, select, table
 
+from app.common.util.region_util import MUNICIPALITIES, city_scope_code
 from app.common.util.resume_text_util import resume_lookup_key
 from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError
 from app.models.knowledge import CATALOGS
 from app.services.resume.dictionary import _catalog_entries, _entry_names
-
-_MUNICIPALITIES = {"110000", "120000", "310000", "500000"}
-
 
 _REGION = table(
     "kb_region",
@@ -29,14 +27,9 @@ def work_area_city_code(address):
     """Use the city, including municipalities and province-administered cities."""
     province = address.get("province_code")
     code = address.get("city_code") or address.get("district_code")
-    if not code or province in _MUNICIPALITIES:
+    if not code or province in MUNICIPALITIES:
         return province
-    if len(code) == 6 and code.isdigit():
-        if code[:2] + "0000" in _MUNICIPALITIES:
-            return code[:2] + "0000"
-        if code[2:4] != "90":
-            return code[:4] + "00"
-    return code
+    return city_scope_code(code) or code
 
 
 def job_standard_label(connection, catalog_name, concept_code):
@@ -280,7 +273,7 @@ class JobRegions:
         if not selected:
             return
         province = selected[0]
-        municipality = province["region_code"] in _MUNICIPALITIES
+        municipality = province["region_code"] in MUNICIPALITIES
         city = next(
             (part for part in selected[1:] if part["region_code"].endswith("00")),
             None,

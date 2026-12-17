@@ -12,8 +12,8 @@ from app.models.table_columns import (
 from ._metadata import _ascii, metadata
 from .catalog import _CATALOG_COMMENT, _SUBJECT_TYPE_COMMENT
 
-audit_kb_mapping_review = Table(
-    "audit_kb_mapping_review",
+ops_kb_mapping_review_event = Table(
+    "ops_kb_mapping_review_event",
     metadata,
     primary_id(comment="主键"),
     Column("subject_type", _ascii(24), nullable=False, comment=_SUBJECT_TYPE_COMMENT),
@@ -63,7 +63,7 @@ audit_kb_mapping_review = Table(
 )
 Index(
     "uk_kb_mapping_request_key",
-    audit_kb_mapping_review.c.subject_type,
-    audit_kb_mapping_review.c.request_key,
+    ops_kb_mapping_review_event.c.subject_type,
+    ops_kb_mapping_review_event.c.request_key,
     unique=True,
 )

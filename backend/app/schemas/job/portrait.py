@@ -12,6 +12,8 @@ from app.common.facets import FACETS, facet_for_job_kind
 from app.schemas.common.identifiers import RecordId
 from app.schemas.common.model import ApiModel
 from app.schemas.job.archive import JobNotice
+from app.schemas.job.scoring import ConditionRuleSpec, MigrationReview, ScorePolicy
+from app.schemas.talent.fact_review import FactDefinitionView
 
 PortraitTier = Literal["hard", "preferred", "tag"]
 LegacyPortraitTier = Literal["required", "bonus", "requirement"]
@@ -412,6 +414,9 @@ class JobPortraitAdjustment(ApiModel):
 class JobPortraitEdit(JobPortraitTerm):
     """单项画像条件编辑。"""
 
+    rule_spec: ConditionRuleSpec | None = Field(
+        default=None, description="该要求允许的查询方式和核实依据"
+    )
     condition_id: RecordId | None = Field(default=None, description="岗位画像条件标识")
     tier: PortraitTier = Field(description="条件层级，区分硬性条件、优先条件和加分项")
     priority: PortraitPriority = Field(
@@ -449,8 +454,8 @@ class QualificationPolicy(ApiModel):
     operator: Literal["require", "exclude", "range", "minimum_level"] = Field(
         description="组合条件的运算方式"
     )
-    unknown_policy: Literal["allow", "require_proof"] = Field(
-        description="缺少判断依据时采用的处理策略"
+    unknown_policy: Literal["allow", "require_proof", "verify_ongoing"] = Field(
+        description="缺少判断依据时采用的处理策略，verify_ongoing 仅保留有在职证据且工龄可能达标的待核实人选"
     )
     evidence_scope: Literal["current", "history", "recent"] = Field(
         description="允许使用的证据范围"
@@ -464,6 +469,15 @@ class QualificationPolicy(ApiModel):
 class JobPortraitCondition(_FacetFields):
     """一项生效或已移除的岗位要求。"""
 
+    rule_spec: ConditionRuleSpec | None = Field(
+        default=None, description="已校验的查询范围、条件属性和证据要求"
+    )
+    recall_methods: list[str] = Field(
+        default_factory=list, description="可用于本项条件的召回或核实方式"
+    )
+    coverage_status: str | None = Field(
+        None, description="当前可检索或待补采状态，实际覆盖以本批发布记录为准"
+    )
     project_requirement: bool = Field(default=False, description="项目经历要求")
     policy: QualificationPolicy | None = Field(default=None, description="当前核验策略")
     id: RecordId = Field(description="当前画像条件 ID")
@@ -543,6 +557,16 @@ class JobCalibrationNotice(ApiModel):
 class JobPortraitView(ApiModel):
     """岗位画像、职业目标和可核验条件。"""
 
+    fact_definitions: list[FactDefinitionView] = Field(
+        default_factory=list,
+        description="本版可选的已发布通用事实属性，不包含人才审核数据",
+    )
+    score_policy: ScorePolicy | None = Field(
+        None, description="当前画像版本绑定的岗位评分策略"
+    )
+    migration_review: MigrationReview | None = Field(
+        None, description="切换新版之前需要确认的旧门槛用途变更"
+    )
     calibration_notices: list[JobCalibrationNotice] = Field(
         default_factory=list, description="校准过程中需要提示的事项"
     )

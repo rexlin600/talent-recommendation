@@ -2,7 +2,7 @@
 import { originalFileHref } from '../../api/files'
 import { parsingApi } from '../../api/parsing'
 import { useOperationRecords } from '../../composables/useOperationRecords'
-import { Close, DocumentChecked, Link, Warning } from '@element-plus/icons-vue'
+import { Close, Link } from '@element-plus/icons-vue'
 import { computed, nextTick, onUnmounted, provide, ref, toRaw, useId, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { mappingApi } from '../../api/mappings'
@@ -20,7 +20,6 @@ import ResumeContactVisibility from './ResumeContactVisibility.vue'
 import ResumeMatchValue from './ResumeMatchValue.vue'
 import ResumeTalentReview from './ResumeTalentReview.vue'
 import ResumeTalentPicker from './ResumeTalentPicker.vue'
-import ResumeParseComparison from './ResumeParseComparison.vue'
 import ProfileAction from '../../components/management/ProfileAction.vue'
 import DrawerActions from '../../components/management/DrawerActions.vue'
 import GenderSymbol from '../../components/management/GenderSymbol.vue'
@@ -50,13 +49,19 @@ import {
 import {
   focusResumeTarget,
   resumeChapterForSection,
+  resumeConstructionPathLabel,
   resumeProfileChapters,
   type ResumeChapterKey,
 } from './resumePresentation'
 import { isResumeTagSection } from './resumeTagFields'
 
-const props = defineProps<{ resumeId: string; initialAction?: 'edit' | 'review' | 'source' }>()
-const emit = defineEmits<{ close: []; changed: [] }>()
+const props = defineProps<{
+  resumeId: string
+  initialAction?: 'edit' | 'source'
+  recommendationProof?: string
+  proofOwner?: string
+}>()
+const emit = defineEmits<{ close: []; changed: [id: string, status: ResumeDetail['status']] }>()
 const route = useRoute()
 
 const tabs = [
@@ -67,13 +72,11 @@ const tabs = [
 ] as const
 const titles = {
   edit: '修订简历档案',
-  review: '人工处理',
   cancel: '取消解析',
   link: '更改归属',
 }
 const submitLabels = {
   edit: '保存修订',
-  review: '保存处理决定',
   cancel: '确认取消解析',
   link: '保存归属',
 }
@@ -81,8 +84,6 @@ const submitLabels = {
 type Tab = (typeof tabs)[number]['key']
 type Mode = keyof typeof titles
 type Action = Mode | 'retry' | 'recheck'
-type Decision = '' | 'keep' | 'new' | 'existing' | 'defer' | 'invalid'
-
 const operationReasons = {
   edit: '人工修订',
   retry: '重新解析',
@@ -90,19 +91,11 @@ const operationReasons = {
   cancel: '取消解析',
   link: '更改人才归属',
 }
-const confirmationReasons: Partial<Record<Decision, string>> = {
-  keep: '按当前档案入库，结束待复核的解析冲突',
-  new: '人工确认并新建人才',
-  existing: '人工确认并关联现有人才',
-}
-
 const tab = ref<Tab>('overview')
 const readsParseSource = computed(() => tab.value === 'source' || tab.value === 'evidence')
 const mode = ref<Mode>()
 const operationMode = computed(() => (mode.value === 'edit' ? undefined : mode.value))
-const parseReviewOpen = ref(false)
-const parseReviewButton = ref<HTMLButtonElement>()
-const confirmInDialog = computed(() => operationMode.value === 'review' || operationMode.value === 'link')
+const confirmInDialog = computed(() => operationMode.value === 'link')
 const showsDetail = computed(() => !operationMode.value || confirmInDialog.value)
 const row = ref<ResumeDetail>()
 const loading = ref(false)
@@ -118,7 +111,6 @@ const operationHeadingId = useId()
 const operationPanel = ref<HTMLElement>()
 let operationOpener: HTMLElement | undefined
 const operatorForm = ref<HTMLFormElement>()
-const reviewButton = ref<HTMLButtonElement>()
 const changeOwnerButton = ref<HTMLButtonElement>()
 const detailContent = ref<HTMLElement>()
 const operationAlert = ref<HTMLElement>()
@@ -136,21 +128,9 @@ const editingChapter = computed(() =>
 const inlineSections = computed(() =>
   editingChapter.value ? (resumeChapterForSection(formGroup.value)?.sections ?? []) : [],
 )
-const reason = ref('')
-const reviewedTask = ref('')
-watch(
-  () => row.value?.backfillReviewTaskId,
-  () => {
-    reviewedTask.value = ''
-  },
-)
-const decision = ref<Decision>('')
+const confirmWork = ref(false)
+const linkMode = ref<'existing' | 'new'>('existing')
 const targetTalent = ref<TalentOption>()
-const confirmsArchive = computed(() => Boolean(confirmationReasons[decision.value]))
-const reasonLabel = computed(() => {
-  if (mode.value !== 'review' || !decision.value) return ''
-  return decision.value === 'invalid' ? '无效原因' : '处理说明'
-})
 const operationRevision = ref(0)
 const mainRequest = ref<AbortController>()
 const panelRequest = ref<AbortController>()
@@ -186,13 +166,11 @@ const unmatchedFields = computed(
 const mappingReview = computed(() => summarizeResumeDictionary(dictionaryRows.value))
 const title = computed(() => (operationMode.value === 'cancel' ? titles.cancel : '简历详情'))
 const hasActiveTask = computed(() => row.value?.status === 1 || row.value?.status === 2)
-const canEdit = computed(() => row.value && row.value.status !== 6)
-const canReview = computed(() => Boolean(canEdit.value && !hasActiveTask.value))
-const canChangeOwner = computed(() => canReview.value && Boolean(row.value?.confirmedAt))
-const awaitingOwnership = computed(() => row.value?.status === 5 && !row.value.confirmedAt)
-const canKeepArchive = computed(
-  () => row.value?.status === 5 && Boolean(row.value.confirmedAt && row.value.talentId),
+const canEdit = computed(
+  () => row.value?.status === 3 || (row.value?.status === 4 && !row.value.invalidReason),
 )
+const canChangeOwner = computed(() => row.value?.status === 3)
+const awaitingOwnership = computed(() => canChangeOwner.value && !row.value?.talentId)
 const canRecheck = computed(() =>
   Boolean(
     awaitingOwnership.value &&
@@ -205,18 +183,10 @@ const canRecheck = computed(() =>
 const operationUnavailable = computed(() => {
   if (mode.value === 'link') {
     if (!canChangeOwner.value) return '当前简历无法更改人才归属。'
+    if (linkMode.value === 'new')
+      return profile.value?.basic?.name?.trim() ? '' : '请先在基本信息中补充姓名，再新建人才。'
     if (targetTalent.value && targetTalent.value.id === row.value?.talentId)
       return '所选人才已是当前归属，请选择其他人才。'
-  }
-  if (mode.value !== 'review') return ''
-  if (!canReview.value) return '当前简历无法继续处理，请返回档案查看状态。'
-  if (decision.value === 'defer' && row.value?.status !== 5) return '当前简历已离开待复核列表。'
-  if (decision.value === 'keep' && !canKeepArchive.value)
-    return '当前档案无法直接入库，请核对状态和人才归属。'
-  if (decision.value === 'new' || decision.value === 'existing') {
-    if (!awaitingOwnership.value) return '简历状态或归属已更新，请重新选择处理决定。'
-    if (!operationName.value) return '请先在基本信息中填写姓名。'
-    if (row.value?.talentId && decision.value === 'new') return '请选用当前关联的人才入库。'
   }
   return ''
 })
@@ -225,9 +195,7 @@ const canSubmit = computed(
     !busy.value &&
     !conflict.value &&
     !operationUnavailable.value &&
-    (mode.value !== 'review' || Boolean(decision.value)) &&
-    (!(mode.value === 'link' || (mode.value === 'review' && decision.value === 'existing')) ||
-      Boolean(targetTalent.value)),
+    (mode.value !== 'link' || linkMode.value === 'new' || Boolean(targetTalent.value)),
 )
 const {
   records: operations,
@@ -469,6 +437,73 @@ watch(
   },
 )
 
+// Resolve only inside the current authorized edition. Row order and visible
+// fields can change after a résumé correction, so a saved index is unsafe.
+const proofSections: Record<string, string> = {
+  resume_work_experience: 'work',
+  resume_project_experience: 'projects',
+  resume_education: 'education',
+  resume_certificate: 'certificates',
+  resume_award: 'awards',
+  resume_intent: 'intents',
+  resume_skill: 'skills',
+  resume_language: 'languages',
+  resume_self_evaluation: 'evaluation',
+}
+watch(
+  () =>
+    [
+      row.value,
+      props.recommendationProof ?? route.query.proof,
+      props.proofOwner ?? route.query.fromTalent,
+    ] as const,
+  async ([detail, proof, owner], _, cleanup) => {
+    if (
+      !detail ||
+      detail.id !== props.resumeId ||
+      typeof proof !== 'string' ||
+      props.initialAction ||
+      route.query.mappingField
+    )
+      return
+    leaveMappingFocus()
+    const [revision, resume, table, record, column] = proof.split('/')
+    const section = table && Object.hasOwn(proofSections, table) ? proofSections[table] : undefined
+    if (!section || !record || !column || resume !== detail.id) return
+    if (String(detail.revision) !== revision || (owner && detail.talentId && detail.talentId !== owner)) {
+      mappingNotice.value = '简历版本或人才归属已变化，请重新选岗核对证据。'
+      return
+    }
+    const index = section === 'evaluation' ? 0 : (detail.profileRecordIds?.[section]?.indexOf(record) ?? -1)
+    if (index < 0) {
+      mappingNotice.value = '当前档案中找不到对应的来源记录。'
+      return
+    }
+    let abandoned = false
+    cleanup(() => {
+      abandoned = true
+    })
+    await nextTick()
+    if (abandoned || tab.value !== 'overview') return
+    const prefix = [section, index, ''].join('.')
+    const field = column.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase())
+    const fields = Array.from(
+      detailContent.value?.querySelectorAll<HTMLElement>('[data-resume-field]') ?? [],
+      el => el.dataset.resumeField || '',
+    ).filter(path => path.startsWith(prefix))
+    const exact = fields.find(path => path === prefix + field)
+    if (exact || fields[0] || section === 'intents') {
+      showMappingField(
+        exact || fields[0] || prefix + field,
+        exact ? '已定位到本次推荐的来源字段。' : '已定位到同一条来源记录，请核对本次判断依据。',
+      )
+    } else {
+      mappingNotice.value = '已打开对应版本，当前视图未展示该来源字段。'
+    }
+  },
+  { flush: 'post' },
+)
+
 watch(
   () => [mappingFocus.value, tab.value, evidenceLoading.value, parsedEvidence.value?.attemptId] as const,
   async ([target, activeTab, loadingEvidence]) => {
@@ -498,7 +533,6 @@ watch(
 function reset() {
   leaveMappingFocus()
   mode.value = undefined
-  parseReviewOpen.value = false
   addTarget.value = undefined
   addingTag.value = false
   tab.value = 'overview'
@@ -539,7 +573,6 @@ watch(
     const loaded = await loadDetail()
     if (!loaded || id !== props.resumeId) return
     if (action === 'edit' && canEdit.value) open('edit')
-    if (action === 'review' && canReview.value) open('review')
     if (action === 'source') changeTab('source')
   },
   { immediate: true },
@@ -558,9 +591,7 @@ async function loadPanel(quiet = false) {
     if (request.signal.aborted) return
     const requestedId = mappingFocus.value?.task
     const readable = response.filter(item => item.hasSnapshot === true)
-    const related = readable.find(
-      item => item.id === (requestedId || row.value?.backfillReviewTaskId || row.value?.profileParseTaskId),
-    )
+    const related = readable.find(item => item.id === (requestedId || row.value?.profileParseTaskId))
     if (requestedId && !related) {
       attemptId.value = ''
       parsedEvidence.value = undefined
@@ -677,18 +708,21 @@ watch(attemptId, () => {
   evidenceGroup.value = ''
   void loadEvidence()
 })
-watch([() => row.value?.profileParseTaskId, () => row.value?.backfillReviewTaskId], () => {
-  if (mappingFocus.value?.task || tab.value !== 'evidence') return
-  attemptId.value = ''
-  void loadPanel()
-})
+watch(
+  () => row.value?.profileParseTaskId,
+  () => {
+    if (mappingFocus.value?.task || tab.value !== 'evidence') return
+    attemptId.value = ''
+    void loadPanel()
+  },
+)
 function open(next: Mode, profileSection: keyof ResumeProfile = 'basic') {
   if (!row.value || busy.value) return
   operationOpener = document.activeElement instanceof HTMLElement ? document.activeElement : undefined
   mainRequest.value?.abort()
   loading.value = false
   operationRevision.value = row.value.revision
-  reviewedTask.value = ''
+  confirmWork.value = false
   formGroup.value = profileSection
   inlineSeed.value = next === 'edit' ? copyProfile(profile.value) : {}
   form.value = next === 'edit' ? copyProfile(profile.value) : {}
@@ -700,41 +734,13 @@ function open(next: Mode, profileSection: keyof ResumeProfile = 'basic') {
       ensureResumeSingleton(form.value, chapter)
     }
   }
-  reason.value = ''
-  decision.value = ''
+  linkMode.value = 'existing'
   targetTalent.value = undefined
   conflict.value = false
   refreshedConflict.value = false
   message.value = ''
   error.value = ''
   mode.value = next
-}
-
-function openParseReview() {
-  if (busy.value || mode.value || row.value?.status !== 5 || !row.value.backfillReviewTaskId) return
-  message.value = ''
-  parseReviewOpen.value = true
-}
-
-async function closeParseReview(refresh: boolean) {
-  parseReviewOpen.value = false
-  if (refresh && (await loadDetail(true))) emit('changed')
-}
-
-function reparseReviewSaved(result: ResumeDetail) {
-  if (result.id !== props.resumeId) return
-  parseReviewOpen.value = false
-  mainRequest.value?.abort()
-  row.value = result
-  changeTab('overview')
-  message.value = '解析冲突已复核，简历已入库。'
-  emit('changed')
-  void nextTick(() => {
-    detailContent.value
-      ?.closest('.resume-detail')
-      ?.querySelector<HTMLButtonElement>('.drawer-tabs > button[aria-pressed="true"]')
-      ?.focus({ preventScroll: true })
-  })
 }
 
 function addSections(chapter: (typeof resumeProfileChapters)[number]): ResumeCollection[] {
@@ -843,7 +849,6 @@ function closeDrawer() {
 function closeOperation() {
   const chapter = editingChapter.value
   const focusedAction = addingTag.value ? '.chapter-add-button' : '.chapter-edit-button'
-  const operation = mode.value
   const panel = operationPanel.value
   const dialog = panel instanceof HTMLDialogElement ? panel : undefined
   const drawer = dialog?.closest('.resume-detail')
@@ -858,7 +863,7 @@ function closeOperation() {
   refreshedConflict.value = false
   if (dialog)
     void nextTick(() => {
-      const trigger = operation === 'review' ? reviewButton.value : changeOwnerButton.value
+      const trigger = changeOwnerButton.value
       const destination =
         opener?.isConnected && drawer?.contains(opener)
           ? opener
@@ -903,6 +908,7 @@ function useUpdatedRevision() {
     inlineSeed.value = latest
   }
   operationRevision.value = row.value.revision
+  confirmWork.value = false
   conflict.value = false
   refreshedConflict.value = false
   error.value = ''
@@ -912,18 +918,8 @@ async function submit(current: Action | undefined = mode.value, draft = form.val
   if (!current || !row.value || busy.value) return
   const direct = current === 'retry' || current === 'recheck'
   if (!direct && !canSubmit.value) return
-  if (current === 'retry' && (!canEdit.value || hasActiveTask.value)) return
+  if (current === 'retry' && hasActiveTask.value) return
   if (current === 'recheck' && !canRecheck.value) return
-  const reviewDecision = decision.value
-  const confirms = current === 'review' && confirmsArchive.value
-  const description =
-    current === 'review'
-      ? reason.value.trim() || confirmationReasons[reviewDecision]
-      : operationReasons[current]
-  if (!description) {
-    error.value = '请填写处理说明。'
-    return
-  }
   if (current === 'edit') {
     const issue = resumeProfileIssue(draft)
     if (issue) {
@@ -931,8 +927,10 @@ async function submit(current: Action | undefined = mode.value, draft = form.val
       return
     }
   }
+  const creating = current === 'link' && linkMode.value === 'new'
+  const wasUnassigned = awaitingOwnership.value
   const body = {
-    reason: description,
+    reason: creating ? '从当前简历新建人才并关联' : operationReasons[current],
     expectedRevision: direct ? row.value.revision : operationRevision.value,
   }
   const id = props.resumeId
@@ -946,45 +944,33 @@ async function submit(current: Action | undefined = mode.value, draft = form.val
       result = await resumeApi.saveProfile(id, {
         ...body,
         profile: draft,
-        reviewedParseTaskId: reviewedTask.value || undefined,
+        confirmWork: editingChapter.value === 'work' && confirmWork.value,
       })
     else if (current === 'retry')
       result = await parsingApi.retry<'resume'>(id, { ...body, purpose: 'resume' })
     else if (current === 'cancel') result = await parsingApi.cancelParse('resume', id, body)
     else if (current === 'recheck') result = await talentOwnershipApi.recheck(id, body)
-    else if (current === 'link') {
+    else if (creating) result = await talentOwnershipApi.link(id, { ...body, mode: 'new' })
+    else {
       if (!targetTalent.value) return
       result = await talentOwnershipApi.link(id, { ...body, talentId: targetTalent.value.id })
-    } else if (reviewDecision === 'keep' || reviewDecision === 'new') {
-      result = await resumeApi.saveProfile(id, {
-        ...body,
-        decision: 'confirm',
-        talent: { mode: reviewDecision },
-      })
-    } else if (reviewDecision === 'existing') {
-      if (!targetTalent.value) return
-      result = await resumeApi.saveProfile(id, {
-        decision: 'confirm',
-        ...body,
-        talent: { mode: 'existing', talentId: targetTalent.value.id, fromCandidate: false },
-      })
-    } else if (reviewDecision === 'invalid')
-      result = await resumeApi.saveProfile(id, { ...body, decision: 'invalidate' })
-    else result = await resumeApi.saveProfile(id, { ...body, decision: 'retain' })
+    }
     if (id !== props.resumeId) return
     row.value = result
     closeOperation()
-    emit('changed')
+    emit('changed', id, result.status)
     const outcome = {
       edit: '简历资料已保存。',
-      review: '处理结果已保存。',
       retry: '解析任务已提交。',
       cancel: '解析任务已取消。',
       recheck: '重新匹配人才已完成。',
-      link: '人才归属已更新。',
+      link: creating ? '已新建人才并关联当前简历。' : '人才归属已更新。',
     }
-    message.value = confirms ? '简历已入库。' : outcome[current]
-    if (confirms || (current !== 'review' && current !== 'link')) {
+    message.value = outcome[current]
+    if (wasUnassigned && (current === 'edit' || current === 'recheck') && result.talentId) {
+      message.value = ownershipMessage(current === 'edit' ? '简历资料已保存' : '匹配完成', result)
+    }
+    if (current !== 'link') {
       const destination: Tab = current === 'retry' || current === 'cancel' ? 'source' : 'overview'
       if (destination === tab.value && destination === 'source') void loadPanel()
       tab.value = destination
@@ -1030,11 +1016,20 @@ async function downloadOriginal() {
   }
 }
 
+function ownershipMessage(action: string, result: ResumeDetail) {
+  const label = resumeConstructionPathLabel(result.talentConstructionPath, result.talentOutcome)
+  return action + '，已' + (label || '关联人才') + '。'
+}
+
 const poll = setInterval(async () => {
   if (document.hidden || mode.value || busy.value || !hasActiveTask.value) return
   const previous = row.value?.status
+  const previousOwner = row.value?.talentId
   const result = await loadDetail(true)
-  if (result && result.status !== previous) emit('changed')
+  if (result?.status === 3 && !previousOwner && result.talentId) {
+    message.value = ownershipMessage('解析完成', result)
+  }
+  if (result && result.status !== previous) emit('changed', result.id, result.status)
   if (readsParseSource.value && result) void loadPanel(true)
 }, 3500)
 
@@ -1060,7 +1055,7 @@ onUnmounted(() => {
       >
         {{ item.label }}
       </button>
-      <DrawerActions v-if="canEdit && mode !== 'edit'" label="档案操作">
+      <DrawerActions v-if="row && mode !== 'edit'" label="档案操作">
         <button
           v-if="hasActiveTask"
           type="button"
@@ -1080,17 +1075,6 @@ onUnmounted(() => {
           重新解析
         </button>
         <button
-          v-if="canReview"
-          ref="reviewButton"
-          type="button"
-          class="register-button"
-          aria-haspopup="dialog"
-          :disabled="busy"
-          @click="open('review')"
-        >
-          {{ titles.review }}
-        </button>
-        <button
           v-if="canChangeOwner"
           ref="changeOwnerButton"
           type="button"
@@ -1099,7 +1083,7 @@ onUnmounted(() => {
           :disabled="busy"
           @click="open('link')"
         >
-          {{ titles.link }}
+          {{ awaitingOwnership ? '关联人才' : titles.link }}
         </button>
       </DrawerActions>
     </template>
@@ -1119,10 +1103,10 @@ onUnmounted(() => {
     >
       <header v-if="confirmInDialog" class="drawer-header dialog-header">
         <div class="overlay-heading">
-          <span class="overlay-heading-icon" aria-hidden="true"
-            ><component :is="operationMode === 'review' ? DocumentChecked : Link"
-          /></span>
-          <h2 :id="operationHeadingId" class="type-title">{{ titles[operationMode] }}</h2>
+          <span class="overlay-heading-icon" aria-hidden="true"><Link /></span>
+          <h2 :id="operationHeadingId" class="type-title">
+            {{ awaitingOwnership && operationMode === 'link' ? '关联人才' : titles[operationMode] }}
+          </h2>
         </div>
         <button
           type="button"
@@ -1148,7 +1132,7 @@ onUnmounted(() => {
           <span class="resume-operation-initial" aria-hidden="true">{{ operationInitial }}</span>
           <dl>
             <div>
-              <dt>{{ mode === 'review' ? '候选人' : '当前简历' }}</dt>
+              <dt>当前简历</dt>
               <dd>{{ operationName || '待补录姓名' }}</dd>
             </div>
             <div>
@@ -1157,51 +1141,41 @@ onUnmounted(() => {
             </div>
           </dl>
         </div>
-        <template v-if="mode === 'review'">
-          <p v-if="!profile" class="secondary">暂无结构化资料，可先修订简历。</p>
-          <label class="form-field"
-            ><span>处理决定</span>
-            <select v-model="decision" required :disabled="busy">
-              <option value="" disabled>请选择处理决定</option>
-              <option v-if="canKeepArchive" value="keep">直接入库</option>
-              <option v-if="awaitingOwnership && !row.talentId" value="new">新建人才并入库</option>
-              <option v-if="awaitingOwnership" value="existing">关联现有人才并入库</option>
-              <option value="defer" :disabled="row.status !== 5">保留待复核</option>
-              <option value="invalid">标记无效</option>
-            </select>
-          </label>
-          <p v-if="decision === 'keep'" class="drawer-note">
-            以当前档案入库，保留已确认的资料和人才归属。
-            <template v-if="row.backfillReviewTaskId">待复核的重新解析冲突将一并结案。</template>
-          </p>
-          <p v-if="decision === 'invalid'" class="inline-error operation-warning" role="status">
-            <Warning aria-hidden="true" />标记后停止解析，并解除当前人才归属。
-          </p>
-        </template>
-        <ResumeTalentPicker
-          v-if="mode === 'link'"
-          v-model="targetTalent"
-          :current-id="row.talentId"
-          :busy="busy"
-        />
-        <ResumeTalentPicker
-          v-if="mode === 'review' && decision === 'existing'"
-          v-model="targetTalent"
-          :busy="busy"
-        />
-
-        <label v-if="reasonLabel" class="form-field"
-          ><span>{{ reasonLabel }}{{ confirmsArchive ? '（选填）' : ' *' }}</span>
-          <textarea
-            v-model="reason"
-            :aria-label="reasonLabel"
-            :disabled="busy"
-            maxlength="1000"
-            :required="!confirmsArchive"
-            rows="3"
-            placeholder="填写本次操作的依据"
+        <template v-if="mode === 'link'">
+          <div class="ownership-options" role="group" aria-label="归属方式">
+            <button
+              type="button"
+              :aria-pressed="linkMode === 'existing'"
+              :disabled="busy"
+              @click="linkMode = 'existing'"
+            >
+              关联已有人才
+            </button>
+            <button
+              type="button"
+              :aria-pressed="linkMode === 'new'"
+              :disabled="busy"
+              @click="linkMode = 'new'"
+            >
+              新建人才
+            </button>
+          </div>
+          <ResumeTalentPicker
+            v-if="linkMode === 'existing'"
+            v-model="targetTalent"
+            :current-id="row.talentId"
+            :busy="busy"
           />
-        </label>
+          <div v-else class="new-talent-note">
+            <p>将以当前简历创建人才档案，并将这份简历设为主简历。</p>
+            <p v-if="row.talentId" class="ownership-warning">
+              这份简历将从原人才档案移出，其他简历的归属保持不变。
+            </p>
+            <p v-else-if="row.matchCandidates?.length" class="ownership-warning">
+              已找到 {{ row.matchCandidates.length }} 位候选人才，请确认没有重复档案。
+            </p>
+          </div>
+        </template>
         <section v-if="conflict" ref="conflictAlert" class="detail-section" role="alert" tabindex="-1">
           <h3>简历已更新</h3>
           <p v-if="error" class="inline-error">{{ error }}</p>
@@ -1228,55 +1202,24 @@ onUnmounted(() => {
       </form>
       <footer v-if="confirmInDialog" class="drawer-footer dialog-footer">
         <button type="button" class="register-button" :disabled="busy" @click="closeOperation">取消</button>
-        <button
-          type="submit"
-          :form="operationId"
-          class="register-button primary"
-          :disabled="!canSubmit"
-          :class="{ 'operation-danger': mode === 'review' && decision === 'invalid' }"
-        >
-          {{ mode === 'review' && confirmsArchive ? '确认入库' : submitLabels[operationMode] }}
+        <button type="submit" :form="operationId" class="register-button primary" :disabled="!canSubmit">
+          {{ linkMode === 'new' ? '新建并关联' : submitLabels[operationMode] }}
         </button>
       </footer>
     </component>
 
     <div v-if="row && showsDetail" ref="detailContent" class="drawer-stack">
       <p
-        v-if="row.status === 5 && row.backfillReviewTaskId"
-        class="drawer-note resume-conflict-notice"
-        data-tone="warning"
-      >
-        <span>{{ row.issue || '解析字段存在冲突，请在原文与证据中复核。' }}</span>
-        <button
-          v-if="mode !== 'edit'"
-          ref="parseReviewButton"
-          type="button"
-          class="text-button"
-          aria-haspopup="dialog"
-          :disabled="busy || Boolean(mode)"
-          @click="openParseReview"
-        >
-          查看解析对比
-        </button>
-      </p>
-      <p
-        v-else-if="row.invalidReason || row.issue"
+        v-if="row.issue || row.invalidReason"
         class="drawer-note"
-        :class="{ 'inline-error': row.status === 4 || row.status === 6 }"
+        :class="{ 'inline-error': row.status === 4 }"
       >
-        {{ row.invalidReason || row.issue }}
+        {{ row.issue || row.invalidReason }}
       </p>
       <p v-if="row.status === 3 && row.latestTask?.status === 4" class="drawer-note">
         最新一次重新解析失败。{{ row.latestTask.failureReason }}
       </p>
       <p v-if="mappingNotice" role="status" class="drawer-note">{{ mappingNotice }}</p>
-      <ResumeParseComparison
-        v-if="parseReviewOpen"
-        :resume-id="row.id"
-        :opener="parseReviewButton"
-        @close="closeParseReview"
-        @saved="reparseReviewSaved"
-      />
       <ResumeTalentReview
         v-if="
           tab === 'overview' &&
@@ -1392,14 +1335,12 @@ onUnmounted(() => {
             @submit.prevent="submit()"
           >
             <fieldset :disabled="busy" class="inline-profile-fields">
-              <label v-if="row.status === 5 && row.backfillReviewTaskId" class="drawer-note">
-                <input
-                  v-model="reviewedTask"
-                  type="checkbox"
-                  :true-value="row.backfillReviewTaskId"
-                  false-value=""
-                />
-                已核对本次解析的全部冲突，以本次保存的档案为准
+              <label
+                v-if="chapter.key === 'work' && row.confirmedAt && form.work?.some(w => w.isOngoing)"
+                class="drawer-note"
+              >
+                <input v-model="confirmWork" type="checkbox" />
+                已核实仍在职，保存时将累计工龄更新至今天
               </label>
               <section v-if="conflict" ref="conflictAlert" class="detail-section" role="alert" tabindex="-1">
                 <h4>简历已更新</h4>
@@ -1667,6 +1608,36 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.ownership-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 3px;
+  border: 1px solid var(--overlay-border);
+  border-radius: 9px;
+  background: var(--overlay-muted);
+}
+.ownership-options button {
+  min-height: 36px;
+  padding: 4px 8px;
+  border: none;
+  border-radius: 6px;
+  color: var(--quiet);
+  background: transparent;
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-semibold);
+}
+.ownership-options button[aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--paper);
+  box-shadow: 0 1px 3px rgb(23 60 50 / 12%);
+}
+.new-talent-note p {
+  margin: 0;
+}
+.new-talent-note .ownership-warning {
+  margin-top: 8px;
+  color: var(--candidate-orange);
+}
 .resume-operation-summary {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);

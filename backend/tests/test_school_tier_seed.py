@@ -25,8 +25,8 @@ class SchoolTierSeedTests(unittest.TestCase):
         with engine.begin() as db:
             db.exec_driver_sql("CREATE TEMPORARY TABLE seed_school LIKE kb_school")
             db.exec_driver_sql(
-                "INSERT INTO seed_school (school_code, school_name, country_code, qs_rank) "
-                "VALUES ('OLD', '已有院校', 'CN', '10')"
+                "INSERT INTO seed_school (id, school_code, school_name, country_code, qs_rank) "
+                "VALUES (999999999, 'OLD', '已有院校', 'CN', '10')"
             )
             db.exec_driver_sql(insert)
             self.assertEqual(

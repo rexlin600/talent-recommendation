@@ -4,8 +4,8 @@ from dataclasses import dataclass
 
 from sqlalchemy import Engine
 
-from app.core.config import Settings
 from app.common.util.language_kind import canonical_language_kind
+from app.core.config import Settings
 from app.dao.knowledge import directory
 from app.dao.knowledge.mapping_review import mapping_groups, mapping_occurrences
 from app.dao.knowledge.regions import region_options
@@ -25,6 +25,9 @@ from app.schemas.knowledge.directory import (
     TermHistory,
 )
 from app.schemas.knowledge.management import (
+    CandidateBatchDecision,
+    CandidateBatchPreview,
+    CandidateBatchPreviewResult,
     ChangeTerm,
     CreateEntry,
     DirectoryQuery,
@@ -52,7 +55,12 @@ from app.schemas.knowledge.skill_candidates import (
     SkillDecision,
     SkillDecisionReceipt,
 )
-from app.services.knowledge import catalog_review, management, monitor
+from app.services.knowledge import (
+    candidate_batches,
+    catalog_review,
+    management,
+    monitor,
+)
 from app.services.knowledge.mapping_catalog import (
     catalog_transaction,
     populate_mapping_suggestions,
@@ -61,6 +69,29 @@ from app.services.knowledge.mapping_catalog import (
 from app.services.knowledge.mapping_review import MappingReviewService
 from app.services.knowledge.skill_review import decide_skill, skill_candidates
 from app.services.resume.archive import ArchiveService
+
+
+def _validated_directory(params: DirectoryQuery) -> DirectoryQuery:
+    if params.reference and not params.catalog:
+        raise BusinessError(ErrorCode.INVALID_REQUEST, "请先选择精确定位的知识库")
+    if params.evidence and (not params.catalog or params.state != "3"):
+        raise BusinessError(ErrorCode.INVALID_REQUEST, "按原文筛选时请选择知识库和待确认状态")
+    if params.source and params.catalog not in {"position", "industry"}:
+        raise BusinessError(ErrorCode.INVALID_REQUEST, "按渠道来源筛选时请选择职位库或行业库")
+    if params.skill_kind and params.catalog != "skill":
+        raise BusinessError(
+            ErrorCode.INVALID_REQUEST, "按技能类别筛选时请选择技能库"
+        )
+    if (params.language_scope or params.language_usage or params.language_tag) and params.catalog != "language":
+        raise BusinessError(ErrorCode.INVALID_REQUEST, "请先选择语言库")
+    if params.language_kind:
+        kind = canonical_language_kind(params.language_kind)
+        if params.catalog != "language" or kind is None:
+            raise BusinessError(ErrorCode.INVALID_REQUEST, "请选择语言库中的有效语种")
+        params = params.model_copy(update={"language_kind": kind})
+    if params.parent_code and params.catalog not in HIERARCHIES:
+        raise BusinessError(ErrorCode.INVALID_REQUEST, "请选择支持上下级关系的词库")
+    return params
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,21 +109,7 @@ class KnowledgeService:
             )
 
     def list_directory(self, params: DirectoryQuery) -> DirectoryResult:
-        if params.source and params.catalog not in {"position", "industry"}:
-            raise BusinessError(ErrorCode.INVALID_REQUEST, "按渠道来源筛选时请选择职位库或行业库")
-        if params.skill_kind and params.catalog != "skill":
-            raise BusinessError(
-                ErrorCode.INVALID_REQUEST, "按技能类别筛选时请选择技能库"
-            )
-        if (params.language_scope or params.language_usage or params.language_tag) and params.catalog != "language":
-            raise BusinessError(ErrorCode.INVALID_REQUEST, "请先选择语言库")
-        if params.language_kind:
-            kind = canonical_language_kind(params.language_kind)
-            if params.catalog != "language" or kind is None:
-                raise BusinessError(ErrorCode.INVALID_REQUEST, "请选择语言库中的有效语种")
-            params = params.model_copy(update={"language_kind": kind})
-        if params.parent_code and params.catalog not in HIERARCHIES:
-            raise BusinessError(ErrorCode.INVALID_REQUEST, "请选择支持上下级关系的词库")
+        params = _validated_directory(params)
         with self.engine.connect() as connection:
             return DirectoryResult.model_validate(
                 directory.directory(
@@ -121,6 +138,8 @@ class KnowledgeService:
             ]
 
     def sources(self, params: SourcesQuery) -> DirectorySources:
+        if params.candidate_reference and (params.catalog != "skill" or params.grouped or params.term_summary):
+            raise BusinessError(ErrorCode.INVALID_REQUEST, "技能候选来源须逐条查看")
         if params.term_summary and (
             params.grouped or params.status not in {"pending", "mapped", "ignored"}
         ):
@@ -144,7 +163,9 @@ class KnowledgeService:
                 directory.sources(
                     connection,
                     params,
-                    monitor.current_sources(connection, params.catalog),
+                    monitor.current_sources(
+                        connection, params.catalog, catalogs=params.catalogs
+                    ),
                 )
             )
 
@@ -190,6 +211,7 @@ class KnowledgeService:
                 params.q,
                 params,
                 education_level=params.education_level,
+                skill_kind=params.skill_kind,
             )
 
     def decide_mapping(self, body: MappingDecision) -> MappingReceipt:
@@ -228,4 +250,14 @@ class KnowledgeService:
                     conflicts.append(SkillBatchConflict(code=code, reason=str(exc)))
                 else:
                     applied += 1
-        return BatchSkillDecisionReceipt(applied=applied, conflicts=conflicts)
+        return BatchSkillDecisionReceipt(applied=applied, skipped=len(conflicts), conflicts=conflicts)
+
+    def preview_candidate_batch(self, body: CandidateBatchPreview) -> CandidateBatchPreviewResult:
+        with self.engine.begin() as connection:
+            return candidate_batches.preview(
+                connection, _validated_directory(body.directory_query()), body.action, self.archive.actor
+            )
+
+    def review_candidate_batch(self, body: CandidateBatchDecision) -> BatchSkillDecisionReceipt:
+        with self.engine.connect() as connection, catalog_transaction(connection, body.catalog):
+            return candidate_batches.decide(connection, body, self.archive.actor)

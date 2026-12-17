@@ -79,7 +79,7 @@ def report(c, truth):
         text("""
         SELECT SHA2(CONCAT_WS('/',subject_type,subject_id,path),256) as case_key,
                source_hash,catalog,term_key,status,reference,auto_revision
-        FROM audit_kb_mapping_occurrence
+        FROM ops_kb_mapping_occurrence
         WHERE is_active=1 AND review_id IS NULL AND path NOT LIKE 'mention.%'
     """)
     ).mappings()
@@ -136,7 +136,7 @@ def replay_bound_jobs(c):
           AND t.catalog IN ('skill','function','industry','position')
           AND COALESCE(t.concept_ref,t.concept_code) IS NOT NULL
           AND NOT EXISTS (
-              SELECT 1 FROM audit_kb_mapping_occurrence o
+              SELECT 1 FROM ops_kb_mapping_occurrence o
               WHERE o.job_requirement_term_id=t.id AND o.auto_revision IS NOT NULL
           )
     """)

@@ -19,7 +19,6 @@ CREATE TABLE `sys_operation_log` (
 CREATE TABLE `parse_task` (
   `id` bigint NOT NULL AUTO_INCREMENT COMMENT '解析批次主键',
   `batch_type` tinyint unsigned NOT NULL COMMENT '批次类型 1 简历、2 岗位',
-  `tenant_id` bigint unsigned NOT NULL DEFAULT '0' COMMENT '租户 ID',
   `batch_key` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '上传幂等键，单份录入可为空',
   `batch_status` tinyint unsigned NOT NULL DEFAULT '1' COMMENT '批次状态 1 已提交、2 处理中、3 全部成功、4 全部失败、5 部分成功或有取消、6 全部取消',
   `total_count` int unsigned NOT NULL DEFAULT '0' COMMENT '计入批次的输入数',
@@ -36,8 +35,8 @@ CREATE TABLE `parse_task` (
   `is_deleted` bigint unsigned NOT NULL DEFAULT '0' COMMENT '删除标记 0 未删除、正整数 已删除',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_parse_task_type_id` (`batch_type`,`id`),
-  UNIQUE KEY `uk_parse_task_key` (`batch_type`,`tenant_id`,`batch_key`),
-  KEY `idx_parse_task_submitted` (`batch_type`,`tenant_id`,`is_deleted`,`submitted_at`,`id`),
+  UNIQUE KEY `uk_parse_task_key` (`batch_type`,`batch_key`),
+  KEY `idx_parse_task_submitted` (`batch_type`,`is_deleted`,`submitted_at`,`id`),
   CONSTRAINT `ck_parse_task_type` CHECK ((`batch_type` in (1,2)))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='简历与岗位的解析批次任务';
 

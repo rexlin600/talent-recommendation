@@ -99,12 +99,13 @@ class ResumeIdentityEvidenceTests(unittest.TestCase):
         archive = ArchiveService(Mock(), settings)
         dao = Mock()
         attempt = 12
-        row = {"profile_parse_task_id": attempt}
+        row = {"id": 56, "profile_parse_task_id": attempt}
         original = self.profile.model_copy(
             update={"contacts": self.profile.contacts[:1]}
         )
         evidence = archive.crypto.encrypt_parse_evidence(attempt, [NAME, CONTACT])
         snapshot = {
+            "id": attempt,
             "raw_text": RAW,
             "parsed_json": {
                 "evidence_cipher": evidence,
@@ -112,7 +113,7 @@ class ResumeIdentityEvidenceTests(unittest.TestCase):
                 "warnings": [REVIEW_PROOF],
             },
         }
-        dao.snapshot.return_value = snapshot
+        dao.latest_successful_snapshot.return_value = snapshot
         verified, eligible = archive._current_identity_input(dao, row, self.profile)
         self.assertFalse(eligible)
         self.assertEqual(len(verified.contacts), 1)
@@ -125,6 +126,17 @@ class ResumeIdentityEvidenceTests(unittest.TestCase):
         verified, eligible = archive._current_identity_input(dao, row, self.profile)
         self.assertTrue(eligible)
         self.assertEqual(len(verified.contacts), 1)
+
+        # A late, unmapped completion cannot supply identity evidence for this archive.
+        dao.latest_successful_snapshot.return_value = {
+            "id": attempt + 1,
+            "parsed_json": {"backfill": {"previousProfileTaskId": "9", "paths": {}}},
+            "raw_text": None,
+        }
+        dao.snapshot.return_value = snapshot
+        _, eligible = archive._current_identity_input(dao, row, self.profile)
+        self.assertTrue(eligible)
+        dao.snapshot.assert_called_once_with(attempt)
 
 
 @unittest.skipUnless(
@@ -142,6 +154,7 @@ class ResumeIdentityReparseTests(unittest.TestCase):
     detail = fixture.detail
     action = fixture.action
     facts = fixture.facts
+    upload_profile = fixture.upload_profile
     submit = fixture.submit
     process = fixture.process
     rows = fixture.rows

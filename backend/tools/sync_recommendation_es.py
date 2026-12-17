@@ -23,11 +23,22 @@ def main():
         action="store_true",
         help="Import pre-ES receipts and feedback once.",
     )
+    parser.add_argument(
+        "--job-talent-only",
+        action="store_true",
+        help="Publish only the paired job and talent indices, leaving independent resume/history data unchanged.",
+    )
     args = parser.parse_args()
+    if args.history and args.job_talent_only:
+        parser.error("--job-talent-only cannot be combined with --history")
     settings = Settings()
     engine = database_engine(settings)
     try:
-        counts = sync_resume(engine, settings, rebuild=args.rebuild)
+        counts = (
+            {}
+            if args.job_talent_only
+            else sync_resume(engine, settings, rebuild=args.rebuild)
+        )
         counts.update(sync(engine, settings, rebuild=args.rebuild))
         if args.history:
             from app.services.recommendation.es_windows import import_history

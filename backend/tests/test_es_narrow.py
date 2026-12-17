@@ -160,7 +160,7 @@ class NarrowPITTests(unittest.TestCase):
             if owner == 13:
                 light.pop("rank_input")
             actions.append(
-                {"_index": store.talents, "_id": f"0:{owner}", "_source": light | proof}
+                {"_index": store.talents, "_id": f"{owner}", "_source": light | proof}
             )
 
         add(1, outside=True, duty="会员卡销售", **overlap)
