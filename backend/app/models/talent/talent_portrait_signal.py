@@ -58,7 +58,7 @@ talent_portrait_signal = Table(
     Column(
         "catalog_type",
         mysql.VARCHAR(32, charset="ascii", collation="ascii_bin"),
-        comment="关联词库类型：school 院校、major 专业、company 企业、industry 行业、position 职位、function 职能、skill 技能、language 语言、region 地区、certificate 证书、experience 经历标签、NULL 不关联词库",
+        comment="关联词库类型：school 院校、major 专业、company 企业、industry 行业、position 职位、skill 技能、language 语言、region 地区、certificate 证书、experience 经历标签、NULL 不关联词库",
     ),
     Column(
         "concept_code",
@@ -105,7 +105,7 @@ talent_portrait_signal = Table(
         nullable=False,
         comment="信号发布状态 published 已发布、context 上下文",
     ),
-    Column("relevance", mysql.DECIMAL(4, 3), comment="信号与所属经历或职能的相关度"),
+    Column("relevance", mysql.DECIMAL(4, 3), comment="信号与所属经历的相关度"),
     Column("confidence", mysql.DECIMAL(4, 3), comment="信号判断的可信度"),
     *audit_columns(),
     UniqueConstraint(

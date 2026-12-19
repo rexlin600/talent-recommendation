@@ -280,16 +280,6 @@
                 }
               }
             },
-            "expected_function": {
-              "type": "text",
-              "analyzer": "smartcn",
-              "fields": {
-                "exact": {
-                  "type": "keyword",
-                  "ignore_above": 512
-                }
-              }
-            },
             "expected_city_code": {
               "type": "keyword",
               "ignore_above": 512
@@ -299,10 +289,6 @@
               "ignore_above": 512
             },
             "expected_industry_concept_code": {
-              "type": "keyword",
-              "ignore_above": 512
-            },
-            "expected_function_concept_code": {
               "type": "keyword",
               "ignore_above": 512
             },
@@ -410,25 +396,11 @@
                 }
               }
             },
-            "function_name": {
-              "type": "text",
-              "analyzer": "smartcn",
-              "fields": {
-                "exact": {
-                  "type": "keyword",
-                  "ignore_above": 512
-                }
-              }
-            },
             "position_concept_code": {
               "type": "keyword",
               "ignore_above": 512
             },
             "industry_concept_code": {
-              "type": "keyword",
-              "ignore_above": 512
-            },
-            "function_concept_code": {
               "type": "keyword",
               "ignore_above": 512
             },
@@ -540,25 +512,11 @@
                 }
               }
             },
-            "function_name": {
-              "type": "text",
-              "analyzer": "smartcn",
-              "fields": {
-                "exact": {
-                  "type": "keyword",
-                  "ignore_above": 512
-                }
-              }
-            },
             "position_concept_code": {
               "type": "keyword",
               "ignore_above": 512
             },
             "industry_concept_code": {
-              "type": "keyword",
-              "ignore_above": 512
-            },
-            "function_concept_code": {
               "type": "keyword",
               "ignore_above": 512
             },
@@ -910,6 +868,16 @@
           "type": "keyword",
           "ignore_above": 1024
         },
+        "recall_tie": {
+          "type": "long"
+        },
+        "coverage_keys": {
+          "type": "keyword"
+        },
+        "verification_bytes": {
+          "type": "integer",
+          "index": false
+        },
         "born_from": {
           "type": "date"
         },
@@ -996,6 +964,20 @@
               "ignore_above": 1024
             },
             "source_hash": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "previous": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "following": {
               "type": "keyword",
               "ignore_above": 1024
             },
@@ -1332,17 +1314,11 @@
               "type": "keyword",
               "ignore_above": 1024
             },
-            "function": {
-              "type": "text",
-              "analyzer": "smartcn",
-              "fields": {
-                "keyword": {
-                  "type": "keyword",
-                  "ignore_above": 1024
-                }
-              }
+            "role_codes": {
+              "type": "keyword",
+              "ignore_above": 1024
             },
-            "function_code": {
+            "industry_codes": {
               "type": "keyword",
               "ignore_above": 1024
             },
@@ -1478,6 +1454,46 @@
           "type": "nested",
           "dynamic": "strict",
           "properties": {
+            "position_keys": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "position_keywords": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "industry_keywords": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "skill_keywords": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "position_topic_codes": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "industry_topic_codes": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "skill_topic_codes": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "position_industry_codes": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "position_action_keywords": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "occupation_basis": {
+              "type": "object",
+              "enabled": false
+            },
             "scope_id": {
               "type": "keyword",
               "ignore_above": 1024
@@ -1556,17 +1572,7 @@
               "type": "keyword",
               "ignore_above": 1024
             },
-            "function_name": {
-              "type": "text",
-              "analyzer": "smartcn",
-              "fields": {
-                "keyword": {
-                  "type": "keyword",
-                  "ignore_above": 1024
-                }
-              }
-            },
-            "function_code": {
+            "position_hint_code": {
               "type": "keyword",
               "ignore_above": 1024
             },
@@ -1601,6 +1607,10 @@
               }
             },
             "employer_industry_codes": {
+              "type": "keyword",
+              "ignore_above": 1024
+            },
+            "employer_industry_hint_code": {
               "type": "keyword",
               "ignore_above": 1024
             },
@@ -1709,6 +1719,10 @@
               "enabled": false
             },
             "matching": {
+              "type": "object",
+              "enabled": false
+            },
+            "events": {
               "type": "object",
               "enabled": false
             }
@@ -2100,6 +2114,46 @@
           "type": "keyword",
           "ignore_above": 1024
         },
+        "position_keys": {
+          "type": "keyword",
+          "ignore_above": 1024
+        },
+        "position_keywords": {
+          "type": "keyword",
+          "ignore_above": 1024
+        },
+        "industry_keywords": {
+          "type": "keyword",
+          "ignore_above": 1024
+        },
+        "skill_keywords": {
+          "type": "keyword",
+          "ignore_above": 1024
+        },
+        "position_topic_codes": {
+          "type": "keyword",
+          "ignore_above": 1024
+        },
+        "industry_topic_codes": {
+          "type": "keyword",
+          "ignore_above": 1024
+        },
+        "skill_topic_codes": {
+          "type": "keyword",
+          "ignore_above": 1024
+        },
+        "position_industry_codes": {
+          "type": "keyword",
+          "ignore_above": 1024
+        },
+        "position_action_keywords": {
+          "type": "keyword",
+          "ignore_above": 1024
+        },
+        "occupation_basis": {
+          "type": "object",
+          "enabled": false
+        },
         "basic": {
           "type": "object",
           "dynamic": "strict",
@@ -2310,20 +2364,6 @@
               }
             },
             "target_position_codes": {
-              "type": "keyword",
-              "ignore_above": 1024
-            },
-            "functions": {
-              "type": "text",
-              "analyzer": "smartcn",
-              "fields": {
-                "keyword": {
-                  "type": "keyword",
-                  "ignore_above": 1024
-                }
-              }
-            },
-            "function_codes": {
               "type": "keyword",
               "ignore_above": 1024
             },

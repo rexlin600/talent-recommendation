@@ -14,6 +14,7 @@ import { jobStatuses } from '../api/jobs'
 import RecordLink, { openRecordKey, type RecordLocation } from '../components/management/RecordLink.vue'
 import RecommendationCriteriaPanel from './recommendations/RecommendationCriteriaPanel.vue'
 import RecommendationResults from './recommendations/RecommendationResults.vue'
+import { useRefreshBatch } from './recommendations/useRefreshBatch'
 import { useRecommendationDesk } from './recommendations/useRecommendationDesk'
 
 const JobDetail = defineAsyncComponent(() => import('./jobs/JobDetail.vue'))
@@ -53,6 +54,14 @@ const {
   turnPage,
   addFeedback,
 } = useRecommendationDesk()
+const {
+  state: batch,
+  label: batchLabel,
+  locked: batchLocked,
+  error: batchError,
+  start: startBatch,
+  retry: retryBatch,
+} = useRefreshBatch(() => loadList())
 const jobCriteria = computed(() => result.value?.criteria ?? current.value?.criteria)
 const visibleProjects = computed(() => {
   const selected = current.value
@@ -93,6 +102,23 @@ watch(
   },
 )
 
+function recommendationLabel(project: (typeof visibleProjects.value)[number]) {
+  const selected = result.value?.jobId === project.id ? result.value : undefined
+  const count = selected?.total ?? project.recommendedCount
+  const partial = selected ? selected.complete === false : project.recommendationCountPartial
+  if (count == null) return project.ready ? '未计算' : '未就绪'
+  return `推荐 ${count} 人${partial ? ' · 部分' : ''}`
+}
+
+function recommendationHint(project: (typeof visibleProjects.value)[number]) {
+  const selected = result.value?.jobId === project.id ? result.value : undefined
+  if (selected?.total == null && project.recommendedCount == null) {
+    return project.ready ? '尚无该岗位版本的推荐结果' : '岗位画像未就绪'
+  }
+  const at = selected?.generatedAt ?? project.recommendationCountAt
+  return at ? `最近推荐 · ${at.replace('T', ' ').slice(0, 16)}` : '最近推荐结果'
+}
+
 function selectProject(id: string) {
   mobileProjectsOpen.value = false
   void choose(id)
@@ -106,6 +132,15 @@ function selectProject(id: string) {
         <Aim class="workspace-heading-icon" aria-hidden="true" />
         <h1>以岗找人</h1>
       </div>
+      <button
+        type="button"
+        class="register-button bulk-refresh"
+        :disabled="batchLocked"
+        @click="startBatch()"
+        title="覆盖全部招聘中岗位，后台重新检索并复用有效的核实结果，不受当前搜索条件限制"
+      >
+        <Refresh aria-hidden="true" />{{ batch?.running ? '后台刷新中' : '刷新全部在招岗位' }}
+      </button>
       <button
         v-if="selectedId && !invalidLink"
         class="register-button mobile-switch"
@@ -154,6 +189,22 @@ function selectProject(id: string) {
               <Search aria-hidden="true" />
             </button>
           </form>
+          <p v-if="batchLabel" class="rail-message" role="status">
+            {{ batchLabel }}
+            <button
+              v-if="batch?.failed && !batch.running"
+              type="button"
+              class="text-button"
+              :disabled="batchLocked"
+              @click="startBatch(true)"
+            >
+              仅重试失败岗位
+            </button>
+          </p>
+          <p v-if="batchError" class="rail-message" role="alert">
+            {{ batchError }}
+            <button v-if="batchLocked" class="text-button" type="button" @click="retryBatch()">重试</button>
+          </p>
           <p v-if="syncError" class="rail-message" role="alert">{{ syncError }}</p>
           <p v-else-if="syncNotice" class="rail-message" role="status">{{ syncNotice }}</p>
           <p v-if="loadingList" class="rail-message" role="status">正在读取招聘项目…</p>
@@ -186,8 +237,14 @@ function selectProject(id: string) {
                 @click="selectProject(project.id)"
               >
                 <span class="project-title">{{ project.title }}</span>
-                <span class="project-state">{{ jobStatuses[project.status] }}</span>
+                <span class="project-state"
+                  ><b v-if="project.hasNew" class="project-new" aria-label="有新推荐">New</b
+                  >{{ jobStatuses[project.status] }}</span
+                >
                 <span v-if="project.company" class="project-company">{{ project.company }}</span>
+                <span class="project-recommend-count" :title="recommendationHint(project)">
+                  {{ recommendationLabel(project) }}
+                </span>
               </button>
             </li>
           </ul>
@@ -267,11 +324,11 @@ function selectProject(id: string) {
               <div class="result-actions">
                 <span v-if="refreshMessage" class="refresh-status" role="status">{{ refreshMessage }}</span>
                 <span v-else class="list-count">{{
-                  result.runId ? '最多展示前 500 人' : '最多展示前 ' + result.size + ' 人'
+                  result.runId ? '最多展示前 200 人' : '最多展示前 ' + result.size + ' 人'
                 }}</span>
                 <button
                   class="text-button refresh-action"
-                  title="刷新将重新召回、判断并更新本岗位缓存"
+                  title="后台重新检索，复用仍有效的核实结果并更新本岗推荐"
                   type="button"
                   :disabled="loadingResult"
                   @click="refreshSelected()"
@@ -353,13 +410,36 @@ function selectProject(id: string) {
 </template>
 
 <style scoped>
+.bulk-refresh {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.bulk-refresh svg {
+  width: 1em;
+  height: 1em;
+}
+.project-new {
+  background: var(--accent);
+  color: var(--paper);
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: var(--font-size-caption);
+  margin-right: 6px;
+}
+@media (max-width: 540px) {
+  .register-heading {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+}
+
 .recommendation-desk .register-heading {
   min-height: 32px;
   margin-bottom: 12px;
 }
 .desk-split {
   display: grid;
-  grid-template-columns: clamp(198px, 17vw, 248px) minmax(0, 1fr);
+  grid-template-columns: clamp(218px, 19vw, 276px) minmax(0, 1fr);
   gap: 14px;
   align-items: start;
 }
@@ -500,9 +580,23 @@ function selectProject(id: string) {
   font-size: var(--font-size-emphasis);
 }
 .project-company {
-  grid-column: 1 / -1;
+  grid-column: 1;
+  grid-row: 2;
+  min-width: 0;
   color: var(--quiet);
   font-size: var(--font-size-meta);
+}
+.project-recommend-count {
+  grid-column: 2;
+  grid-row: 2;
+  justify-self: end;
+  color: var(--quiet);
+  font-size: var(--font-size-caption);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.project-row.selected .project-recommend-count {
+  color: var(--accent);
 }
 .project-state {
   display: inline-flex;

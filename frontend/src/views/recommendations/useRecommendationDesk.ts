@@ -1,8 +1,8 @@
-import { computed, onMounted, onUnmounted, ref, shallowReactive, shallowRef, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowReactive, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   finishSelection,
-  pageSize,
+  projectPageSize,
   readLivePage,
   refreshLive,
   selectLive,
@@ -15,6 +15,7 @@ import {
   recommendationTarget,
   recordWindowFeedback,
   candidatePageNumber,
+  candidatePageSize,
   validSelection,
 } from './projectSelection'
 
@@ -42,7 +43,7 @@ export function useRecommendationDesk() {
   let syncRequest: AbortController | undefined
   const total = ref(0)
   const page = ref(1)
-  const pages = computed(() => Math.max(1, Math.ceil(total.value / pageSize)))
+  const pages = computed(() => Math.max(1, Math.ceil(total.value / projectPageSize)))
   // The receipt's evidence is immutable. Only row feedback and the page itself change.
   const result = shallowRef<MatchWindow>()
   const target = computed(() =>
@@ -63,7 +64,7 @@ export function useRecommendationDesk() {
     return status === 'migration'
       ? '有历史硬条件等待确认，请先在岗位画像中核对用途。'
       : status === 'pending'
-        ? '计分条件已变化，请先在岗位画像中确认分值。'
+        ? lastSelection.value?.pendingReason || '计分条件已变化，请先在岗位画像中确认分值。'
         : ''
   })
   function present(data: MatchWindow) {
@@ -71,9 +72,53 @@ export function useRecommendationDesk() {
   }
   const resultError = ref('')
   const candidatePage = computed(() => candidatePageNumber(route.query.candidatePage))
-  const candidatePages = computed(() => Math.max(1, Math.ceil((result.value?.total ?? 0) / pageSize)))
+  const candidatePages = computed(() =>
+    Math.max(1, Math.ceil((result.value?.total ?? 0) / (result.value?.pageSize ?? candidatePageSize))),
+  )
   let listRequest: AbortController | undefined
   let detailRequest: AbortController | undefined
+  const seen = new Map<string, number>()
+  function updateReadMark(project: Project) {
+    if (project.contentRev && project.contentRev <= (seen.get(project.id) ?? 0)) project.hasNew = false
+    return project
+  }
+  async function markVisible(data: MatchWindow, signal: AbortSignal) {
+    if (!data.contentRev || !data.runId || data.archived || data.contentRev <= (seen.get(data.jobId) ?? 0))
+      return
+    await nextTick()
+    if (
+      signal.aborted ||
+      document.visibilityState !== 'visible' ||
+      selectedId.value !== data.jobId ||
+      result.value?.runId !== data.runId ||
+      result.value.contentRev !== data.contentRev ||
+      resultError.value
+    )
+      return
+    try {
+      const receipt = await request<S['ReadReceipt']>(
+        '/jobs/' + encodeURIComponent(data.jobId) + '/read',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal,
+          body: JSON.stringify({ runId: data.runId, contentRev: data.contentRev }),
+        },
+        base,
+      )
+      if (!receipt.acknowledged || signal.aborted) return
+      seen.set(data.jobId, Math.max(data.contentRev, seen.get(data.jobId) ?? 0))
+      if (current.value?.id === data.jobId) updateReadMark(current.value)
+      const listed = projects.value.find(p => p.id === data.jobId)
+      if (listed) updateReadMark(listed)
+    } catch {
+      /* Do not clear the New marker on a failed receipt. */
+    }
+  }
+  function visible() {
+    if (result.value && detailRequest && !loadingResult.value)
+      void markVisible(result.value, detailRequest.signal)
+  }
   let channel: BroadcastChannel | undefined
   let correctedPage: { jobId: string; page: number } | undefined
   async function choose(id: string, replace = false) {
@@ -95,17 +140,17 @@ export function useRecommendationDesk() {
     try {
       const data = await (initial?.response ??
         request<ProjectPage>(
-          withQuery('/desk-projects', { search, pageNo: nextPage, pageSize }),
+          withQuery('/desk-projects', { search, pageNo: nextPage, pageSize: projectPageSize }),
           { signal: ctl.signal },
           base,
         ))
       if (ctl.signal.aborted) return
-      const last = Math.max(1, Math.ceil(data.total / pageSize))
+      const last = Math.max(1, Math.ceil(data.total / projectPageSize))
       if (nextPage > last) {
         await loadList(last, search)
         return
       }
-      projects.value = data.list
+      projects.value = data.list.map(updateReadMark)
       total.value = data.total
       page.value = data.pageNo
       if (target.value.type === 'none' && data.list.length && route.name === 'recommendations') {
@@ -230,25 +275,44 @@ export function useRecommendationDesk() {
       lastSelection.value = state
       if (calculation?.status === 'invalid') throw new ApiError(calculation.stage, 409)
       const failed = calculation?.status === 'failed'
+      const heldPrevious = calculation?.status === 'partial' && data && calculation.runId !== data.runId
       const blocked = !!policyBlock.value
       if (!(data === null && (blocked || failed)) && !validSelection(selection.id, project, data)) {
         throw new ApiError('返回的推荐结果与当前招聘项目不一致。', 409)
       }
       const updated = portraitToken && portraitToken !== version
       portraitToken = version
-      current.value = { ...project, criteria: data?.criteria }
       const index = projects.value.findIndex(item => item.id === project.id)
-      if (index >= 0) projects.value[index] = project
+      const listed = projects.value[index]
+      const reuseCount = !updated && !blocked && project.ready
+      const counted = {
+        ...project,
+        contentRev: data?.contentRev ?? project.contentRev ?? listed?.contentRev,
+        hasNew: project.hasNew || listed?.hasNew || false,
+        recommendedCount:
+          data?.total ?? (reuseCount ? (project.recommendedCount ?? listed?.recommendedCount) : null),
+        recommendationCountAt:
+          data?.generatedAt ??
+          (reuseCount ? (project.recommendationCountAt ?? listed?.recommendationCountAt) : null),
+        recommendationCountPartial: data
+          ? data.complete === false
+          : Boolean(reuseCount && (project.recommendationCountPartial || listed?.recommendationCountPartial)),
+      }
+      updateReadMark(counted)
+      current.value = { ...counted, criteria: data?.criteria }
+      if (index >= 0) projects.value[index] = counted
       refreshMessage.value = ''
       if (failed)
         resultError.value =
           (data ? '本次更新失败，当前显示上次有效结果。' : '本次计算失败。') + calculation.stage
+      if (heldPrevious) resultError.value = '本次仅部分完成，当前显示上次有效结果。' + calculation.stage
       if (!data) {
         result.value = undefined
         return
       }
       present(data)
-      if (!failed && (refresh || edited)) {
+      if (!failed) void markVisible(data, ctl.signal)
+      if (!failed && !heldPrevious && (refresh || edited)) {
         const time = new Date().toLocaleTimeString('zh-CN', { hour12: false })
         const same =
           previous &&
@@ -261,7 +325,9 @@ export function useRecommendationDesk() {
             : same
               ? '本页人选及顺序未变'
               : '本页人选或顺序已更新'
-        refreshMessage.value = `${time} ${updated ? '已应用新画像' : '已刷新'} · ${change}`
+        refreshMessage.value =
+          `${time} ${updated ? '已应用新画像' : '已刷新'} · ${change}` +
+          (data.funnel?.reusedCount ? ` · 复用 ${data.funnel.reusedCount} 人核实结果` : '')
       }
       if (data.pageNo !== requestedPage) {
         correctedPage = { jobId: data.jobId, page: data.pageNo }
@@ -327,6 +393,7 @@ export function useRecommendationDesk() {
   }
 
   onMounted(() => {
+    document.addEventListener('visibilitychange', visible)
     void loadList()
     if (typeof BroadcastChannel !== 'undefined') {
       channel = new BroadcastChannel('job-portrait-updated')
@@ -336,6 +403,7 @@ export function useRecommendationDesk() {
     }
   })
   onUnmounted(() => {
+    document.removeEventListener('visibilitychange', visible)
     listRequest?.abort()
     detailRequest?.abort()
     syncRequest?.abort()

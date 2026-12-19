@@ -1,7 +1,8 @@
 """Run recall, verify every eligible person, then switch to one immutable result."""
 
 import logging
-from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from concurrent.futures import ThreadPoolExecutor
+from itertools import batched
 from threading import BoundedSemaphore
 from time import monotonic
 
@@ -29,45 +30,67 @@ def current_deps(store, doc):
         excluded = es_windows.excluded_ids(store, doc["job_id"]) | withdrawals.blocked(
             store.settings
         )
-        return run_cache.dependencies(store, doc, roster, excluded)
+        from app.services.recommendation.progress import cursor
+
+        return run_cache.dependencies(
+            store, doc, roster, excluded, progress=cursor(store)
+        )
 
 
-def _one(store, doc, entry, verifier, fixed, deadline, generate):
-    for attempt in range(2):
-        remaining = deadline - monotonic()
-        if remaining <= 0:
-            raise TimeoutError
-        try:
-            return decision.decide(
-                store.settings,
-                doc,
-                entry,
-                verifier.items,
-                fixed,
-                verifier.header,
-                store.today,
-                generate=generate,
-                timeout=min(
-                    remaining, store.settings.recommendation_decision_timeout_seconds
-                ),
-            )
-        except Exception as exc:
-            if attempt:
-                _log.warning("Decision response unavailable (%s)", type(exc).__name__)
-                raise
-
-
-def _judge(
-    store, doc, cache, state, deps, verifier, people, *, force, deadline, generate=None
-):
-    cfg = store.settings
+def _judge(store, doc, cache, state, deps, verifier, people, *, deadline):
+    """One deterministic pass per uncached pair, including people beyond 200."""
     run_id = state["progress"]["run_id"]
-    cache.update(state, stage="复核五类硬性条件", total=len(people))
-    fixed = {}
+    cache.update(state, stage="复核资格与逐项证据", total=len(people))
+    keys = {
+        i: digest(
+            [
+                deps["judgment"],
+                i,
+                p["proof_key"],
+                person["profile_version"],
+                person["source_key"],
+                digest(person.get("evidence_coverage")),
+            ]
+        )
+        for i, p in people.items()
+        if (person := p.get("document")) and person.get("active")
+    }
+    for owner, key in keys.items():
+        people[owner]["check_digest"] = key
+    reused = cache.load_decisions(keys)
+    written, proposals = {}, {}
     invalid = 0
-    for i, entry in people.items():
+    for index, (owner, entry) in enumerate(people.items(), 1):
+        if index == 1 or index % 50 == 0:
+            if not cache.active(run_id):
+                raise IncompleteSearch("已有更新的计算请求")
+            cache.update(state, completed=index - 1, reused=len(reused))
+        if owner in reused:
+            entry.update(reused[owner])
+            continue
+        if monotonic() >= deadline:
+            entry.update(qualification="invalid", error="unfinished")
+            invalid += 1
+            continue
         try:
-            results = verifier.verify(entry)
+            findings = verifier.verify(entry)
+            if entry["qualification"] in PASSED:
+                entry["decision"] = decision.decide(doc["execution_plan"], findings)
+                if proposed := entry.pop("proposals", None):
+                    proposals[owner] = proposed
+                if all(v["material"] == "complete" for v in findings.values()):
+                    written[keys[owner]] = {
+                        k: entry[k]
+                        for k in (
+                            "qualification",
+                            "hard",
+                            "profile_version",
+                            "evidence_version",
+                            "decision",
+                        )
+                    }
+            elif entry["qualification"] == "invalid":
+                invalid += 1
         except (
             ValueError,
             TypeError,
@@ -75,127 +98,125 @@ def _judge(
             AttributeError,
             ArithmeticError,
             IndexError,
-        ):
-            entry["qualification"] = "invalid"
+        ) as exc:
+            entry.setdefault("qualification", "invalid")
+            entry.pop("decision", None)
+            entry["error"] = "failed"
             invalid += 1
-            continue
-        if entry["qualification"] in PASSED:
-            fixed[i] = results
-    if people and all(e["qualification"] == "invalid" for e in people.values()):
-        raise IncompleteSearch("硬条件核实材料不可用，未发布本批结果")
-    keys = {
-        i: digest(
-            [
-                deps["judgment"],
-                i,
-                people[i]["profile_version"],
-                people[i]["proof_key"],
-                people[i]["evidence_version"],
-                digest(people[i]["document"].get("evidence_coverage")),
-            ]
+            _log.warning("Evidence check failed (%s)", type(exc).__name__)
+    if people and invalid == len(people):
+        raise IncompleteSearch("本批核实材料不可用，未发布结果")
+    cache.update(state, completed=len(people), reused=len(reused))
+    warnings = [f"{invalid} 人材料无法校验，未参与排序"] if invalid else []
+    missing = sum(
+        any(
+            f["material"] != "complete"
+            for f in (p.get("decision") or {}).get("items", {}).values()
         )
-        for i in fixed
-    }
-    reused = {} if force else cache.load_decisions(keys)
-    written, proposals = {}, {}
-    for owner, previous in reused.items():
-        people[owner]["decision"] = previous
-    queue = iter(i for i in fixed if i not in reused)
-    completed = len(people) - len(fixed) + len(reused)
-    cache.update(
-        state, stage="逐人核实岗位和计分条件", completed=completed, reused=len(reused)
+        for p in people.values()
     )
-    pool = ThreadPoolExecutor(
-        max_workers=cfg.recommendation_decision_workers,
-        thread_name_prefix="recommend-decision",
-    )
-    pending = {}
-    try:
-        while monotonic() < deadline:
-            if not cache.active(run_id):
-                raise IncompleteSearch("已有更新的计算请求")
-            while len(pending) < cfg.recommendation_decision_workers:
-                owner = next(queue, None)
-                if owner is None:
-                    break
-                task = pool.submit(
-                    _one,
-                    store,
-                    doc,
-                    people[owner],
-                    verifier,
-                    fixed[owner],
-                    deadline,
-                    generate,
-                )
-                pending[task] = owner
-            if not pending:
-                break
-            done, _ = wait(
-                list(pending),
-                timeout=min(2, max(0, deadline - monotonic())),
-                return_when=FIRST_COMPLETED,
-            )
-            if not done:
-                continue
-            for task in done:
-                owner = pending.pop(task)
-                try:
-                    result, proposed = task.result()
-                except Exception as exc:  # noqa: BLE001 - partial success must not mix verdicts from old runs.
-                    people[owner]["error"] = (
-                        "unfinished" if isinstance(exc, TimeoutError) else "failed"
-                    )
-                else:
-                    people[owner]["decision"] = result
-                    written[keys[owner]] = result
-                    if proposed:
-                        proposals[owner] = proposed
-                completed += 1
-            cache.update(state, completed=completed)
-        for owner in [*pending.values(), *queue]:
-            people[owner]["error"] = "unfinished"
-    finally:
-        pool.shutdown(wait=False, cancel_futures=True)
-    if fixed and not any(people[owner].get("decision") for owner in fixed):
-        raise IncompleteSearch("本批决策判断均未完成，请稍后刷新")
-    warnings = [f"{invalid} 人资格材料无法校验，未参与排序"] if invalid else []
+    if missing:
+        warnings.append(f"{missing} 人部分来源缺失或截断，仅计已核实的完整条目")
     return written, proposals, warnings
 
 
 def _submit_facts(engine, offers, actor, run_id):
     if not engine or not offers:
         return
-    from app.services.talent.profile.fact_review import propose
+    from app.services.talent.profile.fact_review import propose_many
 
-    for doc, proposals in offers:
+    def submit(chunk):
         try:
             with engine.begin() as conn:
-                propose(
+                propose_many(
                     conn,
-                    doc,
-                    proposals,
+                    chunk,
                     actor=actor,
                     run_id=run_id,
                     producer=decision.DECISION_VERSION,
                 )
-        except Exception as exc:  # noqa: BLE001 - these suggestions are never inputs to the batch.
-            _log.warning("Personal fact suggestion not queued (%s)", type(exc).__name__)
+        except (ValueError, KeyError, TypeError):
+            # Quarantine a malformed profile without dropping its neighbours.
+            if len(chunk) == 1:
+                _log.warning("Personal fact proposal has inconsistent input")
+                return
+            middle = len(chunk) // 2
+            submit(chunk[:middle])
+            submit(chunk[middle:])
+        except Exception as exc:  # noqa: BLE001 - suggestions never affect the published list.
+            _log.warning("Personal facts not queued (%s)", type(exc).__name__)
+
+    # Competing jobs acquire overlapping owner locks in the same order.
+    for chunk in batched(sorted(offers, key=lambda x: int(x[0]["talent_id"])), 32):
+        submit(chunk)
 
 
-def _compute(store, doc, cache, state, deps, *, force, generate, encode):
+def _reusable(store, previous, deps):
+    """A score-only change or removal may keep a verified set, never advance its coverage."""
+    if not previous or not previous["complete"]:
+        return False
+    old = previous["deps"]
+    if not set(old["excluded"]).issubset(deps["excluded"]):
+        return False
+    if old["recall"] == deps["recall"]:
+        return True
+    if (
+        not getattr(store, "fact_engine", None)
+        or old.get("query") != deps["query"]
+        or not old.get("progress")
+        or not deps["progress"]
+        or old["progress"]["dataset"] != deps["progress"]["dataset"]
+    ):
+        return False
+    # We missed one or more publications. Recheck the *entire* previous set
+    # including reserves. Only a subsequent search may claim the new cursor.
+    people = previous["people"]
+    current = es_windows._mget(
+        store, store.talents, people, fields=["proof_key", "active", "talent_id"]
+    )
+    return all(
+        (row := current.get(str(owner)))
+        and row["active"]
+        and row["talent_id"] == owner
+        and row["proof_key"] == person["proof_key"]
+        for owner, person in people.items()
+        if owner not in deps["excluded"]
+    )
+
+
+def _still_current(store, doc, deps, people):
+    latest = current_deps(store, doc)
+    if latest["signature"] == deps["signature"]:
+        return True
+    # A harmless neighbouring ES release cannot starve a background run.
+    # A moving vector boundary, unknown change set or touched member must retry.
+    before, after = deps.get("progress"), latest.get("progress")
+    fence = getattr(store, "fence", None)
+    return bool(
+        before
+        and after
+        and fence
+        and fence.previous == deps["roster"]
+        and fence.changed
+        and not fence.inputs.intersection(people)
+        and before.get("dataset") == after.get("dataset")
+        and before.get("vector_seq") == after.get("vector_seq")
+        and latest["read_version"] == deps["read_version"]
+    )
+
+
+def _compute(store, doc, cache, state, deps, *, force, encode):
     cfg = store.settings
     run_id = state["progress"]["run_id"]
     start = monotonic()
-    previous = cache.current() if not force else None
+    previous = None if force else cache.current()
     written, offers = {}, []
-    if (
-        previous
-        and previous["deps"]["recall"] == deps["recall"]
-        and set(previous["deps"]["excluded"]).issubset(deps["excluded"])
-    ):
-        # Preserve the complete assessed set. Removing a match can promote #501.
+    if _reusable(store, previous, deps):
+        # Preserve the complete assessed set. Removing a match can promote #201.
         batch = previous
+        batch["previous_search"] = (
+            previous.get("last_searched_at") or previous["generated_at"]
+        )
         batch["people"] = {
             i: p for i, p in previous["people"].items() if i not in deps["excluded"]
         }
@@ -217,7 +238,14 @@ def _compute(store, doc, cache, state, deps, *, force, generate, encode):
             )
         if withdrawals.blocked(cfg).intersection(people):
             raise run_cache.conflict()
+        from app.services.talent.search.reread import complete
+
         verifier = Verifier(doc, header, gates, store.today)
+        complete(
+            getattr(store, "fact_engine", None),
+            (p.get("document") for p in people.values()),
+            sections={s for item in verifier.items.values() for s in item["sections"]},
+        )
         written, proposals, warnings = _judge(
             store,
             doc,
@@ -226,9 +254,7 @@ def _compute(store, doc, cache, state, deps, *, force, generate, encode):
             deps,
             verifier,
             people,
-            force=force,
             deadline=start + cfg.recommendation_batch_seconds,
-            generate=generate,
         )
         for i, p in people.items():
             person = p.pop("document", None)
@@ -262,6 +288,7 @@ def _compute(store, doc, cache, state, deps, *, force, generate, encode):
         deps=deps,
         elapsed_ms=round(1000 * (monotonic() - start)),
         generated_at=run_cache.now(),
+        project_count_version=run_cache.project_count_version(doc),
     )
     cache.update(state, stage="全局排序并复核发布版本")
     ranked, funnel = aggregate(batch, doc)
@@ -272,38 +299,53 @@ def _compute(store, doc, cache, state, deps, *, force, generate, encode):
     )
     current = RecommendationStore(store.client, cfg)
     latest = es_jobs.require_job(current, doc["job_id"])
-    if (
-        not valid_plan(latest)
-        or current_deps(current, latest)["signature"] != deps["signature"]
+    if not valid_plan(latest) or not _still_current(
+        current, latest, deps, batch["people"]
     ):
         raise run_cache.conflict()
     return batch, written, offers
 
 
-def run(store, doc, state, deps, *, force, engine=None, generate=None, encode=None):
+def _permit(store, *, background):
+    """Keep one interactive slot available even during a full refresh."""
+    seconds = store.settings.recommendation_batch_seconds
+    return run_cache.capacity(
+        store,
+        "",
+        range(3) if background else (3, 0, 1, 2),
+        wait_seconds=min(5, seconds / 4),
+        lease_seconds=seconds + 30,
+    )
+
+
+def run(store, doc, state, deps, *, force, engine=None, encode=None, background=False):
     """Reusable by the foreground verification suite as well as the web worker."""
     from app.exception.errors import BusinessError
 
-    with run_cache.connect(store.settings, doc["job_id"]) as cache:
+    with run_cache.for_store(store, doc) as cache:
         try:
             if not cache.active(state["progress"]["run_id"]):
                 return
-            batch, decisions, offers = _compute(
-                store,
-                doc,
-                cache,
-                state,
-                deps,
-                force=force,
-                generate=generate,
-                encode=encode,
-            )
+            with _permit(store, background=background):
+                batch, decisions, offers = _compute(
+                    store,
+                    doc,
+                    cache,
+                    state,
+                    deps,
+                    force=force,
+                    encode=encode,
+                )
             if cache.commit(state, batch, decisions):
                 _submit_facts(
                     engine, offers, store.settings.resume_actor, batch["run_id"]
                 )
         except IncompleteSearch as exc:
             cache.update(state, status="failed", stage=str(exc))
+        except TimeoutError:
+            cache.update(
+                state, status="failed", stage="推荐计算繁忙或超时，稍后自动重试"
+            )
         except BusinessError as exc:
             cache.update(
                 state,
@@ -323,7 +365,7 @@ def run(store, doc, state, deps, *, force, engine=None, generate=None, encode=No
             cache.update(
                 state,
                 status="failed",
-                stage="本次计算未完成，请检查检索与判断服务后重试",
+                stage="本次计算未完成，请检查检索与核实材料后重试",
             )
 
 

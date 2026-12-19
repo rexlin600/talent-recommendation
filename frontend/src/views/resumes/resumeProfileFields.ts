@@ -104,7 +104,6 @@ const experienceDictionary = [
   id('companyId', '标准公司编号', 'companyName', 'company'),
   code('positionConceptCode', '标准岗位编码', 'positionTitle', 'position', 12, 'ZW[A-Z0-9]{10}'),
   code('industryConceptCode', '标准行业编码', 'industryName', 'industry', 12, 'HY[A-Z0-9]{10}'),
-  code('functionConceptCode', '标准职能编码', 'functionName', 'function', 12, 'FN[A-Z0-9]{10}'),
 ]
 
 export const resumeProfileGroups: Group[] = [
@@ -203,7 +202,6 @@ export const resumeProfileGroups: Group[] = [
       text('positionTitle', '任职岗位'),
       text('roleName', '角色'),
       text('industryName', '行业', 128),
-      text('functionName', '职能', 128),
       text('departmentName', '部门', 128),
       region('workCity', '工作城市'),
       select('employmentType', '雇佣类型', choice('全职', '兼职', '实习', '外包或派遣', '自由职业')),
@@ -227,7 +225,6 @@ export const resumeProfileGroups: Group[] = [
       text('positionTitle', '岗位'),
       text('roleName', '角色'),
       text('industryName', '行业', 128),
-      text('functionName', '职能', 128),
       ...dates,
       ...experienceDictionary,
       notes('responsibilities', '项目职责'),
@@ -246,7 +243,6 @@ export const resumeProfileGroups: Group[] = [
       region('expectedCity', '期望城市', 'expectedCityCode'),
       code('expectedCityCode', '期望城市行政区划代码', 'expectedCity', 'region', 6, '[0-9]{6}'),
       text('expectedIndustry', '期望行业', 128),
-      text('expectedFunction', '期望职能', 128),
       code('expectedPositionConceptCode', '标准岗位编码', 'expectedTitle', 'position', 12, 'ZW[A-Z0-9]{10}'),
       code(
         'expectedIndustryConceptCode',
@@ -255,14 +251,6 @@ export const resumeProfileGroups: Group[] = [
         'industry',
         12,
         'HY[A-Z0-9]{10}',
-      ),
-      code(
-        'expectedFunctionConceptCode',
-        '标准职能编码',
-        'expectedFunction',
-        'function',
-        12,
-        'FN[A-Z0-9]{10}',
       ),
       select('expectedJobType', '工作性质', choice('全职', '兼职', '实习', '不限')),
       select(
@@ -661,13 +649,7 @@ export function resumeProfileIssue(profile: ResumeProfile) {
 export type ResumeCollection = Exclude<keyof ResumeProfile, 'basic' | 'evaluation'>
 export const resumeGroup = (section: keyof ResumeProfile) =>
   resumeProfileGroups.find(group => group.key === section)!
-const extraExperienceFields = [
-  'industryName',
-  'functionName',
-  'companyName',
-  'responsibilities',
-  'coursework',
-]
+const extraExperienceFields = ['industryName', 'companyName', 'responsibilities', 'coursework']
 function displayFields(group: Group, experienceFacts?: boolean) {
   const core = archiveFields(group)
   if (!experienceFacts || !['education', 'work', 'projects'].includes(group.key)) return core
@@ -790,6 +772,7 @@ export function readResumeSections(
     dictionaryLabels?: ResumeDetail['dictionaryLabels']
     unmatchedFields?: ReadonlySet<string>
     applicationHeaderIntentIndexes?: number[]
+    educationWorkIndexes?: number[]
     experienceFacts?: boolean
   } = {},
 ): ResumeReadSection[] {
@@ -799,6 +782,7 @@ export function readResumeSections(
     const records = settings.includeArchiveFields && !section.defaults && !recorded.length ? [{}] : recorded
     const rows = records.flatMap((entry, index) => {
       if (section.key === 'intents' && settings.applicationHeaderIntentIndexes?.includes(index)) return []
+      if (section.key === 'work' && settings.educationWorkIndexes?.includes(index)) return []
       const standardNames = new Map(
         dictionaryFields.flatMap(field => {
           const { sourceKey, catalog } = field.dictionary!

@@ -1,0 +1,2376 @@
+{
+  "as_of": "2026-12-19",
+  "rules": "rules-7.0",
+  "verification": "verified-items-6",
+  "projection": "coverage-6",
+  "counts_unit": "本地窗口按人岗组合计数，知识归一按当前有效来源计数，原件回放按文件计数。岗位序号仅在各自样本内有效。",
+  "governance": {
+    "before": {
+      "totals": {
+        "mapped": 9108,
+        "pending": 9261
+      },
+      "by_catalog": {
+        "certificate": {
+          "mapped": 247,
+          "pending": 328
+        },
+        "company": {
+          "mapped": 22,
+          "pending": 1948
+        },
+        "industry": {
+          "mapped": 280,
+          "pending": 457
+        },
+        "language": {
+          "mapped": 701,
+          "pending": 4
+        },
+        "major": {
+          "mapped": 791,
+          "pending": 497
+        },
+        "position": {
+          "mapped": 1401,
+          "pending": 3100
+        },
+        "region": {
+          "mapped": 2478,
+          "pending": 74
+        },
+        "school": {
+          "mapped": 1280,
+          "pending": 232
+        },
+        "skill": {
+          "mapped": 1908,
+          "pending": 2621
+        }
+      },
+      "active_terms": {
+        "position": 11877,
+        "industry": 689,
+        "company": 19059,
+        "major": 2867,
+        "skill": 8532,
+        "region": 3212,
+        "certificate": 241,
+        "school": 3199,
+        "language": 3894
+      }
+    },
+    "after": {
+      "totals": {
+        "manual": 4614,
+        "mapped": 17623,
+        "ignored": 222
+      },
+      "by_catalog": {
+        "certificate": {
+          "manual": 303,
+          "mapped": 291
+        },
+        "company": {
+          "manual": 1948,
+          "mapped": 22
+        },
+        "industry": {
+          "manual": 269,
+          "mapped": 1675
+        },
+        "language": {
+          "manual": 3,
+          "mapped": 703
+        },
+        "major": {
+          "ignored": 24,
+          "manual": 369,
+          "mapped": 979
+        },
+        "position": {
+          "ignored": 191,
+          "manual": 192,
+          "mapped": 6795
+        },
+        "region": {
+          "manual": 33,
+          "mapped": 2519
+        },
+        "school": {
+          "manual": 232,
+          "mapped": 1280
+        },
+        "skill": {
+          "ignored": 7,
+          "manual": 1265,
+          "mapped": 3359
+        }
+      },
+      "active_terms": {
+        "position": 11881,
+        "industry": 696,
+        "company": 19059,
+        "major": 2882,
+        "skill": 9072,
+        "region": 3212,
+        "certificate": 241,
+        "school": 3199,
+        "language": 3894
+      }
+    },
+    "original_source_follow_up": {
+      "previously_mapped": {
+        "same_reference": 9071,
+        "same_reference_outside": 37
+      },
+      "previously_pending": {
+        "same_path": {
+          "manual": 4263,
+          "mapped": 4249,
+          "ignored": 36
+        },
+        "split": {
+          "manual+mapped": 225,
+          "mapped": 332,
+          "ignored+mapped": 72,
+          "ignored+manual": 3,
+          "manual": 5
+        },
+        "same_name": {
+          "mapped": 26,
+          "manual": 50
+        }
+      },
+      "pending_outcomes": {
+        "bound": 4607,
+        "ignored": 36,
+        "bound_and_ignored": 72,
+        "partial_or_missing": 4546
+      }
+    },
+    "net_enabled": {
+      "position": 4,
+      "industry": 7,
+      "company": 0,
+      "major": 15,
+      "skill": 540,
+      "region": 0,
+      "certificate": 0,
+      "school": 0,
+      "language": 0
+    },
+    "current_methods": {
+      "manual": {
+        "rule": 2618,
+        "judge": 1996
+      },
+      "mapped": {
+        "name": 6348,
+        "judge": 1851,
+        "alias": 590,
+        "rule": 4082,
+        "direct": 4752
+      },
+      "ignored": {
+        "rule": 222
+      }
+    },
+    "closed_drafts": 855,
+    "open_drafts": 674,
+    "needs_evidence_distinct_terms": 3697,
+    "invalid_links": {
+      "region": 0,
+      "school": 0,
+      "major": 0,
+      "company": 0,
+      "position": 0,
+      "industry": 0,
+      "skill": 0,
+      "language": 0,
+      "certificate": 0
+    },
+    "excess_scope": {
+      "reviewed": 92,
+      "by_catalog": {
+        "skill": 38,
+        "major": 5,
+        "industry": 48,
+        "position": 1
+      },
+      "tool_name_to_task_after": 0
+    },
+    "governance_rehearsals_and_corrections": {
+      "qwen3.8-flash": {
+        "calls": 288,
+        "prompt_tokens": 889898,
+        "completion_tokens": 229620,
+        "total_tokens": 1119518
+      },
+      "deepseek-v4.1-flash-1214": {
+        "calls": 197,
+        "prompt_tokens": 524019,
+        "completion_tokens": 68480,
+        "total_tokens": 592499
+      }
+    },
+    "overview_api": {
+      "manualSkills": 674,
+      "judgeMappedOccurrences": 1851,
+      "directMappedOccurrences": 11020,
+      "status": {
+        "manual": {
+          "terms": 3697,
+          "occurrences": 4614,
+          "automatic": 0
+        },
+        "mapped": {
+          "terms": 6112,
+          "occurrences": 17623,
+          "automatic": 5933
+        },
+        "ignored": {
+          "terms": 13,
+          "occurrences": 222,
+          "automatic": 222
+        }
+      }
+    },
+    "overview_ui": {
+      "views": 6,
+      "per_catalog": 54,
+      "manual_rows": 10
+    },
+    "confirmed_profile_fields": {
+      "jobs": [
+        {
+          "catalog": "industry",
+          "terms": 19,
+          "bound": 7,
+          "graded": 0,
+          "jobs_bound": 3
+        },
+        {
+          "catalog": "position",
+          "terms": 12,
+          "bound": 11,
+          "graded": 0,
+          "jobs_bound": 10
+        },
+        {
+          "catalog": "skill",
+          "terms": 33,
+          "bound": 16,
+          "graded": 3,
+          "jobs_bound": 7
+        }
+      ],
+      "talents": {
+        "facts": 1281,
+        "bound": 767,
+        "graded": 415,
+        "graded_people": 144,
+        "bound_people": 256
+      },
+      "resumes": {
+        "skills": 487,
+        "bound": 239,
+        "graded": 298
+      },
+      "derived": {
+        "confirmed": 1000,
+        "with_evidence": 205,
+        "mentions": 380,
+        "graded_mentions": 205
+      },
+      "skill_review": {},
+      "skill_states": {
+        "1": 9072,
+        "2": 856,
+        "3": 674
+      }
+    },
+    "unresolved_requirement_terms": [
+      {
+        "catalog": "industry",
+        "status": "manual",
+        "issue_type": "ambiguous",
+        "n": 2
+      },
+      {
+        "catalog": "industry",
+        "status": "manual",
+        "issue_type": "ownership",
+        "n": 10
+      },
+      {
+        "catalog": "position",
+        "status": "manual",
+        "issue_type": "new",
+        "n": 1
+      },
+      {
+        "catalog": "skill",
+        "status": "manual",
+        "issue_type": "ambiguous",
+        "n": 14
+      },
+      {
+        "catalog": "skill",
+        "status": "manual",
+        "issue_type": "new",
+        "n": 3
+      }
+    ],
+    "manual_issues": {
+      "ambiguous": 1228,
+      "category": 141,
+      "duplicate": 122,
+      "identity": 2516,
+      "new": 466,
+      "ownership": 12,
+      "synonym": 129
+    },
+    "recheck_previews": {
+      "known": {
+        "available": 3697,
+        "selected": 0,
+        "shadow": 1
+      },
+      "local": {
+        "available": 0,
+        "remaining": 0,
+        "shadow": 1
+      },
+      "scope": {
+        "requeued": 0,
+        "selected": 0,
+        "shadow": 1
+      },
+      "close": {
+        "selected": 0,
+        "shadow": 1
+      }
+    },
+    "local_rehearsal_comparison": {
+      "compared": 22459,
+      "unmatched": 0
+    }
+  },
+  "release": {
+    "inventory": {
+      "prerequisites": [],
+      "window_alters": 0,
+      "affected_profiles": 0,
+      "retirement_alters": 0,
+      "comment_alters": 0,
+      "applied": false,
+      "retired": false
+    },
+    "es": {
+      "es_jobs": 10,
+      "es_talents": 827,
+      "es_duties": 68,
+      "es_experiences": 2009,
+      "es_withdrawn": 0,
+      "es_failed": 0,
+      "es_deferred": 0
+    },
+    "resume": {
+      "es_resumes": 1000,
+      "es_resume_withdrawn": 0,
+      "es_resume_deferred": 0
+    },
+    "indices": {
+      "tr_job": [
+        [
+          "tr_job-20261219-005"
+        ],
+        10
+      ],
+      "tr_talent": [
+        [
+          "tr_talent-20261219-005"
+        ],
+        827
+      ],
+      "tr_resume": [
+        [
+          "tr_resume-20261219-005"
+        ],
+        1000
+      ]
+    },
+    "vectors": {
+      "vector_owners": 0,
+      "vector_scopes": 0,
+      "failed": 0,
+      "deferred": 0
+    },
+    "vector_audit": {
+      "job": {
+        "owners": 10,
+        "scopes": 10,
+        "verified": 10,
+        "missing": 0,
+        "orphan_scopes": 0
+      },
+      "talent": {
+        "owners": 827,
+        "scopes": 1710,
+        "verified": 1710,
+        "missing": 0,
+        "orphan_scopes": 0
+      }
+    },
+    "windows": {
+      "unchanged": 10
+    },
+    "projection_redelivery": [
+      {
+        "before": {
+          "job": {
+            "events": 58,
+            "owners": 10,
+            "pending": 0,
+            "lag": 58
+          },
+          "talent": {
+            "events": 4589,
+            "owners": 827,
+            "pending": 0,
+            "lag": 4589
+          }
+        },
+        "after": {
+          "job": {
+            "events": 0,
+            "owners": 0,
+            "pending": 0,
+            "lag": 0
+          },
+          "talent": {
+            "events": 0,
+            "owners": 0,
+            "pending": 0,
+            "lag": 0
+          }
+        },
+        "outcome": {
+          "acknowledged": 4647,
+          "owners": 837
+        }
+      },
+      {
+        "before": {
+          "job": {
+            "events": 15,
+            "owners": 10,
+            "pending": 0,
+            "lag": 15
+          },
+          "talent": {
+            "events": 950,
+            "owners": 827,
+            "pending": 0,
+            "lag": 950
+          }
+        },
+        "after": {
+          "job": {
+            "events": 0,
+            "owners": 0,
+            "pending": 0,
+            "lag": 0
+          },
+          "talent": {
+            "events": 0,
+            "owners": 0,
+            "pending": 0,
+            "lag": 0
+          }
+        },
+        "outcome": {
+          "acknowledged": 965,
+          "owners": 837
+        }
+      },
+      {
+        "before": {
+          "job": {
+            "events": 0,
+            "owners": 0,
+            "pending": 0,
+            "lag": 0
+          },
+          "talent": {
+            "events": 3,
+            "owners": 1,
+            "pending": 0,
+            "lag": 3
+          }
+        },
+        "after": {
+          "job": {
+            "events": 0,
+            "owners": 0,
+            "pending": 0,
+            "lag": 0
+          },
+          "talent": {
+            "events": 0,
+            "owners": 0,
+            "pending": 0,
+            "lag": 0
+          }
+        },
+        "outcome": {
+          "acknowledged": 3,
+          "owners": 1
+        }
+      }
+    ],
+    "repeat": {
+      "incremental": {
+        "es_jobs": 0,
+        "es_talents": 0,
+        "es_duties": 0,
+        "es_experiences": 0,
+        "es_withdrawn": 0,
+        "es_failed": 0,
+        "es_deferred": 0
+      },
+      "resume_delta": {
+        "es_resumes": 0,
+        "es_resume_withdrawn": 0,
+        "es_resume_deferred": 0
+      }
+    },
+    "protected_groups": 36,
+    "protected_rows": 16287,
+    "protected_differences": 0,
+    "verified_es_queries": 31
+  },
+  "local": {
+    "before": {
+      "work": {
+        "total": 1775,
+        "position": 1742,
+        "position_code": 591,
+        "employer_industry_codes": 21,
+        "position_hint_code": 335,
+        "employer_industry_hint_code": 105
+      },
+      "project": {
+        "total": 234,
+        "position": 0,
+        "position_code": 0,
+        "employer_industry_codes": 0,
+        "position_hint_code": 0,
+        "employer_industry_hint_code": 0
+      }
+    },
+    "after": {
+      "work": {
+        "total": 1775,
+        "position": 1742,
+        "position_code": 1673,
+        "employer_industry_codes": 21,
+        "position_hint_code": 4,
+        "employer_industry_hint_code": 105
+      },
+      "project": {
+        "total": 234,
+        "position": 0,
+        "position_code": 0,
+        "employer_industry_codes": 0,
+        "position_hint_code": 0,
+        "employer_industry_hint_code": 0
+      }
+    },
+    "audit": {
+      "people": 827,
+      "pairs": 8270,
+      "keyword_coverage": {
+        "job": {
+          "total": 10,
+          "position": 10,
+          "action": 10,
+          "position_or_action": 10,
+          "industry": 10,
+          "directory_only": 0,
+          "industry_missing": 0,
+          "skill": 10,
+          "with_source_tags": 0,
+          "empty": 0
+        },
+        "work": {
+          "total": 1775,
+          "position": 1748,
+          "action": 1464,
+          "position_or_action": 1759,
+          "industry": 1211,
+          "directory_only": 505,
+          "industry_missing": 59,
+          "skill": 1136,
+          "with_source_tags": 342,
+          "empty": 6,
+          "no_description": 5,
+          "unmatched_description": 1
+        },
+        "project": {
+          "total": 234,
+          "position": 82,
+          "action": 175,
+          "position_or_action": 178,
+          "industry": 132,
+          "directory_only": 15,
+          "industry_missing": 87,
+          "skill": 139,
+          "with_source_tags": 0,
+          "empty": 28,
+          "unmatched_description": 11,
+          "no_description": 17
+        }
+      },
+      "routes": {
+        "A1": {
+          "completed": 10,
+          "jobs_with_hits": 0,
+          "distinct": 0,
+          "exclusive": 0,
+          "qualified": 0,
+          "verified": 0,
+          "single_core": 0,
+          "zero_score": 0,
+          "recommended": 0
+        },
+        "A2": {
+          "completed": 10,
+          "jobs_with_hits": 2,
+          "distinct": 2,
+          "exclusive": 0,
+          "qualified": 1,
+          "verified": 1,
+          "single_core": 0,
+          "zero_score": 1,
+          "recommended": 1
+        },
+        "B2": {
+          "completed": 10,
+          "jobs_with_hits": 9,
+          "distinct": 399,
+          "exclusive": 16,
+          "qualified": 104,
+          "verified": 104,
+          "single_core": 4,
+          "zero_score": 100,
+          "recommended": 104
+        },
+        "C2": {
+          "completed": 10,
+          "jobs_with_hits": 8,
+          "distinct": 152,
+          "exclusive": 1,
+          "qualified": 29,
+          "verified": 29,
+          "single_core": 3,
+          "zero_score": 26,
+          "recommended": 29
+        },
+        "D1": {
+          "completed": 10,
+          "jobs_with_hits": 3,
+          "distinct": 61,
+          "exclusive": 0,
+          "qualified": 10,
+          "verified": 10,
+          "single_core": 2,
+          "zero_score": 8,
+          "recommended": 10
+        },
+        "D2": {
+          "completed": 10,
+          "jobs_with_hits": 10,
+          "distinct": 740,
+          "exclusive": 337,
+          "qualified": 125,
+          "verified": 125,
+          "single_core": 4,
+          "zero_score": 121,
+          "recommended": 125
+        }
+      },
+      "jobs": {
+        "1": {
+          "recalled": 127,
+          "recommended": 23,
+          "qualified": 24,
+          "allowed_unknown": 1,
+          "qualified_recalled": 23,
+          "qualified_outside_recall": 1,
+          "key_evidence": 0,
+          "nonkey_evidence_only": 3,
+          "no_core_evidence": 21,
+          "review_recalled": 23,
+          "review": 24,
+          "eligible": 0,
+          "eligible_outside_recall": 0,
+          "scored": 23,
+          "zero_score": 20,
+          "single_core": 3,
+          "positive_outside_recall": 0,
+          "window_mismatches": 0,
+          "insufficient": 208,
+          "conflict": 595,
+          "no_core_evidence_recalled": 20,
+          "nonkey_evidence_only_recalled": 3
+        },
+        "2": {
+          "recalled": 77,
+          "recommended": 0,
+          "qualified": 0,
+          "allowed_unknown": 0,
+          "qualified_recalled": 0,
+          "qualified_outside_recall": 0,
+          "key_evidence": 0,
+          "nonkey_evidence_only": 0,
+          "no_core_evidence": 0,
+          "review_recalled": 0,
+          "review": 0,
+          "eligible": 0,
+          "eligible_outside_recall": 0,
+          "scored": 0,
+          "zero_score": 0,
+          "single_core": 0,
+          "positive_outside_recall": 0,
+          "window_mismatches": 0,
+          "insufficient": 133,
+          "conflict": 694
+        },
+        "3": {
+          "recalled": 14,
+          "recommended": 0,
+          "qualified": 0,
+          "allowed_unknown": 0,
+          "qualified_recalled": 0,
+          "qualified_outside_recall": 0,
+          "key_evidence": 0,
+          "nonkey_evidence_only": 0,
+          "no_core_evidence": 0,
+          "review_recalled": 0,
+          "review": 0,
+          "eligible": 0,
+          "eligible_outside_recall": 0,
+          "scored": 0,
+          "zero_score": 0,
+          "single_core": 0,
+          "positive_outside_recall": 0,
+          "window_mismatches": 0,
+          "conflict": 778,
+          "insufficient": 49
+        },
+        "4": {
+          "recalled": 59,
+          "recommended": 0,
+          "qualified": 0,
+          "allowed_unknown": 0,
+          "qualified_recalled": 0,
+          "qualified_outside_recall": 0,
+          "key_evidence": 0,
+          "nonkey_evidence_only": 0,
+          "no_core_evidence": 0,
+          "review_recalled": 0,
+          "review": 0,
+          "eligible": 0,
+          "eligible_outside_recall": 0,
+          "scored": 0,
+          "zero_score": 0,
+          "single_core": 0,
+          "positive_outside_recall": 0,
+          "window_mismatches": 0,
+          "insufficient": 138,
+          "conflict": 689
+        },
+        "5": {
+          "recalled": 30,
+          "recommended": 0,
+          "qualified": 0,
+          "allowed_unknown": 0,
+          "qualified_recalled": 0,
+          "qualified_outside_recall": 0,
+          "key_evidence": 0,
+          "nonkey_evidence_only": 0,
+          "no_core_evidence": 0,
+          "review_recalled": 0,
+          "review": 0,
+          "eligible": 0,
+          "eligible_outside_recall": 0,
+          "scored": 0,
+          "zero_score": 0,
+          "single_core": 0,
+          "positive_outside_recall": 0,
+          "window_mismatches": 0,
+          "insufficient": 125,
+          "conflict": 702
+        },
+        "6": {
+          "recalled": 179,
+          "recommended": 90,
+          "qualified": 111,
+          "allowed_unknown": 0,
+          "qualified_recalled": 90,
+          "qualified_outside_recall": 21,
+          "key_evidence": 1,
+          "nonkey_evidence_only": 0,
+          "no_core_evidence": 110,
+          "review_recalled": 89,
+          "review": 110,
+          "eligible": 1,
+          "eligible_outside_recall": 0,
+          "scored": 90,
+          "zero_score": 89,
+          "single_core": 1,
+          "positive_outside_recall": 0,
+          "window_mismatches": 0,
+          "insufficient": 223,
+          "no_core_evidence_recalled": 89,
+          "conflict": 493,
+          "key_evidence_recalled": 1
+        },
+        "7": {
+          "recalled": 86,
+          "recommended": 1,
+          "qualified": 1,
+          "allowed_unknown": 0,
+          "qualified_recalled": 1,
+          "qualified_outside_recall": 0,
+          "key_evidence": 0,
+          "nonkey_evidence_only": 0,
+          "no_core_evidence": 1,
+          "review_recalled": 1,
+          "review": 1,
+          "eligible": 0,
+          "eligible_outside_recall": 0,
+          "scored": 1,
+          "zero_score": 1,
+          "single_core": 0,
+          "positive_outside_recall": 0,
+          "window_mismatches": 0,
+          "insufficient": 192,
+          "conflict": 634,
+          "no_core_evidence_recalled": 1
+        },
+        "8": {
+          "recalled": 92,
+          "recommended": 5,
+          "qualified": 5,
+          "allowed_unknown": 0,
+          "qualified_recalled": 5,
+          "qualified_outside_recall": 0,
+          "key_evidence": 0,
+          "nonkey_evidence_only": 0,
+          "no_core_evidence": 5,
+          "review_recalled": 5,
+          "review": 5,
+          "eligible": 0,
+          "eligible_outside_recall": 0,
+          "scored": 5,
+          "zero_score": 5,
+          "single_core": 0,
+          "positive_outside_recall": 0,
+          "window_mismatches": 0,
+          "insufficient": 195,
+          "conflict": 627,
+          "no_core_evidence_recalled": 5
+        },
+        "9": {
+          "recalled": 64,
+          "recommended": 10,
+          "qualified": 10,
+          "allowed_unknown": 0,
+          "qualified_recalled": 10,
+          "qualified_outside_recall": 0,
+          "key_evidence": 0,
+          "nonkey_evidence_only": 0,
+          "no_core_evidence": 10,
+          "review_recalled": 10,
+          "review": 10,
+          "eligible": 0,
+          "eligible_outside_recall": 0,
+          "scored": 10,
+          "zero_score": 10,
+          "single_core": 0,
+          "positive_outside_recall": 0,
+          "window_mismatches": 0,
+          "insufficient": 132,
+          "conflict": 685,
+          "no_core_evidence_recalled": 10
+        },
+        "10": {
+          "recalled": 30,
+          "recommended": 0,
+          "qualified": 0,
+          "allowed_unknown": 0,
+          "qualified_recalled": 0,
+          "qualified_outside_recall": 0,
+          "key_evidence": 0,
+          "nonkey_evidence_only": 0,
+          "no_core_evidence": 0,
+          "review_recalled": 0,
+          "review": 0,
+          "eligible": 0,
+          "eligible_outside_recall": 0,
+          "scored": 0,
+          "zero_score": 0,
+          "single_core": 0,
+          "positive_outside_recall": 0,
+          "window_mismatches": 0,
+          "insufficient": 133,
+          "conflict": 694
+        }
+      },
+      "totals": {
+        "recalled": 758,
+        "recommended": 129,
+        "qualified": 151,
+        "allowed_unknown": 1,
+        "qualified_recalled": 129,
+        "qualified_outside_recall": 22,
+        "key_evidence": 1,
+        "nonkey_evidence_only": 3,
+        "no_core_evidence": 147,
+        "review_recalled": 128,
+        "review": 150,
+        "eligible": 1,
+        "eligible_outside_recall": 0,
+        "scored": 129,
+        "zero_score": 125,
+        "single_core": 4,
+        "positive_outside_recall": 0,
+        "window_mismatches": 0,
+        "insufficient": 1528,
+        "conflict": 6591,
+        "no_core_evidence_recalled": 125,
+        "nonkey_evidence_only_recalled": 3,
+        "key_evidence_recalled": 1
+      }
+    },
+    "deduplicated": {
+      "hits": 1354,
+      "failed": 0,
+      "invalid": 0,
+      "conflict": 163,
+      "distinct": 758,
+      "mismatch": 0,
+      "overlaps": 404,
+      "verified": 129,
+      "confirmed": 128,
+      "exclusive": 354,
+      "qualified": 129,
+      "base_count": 758,
+      "unfinished": 0,
+      "zero_score": 125,
+      "added_count": 0,
+      "extra_count": 61,
+      "final_added": 0,
+      "recommended": 129,
+      "single_core": 4,
+      "global_added": 0,
+      "insufficient": 466,
+      "missing_core": 128,
+      "decision_pass": 1,
+      "unproven_core": 125,
+      "supported_core": 4,
+      "allowed_unknown": 1
+    },
+    "gate_analysis": {
+      "1": {
+        "overall": {
+          "insufficient": 208,
+          "conflict": 595,
+          "qualified": 24
+        },
+        "facet": {
+          "BASIC.EDU_LEVEL": {
+            "insufficient": 187,
+            "conflict": 66,
+            "sole_unmet_facet": 1,
+            "sole_conflict": 1
+          },
+          "BASIC.LOCATION": {
+            "insufficient": 227,
+            "sole_unmet_facet": 409,
+            "sole_insufficient": 71,
+            "conflict": 560,
+            "sole_conflict": 338
+          },
+          "BASIC.WORK_MONTHS": {
+            "insufficient": 245,
+            "conflict": 3,
+            "sole_unmet_facet": 6,
+            "sole_insufficient": 6
+          },
+          "BASIC.AGE": {
+            "conflict": 47
+          }
+        }
+      },
+      "2": {
+        "overall": {
+          "insufficient": 133,
+          "conflict": 694
+        },
+        "facet": {
+          "BASIC.EDU_LEVEL": {
+            "insufficient": 187,
+            "conflict": 66
+          },
+          "BASIC.LOCATION": {
+            "insufficient": 235,
+            "sole_unmet_facet": 214,
+            "sole_insufficient": 61,
+            "conflict": 592,
+            "sole_conflict": 153
+          },
+          "BASIC.WORK_MONTHS": {
+            "insufficient": 245,
+            "conflict": 3
+          },
+          "BASIC.GENDER": {
+            "conflict": 366
+          },
+          "BASIC.AGE": {
+            "conflict": 132
+          }
+        }
+      },
+      "3": {
+        "overall": {
+          "conflict": 778,
+          "insufficient": 49
+        },
+        "facet": {
+          "BASIC.EDU_LEVEL": {
+            "insufficient": 189,
+            "conflict": 365
+          },
+          "BASIC.WORK_MONTHS": {
+            "conflict": 511,
+            "insufficient": 196
+          },
+          "BASIC.LOCATION": {
+            "insufficient": 232,
+            "sole_unmet_facet": 21,
+            "sole_insufficient": 8,
+            "conflict": 592,
+            "sole_conflict": 13
+          },
+          "BASIC.GENDER": {
+            "conflict": 366
+          },
+          "BASIC.AGE": {
+            "conflict": 305
+          }
+        }
+      },
+      "4": {
+        "overall": {
+          "insufficient": 138,
+          "conflict": 689
+        },
+        "facet": {
+          "BASIC.EDU_LEVEL": {
+            "insufficient": 189,
+            "conflict": 365
+          },
+          "BASIC.LOCATION": {
+            "insufficient": 232,
+            "sole_unmet_facet": 200,
+            "sole_insufficient": 34,
+            "conflict": 595,
+            "sole_conflict": 166
+          },
+          "BASIC.AGE": {
+            "conflict": 202
+          }
+        }
+      },
+      "5": {
+        "overall": {
+          "insufficient": 125,
+          "conflict": 702
+        },
+        "facet": {
+          "BASIC.LOCATION": {
+            "insufficient": 231,
+            "sole_unmet_facet": 89,
+            "sole_insufficient": 35,
+            "conflict": 582,
+            "sole_conflict": 54
+          },
+          "BASIC.WORK_MONTHS": {
+            "insufficient": 196,
+            "conflict": 532,
+            "sole_unmet_facet": 10,
+            "sole_conflict": 10
+          },
+          "BASIC.AGE": {
+            "conflict": 211
+          }
+        }
+      },
+      "6": {
+        "overall": {
+          "insufficient": 223,
+          "qualified": 111,
+          "conflict": 493
+        },
+        "facet": {
+          "BASIC.LOCATION": {
+            "insufficient": 223,
+            "sole_unmet_facet": 716,
+            "sole_insufficient": 223,
+            "conflict": 493,
+            "sole_conflict": 493
+          }
+        }
+      },
+      "7": {
+        "overall": {
+          "insufficient": 192,
+          "conflict": 634,
+          "qualified": 1
+        },
+        "facet": {
+          "BASIC.EDU_LEVEL": {
+            "insufficient": 187,
+            "conflict": 66
+          },
+          "BASIC.LOCATION": {
+            "insufficient": 232,
+            "sole_unmet_facet": 307,
+            "sole_insufficient": 66,
+            "conflict": 594,
+            "sole_conflict": 241
+          },
+          "BASIC.WORK_MONTHS": {
+            "insufficient": 245,
+            "conflict": 3
+          },
+          "BASIC.AGE": {
+            "conflict": 202
+          }
+        }
+      },
+      "8": {
+        "overall": {
+          "insufficient": 195,
+          "conflict": 627,
+          "qualified": 5
+        },
+        "facet": {
+          "BASIC.EDU_LEVEL": {
+            "insufficient": 187,
+            "conflict": 66,
+            "sole_unmet_facet": 2,
+            "sole_insufficient": 1,
+            "sole_conflict": 1
+          },
+          "BASIC.LOCATION": {
+            "insufficient": 228,
+            "sole_unmet_facet": 303,
+            "sole_insufficient": 66,
+            "conflict": 584,
+            "sole_conflict": 237
+          },
+          "BASIC.WORK_MONTHS": {
+            "insufficient": 245,
+            "conflict": 3,
+            "sole_unmet_facet": 1,
+            "sole_insufficient": 1
+          },
+          "BASIC.AGE": {
+            "conflict": 202,
+            "sole_unmet_facet": 1,
+            "sole_conflict": 1
+          }
+        }
+      },
+      "9": {
+        "overall": {
+          "insufficient": 132,
+          "conflict": 685,
+          "qualified": 10
+        },
+        "facet": {
+          "BASIC.EDU_LEVEL": {
+            "insufficient": 189,
+            "conflict": 365,
+            "sole_unmet_facet": 11,
+            "sole_conflict": 10,
+            "sole_insufficient": 1
+          },
+          "BASIC.LOCATION": {
+            "insufficient": 231,
+            "sole_unmet_facet": 163,
+            "sole_insufficient": 31,
+            "conflict": 563,
+            "sole_conflict": 132
+          },
+          "BASIC.AGE": {
+            "conflict": 324,
+            "sole_unmet_facet": 1,
+            "sole_conflict": 1
+          }
+        }
+      },
+      "10": {
+        "overall": {
+          "insufficient": 133,
+          "conflict": 694
+        },
+        "facet": {
+          "BASIC.EDU_LEVEL": {
+            "insufficient": 253
+          },
+          "BASIC.LOCATION": {
+            "insufficient": 229,
+            "conflict": 574,
+            "sole_unmet_facet": 73,
+            "sole_conflict": 50,
+            "sole_insufficient": 23
+          },
+          "BASIC.WORK_MONTHS": {
+            "insufficient": 196,
+            "conflict": 532,
+            "sole_unmet_facet": 7,
+            "sole_conflict": 3,
+            "sole_insufficient": 4
+          },
+          "BASIC.AGE": {
+            "conflict": 292
+          }
+        }
+      }
+    },
+    "empty_job_ordinals": [
+      "2",
+      "3",
+      "4",
+      "5",
+      "10"
+    ],
+    "empty_jobs_by_facet": {
+      "BASIC.LOCATION": {
+        "insufficient": 1159,
+        "sole_unmet_facet": 597,
+        "sole_insufficient": 161,
+        "conflict": 2935,
+        "sole_conflict": 436
+      },
+      "BASIC.WORK_MONTHS": {
+        "insufficient": 833,
+        "conflict": 1578,
+        "sole_unmet_facet": 17,
+        "sole_conflict": 13,
+        "sole_insufficient": 4
+      }
+    },
+    "A1_A2_before_and_after_es": {
+      "A1": {
+        "industry": 328,
+        "same_role": 5,
+        "same_work": 0,
+        "after_es": 0
+      },
+      "A2": {
+        "industry": 328,
+        "same_role": 135,
+        "same_work": 9,
+        "after_es": 2
+      }
+    },
+    "additional_jds": {
+      "stats": {
+        "ready": 230,
+        "A1-run": 229,
+        "A2-run": 229,
+        "notready": 29
+      },
+      "results": {
+        "A1": {
+          "jobs": 6,
+          "hits": 8,
+          "scored": 1,
+          "core": 0,
+          "confirmed": 1,
+          "insufficient": 4,
+          "conflict": 3,
+          "allowed_unknown": 0
+        },
+        "A2": {
+          "jobs": 16,
+          "hits": 23,
+          "scored": 4,
+          "core": 0,
+          "confirmed": 4,
+          "insufficient": 13,
+          "conflict": 6,
+          "allowed_unknown": 0
+        }
+      }
+    },
+    "api": {
+      "pages": 20,
+      "jobs": 10,
+      "single": 4,
+      "core": 4,
+      "excerpt_items": 4,
+      "exact_items": 4,
+      "single_with_excerpt": 4,
+      "core_items": 4,
+      "shared": 2,
+      "review": 128,
+      "zero": 125,
+      "seats": 129,
+      "pending_pages": 10,
+      "pending": 128,
+      "pending_in_window": 128,
+      "eligible": 1
+    },
+    "desk": {
+      "suppressed_receipt": 7,
+      "widths": 12,
+      "review": 5,
+      "single": 4,
+      "shared": 2,
+      "zero": 32,
+      "quote_jobs": 2,
+      "pagination": 2,
+      "jobs": 10
+    }
+  },
+  "regression": {
+    "backend_passed": 1725,
+    "backend_skipped": 1,
+    "backend_skipped_reason": "真实原件导入测试默认关闭，本轮对原件只作隔离回放",
+    "frontend_passed": 45,
+    "browser_passed": 16,
+    "api_schema_check": "passed",
+    "build": "passed"
+  },
+  "replay": {
+    "fixed": {
+      "seed": "recommendation-rules-6.1/20261218/",
+      "manifest_sha256": "c82d90d800b0bcc74a694c00e482502082c3d488f8c530e8df2571fd5fb92d5f",
+      "as_of": "2026-12-18",
+      "fill_valid": false,
+      "chosen": {
+        "xlsx": 10,
+        "html": 871,
+        "pdf": 124,
+        "jpg": 3,
+        "docx": 1,
+        "png": 1
+      },
+      "population": {
+        "xlsx": 270,
+        "pdf": 55652,
+        "html": 390011,
+        "png": 361,
+        "jpg": 1321,
+        "docx": 566
+      },
+      "profiles": {
+        "pdf.attempted": 124,
+        "with_industry_field_hint": 0,
+        "pdf.parsed": 124,
+        "profiles": 990,
+        "work": 2077,
+        "project": 286,
+        "with_work": 815,
+        "with_project": 121,
+        "with_experience": 819,
+        "with_text": 691,
+        "warnings": 83,
+        "incomplete": 1,
+        "education_level": 654,
+        "work_months": 729,
+        "gender_code": 877,
+        "birth_year": 773,
+        "current_city_code": 788,
+        "expected_city_known": 843,
+        "with_employer_name": 722,
+        "with_unique_directory_employer": 12,
+        "with_directory_industry": 10,
+        "with_work_industry_declaration": 48,
+        "employer_industry_known": 34,
+        "passages": 3000,
+        "events": 19375,
+        "vectors": 1979,
+        "with_vector": 669,
+        "html.attempted": 871,
+        "html.parsed": 861,
+        "pdf.needs_text": 8,
+        "pdf.supplemented": 8,
+        "jpg.attempted": 3,
+        "jpg.needs_text": 3,
+        "jpg.supplemented": 3,
+        "jpg.parsed": 3,
+        "html.NOT_RESUME": 10,
+        "docx.attempted": 1,
+        "docx.needs_text": 1,
+        "docx.supplemented": 1,
+        "docx.parsed": 1,
+        "png.attempted": 1,
+        "png.needs_text": 1,
+        "png.supplemented": 1,
+        "png.parsed": 1
+      },
+      "scored_jobs": 9,
+      "exhaustive_pairs": 8910,
+      "model_sha256": "49277b15e898b5cd50f87f13f677609a9cdde71d24fa8817477ca50076bf13ef",
+      "embeddings_sha256": "8813e2e7654523ffaf4e23178cbfd5db94e7d3223eee640ca3a67c078dc2f87b",
+      "not_ready": 1,
+      "original_vs_masked": {
+        "pairs": 8910,
+        "changed_gate": 0,
+        "changed_outcome": 0,
+        "compared_items": 1803,
+        "changed_item": 0,
+        "supported_original_only": 0,
+        "supported_masked_only": 0
+      },
+      "runs": {
+        "FLAT": {
+          "candidates": 727,
+          "qualified": 156,
+          "scored": 156,
+          "single_core": 4,
+          "zero_score": 152,
+          "qualified_outside_recall": 36,
+          "positive_outside_recall": 0,
+          "unknown_gate": 0,
+          "review": 155,
+          "incomplete": 0,
+          "mismatch": 0,
+          "excluded": 190,
+          "gate_missing": 381,
+          "seats": 156,
+          "reserve": 0,
+          "partial": 0,
+          "per_route": {
+            "A1": 0,
+            "A2": 1,
+            "B2": 436,
+            "C2": 126,
+            "D1": 2,
+            "D2": 697
+          },
+          "route_status": {
+            "completed": 53,
+            "skipped": 1
+          },
+          "full_gate_counts": {
+            "insufficient": 1506,
+            "conflict": 7212,
+            "confirmed": 192
+          },
+          "full_item_counts": {
+            "key": {
+              "unknown": 191,
+              "supported": 1
+            },
+            "other": {
+              "unknown": 1606,
+              "supported": 5
+            }
+          },
+          "vectors": {
+            "job": 9,
+            "talent": 1979
+          },
+          "by_job": [
+            {
+              "candidates": 127,
+              "qualified": 25,
+              "single_core": 3,
+              "zero_score": 22,
+              "qualified_outside_recall": 2,
+              "positive_outside_recall": 0,
+              "seats": 25
+            },
+            {
+              "candidates": 62,
+              "qualified": 0,
+              "single_core": 0,
+              "zero_score": 0,
+              "qualified_outside_recall": 0,
+              "positive_outside_recall": 0,
+              "seats": 0
+            },
+            {
+              "candidates": 17,
+              "qualified": 0,
+              "single_core": 0,
+              "zero_score": 0,
+              "qualified_outside_recall": 0,
+              "positive_outside_recall": 0,
+              "seats": 0
+            },
+            {
+              "candidates": 64,
+              "qualified": 0,
+              "single_core": 0,
+              "zero_score": 0,
+              "qualified_outside_recall": 0,
+              "positive_outside_recall": 0,
+              "seats": 0
+            },
+            {
+              "candidates": 29,
+              "qualified": 0,
+              "single_core": 0,
+              "zero_score": 0,
+              "qualified_outside_recall": 0,
+              "positive_outside_recall": 0,
+              "seats": 0
+            },
+            {
+              "candidates": 196,
+              "qualified": 110,
+              "single_core": 1,
+              "zero_score": 109,
+              "qualified_outside_recall": 34,
+              "positive_outside_recall": 0,
+              "seats": 110
+            },
+            {
+              "candidates": 76,
+              "qualified": 1,
+              "single_core": 0,
+              "zero_score": 1,
+              "qualified_outside_recall": 0,
+              "positive_outside_recall": 0,
+              "seats": 1
+            },
+            {
+              "candidates": 82,
+              "qualified": 5,
+              "single_core": 0,
+              "zero_score": 5,
+              "qualified_outside_recall": 0,
+              "positive_outside_recall": 0,
+              "seats": 5
+            },
+            {
+              "candidates": 74,
+              "qualified": 15,
+              "single_core": 0,
+              "zero_score": 15,
+              "qualified_outside_recall": 0,
+              "positive_outside_recall": 0,
+              "seats": 15
+            }
+          ],
+          "skipped_by_route": {
+            "C2": 1
+          },
+          "jobs_with_truncated_query": 2
+        },
+        "HNSW": {
+          "candidates": 727,
+          "qualified": 156,
+          "scored": 156,
+          "single_core": 4,
+          "zero_score": 152,
+          "qualified_outside_recall": 36,
+          "positive_outside_recall": 0,
+          "unknown_gate": 0,
+          "review": 155,
+          "incomplete": 0,
+          "mismatch": 0,
+          "excluded": 190,
+          "gate_missing": 381,
+          "seats": 156,
+          "reserve": 0,
+          "partial": 0,
+          "per_route": {
+            "A1": 0,
+            "A2": 1,
+            "B2": 436,
+            "C2": 126,
+            "D1": 2,
+            "D2": 697
+          },
+          "route_status": {
+            "completed": 53,
+            "skipped": 1
+          },
+          "full_gate_counts": {
+            "insufficient": 1506,
+            "conflict": 7212,
+            "confirmed": 192
+          },
+          "full_item_counts": {
+            "key": {
+              "unknown": 191,
+              "supported": 1
+            },
+            "other": {
+              "unknown": 1606,
+              "supported": 5
+            }
+          },
+          "vectors": {
+            "job": 9,
+            "talent": 1979
+          },
+          "by_job": [
+            {
+              "candidates": 127,
+              "qualified": 25,
+              "single_core": 3,
+              "zero_score": 22,
+              "qualified_outside_recall": 2,
+              "positive_outside_recall": 0,
+              "seats": 25
+            },
+            {
+              "candidates": 62,
+              "qualified": 0,
+              "single_core": 0,
+              "zero_score": 0,
+              "qualified_outside_recall": 0,
+              "positive_outside_recall": 0,
+              "seats": 0
+            },
+            {
+              "candidates": 17,
+              "qualified": 0,
+              "single_core": 0,
+              "zero_score": 0,
+              "qualified_outside_recall": 0,
+              "positive_outside_recall": 0,
+              "seats": 0
+            },
+            {
+              "candidates": 64,
+              "qualified": 0,
+              "single_core": 0,
+              "zero_score": 0,
+              "qualified_outside_recall": 0,
+              "positive_outside_recall": 0,
+              "seats": 0
+            },
+            {
+              "candidates": 29,
+              "qualified": 0,
+              "single_core": 0,
+              "zero_score": 0,
+              "qualified_outside_recall": 0,
+              "positive_outside_recall": 0,
+              "seats": 0
+            },
+            {
+              "candidates": 196,
+              "qualified": 110,
+              "single_core": 1,
+              "zero_score": 109,
+              "qualified_outside_recall": 34,
+              "positive_outside_recall": 0,
+              "seats": 110
+            },
+            {
+              "candidates": 76,
+              "qualified": 1,
+              "single_core": 0,
+              "zero_score": 1,
+              "qualified_outside_recall": 0,
+              "positive_outside_recall": 0,
+              "seats": 1
+            },
+            {
+              "candidates": 82,
+              "qualified": 5,
+              "single_core": 0,
+              "zero_score": 5,
+              "qualified_outside_recall": 0,
+              "positive_outside_recall": 0,
+              "seats": 5
+            },
+            {
+              "candidates": 74,
+              "qualified": 15,
+              "single_core": 0,
+              "zero_score": 15,
+              "qualified_outside_recall": 0,
+              "positive_outside_recall": 0,
+              "seats": 15
+            }
+          ],
+          "skipped_by_route": {
+            "C2": 1
+          },
+          "jobs_with_truncated_query": 2
+        },
+        "IVF_FLAT": {
+          "candidates": 553,
+          "qualified": 144,
+          "scored": 144,
+          "single_core": 4,
+          "zero_score": 140,
+          "qualified_outside_recall": 48,
+          "positive_outside_recall": 0,
+          "unknown_gate": 0,
+          "review": 143,
+          "incomplete": 0,
+          "mismatch": 0,
+          "excluded": 154,
+          "gate_missing": 255,
+          "seats": 144,
+          "reserve": 0,
+          "partial": 0,
+          "per_route": {
+            "A1": 0,
+            "A2": 1,
+            "B2": 436,
+            "C2": 126,
+            "D1": 2,
+            "D2": 397
+          },
+          "route_status": {
+            "completed": 53,
+            "skipped": 1
+          },
+          "full_gate_counts": {
+            "insufficient": 1506,
+            "conflict": 7212,
+            "confirmed": 192
+          },
+          "full_item_counts": {
+            "key": {
+              "unknown": 191,
+              "supported": 1
+            },
+            "other": {
+              "unknown": 1606,
+              "supported": 5
+            }
+          },
+          "vectors": {
+            "job": 9,
+            "talent": 1979
+          },
+          "by_job": [
+            {
+              "candidates": 105,
+              "qualified": 23,
+              "single_core": 3,
+              "zero_score": 20,
+              "qualified_outside_recall": 4,
+              "positive_outside_recall": 0,
+              "seats": 23
+            },
+            {
+              "candidates": 46,
+              "qualified": 0,
+              "single_core": 0,
+              "zero_score": 0,
+              "qualified_outside_recall": 0,
+              "positive_outside_recall": 0,
+              "seats": 0
+            },
+            {
+              "candidates": 9,
+              "qualified": 0,
+              "single_core": 0,
+              "zero_score": 0,
+              "qualified_outside_recall": 0,
+              "positive_outside_recall": 0,
+              "seats": 0
+            },
+            {
+              "candidates": 39,
+              "qualified": 0,
+              "single_core": 0,
+              "zero_score": 0,
+              "qualified_outside_recall": 0,
+              "positive_outside_recall": 0,
+              "seats": 0
+            },
+            {
+              "candidates": 10,
+              "qualified": 0,
+              "single_core": 0,
+              "zero_score": 0,
+              "qualified_outside_recall": 0,
+              "positive_outside_recall": 0,
+              "seats": 0
+            },
+            {
+              "candidates": 193,
+              "qualified": 105,
+              "single_core": 1,
+              "zero_score": 104,
+              "qualified_outside_recall": 39,
+              "positive_outside_recall": 0,
+              "seats": 105
+            },
+            {
+              "candidates": 56,
+              "qualified": 1,
+              "single_core": 0,
+              "zero_score": 1,
+              "qualified_outside_recall": 0,
+              "positive_outside_recall": 0,
+              "seats": 1
+            },
+            {
+              "candidates": 47,
+              "qualified": 2,
+              "single_core": 0,
+              "zero_score": 2,
+              "qualified_outside_recall": 3,
+              "positive_outside_recall": 0,
+              "seats": 2
+            },
+            {
+              "candidates": 48,
+              "qualified": 13,
+              "single_core": 0,
+              "zero_score": 13,
+              "qualified_outside_recall": 2,
+              "positive_outside_recall": 0,
+              "seats": 13
+            }
+          ],
+          "skipped_by_route": {
+            "C2": 1
+          },
+          "jobs_with_truncated_query": 0
+        }
+      }
+    },
+    "fill_valid": {
+      "seed": "recommendation-rules-6.1/20261218/",
+      "manifest_sha256": "92e4c6bb692baca8389656931e892a4eec4a1be1032acd0296dca90c6ee337b8",
+      "as_of": "2026-12-18",
+      "fill_valid": true,
+      "chosen": {
+        "xlsx": 11,
+        "html": 881,
+        "pdf": 124,
+        "jpg": 3,
+        "docx": 1,
+        "png": 1
+      },
+      "population": {
+        "xlsx": 270,
+        "pdf": 55652,
+        "html": 390011,
+        "png": 361,
+        "jpg": 1321,
+        "docx": 566
+      },
+      "profiles": {
+        "pdf.attempted": 124,
+        "with_industry_field_hint": 0,
+        "pdf.parsed": 124,
+        "profiles": 1000,
+        "work": 2105,
+        "project": 287,
+        "with_work": 824,
+        "with_project": 122,
+        "with_experience": 828,
+        "with_text": 700,
+        "warnings": 85,
+        "incomplete": 1,
+        "education_level": 659,
+        "work_months": 738,
+        "gender_code": 887,
+        "birth_year": 782,
+        "current_city_code": 798,
+        "expected_city_known": 853,
+        "with_employer_name": 731,
+        "with_unique_directory_employer": 12,
+        "with_directory_industry": 10,
+        "with_work_industry_declaration": 49,
+        "employer_industry_known": 34,
+        "passages": 3036,
+        "events": 19572,
+        "vectors": 2004,
+        "with_vector": 679,
+        "html.attempted": 881,
+        "html.parsed": 871,
+        "pdf.needs_text": 8,
+        "pdf.supplemented": 8,
+        "jpg.attempted": 3,
+        "jpg.needs_text": 3,
+        "jpg.supplemented": 3,
+        "jpg.parsed": 3,
+        "html.NOT_RESUME": 10,
+        "docx.attempted": 1,
+        "docx.needs_text": 1,
+        "docx.supplemented": 1,
+        "docx.parsed": 1,
+        "png.attempted": 1,
+        "png.needs_text": 1,
+        "png.supplemented": 1,
+        "png.parsed": 1
+      },
+      "scored_jobs": 10,
+      "exhaustive_pairs": 10000,
+      "model_sha256": "49277b15e898b5cd50f87f13f677609a9cdde71d24fa8817477ca50076bf13ef",
+      "embeddings_sha256": "428cd20fcf368d84f218e1a1081c14b6fc9e1a6b3b65731d7fd360f38e1f97a8",
+      "not_ready": 1,
+      "original_vs_masked": {
+        "pairs": 10000,
+        "changed_gate": 0,
+        "changed_outcome": 0,
+        "compared_items": 1820,
+        "changed_item": 0,
+        "supported_original_only": 0,
+        "supported_masked_only": 0
+      },
+      "runs": {
+        "FLAT": {
+          "candidates": 759,
+          "qualified": 158,
+          "scored": 158,
+          "single_core": 4,
+          "zero_score": 154,
+          "qualified_outside_recall": 36,
+          "positive_outside_recall": 0,
+          "unknown_gate": 0,
+          "review": 157,
+          "incomplete": 0,
+          "mismatch": 0,
+          "excluded": 197,
+          "gate_missing": 404,
+          "seats": 158,
+          "reserve": 0,
+          "partial": 0,
+          "per_route": {
+            "A1": 0,
+            "A2": 1,
+            "B2": 453,
+            "C2": 130,
+            "D1": 2,
+            "D2": 733
+          },
+          "route_status": {
+            "completed": 59,
+            "skipped": 1
+          },
+          "full_gate_counts": {
+            "insufficient": 1660,
+            "conflict": 8146,
+            "confirmed": 194
+          },
+          "full_item_counts": {
+            "key": {
+              "unknown": 193,
+              "supported": 1
+            },
+            "other": {
+              "unknown": 1621,
+              "supported": 5
+            }
+          },
+          "vectors": {
+            "job": 10,
+            "talent": 2004
+          },
+          "by_job": [
+            {
+              "candidates": 127,
+              "qualified": 25,
+              "single_core": 3,
+              "zero_score": 22,
+              "qualified_outside_recall": 2,
+              "positive_outside_recall": 0,
+              "seats": 25
+            },
+            {
+              "candidates": 62,
+              "qualified": 0,
+              "single_core": 0,
+              "zero_score": 0,
+              "qualified_outside_recall": 0,
+              "positive_outside_recall": 0,
+              "seats": 0
+            },
+            {
+              "candidates": 17,
+              "qualified": 0,
+              "single_core": 0,
+              "zero_score": 0,
+              "qualified_outside_recall": 0,
+              "positive_outside_recall": 0,
+              "seats": 0
+            },
+            {
+              "candidates": 64,
+              "qualified": 0,
+              "single_core": 0,
+              "zero_score": 0,
+              "qualified_outside_recall": 0,
+              "positive_outside_recall": 0,
+              "seats": 0
+            },
+            {
+              "candidates": 29,
+              "qualified": 0,
+              "single_core": 0,
+              "zero_score": 0,
+              "qualified_outside_recall": 0,
+              "positive_outside_recall": 0,
+              "seats": 0
+            },
+            {
+              "candidates": 199,
+              "qualified": 111,
+              "single_core": 1,
+              "zero_score": 110,
+              "qualified_outside_recall": 34,
+              "positive_outside_recall": 0,
+              "seats": 111
+            },
+            {
+              "candidates": 76,
+              "qualified": 1,
+              "single_core": 0,
+              "zero_score": 1,
+              "qualified_outside_recall": 0,
+              "positive_outside_recall": 0,
+              "seats": 1
+            },
+            {
+              "candidates": 82,
+              "qualified": 5,
+              "single_core": 0,
+              "zero_score": 5,
+              "qualified_outside_recall": 0,
+              "positive_outside_recall": 0,
+              "seats": 5
+            },
+            {
+              "candidates": 74,
+              "qualified": 15,
+              "single_core": 0,
+              "zero_score": 15,
+              "qualified_outside_recall": 0,
+              "positive_outside_recall": 0,
+              "seats": 15
+            },
+            {
+              "candidates": 29,
+              "qualified": 1,
+              "single_core": 0,
+              "zero_score": 1,
+              "qualified_outside_recall": 0,
+              "positive_outside_recall": 0,
+              "seats": 1
+            }
+          ],
+          "skipped_by_route": {
+            "C2": 1
+          },
+          "jobs_with_truncated_query": 2
+        },
+        "HNSW": {
+          "candidates": 759,
+          "qualified": 158,
+          "scored": 158,
+          "single_core": 4,
+          "zero_score": 154,
+          "qualified_outside_recall": 36,
+          "positive_outside_recall": 0,
+          "unknown_gate": 0,
+          "review": 157,
+          "incomplete": 0,
+          "mismatch": 0,
+          "excluded": 197,
+          "gate_missing": 404,
+          "seats": 158,
+          "reserve": 0,
+          "partial": 0,
+          "per_route": {
+            "A1": 0,
+            "A2": 1,
+            "B2": 453,
+            "C2": 130,
+            "D1": 2,
+            "D2": 733
+          },
+          "route_status": {
+            "completed": 59,
+            "skipped": 1
+          },
+          "full_gate_counts": {
+            "insufficient": 1660,
+            "conflict": 8146,
+            "confirmed": 194
+          },
+          "full_item_counts": {
+            "key": {
+              "unknown": 193,
+              "supported": 1
+            },
+            "other": {
+              "unknown": 1621,
+              "supported": 5
+            }
+          },
+          "vectors": {
+            "job": 10,
+            "talent": 2004
+          },
+          "by_job": [
+            {
+              "candidates": 127,
+              "qualified": 25,
+              "single_core": 3,
+              "zero_score": 22,
+              "qualified_outside_recall": 2,
+              "positive_outside_recall": 0,
+              "seats": 25
+            },
+            {
+              "candidates": 62,
+              "qualified": 0,
+              "single_core": 0,
+              "zero_score": 0,
+              "qualified_outside_recall": 0,
+              "positive_outside_recall": 0,
+              "seats": 0
+            },
+            {
+              "candidates": 17,
+              "qualified": 0,
+              "single_core": 0,
+              "zero_score": 0,
+              "qualified_outside_recall": 0,
+              "positive_outside_recall": 0,
+              "seats": 0
+            },
+            {
+              "candidates": 64,
+              "qualified": 0,
+              "single_core": 0,
+              "zero_score": 0,
+              "qualified_outside_recall": 0,
+              "positive_outside_recall": 0,
+              "seats": 0
+            },
+            {
+              "candidates": 29,
+              "qualified": 0,
+              "single_core": 0,
+              "zero_score": 0,
+              "qualified_outside_recall": 0,
+              "positive_outside_recall": 0,
+              "seats": 0
+            },
+            {
+              "candidates": 199,
+              "qualified": 111,
+              "single_core": 1,
+              "zero_score": 110,
+              "qualified_outside_recall": 34,
+              "positive_outside_recall": 0,
+              "seats": 111
+            },
+            {
+              "candidates": 76,
+              "qualified": 1,
+              "single_core": 0,
+              "zero_score": 1,
+              "qualified_outside_recall": 0,
+              "positive_outside_recall": 0,
+              "seats": 1
+            },
+            {
+              "candidates": 82,
+              "qualified": 5,
+              "single_core": 0,
+              "zero_score": 5,
+              "qualified_outside_recall": 0,
+              "positive_outside_recall": 0,
+              "seats": 5
+            },
+            {
+              "candidates": 74,
+              "qualified": 15,
+              "single_core": 0,
+              "zero_score": 15,
+              "qualified_outside_recall": 0,
+              "positive_outside_recall": 0,
+              "seats": 15
+            },
+            {
+              "candidates": 29,
+              "qualified": 1,
+              "single_core": 0,
+              "zero_score": 1,
+              "qualified_outside_recall": 0,
+              "positive_outside_recall": 0,
+              "seats": 1
+            }
+          ],
+          "skipped_by_route": {
+            "C2": 1
+          },
+          "jobs_with_truncated_query": 2
+        },
+        "IVF_FLAT": {
+          "candidates": 556,
+          "qualified": 146,
+          "scored": 146,
+          "single_core": 4,
+          "zero_score": 142,
+          "qualified_outside_recall": 48,
+          "positive_outside_recall": 0,
+          "unknown_gate": 0,
+          "review": 145,
+          "incomplete": 0,
+          "mismatch": 0,
+          "excluded": 166,
+          "gate_missing": 244,
+          "seats": 146,
+          "reserve": 0,
+          "partial": 0,
+          "per_route": {
+            "A1": 0,
+            "A2": 1,
+            "B2": 453,
+            "C2": 130,
+            "D1": 2,
+            "D2": 395
+          },
+          "route_status": {
+            "completed": 59,
+            "skipped": 1
+          },
+          "full_gate_counts": {
+            "insufficient": 1660,
+            "conflict": 8146,
+            "confirmed": 194
+          },
+          "full_item_counts": {
+            "key": {
+              "unknown": 193,
+              "supported": 1
+            },
+            "other": {
+              "unknown": 1621,
+              "supported": 5
+            }
+          },
+          "vectors": {
+            "job": 10,
+            "talent": 2004
+          },
+          "by_job": [
+            {
+              "candidates": 104,
+              "qualified": 22,
+              "single_core": 3,
+              "zero_score": 19,
+              "qualified_outside_recall": 5,
+              "positive_outside_recall": 0,
+              "seats": 22
+            },
+            {
+              "candidates": 45,
+              "qualified": 0,
+              "single_core": 0,
+              "zero_score": 0,
+              "qualified_outside_recall": 0,
+              "positive_outside_recall": 0,
+              "seats": 0
+            },
+            {
+              "candidates": 8,
+              "qualified": 0,
+              "single_core": 0,
+              "zero_score": 0,
+              "qualified_outside_recall": 0,
+              "positive_outside_recall": 0,
+              "seats": 0
+            },
+            {
+              "candidates": 35,
+              "qualified": 0,
+              "single_core": 0,
+              "zero_score": 0,
+              "qualified_outside_recall": 0,
+              "positive_outside_recall": 0,
+              "seats": 0
+            },
+            {
+              "candidates": 8,
+              "qualified": 0,
+              "single_core": 0,
+              "zero_score": 0,
+              "qualified_outside_recall": 0,
+              "positive_outside_recall": 0,
+              "seats": 0
+            },
+            {
+              "candidates": 193,
+              "qualified": 107,
+              "single_core": 1,
+              "zero_score": 106,
+              "qualified_outside_recall": 38,
+              "positive_outside_recall": 0,
+              "seats": 107
+            },
+            {
+              "candidates": 53,
+              "qualified": 1,
+              "single_core": 0,
+              "zero_score": 1,
+              "qualified_outside_recall": 0,
+              "positive_outside_recall": 0,
+              "seats": 1
+            },
+            {
+              "candidates": 45,
+              "qualified": 3,
+              "single_core": 0,
+              "zero_score": 3,
+              "qualified_outside_recall": 2,
+              "positive_outside_recall": 0,
+              "seats": 3
+            },
+            {
+              "candidates": 51,
+              "qualified": 13,
+              "single_core": 0,
+              "zero_score": 13,
+              "qualified_outside_recall": 2,
+              "positive_outside_recall": 0,
+              "seats": 13
+            },
+            {
+              "candidates": 14,
+              "qualified": 0,
+              "single_core": 0,
+              "zero_score": 0,
+              "qualified_outside_recall": 1,
+              "positive_outside_recall": 0,
+              "seats": 0
+            }
+          ],
+          "skipped_by_route": {
+            "C2": 1
+          },
+          "jobs_with_truncated_query": 0
+        }
+      }
+    }
+  }
+}

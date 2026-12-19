@@ -165,7 +165,7 @@ class RecommendationOrderingTests(unittest.TestCase):
         )
         self.assertEqual((preferred, tag_hits), ([0, 1, 0], [0, 0, 0]))
 
-    def test_ranked_pages_select_the_global_top_500_before_slicing_and_refilling(self):
+    def test_ranked_pages_select_the_global_top_200_before_slicing_and_refilling(self):
         # Alternate strong and weak candidates across batches, with the best last.
         pool = [
             {
@@ -188,15 +188,15 @@ class RecommendationOrderingTests(unittest.TestCase):
         expected.insert(0, 501)
         for matched in (None, 501):
             actual = []
-            for number in range(1, 11):
+            for number in range(1, 5):
                 page = recommendation._RankedPage(number, 50)
                 for row in pool:
                     if row["talent_id"] != matched:
                         page.add(row)
                 page_no, items = page.page()
-                self.assertEqual((page_no, page.total), (number, 500))
+                self.assertEqual((page_no, page.total), (number, 200))
                 actual.extend((item["position"], item["talent_id"]) for item in items)
-            top = expected[:500] if matched is None else expected[1:]
+            top = expected[:200] if matched is None else expected[1:201]
             self.assertEqual(actual, list(enumerate(top, start=1)))
 
     def test_tied_hits_use_intent_then_fusion_then_id(self):
@@ -262,6 +262,8 @@ class RecommendationWindowMySQLTests(unittest.TestCase):
     def setUp(self):
         settings = Settings(
             database_url=os.environ["RESUME_WORKFLOW_TEST_URL"],
+            # Search integration tests opt in with their own prefix.
+            recommendation_es_prefix=None,
             recommendation_vector_enabled=True,
             recommendation_funnel_enabled=True,
             resume_data_key=Fernet.generate_key().decode(),
@@ -273,8 +275,11 @@ class RecommendationWindowMySQLTests(unittest.TestCase):
         self.engine = database_engine(settings)
         self.addCleanup(self.engine.dispose)
         self.marker = f"window-test-{uuid4().hex}"
+        # Synthetic skill names must not look like private phone numbers.
+        alphabet = str.maketrans("0123456789", "ghijklmnop")
         self.names = [
-            f"{prefix}{uuid4().hex[:10]}" for prefix in ("ProofTool", "ExtraTool")
+            prefix + uuid4().hex[:10].translate(alphabet)
+            for prefix in ("ProofTool", "ExtraTool")
         ]
         self.codes = [f"SK{uuid4().hex[:10].upper()}" for _ in self.names]
         self.owners = {}
@@ -432,7 +437,7 @@ class RecommendationWindowMySQLTests(unittest.TestCase):
         practice="together",
         industry=None,
         position="业务数据专员",
-        function_name=None,
+        department_name=None,
         demographics=None,
     ):
         source = uuid4().hex
@@ -473,7 +478,9 @@ class RecommendationWindowMySQLTests(unittest.TestCase):
             )
             if practice != "none":
                 quotes = [f"使用{self.names[0]}整理数据。"]
-                if practice == "together":
+                if practice == "duties":
+                    quotes = ["负责整理数据。负责编制月报。"]
+                elif practice == "together":
                     quotes[0] += f"使用{self.names[1]}编制月报。"
                 elif practice == "separate":
                     quotes.append(f"使用{self.names[1]}编制月报。")
@@ -486,7 +493,7 @@ class RecommendationWindowMySQLTests(unittest.TestCase):
                         company_name=f"合成任职{index}",
                         industry_name=industry,
                         position_title=position,
-                        function_name=function_name,
+                        department_name=department_name,
                         responsibilities=responsibilities,
                     )
             refresh_resume_portrait_knowledge(c, doc)
@@ -500,6 +507,65 @@ class RecommendationWindowMySQLTests(unittest.TestCase):
         self.assertEqual(
             self.worker._publish(staged, self.worker._generate(staged)), "published"
         )
+
+    def test_parallel_first_windows_do_not_lock_other_jobs_and_one_job_has_one_lease(
+        self,
+    ):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+
+        from sqlalchemy import event
+
+        from app.dao.recommendation.windows import WindowDAO
+
+        scope = bytes.fromhex(uuid4().hex * 2)
+        jobs = [self.job() for _ in range(3)]
+        with self.engine.connect() as conn:
+            docs = {
+                jid: {
+                    "job_id": jid,
+                    "title": "并行刷新",
+                    "facts_token": 1,
+                    "portrait_token": conn.scalar(
+                        text("SELECT change_token FROM job_portrait WHERE job_id=:id"),
+                        {"id": jid},
+                    ),
+                    "policy_version": 0,
+                    "rules_version": "test",
+                }
+                for jid in jobs
+            }
+
+        def claim(jid):
+            run = uuid4().hex
+            data = {
+                "actor": "test",
+                "state": {"signature": "same", "progress": {"run_id": run}},
+                "limit": 200,
+            }
+            return WindowDAO(self.engine, scope, docs[jid]).claim(
+                data, run, seconds=60, manual=True
+            )
+
+        # All three first claims have read an empty target range. With default
+        # InnoDB next-key locking these inserts used to deadlock one another.
+        ready = Barrier(len(jobs), timeout=8)
+        arrivals = []
+
+        def rendezvous(conn, cursor, statement, parameters, context, many):
+            if statement.startswith("INSERT INTO recommend_window "):
+                arrivals.append(ready.wait())
+
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            event.listen(self.engine, "before_cursor_execute", rendezvous)
+            try:
+                first = list(pool.map(claim, jobs))
+            finally:
+                event.remove(self.engine, "before_cursor_execute", rendezvous)
+            self.assertCountEqual(arrivals, range(len(jobs)))
+            self.assertTrue(all(created for _, created in first))
+            same = list(pool.map(claim, [jobs[0]] * 3))
+            self.assertEqual(same, [(first[0][0], False)] * 3)
 
     def job(
         self,
@@ -1716,7 +1782,7 @@ class RecommendationWindowMySQLTests(unittest.TestCase):
         self,
     ):
         job = self.job()
-        owner = self.applicant(function_name="合成既往职能")
+        owner = self.applicant(department_name="合成原部门")
         contactlike = self.applicant()
         with self.engine.begin() as conn:
             conn.execute(
@@ -1761,7 +1827,7 @@ class RecommendationWindowMySQLTests(unittest.TestCase):
                 company_name="示例企业 person@example.test",
                 position_title="运营专员",
                 industry_name="零售",
-                function_name="门店运营 person@example.test",
+                department_name="门店运营 person@example.test",
             )
         current = self.envelope(self.open(job))
         names = {
@@ -1793,7 +1859,7 @@ class RecommendationWindowMySQLTests(unittest.TestCase):
         self.assertIn("零售", summary["industries"])
         self.assertEqual(summary["companies"], ["合成任职0", "示例企业 ****"])
         self.assertIn("运营专员", summary["positions"])
-        self.assertEqual(summary["functions"], ["合成既往职能", "门店运营 ****"])
+        self.assertNotIn("functions", summary)
         unknown = next(
             item["profileSummary"]
             for item in current["items"]
@@ -2414,7 +2480,7 @@ class RecommendationWindowMySQLTests(unittest.TestCase):
         first = self.applicant()
         original = live(job)
         self.assertEqual(
-            (original["size"], original["total"], original["pageSize"]), (500, 1, 1)
+            (original["size"], original["total"], original["pageSize"]), (200, 1, 1)
         )
         primary = original["items"][0]["occupationalMatches"][0]
         self.assertEqual(

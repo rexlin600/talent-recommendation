@@ -230,6 +230,9 @@ def sync(
             store = SearchStore(client.options(request_timeout=60), settings)
             _check_targets(store.client, (store.jobs, store.talents))
             vectors.ensure()
+            from app.services.recommendation import progress
+
+            before = progress.latest(store) if domain != "job" else None
             for kind in (domain,) if domain else DOMAINS:
                 unmatched = set(previous_resume_ids)
                 if owners is None:
@@ -266,4 +269,11 @@ def sync(
                     _retire_orphans(
                         store, vectors, unmatched, counters, limit, max_changes
                     )
+            if (
+                before
+                and not counters["failed"]
+                and not counters["deferred"]
+                and max_changes is None
+            ):
+                progress.delivered(store, before, owners)
         return dict(counters)

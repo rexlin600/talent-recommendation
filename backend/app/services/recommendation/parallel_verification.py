@@ -1,4 +1,4 @@
-"""Exact, same-edition checks before the decision service sees any evidence."""
+"""Exact checks on adopted sources. No model or retrieval score can override these."""
 
 from collections import defaultdict
 from decimal import Decimal
@@ -60,12 +60,13 @@ def _scope(source):
     return f"{source.resume_id}/{source.source_type}/{source.record_id}"
 
 
-def finding(state, reason, refs=(), *, method="rule"):
+def finding(state, reason, refs=(), *, method="rule", material="complete"):
     return {
         "state": state,
         "reason": reason,
         "evidence_refs": list(refs)[:8],
         "method": method,
+        "material": material,
     }
 
 
@@ -135,7 +136,49 @@ def _direct(person, facts, header, day, p):
                 yield result, _ref(_scope(src), src.revision, key)
 
 
+def _intent_text(part, predicate, text):
+    """Only the applicant's current intention can prove readiness or a monthly limit."""
+    from app.common.evidence_checks import disclosed_values, travel_intent
+
+    claims = travel_intent(text)
+    if part == "accepted":
+        if predicate.get("days") is None:
+            return {_compare(predicate, v) for v in claims}
+        if False in claims:
+            return {False, True} if True in claims else {False}
+        predicate = {"minimum": predicate["days"]}
+    if claims != {True}:
+        return set()
+    values = disclosed_values("max_days", text)
+    return {_compare(predicate, n) for n in values if 0 <= n <= 31}
+
+
+def _intent_observations(facts, header, day, p, passages):
+    part = p.get("part") or {
+        "travel_acceptance": "accepted",
+        "max_travel_days_per_month": "max_days",
+    }.get(p.get("key"))
+    if part not in ("accepted", "max_days"):
+        return
+    scopes = {
+        _scope(i.source): i.source.revision
+        for i in facts.occupational_facts.job_intent_options
+        if _acceptance_applies(i, header, day)
+    }
+    for passage in passages.values():
+        if (
+            passage["section"] == "intent"
+            and scopes.get(passage["scope_key"]) == passage["revision"]
+        ):
+            for result in sorted(_intent_text(part, p, passage["text"])):
+                yield result, cite(passage)
+
+
 def _observations(person, facts, header, day, p, sections, passages):
+    if "intent" in sections and (
+        p["path"] == "job_intents" or p.get("code") == "INTENT.TRAVEL"
+    ):
+        yield from _intent_observations(facts, header, day, p, passages)
     if p["path"] != "match_scopes":
         yield from _direct(person, facts, header, day, p)
         return
@@ -197,7 +240,11 @@ def _structured(person, facts, header, day, item, passages):
         for p, group in zip(item["predicates"], checks, strict=True)
         if p["path"] == "job_intents" or p.get("code") == "INTENT.TRAVEL"
     ):
-        return finding("unknown", "适用意向之间存在冲突，需确认本人当前意愿")
+        return finding(
+            "conflict",
+            "适用意向之间存在冲突，需确认本人当前意愿",
+            [ref for group in checks for _, ref in group],
+        )
     positive = [
         {ref["scope_key"]: ref for yes, ref in results if yes} for results in checks
     ]
@@ -262,7 +309,7 @@ class Verifier:
         self.expected = {r.requirement_id for r in gates}
         self.items = {
             p["requirement_id"]: p
-            for p in doc["execution_plan"]["condition_routes"]
+            for p in doc["execution_plan"]["checks"]
             if p["enabled"] and p["use_rank"]
         }
         if self.items.keys() != {
@@ -323,7 +370,10 @@ class Verifier:
         entry["hard"] = [r.model_dump(mode="json") for r in hard]
         entry["profile_version"] = person["profile_version"]
         entry["evidence_version"] = person["source_key"]
-        raw = {p["passage_id"]: p for p in person["evidence_passages"]}
+        from app.services.recommendation.evidence_rules import EventChecks
+
+        events = EventChecks(person, self.today)
+        raw = events.passages
         grouped = defaultdict(list)
         for result in compare(self.soft):
             grouped[result.requirement_id].append(result)
@@ -333,7 +383,11 @@ class Verifier:
                 fixed[key] = finding("unknown", item["reason"])
                 continue
             result = _structured(person, facts, self.header, self.today, item, raw)
-            if not result and len(grouped[key]) == 1:
+            if (
+                not result
+                and len(grouped[key]) == 1
+                and not {"work", "project"}.intersection(item["sections"])
+            ):
                 result = _exact(grouped[key][0], item)
             if not result and (
                 item["scoped_years"]
@@ -341,6 +395,6 @@ class Verifier:
                 or item.get("fact_code") in {"BASIC.SCHOOL", "BASIC.EDU_MAJOR"}
             ):
                 result = finding("unknown", "缺少可用目录、标准编码或可核验时长")
-            if result:
-                fixed[key] = result
+            fixed[key] = events.check(item, result)
+        entry["proposals"] = list(events.proposals.values())
         return fixed

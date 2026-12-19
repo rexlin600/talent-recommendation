@@ -192,6 +192,27 @@ def _details(conn, materials):
                     ),
                     [],
                 ).append(row)
+    from app.models.knowledge import ops_kb_mapping_occurrence
+    from app.services.knowledge.occupational_terms import component_path
+
+    directions = defaultdict(lambda: defaultdict(list))
+    o = ops_kb_mapping_occurrence.c
+    for owner, path, kind, code in conn.execute(
+        select(o.subject_id, o.path, o.catalog, o.reference)
+        .where(
+            o.subject_type == "resume",
+            o.subject_id.in_(owners.keys()),
+            o.is_active.is_(True),
+            o.status == "mapped",
+            o.reference.is_not(None),
+            o.path.contains(".part.") | o.path.contains(".declared."),
+        )
+        .order_by(o.subject_id, o.path)
+    ):
+        if component_path(path) and kind in ("industry", "position"):
+            section, offset, *_ = path.split(".")
+            directions[owner, section, int(offset)][kind].append(code)
+    offsets = defaultdict(int)
     for table, names in _FACT_COLUMNS.items():
         if table.name not in _SOURCES:
             continue
@@ -205,6 +226,18 @@ def _details(conn, materials):
             rid = row["resume_id"]
             data = materials[owners[rid]]
             item = dict(row)
+            section = {
+                "resume_intent": "intents",
+                "resume_work_experience": "work",
+                "resume_project_experience": "projects",
+            }.get(table.name)
+            if section:
+                offset = offsets[rid, section]
+                offsets[rid, section] += 1
+                if refs := directions.get((rid, section, offset)):
+                    data.setdefault("directions", {})[
+                        f"{rid}/{table.name}/{item['id']}"
+                    ] = refs
             if data["primary_id"] != rid:
                 approvals = accepted.get((rid, table.name, row["id"]))
                 if not approvals:
@@ -347,12 +380,18 @@ def _reviewed(conn, docs, materials, *, publish_facts):
             materials[row["talent_id"]].setdefault("reviews", []).append(row)
 
 
-def load(conn, docs, *, publish_facts=True):
+def adopted_materials(conn, docs):
+    """Only reread adopted records and their source snapshots for this edition."""
     materials = dict(_editions(conn, docs))
     if set(materials) != set(docs):
         raise ValueError("待同步人才未找到当前档案")
     _details(conn, materials)
     load_sources(conn, docs, materials)
+    return materials
+
+
+def load(conn, docs, *, publish_facts=True):
+    materials = adopted_materials(conn, docs)
     _published(conn, docs, materials)
     _reviewed(conn, docs, materials, publish_facts=publish_facts)
     return materials

@@ -8,7 +8,6 @@ import {
   Grid,
   Reading,
   Cpu,
-  Connection,
   ChatLineSquare,
 } from '@element-plus/icons-vue'
 import type { CatalogName } from '../../api/mappings'
@@ -18,7 +17,6 @@ export const catalogIcons = {
   position: Suitcase,
   skill: Cpu,
   industry: OfficeBuilding,
-  function: Connection,
   company: Grid,
   certificate: Medal,
   language: ChatLineSquare,

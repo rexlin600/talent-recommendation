@@ -16,7 +16,7 @@ COPYFILE_DISABLE=1 tar --no-xattrs -cf - -C "$root/docs/种子数据" . |
     mysql_seed() {
       mysql --default-character-set=utf8mb4 --max-allowed-packet=64M -u "$MYSQL_USER" "$target" "$@"
     }
-    for prefix in 02 03 05 04 06 07 08 09 10 11; do
+    for prefix in 02 03 05 04 07 08 09 10 11; do
       set -- "$prefix"-*.sql
       if [ "$#" -ne 1 ] || [ ! -s "$1" ]; then
         printf "种子 %s 必须恰好有一个非空 SQL 文件\n" "$prefix" >&2
@@ -27,7 +27,6 @@ COPYFILE_DISABLE=1 tar --no-xattrs -cf - -C "$root/docs/种子数据" . |
         03) table=kb_language;;
         04) table=kb_position;;
         05) table=kb_industry;;
-        06) table=kb_function;;
         07) table=kb_company;;
         08) table=kb_school;;
         09) table=kb_major;;

@@ -9,7 +9,8 @@ from app.common.util.resume_text_util import resume_compact_key
 from app.common.util.search_document import clean_text
 from app.dao.talent.profile import _ORIGINAL_EXPERIENCE_FIELDS
 from app.models.parsing import ParseBatchType, parse_snapshot
-from app.models.resume import resume_archive_state
+from app.models.resume import resume, resume_archive_state
+from app.services.knowledge.work_tags import attach
 
 _SECTIONS = {"resume_work_experience": "work", "resume_project_experience": "projects"}
 _IDENTITY = (
@@ -79,6 +80,8 @@ def _field_lines(quote, position, length):
 
 def _source_excerpt(raw, row, clips):
     """Recover only the original spans attributed to this particular record."""
+    from app.common.util.resume_platform_work import literal_description
+
     spans = []
     for clip in clips:
         field = clip.get("field")
@@ -97,6 +100,9 @@ def _source_excerpt(raw, row, clips):
         if start < 0 or raw.find(quote, start + 1) >= 0:
             continue
         end = start + len(quote)
+        if field == "responsibilities" and literal_description(quote, value):
+            spans.append((start, end))
+            continue
         key = resume_compact_key(value)
         if not key:
             continue
@@ -151,12 +157,15 @@ def load_sources(conn, docs, materials):
             snapshot.id,
             snapshot.raw_text,
             state.portrait_knowledge_snapshot["original_evidence"],
+            state.portrait_knowledge_snapshot["work_tag_keys"],
+            state.manual_profile_protection,
+            resume.c.sha256,
             snapshot.parsed_json["profile"]["work"],
             snapshot.parsed_json["profile"]["projects"],
             snapshot.parsed_json["evidence"],
         )
         .select_from(
-            resume_archive_state.join(
+            resume_archive_state.join(resume, resume.c.id == state.resume_id).join(
                 parse_snapshot, state.profile_parse_task_id == snapshot.id
             )
         )
@@ -176,12 +185,16 @@ def load_sources(conn, docs, materials):
         snapshot_id,
         raw,
         frozen,
+        tag_keys,
+        protected,
+        sha256,
         work,
         projects,
         evidence,
     ) in conn.execute(query):
         safe = clean_text(raw)
         quotes = _snapshot_quotes(records[rid], work, projects, evidence)
+        tags = {} if protected else attach(tag_keys, sha256, records[rid])
         for table, row in records[rid]:
             if row["source_revision"] != revision:
                 raise ValueError("经历原文和已采纳档案的修订不一致")
@@ -193,3 +206,5 @@ def load_sources(conn, docs, materials):
             ]
             clips.extend(quotes.get((table, row["id"]), ()))
             row["source_content"] = _source_excerpt(safe, row, clips)
+            if table == "resume_work_experience" and row["id"] in tags:
+                row["_tag_keys"] = tags[row["id"]]

@@ -6,7 +6,7 @@ from hashlib import sha256
 from app.common.util.resume_profile_util import redact_resume_text
 from app.services.knowledge.mentions import Mention, extract_mentions
 
-EXTRACTOR_VERSION = 1
+EXTRACTOR_VERSION = 3
 FIELDS = {
     "resume_work_experience": ("responsibilities", "work_content", "work_achievements"),
     "resume_project_experience": (
@@ -79,7 +79,7 @@ def experience_mentions(frozen, table, row, field, *, declared=False):
     return extract_mentions(text, declared=declared)
 
 
-def visible_skills(connection, resume_id):
+def visible_skills(connection, resume_id, *, fields=None):
     """Read-only projection. Never insert inferred facts into the editable archive."""
     from sqlalchemy import select
 
@@ -87,14 +87,15 @@ def visible_skills(connection, resume_id):
     from app.services.recommendation.kb_projection import catalog
 
     state = resume_archive_state.c
-    fields = (
-        connection.scalar(
-            select(state.portrait_knowledge_snapshot["skill_fragments"]).where(
-                state.resume_id == resume_id
+    if fields is None:
+        fields = (
+            connection.scalar(
+                select(state.portrait_knowledge_snapshot["skill_fragments"]).where(
+                    state.resume_id == resume_id
+                )
             )
+            or {}
         )
-        or {}
-    )
     skills = catalog(connection, "skill") if fields else None
     result = []
     for path, entry in fields.items():
@@ -110,6 +111,9 @@ def visible_skills(connection, resume_id):
             result.append(
                 {
                     "label": item["label"],
+                    "kind": item["kind"]
+                    if item["kind"] in {"method", "tool"}
+                    else "skill",
                     "concept_code": code,
                     "source_table": table,
                     "source_record_id": record_id,

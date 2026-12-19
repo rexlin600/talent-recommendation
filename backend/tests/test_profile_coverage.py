@@ -79,7 +79,7 @@ class ProfileCoverageTests(unittest.TestCase):
             },
             "intent": {0: 0.0, 1: 0.5, 2: 0.7, 3: 0.7, 4: 1.0},
             "industry_company": {0: 0.0, 1: 0.6, 2: 0.8, 3: 0.8, 4: 1.0},
-            "position_function": {0: 0.0, 1: 0.6, 2: 0.8, 3: 0.8, 4: 1.0},
+            "position": {0: 0.0, 1: 0.6, 2: 0.8, 3: 0.8, 4: 1.0},
             "experience": {0: 0.0, 1: 0.3, 2: 0.5, 3: 0.6, 4: 0.7, 5: 0.8, 6: 1.0},
         }
         for key, buckets in expected.items():

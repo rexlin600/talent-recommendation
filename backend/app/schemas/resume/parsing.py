@@ -22,7 +22,6 @@ SEMANTIC_RELATIONS = {
         }
     ),
     "position": frozenset({"stated_role", "owned_role", "assisted_role"}),
-    "function": frozenset({"stated_role", "owned_role", "assisted_role"}),
     "skill": frozenset({"practiced_skill", "team_environment", "self_reported_skill"}),
 }
 
@@ -34,7 +33,7 @@ class SemanticCandidate(ApiModel):
         pattern=r"^(?:work|projects)\.(?:0|[1-9][0-9]*)$",
         description="关联经历的证据定位",
     )
-    catalog: Literal["industry", "position", "function", "skill"] = Field(
+    catalog: Literal["industry", "position", "skill"] = Field(
         description="业务所属的标准词库类别"
     )
     raw_term: str | None = Field(
@@ -138,6 +137,7 @@ class ParseOutcome:
     parsing: ParseStageConsumption | None = None  # 解析阶段用量与时间记录
     mapping: ParseStageConsumption | None = None  # 标准词映射结果
     validation_issues: tuple[str, ...] = ()  # 未通过结构校验的项目和原因
+    experience_coverage: dict | None = None  # 平台任职行与档案行的对齐结果，不含正文
 
 
 @dataclass(frozen=True)

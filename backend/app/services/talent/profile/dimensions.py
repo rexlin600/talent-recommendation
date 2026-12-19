@@ -14,6 +14,7 @@ from app.common.util.project_industry_context import (
 from app.common.util.resume_text_util import resume_lookup_key
 from app.services.knowledge.fragments import FIELDS, experience_mentions
 from app.services.talent.profile.practice_labels import (
+    generic_activity,
     practice_labels,
     responsibility_practices,
 )
@@ -143,7 +144,6 @@ def _semantic_items(frozen, catalogs):
             tag_type = {
                 "position": 2,
                 "industry": 5 if relation == "employer_industry" else 4,
-                "function": 6,
                 "skill": 11,
             }[catalog]
             proofs = candidate["evidence"]
@@ -202,7 +202,6 @@ def _positions(frozen):
     for table, row in _rows(frozen, WORK, PROJECT):
         for kind, field, code_field, tag in (
             ("position", "position_title", "position_concept_code", 2),
-            ("function", "function_name", "function_concept_code", 6),
         ):
             term = _entry(frozen, kind, row.get(code_field))
             raw = row.get(field) or (
@@ -240,7 +239,7 @@ def _positions(frozen):
                 },
                 projections=projections,
             )
-    yield from _semantic_items(frozen, {"position", "function"})
+    yield from _semantic_items(frozen, {"position"})
 
 
 def _industries(frozen):
@@ -675,7 +674,6 @@ def intent_detail(row):
     return _join(
         row.get("expected_city"),
         row.get("expected_industry"),
-        row.get("expected_function"),
         salary,
         {1: "全职", 2: "兼职", 3: "实习", 4: "不限"}.get(row.get("expected_job_type")),
         f"{row['notice_period_days']} 天可到岗"
@@ -713,7 +711,7 @@ def _intent(frozen):
         pos = _entry(frozen, "position", row.get("expected_position_concept_code"))
         label = intent_label(row, pos)
         expected = dict(row)
-        for catalog in ("industry", "function"):
+        for catalog in ("industry",):
             term = _entry(frozen, catalog, row.get(f"expected_{catalog}_concept_code"))
             if term:
                 expected[f"expected_{catalog}"] = term["label"]
@@ -896,11 +894,15 @@ def _skill_disclosures(frozen):
         for name, quote, kind, level, declared, months in _direct_skills(
             frozen, table, row, blockers
         ):
+            if not (declared or level or months) and generic_activity(name):
+                continue
             key = resume_lookup_key(name)
             if (key, declared) not in seen:
                 seen.add((key, declared))
                 yield table, row, name, quote, kind, level, declared, months
         for name, quote, kind in _legacy_practices(frozen, table, row, blockers):
+            if generic_activity(name):
+                continue
             key = resume_lookup_key(name)
             if key and (key, True) not in seen and (key, False) not in seen:
                 seen.add((key, False))
@@ -921,6 +923,8 @@ def _skills(frozen):
             continue
         term = _entry(frozen, "skill", row.get("concept_code"))
         eligible = {"TOOL"} if row.get("skill_type") == 2 else {"SKILL", "METHOD"}
+        if row.get("resolved_skill_kind") in {"TOOL", "SKILL", "METHOD"}:
+            eligible.add(row["resolved_skill_kind"])
         if term.get("qualifier") not in eligible:
             term = {}
         category = term.get("qualifier") or (
@@ -1052,7 +1056,7 @@ def generate_dimension(key: str, frozen: dict, assessed_at: datetime) -> list[di
     if key == "credential_language":
         return list(_credentials(frozen, assessed_at))
     generators = {
-        "position_function": _positions,
+        "position": _positions,
         "industry_company": _industries,
         "skill_method": _skills,
         "experience": _experience,

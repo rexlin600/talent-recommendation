@@ -163,9 +163,6 @@ class ExperienceFactsTests(unittest.TestCase):
                             "position", "ZW000001", "实施顾问", "owned_role", 0.75
                         ),
                         candidate(
-                            "function", "00000001", "培训", "assisted_role", 0.76
-                        ),
-                        candidate(
                             "skill",
                             "tool-sql",
                             "SQL",
@@ -194,7 +191,7 @@ class ExperienceFactsTests(unittest.TestCase):
             [("医疗", 0.92), ("软件", 0.92)],
         )
         self.assertEqual(episode.position_candidates[0].name, "实施顾问")
-        self.assertEqual(episode.function_candidates[0].relationship, "assisted_role")
+        self.assertNotIn("functionCandidates", episode.model_dump(by_alias=True))
         self.assertEqual(
             episode.skill_candidates[0].evidence[0].source_field, "work_content"
         )
@@ -202,7 +199,7 @@ class ExperienceFactsTests(unittest.TestCase):
         self.assertEqual(occupation.industry_durations, [])
         recall_codes = display_tags(dimensions)
         self.assertTrue(
-            {"HY000001", "HY000002", "ZW000001", "00000001", "tool-sql"} <= recall_codes
+            {"HY000001", "HY000002", "ZW000001", "tool-sql"} <= recall_codes
         )
         self.assertNotIn("tool-python", recall_codes)
         self.assertEqual(
@@ -654,8 +651,6 @@ class ExperienceFactsTests(unittest.TestCase):
             industry_name="设备制造",
             industry_concept_code="industry1",
             position_concept_code="position1",
-            function_name="设备运维",
-            function_concept_code="function1",
             responsibilities="本人负责新能源行业的现场设备调试；面向医疗行业客户；未曾负责矿业行业的开发",
             work_achievements="调试完成 20 台设备，联系电话 13812345678",
             department_name="工程中心",
@@ -689,15 +684,12 @@ class ExperienceFactsTests(unittest.TestCase):
                 "position": {
                     "position1": {"label": "设备工程", "reference": "position1"}
                 },
-                "function": {
-                    "function1": {"label": "设备管理", "reference": "function1"}
-                },
             },
         )
         appointment, assignment = result["experiences"]
         self.assertEqual(appointment["companyId"], "33")
         self.assertEqual(appointment["position"], "设备工程")
-        self.assertEqual(appointment["functionName"], "设备管理")
+        self.assertNotIn("functionName", appointment)
         self.assertEqual(appointment["source"]["revision"], 7)
         self.assertEqual(appointment["department"], "工程中心")
         self.assertEqual(appointment["teamSize"], 5)

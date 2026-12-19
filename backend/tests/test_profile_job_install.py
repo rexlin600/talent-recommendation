@@ -82,6 +82,7 @@ class ProfileSchedulerInstallTests(unittest.TestCase):
             "jobSearchRefresh",
             "vectorSearchRefresh",
             "searchStreamConsume",
+            "recommendationWindowRefresh",
             "jobParseDispatch",
             "jobParseRecover",
             "jobPortraitBuild",

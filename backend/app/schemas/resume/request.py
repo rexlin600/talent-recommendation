@@ -41,8 +41,13 @@ class ResumeSearch(PageRequest, ApiModel):
     status: ResumeStatus | None = Field(
         default=None, description="仅返回该处理状态的简历"
     )
+    identity_review_pending: bool | None = Field(
+        default=None,
+        description="按待核实身份筛选，true 仅返回解析成功且没有当前人才归属的简历",
+    )
     talent_linked: bool | None = Field(
-        default=None, description="按已入库简历的当前人才归属筛选，false 表示未关联人才"
+        default=None,
+        description="按当前人才归属筛选解析成功的简历，false 表示未关联人才",
     )
     channel_code: ResumeChannel | None = Field(
         default=None, description="简历接入渠道编码"
@@ -214,9 +219,9 @@ class ConfirmResume(ResumeAction):
 
 
 class ConfirmResumeReview(ConfirmResume):
-    """为已入库简历指定人才归属。"""
+    """为解析成功的简历指定人才归属。"""
 
-    decision: Literal["confirm"] = Field(description="为已入库简历指定人才归属")
+    decision: Literal["confirm"] = Field(description="为解析成功的简历指定人才归属")
 
 
 class InvalidateResumeReview(ResumeAction):
@@ -248,7 +253,7 @@ class LinkTalent(ResumeAction):
 
 
 class CreateLinkedTalent(ResumeAction):
-    """从已入库简历新建人才并将简历归入新档案。"""
+    """从解析成功的简历新建人才并将简历归入新档案。"""
 
     mode: Literal["new"] = Field(
         description="明确选择新建人才，已有归属时仅转移本份简历"

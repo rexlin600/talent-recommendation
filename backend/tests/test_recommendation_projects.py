@@ -201,6 +201,11 @@ class RecommendationProjectAPITests(unittest.TestCase):
                 "status": 2,
                 "ready": True,
                 "latestWindowId": "4",
+                "contentRev": None,
+                "hasNew": False,
+                "recommendedCount": None,
+                "recommendationCountAt": None,
+                "recommendationCountPartial": False,
             },
         )
         self.assertEqual(result[1]["latestWindowId"], "7")

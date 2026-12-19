@@ -301,7 +301,6 @@ def _conditions(approved, requirements):
                 "tool",
                 "experience",
                 "role",
-                "function",
             }:
                 continue
             names = dict(approved.mentions(term["label"]))
@@ -377,7 +376,7 @@ def job_hints(connection, job_id, row, requirements, muted):
         or not requirement.get("use_recall", True)
         for term in ((requirement.get("rule") or {}).get("terms") or (requirement,))
         if term["kind"]
-        in {"function", "responsibility_scope", "skill", "experience", "method", "tool"}
+        in {"responsibility_scope", "skill", "experience", "method", "tool"}
         and term not in muted
     ]
     muted = [*muted, *disabled]

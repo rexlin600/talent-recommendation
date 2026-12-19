@@ -33,6 +33,15 @@ class Publication:
     count: int
     sequence: int
     term: int
+    dataset: str | None = None
+    es_seq: int = 0
+    # Rewritten fences/observation metadata still invalidate the ES optimistic
+    # concurrency witness. They are not talent or vector input changes.
+    stamp_only: tuple[int, ...] = ()
+
+    @property
+    def inputs(self):
+        return set(self.changed or ()).difference(self.stamp_only)
 
 
 def _sort(multi):
@@ -117,6 +126,15 @@ def read(page, *, client=None):
         payload = json.loads(raw)
         if not isinstance(payload, list):
             return None
+        # A business release advances only after the complete primary write set
+        # has been sealed. Legacy stamps have no comparable monotonic sequence.
+        version = payload.pop() if payload and isinstance(payload[-1], dict) else {}
+        if version and (
+            not _hex(version.get("dataset"), 32)
+            or type(version.get("es_seq")) is not int
+            or version["es_seq"] < 1
+        ):
+            return None
         if shards["total"] > 1:
             nonce, count, previous, changed, marks = payload
             if not _sealed(
@@ -150,6 +168,14 @@ def read(page, *, client=None):
             and owner_id(owner) in changed
         ):
             return None
+        stamp_only = version.get("stamp_only", [])
+        if (
+            not isinstance(stamp_only, list)
+            or any(type(i) is not int for i in stamp_only)
+            or sorted(set(stamp_only)) != stamp_only
+            or not set(stamp_only) <= set(changed or ())
+        ):
+            return None
         # Include the ES edition. An update that copied an old stamp must never
         # be considered the same snapshot (or a successor of its predecessor).
         key = json.dumps([index, owner, seq, term, raw]).encode()
@@ -161,6 +187,9 @@ def read(page, *, client=None):
             count,
             seq,
             term,
+            version.get("dataset"),
+            version.get("es_seq", 0),
+            tuple(stamp_only),
         )
     except (ValueError, TypeError, IndexError, KeyError, AttributeError):
         return None
@@ -222,6 +251,10 @@ class Publisher:
         self.started = False
         self.prior = None
         self.changed = set()
+        self.inputs = set()
+        self.has_material_change = False
+        self.base = None
+        self.invalidations = set()
         self.enabled = rebuild
         self.physical = index if rebuild else None
 
@@ -235,7 +268,7 @@ class Publisher:
         if FIELD not in properties:
             return
         page = _latest(self.client, self.physical)
-        self.prior = read(page, client=self.client)
+        self.base = self.prior = read(page, client=self.client)
         hits = page["hits"]["hits"]
         if reconcile and (self.prior or not hits):
             return
@@ -254,20 +287,26 @@ class Publisher:
             self._begin(reconcile=True)
             self.started = self.enabled
 
-    def touch(self, owners=()):
+    def touch(self, owners=(), *, metadata=False):
         """Record the delta and return a rewritten anchor, if any, for CAS readers."""
         rewritten = None
         if not self.started:
             if not self.rebuild:
                 rewritten = self._begin()
             self.started = True
-        if self.prior is not None:
-            for owner in owners:
+        for owner in owners:
+            if not metadata:
+                self.has_material_change = True
+            if self.prior is not None:
+                if not metadata:
+                    self.inputs.add(int(owner))
                 self.changed.add(int(owner))
                 if len(self.changed) > MAX_CHANGED:
                     self.prior = None
                     self.changed.clear()
-                    break
+                    self.inputs.clear()
+            if self.prior is None:
+                break
         return rewritten
 
     def finish(self, *, jobs=None):
@@ -290,7 +329,7 @@ class Publisher:
         hit = hits[0]
         if hit["_index"] != self.physical:
             raise RuntimeError("Talent alias moved during publication")
-        self.touch([owner_id(hit["_id"])])
+        self.touch([owner_id(hit["_id"])], metadata=True)
         value = json.dumps(
             [
                 uuid4().hex,
@@ -302,6 +341,19 @@ class Publisher:
                     if page["_shards"]["total"] > 1
                     else []
                 ),
+                {
+                    "dataset": self.base.dataset
+                    if self.base and self.base.dataset
+                    else uuid4().hex,
+                    "es_seq": max(
+                        1,
+                        (self.base.es_seq if self.base else 0)
+                        + int(self.has_material_change),
+                    ),
+                    "stamp_only": sorted(self.changed - self.inputs)
+                    if self.prior
+                    else [],
+                },
             ],
             separators=(",", ":"),
         )

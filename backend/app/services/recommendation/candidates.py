@@ -32,7 +32,6 @@ from app.services.talent.profile.facet_projection import FACET_FACT
 
 _PROFILE_MASK = ResumeContactMask([])
 _COMPANY_FACET = "COMPANY.EMPLOYER"
-_FUNCTION_FACET = "ROLE.FUNCTION"
 
 
 def _name_label(value):
@@ -84,7 +83,6 @@ def _profile_summary(row, today: date, occupation) -> RecommendationProfileSumma
         expected_title=_profile_label(row.expected_title),
         expected_city=_profile_label(row.expected_city),
         expected_industry=_profile_label(row.expected_industry),
-        expected_function=_profile_label(row.expected_function),
         job_search_status=row.job_search_status
         if row.job_search_status in {1, 2, 3}
         else None,
@@ -93,9 +91,6 @@ def _profile_summary(row, today: date, occupation) -> RecommendationProfileSumma
         ),
         companies=_occupation_labels(occupation.get(_COMPANY_FACET), row.company_name),
         positions=_occupation_labels(preview.get("positions"), row.position_title),
-        functions=_occupation_labels(
-            occupation.get(_FUNCTION_FACET), row.function_name
-        ),
     )
 
 
@@ -113,7 +108,7 @@ def _published_occupation_labels(connection, versions):
         .where(
             tuple_(signal.profile_id, signal.profile_version).in_(versions),
             signal.signal_type == FACET_FACT,
-            signal.facet_code.in_((_COMPANY_FACET, _FUNCTION_FACET)),
+            signal.facet_code == _COMPANY_FACET,
             signal.publish_status == "published",
             signal.is_deleted == 0,
         )
@@ -149,7 +144,6 @@ def _visible_profiles(connection, visible, today):
             work.position_title,
             work.company_name,
             work.industry_name,
-            work.function_name,
             education.education_level,
             education.school_name,
             education.major_name,
@@ -168,13 +162,12 @@ def _visible_profiles(connection, visible, today):
                 intent.expected_city,
             ).label("expected_city"),
             intent.expected_industry,
-            intent.expected_function,
             t.job_search_status,
         )
         .select_from(
-            directory_resume_source(
-                intent_extra_fields=("expected_industry", "expected_function")
-            ).join(talent_portrait, and_(p.talent_id == t.id, p.is_deleted == 0))
+            directory_resume_source(intent_extra_fields=("expected_industry",)).join(
+                talent_portrait, and_(p.talent_id == t.id, p.is_deleted == 0)
+            )
         )
         .where(
             t.id.in_(versions),

@@ -157,7 +157,6 @@ _CAREER_KINDS = {
     "company",
     "business_domain",
     "client_sector",
-    "function",
     "responsibility_scope",
 }
 _PAST_PRACTICE = re.compile(

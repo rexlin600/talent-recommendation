@@ -2,11 +2,11 @@ from enum import IntEnum
 
 
 class ResumeStatus(IntEnum):
-    """简历状态 1 待解析、2 解析中、3 已入库、4 解析失败"""
+    """简历解析状态 1 待解析、2 解析中、3 解析成功、4 解析失败"""
 
     PENDING = 1
     PARSING = 2
-    PARSED = 3  # 已入库，人才归属可为空。
+    PARSED = 3  # 解析成功，人才归属独立判断。
     FAILED = 4
 
 

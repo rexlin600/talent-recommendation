@@ -23,14 +23,19 @@ from sqlalchemy.dialects.mysql import JSON as MySQLJSON
 from sqlalchemy.engine import Connection
 
 from app.common.util.project_industry_context import employer_nature_label
-from app.common.util.resume_text_util import resume_lookup_key, resume_text
+from app.common.util.resume_text_util import (
+    is_employer_placeholder,
+    resume_lookup_key,
+    resume_text,
+)
 from app.models.knowledge import CATALOGS, Catalog
 from app.schemas.resume.profile import ResumeProfile
+from app.services.knowledge.occupational_terms import same_skill_spelling
 
 _REGION_CATALOG = CATALOGS["region"]
 _OPTIONAL_CATALOGS = (_REGION_CATALOG,)
 _CURRENT_LOCATION_DISTANCE = re.compile(
-    r"\s*\(\s*住址距工作地[^()]*\)$|\s+住址距工作地\s*[\d.]+\s*(?:km|公里|米)\)?$"
+    r"\s*\(\s*(?:住址)?距工作地[约<>≤≥\d.\s]*(?:km|公里|米)\)$|\s+住址距工作地\s*[\d.]+\s*(?:km|公里|米)\)?$"
 )
 
 _EDUCATION_CATALOG = {
@@ -46,7 +51,6 @@ _WORK_FIELDS = (
     ("company_name", "company_id", "company"),
     ("position_title", "position_concept_code", "position"),
     ("industry_name", "industry_concept_code", "industry"),
-    ("function_name", "function_concept_code", "function"),
 )
 _MAPPING_FIELDS = {
     "education": (
@@ -58,7 +62,6 @@ _MAPPING_FIELDS = {
     "intents": (
         ("expected_title", "expected_position_concept_code", "position"),
         ("expected_industry", "expected_industry_concept_code", "industry"),
-        ("expected_function", "expected_function_concept_code", "function"),
     ),
     "certificates": (("certificate_name", "certificate_id", "certificate"),),
     "skills": (("skill_name", "concept_code", "skill"),),
@@ -328,6 +331,10 @@ def normalize_resume_dictionaries(
     """Fill verified names and codes from the corresponding source values."""
     output = normalize_resume_demographic_locations(connection, profile, reviewed)
     reviewed = reviewed or {}
+    for job in output.work:
+        # A manual save or a reviewed legacy parse also enters through this path.
+        if is_employer_placeholder(job.company_name):
+            job.company_name = None
     for row in (*output.work, *output.projects, *output.intents):
         raw = getattr(row, "industry_name", None) or getattr(
             row, "expected_industry", None
@@ -543,6 +550,20 @@ def region_dictionary_labels(
     return result
 
 
+def _literal_skill(catalog, link, entry):
+    return (
+        catalog.qualifier == "skill_kind"
+        and any(
+            isinstance(v, str)
+            and resume_lookup_key(v) == resume_lookup_key(link.original or "")
+            for v in (entry[catalog.label], *(entry.get("aliases") or ()))
+        )
+        and same_skill_spelling(
+            link.original, entry[catalog.label], entry["skill_kind"], link.qualifier
+        )
+    )
+
+
 def _is_active_reference(
     catalog: Catalog, link: _Link, entries, reference: str
 ) -> bool:
@@ -552,6 +573,7 @@ def _is_active_reference(
         and (
             not qualifiers
             or resume_lookup_key(entry[catalog.qualifier] or "") in qualifiers
+            or _literal_skill(catalog, link, entry)
         )
         for entry in entries
     )
@@ -562,12 +584,14 @@ def _select_reference(
 ) -> str | None:
     key = resume_lookup_key(link.original or "")
     qualifier = {resume_lookup_key(value) for value in link.qualifier or ()}
-    exact, alias = set(), set()
+    exact, alias, other = set(), set(), set()
     for entry in entries:
         if (
             qualifier
             and resume_lookup_key(entry[catalog.qualifier] or "") not in qualifier
         ):
+            if _literal_skill(catalog, link, entry):
+                other.add(str(entry[catalog.reference]))
             continue
         reference = str(entry[catalog.reference])
         if not key and reference == current:
@@ -580,7 +604,7 @@ def _select_reference(
             resume_lookup_key(name) == key for name in aliases if isinstance(name, str)
         ):
             alias.add(reference)
-    matches = exact or alias
+    matches = exact or alias or other
     if current in matches:
         return current
     return next(iter(matches)) if len(matches) == 1 else None

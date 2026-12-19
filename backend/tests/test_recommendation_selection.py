@@ -7,6 +7,11 @@ from fastapi.testclient import TestClient
 
 from app.apps.web.api.recommendation.dependencies import workspace
 from app.apps.web.main import create_app
+from app.schemas.recommendation.selection import (
+    PageRequest,
+    RecommendationPageRequest,
+    RecommendationSelectionRequest,
+)
 from app.schemas.recommendation.workspace import LiveRecommendationPage
 from app.services.recommendation import service
 
@@ -16,7 +21,7 @@ class RecommendationSelectionTests(unittest.TestCase):
     job = 9007199254740993123
 
     def setUp(self):
-        self.store = Mock()
+        self.store = Mock(fact_engine=None)
         self.store.settings.recommendation_vector_enabled = False
         self.project = {
             "id": str(self.job),
@@ -49,6 +54,15 @@ class RecommendationSelectionTests(unittest.TestCase):
         return self.client.post(
             f"{self.base}/jobs/{self.job}/select", json={"pageNo": 2, "pageSize": 20}
         )
+
+    def test_default_page_size_is_scoped_to_candidates(self):
+        self.assertEqual(PageRequest().page_size, 20)
+        for model in (RecommendationSelectionRequest, RecommendationPageRequest):
+            self.assertEqual(model().page_size, 10)
+            self.assertEqual(model(pageSize=20).page_size, 20)
+            for size in (0, 101):
+                with self.assertRaises(ValueError):
+                    model(pageSize=size)
 
     def test_manual_sync_targets_existing_job_index_only_and_reports_failure(self):
         from app.services.search import es_sync

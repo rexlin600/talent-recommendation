@@ -7,7 +7,6 @@ type ScoredCandidate = components['schemas']['ExperienceClassificationCandidate'
 const props = defineProps<{
   industries: ConfidenceCandidate[]
   positions: ConfidenceCandidate[]
-  functions: ScoredCandidate[]
   skills: ScoredCandidate[]
   showPendingSkill?: boolean
 }>()
@@ -41,9 +40,6 @@ const pendingSkill = computed(
 const groups = computed(() => [
   { key: 'industryRelevance', label: '行业相关性', items: props.industries },
   { key: 'positionRelevance', label: '岗位相关性', items: props.positions },
-  ...(props.functions.length
-    ? [{ key: 'functionRelevance', label: '职能相关性', items: visibleScoredCandidates(props.functions) }]
-    : []),
   ...(props.skills.length || pendingSkill.value
     ? [{ key: 'skillRelevance', label: '技能相关性', items: visibleScoredCandidates(props.skills) }]
     : []),

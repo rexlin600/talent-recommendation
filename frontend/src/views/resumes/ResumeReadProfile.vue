@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, inject, useSlots } from 'vue'
+import type { ResumeDetail } from '../../api/resumes'
 import ArchiveReaderLayout from '../../components/management/ArchiveReaderLayout.vue'
 import CredentialGroup, {
   credentialGroups,
@@ -28,6 +29,7 @@ const props = defineProps<{
   allFields?: boolean
   startAddingTag?: boolean
   skillEvidenceCount?: number
+  languageProofs?: ResumeDetail['originalDisclosures']
 }>()
 const slots = useSlots()
 const edit = inject(resumeInlineEdit, undefined)
@@ -40,8 +42,13 @@ type ReadPart = {
     interval?: ResumeReadField
     name?: ResumeReadField
     ability?: ResumeReadField
+    proof?: NonNullable<ResumeDetail['originalDisclosures']>[number]
     credentialValue?: ResumeReadField
   })[]
+}
+function credentialRows(section: ReadPart): ReadPart['rows'] {
+  if (section.key !== 'languages' || !props.languageProofs?.length) return section.rows
+  return [...section.rows, ...props.languageProofs.map(proof => ({ fields: [], period: '', proof }))]
 }
 const chapters = computed(() =>
   resumeProfileChapters.map(chapter => {
@@ -72,6 +79,7 @@ const chapters = computed(() =>
                 field !== name &&
                 field !== ability &&
                 field !== credentialValue &&
+                !(key === 'languages' && ['proficiencyCode', 'proficiencyText'].includes(field.key)) &&
                 field.key !== 'perpetual',
             ),
           }
@@ -88,12 +96,17 @@ const chapters = computed(() =>
       chapter.key === 'credentials'
         ? credentialGroups.flatMap(({ key, title }) => {
             const part = sections.find(item => item.viewKey === key)
-            return part && (key !== 'languages' || part.rows.length) ? [{ ...part, title }] : []
+            return part && (key !== 'languages' || part.rows.length || props.languageProofs?.length)
+              ? [{ ...part, title }]
+              : []
           })
         : sections.filter(part => part.rows.length || experience)
     const count = parts.reduce((total, part) => total + part.rows.length, 0)
     // Read-only evidence is visible in the directory but never makes an empty archive editable.
-    const displayCount = count + (chapter.key === 'skills' ? (props.skillEvidenceCount ?? 0) : 0)
+    const displayCount =
+      count +
+      (chapter.key === 'skills' ? (props.skillEvidenceCount ?? 0) : 0) +
+      (chapter.key === 'credentials' ? (props.languageProofs?.length ?? 0) : 0)
     return {
       ...chapter,
       experience,
@@ -346,19 +359,27 @@ function readContacts(rows: ResumeReadRow[]) {
               v-for="section in chapter.parts"
               :key="section.viewKey"
               :kind="section.viewKey as CredentialKind"
-              :items="section.rows"
+              :items="credentialRows(section)"
             >
               <template #name="{ item }">
-                <ResumeFieldValue :field="item.name?.value ? item.name : undefined" fallback="名称未记录" />
+                <span v-if="item.proof" :title="item.proof.quote">{{
+                  [item.proof.name, item.proof.ability].filter(Boolean).join(' · ')
+                }}</span>
+                <ResumeFieldValue
+                  v-else
+                  :field="item.name?.value ? item.name : undefined"
+                  fallback="名称未记录"
+                />
                 <span v-if="item.ability" :data-resume-field="item.ability.path">
                   · {{ item.ability.value }}</span
                 >
               </template>
-              <template #default="{ item }"
-                ><span :data-resume-field="item.credentialValue?.path">{{
+              <template #default="{ item }">
+                <span v-if="item.proof">{{ item.proof.level || '未披露' }} · 原件补证</span>
+                <span v-else :data-resume-field="item.credentialValue?.path">{{
                   item.credentialValue?.value || '未知'
-                }}</span></template
-              >
+                }}</span>
+              </template>
               <template v-if="allFields && section.key !== 'skills'" #details>
                 <div
                   v-for="row in section.rows.filter(item => item.fields.length)"

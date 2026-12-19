@@ -6,21 +6,50 @@ from unittest import TestCase
 
 from app.common.evidence_checks import disclosed_values, has_class
 from app.common.util.search_document import Redactor
-from app.services.recommendation import decision, parallel_verification, plan
+from app.services.recommendation import parallel_verification, plan
+from app.services.recommendation.evidence_rules import EventChecks
+from app.services.talent.search.events import extract
 from app.services.talent.search.passages import projection
 
 
 class EvidenceChecks(TestCase):
     def guard(self, part, section, text, state="supported", **spec):
-        test = {"label": "偏好", "predicates": [{"part": part, **spec}]}
-        return decision._guard(
-            test, SimpleNamespace(state=state), [{"text": text, "section": section}]
-        )
+        if part in {"accepted", "max_days"}:
+            claims = parallel_verification._intent_text(part, spec, text)
+            ok = section == "intent" and claims == {state == "supported"}
+        else:
+            scope = "1/resume_work_experience/1"
+            p = {
+                "passage_id": "p",
+                "scope_key": scope,
+                "section": section,
+                "source_ref": scope + "/work_content",
+                "text": text,
+                "revision": 1,
+            }
+            row = {"scope_id": scope, "kind": section, "events": list(extract(p))}
+            person = {
+                "resume_sources": [{"resume_id": 1, "revision": 1}],
+                "experiences": [row],
+                "evidence_passages": [p],
+                "evidence_coverage": {section: {"records": 1}},
+            }
+            rules = {
+                "label": "偏好",
+                "kind": "other",
+                "sections": [section],
+                "predicates": [{"part": part, **spec}],
+            }
+            result = EventChecks(person, date.today()).check(rules, None)
+            ok = result["state"] == state and bool(result["evidence_refs"])
+        return None if ok else "未通过核实"
 
     def test_driving_is_neither_a_license_nor_fleet_management(self):
         for quote in [
             "持有 C1 驾照",
             "管理驾驶员和车辆",
+            "由司机开车",
+            "司机驾驶车辆，本人负责送货",
             "公司要求熟练驾驶",
             "无实际驾驶经验",
             "不会开车",
@@ -60,7 +89,7 @@ class EvidenceChecks(TestCase):
         )
         self.assertFalse(disclosed_values("max_days", "每月可接受出差 3-5 天"))
 
-    def test_direct_and_simultaneous_counts_are_checked_after_model_output(self):
+    def test_only_explicit_direct_simultaneous_personal_store_counts_qualify(self):
         spec = {"operator": "range", "minimum": 8, "maximum": 12}
         for msg in [
             "累计管理8家门店",
@@ -79,7 +108,8 @@ class EvidenceChecks(TestCase):
             "同一时期直管10家门店",
         ]:
             self.assertIsNone(self.guard("direct_stores", "work", msg, **spec), msg)
-        self.assertIsNone(
+        # One episode below the threshold does not exclude other periods.
+        self.assertTrue(
             self.guard("direct_stores", "work", "同期直接管理6家门店", "gap", **spec)
         )
 

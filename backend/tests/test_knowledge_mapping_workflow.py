@@ -8,8 +8,10 @@ from unittest.mock import patch
 from uuid import uuid4
 
 import httpx
+from pydantic import SecretStr
 from sqlalchemy import select, text
 
+from app.cli.bailian_cli import BailianClient
 from app.common.enums.resume_enums import ResumeStatus
 from app.models.knowledge import (
     RESUME_MAPPING_SUBJECT,
@@ -101,7 +103,9 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
     def seed_skill(self):
         suffix = uuid4().hex
         code = f"SK{suffix[:10].upper()}"
-        name = f"合成标准词 {suffix}"
+        # Numeric runs in random UUIDs correctly trigger contact masking.
+        label = suffix.translate(str.maketrans("0123456789", "ghijklmnop"))
+        name = f"合成标准词 {label}"
         with self.engine.begin() as connection:
             connection.execute(
                 text(
@@ -133,6 +137,32 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
                 )
             ).one()
 
+    def test_fillers_never_create_review_work_or_replace_source_text(self):
+        from app.services.knowledge.operations import review
+
+        (pause,) = self.create_resumes("嗯嗯")
+        self.assertEqual(self.active_skill(pause["id"]).skill_name, "嗯嗯")
+        for status in ("pending", "manual"):
+            page = self.page(
+                "occurrences", status=status, catalog="skill", resumeId=pause["id"]
+            )
+            self.assertEqual(page["total"], 0)
+
+        code, name = self.seed_skill()
+        original = f"那个{name}啊"
+        (draft,) = self.create_resumes(original)
+        settings = self.settings.model_copy(
+            update={
+                "knowledge_governance_mode": "live",
+                "knowledge_model_review_enabled": False,
+            }
+        )
+        outcome = review(self.engine, settings, catalog="skill", terms=[original])
+        self.assertEqual(outcome["mapped"], 1)
+        self.assertEqual(self.occurrence(draft, original, "mapped")["reference"], code)
+        self.assertEqual(tuple(self.active_skill(draft["id"])), (original, code))
+        self.assertEqual(self.aliases(code), [])
+
     def _approved_automatic_mapping(self):
         from app.services.knowledge.operations import review
 
@@ -161,6 +191,127 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
         self.assertTrue(item["autoRevision"])
         return confirmed, item
 
+    def test_scope_recheck_withdraws_only_machine_added_specialties(self):
+        from app.services.knowledge.scope_review import recheck
+
+        word = "合成付款审核" + "".join(chr(65 + b % 26) for b in uuid4().bytes[:5])
+        machine, manual, protected = self.create_resumes(word, 3)
+        code, _ = self.seed_skill()
+        with self.engine.begin() as c:
+            c.execute(
+                text(
+                    "UPDATE kb_skill SET concept_name=:label WHERE concept_code=:code"
+                ),
+                {"label": "网银" + word, "code": code},
+            )
+            for record, method in (
+                (machine, "judge"),
+                (manual, "manual"),
+                (protected, "judge"),
+            ):
+                args = {"owner": record["id"], "code": code, "method": method}
+                c.execute(
+                    text(
+                        "UPDATE resume_skill SET concept_code=:code WHERE resume_id=:owner AND is_deleted=0"
+                    ),
+                    args,
+                )
+                c.execute(
+                    text("""UPDATE ops_kb_mapping_occurrence SET reference=:code,status='mapped',
+                    decision_source=:method,mapping_method=:method,decision_action='bind',auto_revision=9
+                    WHERE subject_id=:owner AND subject_type='resume' AND catalog='skill'
+                    AND path='skills.0.conceptCode' AND is_active=1"""),
+                    args,
+                )
+            c.execute(
+                text("""UPDATE resume_archive_state SET manual_profile_protection=JSON_OBJECT('basic',true)
+                              WHERE resume_id=:owner"""),
+                {"owner": protected["id"]},
+            )
+        settings = self.settings.model_copy(
+            update={"knowledge_governance_mode": "live"}
+        )
+        with patch.object(
+            BailianClient, "chat_json", side_effect=AssertionError("local repair only")
+        ):
+            self.assertEqual(
+                recheck(
+                    self.engine, settings, catalog="skill", terms=[word], batch_size=1
+                )["selected"],
+                1,
+            )
+            self.assertEqual(self.active_skill(machine["id"]).concept_code, code)
+            result = recheck(
+                self.engine,
+                settings,
+                apply=True,
+                catalog="skill",
+                terms=[word],
+                batch_size=1,
+            )
+            self.assertEqual(result["requeued"], 1)
+            self.assertEqual(
+                recheck(self.engine, settings, catalog="skill", terms=[word])[
+                    "selected"
+                ],
+                0,
+            )
+        self.assertIsNone(self.active_skill(machine["id"]).concept_code)
+        self.assertEqual(self.active_skill(machine["id"]).skill_name, word)
+        self.assertEqual(self.occurrence(machine, word)["status"], "pending")
+        for untouched in (manual, protected):
+            self.assertEqual(self.active_skill(untouched["id"]).concept_code, code)
+
+    def test_new_alias_rebinds_old_machine_abstention_but_never_a_manual_edit(self):
+        from app.services.knowledge.operations import review
+
+        name = "归一复查" + uuid4().hex[:10].translate(
+            str.maketrans("0123456789", "ghijklmnop")
+        )
+        first, second = [self.confirm(r) for r in self.create_resumes(name, 2)]
+        code, _ = self.seed_skill()
+        with self.engine.begin() as c:
+            for record, method in [(first, "judge"), (second, "manual")]:
+                c.execute(
+                    text("""UPDATE ops_kb_mapping_occurrence
+                    SET status='manual', mapping_method=:method,
+                        suggestion_json=JSON_OBJECT('reviewPolicy',3)
+                    WHERE is_active AND subject_id=:owner AND subject_type='resume' AND original=:name"""),
+                    {"owner": record["id"], "method": method, "name": name},
+                )
+            c.execute(
+                text(
+                    "UPDATE kb_skill SET aliases=JSON_ARRAY(:name) WHERE concept_code=:code"
+                ),
+                {"code": code, "name": name},
+            )
+        settings = self.settings.model_copy(
+            update={
+                "knowledge_governance_mode": "live",
+                "knowledge_model_review_enabled": True,
+            }
+        )
+        with patch.object(
+            BailianClient, "chat_json", side_effect=AssertionError("must stay local")
+        ):
+
+            def repeat(**args):
+                return review(
+                    self.engine,
+                    settings,
+                    10,
+                    terms=[name],
+                    catalog="skill",
+                    known_only=True,
+                    **args,
+                )
+
+            self.assertEqual(repeat(shadow=True)["proposed_bind"], 1)
+            self.assertEqual(repeat()["mapped"], 1)
+            self.assertEqual(repeat()["selected"], 0)
+        self.assertEqual(self.active_skill(first["id"]).concept_code, code)
+        self.assertIsNone(self.active_skill(second["id"]).concept_code)
+
     def test_automatic_mapping_is_idempotent_and_human_correction_wins(self):
         confirmed, item = self._approved_automatic_mapping()
         replacement, _ = self.seed_skill()
@@ -179,7 +330,7 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
         from app.services.knowledge.operations import review
         from app.services.knowledge.source_review_routing import PROTECTED_REASON
 
-        original = "人工保护合成词 " + uuid4().hex
+        original = "人工保护合成词 " + "".join(chr(65 + b % 26) for b in uuid4().bytes)
         protected, other = self.create_resumes(original, count=2)
         selected = self.occurrence(protected, original)
         edited_profile = protected["profile"]
@@ -187,82 +338,649 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
         edited = self.save(protected["id"], protected["revision"], edited_profile)
         source_path = "/v1/knowledge/operations/sources"
         common = {"occurrenceId": selected["id"], "catalog": "skill"}
-        manual = self.envelope(self.client.get(source_path, params={**common, "status": "manual"}))
+        manual = self.envelope(
+            self.client.get(source_path, params={**common, "status": "manual"})
+        )
         self.assertEqual(manual["total"], 1)
         self.assertEqual(manual["list"][0]["reason"], PROTECTED_REASON)
         self.assertIsNone(manual["list"][0].get("method"))
-        self.assertEqual(self.envelope(self.client.get(
-            source_path, params={**common, "status": "pending"},
-        ))["total"], 0)
+        self.assertEqual(
+            self.envelope(
+                self.client.get(
+                    source_path,
+                    params={**common, "status": "pending"},
+                )
+            )["total"],
+            0,
+        )
         source = self.occurrence(edited, original, "manual")
         self.assertEqual(source["decisionReason"], PROTECTED_REASON)
         o = ops_kb_mapping_occurrence.c
         with self.engine.connect() as c:
-            self.assertEqual(c.scalar(select(o.status).where(o.id == int(source["id"]))), "pending")
-        s = self.settings.model_copy(update={
-            "knowledge_governance_mode": "live", "knowledge_model_review_enabled": False,
-        })
-        with patch("app.services.knowledge.operations.decide") as decide:
-            def no_protected_input(_settings, term, *_args):
-                self.assertNotIn(int(source["id"]), [row.id for row in term.rows])
-                from app.services.knowledge.judge import Decision
-                return Decision(term, ())
-            decide.side_effect = no_protected_input
-            self.assertEqual(review(self.engine, s, catalog="skill", terms=[original])["selected"], 1)
-            decide.assert_called_once()
+            self.assertEqual(
+                c.scalar(select(o.status).where(o.id == int(source["id"]))), "pending"
+            )
+        s = self.settings.model_copy(
+            update={
+                "knowledge_governance_mode": "live",
+                "knowledge_model_review_enabled": False,
+            }
+        )
+        from app.services.knowledge.judge import prepare
+
+        with patch(
+            "app.services.knowledge.operations.prepare", wraps=prepare
+        ) as prepare_term:
+            self.assertEqual(
+                review(self.engine, s, catalog="skill", terms=[original])["selected"], 1
+            )
+            prepare_term.assert_called_once()
+            rows = prepare_term.call_args.args[1].rows
+            self.assertNotIn(int(source["id"]), [row.id for row in rows])
 
         code, _ = self.seed_skill()
-        grouped = self.envelope(self.client.get(source_path, params={
-            "catalog": "skill", "status": "manual", "grouped": True, "q": original,
-        }))
+        grouped = self.envelope(
+            self.client.get(
+                source_path,
+                params={
+                    "catalog": "skill",
+                    "status": "manual",
+                    "grouped": True,
+                    "q": original,
+                },
+            )
+        )
         (group,) = grouped["list"]
         self.assertEqual(group["groupCount"], 1)
-        bound = self.decide(self.request(
-            "bind", targetReference=code,
-            group={"sense": group["sense"], "token": group["groupToken"]},
-        ))
+        bound = self.decide(
+            self.request(
+                "bind",
+                targetReference=code,
+                group={"sense": group["sense"], "token": group["groupToken"]},
+            )
+        )
         self.assertEqual(bound["applied"], 1)
         self.assertEqual(tuple(self.active_skill(edited["id"])), (original, code))
         self.assertEqual(tuple(self.active_skill(other["id"])), (original, None))
         a = resume_archive_state.c
         with self.engine.connect() as c:
-            guard = c.scalar(select(a.manual_profile_protection).where(a.resume_id == int(edited["id"])))
+            guard = c.scalar(
+                select(a.manual_profile_protection).where(
+                    a.resume_id == int(edited["id"])
+                )
+            )
             self.assertTrue(guard)
             self.assertTrue(guard["workStartEdited"])
 
+    def model_settings(self):
+        return self.settings.model_copy(
+            update={
+                "knowledge_governance_mode": "live",
+                "knowledge_model_review_enabled": True,
+                "dashscope_api_key": SecretStr("synthetic"),
+                "knowledge_web_search_enabled": False,
+                "knowledge_review_model": "primary",
+                "knowledge_verify_model": "independent",
+            }
+        )
+
     def test_successful_uncertainty_routes_manual_but_http_retry_stays_pending(self):
-        from app.services.knowledge.judge import Application, Decision, uncertain
         from app.services.knowledge.operations import review
 
-        s = self.settings.model_copy(update={"knowledge_governance_mode": "live"})
+        s = self.model_settings()
         reason = "候选含义尚需人工确认"
-        uncertain_term = "模型待确认 " + uuid4().hex
-        retry_term = "网络重试 " + uuid4().hex
+        suffix = "".join(chr(65 + b % 26) for b in uuid4().bytes[:6])
+        uncertain_term = "模型待确认 " + suffix
+        retry_term = "网络重试 " + suffix
         (uncertain_source,) = self.create_resumes(uncertain_term)
         (retry_source,) = self.create_resumes(retry_term)
 
-        def judge(_settings, term, *_args):
-            if term.label == retry_term:
+        def simulate(messages, **_):
+            data = json.loads(messages[1]["content"])
+            if "repair" in data:
                 req = httpx.Request("POST", "https://synthetic.invalid")
-                raise httpx.HTTPStatusError("synthetic", request=req, response=httpx.Response(503, request=req))
-            return Decision(term, (Application(term.rows, uncertain(1, reason), "judge"),))
+                raise httpx.HTTPStatusError(
+                    "synthetic", request=req, response=httpx.Response(503, request=req)
+                )
+            # The incomplete batch requires a retry only for the missing answer.
+            group = next(g for g in data["groups"] if g["label"] == uncertain_term)
+            return json.dumps(
+                {
+                    "decisions": [
+                        {
+                            "group": group["group"],
+                            "action": "UNCERTAIN",
+                            "need": "SOURCE",
+                            "reason": reason,
+                        }
+                    ]
+                }
+            ), "stop"
 
-        with patch("app.services.knowledge.operations.decide", side_effect=judge):
-            outcome = review(self.engine, s, catalog="skill", terms=[uncertain_term, retry_term])
+        with patch.object(BailianClient, "chat_json", side_effect=simulate) as model:
+            outcome = review(
+                self.engine, s, catalog="skill", terms=[uncertain_term, retry_term]
+            )
+            self.assertEqual(model.call_count, 2)
+            repair = json.loads(model.call_args.args[0][1]["content"])
+            self.assertEqual([g["label"] for g in repair["groups"]], [retry_term])
         self.assertEqual((outcome["manual"], outcome["retry"]), (1, 1))
         manual = self.occurrence(uncertain_source, uncertain_term, "manual")
         pending = self.occurrence(retry_source, retry_term)
         self.assertEqual(manual["decisionReason"], reason)
         ops_path = "/v1/knowledge/operations/sources"
+
         def page(id_, status):
-            return self.envelope(self.client.get(ops_path, params={
-                "occurrenceId": id_, "catalog": "skill", "status": status,
-            }))["list"]
+            return self.envelope(
+                self.client.get(
+                    ops_path,
+                    params={
+                        "occurrenceId": id_,
+                        "catalog": "skill",
+                        "status": status,
+                    },
+                )
+            )["list"]
+
         self.assertEqual(page(manual["id"], "manual")[0]["method"], "judge")
         self.assertEqual(page(pending["id"], "manual"), [])
         (pending_result,) = page(pending["id"], "pending")
         (attempt,) = pending_result["automaticReview"]
-        self.assertEqual((attempt["code"], attempt["httpStatus"]), ("request_http", 503))
+        self.assertEqual(
+            (attempt["code"], attempt["httpStatus"]), ("request_http", 503)
+        )
+
+    def test_batch_normalization_uses_one_call_and_only_rechecks_one_ambiguity(self):
+        from app.services.knowledge.operations import review
+
+        seed = uuid4().bytes
+        suffix = "".join(chr(65 + b % 26) for b in seed[:2])
+        # Give every run independent bigrams. Previously seeded candidates
+        # would otherwise turn the 50 simple comparisons into ambiguous ones.
+        words = [
+            "".join(chr(0x5200 + 0x1000 * j + 10 * seed[2 + j] + i) for j in range(4))
+            + suffix
+            for i in range(50)
+        ]
+        codes = {word: "SK" + uuid4().hex[:10].upper() for word in words}
+        receipt = self.upload_profile(
+            "knowledge-batch-" + uuid4().hex,
+            {
+                "basic": {"name": "合成批量归一候选人" + suffix},
+                "skills": [{"skillName": word, "skillType": 1} for word in words],
+            },
+        )
+        (record,) = self.parse([receipt["resumeId"]])
+        with self.engine.begin() as c:
+            c.execute(
+                text(
+                    "INSERT INTO kb_skill (concept_code, concept_name, skill_kind, aliases) "
+                    "VALUES (:code, :name, 'SKILL', JSON_ARRAY())"
+                ),
+                [{"name": word + "能力", "code": code} for word, code in codes.items()],
+            )
+
+        def simulate(messages, **kwargs):
+            groups = json.loads(messages[1]["content"])["groups"]
+            decisions = []
+            for g in reversed(groups):
+                if kwargs["operation"] == "judge" and g["label"] == ambiguous:
+                    decisions.append(
+                        {
+                            "group": g["group"],
+                            "action": "UNCERTAIN",
+                            "need": "AMBIGUOUS",
+                            "reason": "需复核候选的适用范围",
+                        }
+                    )
+                else:
+                    ref = next(
+                        o["ref"]
+                        for o in g["options"]
+                        if o["label"] == g["label"] + "能力"
+                    )
+                    decisions.append(
+                        {
+                            "group": g["group"],
+                            "action": "BIND",
+                            "target": ref,
+                            "reason": "同一技能",
+                        }
+                    )
+            return json.dumps({"decisions": decisions}), "stop"
+
+        def process(**kwargs):
+            return review(
+                self.engine,
+                self.model_settings(),
+                catalog="skill",
+                terms=words,
+                limit=50,
+                **kwargs,
+            )
+
+        with patch.object(BailianClient, "chat_json", side_effect=simulate) as model:
+            ambiguous = None
+            preview = process(shadow=True)
+            self.assertEqual(preview.get("proposed_bind"), 50, preview)
+            model.assert_called_once()
+            first = json.loads(model.call_args.args[0][1]["content"])
+            self.assertEqual({g["label"] for g in first["groups"]}, set(words))
+            self.assertEqual(first["catalog"], "skill")
+            self.occurrence(record, words[0])
+            model.reset_mock()
+
+            ambiguous = words[17]
+            outcome = process()
+            self.assertEqual(outcome.get("mapped"), 50, outcome)
+            self.assertEqual(process()["selected"], 0)
+            self.assertEqual(
+                [c.kwargs["operation"] for c in model.call_args_list],
+                ["judge", "verify"],
+            )
+            check = json.loads(model.call_args.args[0][1]["content"])
+            self.assertEqual([g["label"] for g in check["groups"]], [ambiguous])
+            self.assertEqual(
+                self.occurrence(record, ambiguous, "mapped")["reference"],
+                codes[ambiguous],
+            )
+        with self.engine.connect() as c:
+            skills = resume_skill.c
+            actual = c.execute(
+                select(skills.skill_name, skills.concept_code).where(
+                    skills.resume_id == int(record["id"]),
+                    skills.is_deleted == 0,
+                )
+            ).all()
+        self.assertEqual(dict(actual), codes)
+
+    def test_v3_reopens_only_retired_guard_results_and_binds_once(self):
+        from app.services.knowledge.operations import review
+
+        uid = uuid4().hex
+        exam = "全国大学英语四级考试(CET4)"
+        rank = "会计初级职称"
+        unrelated = "其他合成岗位"
+        reasons = {
+            exam: "实体或发证机构尚未唯一确定",
+            rank: "实体或发证机构尚未唯一确定",
+            unrelated: "需补充职责对象",
+        }
+        receipt = self.upload_profile(
+            "repair-" + uid,
+            {
+                "basic": {"name": "合成审核候选人" + uid},
+                "intents": [{"expectedTitle": name} for name in (unrelated,)],
+                "certificates": [{"certificateName": name} for name in (exam, rank)],
+            },
+        )
+        (record,) = self.parse([receipt["resumeId"]])
+        o = ops_kb_mapping_occurrence.c
+        scope = (
+            o.subject_id == int(record["id"]),
+            o.subject_type == "resume",
+            o.is_active.is_(True),
+        )
+        with self.engine.begin() as c:
+            for name, aliases in (
+                ("大学英语四级", ["全国大学英语四级考试", "CET4"]),
+                ("初级会计师证书", ["初级会计职称"]),
+            ):
+                c.execute(
+                    text(
+                        "INSERT INTO kb_certificate (concept_code,certificate_name,certificate_type,issuer_name,aliases)"
+                        " VALUES (:code,:name,3,'合成颁发机构',:aliases)"
+                    ),
+                    {
+                        "code": "CE" + uuid4().hex[:10].upper(),
+                        "name": name,
+                        "aliases": json.dumps(aliases),
+                    },
+                )
+            for name, reason in reasons.items():
+                changed = c.execute(
+                    ops_kb_mapping_occurrence.update()
+                    .where(*scope, o.original == name)
+                    .values(
+                        status="manual",
+                        mapping_method="judge",
+                        review_note=reason,
+                        suggestion_json={
+                            "reviewPolicy": 3,
+                            "candidates": [],
+                            "action": "check",
+                        },
+                    )
+                )
+                self.assertEqual(changed.rowcount, 1, name)
+
+        with patch.object(BailianClient, "chat_json") as model:
+            settings = self.model_settings()
+            outcome = review(self.engine, settings, terms=list(reasons))
+            self.assertEqual(outcome.get("mapped"), 2, outcome)
+            model.assert_not_called()
+            self.assertEqual(
+                review(self.engine, settings, terms=list(reasons))["selected"], 0
+            )
+        with self.engine.connect() as c:
+            results = {
+                n: (st, r)
+                for n, st, r in c.execute(
+                    select(o.original, o.status, o.reference).where(*scope)
+                )
+            }
+            self.assertEqual(results[unrelated], ("manual", None))
+            for name, canonical in ((exam, "大学英语四级"), (rank, "初级会计师证书")):
+                self.assertEqual(
+                    c.scalar(
+                        text(
+                            "SELECT certificate_name FROM kb_certificate WHERE id=:id"
+                        ),
+                        {"id": results[name][1]},
+                    ),
+                    canonical,
+                )
+        certs = self.detail(record["id"])["profile"]["certificates"]
+        self.assertEqual([item["certificateName"] for item in certs], [exam, rank])
+        self.assertTrue(all(not item.get("issuerName") for item in certs))
+
+    def test_v3_rechecks_v2_but_preserves_human_decisions_for_the_same_word(self):
+        from app.services.knowledge.operations import review
+
+        word = "合成同词复查" + "".join(chr(65 + b % 26) for b in uuid4().bytes[:8])
+        records = self.create_resumes(word, count=5)
+        machine, historical, bound, ignored, deferred = [
+            self.occurrence(record, word) for record in records
+        ]
+        target, _ = self.seed_skill()
+        for action, item, extra in (
+            ("bind", bound, {"targetReference": target}),
+            ("ignore", ignored, {}),
+            ("defer", deferred, {}),
+        ):
+            self.assertEqual(
+                self.decide(self.request(action, item, **extra))["applied"], 1
+            )
+
+        o = ops_kb_mapping_occurrence.c
+        with self.engine.begin() as c:
+            # Two v2 rows, one with a legacy human decision snapshot.
+            c.execute(
+                ops_kb_mapping_occurrence.update()
+                .where(o.id.in_([int(machine["id"]), int(historical["id"])]))
+                .values(
+                    status="manual",
+                    mapping_method="rule",
+                    suggestion_json={
+                        "reviewPolicy": 2,
+                        "candidates": [],
+                        "action": "check",
+                    },
+                )
+            )
+            c.execute(
+                ops_kb_mapping_occurrence.update()
+                .where(o.id == int(historical["id"]))
+                .values(decision_source="manual")
+            )
+
+        def snapshots():
+            with self.engine.connect() as c:
+                return c.execute(
+                    select(ops_kb_mapping_occurrence)
+                    .where(
+                        o.id.in_(
+                            [
+                                int(row["id"])
+                                for row in (historical, bound, ignored, deferred)
+                            ]
+                        )
+                    )
+                    .order_by(o.id)
+                ).all()
+
+        before = snapshots()
+        self.assertEqual(len(before), 4)
+        settings = self.model_settings()
+
+        def process():
+            return review(self.engine, settings, catalog="skill", terms=[word])
+
+        def unresolved(messages, **_):
+            (group,) = json.loads(messages[1]["content"])["groups"]
+            return json.dumps(
+                {
+                    "decisions": [
+                        {
+                            "group": group["group"],
+                            "action": "UNCERTAIN",
+                            "need": "SOURCE",
+                            "reason": "缺少适用对象",
+                        }
+                    ]
+                }
+            ), "stop"
+
+        with patch.object(BailianClient, "chat_json", side_effect=unresolved) as model:
+            outcome = process()
+            self.assertEqual((outcome["selected_manual"], outcome["manual"]), (1, 1))
+            self.assertEqual(process()["selected"], 0)
+            model.assert_called_once()
+        with self.engine.connect() as c:
+            saved = c.scalar(
+                select(o.suggestion_json).where(o.id == int(machine["id"]))
+            )
+        self.assertEqual(saved["reviewPolicy"], 3)
+        self.assertEqual(snapshots(), before)
+        self.assertEqual(self.active_skill(records[2]["id"]).concept_code, target)
+
+    def test_v3_rechecks_human_decisions_made_during_inference_before_writing(self):
+        from app.services.knowledge import operations
+
+        word = "审核时人工暂缓" + "".join(chr(65 + b % 26) for b in uuid4().bytes[:8])
+        automatic, edited = self.create_resumes(word, count=2)
+        code, _ = self.seed_skill()
+        o = ops_kb_mapping_occurrence.c
+        with self.engine.begin() as c:
+            c.execute(
+                text("UPDATE kb_skill SET concept_name=:word WHERE concept_code=:code"),
+                {"word": word, "code": code},
+            )
+            c.execute(
+                ops_kb_mapping_occurrence.update()
+                .where(
+                    o.subject_type == "resume",
+                    o.original == word,
+                    o.is_active.is_(True),
+                )
+                .values(
+                    status="manual",
+                    mapping_method="judge",
+                    suggestion_json={
+                        "reviewPolicy": 2,
+                        "candidates": [],
+                        "action": "check",
+                    },
+                )
+            )
+        request = self.request("defer", self.occurrence(edited, word, "manual"))
+        apply = operations.apply
+
+        def defer_before_write(*args, **kwargs):
+            self.assertEqual(self.decide(request)["applied"], 1)
+            return apply(*args, **kwargs)
+
+        def process():
+            return operations.review(
+                self.engine, self.model_settings(), catalog="skill", terms=[word]
+            )
+
+        with patch.object(operations, "apply", side_effect=defer_before_write):
+            self.assertEqual(process()["stale"], 1)
+        self.occurrence(automatic, word, "manual")
+        deferred = self.occurrence(edited, word, "deferred")
+        self.assertEqual(process()["mapped"], 1)
+        self.assertEqual(self.occurrence(automatic, word, "mapped")["reference"], code)
+        self.assertEqual(self.occurrence(edited, word, "deferred"), deferred)
+        self.assertIsNone(self.active_skill(edited["id"]).concept_code)
+        self.assertEqual(process()["selected"], 0)
+
+    def test_recheck_old_abstentions_uses_only_the_same_episode_and_runs_once(self):
+        from app.services.knowledge.operations import review
+
+        spelling = "前台" + "".join(chr(65 + b % 26) for b in uuid4().bytes[:6])
+        key = uuid4().hex
+        receipt = self.upload_profile(
+            f"knowledge-senses-{key}",
+            {
+                "basic": {"name": "合成候选人" + key},
+                "work": [
+                    {
+                        "positionTitle": spelling,
+                        "companyName": f"私有单位{i}",
+                        "workContent": duty,
+                    }
+                    for i, duty in enumerate(
+                        (
+                            "办理宾客入住和退房。内部资料不可外传",
+                            "负责访客登记及总机转接",
+                            "未负责酒店入住，其他未披露",
+                        )
+                    )
+                ],
+            },
+        )
+        (record,) = self.parse([receipt["resumeId"]])
+        codes = {
+            name: "ZW" + uuid4().hex[:10].upper() for name in ("酒店前台", "行政前台")
+        }
+        with self.engine.begin() as c:
+            for name, code in codes.items():
+                c.execute(
+                    text(
+                        "INSERT INTO kb_position (concept_code,concept_name,aliases,industry_json) "
+                        "VALUES (:code,:name,JSON_ARRAY(:alias),JSON_ARRAY())"
+                    ),
+                    {"code": code, "name": name, "alias": spelling},
+                )
+            old = c.execute(
+                text(
+                    "UPDATE ops_kb_mapping_occurrence SET status='manual', mapping_method='judge', "
+                    "review_note='旧判断', suggestion_json=JSON_OBJECT('candidates',JSON_ARRAY()) "
+                    "WHERE subject_type='resume' AND subject_id=:id AND original=:name AND is_active"
+                ),
+                {"id": record["id"], "name": spelling},
+            )
+            self.assertEqual(old.rowcount, 3)
+
+        def page(status):
+            return self.envelope(
+                self.client.get(
+                    "/v1/knowledge/operations/sources",
+                    params={
+                        "catalog": "position",
+                        "subjectId": record["id"],
+                        "subjectType": "resume",
+                        "status": status,
+                        "q": spelling,
+                    },
+                )
+            )["list"]
+
+        def counts():
+            data = self.envelope(self.client.get("/v1/knowledge/operations/overview"))
+            return next(
+                x["sourceCounts"]
+                for x in data["catalogs"]
+                if x["catalog"] == "position"
+            )
+
+        self.assertEqual(len(page("manual")), 3)
+        before = counts()
+        settings = self.model_settings()
+
+        def simulate(messages, **_):
+            groups = json.loads(messages[1]["content"])["groups"]
+            decisions = []
+            for group in groups:
+                signals = group["signals"]
+                label = (
+                    "酒店前台"
+                    if "入住" in signals
+                    else "行政前台"
+                    if "总机" in signals
+                    else None
+                )
+                ref = next(
+                    (o["ref"] for o in group["options"] if o["label"] == label), None
+                )
+                decisions.append(
+                    {
+                        "group": group["group"],
+                        "action": "BIND" if ref else "UNCERTAIN",
+                        "target": ref,
+                        "reason": "职责限定接待场所"
+                        if ref
+                        else "缺少区分酒店与行政的职责",
+                    }
+                )
+            return json.dumps({"decisions": decisions}), "stop"
+
+        with patch.object(BailianClient, "chat_json", side_effect=simulate) as model:
+
+            def process(**kwargs):
+                return review(
+                    self.engine,
+                    settings,
+                    catalog="position",
+                    terms=[spelling],
+                    **kwargs,
+                )
+
+            self.assertEqual(process(shadow=True)["proposed_bind"], 2)
+            self.assertEqual(len(page("manual")), 3)
+            outcome = process()
+            self.assertEqual(
+                (outcome["selected_manual"], outcome["mapped"], outcome["manual"]),
+                (1, 2, 1),
+            )
+            self.assertEqual(process()["selected"], 0)
+            self.assertEqual(
+                [c.kwargs["operation"] for c in model.call_args_list],
+                ["judge", "verify", "judge", "verify"],
+            )
+            for value in (key, "私有单位", "内部资料", *codes.values()):
+                self.assertNotIn(value, repr(model.call_args_list))
+        mapped = page("mapped")
+        self.assertEqual({r["reference"] for r in mapped}, set(codes.values()))
+        self.assertTrue(
+            all(r["method"] == "judge" and r["autoRevision"] for r in mapped)
+        )
+        (manual,) = page("manual")
+        self.assertNotIn("reviewPolicy", manual["suggestion"])
+        with self.engine.connect() as c:
+            o = ops_kb_mapping_occurrence.c
+            saved = c.scalar(
+                select(o.suggestion_json).where(
+                    o.subject_id == int(record["id"]),
+                    o.subject_type == "resume",
+                    o.original == spelling,
+                    o.is_active.is_(True),
+                    o.status == "manual",
+                )
+            )
+        self.assertEqual(saved["reviewPolicy"], 4)
+        self.assertEqual(manual["reason"], "缺少区分酒店与行政的职责")
+        after = counts()
+        self.assertEqual(
+            (after["mapped"] - before["mapped"], after["manual"] - before["manual"]),
+            (2, -2),
+        )
+        work = self.detail(record["id"])["profile"]["work"]
+        self.assertEqual([r["positionTitle"] for r in work], [spelling] * 3)
+        self.assertEqual(
+            [r.get("positionConceptCode") for r in work], [*codes.values(), None]
+        )
 
     def test_results_are_aggregates_without_personal_evidence(self):
         base = "/v1/knowledge/operations"
@@ -330,7 +1048,9 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
             "occurrences", catalog="region", resumeId=draft["id"], status="mapped"
         )
         self.assertEqual([item["id"] for item in mapped["list"]], [selected["id"]])
-        remaining = self.page("occurrences", catalog="region", resumeId=draft["id"], status="manual")
+        remaining = self.page(
+            "occurrences", catalog="region", resumeId=draft["id"], status="manual"
+        )
         (intent,) = remaining["list"]
         self.assertEqual(intent["path"], "intents.0.expectedCityCode")
         self.decide(
@@ -590,7 +1310,12 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
                 connection.execute(
                     o.update()
                     .where(o.c.id == int(row["id"]))
-                    .values(status="mapped", mapping_method=method, reference=code)
+                    .values(
+                        status="mapped",
+                        mapping_method=method,
+                        reference=code,
+                        auto_revision=9,
+                    )
                 )
             sync_operations(connection, ids=[int(row["id"]) for row in rows])
         base = "/v1/knowledge/operations/sources"
@@ -624,6 +1349,11 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
         self.assertEqual(pending["list"][0]["sourceCounts"], {"resume": 1})
         self.assertEqual(pending["list"][0]["aliases"], [])
         after = self.envelope(self.client.get(overview))
+        self.assertEqual(
+            after["status"]["mapped"]["automatic"]
+            - before["status"].get("mapped", {}).get("automatic", 0),
+            3,
+        )
         self.assertEqual(
             after["judgeMappedOccurrences"] - before["judgeMappedOccurrences"], 2
         )
@@ -905,7 +1635,8 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
             for request, receipt in previous_decisions:
                 audit = connection.scalar(
                     select(ops_kb_mapping_review_event.c.result).where(
-                        ops_kb_mapping_review_event.c.request_key == request["requestKey"]
+                        ops_kb_mapping_review_event.c.request_key
+                        == request["requestKey"]
                     )
                 )
                 self.assertEqual(audit["selection"], request["items"])
@@ -1055,7 +1786,8 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
             self.assertIsNone(
                 c.scalar(
                     select(ops_kb_mapping_review_event.c.id).where(
-                        ops_kb_mapping_review_event.c.request_key == request["requestKey"]
+                        ops_kb_mapping_review_event.c.request_key
+                        == request["requestKey"]
                     )
                 )
             )
@@ -1142,6 +1874,68 @@ class KnowledgeMappingWorkflowTests(unittest.TestCase):
             [response.json() for response in results],
         )
         self.assertEqual(self.page("terms", catalog="skill", q=original)["total"], 1)
+
+    def test_draft_retirement_respects_human_edits_and_reopens_for_new_evidence(self):
+        from app.common.util.knowledge_code import concept_code
+        from app.common.util.resume_text_util import resume_lookup_key
+        from app.services.knowledge.skill_candidates import (
+            CLOSED_DRAFT,
+            Observation,
+            publish_skill_candidates,
+        )
+        from app.services.knowledge.skill_cleanup import _candidates
+
+        names = [
+            "合成工具"
+            + uuid4().hex.translate(str.maketrans("0123456789", "ghijklmnop"))[:12]
+            for _ in range(3)
+        ]
+        codes = tuple(concept_code("skill", resume_lookup_key(name)) for name in names)
+        with self.engine.connect() as conn:
+            # Exercise real metadata locks but roll the fixture back on exit.
+            conn.execute(
+                text("""
+                INSERT INTO kb_skill (concept_code,concept_name,skill_kind,state,origin,created_by,updated_by)
+                VALUES (:code,:word,'TOOL',3,3,'extract',:actor)
+            """),
+                [
+                    {"code": code, "word": word, "actor": actor}
+                    for code, word, actor in zip(
+                        codes, names, ["extract", "curator", "extract"], strict=True
+                    )
+                ],
+            )
+            self.assertEqual(_candidates(conn, codes), {})
+            self.assertEqual(
+                _candidates(conn, codes, include_unlinked=True),
+                {codes[0]: "unlinked", codes[2]: "unlinked"},
+            )
+            conn.execute(
+                text(
+                    "UPDATE kb_skill SET state=2,updated_by=:actor WHERE concept_code=:code"
+                ),
+                [
+                    {"code": codes[0], "actor": CLOSED_DRAFT},
+                    {"code": codes[1], "actor": "curator"},
+                ],
+            )
+            publish_skill_candidates(
+                conn,
+                "talent",
+                int(uuid4().hex[:12], 16),
+                [Observation(word, "TOOL", "work", word) for word in names],
+                "extract",
+            )
+            states = dict(
+                conn.execute(
+                    text(
+                        "SELECT concept_code,state FROM kb_skill WHERE concept_code IN :codes"
+                    ),
+                    {"codes": codes},
+                ).all()
+            )
+            self.assertEqual(states, {codes[0]: 3, codes[1]: 2, codes[2]: 3})
+            self.assertFalse(_candidates(conn, codes, include_unlinked=True))
 
     def test_portrait_extracted_tool_enters_review_and_published_alias_is_reused(self):
         from app.models.talent import talent_portrait, talent_portrait_signal

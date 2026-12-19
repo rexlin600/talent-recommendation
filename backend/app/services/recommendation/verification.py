@@ -145,14 +145,14 @@ def _duration(check, work, today, proof, bounds):
         ):
             return (
                 "supported",
-                f"同段品类与职能匹配，去重后可证实 {guaranteed} 个月",
+                f"同段品类与职责匹配，去重后可证实 {guaranteed} 个月",
                 refs,
             )
     if gaps and len(gaps) == len(check.branches):
         return "gap", "所有替代分支的可证实年限均超过上限", evidence
     return (
         "unknown",
-        "；".join(observations) or "缺少同段品类、职能与任职日期证据",
+        "；".join(observations) or "缺少同段品类、职责与任职日期证据",
         evidence,
     )
 

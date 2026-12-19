@@ -42,7 +42,6 @@ _EDUCATION = {
 }
 _INTENT = {
     "role": ("INTENT.POSITION", "position"),
-    "function": ("INTENT.FUNCTION", "function"),
     "industry": ("INTENT.INDUSTRY", "industry"),
     "location": ("INTENT.CITY", "region"),
     "salary": ("INTENT.SALARY", None),
@@ -354,12 +353,9 @@ def _experiences(frozen, occupation, items):
                 field="project_name",
                 details=period,
             )
-        for field, code, catalog in (
-            ("position", "ROLE.POSITION", "position"),
-            ("function", "ROLE.FUNCTION", "function"),
-        ):
+        for field, code, catalog in (("position", "ROLE.POSITION", "position"),):
             ref = row.get(f"{field}Code")
-            value = row.get("functionName" if field == "function" else "position")
+            value = row.get(field)
             if ref or value:
                 yield _direct(
                     code,

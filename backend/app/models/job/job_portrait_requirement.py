@@ -23,7 +23,7 @@ job_portrait_requirement = _table(
         "kind",
         _ascii(24),
         nullable=False,
-        comment="条件类型：education 学历、education_mode 学习或招生方式、school_tier 院校属性、current_location 当前所在地、candidate_stage 候选人阶段、work_years 工作年限、major 专业、skill 技能、tool 工具、method 方法、language 语言、certificate 证书、industry 雇主行业、company 任职企业、business_domain 业务与产品、client_sector 客户行业、role 任职岗位、function 职能、responsibility_scope 责任范围、experience 任职经历、project 项目经历、achievement 个人成果、work_city 工作地点、work_mode 办公方式、work_schedule 排班、availability 到岗时间、employment_type 用工类型、salary 薪资、risk 风险说明、other 其他",
+        comment="条件类型：education 学历、education_mode 学习或招生方式、school_tier 院校属性、current_location 当前所在地、candidate_stage 候选人阶段、work_years 工作年限、major 专业、skill 技能、tool 工具、method 方法、language 语言、certificate 证书、industry 雇主行业、company 任职企业、business_domain 业务与产品、client_sector 客户行业、role 任职岗位、responsibility_scope 责任范围、experience 任职经历、project 项目经历、achievement 个人成果、work_city 工作地点、work_mode 办公方式、work_schedule 排班、availability 到岗时间、employment_type 用工类型、salary 薪资、risk 风险说明、other 其他",
     ),
     Column(
         "label",

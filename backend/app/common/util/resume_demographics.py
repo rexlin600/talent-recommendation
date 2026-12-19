@@ -4,6 +4,7 @@ import re
 from collections import defaultdict
 from typing import TYPE_CHECKING
 
+from app.common.constants.resume_parser_constants import DEMOGRAPHIC_CONFLICT
 from app.common.util.resume_text_util import resume_lookup_key, resume_text
 from app.schemas.resume.response import EvidenceItem
 
@@ -225,7 +226,7 @@ def reconcile_demographics(
     if conflicts & {"birthYear", "birthMonth"}:
         conflicts |= {"birthYear", "birthMonth", "birthDay"}
     if conflicts:
-        warnings.append("基本信息出现不同的年龄、性别或出生年月，请核对原件。")
+        warnings.append(DEMOGRAPHIC_CONFLICT)
     for field in conflicts:
         basic.pop(field, None)
         evidence[:] = [item for item in evidence if item.field != f"basic.{field}"]

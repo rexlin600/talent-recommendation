@@ -276,6 +276,15 @@ class ProfileLifecycleTests(unittest.TestCase):
                         ]
                     }
                 )
+            if payload.get("task") in {"business", "skills"}:
+                return response(
+                    {
+                        "episodes": [
+                            {"episodeRef": e["episodeRef"], "items": []}
+                            for e in payload["episodes"]
+                        ]
+                    }
+                )
             self.fail(f"不应调用本案例之外的模型提示词：{prompt[:30]}")
 
         assistance = ProfileAssistanceService(
@@ -1038,6 +1047,184 @@ class ProfileLifecycleTests(unittest.TestCase):
             group for group in newest["featureGroups"] if group["key"] == "skill"
         )["items"][0]
         self.assertEqual(skill["evidence"][0]["revision"], after["revision"])
+
+    def test_repair_partial_labels_reuses_evidence_and_checks_version(self):
+        from app.services.talent.profile.assistance import ProfileAssistanceService
+        from app.services.talent.profile.worker import ProfileWorker
+        from tools.portrait_label_rollout import plan
+
+        doc, owner = self.intake(
+            work=[
+                {
+                    "companyName": "甲示例公司",
+                    "positionTitle": "质检员",
+                    "responsibilities": "负责仓库盘点。",
+                },
+                {
+                    "companyName": "乙示例公司",
+                    "positionTitle": "校验员",
+                    "responsibilities": "负责设备校准。",
+                },
+            ]
+        )
+        settings = self.settings.model_copy(
+            update={
+                "talent_profile_model_enabled": True,
+                "talent_profile_labels_model_enabled": True,
+            }
+        )
+        service = ProfileAssistanceService(settings)
+        worker = ProfileWorker(
+            self.engine, self.settings.resume_actor, assistance=service
+        )
+        repairing = False
+        calls = []
+
+        def request(task, payload, max_tokens):
+            if task != "labels":
+                self.assertFalse(
+                    repairing, "a targeted repair reran another model task"
+                )
+                return '{"experiences":[],"conflicts":[]}'
+            rows = []
+            for episode in payload["episodes"]:
+                items = []
+                for evidence in episode["evidence"]:
+                    if (
+                        payload["task"] == "skills"
+                        and evidence["field"] == "responsibilities"
+                    ):
+                        name = evidence["text"].removeprefix("负责")
+                        if name == "设备校准" and not repairing:
+                            break
+                        items.append([evidence["id"], "skill", name, "positive"])
+                else:
+                    rows.append({"episodeRef": episode["episodeRef"], "items": items})
+            calls.append(
+                (payload["task"], [e["episodeRef"] for e in payload["episodes"]])
+            )
+            return json.dumps({"episodes": rows})
+
+        def read_edition():
+            with self.engine.connect() as conn:
+                p = (
+                    conn.execute(
+                        select(talent_portrait).where(
+                            talent_portrait.c.talent_id == owner
+                        )
+                    )
+                    .mappings()
+                    .one()
+                )
+                signals = talent_portrait_signal.c
+                names = {
+                    d["name"]
+                    for d in conn.scalars(
+                        select(signals.details_json).where(
+                            signals.profile_id == p["id"],
+                            signals.profile_version == p["profile_version"],
+                            signals.signal_type == "profile_label",
+                            signals.is_deleted == 0,
+                        )
+                    )
+                }
+                return p, names
+
+        with patch.object(service, "_request", side_effect=request):
+            self.publish_owner(worker, owner)
+            p, original = read_edition()
+            version = p["profile_version"]
+            self.assertIn("仓库盘点", original)
+            self.assertNotIn("设备校准", original)
+            old = p["build_meta"]["labels"]
+            (missing,) = old["tasks"]["skills"]["missing"]
+            # An existing v3 edition records r-IDs but does not yet retain
+            # a layout digest or individual failed evidence ordinals.
+            legacy = old | {
+                "version": "experience-labels-3",
+                "prompt": "7e1b0074a7eb8abe",
+                "tasks": {
+                    k: {"status": v["status"], "missing": v["missing"]}
+                    for k, v in old["tasks"].items()
+                },
+            }
+            del legacy["layout"]
+            with self.engine.begin() as c:
+                c.execute(
+                    update(talent_portrait)
+                    .where(talent_portrait.c.talent_id == owner)
+                    .values(build_meta=p["build_meta"] | {"labels": legacy})
+                )
+            self.assertEqual(plan(self.engine, [doc])["items"][0]["action"], "rebuild")
+            with self.engine.begin() as c:
+                c.execute(
+                    update(talent_portrait)
+                    .where(talent_portrait.c.talent_id == owner)
+                    .values(build_meta=p["build_meta"] | {"labels": old})
+                )
+            preview = plan(self.engine, [doc])
+            self.assertEqual(preview["items"][0]["action"], "repair")
+            self.assertEqual(preview["items"][0]["missing"], {"skills": 1})
+            calls.clear()
+            repairing = True
+            self.assertEqual(
+                worker.repair_labels(owner, version + 1)["status"], "changed"
+            )
+            self.assertFalse(calls)
+
+            # A concurrent change while the provider is working must win.
+            def concurrent_edit(*args, **kwargs):
+                with self.engine.begin() as c:
+                    c.execute(
+                        update(talent_portrait)
+                        .where(talent_portrait.c.talent_id == owner)
+                        .values(state=ProfileState.UPDATE_PENDING)
+                    )
+                return request(*args, **kwargs)
+
+            with patch.object(service, "_request", side_effect=concurrent_edit):
+                self.assertEqual(
+                    worker.repair_labels(owner, version)["status"], "changed"
+                )
+            same, names = read_edition()
+            self.assertEqual((same["profile_version"], names), (version, original))
+            self.assertEqual(same["state"], ProfileState.UPDATE_PENDING)
+            with self.engine.begin() as c:
+                c.execute(
+                    update(talent_portrait)
+                    .where(talent_portrait.c.talent_id == owner)
+                    .values(state=ProfileState.AVAILABLE)
+                )
+            calls.clear()
+            outcome = worker.repair_labels(owner, version)
+            self.assertEqual(outcome["status"], "published", outcome)
+            self.assertEqual(calls, [("skills", [missing])])
+            current, names = read_edition()
+            self.assertEqual(current["profile_version"], version + 1)
+            self.assertTrue(original.issubset(names))
+            self.assertIn("设备校准", names)
+            meta = current["build_meta"]
+            self.assertEqual(
+                meta["model_assistance"], p["build_meta"]["model_assistance"]
+            )
+            self.assertEqual(meta["labels"]["repair"]["fromVersion"], version)
+            self.assertEqual(meta["labels"]["repair"]["fromPrompt"], old["prompt"])
+            self.assertEqual(
+                meta["labels"]["tasks"]["skills"]["prompt"], service.label_signature()
+            )
+            self.assertEqual(meta["labels"]["tasks"]["skills"]["missing"], [])
+            self.assertEqual(meta["labels"]["layout"], old["layout"])
+            self.assertEqual(
+                current["published_resume_revision"], p["published_resume_revision"]
+            )
+            self.assertEqual(worker.repair_labels(owner, version)["status"], "changed")
+            self.assertEqual(
+                worker.repair_labels(owner, version + 1)["status"], "current"
+            )
+            self.assertEqual(len(calls), 1)
+            after = plan(self.engine, [doc])
+            self.assertEqual(after["items"][0]["action"], "current")
+            self.assertNotEqual(after["token"], preview["token"])
 
     def test_rebuild_clears_stale_facts_and_republishes_the_same_version(self):
         from app.services.talent.profile.worker import ProfileWorker

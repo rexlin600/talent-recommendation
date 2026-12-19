@@ -13,7 +13,7 @@ export const workspaceGroups = [
         name: 'resumes',
         path: '/resumes',
         title: '简历管理',
-        description: '接入简历、跟踪解析任务并确认入库版本。',
+        description: '接入简历、跟踪解析任务并核实人才归属。',
         icon: Document,
       },
       {

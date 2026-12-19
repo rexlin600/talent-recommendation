@@ -9,7 +9,7 @@ from sqlalchemy import and_, column, func, or_, select, table, union
 
 from app.common.enums.recommendation_enums import MATCH_MODEL_VERSION
 from app.common.enums.talent_enums import ContactConsent, TalentState
-from app.core.vector.schema import CONTENT_VERSION
+from app.core.vector.schema import CONTENT_VERSION, embedding_model
 from app.dao.job.published import _published_portrait_join
 from app.dao.knowledge.catalog import current_lexicon_version
 from app.dao.talent.contact_preferences import consent_status
@@ -209,7 +209,7 @@ def _talent_keys(
                     pub["lexicon_version"],
                     pub["source_manifest"],
                 )
-                keys[row["id"]] = _digest("evidence-2", dict(row), *publication)
+                keys[row["id"]] = _digest("evidence-3", dict(row), *publication)
                 if archive is not None:
                     values = {k: v for k, v in row.items() if k != "reviewed_facts"}
                     archive[row["id"]] = _digest(values, *publication)
@@ -256,12 +256,15 @@ def projection_format(settings, *, archive_only=False):
     # A change of embedding space changes both sides even without any edits
     # to a résumé or vacancy. Keep credentials out of the version signature.
     from app.common.fact_definitions import DEFINITIONS_DIGEST
+    from app.services.job.portrait.scoring import RULES_VERSION
+    from app.services.recommendation.es_gates import GATE_VERSION
     from app.services.recommendation.plan import VERSION
+    from app.services.talent.search.events import EVENTS_VERSION
 
     space = None
     if settings.vector_index_enabled:
         space = _digest(
-            settings.dashscope_embedding_model,
+            embedding_model(settings),
             settings.dashscope_embedding_dimension,
             settings.vector_embedding_version,
             settings.milvus_database,
@@ -274,8 +277,18 @@ def projection_format(settings, *, archive_only=False):
     return _digest(
         # Re-evaluate JD sections and personal clauses. The input hash lets
         # unchanged texts keep their vectors in the same embedding space.
-        f"domain-aggregates-{CONTENT_VERSION}-source-v2",
-        *(() if archive_only else (VERSION, DEFINITIONS_DIGEST)),
+        f"domain-aggregates-{CONTENT_VERSION}-source-v2-coverage-6",
+        *(
+            ()
+            if archive_only
+            else (
+                VERSION,
+                RULES_VERSION,
+                GATE_VERSION,
+                EVENTS_VERSION,
+                DEFINITIONS_DIGEST,
+            )
+        ),
         MATCH_MODEL_VERSION,
         space,
     )

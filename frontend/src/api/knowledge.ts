@@ -6,7 +6,6 @@ export const catalogs: Record<CatalogName, string> = {
   position: '岗位',
   skill: '技能',
   industry: '行业',
-  function: '职能',
   company: '企业',
   certificate: '证书',
   language: '语言',
@@ -17,7 +16,6 @@ export const catalogs: Record<CatalogName, string> = {
 const codePrefixes: Partial<Record<CatalogName, string>> = {
   position: 'ZW',
   industry: 'HY',
-  function: 'FN',
   skill: 'SK',
   language: 'LA',
   major: 'MA',
@@ -48,8 +46,8 @@ export function directoryCode(row: Directory['list'][number]) {
   return String(row.fields.concept_code || row.fields.school_code || row.reference)
 }
 
-export const languageKinds = ["语言", "宏语言", "标准语", "方言区", "方言", "地区称谓"] as const
-export const languageTags = ["大语种", "小语种", "方言", "标准语"] as const
+export const languageKinds = ['语言', '宏语言', '标准语', '方言区', '方言', '地区称谓'] as const
+export const languageTags = ['大语种', '小语种', '方言', '标准语'] as const
 export const states = ['', '启用', '停用', '待确认']
 export const origins = ['', '公开标准', '模型生成', '业务抽取', '人工维护']
 export type SkillKind = components['schemas']['SkillCandidate']['kind']
@@ -66,7 +64,6 @@ export const relationTypes: Record<string, string> = {
   related_json: 'RELATED',
   implies_json: 'IMPLIES',
   industry_json: 'INDUSTRY_OF',
-  function_json: 'FUNCTION_OF',
   school_json: 'OFFERED_BY',
 }
 export const relationLabels: Record<string, string> = {
@@ -75,7 +72,6 @@ export const relationLabels: Record<string, string> = {
   RELATED: '关联',
   IMPLIES: '蕴含',
   INDUSTRY_OF: '关联行业',
-  FUNCTION_OF: '关联职能',
   OFFERED_BY: '开设院校',
 }
 // Knowledge catalog source codes, distinct from résumé intake-channel codes.
@@ -141,7 +137,6 @@ export const fields: Record<string, string> = {
   standard_code: '归一目标',
   related_json: '相关词条',
   implies_json: '蕴含技能',
-  function_json: '适用职能',
   industry_json: '关联行业',
   school_json: '开设院校',
   concept_code: '词条编码',
@@ -200,7 +195,11 @@ export const query = <T>(path: string, params: Params, signal?: AbortSignal) =>
 export const changeEntry = (body: Change) =>
   send<components['schemas']['ChangedTerm']>('/entry', 'POST', body)
 
-export type CandidateBatchReceipt = { applied: number; skipped?: number; conflicts: { reference?: string; code?: string; reason: string }[] }
+export type CandidateBatchReceipt = {
+  applied: number
+  skipped?: number
+  conflicts: { reference?: string; code?: string; reason: string }[]
+}
 type CandidateAction = components['schemas']['CandidateBatchDecision']['action']
 type CandidateSnapshotAction = Exclude<CandidateAction, 'merge'>
 export type CandidateScopeFilters = {
@@ -219,13 +218,14 @@ export const previewCandidateAction = (body: {
   state: number
   filters: Omit<CandidateScopeFilters, 'origin' | 'source'> & { origin?: number; source?: number }
 }) => send<{ total: number; token: string }>('/candidates/batch-preview', 'POST', body)
-export const decideCandidates = (body:
-  | { catalog: CatalogName; action: CandidateSnapshotAction; token: string }
-  | {
-      catalog: CatalogName
-      action: CandidateAction
-      references: string[]
-      revisions?: Record<string, number>
-      targetReference?: string
-    },
+export const decideCandidates = (
+  body:
+    | { catalog: CatalogName; action: CandidateSnapshotAction; token: string }
+    | {
+        catalog: CatalogName
+        action: CandidateAction
+        references: string[]
+        revisions?: Record<string, number>
+        targetReference?: string
+      },
 ) => send<CandidateBatchReceipt>('/candidates/batch-decisions', 'POST', body)

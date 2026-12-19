@@ -81,6 +81,54 @@ recommend_window = Table(
         nullable=False,
         comment="该窗口正式席位上限，满席时不补位",
     ),
+    Column("scope_hash", mysql.BINARY(32), comment="授权数据范围摘要"),
+    Column(
+        "request_key",
+        mysql.VARCHAR(96, charset="ascii", collation="ascii_bin"),
+        comment="同岗同范围幂等请求编号",
+    ),
+    Column(
+        "batch_key",
+        mysql.VARCHAR(64, charset="ascii", collation="ascii_bin"),
+        comment="本轮批量刷新编号",
+    ),
+    Column("target_rev", mysql.BIGINT(), comment="同岗位递增计算目标修订"),
+    Column(
+        "run_state",
+        mysql.VARCHAR(16, charset="ascii", collation="ascii_bin"),
+        comment="计算状态，空值为历史窗口",
+    ),
+    Column(
+        "active_slot", mysql.TINYINT(), comment="当前可读窗口为 1，历史或在途为 NULL"
+    ),
+    Column("lease_until", mysql.DATETIME(fsp=3), comment="当前后台领取租约到期时间"),
+    Column("lease_epoch", mysql.BIGINT(), comment="每次领取递增的租约令牌"),
+    Column("next_check_at", mysql.DATETIME(fsp=3), comment="下次缺额检查或重试时间"),
+    Column("valid_until", mysql.DATETIME(fsp=3), comment="最早需要重新核实的时间"),
+    Column("content_rev", mysql.BIGINT(), comment="当前可见内容修订"),
+    Column(
+        "content_digest",
+        mysql.BINARY(32),
+        comment="已发布顺序、分值、关键结论与必要提示的摘要",
+    ),
+    Column(
+        "progress",
+        mysql.JSON(none_as_null=True),
+        comment="目标依赖、检索进度、领取与发布信息",
+    ),
+    Column(
+        "route_stats", mysql.JSON(none_as_null=True), comment="分路、整体漏斗与边界信息"
+    ),
+    Column(
+        "missing_parts",
+        mysql.JSON(none_as_null=True),
+        comment="未完成请求与缺失材料摘要",
+    ),
+    Index("uk_rec_window_request", "scope_hash", "job_id", "request_key", unique=True),
+    Index("uk_rec_window_active", "scope_hash", "job_id", "active_slot", unique=True),
+    Index("idx_rec_window_due", "run_state", "next_check_at", "id"),
+    Index("idx_rec_window_batch", "batch_key", "run_state"),
+    Index("idx_rec_window_target", "scope_hash", "job_id", "target_rev"),
     *audit_columns(),
     Index("idx_recommend_window_job", "job_id", "job_facts_token", "is_deleted", "id"),
     comment="岗位推荐窗口、画像变更校验和资格扫描游标",

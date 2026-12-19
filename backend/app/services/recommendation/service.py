@@ -65,13 +65,28 @@ class RecommendationWorkspace:
     def __init__(self, store: RecommendationStore) -> None:
         self.store = store
 
+    def refresh_recruiting(self, body):
+        from app.services.recommendation.lifecycle import refresh_all
+
+        return refresh_all(self.store, body)
+
+    def refresh_status(self, batch_id):
+        from app.services.recommendation.lifecycle import batch_status
+
+        return batch_status(self.store, batch_id)
+
+    def acknowledge(self, job_id, body):
+        from app.services.recommendation.receipts import acknowledge
+
+        return acknowledge(self.store, job_id, body)
+
     def desk_projects(
         self, params: RecommendationProjectSearch
     ) -> tuple[list[dict[str, Any]], int]:
-        # No latest-window enrichment or history index refresh in the selector.
+        # Only compact count snapshots are read here; never open a recommendation window.
         if params.page_no == 1 and not params.search:
             milvus_live.preconnect(self.store.settings)
-        return es_jobs.list_projects(self.store, params)
+        return es_jobs.list_projects(self.store, params, with_counts=True)
 
     def select_project(
         self, job_id: int, page: RecommendationSelectionRequest
@@ -89,7 +104,11 @@ class RecommendationWorkspace:
             )
         # Calibration commits before the asynchronous search projection. A
         # version check must precede scoring and opening an immutable receipt.
-        if getattr(page, "mode", None) in {"auto", "recompute", "poll"}:
+        if getattr(self.store, "fact_engine", None) or getattr(page, "mode", None) in {
+            "auto",
+            "recompute",
+            "poll",
+        }:
             from app.services.recommendation.parallel_pages import select
 
             return select(self.store, doc, project, page)
@@ -111,8 +130,13 @@ class RecommendationWorkspace:
             live.funnel.elapsed_ms = round((perf_counter() - started) * 1000)
         return RecommendationSelection(project=project, page=live, portrait_token=token)
 
+    def review_candidates(self, job_id, request):
+        from app.services.recommendation.parallel_pages import review_candidates
+
+        return review_candidates(self.store, job_id, request)
+
     def live_page(self, job_id: int, page: PageRequest) -> LiveRecommendationPage:
-        if getattr(page, "run_id", None):
+        if getattr(self.store, "fact_engine", None) or getattr(page, "run_id", None):
             from app.services.recommendation.parallel_pages import live
 
             return live(self.store, job_id, page)

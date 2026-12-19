@@ -233,6 +233,7 @@ class ResumeArchiveRecoveryTests(unittest.TestCase):
         local = Settings().require_database_url()
         settings = Settings(
             database_url=os.environ["RESUME_WORKFLOW_TEST_URL"],
+            recommendation_es_prefix=None,
             resume_data_key=Fernet.generate_key().decode(),
             resume_parser_cloud_enabled=False,
         )

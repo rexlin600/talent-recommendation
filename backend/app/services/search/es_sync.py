@@ -11,7 +11,7 @@ from elasticsearch import ApiError, TransportError
 from sqlalchemy import select
 
 from app.common.util.database_util import database_lock, database_now
-from app.common.util.search_document import SOURCE_CONTENT
+from app.common.util.search_document import SOURCE_CONTENT, recall_tie
 from app.core.search.connection import create_elasticsearch
 from app.core.search.indices import (
     _new_index,
@@ -35,6 +35,7 @@ from app.services.recommendation.es_evidence import (
 from app.services.recommendation.es_gate_refresh import refresh_due
 from app.services.recommendation.es_store import RecommendationStore
 from app.services.recommendation.es_windows import FEEDBACK_MAPPING, WINDOW_MAPPING
+from app.services.recommendation.plan import VERSION as RULE_CONTRACT
 from app.services.search import es_delta
 from app.services.talent import search as talent_search
 from app.services.talent.search.documents import TALENT_MAPPING, talent_documents
@@ -121,6 +122,9 @@ def business_mappings():
         _mapping(JOB_MAPPING, **job_search.MAIN_PROPERTIES, **common),
         _mapping(
             TALENT_MAPPING,
+            recall_tie={"type": "long"},
+            coverage_keys={"type": "keyword"},
+            verification_bytes={"type": "integer", "index": False},
             born_from={"type": "date"},
             born_to={"type": "date"},
             practices={"type": "object", "enabled": False},
@@ -137,6 +141,16 @@ def business_mappings():
 
 def _legacy_aliases(store):
     return f"{store.jobs}_segment", f"{store.talents}_experience"
+
+
+def _receipt_mapping(client, index):
+    for info in client.indices.get_mapping(index=index).values():
+        props = info["mappings"].get("properties", {})
+        missing = {
+            k: v for k, v in WINDOW_MAPPING["properties"].items() if k not in props
+        }
+        if missing:
+            client.indices.put_mapping(index=index, properties=missing)
 
 
 def _targets(store, rebuild):
@@ -176,6 +190,25 @@ def _targets(store, rebuild):
                 for k in ("semantic_sources", "semantic_expansions")
                 if k not in target
             }
+            if is_person:
+                missing.update(
+                    {
+                        k: v
+                        for k, v in schema["experiences"]["properties"].items()
+                        if k not in target
+                    }
+                )
+                if "evidence_passages" in props:
+                    fields = {
+                        k: v
+                        for k, v in schema["evidence_passages"]["properties"].items()
+                        if k not in props["evidence_passages"]["properties"]
+                    }
+                    if fields:
+                        additions["evidence_passages"] = {
+                            "type": "nested",
+                            "properties": fields,
+                        }
             if "source_content" not in target:
                 missing["source_content"] = SOURCE_CONTENT
             if missing and "experiences" in props:
@@ -184,6 +217,7 @@ def _targets(store, rebuild):
                 additions.update(missing)
             if additions:
                 client.indices.put_mapping(index=index, properties=additions)
+        _receipt_mapping(client, store.windows)
         return targets, targets
     for name, mapping in (
         (store.windows, WINDOW_MAPPING),
@@ -191,6 +225,7 @@ def _targets(store, rebuild):
     ):
         if not client.indices.exists(index=name):
             _new_index(client, name, mapping, settings.recommendation_es_shards)
+    _receipt_mapping(client, store.windows)
     mappings = business_mappings()
     physical = rebuild_names(client, *targets)
     # Align segment order with the repair cursor for early termination on each shard.
@@ -303,7 +338,9 @@ def _compose(conn, store, domain, keys, generation, gate_catalog):
         for owner, key in keys.items():
             doc = docs.setdefault(owner, {"talent_id": owner, "active": False})
             doc["source_generation"] = doc.get("generation", 0)
-            doc.update(generation=generation, source_key=key)
+            doc.update(
+                generation=generation, source_key=key, recall_tie=recall_tie(owner)
+            )
             if doc["active"]:
                 _add_birth_bounds(doc, store.today)
                 fields, proof = split_talent(
@@ -333,6 +370,8 @@ def _compose(conn, store, domain, keys, generation, gate_catalog):
                 doc["execution_plan"] = publication_schedule(doc)
             units = [doc]
         doc["vector_count"] = sum(unit["input_state"] == "eligible" for unit in units)
+        if domain == "talent":
+            talent_search.material_summary(doc)
         if doc["vector_count"] and not doc.get("active", doc.get("ready", False)):
             raise ValueError("Ineligible semantic source")
     return docs
@@ -349,6 +388,7 @@ def _material_hash(domain, doc, format_key):
             "source_key",
             "rank_input",
             "sync_meta",
+            "verification_bytes",
         }
         if domain == "job":
             skip.add("lexicon_version")
@@ -389,6 +429,7 @@ def _project(
         for i, key in keys.items()
         if i not in previous
         or not previous[i].get("source_key")
+        or previous[i].get("sync_meta", {}).get("contract") != RULE_CONTRACT
         or not previous[i].get("generation")
         or previous[i].get("sync_meta", {}).get("recommendation_key") != key
     }
@@ -425,12 +466,15 @@ def _project(
     for i, doc in docs.items():
         digest = _material_hash(domain, doc, fmt)
         doc["sync_meta"] = {
+            "contract": RULE_CONTRACT,
+            "writer": "es_sync/6",
             "observed_key": observations.get((domain, i), keys[i]),
             "recommendation_key": keys[i],
             "material_hash": digest,
         }
         if (
             previous.get(i, {}).get("source_key")
+            and previous[i].get("sync_meta", {}).get("contract") == RULE_CONTRACT
             and previous[i].get("generation")
             and previous[i].get("sync_meta", {}).get("material_hash") == digest
         ):
@@ -441,7 +485,13 @@ def _project(
     if not owners and not same:
         return
     if pos:
-        publication.touch(owners | same.keys())
+        publication.touch(owners)
+        if same:
+            publication.touch(same.keys(), metadata=True)
+        if not rebuild:
+            # New owners have no old window membership. Only changed existing
+            # owners require reverse invalidation, including reserve and review.
+            publication.invalidations.update(owners.intersection(previous))
     if same:
         # Keep the published source/proof pair and the vector generation stable.
         for i, meta in same.items():
@@ -561,6 +611,15 @@ def _sync(engine, store, *, rebuild, limit=None, domain=None, owners=None):
             publication.recover()
         publication.finish(jobs=store.jobs)
     if rebuild or domain != "job":
+        from app.dao.recommendation.windows import dirty_all, dirty_members
+        from app.services.recommendation.run_cache import scope_of
+
+        scope_hash = bytes.fromhex(scope_of(store.settings))
+        if rebuild:
+            dirty_all(engine, scope_hash)
+        elif publication.invalidations:
+            for chunk in batched(publication.invalidations, 500):
+                dirty_members(engine, scope_hash, chunk)
         from app.core.search import withdrawals
         from app.dao.talent.reviewed_facts import acknowledge
 

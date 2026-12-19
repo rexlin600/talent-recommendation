@@ -142,12 +142,17 @@ class MappingReviewService:
             mention = False
             if body.catalog == "skill" and initial:
                 o = ops_kb_mapping_occurrence.c
-                mention = bool(connection.scalar(
-                    select(o.id).where(
-                        o.id.in_([int(item.id) for item in body.items]),
-                        o.catalog == "skill", o.path.startswith("mention."),
-                    ).limit(1)
-                ))
+                mention = bool(
+                    connection.scalar(
+                        select(o.id)
+                        .where(
+                            o.id.in_([int(item.id) for item in body.items]),
+                            o.catalog == "skill",
+                            o.path.startswith("mention."),
+                        )
+                        .limit(1)
+                    )
+                )
             connection.rollback()
             if mention:
                 from app.services.knowledge.mention_review import decide_mention
@@ -247,7 +252,9 @@ class MappingReviewService:
         if group:
             if conflicts or any(
                 row["status"] not in ("manual", "deferred")
-                and not (row["status"] == "pending" and is_protected_source(row, document))
+                and not (
+                    row["status"] == "pending" and is_protected_source(row, document)
+                )
                 for document, _, rows in work
                 for row in rows
             ):
@@ -769,11 +776,15 @@ class MappingReviewService:
         resume_id = document["id"]
         occurrence = ops_kb_mapping_occurrence
         status = "ignored" if body.action == "ignore" else "deferred"
+        from app.services.knowledge.occupational_terms import component_path
+
+        directions = any(component_path(row["path"]) for row in items)
         resume_items = [
             row
             for row in items
             if row["subject_type"] == RESUME_MAPPING_SUBJECT
             and not is_archive_semantic_path(row["path"])
+            and not component_path(row["path"])
         ]
         semantic_items = [
             row
@@ -861,15 +872,26 @@ class MappingReviewService:
                     },
                     archive.actor,
                 )
-        if resume_items or semantic_items:
+        if resume_items or semantic_items or directions:
             archive._log(connection, resume_id, _ACTIONS[body.action], body.reason)
+        if directions:
+            from app.models.talent import talent_resume
+
+            tr = talent_resume.c
+            portrait_ids.update(
+                connection.scalars(
+                    select(tr.talent_id).where(
+                        tr.resume_id == resume_id, tr.is_deleted == 0
+                    )
+                )
+            )
         corrections_for_portrait = any(
             row.get("auto_revision")
             for row in items
             if row["subject_type"] == TALENT_MAPPING_SUBJECT
         )
         for owner in sorted(portrait_ids):
-            if target is not None or corrections_for_portrait:
+            if target is not None or corrections_for_portrait or directions:
                 construction.mark_profile_pending(connection, owner, archive.actor)
         return {
             "resumeId": str(resume_id),

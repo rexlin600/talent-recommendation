@@ -4,6 +4,8 @@ Run locally from backend/ with python -m tools.audit_recommendation_es --workers
 or --job-id 245. This tool never opens a window or writes an index. It turns off
 bounded supplementation to expose unsafe early exclusions. With --routes it
 additionally verifies the complete online union and counts independent matches.
+Use --windows to compare current rule windows with every active, non-excluded
+profile in a bounded local ES snapshot. This mode also requires local Redis.
 """
 
 import argparse
@@ -546,8 +548,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--job-id", type=int)
     parser.add_argument("--workers", type=int, default=1)
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
         "--routes", action="store_true", help="Also evaluate all six live channels"
+    )
+    mode.add_argument(
+        "--windows",
+        action="store_true",
+        help="Check current windows against up to 50,000 job/profile pairs",
     )
     args = parser.parse_args()
     if args.workers < 1:
@@ -560,9 +568,22 @@ def main():
             or urlsplit(settings.elasticsearch_url or "").hostname not in local
         ):
             parser.error("Local MySQL and Elasticsearch are required")
+        if args.windows and (
+            not settings.redis_url
+            or urlsplit(settings.redis_url.get_secret_value()).hostname not in local
+        ):
+            parser.error("Window comparison requires local Redis")
         engine = database_engine(settings)
         try:
             with create_elasticsearch(settings) as client:
+                if args.windows:
+                    from tools.rule_window_audit import compare
+
+                    report, valid = compare(
+                        engine, RecommendationStore(client, settings), args.job_id
+                    )
+                    print(json.dumps(report, sort_keys=True))
+                    return int(not valid)
                 counts = audit(
                     engine,
                     RecommendationStore(client, settings),

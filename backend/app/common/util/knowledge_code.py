@@ -8,7 +8,6 @@ from secrets import token_bytes
 PREFIXES = {
     "position": "ZW",
     "industry": "HY",
-    "function": "FN",
     "skill": "SK",
     "language": "LA",
     "major": "MA",

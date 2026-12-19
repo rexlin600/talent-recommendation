@@ -52,10 +52,6 @@ def _option(row):
             name=row.get("expected_title"),
             conceptCode=row.get("expected_position_concept_code"),
         ),
-        function=_fields(
-            name=row.get("expected_function"),
-            conceptCode=row.get("expected_function_concept_code"),
-        ),
         location=_fields(
             name=row.get("expected_city"),
             raw=row.get("expected_city_raw"),
@@ -96,7 +92,6 @@ def _source(row, revision):
                 "expected_city_raw",
                 "salary_text",
                 "expected_industry",
-                "expected_function",
             )
             if row.get(key) and row[key].strip()
         ),

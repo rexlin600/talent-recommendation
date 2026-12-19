@@ -108,7 +108,12 @@ def _history_documents(connection, store=None):
         windows = (
             connection.execute(
                 select(recommend_window)
-                .where(w.id > cursor, w.is_deleted == 0, visible_window_owner(w.job_id))
+                .where(
+                    w.id > cursor,
+                    w.is_deleted == 0,
+                    w.scope_hash.is_(None),
+                    visible_window_owner(w.job_id),
+                )
                 .order_by(w.id)
                 .limit(20)
             )
@@ -176,6 +181,7 @@ def _decisions(connection):
         select(m.job_id, m.talent_id, m.fit_verdict, m.reviewed_at)
         .where(
             m.is_deleted == 0,
+            m.calc_key.is_(None),
             m.fit_verdict.is_not(None),
             visible_window_owner(m.job_id),
         )
@@ -203,6 +209,7 @@ def _decisions(connection):
         )
         .where(
             w.is_deleted == 0,
+            w.scope_hash.is_(None),
             m.is_deleted == 0,
             i.position > 0,
             i.decision == RecommendationDecision.ELIGIBLE,

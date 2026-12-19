@@ -6,6 +6,8 @@ from collections import defaultdict
 from datetime import date, timedelta
 from itertools import batched
 
+from pydantic_core import to_json
+
 from app.common.util.resume_profile_util import _whole_months
 from app.common.util.search_document import (
     BOOL,
@@ -23,6 +25,7 @@ from app.common.util.search_document import (
     obj,
     text_key,
 )
+from app.services.recommendation.occupation_terms import TERM_FIELDS, episode_terms
 from app.services.talent.search import passages
 from app.services.talent.search.archive import load
 from app.services.talent.search.content import passage
@@ -99,8 +102,8 @@ MAIN_PROPERTIES = {
     "job_intents": nested(
         role=LABEL,
         role_code=KEY,
-        function=LABEL,
-        function_code=KEY,
+        role_codes=KEY,
+        industry_codes=KEY,
         city=LABEL,
         city_code=KEY,
         industry=LABEL,
@@ -129,6 +132,7 @@ MAIN_PROPERTIES = {
         name=LABEL, concept_code=KEY, proficiency_code=NUMBER, source_refs=STORED
     ),
     "experiences": nested(
+        **TERM_FIELDS,
         scope_id=KEY,
         kind=KEY,
         parent_scope_id=KEY,
@@ -144,12 +148,12 @@ MAIN_PROPERTIES = {
         role=LABEL,
         position=LABEL,
         position_code=KEY,
-        function_name=LABEL,
-        function_code=KEY,
+        position_hint_code=KEY,
         department=LABEL,
         work_city=LABEL,
         employer_industries=LABEL,
         employer_industry_codes=KEY,
+        employer_industry_hint_code=KEY,
         customer_industries=LABEL,
         customer_industry_codes=KEY,
         business=LABEL,
@@ -172,6 +176,7 @@ MAIN_PROPERTIES = {
         semantic_sources=STORED,
         semantic_expansions=STORED,
         matching=STORED,
+        events=STORED,
     ),
     "review_refs": STORED,
 }
@@ -184,7 +189,7 @@ def _scope(source):
 def _intent(item):
     fields = MAIN_PROPERTIES["job_intents"]["properties"]
     result = {k: v for k, v in item.items() if k in fields}
-    for name in ("role", "function", "industry", "location"):
+    for name in ("role", "industry", "location"):
         group = item.get(name) or {}
         key = "city" if name == "location" else name
         result[key] = group.get("name") or group.get("raw")
@@ -284,7 +289,6 @@ def _clauses(row, episode, archive, scrub):
         if not value or value in (
             row.get("position"),
             row.get("role"),
-            row.get("function_name"),
         ):
             return
         if row["environment"]:
@@ -380,7 +384,6 @@ def _experience(doc, data, episode, archive, signals, redactor):
         "company",
         "company_code",
         "position_code",
-        "function_code",
         "department",
         "work_city",
     ):
@@ -394,10 +397,11 @@ def _experience(doc, data, episode, archive, signals, redactor):
     for name, field in (
         ("position", "position_title"),
         ("role", "role_name"),
-        ("function_name", "function_name"),
     ):
         if label := scrub(archive.get(field)):
-            row[name] = label
+            from app.common.util.search_document import position_key
+
+            row[name] = position_key(label) if name == "position" else label
             row["source_refs"].append(_ref(source, name, field))
     if stack := archive.get("tech_stack"):
         row["environment"] = list(
@@ -514,8 +518,6 @@ def restore_episode(row):
             "position",
             "position_code",
             "role",
-            "function_name",
-            "function_code",
             "department",
             "work_city",
         )
@@ -567,8 +569,12 @@ def build(doc, data):
     def select_fields(name, row):
         return {k: row[k] for k in MAIN_PROPERTIES[name]["properties"] if k in row}
 
+    from app.services.talent.search.events import attach_events
+
+    materials = passages.projection(doc, data, redactor)
+    attach_events(units, materials)
     return {
-        **passages.projection(doc, data, redactor),
+        **materials,
         "updated_at": data.get("updated_at"),
         "status": select_fields("status", data["status"]),
         "basic": select_fields("basic", data["basic"])
@@ -620,6 +626,35 @@ def build(doc, data):
     }
 
 
+def material_summary(doc):
+    """Root counts are about people. Never expand every nested event to count them."""
+    markers = {"material-1"}
+    markers.update("section:" + p["section"] for p in doc.get("evidence_passages", ()))
+    if doc.get("match_scopes"):
+        markers.add("facts")
+    for unit in doc.get("experiences", ()):
+        if unit.get("kind") == "work":
+            if unit.get("employer_industry_codes"):
+                markers.add("industry")
+            # Match the actual A1/A2 filter. A raw employer name or an
+            # episode topic can support retrieval, never a confirmed fact.
+            # A position-directory association alone can only break ties.
+            elif (
+                unit.get("employer_industries")
+                or unit.get("employer_industry_hint_code")
+                or unit.get("industry_topic_codes")
+                or unit.get("industry_keywords")
+            ):
+                markers.add("industry_hint")
+    if doc.get("vector_count", 0) > 0:
+        markers.add("vectors")
+    doc["coverage_keys"] = sorted(markers)
+    # Upper estimate before source filtering, including per-hit envelope space.
+    # The revision witness and sync-only metadata are excluded by the reader.
+    doc.pop("verification_bytes", None)
+    doc["verification_bytes"] = len(to_json(doc, fallback=str)) + 2048
+
+
 def compact_facts(doc):
     facts = doc.get("facts")
     if not facts:
@@ -652,12 +687,45 @@ def restore_facts(doc):
 
 
 def project_many(conn, docs, *, publish_facts=True):
+    from app.services.recommendation.kb_projection import catalog, work_recall_hints
+
+    def lookup(kind):
+        return catalog(conn, kind)
+
     result = {}
     for batch in batched(docs, 100):
         materials = load(
             conn, {key: docs[key] for key in batch}, publish_facts=publish_facts
         )
-        result.update((key, build(docs[key], materials[key])) for key in batch)
+        for key in batch:
+            payload = build(docs[key], materials[key])
+            directions = materials[key].get("directions", {})
+            tags = {
+                f"{row['resume_id']}/{_WORK}/{row['id']}": row["_tag_keys"]
+                for row in materials[key].get("archive", {}).get(_WORK, ())
+                if row.get("_tag_keys")
+            }
+            for unit in payload.get("experiences", ()):
+                work_recall_hints(unit, lookup)
+                unit.update(
+                    episode_terms(
+                        unit,
+                        lookup,
+                        reviewed=directions.get(unit["scope_id"]),
+                        tags=tags.get(unit["scope_id"], ()),
+                    )
+                )
+            for intent in payload.get("job_intents", ()):
+                source = intent.get("source") or {}
+                scope = (
+                    f"{source.get('resume_id')}/resume_intent/{source.get('record_id')}"
+                )
+                for kind, refs in directions.get(scope, {}).items():
+                    field = "role_codes" if kind == "position" else "industry_codes"
+                    intent[field] = list(
+                        dict.fromkeys(ref for ref in refs if ref in lookup(kind).labels)
+                    )
+            result[key] = payload
     return result
 
 

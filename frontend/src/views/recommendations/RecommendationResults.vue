@@ -8,7 +8,7 @@ import RecommendationReasons from './RecommendationReasons.vue'
 import RecommendationCandidateProfile from './RecommendationCandidateProfile.vue'
 import FunnelDetails from './FunnelDetails.vue'
 import ParallelFunnel from './ParallelFunnel.vue'
-import { localTime } from './parallelPresentation'
+import { count, localTime } from './parallelPresentation'
 import RecommendationFunnel from './RecommendationFunnel.vue'
 import {
   conditionSummary,
@@ -19,6 +19,11 @@ import {
 import type { MatchWindow } from './useRecommendationDesk'
 
 const props = defineProps<{ data: MatchWindow; busy?: boolean; canReviewFacts?: boolean }>()
+const PendingEvidence = defineAsyncComponent(() => import('./PendingEvidence.vue'))
+const pendingCount = computed(
+  () => (props.data.funnel?.overall?.missingCore ?? 0) + (props.data.funnel?.overall?.incomplete ?? 0),
+)
+const showPending = ref(false)
 const FactReviews = defineAsyncComponent(() => import('./FactReviews.vue'))
 const reviewTalent = ref<string>()
 function closeReviews(changed: boolean) {
@@ -26,8 +31,29 @@ function closeReviews(changed: boolean) {
   if (changed) emit('factsChanged')
 }
 const funnelId = useId()
-const parallel = computed(() => props.data.funnel?.funnelVersion === 'parallel-4')
-const showFunnel = ref(parallel.value)
+const parallel = computed(() => ['rules-6', 'rules-7'].includes(props.data.funnel?.funnelVersion ?? ''))
+const emptyReason = computed(() => {
+  const funnel = props.data.funnel
+  const t = funnel?.overall
+  const partial = props.data.complete === false || (funnel?.partialReasons?.length ?? 0) > 0
+  if (partial)
+    return {
+      title: '本轮仅完成部分检索或核实',
+      detail: '已完成的部分暂时没有正式推荐。请查看漏斗明细中的未完成项。',
+    }
+  if (t?.distinct && !t.qualified)
+    return {
+      title: '暂无通过资格复核的人才',
+      detail: `去重后 ${count(t.distinct)} 人，其中 ${count(t.conflict)} 人与硬条件冲突，${count(t.insufficient)} 人缺少资格依据。可在漏斗明细中查看各路去向。`,
+    }
+  if (t && !t.distinct)
+    return {
+      title: '本轮没有召回人才',
+      detail: '请在漏斗明细中查看各路执行情况，再核对岗位画像中的检索条件。',
+    }
+  return { title: '暂无可推荐的人才', detail: '请在漏斗明细中查看通过资格复核的人才和关键职责的核实结果。' }
+})
+const showFunnel = ref(false)
 const showDetails = ref(false)
 const vectorState = computed(() => semanticRecall(props.data.funnel))
 type Feedback = components['schemas']['RecommendationFeedback']
@@ -111,6 +137,15 @@ const rows = computed(() =>
         漏斗明细
       </button>
       <button
+        v-if="parallel && pendingCount && data.runId"
+        type="button"
+        class="text-button"
+        aria-haspopup="dialog"
+        @click="showPending = true"
+      >
+        待核实 {{ pendingCount }} 人
+      </button>
+      <button
         v-if="canReviewFacts"
         class="text-button"
         type="button"
@@ -148,13 +183,30 @@ const rows = computed(() =>
       <slot name="actions" />
     </header>
     <p v-if="parallel" class="recall-detail generation">
-      <span>{{ localTime(data.generatedAt) }} 生成 · 本批 {{ data.total }} 人</span>
-      <span>刷新将重新召回、判断并更新本岗位缓存。</span>
+      <span>{{ localTime(data.generatedAt) }} 更新 · 每页 {{ data.pageSize }} 人</span>
+      <span v-if="data.total"
+        >按综合得分排序<span v-if="data.funnel?.overall?.reserve">
+          · 候补 {{ count(data.funnel.overall.reserve) }} 人</span
+        ></span
+      >
     </p>
     <p v-if="parallel && data.complete === false" class="recall-notice" role="alert">
       <strong>本次为部分推荐结果</strong> ·
       {{ data.funnel?.partialReasons?.join('，') || '有未完成的检索或判断' }}。可查看漏斗明细或刷新重试。
     </p>
+    <PendingEvidence
+      v-if="showPending && data.runId"
+      :job="data.jobId"
+      :run="data.runId"
+      :can-review="canReviewFacts"
+      @close="showPending = false"
+      @review="
+        id => {
+          showPending = false
+          reviewTalent = id
+        }
+      "
+    />
     <FactReviews
       v-if="canReviewFacts && reviewTalent !== undefined"
       :talent-id="reviewTalent || undefined"
@@ -224,10 +276,13 @@ const rows = computed(() =>
       <DocumentChecked aria-hidden="true" /><strong>该岗位没有生效的匹配条件，暂不能推荐</strong>
       <p>请在岗位管理中确认匹配条件，再回来查看推荐。</p>
     </div>
+    <div v-else-if="parallel" class="desk-empty" role="status">
+      <DocumentChecked aria-hidden="true" /><strong>{{ emptyReason.title }}</strong>
+      <p>{{ emptyReason.detail }}</p>
+    </div>
     <div v-else class="desk-empty" role="status">
       <DocumentChecked aria-hidden="true" /><strong>暂无可推荐的人才</strong>
-      <p v-if="parallel">只显示硬条件通过、岗位判断完整且有依据的人才。可展开漏斗查看各层去向。</p>
-      <p v-else-if="data.hasQualificationRules">人才需有相关经历，并符合岗位设置的硬性条件。</p>
+      <p v-if="data.hasQualificationRules">人才需有相关经历，并符合岗位设置的硬性条件。</p>
       <p v-else>仅推荐有相关岗位、行业或工作内容经历的人才。</p>
     </div>
   </div>

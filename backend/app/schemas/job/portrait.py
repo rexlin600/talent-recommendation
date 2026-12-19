@@ -62,7 +62,6 @@ PortraitKind = Literal[
     "business_domain",
     "client_sector",
     "role",
-    "function",
     "responsibility_scope",
     "experience",
     "project",
@@ -105,7 +104,7 @@ class JobOccupationalSignal(ApiModel):
 
 
 class JobOccupationalTarget(ApiModel):
-    """岗位画像中的职位、职能、行业与业务方向。"""
+    """岗位画像中的职位、行业与业务方向。"""
 
     positions: list[JobOccupationalSignal] = Field(
         default_factory=list, description="相关任职岗位"
@@ -165,7 +164,7 @@ JobPortraitDisplayDimensionKey = Literal[
     "education",
     "intent",
     "industry_company",
-    "position_function",
+    "position",
     "experience",
     "credential_language",
     "skill_method",
@@ -209,7 +208,6 @@ _JOB_TYPES_BY_DIMENSION: dict[JobPortraitDimensionKey, dict[PortraitKind, str]] 
         "company": "从事企业",
         "business_domain": "业务与产品",
         "client_sector": "客户与服务场景",
-        "function": "职责与职能",
         "responsibility_scope": "责任与管理范围",
         "experience": "相关经历",
         "project": "项目经历",
@@ -242,7 +240,7 @@ _JOB_DISPLAY_DIMENSIONS = {
     ),
     "intent": (*_JOB_TYPES_BY_DIMENSION["intent"], "current_location"),
     "industry_company": ("industry", "company", "business_domain", "client_sector"),
-    "position_function": ("role", "function", "responsibility_scope"),
+    "position": ("role", "responsibility_scope"),
     "experience": ("work_years", "experience", "project", "achievement"),
     "credential_language": ("certificate", "language"),
     "skill_method": tuple(_JOB_TYPES_BY_DIMENSION["skill_method"]),
@@ -274,7 +272,6 @@ PORTRAIT_DIMENSIONS = tuple(
 RECENCY_KINDS = {
     "industry",
     "role",
-    "function",
     "project",
     "experience",
     "skill",

@@ -18,7 +18,7 @@ class CodeRegistryTests(unittest.TestCase):
             set(re.findall("CREATE TABLE `?(kb_\\w+)", sql)),
             {v.name for v in CATALOGS.values()},
         )
-        self.assertEqual(len(CATALOGS), 10)
+        self.assertEqual(len(CATALOGS), 9)
         self.assertTrue(RECOMMENDATION_FACETS)
         self.assertTrue(RECOMMENDATION_FACETS.keys() <= FACETS.keys())
 

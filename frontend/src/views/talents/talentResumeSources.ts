@@ -42,5 +42,6 @@ export function primaryResumeRows(resume: ResumeDetail | undefined) {
     regionPaths: resume?.dictionaryLabels?.regionPath,
     dictionaryLabels: resume?.dictionaryLabels,
     applicationHeaderIntentIndexes: resume?.applicationHeaderIntentIndexes,
+    educationWorkIndexes: resume?.educationWorkIndexes,
   })
 }

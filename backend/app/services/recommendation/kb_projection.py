@@ -45,12 +45,26 @@ class Catalog:
                 columns.skill_kind.in_(("SKILL", "METHOD", "TOOL", "EXPERIENCE"))
             )
         self.kinds = {}
+        self.industry_links = {}
         if kind == "skill":
             query = query.add_columns(columns.skill_kind)
+        elif kind == "position":
+            query = query.add_columns(columns.parent_code, columns.industry_json)
         exact, aliases = {}, {}
         self.labels = {}
+        self.parents = {}
         for code, label, other, *qualifier in connection.execute(query):
-            if qualifier:
+            if kind == "position":
+                self.parents[code] = qualifier[0]
+                if len(qualifier) > 1 and isinstance(qualifier[1], list):
+                    self.industry_links[code] = tuple(
+                        dict.fromkeys(
+                            value
+                            for value in qualifier[1]
+                            if isinstance(value, str) and value
+                        )
+                    )
+            elif kind == "skill":
                 self.kinds[code] = qualifier[0]
             self.labels[code] = label
             self._add(exact, label, code)
@@ -74,6 +88,16 @@ class Catalog:
         if isinstance(label, str) and label:
             return self.names.get(resume_lookup_key(label))
         return None
+
+    @cached_property
+    def tag_refs(self):
+        from app.services.knowledge.work_tags import tag_key
+
+        return {
+            tag_key(word): code
+            for word, code in self.names.items()
+            if code and len(word) > 1
+        }
 
     @cached_property
     def _lengths(self):
@@ -200,6 +224,80 @@ _UNVERIFIED_EMPLOYER = re.compile(
     r"校园|模拟|私人银行|网上银行|外包|派遣|劳务|^驻|派驻|驻场|驻点|项目|客户|合作|服务商|代理|实训|培训|对接|非银行|服务于"
 )
 
+# These values are for retrieval only. Never attach them to a confirmed
+# occupation, company, review decision, duration or scoring predicate.
+_TITLE_PAIR = re.compile(r"([^()（）/]{2,32})\s*[(（]([^()（）]{2,48})[)）]")
+_SECTOR_NAME = re.compile(
+    r"[㐀-鿿]{2,28}?(?P<sector>汽车销售|医疗器械|物业管理|房地产开发|电子商务|"
+    r"人力资源服务|软件开发|财产保险|人寿保险|食品|服装|服饰|餐饮|药房|旅行社|物流|广告)"
+    r"(?:连锁|集团)?(?:股份有限公司|有限责任公司|有限公司)(?:[㐀-鿿]{2,10}分公司)?"
+)
+
+
+def title_hint(lookup, title, city=None):
+    """Match the full main role, never a substring or the parenthetical label."""
+    if not title:
+        return None
+    match = _TITLE_PAIR.fullmatch(title)
+    parts = city and re.fullmatch(r"(.{2,32}?)\s*[-—·]\s*([㐀-鿿]{2,12})", title)
+    if not (parts or match):
+        return None
+    positions = lookup("position")
+    # Do not split an ambiguous or already catalogued full spelling.
+    if resume_lookup_key(title) in positions.names:
+        return None
+    if parts and parts[2].removesuffix("市") in {
+        area.removesuffix("市") for area in re.split(r"[/、\s]", city)
+    }:
+        return positions.resolve(parts[1])
+    if match:
+        role = positions.resolve(match[1])
+        category = positions.resolve(match[2])
+        if not role or not category:
+            return None
+        # The board prints the title and category together. A category can
+        # corroborate the literal main title but never supply another role.
+        parent = positions.parents.get(role)
+        other = positions.parents.get(category)
+        if (
+            role == category
+            or parent == category
+            or other == role
+            or (parent and parent == other and parent in positions.labels)
+        ):
+            return role
+    return None
+
+
+def work_recall_hints(unit, lookup):
+    """Resolve current, same-employment search keys outside the fact payload."""
+    if unit["kind"] != "work" or (unit.get("matching") or {}).get("historical"):
+        return
+    if not unit.get("position_code") and (
+        code := title_hint(lookup, unit.get("position"))
+    ):
+        unit["position_hint_code"] = code
+    if (
+        unit.get("employer_industries")
+        or unit.get("employer_industry_codes")
+        or any(
+            item.get("relationship") in {"employer_industry", "work_industry"}
+            for item in (unit.get("matching") or {}).get("industries", ())
+        )
+    ):
+        return
+    employer = re.sub(r"\s+", "", unit.get("company") or "")
+    match = _SECTOR_NAME.fullmatch(employer)
+    if not match or _UNVERIFIED_EMPLOYER.search(employer):
+        return
+    if any(
+        re.search(r"驻场|驻点|派遣|外包|派驻", unit.get(k) or "")
+        for k in ("department", "position", "role")
+    ):
+        return
+    if code := lookup("industry").resolve(match["sector"]):
+        unit["employer_industry_hint_code"] = code
+
 
 def _employer_industry(connection, episode):
     if (
@@ -243,7 +341,6 @@ def _normalize_episode(connection, episode):
     changes = {}
     for kind, label, field in (
         ("position", episode.position or episode.role, "position_code"),
-        ("function", episode.function_name, "function_code"),
     ):
         if (
             label

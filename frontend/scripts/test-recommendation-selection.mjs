@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  funnelNotices,
+  funnelStages,
+  grouped,
+  usable,
+} from '../src/views/recommendations/parallelPresentation.ts'
+import {
   failedRequirements,
   orderedCounts,
   prefilterReasons,
@@ -12,6 +18,7 @@ import {
   projectOutsideList,
   recordWindowFeedback,
   candidatePageNumber,
+  candidatePageSize,
   validSelection,
 } from '../src/views/recommendations/projectSelection.ts'
 import {
@@ -25,6 +32,67 @@ import {
   showRecommendedCandidate,
   verifiedRankingUnits,
 } from '../src/views/recommendations/reviewPresentation.ts'
+
+test('published funnel counts unique people once and shows incomplete results explicitly', () => {
+  const rows = funnelStages({
+    hits: 602,
+    distinct: 307,
+    qualified: 243,
+    conflict: 62,
+    insufficient: 2,
+    allowedUnknown: 4,
+    missingCore: 25,
+    incomplete: 1,
+    failed: 2,
+    verified: 241,
+    supportedCore: 215,
+    unprovenCore: 26,
+    reserve: 41,
+    recommended: 200,
+  })
+  assert.deepEqual(
+    rows.map(r => r.value),
+    [307, 243, 241, 200],
+  )
+  assert.match(rows[0].note, /去除重复 295 次/)
+  assert.match(rows[1].note, /条件冲突 62 人 · 资料不足 2 人 · 待核放行 4 人/)
+  assert.match(rows[2].note, /职责有据 215 人 · 职责未得分 26 人 · 核实失败 2 人/)
+  assert.match(rows[3].note, /41 人候补/)
+  const empty = funnelStages({ hits: 0, distinct: 0, qualified: 0, decisionPass: 0, recommended: 0 })
+  assert.equal(empty[3].note, '本次无人入选')
+  assert.equal(
+    empty.some(row => /NaN|undefined|全部通过/.test(row.note)),
+    false,
+  )
+})
+
+test('route details retain group counts and do not duplicate partial warnings', () => {
+  const stats = {
+    groups: [
+      { id: 'B', distinct: 10 },
+      { id: 'D', distinct: 1 },
+    ],
+    routes: [
+      { id: 'B2', distinct: 8, status: 'completed' },
+      { id: 'C2', distinct: 8, status: 'completed' },
+      { id: 'D1', status: 'skipped' },
+      { id: 'D2', status: 'partial', reason: '向量超时、材料缺失' },
+    ],
+    partialReasons: ['D2 · 向量超时', 'D2 · 材料缺失'],
+  }
+  const groups = grouped(stats)
+  assert.equal(groups[0].group.distinct, 10)
+  assert.deepEqual(
+    groups.map(g => g.routes.map(r => r.id)),
+    [
+      ['B2', 'C2'],
+      ['D1', 'D2'],
+    ],
+  )
+  assert.deepEqual(stats.routes.map(usable), [true, true, false, true])
+  assert.deepEqual(funnelNotices(stats), stats.partialReasons)
+  assert.deepEqual(funnelNotices({ ...stats, partialReasons: [] }), ['D2 · 向量超时、材料缺失'])
+})
 
 test('funnel keeps the first-failure attribution order when switching to individual counts', () => {
   const hard = prefilterReasons({
@@ -245,10 +313,12 @@ test('late feedback for the same person in another project/window is not painted
   assert.deepEqual(current.items[0].feedback, [feedback])
 })
 
-test('recommendation pagination has 25 pages of 20 and safely handles invalid links', () => {
+test('the live 200-person window has 20 pages of 10 and handles invalid links', () => {
+  assert.equal(candidatePageSize, 10)
   for (const input of [undefined, '', '0', '-1', '1.5', ['2']]) assert.equal(candidatePageNumber(input), 1)
   assert.equal(candidatePageNumber('2'), 2)
-  assert.equal(candidatePageNumber('99999999'), 25)
+  assert.equal(candidatePageNumber('20'), 20)
+  assert.equal(candidatePageNumber('99999999'), 20)
 })
 
 test('missing legacy ranking detail is distinct from zero verified ranking hits', () => {

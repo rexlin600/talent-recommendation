@@ -1,12 +1,11 @@
 <script setup lang="ts">
-import { computed, inject } from 'vue'
+import { computed, inject, ref } from 'vue'
 import type { ResumeDetail } from '../../api/resumes'
 import type { ProfileItem, TalentDetail, TalentPortrait } from '../../api/talents'
 import CredentialGroup, {
   credentialGroups,
   type CredentialKind,
 } from '../../components/management/CredentialGroup.vue'
-import CredentialPill from '../../components/management/CredentialPill.vue'
 import ResumeTagEditor from '../resumes/ResumeTagEditor.vue'
 import { resumeInlineEdit } from '../resumes/resumeInlineEdit'
 import type { ResumeCollection } from '../resumes/resumeProfileFields'
@@ -120,9 +119,9 @@ const qualificationGroups = computed(() =>
     .filter(group => group.items.length),
 )
 const factKinds = {
-  industry_company: ['行业', '企业'],
-  position_function: ['岗位', '职能'],
-  skill_method: ['技能', '工具', '方法', '实践记录'],
+  industry_company: ['企业', '行业', '企业所属行业', '细分业务', '渠道与市场', '客户场景'],
+  position: ['岗位'],
+  skill_method: ['工具', '技能', '方法', '实践记录'],
 } as const
 type FactKey = keyof typeof factKinds
 type FactLabel = {
@@ -132,6 +131,9 @@ type FactLabel = {
   history: boolean
   level: string
   candidate: boolean
+  standard?: string
+  origin?: string
+  proof?: string[]
   index?: number
   sources: PortraitLabelField[]
 }
@@ -150,21 +152,87 @@ function addFact(rows: Map<string, FactLabel>, item: FactLabel) {
       ? item
       : previous
   const sources = new Map([...previous.sources, ...item.sources].map(source => [source.id, source]))
-  rows.set(item.id, { ...preferred, sources: [...sources.values()] })
+  const proof = [...new Set([...(previous.proof ?? []), ...(item.proof ?? [])])]
+  rows.set(item.id, { ...preferred, sources: [...sources.values()], proof })
 }
 
+type Proof = NonNullable<ProfileItem['evidence']>[number]
+function termSource(term: string, source: Proof) {
+  return [source.resumeId, source.revision, source.sourceType, source.recordId, term.toLowerCase()].join('/')
+}
+const reviewStatus = computed(() => {
+  const result = new Map<string, string>()
+  const labels = {
+    pending: '待归一',
+    manual: '待人工核对',
+    deferred: '暂缓归一',
+    ignored: '已忽略映射',
+    mapped: '已归一',
+  }
+  for (const tag of props.portrait?.tags ?? []) {
+    if (!tag.review) continue
+    for (const source of tag.evidence) {
+      if (tag.review.resumeId === source.resumeId) {
+        result.set(termSource(tag.name, source), labels[tag.review.status])
+      }
+    }
+  }
+  return result
+})
 const facts = computed(
   () =>
     Object.fromEntries(
       (Object.keys(factKinds) as FactKey[]).map(key => {
         const rows = new Map<string, FactLabel>()
-        for (const item of activeDimensions.value.get(key) ?? []) {
+        const items = activeDimensions.value.get(key) ?? []
+        const specialized = new Map(
+          items.flatMap(item => {
+            const fields = Object.fromEntries((item.fields ?? []).map(f => [f.key, f.value]))
+            return fields.origin === '专项原词' || fields.origin === '原件补证'
+              ? (item.evidence ?? []).map(ref => [termSource(item.label, ref), fields.kind] as const)
+              : []
+          }),
+        )
+        for (const item of items) {
           const fields = new Map(item.fields?.map(field => [field.key, field.value]))
-          const type = fields.get('kind') || factKinds[key][0]
+          const type = fields.get('kind') || (key === 'skill_method' ? '技能' : factKinds[key][0])
           const origin = fields.get('origin')
           const candidate = origin === '归档语义候选' || origin === '画像语义候选'
-          const kind = type === '行业' && origin === '企业目录' ? '企业所属行业' : type
-          const id = `${kind}:${item.conceptCode || item.label.toLocaleLowerCase()}`
+          const raw = fields.get('raw')?.trim()
+          const specific = item.evidence
+            ?.map(ref => specialized.get(termSource(raw || item.label, ref)))
+            .find(Boolean)
+          const label =
+            raw && !candidate && (type === '岗位' || type === '行业' || type === '企业' || specific)
+              ? raw
+              : item.label
+          const kind =
+            type === '行业' && origin === '企业目录'
+              ? '企业所属行业'
+              : key === 'skill_method'
+                ? specific || type
+                : type
+          const id = `${kind}:${label.toLocaleLowerCase()}:${item.conceptCode || ''}`
+          const proof = (item.evidence ?? []).map(ref => {
+            const source = primaryResumeIndex(props.resume, 'work', [ref])
+            const employer =
+              source === undefined ? undefined : props.resume?.profile?.work?.[source]?.companyName
+            const description =
+              employer ||
+              (ref.sourceType === 'parse_snapshot'
+                ? '个人自述'
+                : ref.sourceType === 'resume_project_experience'
+                  ? '项目经历'
+                  : ref.sourceType === 'resume_self_evaluation'
+                    ? '个人自述'
+                    : ref.sourceType === 'resume_skill'
+                      ? '技能声明'
+                      : '任职经历')
+            const review = item.conceptCode ? '已归一' : reviewStatus.value.get(termSource(label, ref))
+            return [description, origin === '原件补证' && origin, ref.snippet, review]
+              .filter(Boolean)
+              .join(' · ')
+          })
           const index =
             key === 'skill_method' ? primaryResumeIndex(props.resume, 'skills', item.evidence) : undefined
           const sourceRow =
@@ -181,7 +249,10 @@ const facts = computed(
           addFact(rows, {
             id,
             kind,
-            label: item.label,
+            label,
+            standard: item.label !== label ? item.label : undefined,
+            origin,
+            proof,
             history: item.historical,
             level: level === '未知' ? '' : level,
             candidate,
@@ -231,6 +302,17 @@ const facts = computed(
       }),
     ) as Record<FactKey, FactLabel[]>,
 )
+const openedFact = ref('')
+function groups(key: FactKey) {
+  const kinds = new Set<string>([...factKinds[key], ...facts.value[key].map(item => item.kind)])
+  return [...kinds]
+    .map(kind => {
+      const items = facts.value[key].filter(item => item.kind === kind)
+      return { kind, items, active: items.find(item => item.id === openedFact.value) }
+    })
+    .filter(group => group.items.length)
+}
+
 const supplementalLabels = computed(() => {
   const chapter = props.labelEdit?.chapter
   if (!chapter) return []
@@ -278,7 +360,7 @@ const chapters = computed(() => [
   ...sharedPortraitDimensions.map(dimension => ({ ...dimension, count: chapterCounts.value[dimension.key] })),
   sharedRiskDimension,
 ])
-const labelChapters = Object.keys(portraitLabelChapters) as (keyof typeof portraitLabelChapters)[]
+const labelChapters = Object.keys(factKinds) as FactKey[]
 const workCount = computed(() =>
   Math.max(rowsFor('work').length, portraitExperienceCount('work', props.portrait, props.detail)),
 )
@@ -319,7 +401,12 @@ function qualification(item: ProfileItem) {
     label: item.label,
     historical: item.historical,
     ability,
-    value: sourceValue || value || '未知',
+    value: [
+      sourceValue && sourceValue !== '未知' ? sourceValue : value || '未知',
+      fields.origin === '原件补证' && fields.origin,
+    ]
+      .filter(Boolean)
+      .join(' · '),
     group,
     section,
     index,
@@ -345,27 +432,61 @@ function qualification(item: ProfileItem) {
       ><TalentArchiveFacts :detail="detail" :rows="intentRows" :source-rows="rowsFor('intents')"
     /></template>
     <template v-for="key in labelChapters" #[key]>
-      <template v-if="facts[key].length">
+      <ResumeTagEditor
+        v-if="key === 'skill_method' && editingSkills"
+        :sections="resumeSkillSections"
+        :start-adding="startAddingTag"
+      />
+      <template v-else-if="facts[key].length">
         <p v-if="!portrait && isPortraitLabelChapter(key)" class="secondary portrait-label-note">
           主简历标签
         </p>
-        <ul class="portrait-fact-list" :data-dimension="key">
-          <li v-for="entry in facts[key]" :key="entry.id">
-            <small class="fact-kind">{{ entry.kind }}</small>
-            <PortraitLabelEditor
-              v-if="labelEdit?.chapter === key && entry.sources.length"
-              :kind="entry.kind"
-              :label="entry.label"
-              :choices="entry.sources"
-              :changes="labelEdit.changes"
-              :form-id="labelEdit.formId"
-              :disabled="labelEdit.disabled"
-              @change="emit('labelChange', $event)"
-            />
-            <strong v-else>{{ entry.label }}</strong>
-            <small v-if="entry.candidate">归类候选</small><small v-if="entry.history">历史记录</small>
-          </li>
-        </ul>
+        <div :data-dimension="key" class="portrait-fact-groups">
+          <div
+            v-for="group in groups(key)"
+            :key="group.kind"
+            :data-kind="group.kind"
+            class="portrait-fact-group"
+          >
+            <h4>{{ group.kind }}</h4>
+            <ul class="portrait-fact-list" :aria-label="group.kind">
+              <li v-for="entry in group.items" :key="entry.id">
+                <PortraitLabelEditor
+                  v-if="labelEdit?.chapter === key && entry.sources.length"
+                  :kind="entry.kind"
+                  :label="entry.standard || entry.label"
+                  :choices="entry.sources"
+                  :changes="labelEdit.changes"
+                  :form-id="labelEdit.formId"
+                  :disabled="labelEdit.disabled"
+                  @change="emit('labelChange', $event)"
+                />
+                <button
+                  v-else
+                  class="fact-entry evidence-pill"
+                  :data-label-kind="entry.kind"
+                  type="button"
+                  :aria-expanded="entry.proof?.length ? openedFact === entry.id : undefined"
+                  :disabled="!entry.proof?.length || !!labelEdit"
+                  :title="entry.proof?.length ? '查看标签依据' : undefined"
+                  @click="openedFact = openedFact === entry.id ? '' : entry.id"
+                >
+                  <strong>{{ entry.label }}</strong>
+                  <small v-if="entry.standard">标准名 {{ entry.standard }}</small>
+                  <small v-if="entry.level && entry.level !== '未知'">{{ entry.level }}</small>
+                  <small v-if="entry.origin === '归纳' || entry.origin === '个人自述'">{{
+                    entry.origin
+                  }}</small>
+                  <small v-if="entry.candidate">归类候选</small>
+                  <small v-if="entry.history">历史记录</small>
+                </button>
+              </li>
+            </ul>
+            <div v-if="group.active && !labelEdit" class="fact-proof" aria-live="polite">
+              <p v-for="quote in group.active.proof" :key="quote">{{ quote }}</p>
+            </div>
+          </div>
+        </div>
       </template>
       <p v-else class="portrait-empty">{{ portrait ? '本版暂无已发布事实' : '暂无已发布画像' }}</p>
       <div v-if="labelEdit?.chapter === key && supplementalLabels.length" class="portrait-label-supplement">
@@ -387,25 +508,6 @@ function qualification(item: ProfileItem) {
       <p v-if="labelEdit?.chapter === key" class="secondary portrait-label-edit-note">
         修改会保存到标签对应的主简历经历。
       </p>
-    </template>
-    <template #skill_method>
-      <ResumeTagEditor v-if="editingSkills" :sections="resumeSkillSections" :start-adding="startAddingTag" />
-      <template v-else-if="facts.skill_method.length">
-        <ul class="portrait-skill-tags" data-dimension="skill_method" role="list">
-          <li v-for="entry in facts.skill_method" :key="entry.id">
-            <CredentialPill :tone="entry.kind === '工具' ? 'teal' : 'purple'" value-label="熟练度">
-              <template #name>
-                <small class="skill-kind">{{ entry.kind }}</small
-                ><span>{{ entry.label }}</span>
-                <small v-if="entry.candidate" class="historical-credential">归类候选</small>
-                <small v-if="entry.history" class="historical-credential">历史记录</small>
-              </template>
-              <span>{{ entry.level || '未知' }}</span>
-            </CredentialPill>
-          </li>
-        </ul>
-      </template>
-      <p v-else class="portrait-empty">{{ portrait ? '本版暂无已发布事实' : '暂无已发布画像' }}</p>
     </template>
     <template #experience>
       <div class="experience-block">
@@ -476,6 +578,7 @@ function qualification(item: ProfileItem) {
                 field =>
                   field.key !== resumeTagFields[section][0] &&
                   !['abilityName', 'perpetual'].includes(field.key) &&
+                  !(section === 'languages' && ['proficiencyCode', 'proficiencyText'].includes(field.key)) &&
                   field !== resumeTagValue(section, row),
               )
             "
@@ -490,6 +593,7 @@ function qualification(item: ProfileItem) {
   </PortraitSections>
 </template>
 
+<style scoped src="../../styles/evidence-pill.css"></style>
 <style scoped>
 .portrait-fact-list {
   --fact-color: var(--candidate-teal);
@@ -500,22 +604,42 @@ function qualification(item: ProfileItem) {
   padding: 0;
   list-style: none;
 }
-.portrait-skill-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 8px;
-  padding: 0;
+.portrait-fact-groups {
+  display: grid;
+  gap: 9px;
+}
+.portrait-fact-group {
+  display: grid;
+  grid-template-columns: 6.5em minmax(0, 1fr);
+  gap: 6px 12px;
+  align-items: baseline;
+}
+.portrait-fact-group h4 {
+  color: var(--quiet);
+  font-size: var(--font-size-meta);
   margin: 0;
-  list-style: none;
 }
-.portrait-skill-tags li {
-  min-inline-size: 0;
-  max-inline-size: 100%;
+.fact-proof {
+  grid-column: 2;
+  padding: 6px 10px;
+  border-inline-start: 2px solid var(--detail-title-color, var(--candidate-teal));
+  color: var(--quiet);
+  background: var(--paper);
+  overflow-wrap: anywhere;
 }
-.skill-kind {
-  margin-inline-end: 5px;
-  font-size: var(--font-size-caption);
-  font-weight: var(--font-weight-medium);
+.fact-proof p {
+  margin: 0;
+}
+.fact-proof p + p {
+  margin-top: 5px;
+}
+@media (max-width: 640px) {
+  .portrait-fact-group {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fact-proof {
+    grid-column: 1;
+  }
 }
 .portrait-fact-list li {
   display: inline-flex;
@@ -523,6 +647,10 @@ function qualification(item: ProfileItem) {
   flex-wrap: wrap;
   gap: 3px 6px;
   max-width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.portrait-fact-list li:not(:has(.fact-entry)) {
   padding: 3px 7px 3px 3px;
   border: 1px solid var(--soft-rule);
   border-radius: 5px;
@@ -535,11 +663,7 @@ function qualification(item: ProfileItem) {
   color: var(--detail-title-color, var(--fact-color));
   background: color-mix(in srgb, var(--fact-color) 9%, var(--paper));
 }
-.portrait-fact-list li strong {
-  color: var(--ink);
-  font-weight: var(--font-weight-semibold);
-}
-.portrait-fact-list small,
+.portrait-fact-list .fact-kind,
 .experience-block small,
 .historical-credential {
   color: var(--quiet);

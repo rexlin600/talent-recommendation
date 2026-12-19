@@ -99,7 +99,7 @@ def parse_check(text):
             return Check(
                 "duration",
                 "automatic",
-                f"同段任职须同时证明品类和职能。各替代分支分别核算 {a}–{b} 年，重叠月份不重复。",
+                f"同段任职须同时证明品类和职责。各替代分支分别核算 {a}–{b} 年，重叠月份不重复。",
                 a * 12,
                 b * 12,
                 choices,

@@ -36,7 +36,7 @@ class ResumeOwnershipActions:
     """Explicit talent operations composed into the résumé archive service."""
 
     def recheck_talent(self, resume_id: str, body: ResumeAction) -> ResumeDetail:
-        """基于已入库且未关联人才的简历重新计算人才候选。"""
+        """基于解析成功且未关联人才的简历重新计算人才候选。"""
         with construction.matching_transaction(self.engine) as connection:
             dao = ResumeDAO(connection)
             row = self._edit(dao, resume_id, body.expected_revision)

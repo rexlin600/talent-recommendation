@@ -32,14 +32,20 @@ from app.services.talent.profile.dimensions import (
     STUDY_MODES,
     experience_period,
 )
+from app.services.talent.profile.labels import (
+    KINDS,
+    Label,
+    accepted,
+    clips,
+    extract_labels,
+)
 
 TAG_CATEGORIES = {
     1: ("兴趣爱好", None),
-    2: ("岗位", "position_function"),
-    3: ("岗位类型", "position_function"),
+    2: ("岗位", "position"),
+    3: ("岗位类型", "position"),
     4: ("经历行业", "industry_company"),
     5: ("企业行业", "industry_company"),
-    6: ("职能", "position_function"),
     7: ("经验", "experience"),
     8: ("院校", "education"),
     9: ("专业", "education"),
@@ -68,7 +74,6 @@ _TAG_CATALOG = {
     3: "position",
     4: "industry",
     5: "industry",
-    6: "function",
     7: "skill",
     8: "school",
     9: "major",
@@ -79,12 +84,11 @@ _TAG_CATALOG = {
     16: "ethnicity",
 }
 _RECALL_TAG_CATALOG = {
-    kind: _TAG_CATALOG[kind] for kind in (2, 3, 4, 5, 6, 7, 9, 11, 12, 13)
+    kind: _TAG_CATALOG[kind] for kind in (2, 3, 4, 5, 7, 9, 11, 12, 13)
 } | {18: "experience", 20: "experience"}
 _MASK = ResumeContactMask([])
 _KINDS = {
     "position": "岗位",
-    "function": "职能",
     "industry": "行业",
     "company": "企业",
     "work": "任职",
@@ -98,6 +102,7 @@ _KINDS = {
     "method": "方法",
     "tool": "工具",
     "skill_use": "实践记录",
+    "skill_declared": "技能",
 }
 # Only these occupational fields can leave a frozen payload through this view.
 _FIELDS = {
@@ -118,7 +123,6 @@ _FIELDS = {
     "role_name": "承担角色",
     "industry_name": "行业",
     "employer_nature": "企业属性",
-    "function_name": "职能",
     "work_city": "工作城市",
     "team_size": "团队人数",
     "project_name": "项目",
@@ -147,7 +151,6 @@ _FIELDS = {
     "expected_title": "期望岗位",
     "expected_city": "期望城市",
     "expected_industry": "期望行业",
-    "expected_function": "期望职能",
     "expected_job_type": "工作性质",
     "salary_text": "期望薪资原文",
     "salary_min": "薪资下限",
@@ -169,7 +172,6 @@ _FIELDS = {
     "max_travel_days_per_month": "每月最多出差天数",
     "expected_position_concept_code": "期望岗位编码",
     "expected_industry_concept_code": "期望行业编码",
-    "expected_function_concept_code": "期望职能编码",
     "expected_city_code": "期望城市编码",
 }
 _CHOICES = {
@@ -290,7 +292,7 @@ def occupation_preview(dimensions, summary):
     return {
         "industries": labels((4, 5), 2),
         "positions": labels((2,), 2),
-        "profile_role_tags": labels((3, 6, 7, 18, 19, 17, 11, 13, 12), 4),
+        "profile_role_tags": labels((3, 7, 18, 19, 17, 11, 13, 12), 4),
     }
 
 
@@ -301,7 +303,9 @@ def recall_tags(dimensions, summary):
             yield catalog, values, evidence
 
 
-def portrait_tags(connection, owner, manifest, dimensions, summary, supplements):
+def portrait_tags(
+    connection, owner, manifest, dimensions, summary, supplements, labels=()
+):
     revisions = {row["resume_id"]: row["revision"] for row in manifest["sources"]}
     tags = []
     for values, evidence, attributes in _tag_groups(dimensions, summary):
@@ -329,6 +333,39 @@ def portrait_tags(connection, owner, manifest, dimensions, summary, supplements)
                     attributes=attributes,
                 )
             )
+    for label in labels:
+        if not label.catalog:
+            continue
+        clip = label.clip
+        tag_type = 11
+        proof = ProfileEvidence(
+            resume_id=str(clip.resume),
+            revision=revisions[clip.resume],
+            record_id=str(clip.record),
+            source_type=clip.table,
+            snippet=clip.text,
+            supplement_id=supplements.get((clip.table, clip.resume, clip.record)),
+        )
+        if any(
+            tag.tag_type == tag_type
+            and tag.name == label.name
+            and any(
+                (ref.resume_id, ref.source_type, ref.record_id)
+                == (proof.resume_id, proof.source_type, proof.record_id)
+                for ref in tag.evidence
+            )
+            for tag in tags
+        ):
+            continue
+        tags.append(
+            ProfileTag(
+                tag_type=tag_type,
+                category=TAG_CATEGORIES[tag_type][0],
+                name=label.name,
+                concept_code=label.reference,
+                evidence=[proof],
+            )
+        )
     _tag_reviews(connection, owner, manifest, revisions, tags)
     return tags
 
@@ -389,7 +426,9 @@ def _tag_reviews(connection, owner, manifest, revisions, tags):
                     break
 
 
-def _published_records(connection, model, kind, publication, *filters):
+def _published_records(
+    connection, model, kind, publication, *filters, include_snapshot=False
+):
     proof, c = talent_portrait_evidence.c, model.c
     revisions = {
         row["resume_id"]: row["revision"]
@@ -409,6 +448,11 @@ def _published_records(connection, model, kind, publication, *filters):
             proof.source_field,
             proof.source_locator,
             proof.evidence_role,
+            *(
+                [proof.parse_snapshot_id.label("proof_snapshot_id")]
+                if include_snapshot
+                else []
+            ),
         )
         .select_from(
             model.outerjoin(
@@ -454,6 +498,58 @@ def _public_evidence(row):
     }
 
 
+def published_labels(connection, publication, inputs):
+    """Read only this edition and verify its clips against still-adopted source rows."""
+    meta = (publication.get("build_meta") or {}).get("labels")
+    if not meta:
+        return extract_labels(inputs)
+    # Editions built before recovery never saw the missing source segment.
+    # Restrict the read-time supplement to that segment and keep reviewed bindings.
+    recovered = (
+        [label for label in extract_labels(inputs) if label.clip.restored]
+        if inputs.get("label_work_proofs")
+        and meta.get("version") == "experience-labels-1"
+        else []
+    )
+    if not meta.get("count"):
+        return recovered
+    s = talent_portrait_signal.c
+    known = {(clip.scope, clip.field, clip.text): clip for clip in clips(inputs)}
+    labels = []
+    for row, evidence in _published_records(
+        connection,
+        talent_portrait_signal,
+        "signal",
+        publication,
+        s.signal_type == "profile_label",
+        s.publish_status == "context",
+        include_snapshot=True,
+    ):
+        details = row["details_json"] or {}
+        if details.get("kind") not in KINDS or not isinstance(details.get("name"), str):
+            continue
+        for ref in evidence:
+            scope = f"{ref['source_resume_id']}/{ref['source_type']}/{ref['source_record_id']}"
+            clip = known.get((scope, ref["source_field"], ref["redacted_snippet"]))
+            if not clip or scope != row["scope_key"]:
+                continue
+            if clip.restored and clip.snapshot_id != ref["proof_snapshot_id"]:
+                continue
+            label = Label(
+                clip,
+                details["kind"],
+                details["name"],
+                bool(details.get("inferred")),
+                row["method"],
+                row["concept_code"],
+            )
+            if accepted(label):
+                labels.append(label)
+                break
+    seen = {label.key for label in labels}
+    return labels + [label for label in recovered if label.key not in seen]
+
+
 def restore_published_semantics(connection, publication, inputs, *, contexts=None):
     """Reattach accepted experience evidence and its contextual inferences."""
     s = talent_portrait_signal.c
@@ -464,6 +560,7 @@ def restore_published_semantics(connection, publication, inputs, *, contexts=Non
         "signal",
         publication,
         s.method == "LLM",
+        s.signal_type != "profile_label",
     ):
         if not evidence:
             continue

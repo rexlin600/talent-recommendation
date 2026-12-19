@@ -491,8 +491,8 @@
     <text x="1920" y="1562" class="detail-title" fill="#275B73">输入 → 规则产出</text>
     <text x="2800" y="1562" class="detail-title" fill="#275B73">发布落表</text>
     <rect x="1606" y="1578" width="1994" height="56" rx="7" fill="#FFFFFF" stroke="none" stroke-width="1.65" data-graph-role="decoration" data-owner="profile-rule-parallel" />
-    <text x="1624" y="1614" class="detail-title" fill="#275B73">岗位与职能</text>
-    <text x="1920" y="1614" class="life-small">原始职位、词库标准名和别名 → 按经历核对岗位与职能</text>
+    <text x="1624" y="1614" class="detail-title" fill="#275B73">岗位与职责</text>
+    <text x="1920" y="1614" class="life-small">原始职位、词库标准名和别名 → 按经历核对岗位与职责</text>
     <text x="2800" y="1614" class="life-code">talent_portrait_signal</text>
     <rect x="1606" y="1636" width="1994" height="56" rx="7" fill="#F5F9FC" stroke="none" stroke-width="1.65" data-graph-role="decoration" data-owner="profile-rule-parallel" />
     <text x="1624" y="1672" class="detail-title" fill="#275B73">行业与企业</text>
@@ -555,7 +555,7 @@
     <text x="2255" y="2617" class="life-small">只发送规则、归档未覆盖且有引文的经历，缺项单独补发。</text>
     <text x="2255" y="2645" class="life-small">核对脱敏引文、本人关系及启用词条后才采纳建议。</text>
     <text x="2955" y="2617" class="life-small">工作经历／项目经历 → 对应经历</text>
-    <text x="2955" y="2645" class="life-small">查看行业、职位、职能、技能相关性</text>
+    <text x="2955" y="2645" class="life-small">查看行业、职位、职责、技能相关性</text>
     <rect x="1962" y="2670" width="1638" height="78" rx="7" fill="#FAF7FE" data-graph-role="decoration" data-owner="profile-model-parallel" />
     <text x="1978" y="2699" class="detail-title">核对资料差异</text>
     <a href="../../backend/app/prompts/talent/portrait_conflicts_prompt.md">

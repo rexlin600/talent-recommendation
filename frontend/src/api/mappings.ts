@@ -19,7 +19,6 @@ export const catalogLabels: Record<CatalogName, string> = {
   company: '企业词库',
   position: '岗位词库',
   industry: '行业词库',
-  function: '职能词库',
   skill: '技能与工具词库',
   language: '语言词库',
   certificate: '证书资质词库',

@@ -44,7 +44,7 @@ backend/app/
 
 工作台提供简历管理、人才管理和岗位管理，并保留其他模块入口。中间件连接由独立命令校验。
 
-前端页面沿用[排版契约](frontend/AGENTS.md)，字体层级由共享样式定义，构建时会检查。
+前端页面沿用[排版契约](frontend/typography-contract.md)，字体层级由共享样式定义，构建时会检查。
 
 ## 初始化本地中间件
 
@@ -99,7 +99,7 @@ docker compose exec -T elasticsearch sh -ec 'curl -fsS -u "$ELASTICSEARCH_USERNA
 
 启动服务前，确认 `DATABASE_URL` 指向已就绪的业务库。表结构由部署人员手工执行 SQL 维护。已有库仍使用原来的 `RESUME_DATA_KEY`。涉及旧简历数据时，按对应步骤进行备份、迁移和核对。[迁移与运维步骤](<docs/02 功能设计/简历管理/design/03-并发与故障恢复.md#从旧简历表迁移>)
 
-启动 Web 和 Task 后，执行 `uv --directory backend run --locked python -m app.apps.task.install_resume_jobs`。新装的简历解析和回收、人才画像、岗位处理、知识审核和刷新、Redis Streams 消费、各域 ES 对账和 Milvus 补偿默认启用。百炼临时文件清理按需运行。重复安装保留既有任务的调度和启停状态。
+启动 Web 和 Task 后，执行 `uv --directory backend run --locked python -m app.apps.task.install_resume_jobs`。新装的简历解析和回收、人才画像、岗位处理、知识审核和刷新、Redis Streams 消费、各域 ES 对账、Milvus 补偿和推荐窗口巡检默认启用。`recommendationWindowRefresh` 负责变更岗位刷新、缺额检查和失败批次恢复。只启动执行器不会自动登记缺失的调度项。百炼临时文件清理按需运行。重复安装保留既有任务的调度和启停状态。
 
 ## 连接云端服务
 
@@ -116,7 +116,11 @@ docker compose exec -T elasticsearch sh -ec 'curl -fsS -u "$ELASTICSEARCH_USERNA
 
 简历云解析通过 `RESUME_PARSER_CLOUD_ENABLED` 启用。`RESUME_VISION_*`、`RESUME_DOCUMENT_*` 和 `RESUME_MAPPING_*` 分别配置图片转写、Files 文档转写和结构化字段抽取的模型及输出上限，字段抽取还可配置采样温度和思考模式。三个阶段复用百炼 Key 和兼容接口，单次请求超时可用 `RESUME_CLOUD_TIMEOUT_SECONDS` 指定，未设置时取 120 秒与 `DASHSCOPE_TIMEOUT_SECONDS` 中的较大值。请求仍受解析任务的剩余租约限制。更新这些配置后重启 Task 执行器。
 
-百炼请求超时或服务繁忙时，简历回到「待解析」，详情会显示自动重试提示。重试间隔从 30 秒逐步延长至 5 分钟。已保存的简历正文会在重试时复用。
+百炼请求超时或服务繁忙时，简历回到「待解析」，详情会显示自动重试提示。重试间隔从 30 秒逐步延长至 5 分钟。重试会复用已保存的有效正文。旧 PDF 记录仅含「文档无可读文字」等提示时，重试会重新读取原件。
+
+开启云解析后，8 页以内且每页都只有图片和少量文字的 PDF 优先按整页渲染，逐页调用图片转写。混合文本和扫描页的 PDF 继续使用文档转写。只有聊天记录的导出文件需要另附简历原件。
+
+HTML 简历中的微信交换卡需要页首姓名或称谓、卡片标题和复制值相互印证。只有称谓时保留可核对的账号，完整姓名待核实，不能据此自动确认归属。数字微信号只有另有手机号证据时才同时记为手机。虚拟号不用于身份比对。修订已关联简历的联系方式时，系统同步更新身份指纹和人才档案，保留原归属并重新生成画像。
 
 排查超时时，在 Task 进程日志中搜索 `Bailian resume request`，可用 `task_id` 串联同一解析尝试的图片转写、文档上传、状态查询、文档转写和字段抽取。日志记录有效请求超时、发起时剩余租约、连接、TLS、发送、等待响应头及读取响应体的耗时。客户端超时、租约到期和百炼返回的 HTTP 408 分别标为 `client_timeout`、`lease_timeout` 和 `provider_timeout`。百炼返回请求 ID 或处理耗时才会填入对应字段。耗时字段为 `-` 表示该阶段没有可用观测，例如连接被复用。日志只写诊断元数据。
 
@@ -200,6 +204,8 @@ test -f frontend/.env || (umask 077; cp frontend/.env.example frontend/.env)
 
 ### 代码与接口检查
 
+按改动选择实际入口和验收用例，参见[项目验收指引](docs/development-acceptance.md)。
+
 在仓库根目录运行以下检查。更新接口时先执行 `pnpm --dir frontend api:generate` 同步类型，生成的 `frontend/src/api/schema.d.ts` 不手动维护。
 
 ```sh
@@ -237,6 +243,8 @@ test -f frontend/.env || (umask 077; cp frontend/.env.example frontend/.env)
 
 简历工作台支持上传文件和粘贴文字。粘贴文字按提交内容保存为原件。已提取的正文先保存为解析证据，再尝试结构化。结构化失败时仍可在简历详情查看提取原文。
 
+批量上传新简历时，`metadata.identityMatchAllowed` 默认开启。显式传入 `false` 会跳过身份比对、自动建档和画像构建。重试同一批次时省略该字段会沿用原设置。简历列表将解析成功的简历按当前归属分为「已关联人才」和「待核实身份」。待核实简历若显示 `permission_required`，取得授权后可通过[人才归属接口](<docs/02 功能设计/人才构建/design/02-数据接口与任务.md#http-契约>)登记许可，再用返回的最新修订号重新匹配，无需重新上传。
+
 | 情形 | 数据写入 |
 | --- | --- |
 | 同一来源条目重复推送或上传请求重试 | 用 `channel_code + source_key + sha256` 命中同一条文档。上传重试复用批次和条目标识，批次历史由已接入文档汇总，逐项接入错误由上传回执展示。 |
@@ -257,19 +265,21 @@ test -f frontend/.env || (umask 077; cp frontend/.env.example frontend/.env)
 
 #### 实时推荐与索引
 
+[六路召回与逐项评分验收](<docs/02 功能设计/以岗找人/验收与真实数据评测.md>)记录了真实素材的固定抽样、离线穷举、向量索引对照和隔离环境的 200 人窗口测试。
+
 [检索数据结构与验收](<docs/02 功能设计/以岗找人/ES推荐索引与验收.md>)列出五类领域索引、推荐凭证及两种集合的全部字段。工作地和期望地按岗位条件分别核对。
 
-发布时按 `kb_position`、`kb_function`、`kb_industry` 的已启用名称和唯一别名归一两侧资料。来自职责的产品和渠道独立标记。待审技能只能提供词项线索。推荐漏斗分开统计各路召回、合格和独有合格人数，保留本次名单的实际召回来源。
+发布时按 `kb_position`、`kb_industry` 的已启用名称和唯一别名归一两侧资料。来自职责的产品和渠道独立标记。待审技能只能提供词项线索。推荐漏斗分开统计各路召回、合格和独有合格人数，保留本次名单的实际召回来源。
 
-岗位画像只把性别、年龄、学历、总工作年限和期望城市 / 所在地作为业务硬条件。五类不限时仍要求有匹配依据和路内上限。技能、院校层次、专业、出差意愿、实际驾驶等按岗位配置参与补充召回、逐项核实或提示。新条件可检索已采纳原文与经历向量，模型提出的个人事实经人工核准、画像发布和索引确认后才进入通用检索属性。
+岗位画像只把性别、年龄、学历、总工作年限和期望城市 / 所在地作为业务硬条件。五类不限时仍要求有匹配依据和路内上限。技能、院校层次、专业、出差意愿、实际驾驶等按岗位配置参与补充召回、逐项核实或提示。新条件可检索已采纳原文与经历向量，从证据提取的个人事实经人工核准、画像发布和索引确认后才进入通用检索属性。
 
 简历和岗位文件共用 `POST /v1/files/uploads/{purpose}`（`resume` 或 `job`）。仍由各领域校验文件与元数据、创建解析批次；原件预览和下载统一走 `GET /v1/files/originals/{purpose}/{record_id}`（岗位需传 `sourceId`）。批次分页及详情统一走 `/v1/parsing/batches/{purpose}` 及 `/{batch_id}`，解析记录统一走 `GET /v1/parsing/records/{purpose}/{record_id}/history`，重试统一走 `POST /v1/parsing/records/{record_id}/retry`，请求体用 `purpose` 区分领域。简历原文、证据及取消操作由解析管理下对应的简历接口处理。重解析保留有冲突的档案原值，差异记录在解析快照中。
 
-[以岗找人](<docs/02 功能设计/以岗找人/README.md>)从 `GET /v1/recommendations/desk-projects` 读取招聘项目。选岗向 `POST /v1/recommendations/jobs/{job_id}/select` 发送 `auto`，主动刷新发送 `recompute` 和请求 ID，`poll` 查看进度。翻页向 `/live` 传同一 `runId`。八路独立过滤并按人合并，复核资格后由模型判断岗位等级、核对其余条目。程序按综合分全局排序，最多展示 500 人。
+[以岗找人](<docs/02 功能设计/以岗找人/README.md>)从 `GET /v1/recommendations/desk-projects` 读取招聘项目。选岗向 `POST /v1/recommendations/jobs/{job_id}/select` 发送 `auto`，主动刷新发送 `recompute` 和请求 ID，`poll` 查看进度。翻页向 `/live` 传同一 `runId`。三组六路独立过滤，路内排序后各取最多 200 人。按人合并，规则逐项核实，资格与关键职责组通过者按已确认总分全局排序，最多 200 个正式席位。
 
-岗位匹配度、优先条件、加分项默认分配 70、20、10 分，合计 100。各岗位可编辑条目分值，空组按比例重分配。只改分时复用有效判断。明确的局部失败会在漏斗和名单持续提示，整批失败不覆盖上次有效结果。整体「匹配」反馈仅排除这个岗位的对应人才。窗口保留展示页的反馈凭证，短期批次放在 Redis。
+岗位匹配度、优先条件、加分项默认分配 70、20、10 分，合计 100。各岗位可编辑条目分值，空组按比例重分配。只改分时复用有效判断。明确的局部失败会在漏斗和名单持续提示，整批失败不覆盖上次有效结果。整体「匹配」反馈仅排除这个岗位的对应人才。MySQL 按活动版和名次分页，ES 保存反馈、展示与已读凭证，Redis 加速核实和批量调度。全部刷新使用 `POST /v1/recommendations/batches`。新简历只推进发布进度，缺额岗位由 `recommendationWindowRefresh` 定期检查。
 
-从上一版升级先按[数据库说明](<docs/schema/README.md#以岗找人第四版>)迁移，再按[检索升级步骤](<docs/02 功能设计/以岗找人/ES推荐索引与验收.md#升级步骤>)发布岗位与人才索引。工作台使用当前服务身份。评分与个人事实审核分别配置授权名单。
+从上一版升级先按[数据库说明](<docs/schema/README.md#以岗找人规则版>)迁移，再按[检索升级步骤](<docs/02 功能设计/以岗找人/ES推荐索引与验收.md#升级步骤>)重建简历、岗位与人才索引。工作台使用当前服务身份。评分与个人事实审核分别配置授权名单。
 
 「以岗找人」的「同步岗位」通过 `POST /v1/recommendations/desk-projects/refresh` 对已有岗位索引执行增量同步，完成后重读列表。它与定时同步共用岗位发布锁，不初始化或重建索引，也不刷新人才索引。同步失败会明确报告，不能把空列表当作已同步。
 
@@ -285,7 +295,7 @@ test -f frontend/.env || (umask 077; cp frontend/.env.example frontend/.env)
 
 #### 公共数据与知识库
 
-[按词条自动审核与归一](<docs/02 功能设计/知识库运营/design/03-自动审核与发布.md>)供简历、人才和岗位共用。新库只用六份基准 DDL。存量库按[升级步骤](<docs/schema/README.md#从上一版切换>)核对版本、备份并迁移。进入 [知识库运营](<docs/02 功能设计/知识库运营/README.md>) 查看十类主数据、业务映射、自动治理和人工决策。推荐字段和民族按代码维护。
+[按词条自动审核与归一](<docs/02 功能设计/知识库运营/design/03-自动审核与发布.md>)供简历、人才和岗位共用。新库只用六份基准 DDL。存量库按[升级步骤](<docs/schema/README.md#从上一版切换>)核对版本、备份并迁移。进入 [知识库运营](<docs/02 功能设计/知识库运营/README.md>) 查看九类主数据、业务映射、自动治理和人工决策。推荐字段和民族按代码维护。
 
 `knowledgeAutoReview` 合并原词、调用模型并校验最终写入。`knowledgeRefresh` 按来源修订与知识版本复查画像，`talentSearchRefresh` 对账搜索和推荐。配置见 [backend/.env.example](backend/.env.example)，实施记录见[真实数据复验](<docs/02 功能设计/知识库运营/plan/05-词条审核重构与实测.md>)。
 
@@ -293,11 +303,11 @@ test -f frontend/.env || (umask 077; cp frontend/.env.example frontend/.env)
 | --- | --- |
 | 渠道、来源平台 | 简历 DDL 定义稳定数值和允许的组合，应用枚举按相同数值展示名称。具名渠道与平台同码，自动化渠道按所属平台填写，例如 402（58同城自动化）对应 203（58同城）。平台未知时使用 500。新增编码时同步更新 DDL 和枚举。 |
 | 解析状态、岗位招聘状态、匹配评价、接入方式、日期精度、学历层次、熟练度、计薪周期 | 应用定义稳定枚举，DDL 注明取值。跨流程共用的学历层次、熟练度等复用同一套代码定义。 |
-| 技能、语言、职位、行业、职能、院校专业 | 词典表依次为 `kb_skill`、`kb_language`、`kb_position`、`kb_industry`、`kb_function`、`kb_major`。工具、方法和经验归入技能。别名以字符串数组存于 `aliases`，同表层级用 `parent_code`，保留 `standard_code` 的词库可归一到同表标准词条，职位和技能不维护该字段。职位的关联行业以 `kb_position.industry_json` 保存 `kb_industry.concept_code` 数组。 |
+| 技能、语言、职位、行业、院校专业 | 词典表依次为 `kb_skill`、`kb_language`、`kb_position`、`kb_industry`、`kb_major`。工具、方法和经验归入技能。别名以字符串数组存于 `aliases`，同表层级用 `parent_code`，保留 `standard_code` 的词库可归一到同表标准词条，职位和技能不维护该字段。职位的关联行业以 `kb_position.industry_json` 保存 `kb_industry.concept_code` 数组。 |
 | 公司、院校、证书 | 知识库在 `kb_company`、`kb_school`、`kb_certificate` 维护标准实体和 `aliases` 中的别名。简历和人才保留采集到的名称，确认匹配后填写主数据 ID。岗位保留用工单位名称，企业名录用于辅助行业归一。985、211、双一流从院校主表读取，个人取得证书的日期和到期日保存在简历证书明细。 |
 | 地区 | `kb_region` 保存县以上行政区划代码，编码规则同 GB/T 2260，分为省级、地级、县级三层，上级以 `parent_code` 关联。直辖市辖区和省、自治区直辖县级单位直接挂在省级条目下，不设占位条目。`aliases` 保存通行简称，同名简称只归层级最高的条目。[地区种子](docs/种子数据/11-地区_kb_region.sql) |
 
-岗位 `ZW`、行业 `HY`、职能 `FN`、技能 `SK`、语言 `LA`、专业 `MA` 和证书 `CE` 使用 12 位编码。前两位标识知识库，后十位由大写字母和数字组成，编码分配后固定。专业使用 `major_code`，其余六类使用 `concept_code`。学校、地区、企业沿用 `school_code`、`region_code`、`company_code`。已有数据库参见[知识库编码迁移](docs/schema/README.md#知识库编码迁移)。
+岗位 `ZW`、行业 `HY`、技能 `SK`、语言 `LA`、专业 `MA` 和证书 `CE` 使用 12 位编码。前两位标识知识库，后十位由大写字母和数字组成，编码分配后固定。专业使用 `major_code`，其余五类使用 `concept_code`。学校、地区、企业沿用 `school_code`、`region_code`、`company_code`。已有数据库参见[知识库编码迁移](docs/schema/README.md#知识库编码迁移)。
 
 职位的 `source` 必填：已知招聘渠道保留原编码，非招聘渠道或未知统一用 `100`（其他）。行业只归属一个招聘渠道时填写 `source`，否则留空。渠道编号 `10` 对应 BOSS 直聘，`11` 对应 58 同城。
 

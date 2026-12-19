@@ -572,7 +572,6 @@ def _latest_job(work, disputed, primary, assessed):
 def _observed_category(job, catalog, frozen, dimensions):
     fields = {
         "position": "position_title",
-        "function": "function_name",
         "industry": "industry_name",
     }
     raw = job.row.get(fields[catalog]) or (
@@ -617,7 +616,6 @@ def _target_change(work, disputed, frozen, dimensions, assessed):
         intent = intents[0]
         for catalog, target_field in (
             ("position", "expected_title"),
-            ("function", "expected_function"),
             ("industry", "expected_industry"),
         ):
             requested = intent.get(target_field)
@@ -637,9 +635,7 @@ def _target_change(work, disputed, frozen, dimensions, assessed):
         for catalog, observed, target, cited, requested in comparisons:
             if observed == target or (catalog != "industry" and role_matches):
                 continue
-            label = {"position": "岗位", "function": "职能", "industry": "行业"}[
-                catalog
-            ]
+            label = {"position": "岗位", "industry": "行业"}[catalog]
             code = (
                 "INDUSTRY_TARGET_MISMATCH"
                 if catalog == "industry"

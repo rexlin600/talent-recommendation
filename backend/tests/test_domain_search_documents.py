@@ -39,6 +39,12 @@ class DomainProjectionTests(unittest.TestCase):
         engine = create_engine("sqlite://")
         self.addCleanup(engine.dispose)
         self.conn = self.enterContext(engine.begin())
+        from app.models.knowledge import CATALOGS, ops_kb_mapping_occurrence
+
+        self._tables(
+            [CATALOGS[k].table for k in ("position", "industry", "skill")]
+            + [ops_kb_mapping_occurrence]
+        )
 
     def _tables(self, tables):
         for table in tables:

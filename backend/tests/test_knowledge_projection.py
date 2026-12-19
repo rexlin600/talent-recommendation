@@ -56,9 +56,9 @@ class KnowledgeProjectionTests(TestCase):
         local.rank.side_effect = ValueError()
         self.assertIsNone(vocab.nearest("skill", "数据分析能力", model=local))
 
-    def test_activity_only_points_to_a_unique_approved_direction(self):
+    def test_activity_cannot_infer_a_knowledge_entry(self):
         vocabulary = Vocabulary([(Option("a", "客户服务"), ())])
-        self.assertEqual(vocabulary.nearest("function", "客户投诉处理").reference, "a")
+        self.assertIsNone(vocabulary.nearest("function", "客户投诉处理"))
         self.assertIsNone(vocabulary.nearest("skill", "客户投诉处理"))
         ambiguous = Vocabulary(
             [(Option("a", "客户服务"), ()), (Option("b", "客户服务"), ())]

@@ -9,11 +9,18 @@ from app.services.knowledge.metering import provider_call
 
 
 class BailianClient:
-    def __init__(self, settings: Settings, http: httpx.Client) -> None:
+    def __init__(
+        self,
+        settings: Settings,
+        http: httpx.Client,
+        *,
+        timeout: httpx.Timeout | None = None,
+    ) -> None:
         if settings.dashscope_api_key is None:
             raise MissingSetting("DASHSCOPE_API_KEY")
         self.settings = settings
         self.http = http
+        self.timeout = timeout
         self.headers = {
             "Authorization": f"Bearer {settings.dashscope_api_key.get_secret_value()}"
         }
@@ -147,7 +154,7 @@ class BailianClient:
             f"{base_url.rstrip('/')}/{path}",
             headers=self.headers,
             json=payload,
-            timeout=self.settings.dashscope_timeout_seconds,
+            timeout=self.timeout or self.settings.dashscope_timeout_seconds,
         )
         response.raise_for_status()
         return response.json()

@@ -15,7 +15,7 @@ from app.common.util.work_pattern_util import (
     is_simple_travel_condition,
     work_acceptance_options,
 )
-from app.dao.job.scoring import latest
+from app.dao.job.scoring import duty_lines, latest
 from app.dao.knowledge.fact_references import unavailable_requirements
 from app.models.knowledge.kb_school import kb_school
 from app.services.job.portrait.condition_rules import (
@@ -24,35 +24,39 @@ from app.services.job.portrait.condition_rules import (
     sections,
 )
 from app.services.job.portrait.declarations import is_private_condition_text
+from app.services.job.portrait.duties import ACTION, prefill
 from app.services.job.portrait.rules import school_tiers
-from app.services.job.portrait.scoring import digest, identity, score_policy
+from app.services.job.portrait.scoring import (
+    RULES_VERSION,
+    digest,
+    identity,
+    score_policy,
+)
 
-VERSION = "parallel-4.1"
-ROUTES = ("A1", "A2", "B1", "B2", "C1", "C2", "D1", "D2")
+VERSION = "rules-7.0"
+ROUTES = ("A1", "A2", "B2", "C2", "D1", "D2")
 ROUTE_NAMES = (
     "同行业同岗位",
     "同行业近似岗位",
-    "同岗或同职能",
-    "工作内容匹配",
-    "业务场景匹配",
+    "工作内容与场景",
     "标准技能匹配",
-    "原文补漏",
+    "附加条件补漏",
     "经历语义补漏",
 )
-GROUPS = {"A": "行业与岗位", "B": "职能与职责", "C": "场景与技能", "D": "补充召回"}
-# Route quotas never borrow from a baseline or expand into unbounded pagination.
+GROUPS = {"A": "行业与岗位", "B": "工作与技能", "D": "附加与语义"}
+ROUTE_GROUP = {
+    r: g
+    for g, routes in zip(GROUPS, (ROUTES[:2], ROUTES[2:4], ROUTES[4:]), strict=True)
+    for r in routes
+}
+WINDOW_SIZE = 200
 BUDGET = {
-    "base": 100,
-    "extra": 30,
-    "extra_per_route": 100,
-    "max_extra_requests": 32,
-    "max_semantic_queries": 6,
+    "base": 200,
+    "max_extra_requests": 8,
+    "max_semantic_queries": 2,
     "max_depth": 400,
     "timeout_ms": 2000,
 }
-ACTION = re.compile(
-    r"搭建|建设|开发|开拓|设计|维护|负责|管理|实施|销售|运营|研发|生产|诊断|操作|驾驶|交付|指导|执行|拓展|服务|采购|培训|分析|编写|审核|优化|策划|接待|推广|落地|实施|运维|测试|挖掘|开发|招聘|投放|组织|施工|验收|推进|完成|参与|跟进|主导|拓客"
-)
 _NO_QUERY = re.compile(
     r"^(?:不限|其他|熟练|优秀|良好|相关经验|有经验|优先|工作经验|任意|无|具备|工作|经验|要求|符合|岗位|加分项)$|^(?:排除|不招|不接受|禁止|无需|无须|不要|不得|谢绝|拒绝)"
 )
@@ -115,15 +119,26 @@ def _school_sets(connection, rows):
 
 def snapshot(connection, header, rows):
     """Read the policy and directory members in the same snapshot as the job."""
+    from app.services.recommendation.kb_projection import catalog, title_hint
+
     previous = latest(connection, header["job_id"])
     unavailable = unavailable_requirements(connection, rows)
-    policy = score_policy(rows, previous)
+    policy = score_policy(
+        rows, previous, duties=duty_lines(connection, header["job_id"], rows)
+    )
     pending = any(r.get("migration_pending") for r in rows)
     if previous and (
         previous["portrait_token"] != header["portrait_token"]
         or previous["facts_token"] != header["facts_token"]
     ):
         policy["state"] = "pending"
+    role_hint = None
+    if not header.get("title_concept_code") and header.get("title"):
+        role_hint = title_hint(
+            lambda kind: catalog(connection, kind),
+            header["title"],
+            header.get("work_city"),
+        )
     return {
         "score_policy": policy,
         "policy_version": policy["version"],
@@ -134,6 +149,7 @@ def snapshot(connection, header, rows):
         "recall_version": VERSION,
         "condition_context": {
             "school_groups": _school_sets(connection, rows),
+            **({"position_hint": role_hint} if role_hint else {}),
             **({"unavailable": unavailable} if unavailable else {}),
             "definitions": DEFINITIONS_DIGEST,
         },
@@ -141,7 +157,7 @@ def snapshot(connection, header, rows):
 
 
 def _predicate(term, groups):
-    """A strict allowlist for values that can participate in B1/B2."""
+    """A strict allowlist for values that can participate in D1."""
     kind = term["kind"]
     code = term.get("concept_code") or term.get("concept_ref")
     if kind == "school_tier":
@@ -229,6 +245,42 @@ def _spec_predicate(spec):
     }
 
 
+def _literal_experience(row, sources):
+    """A single confirmed work requirement can be checked literally in one event."""
+    if (
+        row["kind"]
+        not in {"experience", "responsibility_scope", "business_domain", "project"}
+        or row.get("rule")
+        or row.get("rule_spec")
+        or row.get("recency_months")
+        or row.get("min_value") is not None
+        or row.get("max_value") is not None
+        or not set(sources) & {"work", "project"}
+    ):
+        return None
+    label = re.sub(
+        r"^(?:具备|有|具有)|(?:工作)?(?:经[历验])?(?:者?优先|加分)?$",
+        "",
+        row["label"].strip(),
+    )
+    if (
+        not label
+        or re.search(r"\d|及|或|和|与|、|[，,。]|证书|驾照|驾驶|出差", label)
+        or _NEGATIVE.search(label)
+    ):
+        return None
+    spec = prefill(label)
+    if not spec or len(spec["actions"]) != 1:
+        return None
+    action = spec["actions"][0]
+    if not action["objects"] or action["result"]:
+        return None
+    verb, subject = action["action"], action["objects"][0]
+    if label not in (verb + subject, subject + verb):
+        return None
+    return {**spec, "sections": sources}
+
+
 def compile_condition(row, groups, approved, unavailable=()):
     spec = row.get("rule_spec") or {}
     rule = row.get("rule") or {}
@@ -284,19 +336,11 @@ def compile_condition(row, groups, approved, unavailable=()):
     ):
         reason = "仅核实或提示，不单独查人"
     else:
-        if filters:
-            routes.extend(["B1", "B2"])
-        if kind == "industry" and row.get("concept_code"):
-            routes.extend(["A1", "A2"])
-        if kind in {"role", "function"} and words:
-            routes.append("B1")
-        if kind in {"business_domain", "client_sector"} and words:
-            routes.append("C1")
         if skills:
             routes.append("C2")
-        if words:
+        if (words or filters) and not skills:
             routes.append("D1")
-        if semantic:
+        if semantic and spec.get("experience_query"):
             routes.append("D2")
         if not routes:
             reason = "无可用正向依据，仅候选内核实"
@@ -317,6 +361,11 @@ def compile_condition(row, groups, approved, unavailable=()):
             and {t["kind"] for t in terms} == {"major", "school_tier"}
         ),
         "predicates": filters,
+        **(
+            {"check": check}
+            if (check := _literal_experience(row, sources)) and not filters
+            else {}
+        ),
         **({"reference_inactive": True} if inactive else {}),
         "fully_structured": len(terms) == len(filters) and bool(filters),
         "fact_code": spec.get("fact_code") or row.get("facet_code"),
@@ -346,6 +395,126 @@ def compile_condition(row, groups, approved, unavailable=()):
     }
 
 
+def _checks(doc, plan):
+    checks = []
+    critical = {}
+    conditions = {r["requirement_id"]: r for r in plan["condition_routes"]}
+    for item in (doc.get("score_policy") or {}).get("items", ()):
+        key = item["requirement_id"]
+        if item["tier"] != "core":
+            if key in conditions:
+                checks.append(conditions[key])
+            continue
+        spec = item.get("check") or {}
+        group = spec.get("key_group")
+        if group:
+            critical.setdefault(str(group), []).append(key)
+        checks.append(
+            {
+                "requirement_id": key,
+                "semantic_digest": item["semantic_digest"],
+                "kind": "responsibility_scope",
+                "tier": "core",
+                "label": item["label"],
+                "sections": spec.get("sections", ["work", "project"]),
+                "check": spec,
+                "source": item["source"],
+                "enabled": True,
+                "use_rank": True,
+                "predicates": [],
+                "scoped_years": False,
+            }
+        )
+    for cond in conditions.values():
+        if cond["use_rank"] and cond not in checks:
+            cond.update(
+                use_rank=False,
+                recall_allowed=False,
+                routes=[],
+                reason="该要求已归入核心职责，不重复计分或扩召",
+            )
+    plan.update(checks=checks, key_groups=critical)
+
+
+def describe_condition_budget(rows, unavailable, policy):
+    """Show the intended per-condition budget before the ES publication.
+
+    Do not promise that a template will run. Final binding also needs usable
+    work material and a current catalogue at publication time.
+    """
+    seen = {"D1": set(), "D2": set()}
+    notices = []
+    allocated = {i["requirement_id"] for i in (policy or {}).get("items", ())}
+    limits = {"D1": BUDGET["max_extra_requests"], "D2": BUDGET["max_semantic_queries"]}
+    for row in rows:
+        if (
+            not row.get("use_recall")
+            or row.get("use_gate")
+            or not row.get("enabled", True)
+            or str(row["id"]) in unavailable
+        ):
+            continue
+        approved = {
+            str(t.get("concept_ref") or t.get("concept_code"))
+            for t in (row.get("rule") or {}).get("terms") or [row]
+            if t["kind"] in SKILL_KINDS
+            and (t.get("concept_ref") or t.get("concept_code"))
+        }
+        item = compile_condition(row, {}, approved, unavailable)
+        if policy and item["use_rank"] and item["requirement_id"] not in allocated:
+            row.update(
+                recall_methods=["仅核实"],
+                coverage_status="同义要求已合并，不另查或重复计分",
+            )
+            continue
+        methods = []
+        excess = []
+        for route in item["routes"]:
+            if route == "C2":
+                methods.append("C2 标准技能")
+                continue
+            identity_key = digest(
+                item["semantic_query"]
+                if route == "D2"
+                else [
+                    sorted(item["phrases"]),
+                    sorted(item["sections"]),
+                    item["predicates"],
+                    item["semantic_query"],
+                ]
+            )
+            keys = seen[route]
+            if len(keys) >= limits[route] and identity_key not in keys:
+                excess.append(route)
+                continue
+            keys.add(identity_key)
+            if route == "D2":
+                methods.append("D2 经历语义")
+            else:
+                if item["predicates"]:
+                    methods.append("D1 结构化检索")
+                if item["phrases"]:
+                    methods.append("D1 指定章节原文")
+        row["recall_methods"] = methods or ["仅核实"]
+        if excess:
+            text = "、".join(f"{r} 上限 {limits[r]} 条" for r in excess)
+            detail = f"预计超过{text}，" + (
+                "保留其他检索方式" if methods else "仅在已召回人员中核实"
+            )
+            notices.append(
+                {
+                    "kind": "scope",
+                    "lines": [],
+                    "message": f"“{row['label']}”{detail}。",
+                    "requirement_id": str(row["id"]),
+                }
+            )
+            row["coverage_status"] = detail
+        else:
+            row["coverage_status"] = item["reason"] or "按岗位依据和已采纳材料执行"
+    return notices
+
+
 def extend_schedule(doc, rows, schedule):
     if doc.get("recall_version") != VERSION:
         return schedule
@@ -362,14 +531,21 @@ def extend_schedule(doc, rows, schedule):
             compile_condition(row, groups, approved, ctx.get("unavailable", ()))
             for row in rows
         ],
-        "baseline": _baseline(doc, rows),
+        "route_groups": ROUTE_GROUP,
     }
+    _checks(doc, payload)
+    payload["baseline"] = _baseline(doc, rows)
+    from app.common.util.search_document import position_key
+
+    payload["baseline"]["aliases"] = [
+        position_key(v) for v in payload["baseline"]["aliases"]
+    ]
     payload["plan_digest"] = binding(doc, payload)
     return payload
 
 
 def binding(doc, plan):
-    # A change of points invalidates ranking, never the recall/decision baseline.
+    # Changing points alone leaves retrieval and evidence checks intact.
     keys = (
         "job_id",
         "portrait_token",
@@ -390,6 +566,8 @@ def binding(doc, plan):
         "practice_refs",
         "skill_hint_refs",
         "condition_context",
+        "occupation_basis",
+        "position_keys",
     )
     return digest(
         [
@@ -409,6 +587,13 @@ def valid_plan(doc):
         and plan.get("definitions") == DEFINITIONS_DIGEST
         and plan.get("budget") == BUDGET
         and doc.get("policy_state") == "active"
+        and policy.get("state") == "active"
+        and policy.get("rules_version") == RULES_VERSION
+        and isinstance(plan.get("key_groups"), dict)
+        and any(i["tier"] == "core" and i.get("points") for i in policy["items"])
+        and sum(i["points"] for i in policy["items"]) == 100
+        and {c["requirement_id"] for c in plan["checks"]}
+        == {i["requirement_id"] for i in policy["items"]}
         and policy.get("version") == doc.get("policy_version")
         and policy.get("condition_digest") == doc.get("condition_version")
         and policy.get("policy_digest")
@@ -433,14 +618,14 @@ def valid_plan(doc):
 def criteria(doc):
     """Only target work addresses imply an either-source workplace match.
 
-    An explicitly named current/desired location, or a grouped any/all predicate,
-    must preserve its original source, unlike legacy windows.
+    Multiple work areas form one automatic alternative. Explicit qualifications
+    and user-edited groups must preserve their chosen source.
     """
     from app.services.job.portrait.rules import (
         hard_dimension,
         published_hard_requirement,
     )
-    from app.services.job.portrait.workplace import workplace_choice
+    from app.services.job.portrait.workplace import address_only, workplace_choice
     from app.services.job.search.documents import decode_job
     from app.services.recommendation.job_fit import portrait_criteria
 
@@ -451,16 +636,7 @@ def criteria(doc):
             continue
         if not hard_dimension(row) or not published_hard_requirement(row):
             raise ValueError("岗位准入要求尚未完成用途确认。")
-        if (
-            hard_dimension(row) == "city"
-            and not row.get("rule")
-            and any(
-                e.get("source_table") == "job_work_address"
-                and e.get("field") == "work_city"
-                for e in row.get("evidence", ())
-            )
-            and not row.get("adjustment")
-        ):
+        if address_only(row):
             addresses.append(row)
         else:
             required.append(row)
@@ -481,27 +657,46 @@ def criteria(doc):
 def _baseline(doc, rows):
     """Freeze approved affirmative sources. Do not use the portrait's mixed codes blindly."""
     from app.common.util.search_document import Redactor
+    from app.services.job.portrait.rules import compound_duty_source
     from app.services.recommendation.occupational_index import query_tokens
-    from app.services.recommendation.relevance import job_title_terms
 
     header = doc.get("header") or {}
     basic = doc.get("basic") or {}
     target = header.get("occupational_target") or {}
+    title = (doc.get("title") or header.get("title") or "").strip()
     scrub = Redactor([doc.get("company"), header.get("company_name")]).scrub
     muted = set()
+    topics_only = set()
     retired = set((doc.get("condition_context") or {}).get("unavailable", ()))
     for row in rows:
+        # A multi-role heading has no single comparable reference. Its
+        # explicitly named alternatives are still independent A1/A2 inputs.
+        split_heading = (
+            row.get("kind") == "role"
+            and row.get("label") == title
+            and row.get("use") == "recall"
+            and not row.get("adjustment")
+            and len(doc.get("position_keys", ())) > 1
+        )
         if (
             str(row.get("id")) in retired
             or not row.get("enabled", True)
             or not row.get("use_recall")
+            and not split_heading
             and row.get("basis") != "inferred"
         ):
+            if str(row.get("id")) not in retired and compound_duty_source(row):
+                topics_only.add(row["label"])
+                continue
             for item in (row.get("rule") or {}).get("terms") or [row]:
                 muted.add(item["label"])
 
-    def allowed(value):
-        return isinstance(value, str) and not any(w in value for w in muted if w)
+    def allowed(value, *, duty_topic=False):
+        if not isinstance(value, str) or any(w in value for w in muted if w):
+            return False
+        return (duty_topic and value in topics_only) or not any(
+            w in value for w in topics_only
+        )
 
     def usable(group):
         return [
@@ -516,11 +711,10 @@ def _baseline(doc, rows):
     def values(data):
         return sorted({str(item) for item in data if item})
 
-    title = (doc.get("title") or header.get("title") or "").strip()
     positions = usable("positions")
     names = phrases(
         [
-            title,
+            title if allowed(title) else None,
             *[
                 i["label"]
                 for i in positions
@@ -550,10 +744,64 @@ def _baseline(doc, rows):
         ]
     )
     duties = [i.get("text") for i in doc.get("duties", ())]
+    sources = {"industry_name": basic.get("industry_name"), "title": title}
+    sources.update({f"duties.{n}": text for n, text in enumerate(duties)})
+    # The compiler is the single authority for muting a clause. A new alias
+    # or an inferred tag must not add a disabled requirement back to a query.
+    topics = [
+        t
+        for t in doc.get("occupation_basis", ())
+        if t["basis"] != "position_directory"
+        and allowed(
+            sources.get(t["field"]), duty_topic=t["field"].startswith("duties.")
+        )
+        and allowed(t["key"])
+    ]
+    sector_topics = [t for t in topics if t["kind"] == "industry"]
+    declared = [
+        t
+        for t in sector_topics
+        if t["field"] == "industry_name" and t["basis"] == "literal"
+    ]
+    if declared:
+        sector_topics = declared
+    role_topics = [t for t in topics if t["kind"] == "position"]
+    topic_skills = values(t["code"] for t in topics if t["kind"] == "skill")[:24]
+    clean_titles = [
+        t for t in doc.get("position_keys", ()) if allowed(title) and allowed(t)
+    ]
     duties.extend(i.get("label") for i in usable("work_content"))
     duties = phrases([scrub(w) for w in duties if allowed(w)], 24)
-    actions = phrases([*duties, *job_title_terms(title)], 24)
-    functions = usable("functions")
+    checks = [
+        i["check"]
+        for i in (doc.get("score_policy") or {}).get("items", ())
+        if i.get("check")
+    ]
+    key_actions = [
+        a for check in checks if check["key_group"] for a in check["actions"]
+    ]
+    other_actions = [
+        a for check in checks if not check["key_group"] for a in check["actions"]
+    ]
+    if not checks:
+        other_actions = [
+            a for text in duties if (spec := prefill(text)) for a in spec["actions"]
+        ]
+    actions = phrases(
+        [
+            word
+            for a in key_actions + other_actions
+            for word in [a["action"], *a["aliases"]]
+        ],
+        32,
+    )
+    approved_skills = {
+        str(t.get("concept_ref") or t.get("concept_code"))
+        for row in rows
+        if row.get("enabled", True) and row.get("use_recall") and allowed(row["label"])
+        for t in (row.get("rule") or {}).get("terms") or [row]
+        if t["kind"] in SKILL_KINDS
+    } & set(doc.get("skill_refs", ()))
     business = usable("business")
     hints = [
         h
@@ -562,17 +810,58 @@ def _baseline(doc, rows):
         and allowed(h.get("label"))
     ]
     hints_by_kind = {h["ref"]: h for h in hints}
-    # Recompute base tokens without supplemental criteria. A title-only job
-    # still has a bounded title/role path if the occupational index is empty.
+    # Only primary job sources supply occupational tokens.
     safe_target = {
-        k: usable(k)
-        for k in ("positions", "industries", "work_content", "functions", "business")
+        k: usable(k) for k in ("positions", "industries", "work_content", "business")
     }
     tokens = query_tokens({**header, "occupational_target": safe_target}, []) or {}
+    # Merge approved alternatives once. A single code can never score twice.
+    codes_by_group = []
+    for row in rows:
+        if not row.get("use_recall") or not row.get("enabled", True):
+            continue
+        rule = row.get("rule") or {}
+        group = approved_skills & {
+            str(t.get("concept_ref") or t.get("concept_code"))
+            for t in rule.get("terms", ())
+        }
+        if group and rule.get("operator") == "any":
+            for existing in list(codes_by_group):
+                if group & existing:
+                    group.update(existing)
+                    codes_by_group.remove(existing)
+            codes_by_group.append(group)
+    all_skills = approved_skills | (
+        set(doc.get("skill_refs", ())) & hints_by_kind.keys()
+    )
+    remaining = sorted((all_skills | set(topic_skills)).difference(*codes_by_group))
+    from app.common.util.search_document import position_key
+
     return {
-        "titles": names,
+        "skill_groups": [
+            *[sorted(g) for g in codes_by_group],
+            *[[k] for k in remaining],
+        ],
+        "other_duties": [s["actions"] for s in checks if not s["key_group"]],
+        "titles": list(dict.fromkeys([position_key(v) for v in names] + clean_titles)),
+        "role_topics": values(t["code"] for t in role_topics),
+        "role_keywords": values(t["key"] for t in role_topics),
+        "duty_topics": values(t["key"] for t in topics if t["basis"] == "activity")[
+            :24
+        ],
+        "sector_keywords": values(t["key"] for t in sector_topics),
+        "sector_topics": values(t["code"] for t in sector_topics),
+        "topic_skills": topic_skills,
         "roles": codes,
-        "nearby": values([*codes, *header.get("position_family_codes", [])]),
+        "nearby": values(
+            [
+                *codes,
+                *header.get("position_family_codes", []),
+                (doc.get("condition_context") or {}).get("position_hint")
+                if allowed(title)
+                else None,
+            ]
+        ),
         "aliases": phrases(
             [
                 i["label"]
@@ -581,8 +870,6 @@ def _baseline(doc, rows):
             ]
         ),
         "industries": industry,
-        "function_codes": values(i.get("concept_code") for i in functions),
-        "functions": phrases([i["label"] for i in functions]),
         "work_tokens": values(tokens.get("work_content", ())),
         "duties": duties,
         "actions": actions,
@@ -597,7 +884,15 @@ def _baseline(doc, rows):
                 ],
             ]
         ),
-        "skills": values(k for k in doc.get("skill_refs", ()) if k in hints_by_kind),
+        "skills": values(
+            [
+                *(k for k in doc.get("skill_refs", ()) if k in hints_by_kind),
+                *approved_skills,
+                *topic_skills,
+            ]
+        ),
+        "key_actions": key_actions,
+        "other_actions": other_actions,
         "business_refs": values(
             k for k in doc.get("business_refs", ()) if k in hints_by_kind
         ),

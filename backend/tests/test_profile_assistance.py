@@ -198,7 +198,7 @@ class ProfileAssistanceTests(unittest.TestCase):
                                 "experienceRef": episode["experienceRef"],
                                 "candidates": [
                                     {
-                                        "catalog": "function",
+                                        "catalog": "position",
                                         "relation": "owned_role",
                                         "rawTerm": "对账校验",
                                         "lookupTerm": "交易对账",
@@ -231,7 +231,7 @@ class ProfileAssistanceTests(unittest.TestCase):
                             "experienceRef": episode["experienceRef"],
                             "candidates": [
                                 {
-                                    "catalog": "function",
+                                    "catalog": "position",
                                     "relation": "owned_role",
                                     "rawTerm": "对账校验",
                                     "lookupTerm": "交易对账",
@@ -275,8 +275,8 @@ class ProfileAssistanceTests(unittest.TestCase):
         self.assertEqual(
             run_status(result), {"experience": "partial", "conflicts": "insufficient"}
         )
-        self.assertEqual(current["accepted"][0]["confidence"], 0.75)
-        self.assertEqual(current["accepted"][0]["relevance"], 0.65)
+        self.assertEqual(current["accepted"][0]["confidence"], 0.86)
+        self.assertNotIn("relevance", current["accepted"][0])
         self.assertEqual(current["accepted"][0]["evidence"][0]["location"], "第 1 页")
         self.assertEqual(historical["status"], "partial")
         self.assertNotIn("accepted", historical)
@@ -582,7 +582,7 @@ class ProfileAssistanceTests(unittest.TestCase):
                             "experienceRef": episode["experienceRef"],
                             "candidates": [
                                 position,
-                                position | {"catalog": "function", "relevance": 0.99},
+                                position | {"catalog": "position", "relevance": 0.99},
                             ],
                             "observations": [
                                 {
@@ -832,7 +832,7 @@ class ProfileAssistanceTests(unittest.TestCase):
             )
             candidates = [
                 {
-                    "catalog": "function",
+                    "catalog": "position",
                     "rawTerm": term,
                     "lookupTerm": term,
                     "relation": "owned_role",
@@ -961,113 +961,39 @@ class ProfileAssistanceTests(unittest.TestCase):
         self.assertEqual(result.assistance.items, [])
         self.assertIs(with_talent_semantics(frozen, result.semantics), frozen)
 
-    def test_function_confidence_uses_directness_and_actor_from_cited_evidence(self):
+    def test_retired_catalog_is_never_promoted_to_position_or_activity(self):
         proof = {
             "x1.e1": {
                 "field": "responsibilities",
                 "quote": "本人负责数据核对。",
                 "origin": "structured",
                 "location": None,
-            },
-            "x1.e2": {
-                "field": "work_content",
-                "quote": "本人核对预约记录。",
-                "origin": "original",
-                "location": None,
-            },
-            "x1.e3": {
-                "field": "work_achievements",
-                "quote": "处理采购单据。本人参加了例会。",
-                "origin": "structured",
-                "location": None,
-            },
-            "x1.e4": {
-                "field": "work_achievements",
-                "quote": "本人核对供应商签收记录。",
-                "origin": "original",
-                "location": None,
-            },
-            "x1.e5": {
-                "field": "work_achievements",
-                "quote": "本人搭建库存可视化看板。",
-                "origin": "original",
-                "location": None,
-            },
-        }
-        candidate = {
-            "catalog": "function",
-            "rawTerm": None,
-            "lookupTerm": "数据核对",
-            "relation": "owned_role",
-            "basis": "核对业务数据",
+            }
         }
         output = {
             "experiences": [
                 {
                     "experienceRef": "x1",
                     "candidates": [
-                        candidate | {"evidenceIds": ["x1.e1"]},
-                        candidate
-                        | {
-                            "evidenceIds": ["x1.e2"],
-                            "confidence": 1,
-                            "relevance": 0,
-                        },
-                        candidate
-                        | {
-                            "evidenceIds": ["x1.e3"],
-                            "lookupTerm": "单据处理",
-                            "basis": "处理采购单据",
-                            "confidence": "无效分数",
-                            "relevance": 1,
-                        },
-                        candidate
-                        | {
-                            "evidenceIds": ["x1.e2", "x1.e4"],
-                            "evidenceTasks": [
-                                {
-                                    "evidenceId": "x1.e2",
-                                    "action": "核对",
-                                    "object": "预约记录",
-                                },
-                                {
-                                    "evidenceId": "x1.e4",
-                                    "action": "核对",
-                                    "object": "供应商签收记录",
-                                },
-                            ],
-                        },
-                        candidate
-                        | {
-                            "evidenceIds": ["x1.e2", "x1.e5"],
-                            "evidenceTasks": [
-                                {
-                                    "evidenceId": "x1.e2",
-                                    "action": "核对",
-                                    "object": "预约记录",
-                                },
-                                {
-                                    "evidenceId": "x1.e5",
-                                    "action": "搭建",
-                                    "object": "库存可视化看板",
-                                },
-                            ],
-                        },
+                        {
+                            "catalog": "function",
+                            "rawTerm": "数据核对",
+                            "lookupTerm": "数据核对",
+                            "relation": "owned_role",
+                            "basis": "本人负责",
+                            "evidenceIds": ["x1.e1"],
+                        }
                     ],
                 }
             ]
         }
-        validated = validate_experience_response(
+        status, candidates, _ = validate_experience_response(
             json.dumps(output),
             {"x1": {"input": {"kind": "work"}, "proof": proof}},
             safe_text=str.strip,
-        )
-        status, candidates, _ = validated["x1"]
-        self.assertEqual(status, "completed")
-        self.assertEqual(
-            [(item["confidence"], item["relevance"]) for item in candidates],
-            [(0.88, 0.65), (0.81, 0.65), (0.75, 0.65), (0.88, 0.65), (0.81, 0.65)],
-        )
+        )["x1"]
+        self.assertEqual(status, "partial")
+        self.assertEqual(candidates, [])
 
     def test_skill_confidence_requires_distinct_verified_tasks_for_corroboration(self):
         proof = {

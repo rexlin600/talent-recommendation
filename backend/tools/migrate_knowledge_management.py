@@ -19,18 +19,35 @@ DDL = (
 RETIRED = ("kb_concept_expansion", "kb_concept_edge", "kb_ethnicity", "kb_facet")
 
 
+def _managed(schema, tables):
+    if set(RETIRED) & tables or any(x.name not in tables for x in CATALOGS.values()):
+        return False
+    fields = {
+        spec.name: {col["name"] for col in schema.get_columns(spec.name)}
+        for spec in CATALOGS.values()
+    }
+    # The current catalogs have different relation columns. Only the earlier
+    # layout required relation_rules on nearly every directory.
+    if all(
+        {col.name for col in spec.table.columns} <= fields[spec.name]
+        for spec in CATALOGS.values()
+    ):
+        return True
+    return all(
+        {spec.label, spec.reference, "catalog_revision"} <= fields[spec.name]
+        and (
+            spec.name in {"kb_position", "kb_certificate", "kb_skill"}
+            or "relation_rules" in fields[spec.name]
+        )
+        for spec in CATALOGS.values()
+    )
+
+
 def migrate(engine, *, apply=False, retire=False):
     with engine.connect() as c:
-        tables = set(inspect(c).get_table_names())
-        if not set(RETIRED) & tables and all(
-            spec.name in tables
-            and (
-                spec.name in {"kb_position", "kb_certificate", "kb_skill"}
-                or "relation_rules"
-                in {col["name"] for col in inspect(c).get_columns(spec.name)}
-            )
-            for spec in CATALOGS.values()
-        ):
+        schema = inspect(c)
+        tables = set(schema.get_table_names())
+        if _managed(schema, tables):
             print("当前库已使用主表关系，修订号", current_lexicon_version(c))
             return
         if not set(RETIRED) <= tables:

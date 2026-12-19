@@ -1,17 +1,12 @@
 <script setup lang="ts">
 import { parsingApi } from '../../api/parsing'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import {
-  resumeChannelLabels,
-  resumeStatusLabels,
-  type BatchDetail,
-  type BatchSummary,
-} from '../../api/resumes'
+import { resumeChannelLabels, type BatchDetail, type BatchSummary } from '../../api/resumes'
 import { apiErrorMessage } from '../../api/client'
 import RecordDrawer from '../../components/management/RecordDrawer.vue'
 import RecordStatus from '../../components/management/RecordStatus.vue'
 import RecordTime from '../../components/management/RecordTime.vue'
-import { resumeConstructionPathLabel } from './resumePresentation'
+import { resumeConstructionPathLabel, resumeStatusLabel } from './resumePresentation'
 
 const props = defineProps<{ receipt?: BatchDetail; batchId: string; focusResumeId?: string }>()
 const emit = defineEmits<{ close: []; selectBatch: [id: string]; openResume: [resumeId: string] }>()
@@ -211,9 +206,8 @@ onUnmounted(() => {
               <small v-if="item.talentConstructionPath">
                 {{ resumeConstructionPathLabel(item.talentConstructionPath, item.talentOutcome) }}
               </small>
-              <small v-else-if="item.status === 3 && !item.talentId">未关联人才</small>
               <small v-if="item.talentId" class="batch-outcome">
-                <span>{{ item.talentOutcome ? outcomes[item.talentOutcome] : '已关联人才' }}</span>
+                <span v-if="item.talentOutcome">{{ outcomes[item.talentOutcome] }}</span>
                 <RouterLink
                   class="text-button"
                   :to="{ name: 'talents', query: { id: item.talentId } }"
@@ -223,7 +217,7 @@ onUnmounted(() => {
               </small>
             </div>
             <div class="batch-item-actions">
-              <RecordStatus v-if="item.status" :status="resumeStatusLabels[item.status]" />
+              <RecordStatus v-if="item.status" :status="resumeStatusLabel(item.status, !item.talentId)" />
               <span v-else class="secondary">{{ item.errorMessage ? '未受理' : '待受理' }}</span>
               <button
                 v-if="item.resumeId"

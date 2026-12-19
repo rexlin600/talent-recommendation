@@ -24,6 +24,7 @@ from app.schemas.talent.occupational_facts import OccupationalFacts
 from app.services.talent.profile.dimensions import PROJECT, WORK
 from app.services.talent.profile.display import recall_tags
 from app.services.talent.profile.facet_projection import projected_signals
+from app.services.talent.profile.labels import LABEL_VERSION
 from app.services.talent.profile.risk import (
     RULE_VERSION,
     TIMELINE_RISK_PRODUCERS,
@@ -72,6 +73,32 @@ def _signal(
         "publish_status": "published",
         **fields,
     }
+
+
+def _label_signals(labels):
+    for label in labels:
+        yield (
+            _signal(
+                "profile_label",
+                label.clip.scope,
+                label.relation,
+                catalog=label.catalog,
+                concept=label.reference,
+                identity=label.key,
+                method=label.method,
+                producer_key=LABEL_VERSION,
+                scope_type="experience"
+                if label.clip.table in (WORK, PROJECT)
+                else "talent",
+                publish_status="context",
+                details_json={
+                    "kind": label.kind,
+                    "name": label.name,
+                    "inferred": label.inferred,
+                },
+            ),
+            [label.clip.evidence()],
+        )
 
 
 def _semantic_signals(frozen, semantic_result):
@@ -154,7 +181,7 @@ def _experience_signals(occupation):
     for experience in occupation["experiences"]:
         source = experience["source"]
         scope = _scope(source)
-        for catalog in ("industry", "position", "function", "skill"):
+        for catalog in ("industry", "position", "skill"):
             for item in experience.get(f"{catalog}Candidates", ()):
                 if not item.get("conceptCode"):
                     continue
@@ -510,6 +537,7 @@ def write_facts(
     talent_semantics=None,
     career_metrics=None,
     lexicon_version=0,
+    labels=(),
 ):
     """Replace the current edition; retain historically reviewed findings."""
     f, e, s = (
@@ -583,6 +611,7 @@ def write_facts(
             edition,
             chain(
                 _semantic_signals(frozen, talent_semantics),
+                _label_signals(labels),
                 _experience_signals(occupation),
                 _aggregate_signals(occupation),
                 _recall_signals(dimensions or {}, summary),

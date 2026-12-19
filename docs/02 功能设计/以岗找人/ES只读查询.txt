@@ -117,6 +117,11 @@ GET /tr_talent/_search
     "talent_id", "active", "primary_resume_id", "source_resume_ids",
     "work_months", "job_intents.role", "skills", "profile_version", "generation",
     "experiences.kind", "experiences.position", "experiences.months",
+    "experiences.position_keys", "experiences.position_keywords",
+    "experiences.industry_keywords", "experiences.skill_keywords",
+    "experiences.position_topic_codes", "experiences.industry_topic_codes",
+    "experiences.skill_topic_codes", "experiences.position_action_keywords",
+    "experiences.position_industry_codes", "experiences.occupation_basis",
     "experiences.scope_id", "experiences.input_state", "experiences.input_hash",
     "experiences.source_content", "experiences.semantic_sources",
     "experiences.semantic_expansions", "experiences.source_refs",
@@ -179,7 +184,7 @@ GET /tr_talent/_search
 }
 
 # 02.6  查询同一任职里经确认的同期直接管理门店数。阈值和单位是查询参数。
-# 这是属性调试片段。实际 B1、B2 还要求命中岗位或工作内容，返回后再复核证据和定义。
+# 这是属性调试片段。D1 还要求存在岗位依据。返回后按同一段任职复核数值、单位与证据。
 GET /tr_talent/_search
 {
   "size": 5,
@@ -211,6 +216,68 @@ GET /tr_talent/_search
           ] } }
         } }
       ]
+    }
+  }
+}
+
+# 02.7  统计学历预筛覆盖。只按生效人才汇总，不能当作具体岗位的漏斗。
+# “大专及以上”使用 gap_degree_2。学历层级为空不等于有矛盾，不统计个人资料。
+GET /tr_talent/_search
+{
+  "size": 0,
+  "track_total_hits": true,
+  "query": { "term": { "active": true } },
+  "aggs": {
+    "current_gate": {
+      "filter": { "term": { "gate_version": 6 } },
+      "aggs": {
+        "confirmed_below_college": { "filter": { "term": { "gate_denials": "gap_degree_2" } } },
+        "confirmed_but_no_exact_level": {
+          "filter": {
+            "bool": {
+              "filter": [{ "term": { "gate_denials": "gap_degree_2" } }],
+              "must_not": [{ "exists": { "field": "education_level" } }]
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+# 02.8  按经历类型查关键词覆盖。每段在每个桶内只计一次，各桶之间可能重叠。
+# directory_only 只有岗位目录给出的行业关联，不能据此判定同行业。empty 表示五类线索均为空。
+GET /tr_talent/_search
+{
+  "size": 0,
+  "query": { "term": { "active": true } },
+  "aggs": {
+    "episodes": {
+      "nested": { "path": "experiences" },
+      "aggs": {
+        "by_kind": {
+          "terms": { "field": "experiences.kind" },
+          "aggs": {
+            "coverage": {
+              "filters": {
+                "filters": {
+                  "position": { "exists": { "field": "experiences.position_keywords" } },
+                  "action": { "exists": { "field": "experiences.position_action_keywords" } },
+                  "skill": { "exists": { "field": "experiences.skill_keywords" } },
+                  "industry": { "exists": { "field": "experiences.industry_keywords" } },
+                  "directory_only": {
+                    "bool": {
+                      "filter": [{ "exists": { "field": "experiences.position_industry_codes" } }],
+                      "must_not": [{ "exists": { "field": "experiences.industry_keywords" } }]
+                    }
+                  }
+                },
+                "other_bucket_key": "empty"
+              }
+            }
+          }
+        }
+      }
     }
   }
 }
@@ -303,13 +370,17 @@ GET /tr_job/_search
   "_source": [
     "job_id", "portrait_token", "policy_version", "policy_state", "policy_digest",
     "condition_version", "rules_version", "recall_version", "score_policy",
+    "position_keys", "position_keywords", "industry_keywords", "skill_keywords",
+    "position_topic_codes", "industry_topic_codes", "skill_topic_codes",
+    "position_action_keywords", "position_industry_codes", "occupation_basis",
+    "execution_plan.baseline", "execution_plan.key_groups",
     "execution_plan.condition_routes", "execution_plan.budget", "execution_plan.plan_digest"
   ]
 }
 
 # 04  推荐窗口  |  tr_recommend_window
 # 04.1  按岗位分页查推荐历史。将 job_id 换成岗位列表中的 ID。
-# 返回的 size 是窗口容量。复制命中的 _id 可查对应的推荐快照。
+# 只查已展示页面，排除个人已读与发布进度文档。活动窗口人数和完整名次以 MySQL 为准。
 GET /tr_recommend_window/_search
 {
   "from": 0,
@@ -318,7 +389,8 @@ GET /tr_recommend_window/_search
   "_source": ["id", "job_id", "title", "created_at", "live", "size", "model_version"],
   "query": {
     "bool": {
-      "filter": [{ "term": { "job_id": 1 } }]
+      "filter": [{ "term": { "job_id": 1 } }],
+      "must_not": [{ "terms": { "record_kind": ["read", "progress"] } }]
     }
   },
   "sort": [{ "created_at": "desc" }, { "id": "desc" }]

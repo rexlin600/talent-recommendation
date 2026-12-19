@@ -21,8 +21,7 @@ export function resumeTagValue(section: ResumeTagSection, row: ResumeReadRow) {
   const find = (key: string) => row.fields.find(field => field.key === key && field.value)
   if (section === 'skills') return find('archiveProficiencyCode')
   if (section === 'languages') {
-    const level = find('proficiencyCode')
-    return level?.value === '未知' ? (find('proficiencyText') ?? level) : (level ?? find('proficiencyText'))
+    return find('proficiencyText') ?? find('proficiencyCode')
   }
   const status = find('perpetual')
   return status?.value === '长期' ? status : find('validUntil')

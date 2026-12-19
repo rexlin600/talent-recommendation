@@ -12,6 +12,7 @@ from app.common.util.resume_layout_mapping import (
     _raw_lines,
     _section_key,
 )
+from app.common.util.resume_study import study_header
 from app.common.util.resume_text_util import resume_compact_key
 from app.schemas.resume.response import EvidenceItem
 
@@ -87,6 +88,8 @@ def _cells(section, first, second, jobs):
     if section == "work":
         company = _COMPANY_LABEL.sub("", first.text)
         title = _TITLE_LABEL.sub("", second.text)
+        if study_header(company, title):
+            return None
         fields = {}
         if suffix := _JOB_TYPE.search(title):
             fields["employmentType"] = _EMPLOYMENT[suffix[1]]

@@ -4,6 +4,7 @@ import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 
+from app.common.util.resume_disclosures import declared_tool, join_cjk
 from app.common.util.resume_file_util import SourceText
 from app.common.util.resume_text_util import resume_lookup_key
 from app.schemas.resume.profile import ResumeProfile, Skill
@@ -34,7 +35,8 @@ _LEVEL_PREFIX = re.compile(
 )
 _LEVEL_SUFFIX = re.compile(rf"\s*[:：/（( -]?\s*{_GRADE}[）)]?[。.]?$")
 _NEGATIVE = re.compile(
-    r"^(?:未(?:使用|掌握)|不会使用|不熟悉|不掌握|不要求|不需要|无需|团队|岗位要求|招聘要求|需(?:要)?(?:掌握|熟练|精通))"
+    r"^(?:(?:从未|未曾|尚未|未|不)(?:使用|掌握|操作|熟悉|接触|参与)|不会|不要求|不需要|无需|"
+    r"(?:团队|公司|客户|同事|部门)(?:成员|使用|擅长|负责|操作|掌握)|岗位要求|招聘要求|需(?:要)?(?:掌握|熟练|精通))"
     r"|(?:不熟悉|未掌握|未使用)$"
 )
 _SKILL_FIELD = re.compile(r"^skills\.(\d+)\.(.+)$")
@@ -122,7 +124,7 @@ def supplement_skills(
     for mention in _disclosures(source, evidence):
         if key := resume_lookup_key(mention.label):
             mentions[key].append(mention)
-    if not mentions and not any(_NEGATIVE.search(s.skill_name) for s in profile.skills):
+    if not mentions and (historical or not profile.skills):
         return profile, evidence
     by_path = {item.field: item for item in evidence}
     rows = []
@@ -148,7 +150,10 @@ def supplement_skills(
         if (
             not historical
             and name_proof
-            and _HEADER.fullmatch(name_proof.quote)
+            and (
+                _HEADER.fullmatch(name_proof.quote)
+                or skill.skill_name in re.split(r"\s*[,，、;；]\s*", name_proof.quote)
+            )
             and skill.skill_name in name_proof.quote
             and not (
                 skill.concept_code
@@ -158,10 +163,23 @@ def supplement_skills(
                 or skill.last_used_date
             )
         ):
-            if _NEGATIVE.search(skill.skill_name):
+            quote = name_proof.quote
+            # Qualifiers can cover a whole list, e.g. 未使用 SQL、Python.
+            if _NEGATIVE.search(skill.skill_name) or any(
+                _NEGATIVE.search(run.strip()) and skill.skill_name in run.split("、")
+                for run in re.split(r"[:：,，;；。]", quote)
+            ):
                 continue
             phrase = _LEVEL_SUFFIX.sub("", _LEVEL_PREFIX.sub("", skill.skill_name))
+            phrase = re.sub(r"^(?:擅长|使用|运用|会使用)\s*", "", phrase)
             components = re.split(r"\s*(?:与|和|及|/|、|以及)\s*", phrase)
+            if all(declared_tool(part, join_cjk(quote)) for part in components):
+                if len(components) > 1:
+                    continue  # The bounded disclosure pass records each literal tool.
+                if phrase != skill.skill_name and keys[resume_lookup_key(phrase)]:
+                    continue
+                key = resume_lookup_key(phrase)
+                skill = skill.model_copy(update={"skill_name": phrase, "skill_type": 2})
             if len(components) > 1 and all(
                 any(
                     m.quote == name_proof.quote

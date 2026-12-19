@@ -126,11 +126,89 @@ class ConditionRuleSpec(ApiModel):
         return self
 
 
-class ScoreAssignment(ApiModel):
-    """一个有计分用途的父条件及其满分。"""
+CoreId = Annotated[str, StringConstraints(pattern=r"^core-[a-f0-9]{24}$")]
+ScoreId = RecordId | CoreId
 
-    requirement_id: RecordId = Field(description="当前画像的父条件 ID")
+
+class DutyAction(ApiModel):
+    """同一动作下允许的动词和业务对象。别称须经岗位负责人确认。"""
+
+    action: Term = Field(description="实际做过的工作")
+    aliases: list[Term] = Field(
+        default_factory=list, max_length=8, description="允许直接举证的动作别称"
+    )
+    objects: list[Term] = Field(
+        default_factory=list, max_length=8, description="同一行为中的可替代业务对象"
+    )
+    result: Term | None = Field(None, description="明确要求的完成结果，默认不推断")
+
+
+class DutyCheck(ApiModel):
+    """核心职责的判据，只接受受控的正向词和来源范围。"""
+
+    key_group: int = Field(
+        0,
+        strict=True,
+        ge=0,
+        le=100,
+        description="0 为普通职责，正数为重点组号，组内任一项有依据即标记该组。仅用于找人和解释，不拦截推荐",
+    )
+    responsibility: Literal["participant", "owner", "independent"] = Field(
+        "owner", description="最低责任程度"
+    )
+    actions: list[DutyAction] = Field(
+        min_length=1, max_length=12, description="可核实的动作和对象"
+    )
+    operator: Literal["all", "any"] = Field("all", description="动作全部满足或任选")
+    scope: Literal["event", "record"] = Field(
+        "event", description="同一事件或经允许在同一任职或项目内组合"
+    )
+    sections: list[Literal["work", "project"]] = Field(
+        default=["work", "project"],
+        min_length=1,
+        max_length=2,
+        description="可举证的经历章节",
+    )
+    exclusions: list[Term] = Field(
+        default_factory=list, max_length=8, description="本条不采信的限定表述"
+    )
+    recency_months: int | None = Field(
+        None, strict=True, ge=1, le=1200, description="仅核对最近若干个月"
+    )
+    min_months: int | None = Field(
+        None, strict=True, ge=1, le=1200, description="去除重叠后的最短月数"
+    )
+
+    @model_validator(mode="after")
+    def check_terms(self):
+        from app.services.job.portrait.declarations import is_private_condition_text
+        from app.services.job.portrait.duties import invalid_action
+
+        if (
+            self.min_months
+            and self.recency_months
+            and self.min_months > self.recency_months
+        ):
+            raise ValueError("最短月数不能超过核实期限。")
+        if len(set(self.sections)) != len(self.sections):
+            raise ValueError("同一来源章节只能选一次。")
+        for a in self.actions:
+            if any(invalid_action(t) for t in [a.action, *a.aliases]):
+                raise ValueError("请填写具体可核实的正向动作。")
+            if any(
+                is_private_condition_text(t)
+                for t in [*a.objects, *self.exclusions, a.result or ""]
+            ):
+                raise ValueError("请移除隐私信息或不适用的声明。")
+        return self
+
+
+class ScoreAssignment(ApiModel):
+    """计分父条件或绑定原始职责的稳定编号。"""
+
+    requirement_id: ScoreId = Field(description="当前条件或核心职责编号")
     points: Points = Field(description="此条件满足时获得的整数分值")
+    check: DutyCheck | None = Field(None, description="仅核心职责可以编辑判据")
 
 
 class UpdateScorePolicy(ApiModel):
@@ -145,14 +223,22 @@ class UpdateScorePolicy(ApiModel):
     request_id: RequestKey = Field(description="同一保存动作重试时复用的请求 ID")
     match_points: Points = Field(description="岗位匹配度满分")
     items: list[ScoreAssignment] = Field(
-        max_length=1024, description="所有可计分的优先和加分父条件"
+        max_length=1024, description="核心职责、优先条件和加分项的完整明细"
     )
 
     @model_validator(mode="after")
     def unique_total(self):
         if len({x.requirement_id for x in self.items}) != len(self.items):
             raise ValueError("同一父条件只能配置一次。")
-        if self.match_points + sum(x.points for x in self.items) != 100:
+        core = [x for x in self.items if x.requirement_id.startswith("core-")]
+        if not self.match_points or self.match_points != sum(x.points for x in core):
+            raise ValueError("岗位匹配度必须等于核心职责分之和且大于零。")
+        if any(
+            x.check and (x not in core or (x.check.key_group and not x.points))
+            for x in self.items
+        ):
+            raise ValueError("只有核心职责可编辑判据，关键职责必须分配正分。")
+        if sum(x.points for x in self.items) != 100:
             raise ValueError("岗位匹配度与各项满分合计必须为 100 分。")
         return self
 
@@ -160,11 +246,21 @@ class UpdateScorePolicy(ApiModel):
 class PolicyItem(ScoreAssignment):
     """当前版本中能追溯来源和条件语义的分值条目。"""
 
-    tier: Literal["preferred", "tag"] = Field(description="优先条件或加分项")
+    tier: Literal["core", "preferred", "tag"] = Field(
+        description="核心职责、优先条件或加分项"
+    )
+    source: str | None = Field(None, description="岗位职责对应的表、记录与字段位置")
     label: str = Field(description="岗位条件显示名称")
     logical_key: str = Field(description="跨版本的来源与语义绑定键")
     semantic_digest: str = Field(description="条件语义、用途与证据范围摘要")
     sort_order: int = Field(description="显示和余分分配的稳定顺序")
+
+
+class HistoricScore(ApiModel):
+    """待调整时可供负责人核对的上一版配置，不参与本版加总。"""
+
+    label: str = Field(description="原条件或历史岗位匹配度")
+    points: Points = Field(description="上次配置分值")
 
 
 class ScorePolicy(ApiModel):
@@ -175,7 +271,13 @@ class ScorePolicy(ApiModel):
     state: Literal["active", "pending"] = Field(
         description="已生效或需确认新旧条件绑定"
     )
-    match_points: Points = Field(description="岗位匹配度满分")
+    pending_reason: str | None = Field(
+        None, description="缺少关键工作或需重新确认的原因"
+    )
+    previous_allocations: list[HistoricScore] = Field(
+        default_factory=list, description="待确认时对照显示的旧分值"
+    )
+    match_points: Points = Field(description="核心职责分值小计")
     preferred_points: int = Field(description="优先条件满分合计")
     bonus_points: int = Field(description="加分项满分合计")
     items: list[PolicyItem] = Field(description="计分父条件及分值")

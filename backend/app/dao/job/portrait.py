@@ -412,7 +412,7 @@ class JobPortraitDAO:
             # Derive project provenance from pinned evidence on read. Preserve
             # gates, signed edits and uses when publishing a policy-only revision.
             policy_only = (
-                PRODUCER_VERSION == "job-portrait-v36"
+                PRODUCER_VERSION == "job-portrait-v37"
                 and profile.published_producer_version
                 in {
                     "job-portrait-v28",
@@ -423,10 +423,11 @@ class JobPortraitDAO:
                     "job-portrait-v33",
                     "job-portrait-v34",
                     "job-portrait-v35",
+                    "job-portrait-v36",
                 }
             )
             locations_only = (
-                PRODUCER_VERSION == "job-portrait-v36"
+                PRODUCER_VERSION == "job-portrait-v37"
                 and profile.published_producer_version
                 in {"job-portrait-v26", "job-portrait-v27"}
             )
@@ -585,10 +586,18 @@ class JobPortraitDAO:
         )
         migration = migration_review(items, row["change_token"])
         policy = (
-            score_policy(items, scoring.latest(self.connection, row["job_id"]))
+            score_policy(
+                items,
+                scoring.latest(self.connection, row["job_id"]),
+                duties=scoring.duty_lines(self.connection, row["job_id"], items),
+            )
             if row["change_token"]
             else None
         )
+        if policy and policy["state"] == "pending" and policy["mode"] == "custom":
+            policy["previous_allocations"] = scoring.previous_allocations(
+                self.connection, row["job_id"]
+            )
         items = [selection_row(item) for item in items]
         unavailable = set(unavailable_requirements(self.connection, items))
         for item in items:
@@ -610,7 +619,9 @@ class JobPortraitDAO:
                 item["coverage_status"] = (
                     "目录词条已停用，请重新绑定。当前不单独检索或给分。"
                 )
-        notices = []
+        from app.services.recommendation.plan import describe_condition_budget
+
+        notices = describe_condition_budget(items, unavailable, policy)
         return {key: row[key] for key in _EXPOSED} | {
             "score_policy": policy,
             "migration_review": migration,
@@ -678,6 +689,7 @@ class JobPortraitDAO:
                 )
                 if use == "review":
                     item["rule_spec"] = {
+                        **(item.get("rule_spec") or {}),
                         "version": 1,
                         "purpose": "review",
                         "allow_recall": False,
@@ -1127,6 +1139,20 @@ class JobPortraitDAO:
         )
         resolve_portrait_terms(self.connection, terms)
         if previous == rows:
+            sync_job_portrait_occurrences(
+                self.connection,
+                job_id,
+                profile.change_token,
+                [
+                    term
+                    for row in rows
+                    if row["enabled"]
+                    for term in (row["rule"]["terms"] if row["rule"] else (row,))
+                    if term.get("catalog")
+                ],
+                actor=actor,
+                directions_only=True,
+            )
             self._publish_skill_sources(
                 job_id,
                 [
@@ -1181,16 +1207,20 @@ class JobPortraitDAO:
             for term in (row["rule"]["terms"] if row["rule"] else (row,))
             if term["catalog"]
         }
+        # Direction-only occurrences belong to the portrait, but they have no
+        # scoring term. Reissue their token without touching any calibration.
+        directions = None in mapping_by_term_id
         changes = {
             str(term_id): (catalog, str(reference) if reference is not None else None)
             for term_id, (catalog, reference) in mapping_by_term_id.items()
+            if term_id is not None
         }
         if any(
             term_id not in active or active[term_id]["catalog"] != catalog
             for term_id, (catalog, _) in changes.items()
         ):
             raise _conflict("岗位条件已更新，请刷新词条审核记录。")
-        if all(
+        if not directions and all(
             active[term_id].get("concept_ref") == reference
             for term_id, (_, reference) in changes.items()
         ):
@@ -1422,6 +1452,7 @@ class JobPortraitDAO:
         source_changed=True,
         preserve_uses=False,
         confirming=False,
+        stage_legacy=False,
     ):
         profile = self._profile(job_id)
         if profile and profile["change_token"] and not confirming:
@@ -1443,6 +1474,7 @@ class JobPortraitDAO:
             conditions,
             actor,
             preserve_uses=preserve_uses,
+            stage_legacy=stage_legacy,
         )
         if profile:
             scoring.rebind(

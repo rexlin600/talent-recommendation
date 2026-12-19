@@ -50,7 +50,7 @@ from app.services.job.portrait.occupational_terms import (
     sector_activity_subject,
 )
 from app.services.job.portrait.rules import (
-    FUNCTION_PATTERNS,
+    DUTY_PATTERNS,
     OPPORTUNITY_FIELDS,
     candidate_stage_declaration,
     education_allowance,
@@ -209,7 +209,6 @@ _PORTRAIT_COMPARABLE = {
     "business_domain",
     "client_sector",
     "role",
-    "function",
     "responsibility_scope",
     "experience",
     "project",
@@ -819,7 +818,6 @@ def _portrait_criterion(name, required, row):
         "project",
         "role",
         "responsibility_scope",
-        "function",
         "industry",
         "business_domain",
         "client_sector",
@@ -871,7 +869,7 @@ def _portrait_criterion(name, required, row):
         tier=tier,
         inferred_duties=(
             duty_topics(subject)
-            if match_kind == "function"
+            if match_kind == "responsibility_scope"
             and not required
             and not ref
             and row.get("basis") == "inferred"
@@ -980,12 +978,7 @@ def _role_reference_matches(rule, term, references, *labels, actual_episode=Fals
 
 def _role_record_matches(rule, item, term):
     untyped = not rule.kind or rule.legacy_role
-    catalogs = (
-        {"position", "function"}
-        if untyped
-        else {"position" if rule.kind == "role" else "function"}
-    )
-    refs = [ref.reference for ref in item.catalog_refs if ref.catalog in catalogs]
+    refs = [ref.reference for ref in item.catalog_refs if ref.catalog == "position"]
     if rule.ref:
         return _role_reference_matches(
             rule,
@@ -993,8 +986,6 @@ def _role_record_matches(rule, item, term):
             refs,
             field(item, "rawRole") or item.label,
         )
-    # Legacy role records share one basis for positions and functions. Typed
-    # conditions need a catalog or the separate fields of the source episode.
     return (untyped or bool(refs)) and _fields_match(
         term.removesuffix("经验"), item, "rawRole"
     )
@@ -1437,7 +1428,7 @@ def assess(rule, facts, months, as_of):
         rule.level
         or rule.years is not None
         or (
-            rule.kind in {"industry", "role", "function"}
+            rule.kind in {"industry", "role"}
             and (
                 _scope_minimum_months(rule) is not None
                 or rule.metric_unit in {"year", "month"}
@@ -1565,11 +1556,11 @@ def assess(rule, facts, months, as_of):
         ):
             return "supported", "所学专业 · " + field(i, "major")
         if (
-            rule.kind in ("", "role", "function")
+            rule.kind in ("", "role")
             and i.basis == "role_record"
             and _role_record_matches(rule, i, term)
         ):
-            label = "经历中的职能" if rule.kind == "function" else "经历中的岗位或角色"
+            label = "经历中的岗位或角色"
             return "supported", f"{label} · {field(i, 'rawRole') or i.label}"
         if rule.kind == "achievement" and i.basis == "outcome":
             statement = field(i, "outcome") or i.value
@@ -1695,7 +1686,7 @@ _CONTINUOUS_ACTION = re.compile(r"(?:一直|全程|整个任职期间)(?:从事|
 
 def _dedicated_title(item, pattern):
     """Use a dedicated job, never another person's title or an assistant role."""
-    for value in (item.position, item.role, item.function_name):
+    for value in (item.position, item.role):
         if not value:
             continue
         title = norm(value)
@@ -1751,7 +1742,6 @@ def _specialized_work(item, term, *, continuous=False, prepared=None):
         for value in (
             item.position,
             item.role,
-            item.function_name,
             item.responsibilities,
             item.activity,
             item.achievements,
@@ -2024,7 +2014,6 @@ def _occupational_evidence(rule, experiences, prepared=None, grade_checks=None):
         "client_sector",
         "project",
         "role",
-        "function",
         "experience",
         "responsibility_scope",
     }:
@@ -2038,7 +2027,6 @@ def _occupational_evidence(rule, experiences, prepared=None, grade_checks=None):
         "business_domain": "本人处理的业务",
         "client_sector": "服务的客户行业",
         "role": "经历中的岗位或角色",
-        "function": "经手职能",
         "experience": "相关经历",
         "responsibility_scope": "本人负责范围",
     }
@@ -2049,7 +2037,6 @@ def _occupational_evidence(rule, experiences, prepared=None, grade_checks=None):
         "business_domain": ("业务经验", "领域经验", "经验"),
         "client_sector": ("行业客户经验", "客户经验", "行业"),
         "role": ("工作经验", "任职经验", "经验", "经历"),
-        "function": ("工作经验", "经验"),
         "experience": (
             "相关工作经验",
             "相关从业经验",
@@ -2160,12 +2147,6 @@ def _occupational_evidence(rule, experiences, prepared=None, grade_checks=None):
                 if not name:
                     continue
             evidence = name
-        elif kind == "function" and (
-            rule.ref == item.function_code
-            if rule.ref
-            else item.function_name and norm(item.function_name) == term
-        ):
-            name = evidence = item.function_name or rule.subject
         elif (
             kind == "experience"
             and not rule.ref
@@ -2183,15 +2164,15 @@ def _occupational_evidence(rule, experiences, prepared=None, grade_checks=None):
             if not evidence:
                 continue
             name = rule.subject
-        elif kind == "function" and rule.inferred_duties:
+        elif kind == "responsibility_scope" and rule.inferred_duties:
             # Evaluate the personal work clauses together below, with negation,
             # ownership and project-context checks, not a bare heading substring.
             continue
-        elif kind in {"function", "experience", "responsibility_scope"}:
+        elif kind in {"experience", "responsibility_scope"}:
             fragments = prepared.fragments if prepared else _statement_fragments
             statements = fragments(item.responsibilities, item.activity)
             normalize = prepared.normalized if prepared else norm
-            pattern = FUNCTION_PATTERNS.get(term)
+            pattern = DUTY_PATTERNS.get(term)
             evidence = next(
                 (
                     part
@@ -2216,7 +2197,7 @@ def _occupational_evidence(rule, experiences, prepared=None, grade_checks=None):
                 evidence = next(
                     (
                         name
-                        for name in (item.position, item.role, item.function_name)
+                        for name in (item.position, item.role)
                         if name
                         and (
                             norm(name) == term
@@ -2455,7 +2436,7 @@ def _sector_activity_evidence(rule, sector, activity, experiences, as_of):
 def _role_duration(rule, experiences, as_of, prepared=None, grade_checks=None):
     threshold = _scope_minimum_months(rule)
     if (
-        rule.kind not in {"role", "function", "experience"}
+        rule.kind not in {"role", "experience"}
         or threshold is None
         or rule.metric_max is not None
     ):
@@ -2464,9 +2445,8 @@ def _role_duration(rule, experiences, as_of, prepared=None, grade_checks=None):
     spans, evidence = [], []
     specialized = False
     for item in experiences:
-        function = rule.kind == "function"
-        code = item.function_code if function else item.position_code
-        label = item.function_name if function else item.position or item.role
+        code = item.position_code
+        label = item.position or item.role
         if (
             rule.kind == "experience"
             and not rule.ref
@@ -2497,12 +2477,10 @@ def _role_duration(rule, experiences, as_of, prepared=None, grade_checks=None):
                 item.role,
                 actual_episode=item.kind == "work",
             )
-            if not matches and not function:
+            if not matches:
                 label = _specialization_proof(rule, name, item, prepared)
                 specialized |= bool(label)
                 matches = bool(label)
-        elif function:
-            matches = bool(name) and name == norm(label)
         else:
             matches = any(
                 literal_position_covers(name, role)
@@ -2529,7 +2507,6 @@ def _role_duration(rule, experiences, as_of, prepared=None, grade_checks=None):
             snippet = f"{label or name} · {first.isoformat()}–{last.isoformat()}"
         evidence.append(_scope_proof(item, snippet))
     label = {
-        "function": "同职能记录",
         "experience": "专项任职记录",
         "role": "同岗位记录",
     }[rule.kind]
@@ -2644,14 +2621,7 @@ def _semantic_evidence(rule, experiences):
             "direct_business" if rule.kind == "business_domain" else "customer_industry"
         }
     elif rule.kind == "role":
-        fields = (
-            ("position_candidates", "function_candidates")
-            if rule.legacy_role
-            else ("position_candidates",)
-        )
-        relations = {"stated_role", "owned_role"}
-    elif rule.kind == "function":
-        fields = ("function_candidates",)
+        fields = ("position_candidates",)
         relations = {"stated_role", "owned_role"}
     elif rule.kind == "skill":
         fields = ("skill_candidates",)
@@ -3160,7 +3130,6 @@ def _compare_requirement(
             "business_domain",
             "client_sector",
             "role",
-            "function",
             "experience",
             "project",
             "achievement",
@@ -3402,7 +3371,7 @@ _ASSESSMENT_BASES = {
     "education_record": ("major", "degree"),
     "skill_declared": ("skill",),
     "skill_practice": ("skill",),
-    "role_record": ("role", "function"),
+    "role_record": ("role",),
     "resume_industry": ("industry",),
     "company_directory": ("industry",),
     "project_context": ("industry",),

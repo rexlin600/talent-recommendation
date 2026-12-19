@@ -115,32 +115,6 @@ CREATE TABLE `kb_industry` (
   CONSTRAINT `ck_kb_industry_source` CHECK (((`source` between 10 and 44) or (`source` = 100)))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='行业知识库';
 
-CREATE TABLE `kb_function` (
-  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键',
-  `concept_code` char(12) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '职能编码',
-  `concept_name` varchar(192) NOT NULL COMMENT '标准名称',
-  `description` varchar(512) DEFAULT NULL COMMENT '职能描述',
-  `aliases` json DEFAULT NULL COMMENT '别名',
-  `origin` tinyint unsigned NOT NULL DEFAULT '4' COMMENT '词条来源 1 公开标准、2 模型生成、3 数据抽取、4 人工',
-  `parent_code` char(12) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '上级概念编码',
-  `level_no` tinyint unsigned NOT NULL DEFAULT '1' COMMENT '层级',
-  `state` tinyint unsigned NOT NULL DEFAULT '1' COMMENT '状态 1 启用、2 停用',
-  `created_by` varchar(64) NOT NULL DEFAULT '9527' COMMENT '创建人',
-  `created_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
-  `updated_by` varchar(64) NOT NULL DEFAULT '9527' COMMENT '更新人',
-  `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间',
-  `is_deleted` bigint unsigned NOT NULL DEFAULT '0' COMMENT '删除标记 0 未删除、正整数 已删除',
-  `catalog_revision` int unsigned NOT NULL DEFAULT '0' COMMENT '本目录最近一次生效变更的修订号，初始词条为 0',
-  `related_json` json DEFAULT NULL COMMENT '同类关联引用，仅用于召回',
-  `relation_rules` json DEFAULT NULL COMMENT '特殊关系的方向、来源、使用限制及停用覆盖',
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_kb_function_code` (`concept_code`),
-  KEY `idx_kb_function_name` (`concept_name`,`is_deleted`),
-  KEY `idx_kb_function_parent` (`parent_code`,`is_deleted`),
-  KEY `idx_kb_function_revision` (`catalog_revision`),
-  CONSTRAINT `ck_kb_function_code` CHECK (regexp_like(`concept_code`,_utf8mb4'^FN[A-Z0-9]{10}$',_utf8mb4'c'))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='职能知识库';
-
 CREATE TABLE `kb_company` (
   `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键',
   `company_code` char(18) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL COMMENT '企业编码',
@@ -271,7 +245,7 @@ CREATE TABLE `ops_kb_mapping_review_event` (
   `subject_type` varchar(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '业务对象类型，resume 简历、talent 人才画像、job 岗位画像',
   `request_key` varchar(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '按业务对象类型去重的请求 UUID',
   `request_hash` varchar(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '审核请求参数的 SHA-256 摘要',
-  `catalog` varchar(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '词库类型，school 院校、major 专业、company 企业、position 职位、industry 行业、function 职能、skill 技能、language 语言、certificate 证书资质、ethnicity 民族、region 地区',
+  `catalog` varchar(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '词库类型，school 院校、major 专业、company 企业、position 职位、industry 行业、skill 技能、language 语言、certificate 证书资质、ethnicity 民族、region 地区',
   `action` varchar(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '审核动作，bind 绑定已有词条、create 新增并绑定、ignore 忽略、defer 暂缓；judge_attempt 仅为模型尝试，不代表生效',
   `reason` varchar(1000) NOT NULL COMMENT '脱敏审核理由',
   `result` json DEFAULT NULL COMMENT '审核回执、所选出现项及别名发布选项',
@@ -296,7 +270,7 @@ CREATE TABLE `ops_kb_mapping_occurrence` (
   `path` varchar(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '字段路径，semantic. 语义片段，mention. 画像技能原词',
   `source_field` varchar(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '原值字段路径或来源经历表、行及证据字段',
   `parse_task_id` bigint DEFAULT NULL COMMENT '来源解析任务 ID',
-  `catalog` varchar(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '词库类型，school 院校、major 专业、company 企业、position 职位、industry 行业、function 职能、skill 技能、language 语言、certificate 证书资质、ethnicity 民族、region 地区',
+  `catalog` varchar(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '词库类型，school 院校、major 专业、company 企业、position 职位、industry 行业、skill 技能、language 语言、certificate 证书资质、ethnicity 民族、region 地区',
   `original` varchar(192) NOT NULL COMMENT '脱敏原词',
   `term_key` varchar(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '原词规范化键，用于分组和检索',
   `qualifiers` json NOT NULL COMMENT '词条适用限定，如学历层次、技能类型或发证机构',

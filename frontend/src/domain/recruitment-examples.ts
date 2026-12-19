@@ -25,7 +25,7 @@ const examples = [
     '指标体系、SQL、数据治理',
     '企业服务',
     '猎聘',
-    '已入库',
+    '已关联人才',
   ],
   [
     '0826',
@@ -39,7 +39,7 @@ const examples = [
     'Java、Redis、微服务',
     '数据智能',
     'Boss 直聘',
-    '已入库',
+    '已关联人才',
   ],
   [
     '0819',
@@ -53,7 +53,7 @@ const examples = [
     '品牌策略、用户洞察、增长',
     '消费零售',
     '员工内推',
-    '已入库',
+    '已关联人才',
   ],
   [
     '0816',
@@ -67,7 +67,7 @@ const examples = [
     'PyTorch、推荐系统、Python',
     '人工智能',
     '官网投递',
-    '已入库',
+    '已关联人才',
   ],
   [
     '0812',
@@ -81,7 +81,7 @@ const examples = [
     '可用性测试、访谈、问卷',
     '企业服务',
     '猎聘',
-    '已入库',
+    '已关联人才',
   ],
   [
     '0807',
@@ -109,7 +109,7 @@ const examples = [
     '设计系统、交互设计、Figma',
     '数字产品',
     '员工内推',
-    '已入库',
+    '已关联人才',
   ],
   [
     '0798',
@@ -123,7 +123,7 @@ const examples = [
     '库存计划、S&OP、供应商管理',
     '供应链',
     '猎聘',
-    '已入库',
+    '已关联人才',
   ],
   [
     '0794',
@@ -137,7 +137,7 @@ const examples = [
     'SQL、Python、Tableau',
     '商业咨询',
     'Boss 直聘',
-    '已入库',
+    '已关联人才',
   ],
   [
     '0788',
@@ -151,7 +151,7 @@ const examples = [
     'Go、Kubernetes、平台架构',
     '企业服务',
     '官网投递',
-    '已入库',
+    '已关联人才',
   ],
   [
     '0782',
@@ -179,7 +179,7 @@ const examples = [
     '商业化、增长实验、SQL',
     '数字产品',
     '猎聘',
-    '已入库',
+    '已关联人才',
   ],
 ] as const
 
@@ -207,7 +207,7 @@ export function exampleRecruitment(): Recruitment {
       const at = new Date(Date.UTC(2026, 10, 24 - Math.floor(index / 3), 2, 36 - index * 2)).toISOString()
       const parsedAt = new Date(Date.parse(at) + 120_000).toISOString()
       const batchId = 'B-202611-' + suffix
-      const personId = status === '已入库' ? 'T-10' + suffix : ''
+      const personId = status === '已关联人才' ? 'T-10' + suffix : ''
       const [major, formerCompany, formerRole, duties] = background[index]!
       const careerStart = 2026 - Number(years)
       const roleStart = Math.max(careerStart + 1, 2023 - (index % 3))

@@ -13,7 +13,7 @@ from app.services.job.portrait.rules import (
     selection_row,
 )
 
-RULES_VERSION = "points-1"
+RULES_VERSION = "evidence-4"
 TIERS = ("preferred", "tag")
 
 
@@ -102,85 +102,162 @@ def scoring_rows(rows):
     ]
 
 
-def score_policy(
-    rows, previous=None, *, assignments=None, match_points=None, version=None
-):
-    eligible = scoring_rows(rows)
-    by_tier = [[r for r in eligible if r["tier"] == tier] for tier in TIERS]
-    split = _divide(100, [70, 20 if by_tier[0] else 0, 10 if by_tier[1] else 0])
-    defaults = {
-        str(r["id"]): points
-        for group, total in zip(by_tier, split[1:], strict=True)
-        for r, points in zip(group, _divide(total, [1] * len(group)), strict=True)
+def _definition(row, n):
+    semantic, key = identity(row)
+    return {
+        "requirement_id": str(row["id"]),
+        "label": row["label"],
+        "tier": row["tier"],
+        "semantic_digest": semantic,
+        "logical_key": key,
+        "sort_order": row.get("sort_order", n),
+        **(
+            {"source": row["source"], "check": row.get("check")}
+            if row["tier"] == "core"
+            else {}
+        ),
     }
-    items = []
-    for i, row in enumerate(eligible, 1):
-        semantic, key = identity(row)
-        items.append(
+
+
+def _bind(items, prior):
+    # First prefer exact bindings, then permit a bijective re-key on equivalent sources.
+    def pairs(entries):
+        return Counter((i["logical_key"], i["requirement_id"]) for i in entries)
+
+    if pairs(items) == pairs(prior):
+        old = {(i["logical_key"], i["requirement_id"]): i for i in prior}
+        return {
+            i["requirement_id"]: old[i["logical_key"], i["requirement_id"]]
+            for i in items
+        }
+    keys = Counter(i["logical_key"] for i in items)
+    if len(keys) == len(items) and keys == Counter(i["logical_key"] for i in prior):
+        old = {i["logical_key"]: i for i in prior}
+        return {i["requirement_id"]: old[i["logical_key"]] for i in items}
+    return None
+
+
+def _distinct(rows, duties):
+    """Imported duty echoes are evidence for that duty, never a second bonus."""
+    from app.services.job.portrait.duties import normalized
+
+    texts = {normalized(r["label"]) for r in duties}
+    for row in scoring_rows(rows):
+        if normalized(row["label"]) in texts:
+            continue
+        if (
+            row["kind"] == "responsibility_scope"
+            and any(
+                p.get("source_table") in {"job_duty", "job_work_content"}
+                for p in row.get("evidence", ())
+            )
+            and duties
+        ):
+            continue
+        yield row
+
+
+def score_policy(
+    rows,
+    previous=None,
+    *,
+    duties=(),
+    assignments=None,
+    checks=None,
+    match_points=None,
+    version=None,
+):
+    from app.services.job.portrait.duties import core_rows, normalized
+    from app.services.job.portrait.work_actions import primary_checks
+
+    duties = list(duties)
+    core = list(core_rows(duties))
+    soft = list(_distinct(rows, core))
+    eligible = [*core, *soft]
+    items = [_definition(row, n) for n, row in enumerate(eligible, 1)]
+    by_tier = [[i for i in items if i["tier"] == t] for t in ("core", *TIERS)]
+    title = (duties[0].get("job_title") if duties else None) or ""
+    for key in primary_checks(by_tier[0], title):
+        key["check"] = {**key["check"], "key_group": 1}
+    split = _divide(100, [70, 20 if by_tier[1] else 0, 10 if by_tier[2] else 0])
+    points = {}
+    for group, total in zip(by_tier, split, strict=True):
+        active = [i for i in group if i["tier"] != "core" or i.get("check")]
+        points.update(
             {
-                "requirement_id": str(row["id"]),
-                "label": row["label"],
-                "tier": row["tier"],
-                "semantic_digest": semantic,
-                "logical_key": key,
-                "sort_order": row.get("sort_order", i),
+                i["requirement_id"]: p
+                for i, p in zip(active, _divide(total, [1] * len(active)), strict=True)
             }
         )
     if version is None:
         version = previous["policy_version"] if previous else 0
-    state = "active"
-    if assignments is not None:
-        if (
-            set(assignments) != set(defaults)
-            or match_points is None
-            or match_points + sum(assignments.values()) != 100
-        ):
-            raise ValueError(
-                "分值条目必须一一对应当前画像可计分的条件，合计为 100 分。"
-            )
-        mode, values = "custom", assignments
-    elif previous and previous["policy_mode"] == "custom":
+    mode = "default"
+    pending = None
+    if previous and previous["policy_mode"] == "custom":
         mode = "custom"
-        before = previous["items"]
-        match_points = previous["match_points"]
-        old = {item["requirement_id"]: item["points"] for item in before}
-        key_pairs = lambda entries: Counter(
-            (i["logical_key"], i["requirement_id"]) for i in entries
-        )
-        if key_pairs(items) == key_pairs(before):
-            state = previous["state"]
-            values = old
-        elif (
-            previous["state"] == "active"
-            and len({x["logical_key"] for x in items}) == len(items)
-            and Counter(x["logical_key"] for x in items)
-            == Counter(x["logical_key"] for x in before)
+        prior = _bind(items, previous["items"])
+        if (
+            prior is None
+            or previous["state"] != "active"
+            or previous.get("rules_version") != RULES_VERSION
         ):
-            bound = {i["logical_key"]: i["points"] for i in before}
-            values = {i["requirement_id"]: bound[i["logical_key"]] for i in items}
-        else:
-            # Never assign old points to a different statement by display position.
-            state, values, match_points = "pending", defaults, split[0]
-    else:
-        mode, values, match_points = "default", defaults, split[0]
+            pending = "职责、条件或判定规则已变化，请重新确认逐项分值和关键组。"
+        # A rules upgrade requires confirmation. Preserve a still-bound
+        # custom draft, including intentionally removed default alternatives.
+        if prior is not None and previous["state"] == "active":
+            for item in items:
+                key = item["requirement_id"]
+                points[key] = prior[key]["points"]
+                if item["tier"] == "core":
+                    item["check"] = prior[key].get("check")
+    if assignments is not None:
+        mode, pending, points = "custom", None, assignments
+        expected = {i["requirement_id"] for i in items}
+        if (
+            set(points) != expected
+            or sum(points.values()) != 100
+            or any(type(v) is not int or v < 0 for v in points.values())
+        ):
+            raise ValueError("分值条目必须一一对应当前画像，非负整数合计 100 分。")
+        if not set(checks or {}) <= {i["requirement_id"] for i in by_tier[0]}:
+            raise ValueError("只能修改本岗核心职责的判据。")
+        for item in by_tier[0]:
+            item["check"] = (checks or {}).get(item["requirement_id"], item["check"])
     for item in items:
-        item["points"] = values[item["requirement_id"]]
-    totals = [sum(i["points"] for i in items if i["tier"] == tier) for tier in TIERS]
+        item["points"] = points.get(item["requirement_id"], 0)
+    totals = [sum(i["points"] for i in group) for group in by_tier]
+    keys = [i for i in by_tier[0] if (i["check"] or {}).get("key_group")]
+    if not totals[0] or not all(i["points"] for i in keys):
+        pending = "请为可举证的核心职责分配分值，选为重点的职责须有正分。"
+    elif any(i["points"] and not i["check"] for i in by_tier[0]):
+        pending = "请为有分值的核心职责设置可核实的动作和对象。"
+    elif assignments is not None and totals[0] != match_points:
+        pending = "岗位匹配度必须与核心职责小计一致。"
+    labels = [normalized(i["label"]) for i in items if i["points"]]
+    if len(labels) != len(set(labels)):
+        pending = "同一工作要求只能计分一次，请合并重复条件。"
+    if pending and assignments is not None:
+        raise ValueError(pending)
+    state = "pending" if pending else "active"
     conditions = digest(
-        sorted(identity(row) for row in rows if row.get("enabled", True))
+        [
+            sorted(identity(row) for row in rows if row.get("enabled", True)),
+            sorted((i["logical_key"], digest(i["check"])) for i in by_tier[0]),
+        ]
     )
     return {
         "version": version,
         "mode": mode,
         "state": state,
-        "match_points": match_points,
-        "preferred_points": totals[0],
-        "bonus_points": totals[1],
+        "pending_reason": pending,
+        "match_points": totals[0],
+        "preferred_points": totals[1],
+        "bonus_points": totals[2],
         "items": items,
         "rules_version": RULES_VERSION,
         "condition_digest": conditions,
         "policy_digest": digest(
-            [RULES_VERSION, conditions, mode, state, match_points, items]
+            [RULES_VERSION, conditions, mode, state, totals[0], items]
         ),
     }
 

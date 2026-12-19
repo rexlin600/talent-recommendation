@@ -95,6 +95,17 @@ class RecommendationProject(ApiModel):
     status: JobStatus = Field(description="岗位当前招聘状态")
     ready: bool = Field(description="岗位是否已具备推荐所需的生效画像")
     latest_window_id: RecordId | None = Field(description="最近一次推荐窗口标识")
+    content_rev: int | None = Field(None, description="当前可见内容的修订号")
+    has_new: bool = Field(False, description="当前访问者有尚未查看的推荐内容")
+    recommended_count: int | None = Field(
+        default=None, ge=0, description="当前岗位版本最近一次已发布的推荐展示人数"
+    )
+    recommendation_count_at: str | None = Field(
+        default=None, description="最近一次已发布推荐人数的计算时间"
+    )
+    recommendation_count_partial: bool = Field(
+        False, description="人数来自部分结果，未完成的来源不计入"
+    )
 
 
 class RecommendationCriterion(ApiModel):
@@ -214,9 +225,6 @@ class RecommendationProfileSummary(ApiModel):
         default=None, description="期望城市对应的地区知识库标准名称"
     )
     expected_industry: str | None = Field(default=None, description="期望行业")
-    expected_function: str | None = Field(
-        default=None, description="简历所述期望职能名称"
-    )
     job_search_status: Literal[1, 2, 3] | None = Field(
         default=None, description="求职状态 0 未知、1 求职中、2 在看机会、3 暂不考虑"
     )
@@ -227,7 +235,6 @@ class RecommendationProfileSummary(ApiModel):
         default_factory=list, description="已采纳经历中的任职公司"
     )
     positions: list[str] = Field(default_factory=list, description="相关任职岗位")
-    functions: list[str] = Field(default_factory=list, description="已归一的职能集合")
 
 
 class SemanticSegmentHit(ApiModel):
@@ -350,8 +357,8 @@ class PrefilterReason(ApiModel):
 class RecommendationFunnel(ApiModel):
     """推荐各阶段的去重人数、召回通道和耗时。"""
 
-    funnel_version: Literal["parallel-4"] | None = Field(
-        None, description="四组八路口径，未声明时沿用旧窗口统计"
+    funnel_version: Literal["rules-6", "rules-7"] | None = Field(
+        None, description="三组六路口径，未声明时沿用旧窗口统计"
     )
     overall: FunnelSlice | None = Field(None, description="所有路合并后的全局漏斗")
     groups: list[FunnelSlice] = Field(
@@ -509,6 +516,9 @@ class LiveRecommendationPage(RecommendationWindow):
 
     run_id: RunId | None = Field(
         None, description="本次完整计算的批次编号，区别于当页回执"
+    )
+    content_rev: int | None = Field(
+        None, description="实际展示完成后可确认的内容修订号"
     )
     generated_at: str | None = Field(None, description="本批生成时间，含时区")
     policy_version: int | None = Field(None, description="本批使用的岗位评分版本")

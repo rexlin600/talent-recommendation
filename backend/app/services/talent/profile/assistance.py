@@ -17,7 +17,7 @@ from app.common.util.resume_contact_mask import ResumeContactMask
 from app.common.util.resume_text_util import resume_lookup_key
 from app.core.config import Settings
 from app.exception.errors import MissingSetting
-from app.prompts.talent import read_prompt
+from app.prompts.talent import label_prompt, read_prompt
 from app.schemas.common.model import ApiModel
 from app.schemas.talent.profile_assistance import (
     AssistanceEvidence,
@@ -25,6 +25,7 @@ from app.schemas.talent.profile_assistance import (
     AssistanceRun,
     ProfileAssistance,
 )
+from app.services.talent.profile.label_tasks import TruncatedResponse, run_tasks
 from app.services.talent.profile.semantics import (
     MAX_TOKENS,
     prepare_experience_semantics,
@@ -53,7 +54,6 @@ _OUTCOME_FIELDS = {"work_achievements", "project_achievements"}
 _CATALOG_LABELS = {
     "industry": "行业",
     "position": "岗位",
-    "function": "职能",
     "skill": "技能",
 }
 _MAPPING_REASONS = {
@@ -68,10 +68,6 @@ _PROVIDER_ERRORS = (
     KeyError,
     IndexError,
 )
-
-
-class _ResponseTruncated(ValueError):
-    pass
 
 
 class _ConflictDraft(ApiModel):
@@ -267,13 +263,35 @@ class ProfileAssistanceService:
     def signature(self):
         return {"model": self.model, "prompts": self.prompt_versions}
 
+    def label_signature(self):
+        if not (
+            self.settings.talent_profile_model_enabled
+            and self.settings.talent_profile_labels_model_enabled
+        ):
+            return None
+        return sha256(read_prompt("labels").encode()).hexdigest()[:16]
+
+    def generate_labels(self, frozen, *, previous=None):
+        labels, tasks = run_tasks(frozen, self._request, previous=previous)
+        # A repaired publication can contain work from different prompts.
+        # Keep the provenance of already-complete runs unchanged.
+        for key, run in tasks.items():
+            if run.get("requests") and (
+                not previous or previous[key]["status"] == "partial"
+            ):
+                run["prompt"] = self.label_signature()
+        return labels, tasks
+
     def _request(self, task, payload, max_tokens):
+        prompt = (
+            label_prompt(payload["task"]) if task == "labels" else read_prompt(task)
+        )
         with httpx.Client(
             transport=self.transport, trust_env=False, follow_redirects=False
         ) as http:
             raw, finish = BailianClient(self.settings, http).chat_json(
                 [
-                    {"role": "system", "content": read_prompt(task)},
+                    {"role": "system", "content": prompt},
                     {
                         "role": "user",
                         "content": request_payload(payload),
@@ -285,7 +303,7 @@ class ProfileAssistanceService:
                 operation=task,
             )
         if finish == "length":
-            raise _ResponseTruncated("Model response exceeded the output budget")
+            raise TruncatedResponse("Model response exceeded the output budget")
         if not raw:
             raise ValueError("Incomplete model response")
         return raw
@@ -298,7 +316,7 @@ class ProfileAssistanceService:
                 min(MAX_TOKENS * len(episodes), _MAX_EXPERIENCE_BATCH_OUTPUT_TOKENS),
             )
             matched = validate_experience_response(raw, episodes, safe_text=_safe_text)
-        except (_ResponseTruncated, httpx.HTTPStatusError) as error:
+        except (TruncatedResponse, httpx.HTTPStatusError) as error:
             if isinstance(
                 error, httpx.HTTPStatusError
             ) and not _is_context_length_error(error.response):

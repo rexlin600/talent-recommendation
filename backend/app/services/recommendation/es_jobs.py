@@ -78,7 +78,7 @@ def _search(store, **options):
     return page["hits"]
 
 
-def list_projects(store, params):
+def list_projects(store, params, *, with_counts=False):
     query = {"bool": {"filter": _filters(store, params.search)}}
     # Keep arbitrarily large page numbers below ES's default result window.
     offset, limit, after = params.offset, params.page_size, None
@@ -100,14 +100,25 @@ def list_projects(store, params):
     page = _search(
         store,
         query=query,
-        source_includes=["project"],
+        source_includes=(
+            ["project", "portrait_token", "policy_version", "lexicon_version"]
+            if with_counts
+            else ["project"]
+        ),
         track_total_hits=True,
         size=limit,
         from_=offset,
         sort=[{"job_id": "desc"}],
         search_after=after,
     )
-    return [hit["_source"]["project"] for hit in page["hits"]], page["total"]["value"]
+    documents = [hit["_source"] for hit in page["hits"]]
+    if with_counts:
+        from app.services.recommendation.receipts import with_counts as counts_for
+
+        rows = counts_for(store, documents)
+    else:
+        rows = [item["project"] for item in documents]
+    return rows, page["total"]["value"]
 
 
 def list_jobs(store, search):

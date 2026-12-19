@@ -45,7 +45,6 @@ SETTINGS = Settings(
     knowledge_model_review_enabled=True,
     knowledge_review_model="primary",
     knowledge_verify_model="second",
-    knowledge_arbitration_model="third",
 )
 
 
@@ -285,13 +284,13 @@ class TermContracts(TestCase):
             ("", "length"),
             *((json.dumps({"decisions": pair}), "stop") for pair in opinions),
         ]
-        result = ask(client, "", "arbitrate", {"groups": groups, "opinions": opinions})
+        result = ask(client, "", "verify", {"groups": groups, "purpose": "resolve"})
         self.assertEqual(set(result), {2, 6})
-        for call, group, pair in zip(
-            client.chat_json.call_args_list[1:], groups, opinions, strict=True
+        for call, group in zip(
+            client.chat_json.call_args_list[1:], groups, strict=True
         ):
             sent = json.loads(call.args[0][1]["content"])
-            self.assertEqual((sent["groups"], sent["opinions"]), ([group], [pair]))
+            self.assertEqual((sent["groups"], sent["purpose"]), ([group], "resolve"))
 
     def test_non_skill_catalog_echo_does_not_create_a_skill_type(self):
         client = Mock()
@@ -390,8 +389,14 @@ class TermContracts(TestCase):
     def test_judge_verifies_new_concepts_and_discards_disputed_relationship(self):
         payload = {
             "catalog": "skill",
-            "label": "SQL Server",
-            "groups": [{"group": 1, "role": ["mention"]}],
+            "groups": [
+                {
+                    "group": 1,
+                    "label": "SQL Server",
+                    "role": ["mention"],
+                    "canCreate": True,
+                }
+            ],
         }
         with patch(
             "app.services.knowledge.model_review.ask",
@@ -406,25 +411,28 @@ class TermContracts(TestCase):
             )
             self.assertEqual((v.action, v.related), ("CREATE", None))
 
-    def test_no_global_disputed_alias_even_after_search(self):
+    def test_a_model_alias_cannot_expand_scope_or_trigger_an_extra_request(self):
         payload = {
             "catalog": "skill",
-            "label": "PS",
-            "groups": [{"group": 1, "role": ["mention"]}],
+            "groups": [
+                {
+                    "group": 1,
+                    "label": "PS",
+                    "role": ["mention"],
+                    "options": [{"ref": "1"}],
+                }
+            ],
         }
-        answers = [
-            {1: verdict("ALIAS", target="1")},
-            {1: verdict("UNCERTAIN")},
-            {1: verdict("ALIAS", target="1")},
-        ]
         with (
-            patch("app.services.knowledge.model_review.ask", side_effect=answers),
             patch(
-                "app.services.knowledge.model_review.search", return_value=None
-            ) as search,
+                "app.services.knowledge.model_review.ask",
+                return_value={1: verdict("ALIAS", target="1")},
+            ) as calls,
+            patch("app.services.knowledge.model_review.search") as search,
         ):
-            self.assertEqual(adjudicate(SETTINGS, payload)[1].action, "UNCERTAIN")
-            search.assert_called_once()
+            self.assertEqual(adjudicate(SETTINGS, payload)[1].action, "BIND")
+            calls.assert_called_once()
+            search.assert_not_called()
 
     def test_failure_and_disabled_model_do_not_become_rejections(self):
         term = Term("skill", "CAD", (ROW,))

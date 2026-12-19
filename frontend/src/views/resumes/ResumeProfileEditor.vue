@@ -14,6 +14,8 @@ const props = defineProps<{
   dictionaryLabels?: ResumeDetail['dictionaryLabels']
   unmatchedFields?: ReadonlySet<string>
   applicationHeaderIntentIndexes?: number[]
+  educationWorkIndexes?: number[]
+  languageProofs?: ResumeDetail['originalDisclosures']
 }>()
 const populated = computed(() => readResumeSections(props.modelValue, props))
 </script>
@@ -25,6 +27,7 @@ const populated = computed(() => readResumeSections(props.modelValue, props))
     :all-fields="includeArchiveFields"
     :start-adding-tag="startAddingTag"
     :skill-evidence-count="skillEvidenceCount"
+    :language-proofs="languageProofs"
   >
     <template v-if="$slots.identity" #identity><slot name="identity" /></template>
     <template v-if="$slots['chapter-action']" #chapter-action="{ chapter }"

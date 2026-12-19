@@ -21,7 +21,7 @@ _DUTY_CONFLICTS = (
     (r"党建|党务|宣传", r"党建|党务|宣传|党群|新媒体", "资产权证管理"),
     (r"软件|数据开发|大数据|算法", r"软件|开发|数据|算法|代码", "光伏电站运维"),
 )
-_PROJECT_EXPERIENCE = {"experience", "role", "industry", "function", "project"}
+_PROJECT_EXPERIENCE = {"experience", "role", "industry", "project"}
 
 
 def _notice(kind, message, *lines, requirement_id=None):

@@ -191,10 +191,6 @@ class OccupationalExperience(ApiModel):
     project: str | None = Field(default=None, description="项目名称")
     position: str | None = Field(default=None, description="岗位名称")
     position_code: str | None = Field(default=None, description="标准职位编码")
-    function_name: str | None = Field(
-        default=None, description="该段经历所述的实际职能名称"
-    )
-    function_code: str | None = Field(default=None, description="标准职能编码")
     role: str | None = Field(default=None, description="本人在项目中的角色")
     employment_type: Literal[1, 2, 3, 4, 5] | None = Field(
         default=None,
@@ -241,9 +237,6 @@ class OccupationalExperience(ApiModel):
     )
     position_candidates: list[ExperienceConfidenceCandidate] = Field(
         default_factory=list, description="可能匹配的标准职位"
-    )
-    function_candidates: list[ExperienceClassificationCandidate] = Field(
-        default_factory=list, description="可供核验的职能候选"
     )
     skill_candidates: list[ExperienceClassificationCandidate] = Field(
         default_factory=list, description="待核验的技能候选"
@@ -365,7 +358,6 @@ class OccupationalIntent(ApiModel):
     """不可跨组选取的求职意向组合。"""
 
     role: IntentConcept | None = Field(default=None, description="本人在项目中的角色")
-    function: IntentConcept | None = Field(default=None, description="职能名称")
     location: IntentLocation | None = Field(
         default=None, description="本组求职意向期望的工作地点"
     )

@@ -34,13 +34,13 @@ from app.services.recommendation.relevance import (
 )
 from app.services.talent.profile.practice_labels import responsibility_practices
 
-OCCUPATIONAL_INDEX_VERSION = 4
+OCCUPATIONAL_INDEX_VERSION = 5
 # SQL also stores these keys in BINARY(32). Keep the same wire format while
 # allowing ES to retrieve source-grounded phrases as an independent lexical lane.
 PRACTICE_PREFIX = b"practice-v2:".hex()
 _DIMENSIONS = ("position", "industry", "work_content")
 _TYPES = {
-    "position": ("role", "function"),
+    "position": ("role",),
     "industry": ("industry", "business_domain"),
 }
 _PREFIX = re.compile(_PRACTICE_PREFIX)
@@ -126,15 +126,15 @@ def posting_tokens(portrait) -> Tokens:
     for episode in occupation.experiences:
         if episode.historical or episode.source.source_type not in _EXPERIENCE_TABLES:
             continue
-        for name in (episode.position, episode.role, episode.function_name):
+        for name in (episode.position, episode.role):
             if name:
                 _titles(positions, name)
                 _literal_titles(positions, name)
                 positions.add(_token("literal", norm(name)))
-        for code in (episode.position_code, episode.function_code):
+        for code in (episode.position_code,):
             if code:
                 positions.add(_token("concept", code))
-        for claim in (*episode.position_candidates, *episode.function_candidates):
+        for claim in episode.position_candidates:
             if (
                 claim.relationship in {"owned_role", "stated_role"}
                 and claim.concept_code
@@ -143,10 +143,6 @@ def posting_tokens(portrait) -> Tokens:
                 positions.update(
                     _token("title", term) for term in job_title_terms(claim.name)
                 )
-        if episode.responsibilities or episode.activity:
-            # Free-text function conditions can be verified via regexes even
-            # without a named title. Only query this bound for such conditions.
-            positions.add(_token("has", "function-statement"))
         for claim in episode.industries:
             if claim.relationship in {
                 "work_industry",
@@ -230,8 +226,6 @@ def _condition(out, criterion, dimension):
         for stem in stems:
             _industry_evidence(tokens, stem, None)
     else:
-        if criterion.kind == "function" and not criterion.inferred_duties:
-            tokens.add(_token("has", "function-statement"))
         if pair := re.fullmatch(r"(.{2,18})行业(.{1,16})", subject):
             stems.add(pair[2])
         stems.update(

@@ -269,7 +269,6 @@ def build_occupational_target(archive, requirements, standard_industry=None):
                 for action in standard_work_activities(label):
                     add("work_content", action, proof)
             elif term["kind"] in {
-                "function",
                 "experience",
                 "project",
                 "responsibility_scope",

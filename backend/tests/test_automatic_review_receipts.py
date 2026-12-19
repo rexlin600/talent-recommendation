@@ -146,7 +146,7 @@ class AutomaticReviewReceiptTests(TestCase):
             patch.object(operations, "current_lexicon_version", return_value=1),
             patch.object(operations, "CatalogIndex"),
             patch.object(operations, "role_reader"),
-            patch.object(operations, "decide", side_effect=error) as judge,
+            patch.object(operations, "prepare", side_effect=error) as judge,
             patch.object(operations, "save") as save,
             patch.object(
                 operations,
@@ -161,7 +161,7 @@ class AutomaticReviewReceiptTests(TestCase):
             save.assert_not_called()
             result = operations.review(engine, settings, terms=("synthetic",))
             self.assertEqual(result["retry"], 1)
-            self.assertEqual(judge.call_count, 2)
+            judge.assert_called_once()
             save.assert_called_once()
             records = save.call_args.args[1]
             self.assertEqual(len(records), 1)

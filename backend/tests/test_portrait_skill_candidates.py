@@ -95,6 +95,14 @@ class SkillPublicationMySQLTests(unittest.TestCase):
             {"name": name},
         ).scalar()
 
+    def test_only_the_tool_name_is_published(self):
+        self.publish("talent", "嗯嗯")
+        self.assertIsNone(self.reference("嗯嗯"))
+        original = "那个" + self.name + "呀"
+        self.publish("talent", original)
+        self.assertIsNotNone(self.reference(self.name))
+        self.assertIsNone(self.reference(original))
+
     def test_unlinked_pending_term_can_be_reviewed_without_propagating_to_profiles(self):
         label = "无来源技能候选" + uuid4().hex[:10]
         code = concept_code("skill", label)
@@ -284,6 +292,14 @@ class SkillPublicationMySQLTests(unittest.TestCase):
                 ),
                 2,
             )
+        # Current drafts have a worker. Only an explicit catalog decision
+        # removes them from that path without settling the occurrences.
+        for status, count in (("pending", 2), ("manual", 0)):
+            page = desk.envelope(desk.client.get(
+                "/v1/knowledge/operations/sources",
+                params={"catalog": "skill", "status": status, "candidateReference": code},
+            ))
+            self.assertEqual(page["total"], count)
         common_filters = {"catalog": "skill", "state": 3, "reference": code, "origin": 3}
         evidence_page = desk.envelope(desk.client.get(
             "/v1/knowledge/management/directory",

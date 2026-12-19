@@ -40,7 +40,10 @@ export function recordWindowFeedback<F extends { id: string }>(
     row.feedback = [...(row.feedback ?? []), record]
 }
 
+export const candidatePageSize = 10
+const windowLimit = 200
+
 export function candidatePageNumber(value: unknown) {
   const n = typeof value === 'string' && /^[1-9]\d*$/.test(value) ? Number(value) : 1
-  return Math.min(n, 25)
+  return Math.min(n, Math.ceil(windowLimit / candidatePageSize))
 }

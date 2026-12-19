@@ -109,6 +109,7 @@ class JobAPIMySQLTests(unittest.TestCase):
     def setUp(self):
         settings = Settings(
             database_url=os.environ["RESUME_WORKFLOW_TEST_URL"],
+            recommendation_es_prefix=None,
             resume_data_key=Fernet.generate_key().decode(),
             job_portrait_model_enabled=False,
             job_parser_cloud_enabled=False,

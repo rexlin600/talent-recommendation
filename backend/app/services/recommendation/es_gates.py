@@ -33,7 +33,7 @@ from app.services.talent.profile.facet_projection import PublishedMatchFacts
 
 # Bump on changes to the predicates or their evidence semantics. Old editions
 # keep their normal live check while the projections are republished.
-GATE_VERSION = 5
+GATE_VERSION = 6
 _STAGES = {
     "实习生": "intern",
     "应届生": "graduate",
@@ -63,15 +63,20 @@ def _probe(facts, rules, day):
         strict=True,
         work_evidence=facts.work_evidence,
     )
-    return {
+    # Missing evidence may fail the final gate. Only an evidenced contradiction
+    # can safely remove an otherwise relevant person before a lane is capped.
+    gaps = {
         r.requirement_id
         for r in results
-        if (
-            r.state == "gap" and has_source_evidence(r.evidence)
-            if r.facet_code == "BASIC.STAGE"
-            else qualification_decision([r]) != RecommendationDecision.ELIGIBLE
-        )
+        if r.state == "gap" and has_source_evidence(r.evidence)
     }
+    failures = gaps | {
+        r.requirement_id
+        for r in results
+        if r.facet_code != "BASIC.STAGE"
+        and qualification_decision([r]) != RecommendationDecision.ELIGIBLE
+    }
+    return failures, gaps
 
 
 _STAGE_RULES = {
@@ -160,7 +165,7 @@ def gate_projection(
     """Compile only job-independent negatives and conservative upper bounds."""
     denied = set()
     doc = {"gate_version": GATE_VERSION}
-    failures = _probe(
+    failures, gaps = _probe(
         facts, [*_PROBES.values(), *(rule for _, rule in templates)], today
     )
     denied.update(token for token, rule in templates if rule.requirement_id in failures)
@@ -176,6 +181,8 @@ def gate_projection(
                 doc[f"gate_{key}_from"] = date(today.year + 1, 1, 1).isoformat()
         else:
             denied.add(key)
+            if key in _DEGREE_RULES and rule.requirement_id in gaps:
+                denied.add(f"gap_{key}")
     if facts.total_work_months is None or not has_source_evidence(facts.work_evidence):
         denied.add("months")
     else:
@@ -477,6 +484,18 @@ def _versioned(denials):
             }
         }
     ]
+
+
+def degree_conflicts(criteria):
+    """A coarse level can disprove a higher minimum without proving its own."""
+    return _versioned(
+        [
+            f"gap_degree_{minimum}"
+            for rule in _independent(criteria)
+            for field, op, minimum in basic_bounds(rule)
+            if field == "education_level" and op == "lt"
+        ]
+    )
 
 
 def reject_queries(criteria, today: date, *, reasons=None) -> list[dict]:

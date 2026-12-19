@@ -67,6 +67,19 @@ _GENERIC = {
 }
 
 
+def recall_tie(owner):
+    """Stable non-negative BIGINT, independent of personal traits and profile edits."""
+    return (
+        int.from_bytes(sha256(f"recall-order-1/{owner}".encode()).digest()[:8], "big")
+        >> 1
+    )
+
+
+def position_key(text):
+    """Shared original-name equality for both sides of a job query."""
+    return re.sub(r"\s+", "", normalize("NFKC", text)).casefold()
+
+
 def clean_text(text):
     return mask_credential_identifiers(_CONTACT.text(text or ""))
 

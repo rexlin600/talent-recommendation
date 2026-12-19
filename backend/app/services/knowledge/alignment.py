@@ -31,23 +31,6 @@ class LocalRanker(Protocol):
     ) -> tuple[str, ...]: ...
 
 
-# These activities suggest a broader function, never an equivalent qualification.
-_ACTIVITY_PARENTS = {
-    "客户投诉处理": "客户服务",
-    "售后服务": "客户服务",
-    "客诉处理": "客户服务",
-    "客户关系维护": "客户成功与服务",
-    "渠道开发": "渠道销售",
-    "渠道拓展": "渠道销售",
-    "经销商开发": "渠道销售",
-    "保险销售": "客户销售",
-    "客户开发": "客户销售",
-    "客户拜访": "客户销售",
-    "测试用例编写": "软件测试",
-    "缺陷跟踪": "软件测试",
-}
-
-
 def grams(value):
     return frozenset(value[i : i + 2] for i in range(len(value) - 1))
 
@@ -75,10 +58,6 @@ class Vocabulary:
         self, catalog, phrase, qualifiers=(), *, model: LocalRanker | None = None
     ):
         query = key(phrase)
-        if catalog == "function" and query in _ACTIVITY_PARENTS:
-            matches = self.canonical.get(_ACTIVITY_PARENTS[query], set())
-            if len(matches) == 1:
-                return next(iter(matches))
         tokens = grams(query)
         if not tokens or len(query) > 96:
             return None

@@ -16,6 +16,8 @@ from app.services.recommendation.kb_projection import (
     normalize_job,
     normalize_occupations,
     normalize_people,
+    title_hint,
+    work_recall_hints,
 )
 from app.services.recommendation.occupational_index import posting_tokens, query_tokens
 from app.services.recommendation.relevance import occupation_relevance
@@ -35,7 +37,6 @@ def published(**overrides):
         "kind": "work",
         "historical": False,
         "position": "拓客专员",
-        "function_name": "渠道开拓",
         "industries": [
             {
                 "relationship": "employer_industry",
@@ -76,7 +77,7 @@ class KBProjectionTests(unittest.TestCase):
         self.addCleanup(engine.dispose)
         self.db = self.enterContext(engine.connect())
         run = self.db.exec_driver_sql
-        for name in ("position", "function", "industry", "skill"):
+        for name in ("position", "industry", "skill"):
             run(
                 f"CREATE TABLE kb_{name} (id INTEGER PRIMARY KEY, concept_code, "
                 "concept_name, aliases, state DEFAULT 1, is_deleted DEFAULT 0, "
@@ -89,8 +90,6 @@ class KBProjectionTests(unittest.TestCase):
         run("""INSERT INTO kb_position (concept_code,concept_name,aliases) VALUES
             ('P','业务代表','["拓客专员","销售顾问","经理"]'),
             ('P2','营销主管','["销售顾问","业务代表"]')""")
-        run("""INSERT INTO kb_function (concept_code,concept_name,aliases) VALUES
-            ('F','渠道拓展','["渠道开拓"]')""")
         run("""INSERT INTO kb_industry (concept_code,concept_name,aliases,state) VALUES
             ('I','酒类','["酒业","白酒行业"]',1),
             ('I2','饮料','["饮品"]',1),
@@ -123,6 +122,50 @@ class KBProjectionTests(unittest.TestCase):
             responsibilities=["开发餐饮、便利店渠道客户", "临期酒回收", "客情维护"],
         )
         self.db.commit()
+
+    def test_retrieval_hints_cannot_resolve_a_different_job_or_override_a_fact(self):
+        def lookup(kind):
+            return catalog(self.db, kind)
+
+        self.assertEqual(title_hint(lookup, "拓客专员（营销主管）"), "P")
+        self.assertEqual(title_hint(lookup, "业务代表-深圳", "深圳市"), "P")
+        self.assertIsNone(title_hint(lookup, "业务代表-深圳", "上海市"))
+        self.assertIsNone(title_hint(lookup, "销售顾问-深圳", "深圳"))
+        self.assertIsNone(title_hint(lookup, "助理（业务代表）"))
+        self.assertIsNone(title_hint(lookup, "业务代表（实习）"))
+        self.assertIsNone(title_hint(lookup, "业务代表"))
+        original = {
+            "kind": "work",
+            "position": "拓客专员（营销主管）",
+            "company": "示例餐饮有限公司",
+        }
+        work = original.copy()
+        work_recall_hints(work, lookup)
+        self.assertEqual(
+            work,
+            original | {"position_hint_code": "P", "employer_industry_hint_code": "C"},
+        )
+        for extra in (
+            {"kind": "project"},
+            {"matching": {"historical": True}},
+            {"position": "外包顾问"},
+            {"department": "驻场业务"},
+            {"company": "示例餐饮有限公司客户方"},
+            {"employer_industry_codes": ["I"]},
+            {
+                "matching": {
+                    "industries": [
+                        {"relationship": "work_industry", "name": "未归一行业"}
+                    ]
+                }
+            },
+        ):
+            unit = original | extra
+            work_recall_hints(unit, lookup)
+            self.assertNotIn("employer_industry_hint_code", unit, extra)
+        occupied = original | {"position_code": "P2"}
+        work_recall_hints(occupied, lookup)
+        self.assertNotIn("position_hint_code", occupied)
 
     def test_catalog_only_graph_is_frozen_into_job_inputs(self):
         refs = [("industry", "I"), ("position", "P")]
@@ -226,9 +269,7 @@ class KBProjectionTests(unittest.TestCase):
         original = published()
         person = normalize_people(self.db, {1: (original, None)})[1][0]
         experience = person.occupational_facts.experiences[0]
-        self.assertEqual(
-            (experience.position_code, experience.function_code), ("P", "F")
-        )
+        self.assertEqual(experience.position_code, "P")
         self.assertEqual(experience.industries[0].concept_code, "I")
         self.assertEqual(experience.industries[0].evidence, "公司所在行业为酒业")
         self.assertIsNone(original.occupational_facts.experiences[0].position_code)
@@ -243,7 +284,7 @@ class KBProjectionTests(unittest.TestCase):
         )
         person = published()
         normalize_people(self.db, {k: (person, None) for k in range(50)})
-        self.assertEqual(len(reads), 3)
+        self.assertEqual(len(reads), 2)
         positions = catalog(self.db, "position")
         self.assertEqual(positions.resolve("业务代表"), "P")
         self.assertIsNone(positions.resolve("经理"))
@@ -345,7 +386,7 @@ class KBProjectionTests(unittest.TestCase):
         )
         for owner in range(2, 7):
             self.assertFalse(projected[owner]["practice_refs"], owner)
-        off = {"kind": "function", "label": "客户拓展", "use_recall": False}
+        off = {"kind": "responsibility_scope", "label": "客户拓展", "use_recall": False}
         self.assertEqual(
             job_hints(self.db, 7, self.job, [off], [])["practice_refs"],
             ["duty:客户关系维护"],

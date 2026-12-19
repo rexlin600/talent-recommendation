@@ -1,7 +1,7 @@
 """Publish auditable skill proposals along with each new job or talent portrait."""
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from hashlib import sha256
 
 from sqlalchemy import delete, or_, select, update
@@ -10,6 +10,7 @@ from sqlalchemy.dialects.mysql import insert
 from app.common.util.knowledge_code import concept_code
 from app.common.util.resume_profile_util import redact_resume_text
 from app.common.util.resume_text_util import resume_lookup_key
+from app.common.util.term_text import is_question, term_text
 from app.dao.knowledge.catalog import catalog_table
 from app.models.knowledge import ops_kb_mapping_occurrence as occurrence
 from app.services.knowledge.mentions import extract_mentions
@@ -17,6 +18,26 @@ from app.services.knowledge.ops_occurrence import sync as sync_operations
 from app.services.knowledge.skill_terms import DENIAL
 from app.services.resume.dictionary import _catalog_entries
 from app.services.talent.profile.dimensions import skill_mentions
+from app.services.talent.profile.practice_labels import generic_activity
+
+CLOSED_DRAFT = "kb-judge-closed"
+
+
+def reopen_generated_draft(connection, code):
+    """An automatic closure can be reversed. A curator's disablement cannot."""
+    _, kb, _ = catalog_table("skill")
+    return connection.execute(
+        update(kb)
+        .where(
+            kb.c.concept_code == code,
+            kb.c.state == 2,
+            kb.c.origin == 3,
+            kb.c.updated_by == CLOSED_DRAFT,
+            kb.c.catalog_revision == 0,
+            kb.c.is_deleted == 0,
+        )
+        .values(state=3, updated_by=kb.c.created_by)
+    ).rowcount
 
 
 @dataclass(frozen=True)
@@ -57,7 +78,7 @@ def _observations(label, kind, source, quote, *, declared=False):
                 clean,
                 re.IGNORECASE,
             )
-            if not name or DENIAL.search(clean):
+            if not name or DENIAL.search(clean) or is_question(clean):
                 continue
             index = name.start()
         start = max(0, index - 70)
@@ -98,7 +119,30 @@ def job_skill_observations(occurrences, segments=()):
         yield from _observations(segment.text, None, source, segment.text)
 
 
-def talent_skill_observations(frozen, talent_semantics=None):
+def talent_skill_observations(frozen, talent_semantics=None, *, labels=()):
+    """Keep candidate types grounded in that row. A model label alone cannot create a global skill."""
+    types = {
+        (
+            f"{label.clip.table}.{label.clip.record}",
+            resume_lookup_key(label.name),
+        ): label.kind.upper()
+        for label in labels
+        if label.method == "RULE" and label.catalog == "skill"
+    }
+    for item in _talent_observations(frozen, talent_semantics):
+        if item.source.startswith(
+            ("resume_work_experience.", "resume_project_experience.")
+        ):
+            if generic_activity(item.name):
+                continue
+            source = ".".join(item.source.split(".")[:2])
+            kind = types.get((source, resume_lookup_key(item.name)))
+            if kind and item.kind != kind:
+                item = replace(item, kind=kind)
+        yield item
+
+
+def _talent_observations(frozen, talent_semantics):
     facts = frozen["facts"]
     for row in facts.get("resume_skill", ()):
         label = row.get("skill_name")
@@ -165,7 +209,7 @@ def _existing(connection, kb, rows):
     # Normalized names share a deterministic code, even when the first input
     # differs in case from a later occurrence. Lock until its source is linked.
     return connection.execute(
-        select(kb.c.concept_name, kb.c.concept_code, kb.c.state)
+        select(kb.c.concept_name, kb.c.concept_code, kb.c.state, kb.c.updated_by)
         .where(
             kb.c.is_deleted == 0,
             or_(
@@ -181,7 +225,12 @@ def publish_skill_candidates(connection, subject, owner, observations, actor):
     """Run under the subject's publication lock. The catalog's name is globally unique."""
     evidence = {}
     for item in observations:
-        key = resume_lookup_key(item.name)
+        name = term_text(item.name)
+        if not name:
+            continue
+        if name != item.name:
+            item = replace(item, name=name)
+        key = resume_lookup_key(name)
         evidence.setdefault(key, item)
     spec, kb, _ = catalog_table("skill")
     refs = {}
@@ -211,13 +260,17 @@ def publish_skill_candidates(connection, subject, owner, observations, actor):
         ]
         # Both a name collision and a repeated normalized code preserve the first
         # review decision. Never reset a disabled or approved entry on regeneration.
-        for name, code, state in _existing(connection, kb, rows):
-            refs[resume_lookup_key(name)] = {code} if state != 2 else set()
+        for name, code, state, by in _existing(connection, kb, rows):
+            refs[resume_lookup_key(name)] = (
+                {code} if state != 2 or by == CLOSED_DRAFT else set()
+            )
         missing = [r for r in rows if resume_lookup_key(r["concept_name"]) not in refs]
         if missing:
             connection.execute(insert(kb).on_duplicate_key_update(id=kb.c.id), missing)
-            for name, code, state in _existing(connection, kb, missing):
-                refs[resume_lookup_key(name)] = {code} if state != 2 else set()
+            for name, code, state, by in _existing(connection, kb, missing):
+                refs[resume_lookup_key(name)] = (
+                    {code} if state != 2 or by == CLOSED_DRAFT else set()
+                )
             # A key collision must not silently drop a mention or bind it to a different skill.
             if any(
                 resume_lookup_key(row["concept_name"]) not in refs for row in missing
@@ -269,6 +322,24 @@ def publish_skill_candidates(connection, subject, owner, observations, actor):
     # A catalog-only review never settles a prior occurrence. On the next
     # identical publication keep the occurrence at its old path too, even if
     # the vocabulary now resolves that spelling to another approved code.
+    reviewed_codes = {
+        row["reference"]
+        for row in previous.values()
+        if row.get("auto_revision") and row["reference"] and row["status"] == "mapped"
+    }
+    current_targets = (
+        set(
+            connection.scalars(
+                select(kb.c.concept_code).where(
+                    kb.c.concept_code.in_(reviewed_codes),
+                    kb.c.state == 1,
+                    kb.c.is_deleted == 0,
+                )
+            )
+        )
+        if reviewed_codes
+        else set()
+    )
     preserved = set()
     for path, row in list(previous.items()):
         key = row["term_key"]
@@ -277,6 +348,8 @@ def publish_skill_candidates(connection, subject, owner, observations, actor):
             item is not None
             and (
                 row["review_id"] is not None
+                or row.get("auto_revision")
+                and row["reference"] in current_targets
                 or row["status"] in ("pending", "manual", "deferred")
             )
             and row["source_field"] == item.source
@@ -290,6 +363,8 @@ def publish_skill_candidates(connection, subject, owner, observations, actor):
             continue
         skill = states.get(code)
         if skill is None:
+            continue
+        if skill.state == 2 and not reopen_generated_draft(connection, code):
             continue
         path = "mention." + code
         prior = previous.pop(path, None)

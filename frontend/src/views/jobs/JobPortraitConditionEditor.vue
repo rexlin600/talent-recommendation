@@ -33,7 +33,6 @@ const opportunityKinds: Kind[] = ['work_city', 'work_mode', 'employment_type', '
 const proficiencyKinds: Kind[] = ['skill', 'tool', 'method', 'language']
 const scopedKinds: Kind[] = [
   'role',
-  'function',
   'responsibility_scope',
   'industry',
   'company',
@@ -46,16 +45,7 @@ const scopedKinds: Kind[] = [
   'tool',
   'method',
 ]
-const recencyKinds: Kind[] = [
-  'industry',
-  'role',
-  'function',
-  'project',
-  'experience',
-  'skill',
-  'tool',
-  'method',
-]
+const recencyKinds: Kind[] = ['industry', 'role', 'project', 'experience', 'skill', 'tool', 'method']
 const experienceThresholdKinds: Kind[] = ['industry', 'role', 'skill', 'tool', 'method']
 const nonRuleKinds: Kind[] = ['candidate_stage', 'work_schedule', 'risk', 'other', ...opportunityKinds]
 let nextKey = 0

@@ -20,7 +20,6 @@ CatalogName = Literal[
     "company",
     "position",
     "industry",
-    "function",
     "skill",
     "language",
     "certificate",

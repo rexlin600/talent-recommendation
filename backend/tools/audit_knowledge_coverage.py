@@ -8,8 +8,6 @@ from sqlalchemy import text
 from app.core.config import Settings
 from app.core.database.engine import database_engine
 from app.core.search.indices import owner_id
-from app.dao.knowledge.catalog import active_terms, catalog_table
-from app.services.knowledge.alignment import vocabulary
 from app.services.knowledge.fragments import visible_skills
 
 JOB_FROM = """
@@ -34,7 +32,7 @@ def coverage(c):
         """
                 + JOB_FROM
                 + """
-        AND t.catalog IN ('skill','industry','position','function') GROUP BY t.catalog
+        AND t.catalog IN ('skill','industry','position') GROUP BY t.catalog
     """
             )
         ).mappings()
@@ -89,18 +87,6 @@ def coverage(c):
         )
         .tuples()
         .all()
-    )
-    spec, kb, _ = catalog_table("function")
-    index = vocabulary(c, "function", spec, kb, active_terms(kb))
-    duties = c.scalars(
-        text(
-            "SELECT t.label "
-            + JOB_FROM
-            + " AND t.catalog='function' AND t.concept_code IS NULL"
-        )
-    ).all()
-    report["function_suggestions"] = sum(
-        index.nearest("function", d) is not None for d in duties
     )
     report["skill_states"] = dict(
         c.execute(

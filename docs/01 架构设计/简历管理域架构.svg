@@ -669,9 +669,9 @@
 <text x="410" y="1930" class="kb-code kb-green">kb_company</text>
 <text x="683" y="1930" class="kb-code">company_id</text>
 <path d="M95 1943 H1178" fill="none" stroke="#dbe6d9" stroke-width="1"/>
-<text x="96" y="1966" class="kb-copy">职能 · 工作、项目、意向</text>
-<text x="410" y="1966" class="kb-code kb-green">kb_function</text>
-<text x="683" y="1966" class="kb-code">function_concept_code / expected_function_concept_code</text>
+<text x="96" y="1966" class="kb-copy">民族 · 档案基础资料</text>
+<text x="410" y="1966" class="kb-code kb-green">内置标准编码</text>
+<text x="683" y="1966" class="kb-code">ethnicity_code</text>
 <path d="M95 1979 H1178" fill="none" stroke="#dbe6d9" stroke-width="1"/>
 <text x="96" y="2002" class="kb-copy">已有技能和工具行</text>
 <text x="410" y="2002" class="kb-code kb-green">kb_skill</text>

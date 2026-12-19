@@ -238,14 +238,6 @@ class Intent(ApiModel):
         pattern=code_pattern("industry"),
         description="期望行业对应的标准行业编码",
     )
-    expected_function: str | None = Field(
-        default=None, max_length=128, description="简历所述期望职能名称"
-    )
-    expected_function_concept_code: str | None = Field(
-        default=None,
-        pattern=code_pattern("function"),
-        description="期望职能对应的标准职能编码",
-    )
     expected_job_type: Literal[1, 2, 3, 4] | None = Field(
         default=None,
         description="期望工作性质 1 全职、2 兼职、3 实习、4 不限、空值表示未记录或不能确认",
@@ -338,12 +330,6 @@ class Work(Dated):
     industry_concept_code: str | None = Field(
         default=None, pattern=code_pattern("industry"), description="归一后的行业编码"
     )
-    function_name: str | None = Field(
-        default=None, max_length=128, description="该段经历所述的实际职能名称"
-    )
-    function_concept_code: str | None = Field(
-        default=None, pattern=code_pattern("function"), description="标准职能编码"
-    )
     employment_type: Literal[1, 2, 3, 4, 5] | None = Field(
         default=None,
         description="雇佣类型 1 全职、2 兼职、3 实习、4 外包或派遣、5 自由职业、空值表示未记录或不能确认",
@@ -381,12 +367,6 @@ class Project(Dated):
     )
     industry_concept_code: str | None = Field(
         default=None, pattern=code_pattern("industry"), description="归一后的行业编码"
-    )
-    function_name: str | None = Field(
-        default=None, max_length=128, description="该段经历所述的实际职能名称"
-    )
-    function_concept_code: str | None = Field(
-        default=None, pattern=code_pattern("function"), description="标准职能编码"
     )
     responsibilities: LongText | None = Field(default=None, description="职责")
     project_content: LongText | None = Field(default=None, description="项目内容")

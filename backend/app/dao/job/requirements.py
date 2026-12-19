@@ -149,7 +149,14 @@ def _proof_values(proof):
 
 
 def insert_job_requirements(
-    connection, profile_id, portrait_token, rows, actor, *, preserve_uses=False
+    connection,
+    profile_id,
+    portrait_token,
+    rows,
+    actor,
+    *,
+    preserve_uses=False,
+    stage_legacy=False,
 ):
     """Append an immutable version and return its active leaf references."""
     occurrences = []
@@ -174,6 +181,15 @@ def insert_job_requirements(
             gate, rank, recall = requirement_uses(row)
         enabled = row.get("enabled", True)
         tier = "hard" if demographic_requirement(row) else row["tier"]
+        if (
+            stage_legacy
+            and (source.get("use_gate") or source["tier"] in {"hard", "required"})
+            and not hard_dimension(source)
+        ):
+            # The catalog upgrade and the recruiter's confirmation are separate.
+            # Preserve the old classification solely for the comparison screen.
+            tier = "hard"
+            gate, rank, recall = False, False, False
         requirement_id = inserted(
             connection,
             job_portrait_requirement,

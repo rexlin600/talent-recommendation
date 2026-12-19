@@ -23,7 +23,6 @@ CAPTIONS = {
     "kb_certificate": "证书主数据",
     "kb_major": "专业目录",
     "kb_school": "院校主数据",
-    "kb_function": "职能词典",
     "kb_skill": "技能标准词与候选",
     "kb_language": "语种与方言",
     "kb_region": "地区知识库",
@@ -40,7 +39,6 @@ FIELDS = {
     "kb_certificate": "id concept_code certificate_name aliases certificate_type issuer_name validity_months validity_days usage_scope industry_json state",
     "kb_major": "id major_code major_name school_json catalog_kind parent_code level_no state",
     "kb_school": "id school_code school_name aliases school_category school_level is_985 is_211 is_double qs_rank qs_year state is_deleted",
-    "kb_function": "id concept_code concept_name description aliases parent_code related_json relation_rules level_no state",
     "kb_skill": "id concept_code concept_name description aliases skill_kind implies_json related_json parent_code level_no state is_deleted",
     "kb_language": "id concept_code concept_name description aliases language_tag lookup_only parent_code state",
     "kb_region": "id region_code region_name aliases parent_code level_no state",
@@ -54,7 +52,6 @@ NOTES = {
     "kb_skill": ("parent_code → 本表 concept_code",),
     "kb_position": ("parent_code 为职位层级；industry_json 为适用行业。",),
     "kb_industry": ("parent_code → 本表 concept_code",),
-    "kb_function": ("parent_code → 本表 concept_code；历史归一存于关系规则",),
     "kb_major": ("parent_code → 本表 major_code",),
     "kb_certificate": ("绑定使用主键 ID；同名证书需核对发证机构。",),
     "kb_language": ("parent_code → 本表 concept_code",),
@@ -75,7 +72,6 @@ RELATED = {
     "effective_review_id",
     "related_json",
     "implies_json",
-    "function_json",
     "target_reference",
 }
 
@@ -318,7 +314,7 @@ def render():
     vocab_nodes = [
         d.node(name, x, vocab_y + 72, 430, vocab, "teal")
         for name, x in zip(
-            ("kb_function", "kb_skill", "kb_language", "kb_region"),
+            ("kb_skill", "kb_language", "kb_region"),
             (70, 560, 1050, 1540),
         )
     ]

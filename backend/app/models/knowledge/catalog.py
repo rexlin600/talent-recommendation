@@ -6,7 +6,6 @@ from sqlalchemy import Table
 
 from .kb_certificate import kb_certificate
 from .kb_company import kb_company
-from .kb_function import kb_function
 from .kb_industry import kb_industry
 from .kb_language import kb_language
 from .kb_major import kb_major
@@ -37,7 +36,6 @@ CATALOGS = {
     "company": Catalog(kb_company, "id", "company_name"),
     "position": Catalog(kb_position, "concept_code", "concept_name"),
     "industry": Catalog(kb_industry, "concept_code", "concept_name"),
-    "function": Catalog(kb_function, "concept_code", "concept_name"),
     "skill": Catalog(kb_skill, "concept_code", "concept_name", "skill_kind"),
     "language": Catalog(kb_language, "concept_code", "concept_name"),
     "certificate": Catalog(kb_certificate, "id", "certificate_name", "issuer_name"),
@@ -51,7 +49,7 @@ JOB_MAPPING_SUBJECT = "job"
 _SUBJECT_TYPE_COMMENT = "业务对象类型，resume 简历、talent 人才画像、job 岗位画像"
 _CATALOG_COMMENT = (
     "词库类型，school 院校、major 专业、company 企业、position 职位、"
-    "industry 行业、function 职能、skill 技能、language 语言、certificate 证书资质、"
+    "industry 行业、skill 技能、language 语言、certificate 证书资质、"
     "region 地区"
 )
 
@@ -63,7 +61,6 @@ HIERARCHIES = {
     "region",
     "language",
     "major",
-    "function",
 }
 
 

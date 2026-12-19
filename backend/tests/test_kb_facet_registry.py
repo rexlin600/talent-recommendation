@@ -14,10 +14,8 @@ class RecommendationFacetRegistryTest(unittest.TestCase):
             {
                 "BASIC.EDU_LEVEL",
                 "BASIC.EDU_STUDY_MODE",
-                "ROLE.FUNCTION",
                 "SKILL.USED",
                 "INTENT.CITY",
-                "INTENT.FUNCTION",
                 "INTENT.TRAVEL",
                 "COMPANY.ATTR",
             }
@@ -25,6 +23,8 @@ class RecommendationFacetRegistryTest(unittest.TestCase):
         )
         self.assertTrue(
             {
+                "ROLE.FUNCTION",
+                "INTENT.FUNCTION",
                 "BASIC.SCHOOL",
                 "BASIC.SCHOOL_ATTR",
                 "BASIC.STAGE",

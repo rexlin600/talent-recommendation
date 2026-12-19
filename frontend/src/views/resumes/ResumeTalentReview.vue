@@ -32,15 +32,23 @@ const conflicts: Record<MatchCandidate['conflicts'][number], string> = {
   UNAVAILABLE: '档案当前不可归属',
 }
 const candidates = computed(() => props.row.matchCandidates ?? [])
-const reviewMessage = computed(() =>
-  props.row.talentReviewReason ? reviewReasons[props.row.talentReviewReason] : '',
-)
+const reviewMessage = computed(() => {
+  const { identityReviewHint: hint, identityConflict, talentReviewReason: reason } = props.row
+  if (identityConflict && (!reason || reason === 'identity_conflict')) return ''
+  if (!reason || (reason === 'profile_review' && hint)) return hint
+  if (reason === 'missing_contact' && hint) return hint + '，请核对简历原文。'
+  return reviewReasons[reason]
+})
 </script>
 
 <template>
-  <section class="detail-section" aria-label="身份比对结果">
+  <section
+    v-if="reviewMessage || candidates.length || $slots.actions"
+    class="detail-section"
+    aria-label="身份比对结果"
+  >
     <header class="identity-review-heading">
-      <h3>未关联人才</h3>
+      <h3>身份比对结果</h3>
       <slot name="actions" />
     </header>
     <p v-if="reviewMessage" class="review-reason">{{ reviewMessage }}</p>

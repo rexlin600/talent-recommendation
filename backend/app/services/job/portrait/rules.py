@@ -58,7 +58,6 @@ TALENT_TARGETS = {
     "business_domain": "工作或项目经历 · 本人处理的业务",
     "client_sector": "工作或项目经历 · 服务的客户行业",
     "role": "工作或项目经历 · 岗位与角色",
-    "function": "工作或项目经历 · 本人职能",
     "responsibility_scope": "工作或项目经历 · 本人负责范围",
     "experience": "任职经历 · 相关经历",
     "project": "项目经历 · 本人参与的项目",
@@ -97,7 +96,6 @@ _SCHOOL_TRAILING = re.compile(
 )
 SCOPED_KINDS = {
     "role",
-    "function",
     "responsibility_scope",
     "industry",
     "company",
@@ -150,6 +148,7 @@ _VERBATIM_DUTY = re.compile(
     r"[，,。；;]|^(?:负责|协助|完成|根据|确保|参与|跟进|前置|全量|精准|梳理)"
 )
 _NON_REQUIREMENT = re.compile(r"不要求|不需要|无需|无须|不得|不限(?!于)|可无|不强制")
+_SPLIT_REQUIRED = "请将并列或可替代要求校准为条件组。"
 _STAGE_DECLARATION = re.compile(
     r"(暂)?不(?:接受|接收|招收?|考虑)(实习生|应届(?:毕业)?生|在校生)"
 )
@@ -189,7 +188,7 @@ _RISK_REVIEW_WAIVER = re.compile(
 # Use these specific actions only when the source states the action and object.
 # The same patterns can compare an applicant's own activity without guessing
 # that an employer's industry or a team project proves personal practice.
-FUNCTION_PATTERNS = {
+DUTY_PATTERNS = {
     "监管转办投诉处理": re.compile(
         r"(?:承接|受理|处理|办理|负责).{0,12}监管.{0,8}(?:投诉|客诉)|监管.{0,8}(?:投诉|客诉).{0,12}(?:处理|受理|办结)"
     ),
@@ -834,6 +833,27 @@ def compile_hard_requirement(row, *, manual=False):
     return result
 
 
+def compound_duty_source(row):
+    """Only independent keywords of an automatic, verbatim duty may be searched."""
+    label = row.get("label")
+    return bool(
+        label
+        and row.get("kind") == "responsibility_scope"
+        and row.get("enabled", True)
+        and row.get("use") == "review"
+        and row.get("basis") == "explicit"
+        and row.get("review_reason") == _SPLIT_REQUIRED
+        and not row.get("rule")
+        and not row.get("adjustment")
+        and not _NON_REQUIREMENT.search(label)
+        and (_COMPOUND.search(label) or _ALTERNATIVES.search(label))
+        and any(
+            e.get("source_table") == "job_duty" and e.get("quote") == label
+            for e in row.get("evidence") or ()
+        )
+    )
+
+
 def comparable_problem(row):
     kind, label = row["kind"], row["label"]
     if exclusion_subject(kind, label):
@@ -904,17 +924,7 @@ def comparable_problem(row):
         or _ALTERNATIVES.search(label)
         or _NON_REQUIREMENT.search(label)
     ):
-        return "请将并列或可替代要求校准为条件组。"
-    return None
-
-
-def _derive_function(row):
-    label = row["label"]
-    for name, pattern in FUNCTION_PATTERNS.items():
-        if pattern.search(label) and not _NON_REQUIREMENT.search(label):
-            return row | {"label": name, "basis": "inferred", "concept_code": None}
-    if len(label) <= 32 and not _VERBATIM_DUTY.search(label):
-        return row
+        return _SPLIT_REQUIRED
     return None
 
 
@@ -1222,11 +1232,7 @@ def project_conditions(rows, *, work_city=None, work_city_code=None):
                 # District or street evidence belongs to the archive address.
                 continue
         if row.get("adjustment") is None and row["tier"] == "tag":
-            if row["kind"] == "function" and not row.get("rule"):
-                row = _derive_function(row)
-                if row is None:
-                    continue
-            elif row["kind"] == "company" and all(
+            if row["kind"] == "company" and all(
                 item["field"] == "company_name" for item in row.get("evidence", ())
             ):
                 continue

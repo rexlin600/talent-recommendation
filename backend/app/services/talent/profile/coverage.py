@@ -6,7 +6,7 @@ _AXES = (
     ("basic", "基本信息"),
     ("intent", "求职意向"),
     ("industry_company", "行业与企业"),
-    ("position_function", "岗位与职能"),
+    ("position", "任职岗位"),
     ("experience", "经历与项目"),
     ("credential_language", "证书与语言"),
     ("skill_method", "技能与方法"),
@@ -14,7 +14,7 @@ _AXES = (
 _LIMITS = {
     "intent": ((1, 0.5), (3, 0.7)),
     "industry_company": ((1, 0.6), (3, 0.8)),
-    "position_function": ((1, 0.6), (3, 0.8)),
+    "position": ((1, 0.6), (3, 0.8)),
     "experience": ((1, 0.3), (2, 0.5), (3, 0.6), (4, 0.7), (5, 0.8)),
     "credential_language": ((3, 0.2), (5, 0.5), (10, 0.7)),
     "skill_method": ((3, 0.3), (5, 0.6), (10, 0.8)),
@@ -89,7 +89,7 @@ def coverage_scores(frozen, dimensions):
             )
             for key in (
                 "industry_company",
-                "position_function",
+                "position",
                 "credential_language",
                 "skill_method",
             )

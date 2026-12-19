@@ -513,7 +513,7 @@
   <g id="talent-dimensions" data-graph-role="node" data-node-id="talent-dimensions" data-graph-bounds="1490,1538,1970,1637">
     <rect x="1490" y="1538" width="480" height="99" rx="9" fill="#e8f4ee" stroke="#accdc0"/>
     <text x="1506" y="1566" class="subheading" fill="#15756b">人岗共享七维事实</text>
-    <text x="1506" y="1589" class="detail">教育经历 · 求职意向 · 行业与企业 · 岗位与职能</text>
+    <text x="1506" y="1589" class="detail">教育经历 · 求职意向 · 行业与企业 · 岗位与职责</text>
 <text x="1506" y="1608" class="detail">经历与项目 · 证书与语言 · 技能与方法</text>
 <text x="1506" y="1627" class="detail">技能按同一份披露核验等级与时长。</text>
   </g>

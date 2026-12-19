@@ -19,9 +19,11 @@ from app.common.constants.resume_parser_constants import (
     REVIEW_INVALID_CONTACT,
     REVIEW_MISSING,
     REVIEW_PROOF,
+    REVIEW_SALUTATION,
     REVIEW_UNSUPPORTED_FIELDS,
 )
 from app.common.constants.validation_constants import EMAIL_RE, MOBILE_RE
+from app.common.util.resume_disclosures import supplement_disclosures
 from app.common.util.resume_file_util import (
     SourceText,
     decode_text,
@@ -39,6 +41,7 @@ from app.common.util.resume_file_util import (
 from app.common.util.resume_header_identity import (
     name_differs_from_filename,
     recover_header_identity,
+    scoped_biography,
 )
 from app.common.util.resume_mapping_util import (
     apply_html_template_fields,
@@ -47,11 +50,14 @@ from app.common.util.resume_mapping_util import (
     mapping_instruction,
     parse_structured_profile,
     preserves_verified_fields,
+    restore_paired_pdf_rows,
     validate_structured_mapping,
 )
-from app.common.util.resume_pdf import pdf_source
+from app.common.util.resume_pdf import check_pdf_order, empty_pdf_transcript, pdf_source
+from app.common.util.resume_platform_work import recover_platform_work
 from app.common.util.resume_profile_util import (
     has_reviewable_details,
+    is_salutation,
     profile_has_sufficient_evidence,
 )
 from app.common.util.resume_recovery import validate_extracted_profile
@@ -66,6 +72,7 @@ from app.services.resume.local_mapping import (
     useful_layout,
 )
 from app.services.resume.parse_consumption import measure_stage
+from app.services.resume.platform_mapping import try_platform_mapping
 from app.services.resume.skill_supplement import supplement_skills
 
 logger = getLogger(__name__)
@@ -213,7 +220,21 @@ class Parser:
                     failure_code="LEASE_EXPIRED", failure_reason="解析租约已过期"
                 )
             with measure_stage(mapping):
-                if self.settings.resume_parser_cloud_enabled:
+                # A standalone conversation export can contain a name and a
+                # contact exchange, but has no attached résumé to map.
+                if any(
+                    item.field == "chat" and item.quote == source.value
+                    for item in source.html_observations
+                ):
+                    raise ParseFailure("NOT_RESUME", source)
+                scoped = scoped_biography(source)
+                if scoped is not source:
+                    # Never let the mapper join an embedded résumé to the
+                    # surrounding header. Preserve the unaltered source below.
+                    profile, evidence, warnings = map_local_profile(scoped)
+                elif platform := try_platform_mapping(source):
+                    profile, evidence, warnings = platform
+                elif self.settings.resume_parser_cloud_enabled:
                     version = self._cloud_parser_version()
                     mapped = self._map_source(task_id, source)
                     profile = mapped.profile
@@ -222,17 +243,27 @@ class Parser:
                     assert profile is not None
                 else:
                     profile, evidence, warnings = map_local_profile(source)
+                coverage = None
                 if not any(
                     "多人" in w or "非简历" in w for w in (*source.warnings, *warnings)
                 ):
+                    coverage = recover_platform_work(profile, evidence, source)
                     profile, evidence = supplement_skills(
                         profile, evidence, source.value, source=source
                     )
+                    if (
+                        scoped is source
+                        and source.extraction_complete
+                        and not source.html_observations
+                    ):
+                        supplement_disclosures(profile, evidence, source)
                 if not (
                     profile.basic.name
                     and any(item.field == "basic.name" for item in evidence)
                 ):
                     warnings.append(REVIEW_MISSING)
+                elif is_salutation(profile.basic.name):
+                    warnings.insert(0, REVIEW_SALUTATION)
                 elif name_differs_from_filename(
                     profile.basic.name, record.get("file_name")
                 ):
@@ -243,6 +274,7 @@ class Parser:
                     evidence=evidence,
                     warnings=list(dict.fromkeys([*source.warnings, *warnings])),
                     parser_version=version,
+                    experience_coverage=coverage,
                 )
         except CloudError as error:
             retained = source or fallback
@@ -303,7 +335,16 @@ class Parser:
                 else None,
             )
             if native is not None:
-                return native
+                return check_pdf_order(
+                    native,
+                    (
+                        lambda: self.cloud.document(
+                            record, task_id, blob, detected.suffix
+                        )
+                    )
+                    if cloud_enabled
+                    else None,
+                )
         if kind == "image":
             image = vision_image(blob, encode=cloud_enabled)
         if not cloud_enabled:
@@ -314,6 +355,8 @@ class Parser:
             contents, truncated = self.cloud.document(
                 record, task_id, blob, detected.suffix
             )
+            if kind == "pdf" and empty_pdf_transcript(contents):
+                raise ParseFailure("TEXT_EMPTY")
         source = source_text(
             contents, ["模型转写已截断，请对照原件核对。"] if truncated else []
         )
@@ -356,6 +399,10 @@ class Parser:
         apply_source_demographics(data, source, evidence, warnings)
         if from_cloud:
             apply_html_template_fields(data, source, evidence, cloud_result=True)
+            if not any(
+                "多人" in warning or "非简历" in warning for warning in warnings
+            ):
+                restore_paired_pdf_rows(data, source, evidence)
         validated = validate_extracted_profile(data)
         validated.retain(evidence)
         validated.warn(warnings)

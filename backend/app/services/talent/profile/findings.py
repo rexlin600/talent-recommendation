@@ -27,6 +27,20 @@ _DURATION_ONLY = re.compile(
 _DUTY_SEPARATOR = re.compile(
     r"[。！？!?；;\n]+|(?<![^\s。！？!?；;])[（(]?\d{1,2}(?:[、．）)]|\.(?=\s*[^\d\s]))\s*|[（(）)]"
 )
+_SECTION_TITLE = re.compile(
+    r"(?:工作(?:业绩|收获|成果|职责|内容)|业绩|项目(?:成果|职责|介绍)|个人能力体现|"
+    r"业务目标拆解|落地方案实施)(?:总结)?[：:]?"
+)
+
+
+def heading_only(value):
+    return bool(
+        _SECTION_TITLE.fullmatch(
+            value.strip(" •·●◆\t").removeprefix("具备").removesuffix("经验")
+        )
+    )
+
+
 _DUTY_PREFIX = re.compile(
     r"^(?:本人|我)?(?:曾|主要|日常|具体|直接)*(?:负责|承担|从事)(?:了)?\s*"
 )
@@ -64,7 +78,7 @@ _SPECIALTY = re.compile(
 )
 _CLINICAL_ROLE = re.compile(r"医生|医师|护士|医护")
 _MISSING = {
-    "position_function": "尚无已确认的岗位或职能记录",
+    "position": "尚无已确认的岗位记录",
     "industry_company": "尚无已确认的行业或企业记录",
     "skill_method": "尚无已确认的技能或使用记录",
     "experience": "尚无已确认的任职或项目经历",
@@ -219,6 +233,12 @@ def _adopted_rows(frozen, table):
 
 
 def _duty_clauses(text):
+    for clause in _split_clauses(text):
+        if clause and not heading_only(clause):
+            yield clause.lstrip("•·●◆ \t")
+
+
+def _split_clauses(text):
     """Split résumé lists without breaking a parenthesized explanation of an activity."""
     text = _REQUIREMENTS.split(text, maxsplit=1)[0]
     start = depth = 0
@@ -296,10 +316,11 @@ def _experience_findings(frozen, strengths, risks, practice_tags):
             label = _excerpt(subject, 38)
             historical = row["resume_id"] != frozen["primary_resume_id"]
             result = row.get(achievement)
-            if result and not _UNPERFORMED.search(result):
-                concise = next(
-                    (clause for clause in _duty_clauses(result) if clause), ""
-                )
+            if (
+                result
+                and not _UNPERFORMED.search(result)
+                and (concise := next(_duty_clauses(result), ""))
+            ):
                 strengths.add(
                     2 if historical else 1,
                     "DOCUMENTED_OUTCOME",

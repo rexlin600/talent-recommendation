@@ -47,9 +47,11 @@ FROM (
         ROW('knowledgeAutoReview', '【知识库】自动审核与归一', '10 0/3 * * * ?', '{"limit":50}', 300, 1),
         ROW('knowledgeRefresh', '【知识库】刷新受影响对象', '50 * * * * ?', '{"limit":500}', 300, 1),
         ROW('resumeSearchRefresh', '【简历】同步已确认档案至 ES', '2/30 * * * * ?', '{"limit":50}', 120, 1),
-        ROW('talentSearchRefresh', '【人才】同步档案和经历至 ES', '10/30 * * * * ?', '{"limit":50}', 120, 1),
-        ROW('jobSearchRefresh', '【岗位】同步岗位和条款至 ES', '25/30 * * * * ?', '{"limit":50}', 120, 1),
-        ROW('vectorSearchRefresh', '【检索】同步整段经历和整岗向量至 Milvus', '7/15 * * * * ?', '{"limit":32}', 300, 1)
+        ROW('talentSearchRefresh', '【人才】同步档案和经历至 ES', '10 0/5 * * * ?', '{"limit":50}', 120, 1),
+        ROW('jobSearchRefresh', '【岗位】同步岗位和条款至 ES', '25 0/5 * * * ?', '{"limit":50}', 120, 1),
+        ROW('vectorSearchRefresh', '【检索】对账并修复 Milvus 向量', '7 1/10 * * * ?', '{"limit":32}', 300, 1),
+        ROW('searchStreamConsume', '【检索】消费 Redis 变更并同步 ES 和向量', '0/5 * * * * ?', '{"limit":50}', 180, 1),
+        ROW('recommendationWindowRefresh', '【推荐】刷新变更岗位、检查缺额和恢复失败批次', '37 * * * * ?', '{"limit":50}', 180, 1)
 ) AS seed (handler, title, cron, params, timeout_seconds, enabled)
 LEFT JOIN xxl_job_info AS existing
     ON existing.job_group = @xxl_group

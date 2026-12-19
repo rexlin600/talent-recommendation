@@ -51,8 +51,18 @@ router.beforeEach((to, from) => {
   if (to.name === 'knowledge-mappings') {
     const view = to.query.view
     if (view === 'directory') return { name: 'knowledge-management', query: to.query }
-    if (!Object.keys(to.query).length || view === 'governance' || view === 'sources' || view === 'decisions') {
+    if (
+      !Object.keys(to.query).length ||
+      view === 'governance' ||
+      view === 'sources' ||
+      view === 'decisions'
+    ) {
       return { name: 'knowledge', query: to.query }
+    }
+    const { catalog, ...query } = to.query
+    if (catalog !== undefined && (typeof catalog !== 'string' || !Object.hasOwn(catalogs, catalog))) {
+      // An unfiltered mapping view needs a query to stay on the review page.
+      return { name: to.name, query: Object.keys(query).length ? query : { view: 'term' }, replace: true }
     }
   }
   if (to.name === 'knowledge' || to.name === 'knowledge-management') {
@@ -62,11 +72,18 @@ router.beforeEach((to, from) => {
     }
     if (to.name === 'knowledge' && to.query.tab === 'skills') {
       const { tab, view, code, ...query } = to.query
-      return { name: 'knowledge-management', query: { ...query, catalog: 'skill', state: '3', reference: code }, replace: true }
+      return {
+        name: 'knowledge-management',
+        query: { ...query, catalog: 'skill', state: '3', reference: code },
+        replace: true,
+      }
     }
     const category = to.query.catalog
     if (typeof category !== 'string' || !Object.hasOwn(catalogs, category)) {
-      return { name: to.name, query: { ...to.query, catalog: 'position' }, replace: true }
+      const query = { ...to.query }
+      query.catalog = 'position'
+      if (category !== undefined) delete query.reference
+      return { name: to.name, query, replace: true }
     }
   }
   if (to.name === 'recommendations' && from.name !== to.name) startEntry(to.meta, to.query)

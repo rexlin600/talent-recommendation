@@ -65,7 +65,8 @@ class CatalogCreateTests(unittest.TestCase):
                 return result["reference"], row
 
             industry, _ = store("industry", {"source": 10, "level_no": 2})
-            store("function", {"level_no": 2})
+            with self.assertRaises(ValueError):
+                store("function", {"level_no": 2})
             school, school_row = store(
                 "school",
                 {"country_code": "CN", "is_985": 0, "qs_rank": "=50", "qs_year": 2026},

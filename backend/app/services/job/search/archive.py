@@ -223,6 +223,25 @@ def load(conn, docs):
                 archive[chapter].append(item)
             else:
                 archive[chapter] = item
+    from app.models.knowledge import ops_kb_mapping_occurrence
+
+    o = ops_kb_mapping_occurrence.c
+    for owner, token, category, code in conn.execute(
+        select(o.subject_id, o.job_portrait_token, o.catalog, o.reference)
+        .where(
+            o.subject_type == "job",
+            o.subject_id.in_(docs.keys()),
+            o.path.startswith("job.basic."),
+            o.is_active.is_(True),
+            o.reference.is_not(None),
+            o.status == "mapped",
+        )
+        .order_by(o.subject_id, o.path)
+    ):
+        if docs[owner].get("portrait_token") == token:
+            archives[owner].setdefault("reviewed_directions", []).append(
+                (category, code)
+            )
     _job_sources(conn, docs, archives)
     employers = _employers(conn, docs)
     tasks = _position_tasks(conn, docs)

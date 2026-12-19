@@ -11,7 +11,7 @@ from typing import Any
 from pydantic import ValidationError
 
 from app.common.constants import resume_parser_constants as constants
-from app.common.constants.validation_constants import EMAIL_RE, MOBILE_RE
+from app.common.constants.validation_constants import EMAIL_RE
 from app.common.util.resume_demographics import (
     gender_from_text,
     reconcile_demographics,
@@ -33,6 +33,10 @@ from app.common.util.resume_education_mode import (
     education_modes,
 )
 from app.common.util.resume_file_util import SourceText, source_text
+from app.common.util.resume_header_identity import (
+    reconcile_html_contacts,
+    scoped_biography,
+)
 from app.common.util.resume_html_mapping import apply_html_mapping
 from app.common.util.resume_layout_mapping import (
     enrich_document_identity,
@@ -40,8 +44,12 @@ from app.common.util.resume_layout_mapping import (
     enrich_pdf_fields,
     enrich_word_export,
 )
+from app.common.util.resume_paired_pdf import enrich_paired_pdf
+from app.common.util.resume_platform_work import platform_descriptions
+from app.common.util.resume_profile_util import is_salutation, mobile_matches
 from app.common.util.resume_recovery import validate_extracted_profile
 from app.common.util.resume_text_util import (
+    is_employer_placeholder,
     resume_compact_key,
     resume_lookup_key,
     resume_text,
@@ -114,7 +122,6 @@ _INLINE_FAMILIES = (
             "expected_title",
             "expected_city",
             "expected_industry",
-            "expected_function",
             "salary",
             "expected_job_type",
             "intent_notice",
@@ -129,7 +136,6 @@ _INLINE_FAMILIES = (
             "department",
             "work_period",
             "industry",
-            "function",
             "work_city",
             "employment_type",
             "work_role",
@@ -181,7 +187,6 @@ _SECTION_TAGS = {
         "position": "project_position",
         "work_role": "project_role",
         "industry": "project_industry",
-        "function": "project_function",
         "responsibilities": "project_responsibilities",
         "work_period": "project_period",
         "work_achievements": "project_achievements",
@@ -190,7 +195,6 @@ _SECTION_TAGS = {
     "intents": {
         "position": "expected_title",
         "industry": "expected_industry",
-        "function": "expected_function",
     },
 }
 _LIST_HEADERS = {"skill", "tool", "language", "certificate", "award"}
@@ -553,13 +557,100 @@ def _intent_titles(value: str) -> list[str]:
     ]
 
 
+def restore_paired_pdf_rows(
+    data: dict, source: SourceText, evidence: list[EvidenceItem]
+):
+    """A nonempty model response can still omit a whole visually paired entry.
+
+    Restore only adjacent, dated, same-page pairs, preserving the model's
+    existing rows, project indices and all of their evidence.
+    """
+    if (
+        not source.pdf_layout_recovered
+        or not source.extraction_complete
+        or source.warnings
+    ):
+        return
+    observed = {}
+    proofs: list[EvidenceItem] = []
+    enrich_layout_fields(observed, source, proofs, _range)
+    for group, owner, role in (
+        ("education", "schoolName", "majorName"),
+        ("work", "companyName", "positionTitle"),
+    ):
+        rows = data.setdefault(group, [])
+        mapped = list(rows)
+        owners = [resume_compact_key(row.get(owner, "")) for row in mapped]
+        observed_owners = [
+            resume_compact_key(row.get(owner, "")) for row in observed[group]
+        ]
+        for index, candidate in enumerate(observed[group]):
+            if not all(candidate.get(field) for field in (owner, role, "startDate")):
+                continue
+            prefix = f"{group}.{index}."
+            proof = [item for item in proofs if item.field.startswith(prefix)]
+            fields = {item.field[len(prefix) :]: item for item in proof}
+            if not set(candidate) <= fields.keys() or len(evidence) + len(proof) > 400:
+                continue
+            heading, detail = fields[owner], fields[role]
+            if (
+                heading.location != detail.location
+                or fields["startDate"].quote != heading.quote
+                or heading.quote + "\n" + detail.quote not in source.value
+                or source.value.count(heading.quote) != 1
+            ):
+                continue
+            key = observed_owners[index]
+            if key in owners:
+                # An employer or school by itself is not an episode ID.
+                if owners.count(key) != 1 or observed_owners.count(key) != 1:
+                    continue
+                position = owners.index(key)
+                row = rows[position]
+                if (
+                    row.get(role)
+                    and resume_compact_key(row[role])
+                    != resume_compact_key(candidate[role])
+                ) or any(
+                    field in row and row[field] != candidate.get(field)
+                    for field in ("startDate", "endDate", "isOngoing", "educationLevel")
+                ):
+                    continue
+                additions = candidate.keys() - row.keys()
+                if row.get("responsibilities") or row.get("workAchievements"):
+                    additions.discard("workContent")
+                row.update({field: candidate[field] for field in additions})
+                proof = [
+                    item for item in proof if item.field[len(prefix) :] in additions
+                ]
+            else:
+                if len(rows) >= 100 or any(
+                    row.get("startDate") == candidate["startDate"]
+                    or (not row.get(owner) and not row.get("startDate"))
+                    for row in mapped
+                ):
+                    continue
+                position = len(rows)
+                rows.append(candidate)
+            target = f"{group}.{position}."
+            evidence.extend(
+                item.model_copy(update={"field": target + item.field[len(prefix) :]})
+                for item in proof
+            )
+
+
 def map_local_profile(
     source: SourceText,
 ) -> tuple[ResumeProfile, list[EvidenceItem], list[str]]:
+    source = scoped_biography(source)
     tags = _tags(source)
     data: dict[str, Any] = {}
     evidence: list[EvidenceItem] = []
-    warnings: list[str] = []
+    warnings = (
+        [constants.BIRTH_CONFLICT]
+        if constants.BIRTH_CONFLICT in source.warnings
+        else []
+    )
     conflicting_modes: set[str] = set()
     conflicting_travel: set[str] = set()
 
@@ -603,7 +694,6 @@ def map_local_profile(
             "work_role": ("roleName", 192),
             "department": ("departmentName", 128),
             "industry": ("industryName", 128),
-            "function": ("functionName", 128),
             "work_city": ("workCity", 128),
             "responsibilities": ("responsibilities", 16000),
             "work_content": ("workContent", 16000),
@@ -617,7 +707,6 @@ def map_local_profile(
             "project_company": ("companyName", 192),
             "project_position": ("positionTitle", 192),
             "project_industry": ("industryName", 128),
-            "project_function": ("functionName", 128),
             "project_responsibilities": ("responsibilities", 16000),
             "project_achievements": ("projectAchievements", 16000),
         },
@@ -625,7 +714,6 @@ def map_local_profile(
             "expected_title": ("expectedTitle", 192),
             "expected_city": ("expectedCity", 128),
             "expected_industry": ("expectedIndustry", 128),
-            "expected_function": ("expectedFunction", 128),
             "intent_work_arrangement": ("workArrangement", 128),
             "intent_preference_note": ("preferenceNote", 500),
         },
@@ -763,6 +851,7 @@ def map_local_profile(
 
     apply_resume_details(data, tags, source, evidence)
     enrich_pdf_fields(data, source, evidence, _range, _salary_fields)
+    enrich_paired_pdf(data, source, evidence, _range)
     enrich_word_export(data, source, evidence, _range)
     enrich_layout_fields(data, source, evidence, _range)
     for path in conflicting_modes:
@@ -783,8 +872,11 @@ def map_local_profile(
             evidence[:] = [item for item in evidence if item.field not in paths]
             warnings.append("出差意愿或每月可出差天数有冲突，已保留其余求职意向。")
 
-    for key, regex in (("phone", MOBILE_RE), ("email", EMAIL_RE)):
-        for match in regex.finditer(source.value):
+    for key, matches in (
+        ("phone", mobile_matches(source.value)),
+        ("email", EMAIL_RE.finditer(source.value)),
+    ):
+        for match in matches:
             _add_local_contact(
                 data,
                 evidence,
@@ -808,6 +900,7 @@ def map_local_profile(
     validated.warn(warnings)
     if validated.issues and not evidence:
         raise ParseFailure("STRUCTURE_INVALID", source)
+    reconcile_html_contacts(validated.profile, evidence, source)
     return validated.profile, evidence, warnings
 
 
@@ -871,8 +964,24 @@ def parse_structured_profile(content: Any) -> ParseOutcome:
         rendered = json.dumps(value, ensure_ascii=False)
         if rendered and len(rendered) <= 1000 and rendered in source.value:
             evidence.append(source.evidence(key, rendered))
+    if any(is_employer_placeholder(row.company_name) for row in profile.work):
+        # Keep the submitted JSON as source, with proofs aligned to surviving rows.
+        cleaned = validate_extracted_profile(document)
+        cleaned.retain(evidence)
+        profile = cleaned.profile
+        links = {
+            f"projects.{i}.workIndex": str(project.work_index)
+            for i, project in enumerate(profile.projects)
+        }
+        evidence = [
+            item
+            for item in evidence
+            if item.field not in links or item.quote == links[item.field]
+        ]
     if not profile.basic.name:
         source.warnings.append(constants.REVIEW_MISSING)
+    elif is_salutation(profile.basic.name):
+        source.warnings.append(constants.REVIEW_SALUTATION)
     return ParseOutcome(
         profile=profile,
         raw_text=source.value,
@@ -954,6 +1063,22 @@ def _canonical_path(value: str) -> str:
     return re.sub(r"_([a-z])", lambda match: match[1].upper(), normal)
 
 
+def _phone_quote_offset(body: str, quote: str, phone: str) -> int:
+    # A model can quote only the digits of a WeChat ID or email. Check the
+    # surrounding text and locate the independent occurrence, if there is one.
+    literal = resume_text(quote)
+    for hit in re.finditer(re.escape(quote), body):
+        head = resume_text(body[max(0, hit.start() - 32) : hit.start()])
+        tail = resume_text(body[hit.end() : hit.end() + 32])
+        if any(
+            len(head) < m.end() <= len(head) + len(literal)
+            and normalize_phone(m.group()) == phone
+            for m in mobile_matches(head + literal + tail)
+        ):
+            return hit.start()
+    return -1
+
+
 def _value_evidence(path: str, value: Any, quote: str, leaves: dict[str, Any]) -> bool:
     parent, _, key = path.rpartition(".")
     normalized = _key_text(quote)
@@ -968,7 +1093,7 @@ def _value_evidence(path: str, value: Any, quote: str, leaves: dict[str, Any]) -
         return bool(proof) and any(phrase in normalized for phrase in proof)
     if key == "contactType":
         return {
-            1: bool(MOBILE_RE.search(_translated(quote))),
+            1: any(mobile_matches(_translated(quote))),
             2: bool(EMAIL_RE.search(quote)),
             3: "微信" in normalized or "wechat" in normalized,
         }.get(value, False)
@@ -979,7 +1104,7 @@ def _value_evidence(path: str, value: Any, quote: str, leaves: dict[str, Any]) -
     ):
         return any(
             normalize_phone(candidate.group()) == value
-            for candidate in MOBILE_RE.finditer(_translated(quote))
+            for candidate in mobile_matches(_translated(quote))
         )
     if key == "isOngoing":
         active = any(
@@ -1363,6 +1488,28 @@ def preserves_verified_fields(previous: ParseOutcome, repaired: ParseOutcome) ->
     return facts(previous) <= facts(repaired)
 
 
+_CONTACT_REFRESH = re.compile(
+    r"将在\s*\d{4}[./-]\d{1,2}[./-]\d{1,2}(?:\s+\d{1,2}[:：]\d{2})?\s*后更新"
+)
+
+
+def _employment_date_source(source: SourceText) -> str:
+    """Exclude header dates even if the model quoted only the numeric substring."""
+    body = source.value
+    for item in source.html_observations:
+        if (item.section, item.field) in {
+            ("contacts", "notice"),
+            ("basic", "birthYear"),
+        } or (
+            item.section == "education"
+            and item.field == "_period"
+            and body.count(item.quote) == 1
+        ):
+            body = body.replace(item.quote, "\0" * len(item.quote), 1)
+    # A raw-text replay can lack DOM observations.
+    return _CONTACT_REFRESH.sub(lambda m: "\0" * len(m[0]), body)
+
+
 def validate_structured_mapping(raw: str, source: SourceText) -> ParseOutcome:
     payload = json.loads(raw)
     if not isinstance(payload, dict) or not isinstance(payload.get("profile"), dict):
@@ -1378,12 +1525,15 @@ def validate_structured_mapping(raw: str, source: SourceText) -> ParseOutcome:
         mode="json", by_alias=True, exclude_unset=True, exclude_none=True
     )
     timeline = {}
+    platform = {}
     if not (payload.get("multiplePeople") or payload.get("notResume")) and not any(
         "多人" in notice or "非简历" in notice for notice in source.warnings
     ):
         timeline = timeline_evidence(document, source, _range, fill=True)
         if timeline:
             profile = ResumeProfile.model_validate(document)
+        if source.extraction_complete:
+            platform = platform_descriptions(source.value, document.get("work"))
     leaves = dict(_leaves(document))
     # Compare original row numbers before compaction. A removed row's proof
     # must never be attributed to the next row at its new index.
@@ -1391,7 +1541,14 @@ def validate_structured_mapping(raw: str, source: SourceText) -> ParseOutcome:
         path for path, _ in _leaves(supported)
     }
     removed_contacts = None in contact_indexes.values()
+    employment_source = _employment_date_source(source)
     proof = timeline.copy()
+    # A cloud mapper returns decoded JSON string values. Retain a literal
+    # scalar proof only when the platform row and the field agree exactly.
+    for index, desc in platform.items():
+        path = f"work.{index}.responsibilities"
+        if leaves.get(path) == desc.value:
+            proof[path] = source.evidence(path, desc.quote, desc.offset)
     mismatch = False
     for item in supplied:
         if (
@@ -1419,19 +1576,30 @@ def validate_structured_mapping(raw: str, source: SourceText) -> ParseOutcome:
         if path in omitted_paths:
             continue
         path = validated.path(path)
-        if path is None or path in timeline:
+        if (
+            path is None
+            or path in timeline
+            or (path in proof and path.endswith(".responsibilities") and platform)
+        ):
             continue
         evidence = item["quote"]
+        employment_date = path in {"basic.workStartYear", "basic.workStartMonth"} or (
+            path.startswith("work.")
+            and path.endswith(
+                (".startDate", ".endDate", ".startPrecision", ".endPrecision")
+            )
+        )
+        body = employment_source if employment_date else source.value
         if (
             path not in leaves
             or not evidence.strip()
             or len(evidence) > 1000
-            or evidence not in source.value
+            or evidence not in body
             or not _value_evidence(path, leaves[path], evidence, leaves)
         ):
             mismatch = True
             continue
-        if source.value.count(evidence) > 1 and path.startswith(
+        if body.count(evidence) > 1 and path.startswith(
             ("work.", "education.", "projects.")
         ):
             mismatch = True
@@ -1448,10 +1616,20 @@ def validate_structured_mapping(raw: str, source: SourceText) -> ParseOutcome:
         ):
             mismatch = True
             continue
-        proof[path] = source.evidence(path, evidence)
+        offset = body.find(evidence)
+        if (
+            path.startswith("contacts.")
+            and path.endswith(".value")
+            and leaves.get(path.removesuffix("value") + "contactType") == 1
+        ):
+            offset = _phone_quote_offset(body, evidence, leaves[path])
+            if offset < 0:
+                mismatch = True
+                continue
+        proof[path] = source.evidence(path, evidence, offset)
     mismatch = _scope_intent_proof(proof, leaves, source) or mismatch
     mismatch = _scope_education_mode_proof(proof, leaves, source) or mismatch
-    _complete_proof(proof, leaves, source)
+    _complete_proof(proof, leaves)
     warnings = []
     if payload.get("multiplePeople") is True:
         warnings.append("转写内容疑似多人合件，请核对姓名与经历归属。")
@@ -1572,9 +1750,7 @@ def _model_contact_value(contact: dict) -> str | None:
     return None
 
 
-def _complete_proof(
-    proof: dict[str, EvidenceItem], leaves: dict[str, Any], source: SourceText
-) -> None:
+def _complete_proof(proof: dict[str, EvidenceItem], leaves: dict[str, Any]) -> None:
     rules = {
         "birthYear": ("birthMonth", "birthDay"),
         "birthMonth": ("birthYear", "birthDay"),
@@ -1598,7 +1774,7 @@ def _complete_proof(
         for sibling in rules.get(key, ()):
             existing = proof.get(f"{parent}.{sibling}")
             if existing and _value_evidence(path, value, existing.quote, leaves):
-                proof[path] = source.evidence(path, existing.quote)
+                proof[path] = existing.model_copy(update={"field": path})
                 break
 
 

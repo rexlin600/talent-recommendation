@@ -222,7 +222,6 @@ class MappingCatalogMySQLTest(unittest.TestCase):
             "school": ({}, ()),
             "major": ({}, ({"本科"},)),
             "company": ({"code": "911100000000000001"}, ()),
-            "function": ({}, ()),
             "skill": ({"qualifier": "TOOL"}, ({"TOOL"},)),
             "language": ({"languageTag": "小语种"}, ()),
             "certificate": ({"certificateType": 2}, ({"合成发证机构"},)),

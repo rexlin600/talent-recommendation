@@ -2,7 +2,7 @@
 
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from logging import getLogger
 from threading import Lock
@@ -45,10 +45,24 @@ from app.services.talent.profile.dimensions import generate_dimensions
 from app.services.talent.profile.display import (
     occupation_preview,
     published_findings,
+    published_labels,
     restore_published_semantics,
 )
 from app.services.talent.profile.facts import write_facts
 from app.services.talent.profile.findings import summarize
+from app.services.talent.profile.label_tasks import (
+    evidence_layout,
+    task_groups,
+    validate_previous,
+)
+from app.services.talent.profile.labels import (
+    LABEL_VERSION,
+    Label,
+    clips,
+    extract_labels,
+    merge_label_proposals,
+    resolve_labels,
+)
 from app.services.talent.profile.occupational_facts import occupational_facts
 from app.services.talent.profile.risk import next_risk_assessment_on
 from app.services.talent.profile.semantics import with_talent_semantics
@@ -64,9 +78,69 @@ def build_digest(inputs: dict, assessed_at: datetime, *, assistance=None) -> byt
             "generator": GENERATOR_VERSION,
             "facet_version": FACET_VERSION,
             "assessment_date": assessed_at.date().isoformat(),
+            "labels": LABEL_VERSION,
             "inputs": inputs,
             "assistance": assistance,
         }
+    )
+
+
+@dataclass(frozen=True)
+class _LabelHistory:
+    tasks: dict
+    accepted: tuple[Label, ...]
+    layout: str
+    prompt: str
+    repair: dict | None = None
+
+
+def _same_sources(row, inputs):
+    # resume_review_sources is an index of *unresolved* KB terms. A binding
+    # removes its entry, not the underlying resume. Recompute that index and
+    # the bindings on publication; verify the actual evidence layout separately.
+    manifest = row["source_manifest"] or {}
+    live = source_manifest(inputs)
+    return all(
+        manifest.get(k) == live.get(k)
+        for k in (
+            "primary_resume_id",
+            "sources",
+            "supplement_ids",
+            "reviewed_fact_digest",
+        )
+    )
+
+
+def _rebind(inputs, labels):
+    known = {(c.scope, c.field, c.text): c for c in clips(inputs)}
+    return [
+        replace(label, clip=known[label.clip.scope, label.clip.field, label.clip.text])
+        for label in labels
+    ]
+
+
+def _label_history(connection, row, inputs, prompt):
+    """Only resume an exact publication. Ordinals alone do not identify evidence."""
+    if not prompt or row["generator_version"] != GENERATOR_VERSION:
+        return None
+    meta = (row["build_meta"] or {}).get("labels") or {}
+    tasks = meta.get("tasks") or {}
+    if not tasks or not meta.get("prompt"):
+        return None
+    # The task list and evidence layout changed with the current label schema.
+    if meta.get("version") != LABEL_VERSION or not _same_sources(row, inputs):
+        return None
+    layout = evidence_layout(inputs)
+    if meta.get("layout") != layout:
+        return None
+    if not validate_previous(task_groups(inputs), tasks):
+        return None
+    publication = dict(row) | {"profile_id": row["id"]}
+    retained = published_labels(connection, publication, inputs)
+    if len(retained) != meta.get("count"):
+        return None
+    return _LabelHistory(
+        tasks, tuple(retained), layout, meta["prompt"], meta.get("repair")
     )
 
 
@@ -79,9 +153,26 @@ class _Staged:
     digest: bytes
     assessed_at: datetime
     lexicon_version: int = 0
+    history: _LabelHistory | None = None
 
 
-def _needs_upgrade(row, model_signature, assessed_on):
+def _publication_signatures(signature):
+    """Compatible scheduled reads, never a rewrite of actual prompt provenance."""
+    if signature is None:
+        return ()
+    accepted = [input_digest(signature).hex()]
+    prompts = signature.get("prompts", {}) if isinstance(signature, dict) else {}
+    # The sentence about conversational fillers only narrows term boundaries.
+    # v4 validates these locally. This exact editorial change does not warrant
+    # sending every archived experience to the provider again. A new model,
+    # conflicts prompt or any other experience revision still schedules work.
+    if prompts.get("experience") == "efc632b367301dd4":
+        before = signature | {"prompts": prompts | {"experience": "d95904e0c78cab7e"}}
+        accepted.append(input_digest(before).hex())
+    return tuple(accepted)
+
+
+def _needs_upgrade(row, signatures, assessed_on):
     meta = row["build_meta"] or {}
     recheck_on = row["next_recheck_on"]
     return row["state"] == ProfileState.AVAILABLE and (
@@ -89,10 +180,7 @@ def _needs_upgrade(row, model_signature, assessed_on):
         or row["generator_version"] != GENERATOR_VERSION
         or row["facet_version"] != FACET_VERSION
         or (recheck_on is not None and recheck_on <= assessed_on)
-        or (
-            model_signature is not None
-            and meta.get("model_signature") != model_signature
-        )
+        or (bool(signatures) and meta.get("model_signature") not in signatures)
     )
 
 
@@ -145,14 +233,20 @@ class ProfileWorker:
         self.engine = engine.execution_options(isolation_level="REPEATABLE READ")
         self.actor = actor
         self.assistance = assistance
-        self.model_signature = (
-            input_digest(assistance.signature()).hex() if assistance else None
+        self.publication_signatures = _publication_signatures(
+            assistance.signature() if assistance else None
         )
+        self.model_signature = (
+            self.publication_signatures[0] if self.publication_signatures else None
+        )
+        # Refresh labels on new/pending editions. Do not schedule every old
+        # portrait (and every model call) just because its display changed.
+        self.label_prompt = getattr(assistance, "label_signature", lambda: None)()
 
     def _digest(self, inputs, assessed_at):
         return build_digest(inputs, assessed_at, assistance=self.model_signature)
 
-    def _reusable(self, row, digest, lexicon_version):
+    def _reusable(self, row, digest, lexicon_version, *, connection=None, inputs=None):
         if (
             row["input_digest"] != digest
             or row["generator_version"] != GENERATOR_VERSION
@@ -163,6 +257,39 @@ class ProfileWorker:
             return False
         meta = row["build_meta"] or {}
         runs = (meta.get("model_assistance") or {}).get("runs", [])
+        labels = meta.get("labels", {})
+        # A local occurrence decision can change a label mapping without
+        # changing any archive field or the global lexicon version.
+        if labels.get("bindings") and row["state"] in _PENDING:
+            if connection is None or inputs is None:
+                return False
+            publication = dict(row) | {"profile_id": row["id"]}
+            prior = published_labels(connection, publication, inputs)
+            if (
+                len(prior) != labels.get("count")
+                or sum(bool(label.catalog) for label in prior) != labels["bindings"]
+            ):
+                return False
+            # Resolve against the same locked sources as publication. A manual
+            # retry can reuse the version only if every binding is unchanged.
+            if (
+                resolve_labels(
+                    connection,
+                    row["talent_id"],
+                    prior,
+                    [PortraitTerm(**term) for term in inputs["portrait_terms"]],
+                    list(inputs["portrait_references"]),
+                )
+                != prior
+            ):
+                return False
+        if self.assistance and (
+            labels.get("prompt") != self.label_prompt
+            or any(
+                task["status"] == "partial" for task in labels.get("tasks", {}).values()
+            )
+        ):
+            return False
         return self.assistance is None or (
             runs and all(run["status"] in {"completed", "insufficient"} for run in runs)
         )
@@ -177,7 +304,7 @@ class ProfileWorker:
                 return "skipped", None
             assessed_at = database_now(c)
             if row["state"] not in _PENDING and not _needs_upgrade(
-                row, self.model_signature, assessed_at.date()
+                row, self.publication_signatures, assessed_at.date()
             ):
                 return "skipped", None
             inputs = freeze_inputs(c, owner)
@@ -186,13 +313,18 @@ class ProfileWorker:
                 return "withdrawn", None
             digest = self._digest(inputs, assessed_at)
             lexicon_version = current_lexicon_version(c)
-            if self._reusable(row, digest, lexicon_version):
+            if self._reusable(
+                row, digest, lexicon_version, connection=c, inputs=inputs
+            ):
                 _reuse_profile(c, row, self.actor)
                 return "reused", None
-            staged = _Staged(owner, inputs, digest, assessed_at, lexicon_version)
+            history = _label_history(c, row, inputs, self.label_prompt)
+            staged = _Staged(
+                owner, inputs, digest, assessed_at, lexicon_version, history
+            )
             return "staged", staged
 
-    def _generate(self, staged: _Staged) -> dict:
+    def _generate(self, staged: _Staged, *, local_only=False) -> dict:
         """Establish rule results before sending any unresolved evidence to the model."""
         inputs = staged.inputs
         output = {}
@@ -203,7 +335,7 @@ class ProfileWorker:
         occupation = occupational_facts(inputs, dimensions, staged.assessed_at)
         summary = summarize(inputs, dimensions, staged.assessed_at)
         method = "RULE"
-        if self.assistance is not None:
+        if self.assistance is not None and not local_only:
             inference = self.assistance.generate(inputs, occupation, self.engine)
             output.update(
                 talent_semantics=inference.semantics,
@@ -226,8 +358,32 @@ class ProfileWorker:
                 if enriched["summary_text"] != summary["summary_text"]:
                     method = "RULE_LLM"
                 summary = enriched
+        history = staged.history
+        if history and history.layout != evidence_layout(inputs):
+            history = None
+        retained, extra, tasks = [], [], {}
+        label_prompt = self.label_prompt
+        if self.label_prompt and not local_only:
+            if history:
+                # Rebind old evidence to the current clip so that newly reviewed
+                # blockers are applied even when the source text did not change.
+                retained = _rebind(inputs, history.accepted)
+                if any(task.get("missing") for task in history.tasks.values()):
+                    extra, tasks = self.assistance.generate_labels(
+                        inputs, previous=history.tasks
+                    )
+                else:
+                    # A vocabulary refresh is not a new model run. A change
+                    # to the task contract itself requires a new LABEL_VERSION.
+                    tasks, label_prompt = history.tasks, history.prompt
+                output["label_repair"] = history.repair
+            else:
+                extra, tasks = self.assistance.generate_labels(inputs)
         output.update(
             {
+                "labels": merge_label_proposals(inputs, extra, retained),
+                "label_tasks": tasks,
+                "label_prompt": label_prompt,
                 "inputs": inputs,
                 "dimensions": dimensions,
                 "summary": summary,
@@ -248,7 +404,7 @@ class ProfileWorker:
                 or (
                     row["state"] not in _PENDING
                     and not _needs_upgrade(
-                        row, self.model_signature, staged.assessed_at.date()
+                        row, self.publication_signatures, staged.assessed_at.date()
                     )
                 )
             ):
@@ -290,7 +446,7 @@ class ProfileWorker:
                 or (
                     row["state"] not in _PENDING
                     and not _needs_upgrade(
-                        row, self.model_signature, staged.assessed_at.date()
+                        row, self.publication_signatures, staged.assessed_at.date()
                     )
                 )
             ):
@@ -305,7 +461,9 @@ class ProfileWorker:
             ):
                 # The sources changed after staging. A later sweep starts from the new input.
                 return "skipped"
-            if self._reusable(row, staged.digest, staged.lexicon_version):
+            if self._reusable(
+                row, staged.digest, staged.lexicon_version, connection=c, inputs=fresh
+            ):
                 _reuse_profile(c, row, self.actor)
                 return "reused"
             if semantic_proposals := result.get("semantic_proposals"):
@@ -369,8 +527,10 @@ class ProfileWorker:
             # Current sources, normalized fields, catalog context and skill
             # fragments are already covered by build_digest. Advancing only
             # the dictionary version must not recreate facts or vector slots.
-            if meta.get("skill_projection") == 1 and self._reusable(
-                row, digest, row["lexicon_version"]
+            if (
+                meta.get("skill_projection") == 1
+                and not (meta.get("labels") or {}).get("bindings")
+                and self._reusable(row, digest, row["lexicon_version"])
             ):
                 signal = talent_portrait_signal.c
                 c.execute(
@@ -389,40 +549,157 @@ class ProfileWorker:
                 )
                 changed(c, "talent", owner)
                 return "reused"
-            publication = dict(row) | {"profile_id": row["id"]}
-            contexts = {}
-            enriched = restore_published_semantics(
-                c, publication, frozen, contexts=contexts
-            )
-            assistance = (
-                published_findings(c, publication)[3]
-                if meta.get("model_assistance")
-                else None
-            )
-            result = self._generate(
-                _Staged(owner, enriched, digest, assessed_at, version)
-            )
-            if assistance:
-                result["model_assistance"] = assistance.model_dump(
-                    mode="json", by_alias=True, exclude_none=True
-                )
-                result["summary_method"] = row["summary_method"]
-                result["prior_signature"] = signature
-            if contexts or meta.get("model_catalog_digest"):
-                result["talent_semantics"] = {
-                    "experiences": contexts,
-                    "catalogDigest": meta.get("model_catalog_digest"),
-                }
             staged = _Staged(owner, frozen, digest, assessed_at, version)
+            result = self._from_publication(c, row, staged)
             return self._write(c, row, staged, result)
+
+    def _from_publication(self, c, row, staged):
+        """Rebuild local facts from live evidence without rerunning other model tasks."""
+        frozen = staged.inputs
+        meta = row["build_meta"] or {}
+        publication = dict(row) | {"profile_id": row["id"]}
+        contexts = {}
+        enriched = restore_published_semantics(
+            c, publication, frozen, contexts=contexts
+        )
+        assistance = (
+            published_findings(c, publication)[3]
+            if meta.get("model_assistance")
+            else None
+        )
+        result = self._generate(replace(staged, inputs=enriched), local_only=True)
+        if label_meta := meta.get("labels"):
+            retained = [
+                label
+                for label in published_labels(c, publication, enriched)
+                if label.method == "LLM"
+            ]
+            result["labels"] = extract_labels(enriched, retained)
+            result["label_tasks"] = label_meta.get("tasks", {})
+            result["label_prompt"] = label_meta.get("prompt")
+            result["label_repair"] = label_meta.get("repair")
+        if assistance:
+            result["model_assistance"] = assistance.model_dump(
+                mode="json", by_alias=True, exclude_none=True
+            )
+            result["summary_method"] = row["summary_method"]
+            result["prior_signature"] = meta.get("model_signature")
+        if contexts or meta.get("model_catalog_digest"):
+            result["talent_semantics"] = {
+                "experiences": contexts,
+                "catalogDigest": meta.get("model_catalog_digest"),
+            }
+        return result
+
+    def repair_labels(self, owner: int, expected_version: int) -> dict:
+        """Repair one available edition. No queue, lease or connection during inference."""
+        if not self.label_prompt:
+            raise ValueError("专项标签模型未启用")
+        with self.engine.connect() as c:
+            row = one(
+                c,
+                select(profile).where(
+                    profile.c.talent_id == owner, profile.c.is_deleted == 0
+                ),
+            )
+            if (
+                not row
+                or row["state"] != ProfileState.AVAILABLE
+                or row["profile_version"] != expected_version
+                or row["facet_version"] != FACET_VERSION
+            ):
+                return {"status": "changed"}
+            frozen = freeze_inputs(c, owner)
+            if not frozen:
+                return {"status": "ineligible"}
+            publication = dict(row) | {"profile_id": row["id"]}
+            inputs = restore_published_semantics(c, publication, frozen)
+            history = _label_history(c, row, inputs, self.label_prompt)
+            if history is None:
+                return {"status": "incompatible"}
+            pending = {
+                k: v["missing"] for k, v in history.tasks.items() if v.get("missing")
+            }
+            if not pending:
+                return {"status": "current"}
+
+        extra, tasks = self.assistance.generate_labels(inputs, previous=history.tasks)
+        report = {
+            "requested": {k: len(v) for k, v in pending.items()},
+            "tasks": {k: tasks[k] for k in pending},
+            "before": len(history.accepted),
+        }
+        with search_transaction(self.engine) as c:
+            live = _lock_profile(c, owner)
+            if (
+                not live
+                or live["state"] != ProfileState.AVAILABLE
+                or live["id"] != row["id"]
+                or live["profile_version"] != expected_version
+                or live["input_digest"] != row["input_digest"]
+            ):
+                return report | {"status": "changed"}
+            fresh = freeze_inputs(c, owner)
+            if not fresh:
+                return report | {"status": "ineligible"}
+            if not _same_sources(live, fresh):
+                return report | {"status": "changed"}
+            # Dictionary reviews may have finished while the model was busy.
+            # Recompute references from the current KB only for unchanged sources.
+            assessed_at = database_now(c)
+            signature = live["build_meta"].get("model_signature")
+            digest = build_digest(fresh, assessed_at, assistance=signature)
+            staged = _Staged(
+                owner, fresh, digest, assessed_at, current_lexicon_version(c)
+            )
+            result = self._from_publication(c, live, staged)
+            current = result["inputs"]
+            if evidence_layout(current) != history.layout:
+                return report | {"status": "changed"}
+            labels = merge_label_proposals(
+                current, _rebind(current, extra), _rebind(current, history.accepted)
+            )
+
+            # The prior source and its actual supporting quote must both
+            # survive. Identical names in other segments are not replacements.
+            def proof(label):
+                c = label.clip
+                return label.key, c.field, c.text, c.snapshot_id
+
+            if not {proof(label) for label in history.accepted}.issubset(
+                {proof(label) for label in labels}
+            ):
+                return report | {"status": "evidence_changed"}
+            report["after"] = len(labels)
+            if len(labels) == len(history.accepted) and not any(
+                tasks[k]["answeredParts"] for k in pending
+            ):
+                return report | {"status": "unchanged"}
+            result.update(
+                labels=labels,
+                label_tasks=tasks,
+                label_prompt=self.label_prompt,
+                label_repair={
+                    "fromVersion": expected_version,
+                    "fromPrompt": history.prompt,
+                    "requested": pending,
+                },
+            )
+            status = self._write(c, live, staged, result)
+            return report | {"status": status, "version": expected_version + 1}
 
     def _write(self, c, row, staged, result):
         fresh = staged.inputs
+        terms = [PortraitTerm(**term) for term in fresh["portrait_terms"]]
+        references = list(fresh["portrait_references"])
+        labels = resolve_labels(
+            c, staged.owner, result.get("labels", ()), terms, references
+        )
         sync_portrait_mappings(
             c,
             staged.owner,
-            [PortraitTerm(**term) for term in fresh["portrait_terms"]],
-            fresh["portrait_references"],
+            terms,
+            references,
             self.actor,
         )
         dimensions, summary = result["dimensions"], result["summary"]
@@ -431,7 +708,9 @@ class ProfileWorker:
             c,
             "talent",
             staged.owner,
-            talent_skill_observations(inputs, result.get("talent_semantics")),
+            talent_skill_observations(
+                inputs, result.get("talent_semantics"), labels=labels
+            ),
             self.actor,
         )
         version = row["profile_version"] + 1
@@ -447,6 +726,7 @@ class ProfileWorker:
             dimensions=dimensions,
             model_assistance=result.get("model_assistance"),
             talent_semantics=result.get("talent_semantics"),
+            labels=labels,
             career_metrics=metrics,
             lexicon_version=staged.lexicon_version,
         )
@@ -465,6 +745,14 @@ class ProfileWorker:
         assessment = summary["risk_assessment"]
         meta = {
             "skill_projection": 1,
+            "labels": {
+                "version": LABEL_VERSION,
+                "prompt": result.get("label_prompt"),
+                "layout": evidence_layout(inputs),
+                "count": len(labels),
+                "bindings": sum(bool(label.catalog) for label in labels),
+                "tasks": result.get("label_tasks", {}),
+            },
             "rule_versions": {
                 "risk": assessment["rule_version"],
                 "classification": occupation.get("classificationRuleVersion"),
@@ -473,6 +761,8 @@ class ProfileWorker:
             "preview": manifest.pop("preview")
             | occupation_preview(dimensions, summary),
         }
+        if repair := result.get("label_repair"):
+            meta["labels"]["repair"] = repair
         if assistance := result.get("model_assistance"):
             meta["model_assistance"] = {
                 "model": assistance["model"],
@@ -526,7 +816,15 @@ class ProfileWorker:
             "talent",
             staged.owner,
             action="发布人才画像",
-            reason=f"画像第 {version} 版，采用 {len(staged.inputs['sources'])} 份有效简历",
+            reason=(
+                f"画像第 {version} 版，采用 {len(staged.inputs['sources'])} 份有效简历"
+                + (
+                    "，补抽缺失专项标签"
+                    if (result.get("label_repair") or {}).get("fromVersion")
+                    == version - 1
+                    else ""
+                )
+            ),
             actor=self.actor,
         )
         return "published"
@@ -555,7 +853,7 @@ class ProfileWorker:
                     func.json_extract(profile.c.build_meta, "$.model_signature")
                 )
                 upgrade_conditions.append(
-                    func.coalesce(previous, "") != self.model_signature
+                    func.coalesce(previous, "").not_in(self.publication_signatures)
                 )
             with self.engine.connect() as c:
                 today = database_now(c).date()

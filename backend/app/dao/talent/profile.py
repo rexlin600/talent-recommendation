@@ -29,7 +29,6 @@ from app.common.util.experience_catalog import (
     ExperienceClue,
     canonical_catalog_entry,
     catalog_term_index,
-    function_redirect,
     industry_clues,
     industry_pattern,
     position_clues,
@@ -42,10 +41,12 @@ from app.common.util.project_industry_context import (
     work_industry_contexts,
 )
 from app.common.util.resume_contact_mask import ResumeContactMask
+from app.common.util.resume_platform_work import platform_descriptions, platform_export
 from app.common.util.resume_skill_levels import (
     backfilled_skill_indexes,
     matched_skill_disclosures,
 )
+from app.common.util.resume_study import education_misreads
 from app.common.util.resume_text_util import resume_lookup_key
 from app.dao.resume.contacts import resume_contact_rows
 from app.dao.resume.skill_levels import proficiency_evidence
@@ -53,7 +54,13 @@ from app.dao.talent.construction import available_talent, current_binding
 from app.models import resume as r
 from app.models.knowledge import CATALOGS
 from app.models.parsing import parse_snapshot
-from app.models.talent import talent, talent_portrait_supplement, talent_resume
+from app.models.talent import (
+    talent,
+    talent_portrait,
+    talent_portrait_supplement,
+    talent_resume,
+)
+from app.services.knowledge.occupational_terms import same_skill_spelling
 from app.services.knowledge.school_ownership import school_ownership
 from app.services.resume.dictionary import _catalog_entries, region_dictionary_labels
 from app.services.talent.profile.coverage import (
@@ -118,15 +125,15 @@ _FACT_COLUMNS = {
     ),
     r.resume_work_experience: (
         "sort_no start_date end_date start_precision end_precision is_ongoing company_id "
-        "company_name position_title role_name industry_name function_name employment_type "
+        "company_name position_title role_name industry_name employment_type "
         "department_name work_city team_size responsibilities work_content work_achievements "
-        "position_concept_code industry_concept_code function_concept_code"
+        "position_concept_code industry_concept_code"
     ),
     r.resume_project_experience: (
         "sort_no work_experience_id start_date end_date start_precision end_precision is_ongoing "
-        "project_name company_id company_name position_title role_name industry_name function_name "
+        "project_name company_id company_name position_title role_name industry_name "
         "responsibilities project_content project_achievements tech_stack position_concept_code "
-        "industry_concept_code function_concept_code"
+        "industry_concept_code"
     ),
     r.resume_education: (
         "sort_no start_date end_date start_precision end_precision is_ongoing school_id school_name "
@@ -144,10 +151,10 @@ _FACT_COLUMNS = {
     _awards: "sort_no award_name issuer_name awarded_on valid_until description",
     _evaluations: "strengths specialties summary",
     r.resume_intent: (
-        "sort_no is_primary expected_title expected_city expected_industry expected_function "
+        "sort_no is_primary expected_title expected_city expected_industry "
         "expected_job_type salary_text salary_min salary_max salary_currency salary_period salary_months "
         "notice_period_days expected_position_concept_code expected_industry_concept_code "
-        "expected_function_concept_code expected_city_code expected_city_raw "
+        "expected_city_code expected_city_raw "
         "work_arrangement preference_note available_on reported_on preference night_shift_acceptance "
         "rotating_shift_acceptance travel_acceptance on_site_assignment_acceptance max_travel_days_per_month"
     ),
@@ -179,10 +186,8 @@ _CATALOG_FIELDS = {
     "major_concept_code": "major",
     "position_concept_code": "position",
     "industry_concept_code": "industry",
-    "function_concept_code": "function",
     "expected_position_concept_code": "position",
     "expected_industry_concept_code": "industry",
-    "expected_function_concept_code": "function",
     "certificate_id": "certificate",
     "ethnicity_code": "ethnicity",
     "management_concept_code": "skill",
@@ -196,8 +201,6 @@ _COVERAGE_INTENT_FIELDS = (
     "expected_city_raw",
     "expected_industry",
     "expected_industry_concept_code",
-    "expected_function",
-    "expected_function_concept_code",
     "expected_job_type",
     "salary_text",
     "salary_min",
@@ -368,8 +371,6 @@ def _read_catalog(
     hierarchy_fields = {"level_no", "parent_code"} if hierarchy else set()
     keys.update(hierarchy_fields)
     extra = []
-    if hierarchy and name == "function":
-        extra.append(column("relation_rules", JSON))
     if name == "company" or related_industries:
         extra.append(column("industry_json", JSON))
     if name == "company":
@@ -405,8 +406,6 @@ def _read_catalog(
         if name == "industry":
             item["level_no"] = row["level_no"]
         item.update({key: row[key] for key in hierarchy_fields})
-        if hierarchy and name == "function":
-            item["canonical_ref"] = function_redirect(row["relation_rules"])
         entries[ref] = item
     return entries
 
@@ -798,7 +797,7 @@ def _knowledge(
     related_catalogs = {"position"} if contextual_catalogs else set()
     for name, values in sorted(refs.items()):
         # A target comparison needs the enabled canonical families in this edition.
-        hierarchy = name in {"industry", "position", "function"} and (
+        hierarchy = name in {"industry", "position"} and (
             resolved_fields
             or any(
                 row.get(f"expected_{name}_concept_code")
@@ -1024,6 +1023,8 @@ def _coverage_input_counts(connection: Connection, primary, facts):
 def _match_original_experience_evidence(
     facts, parsed_work, parsed_projects, evidence, contact_mask=_CONTACT_MASK
 ):
+    from app.common.util.resume_platform_work import literal_description
+
     if not isinstance(evidence, list):
         return {}
     sections = {
@@ -1073,7 +1074,13 @@ def _match_original_experience_evidence(
         if (
             not value
             or value != contact_mask.text(original_value)
-            or value not in quote
+            or (
+                value not in quote
+                and not (
+                    field_name == "responsibilities"
+                    and literal_description(quote, value)
+                )
+            )
         ):
             continue
         key = _experience_catalog_key(table, row)
@@ -1220,7 +1227,10 @@ def refresh_resume_portrait_knowledge(
         ),
         "model_redactions": model_redactions,
     }
-    previous = (source["portrait_knowledge_snapshot"] or {}).get("semantic")
+    old_snapshot = source["portrait_knowledge_snapshot"] or {}
+    if work_tags := old_snapshot.get("work_tag_keys"):
+        snapshot["work_tag_keys"] = work_tags
+    previous = old_snapshot.get("semantic")
     if previous:
         from app.services.resume.archive_semantics_review import (
             carry_archive_semantic_reviews,
@@ -1307,7 +1317,7 @@ def _restore_source_knowledge(frozen, snapshots):
             if (
                 key in archived_semantics
                 and key not in partial_semantics
-                and term["catalog"] in {"industry", "position", "function", "skill"}
+                and term["catalog"] in {"industry", "position", "skill"}
                 and "EXPERIENCE" not in term["qualifiers"]
             ):
                 continue  # The résumé's semantic pipeline owns these review entries.
@@ -1351,6 +1361,38 @@ def _restore_source_knowledge(frozen, snapshots):
             if locator in locators
         },
     )
+
+
+def _freeze_skill_kinds(connection, frozen):
+    """Preserve the raw type. Only a unique, still active binding may refine it."""
+    pending = []
+    terms = frozen["knowledge"].get("skill", {})
+    for row in frozen["facts"].get("resume_skill", ()):
+        term = terms.get(row.get("concept_code"))
+        expected = {"TOOL"} if row.get("skill_type") == 2 else {"SKILL", "METHOD"}
+        if not term or term.get("qualifier") in expected:
+            continue
+        original = row.get("skill_name")
+        if same_skill_spelling(
+            original, term["label"], term.get("qualifier"), expected
+        ):
+            pending.append((row, term, resume_lookup_key(original)))
+    if not pending:
+        return
+    matches = defaultdict(set)
+    for entry in _catalog_entries(
+        connection,
+        CATALOGS["skill"],
+        names={row["skill_name"] for row, _, _ in pending},
+    ):
+        for name in (entry["concept_name"], *(entry["aliases"] or ())):
+            if isinstance(name, str):
+                matches[resume_lookup_key(name)].add(
+                    (entry["concept_code"], entry["skill_kind"], entry["concept_name"])
+                )
+    for row, term, key in pending:
+        if matches[key] == {(row["concept_code"], term["qualifier"], term["label"])}:
+            row["resolved_skill_kind"] = term["qualifier"]
 
 
 def _enrich_selected_experiences(connection, frozen):
@@ -1409,7 +1451,7 @@ def _enrich_selected_experiences(connection, frozen):
             if (
                 f"{term['source_resume_id']}/{term['source_type']}/{term['source_record_id']}"
                 not in complete
-                or term["catalog"] not in {"industry", "position", "function", "skill"}
+                or term["catalog"] not in {"industry", "position", "skill"}
                 or "EXPERIENCE" in term["qualifiers"]
                 or (
                     term["catalog"] == "skill"
@@ -1450,11 +1492,17 @@ def _primary_residence(connection, primary, revision, rows):
     return None
 
 
-def _original_primary(connection, primary, revision):
+def _original_primary(connection, primary, revision, *, pdf_disclosures=False):
     state, document, snap = r.resume_archive_state.c, r.resume.c, parse_snapshot.c
     return one(
         connection,
-        select(snap.id, snap.raw_text)
+        select(
+            snap.id,
+            snap.raw_text,
+            snap.parsed_json["source_text_truncated"].as_boolean().label("truncated"),
+            snap.parsed_json["warnings"].label("warnings"),
+            state.manual_profile_protection,
+        )
         .select_from(
             r.resume.join(r.resume_archive_state, state.resume_id == document.id).join(
                 parse_snapshot, snap.id == state.profile_parse_task_id
@@ -1465,7 +1513,9 @@ def _original_primary(connection, primary, revision):
             document.is_deleted == 0,
             state.confirmed_at.is_not(None),
             state.revision == revision,
-            state.manual_profile_protection.is_(None),
+            document.file_extension == "pdf"
+            if pdf_disclosures
+            else state.manual_profile_protection.is_(None),
             state.backfill_review_task_id.is_(None),
             snap.batch_type == 1,
             snap.instance_id == primary,
@@ -1473,6 +1523,130 @@ def _original_primary(connection, primary, revision):
             snap.has_result == 1,
             snap.is_deleted == 0,
             snap.sha256 == document.sha256,
+        ),
+    )
+
+
+def disclosure_snapshot(connection, owner, revision):
+    """Recheck the adopted PDF, not the latest attempt or an unconfirmed backfill."""
+    row = _original_primary(connection, owner, revision, pdf_disclosures=True)
+    if (
+        not row
+        or not row["raw_text"]
+        or row["truncated"] is not False
+        or any("多人" in w or "非简历" in w for w in row["warnings"] or ())
+    ):
+        return None
+    return row
+
+
+def _attach_label_proofs(connection, frozen):
+    """Recover only display evidence, never change editable or matchable facts."""
+    owner = frozen["primary_resume_id"]
+    work = [row for row in frozen["facts"].get(WORK, ()) if row["resume_id"] == owner]
+    missing = {
+        row["id"]
+        for row in work
+        if not any(
+            row.get(k)
+            for k in ("responsibilities", "work_content", "work_achievements")
+        )
+    }
+    if not missing:
+        return
+    revision = next(s["revision"] for s in frozen["sources"] if s["resume_id"] == owner)
+    source = _original_primary(connection, owner, revision)
+    if (
+        not source
+        or source["truncated"] is not False
+        or any("多人" in w or "非简历" in w for w in source["warnings"] or ())
+        or not platform_export(source["raw_text"])
+    ):
+        return
+    for index, desc in platform_descriptions(source["raw_text"], work).items():
+        row = work[index]
+        if row["id"] not in missing:
+            continue
+        line = source["raw_text"].count("\n", 0, desc.offset) + 1
+        frozen.setdefault("label_work_proofs", {})[
+            _experience_catalog_key(WORK, row)
+        ] = {
+            "quote": mask_credential_identifiers(_CONTACT_MASK.text(desc.value)),
+            "parse_snapshot_id": source["id"],
+            "location": f"第 {line} 行",
+        }
+
+
+def resume_label_inputs(connection, archive, profile, record_ids):
+    """The résumé drawer owns a single revision, never a talent's supplements."""
+    owner = archive["id"]
+    data = {
+        "primary_resume_id": owner,
+        "sources": [{"resume_id": owner, "revision": archive["revision"]}],
+        "facts": {},
+        "knowledge": {},
+    }
+    # read_profile returned these records and their IDs in the same order.
+    # Reuse exactly the text displayed by the drawer for offset validation.
+    for key, model in (
+        ("work", r.resume_work_experience),
+        ("projects", r.resume_project_experience),
+    ):
+        fields = set(_FACT_COLUMNS[model].split())
+        items, ids = getattr(profile, key) or [], record_ids.get(key, [])
+        if len(items) != len(ids):
+            continue
+        data["facts"][model.name] = [
+            entry.model_dump(mode="json", by_alias=False, include=fields)
+            | {"id": int(record_id), "resume_id": owner}
+            for entry, record_id in zip(items, ids, strict=True)
+        ]
+    evaluation = profile.evaluation.model_dump(
+        include=set(_FACT_COLUMNS[_evaluations].split()), exclude_none=True
+    )
+    if evaluation:
+        # Self-evaluation has no public row ID. Use the same source identity
+        # as the portrait, including archives predating evaluation_metadata.
+        record_id = (archive.get("evaluation_metadata") or {}).get("source_id")
+        if not record_id:
+            c = r.resume_basic.c
+            record_id = connection.scalar(
+                select(c.id).where(c.resume_id == owner, c.is_deleted == 0)
+            )
+        if record_id:
+            data["facts"][_evaluations.name] = [
+                evaluation | {"id": int(record_id), "resume_id": owner}
+            ]
+    snapshot = archive.get("portrait_knowledge_snapshot") or {}
+    if snapshot.get("format") == _KNOWLEDGE_SNAPSHOT_FORMAT:
+        _restore_source_knowledge(data, {owner: snapshot})
+    if archive.get("confirmed_at"):
+        _attach_label_proofs(connection, data)
+    return data
+
+
+def resume_label_publication(connection, owner, archive):
+    """Candidate for the normal publication visibility and revision checks."""
+    t, p = talent.c, talent_portrait.c
+    return one(
+        connection,
+        select(
+            t.id,
+            t.state,
+            t.resume_primary_id.label("primary_resume_id"),
+            p.state.label("profile_state"),
+            p.profile_version,
+            p.build_meta["labels"].label("label_metadata"),
+        )
+        .select_from(talent.join(talent_portrait, p.talent_id == t.id))
+        .where(
+            t.id == owner,
+            t.is_deleted == 0,
+            t.resume_primary_id == archive["id"],
+            p.published_resume_id == archive["id"],
+            p.published_resume_revision == archive["revision"],
+            p.is_deleted == 0,
+            available_talent(),
         ),
     )
 
@@ -1486,6 +1660,7 @@ def freeze_inputs(
         connection.execute(
             select(
                 d.id.label("resume_id"),
+                d.file_extension,
                 state.revision,
                 state.confirmed_at,
                 state.work_confirmed_at,
@@ -1558,6 +1733,14 @@ def freeze_inputs(
                 used.add(row["resume_id"])
             material.append(item)
         facts[model.name] = material
+    # The editable archive retains its IDs. Suppress only original study
+    # fragments for the same owner, before any duration, facet or label is made.
+    study = education_misreads(
+        facts[WORK], [e for e in facts["resume_education"] if e["resume_id"] == primary]
+    )
+    excluded = {i for i in study if facts[WORK][i]["resume_id"] == primary}
+    if excluded:
+        facts[WORK] = [row for i, row in enumerate(facts[WORK]) if i not in excluded]
     _freeze_skill_disclosures(connection, primary, facts["resume_skill"])
     frozen = {
         "talent_id": talent_id,
@@ -1568,11 +1751,15 @@ def freeze_inputs(
         ],
         "facts": facts,
     }
-    if not (published_manifest or {}).get("coverage_scores"):
+    if excluded:
+        frozen["excluded_study_work"] = True
+    if excluded or not (published_manifest or {}).get("coverage_scores"):
         frozen["coverage_input_counts"] = _coverage_input_counts(
             connection, primary, facts
         )
     if published_manifest is not None:
+        if main["file_extension"] == "pdf":
+            frozen["read_pdf_disclosures"] = True
         _restore_catalog_fields(facts, published_manifest)
         frozen["knowledge"] = published_manifest.get("knowledge", {})
         residence = published_manifest.get("primary_residence")
@@ -1582,11 +1769,13 @@ def freeze_inputs(
             {row["resume_id"]: row["portrait_knowledge_snapshot"] for row in owners},
         )
         _enrich_selected_experiences(connection, frozen)
+        _freeze_skill_kinds(connection, frozen)
         residence = _primary_residence(
             connection, primary, sources[primary], facts["resume_basic"]
         )
     if residence:
         frozen["primary_residence"] = residence
+    _attach_label_proofs(connection, frozen)
     from app.dao.talent.reviewed_facts import freeze
 
     freeze(connection, frozen)
@@ -1605,6 +1794,7 @@ def source_manifest(frozen: dict, dimensions=None, *, occupational_facts=None) -
     """Retain source identities and the edition of the KB used for these facts."""
     fields = set(_CATALOG_FIELDS) | {
         "concept_code",
+        "resolved_skill_kind",
         "practice_skill_codes",
         "context_industry_codes",
     }

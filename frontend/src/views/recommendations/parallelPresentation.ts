@@ -2,23 +2,14 @@ import type { components } from '../../api/schema'
 type S = components['schemas']
 export type Funnel = S['RecommendationFunnel']
 export type Slice = S['FunnelSlice']
-export const steps = [
-  ['hits', '分路命中', '次'],
-  ['distinct', '合并去重', '人'],
-  ['qualified', '硬条件通过', '人'],
-  ['decisionPass', '模型通过', '人'],
-  ['recommended', '最终推荐', '人'],
-] as const
 export const outcomes = { completed: '完成', skipped: '未执行', failed: '失败', partial: '部分完成' }
 export const routeMethods: Record<string, string> = {
-  A1: 'ES · 同一任职内，雇主行业码与岗位名称精确匹配',
-  A2: 'ES · 同行业，近似岗位码或别名精确匹配，排除本段同名岗位',
-  B1: 'ES · 岗位名、别名、岗位码或职能精确匹配，补充查询可组合已核实属性',
-  B2: 'ES · 工作内容关键词与短语按 BM25 排序，补充属性使用精确或区间匹配',
-  C1: 'ES · 同段业务场景及参与依据，精确匹配与 BM25',
-  C2: 'ES · 标准技能、实践技能编码精确匹配',
-  D1: 'ES · 已采纳原文短语和关键词匹配，BM25 排序',
-  D2: 'Milvus · 整岗或临时语义向量与人才经历按余弦相似度检索',
+  A1: 'ES · 同一任职内匹配行业和相同岗位名。明确行业优先于公司名称线索',
+  A2: 'ES · 同一任职内匹配行业和近似岗位，排除同名岗位。检索线索不参与评分',
+  B2: 'ES · 任职与项目原文 BM25，动作对象短语优先，场景只加一次',
+  C2: 'ES · 标准技能编码精确匹配，实际使用的技能组优先',
+  D1: 'ES · 逐项检索已核实属性、区间或指定章节的关键词和短语，按条件轮流取人',
+  D2: 'Milvus · 岗位或附加经历向量与任职及项目按余弦相似度排序，按人取最高分',
 }
 export const sections: Record<string, string> = {
   work: '任职经历',
@@ -34,9 +25,76 @@ export const count = (value?: number | null) => (value == null ? '—' : value.t
 export function grouped(stats: Funnel) {
   return (stats.groups ?? []).map(group => ({
     group,
-    routes: (stats.routes ?? []).filter(item => item.id.startsWith(group.id)),
+    routes: (stats.routes ?? []).filter(item => (item.id === 'C2' ? 'B' : item.id[0]) === group.id),
   }))
+}
+
+export function funnelNotices(stats: Funnel) {
+  const notices = new Set(stats.partialReasons ?? [])
+  for (const route of stats.routes ?? []) {
+    if (route.status !== 'partial' || !route.reason) continue
+    // A route summary may combine more than one failed subquery.
+    if (
+      route.reason.split('、').every(reason => notices.has(reason) || notices.has(route.id + ' · ' + reason))
+    )
+      continue
+    notices.add(route.id + ' · ' + route.reason)
+  }
+  return [...notices]
 }
 export function localTime(value?: string | null) {
   return value && new Date(value).toLocaleString('zh-CN', { hour12: false })
+}
+
+const notes = (items: [string, number][], fallback: string) =>
+  items
+    .filter(([, value]) => value > 0)
+    .map(([label, value]) => label + ' ' + count(value) + ' 人')
+    .join(' · ') || fallback
+
+/** All bar lengths share the same denominator. A recall hit is not a person. */
+export function funnelStages(row: Slice) {
+  const scored = row.verified ?? row.recommended + (row.reserve ?? 0)
+  return [
+    {
+      label: '召回去重',
+      value: row.distinct,
+      note: '各路命中 ' + count(row.hits) + ' 次 · 去除重复 ' + count(row.hits - row.distinct) + ' 次',
+    },
+    {
+      label: '资格通过',
+      value: row.qualified,
+      note: notes(
+        [
+          ['条件冲突', row.conflict],
+          ['资料不足', row.insufficient],
+          ['已失效', row.invalid],
+          ['待核放行', row.allowedUnknown],
+        ],
+        row.distinct ? '全部通过资格复核' : '没有可复核的人才',
+      ),
+    },
+    {
+      label: '完成计分',
+      value: scored,
+      note: notes(
+        [
+          ['职责有据', row.supportedCore ?? 0],
+          ['职责未得分', row.unprovenCore ?? 0],
+          ['核实失败', row.failed],
+          ['未完成', row.unfinished],
+        ],
+        row.qualified ? '按已核实的项目计分' : '没有通过资格复核的人才',
+      ),
+    },
+    {
+      label: '正式推荐',
+      value: row.recommended,
+      note: row.reserve
+        ? '另有 ' + count(row.reserve) + ' 人候补，按得分依次补位'
+        : row.recommended
+          ? '按综合得分排序，最多展示 200 人'
+          : '本次无人入选',
+    },
+  ]
 }

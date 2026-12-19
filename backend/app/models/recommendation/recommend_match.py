@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Index, Table, UniqueConstraint, text
+from sqlalchemy import Column, Computed, Index, Table, UniqueConstraint, text
 from sqlalchemy.dialects import mysql
 
 from app.common.enums.recommendation_enums import RecommendationStatus
@@ -69,6 +69,22 @@ recommend_match = Table(
     Column("feedback_reason", mysql.VARCHAR(500), comment="评价依据"),
     Column("reviewed_by", mysql.VARCHAR(64), comment="评价人"),
     Column("reviewed_at", mysql.DATETIME(fsp=3), comment="评价时间"),
+    Column(
+        "calc_key",
+        mysql.BINARY(32),
+        comment="人岗、证据、核实、策略版本和适用时间的唯一摘要",
+    ),
+    Column(
+        "calc_slot",
+        mysql.BINARY(32),
+        Computed("coalesce(calc_key,unhex(repeat('00',32)))", persisted=True),
+        comment="区分旧版全零键和新版计算结果的兼容键",
+    ),
+    Column("check_digest", mysql.BINARY(32), comment="不含分值的人岗核实结果版本摘要"),
+    Column("policy_version", mysql.BIGINT(), comment="当前评分策略版本"),
+    Column("valid_until", mysql.DATETIME(fsp=3), comment="人岗核实结论最早复核时间"),
+    Index("uk_rec_match_calc", "calc_key", unique=True),
+    Index("idx_rec_match_check", "job_id", "talent_id", "check_digest"),
     *audit_columns(),
     UniqueConstraint(
         "job_id",
@@ -81,6 +97,7 @@ recommend_match = Table(
         "lexicon_version",
         "assessed_on",
         "is_deleted",
+        "calc_slot",
         name="uk_talent_job_match",
     ),
     Index(

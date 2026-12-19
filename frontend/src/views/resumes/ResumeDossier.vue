@@ -2,7 +2,8 @@
 import RecordLink from '../../components/management/RecordLink.vue'
 import { computed } from 'vue'
 import type { ResumeDetail, ResumeProfile } from '../../api/resumes'
-import { resumeChannelLabels, resumeStatusLabels } from '../../api/resumes'
+import { resumeChannelLabels } from '../../api/resumes'
+import { resumeStatusLabel } from './resumePresentation'
 import ResumeDossierSummary from './ResumeDossierSummary.vue'
 import ResumeOriginalPreview from './ResumeOriginalPreview.vue'
 import ResumeMappingSummary from './ResumeMappingSummary.vue'
@@ -20,7 +21,7 @@ const fileName = computed(() => props.row.fileName?.trim())
   <div class="resume-dossier-block">
     <ResumeDossierSummary
       :row="row"
-      :status="resumeStatusLabels[row.status]"
+      :status="resumeStatusLabel(row.status, row.identityReviewPending)"
       :archive-profile="archiveProfile"
       :unmatched-fields="unmatchedFields"
     >

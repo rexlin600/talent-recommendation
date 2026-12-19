@@ -61,12 +61,6 @@ resume_work_experience = Table(
         mysql.CHAR(12, collation="utf8mb4_bin"),
         comment="该段经历对应的标准行业编码",
     ),
-    Column("function_name", mysql.VARCHAR(128), comment="该段经历所述的实际职能名称"),
-    Column(
-        "function_concept_code",
-        mysql.CHAR(12, collation="utf8mb4_bin"),
-        comment="该段经历对应的标准职能编码",
-    ),
     **MYSQL_TABLE_OPTIONS,
     comment="简历工作经历",
 )

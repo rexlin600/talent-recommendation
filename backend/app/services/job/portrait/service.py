@@ -11,7 +11,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.cli.bailian_cli import BailianClient
 from app.common.util.database_util import database_now
-from app.core.config import Settings
+from app.core.config import LOCAL_JOB_RULES, Settings
 from app.core.search.events import search_transaction
 from app.dao.job.portrait import JobPortraitDAO
 from app.exception.errors import MissingSetting
@@ -19,6 +19,7 @@ from app.prompts.job import read_prompt
 from app.services.job.portrait.facts import (
     InvalidPortraitOutput,
     facet_prompt_catalog,
+    rule_conditions,
     validated_conditions,
 )
 
@@ -55,9 +56,11 @@ class JobPortraitWorker:
         return content if finish != "length" else None
 
     def _infer(self, prepared, model, deadline):
+        if model == LOCAL_JOB_RULES:
+            return rule_conditions(prepared)
         payload = prepared.model_text(unresolved_only=True)
         if prepared.segments and not any(json.loads(payload).values()):
-            return validated_conditions(prepared, '{"conditions":[]}')
+            return rule_conditions(prepared)
         instruction = read_prompt("job_portrait").replace(
             "{{facet_catalog}}", facet_prompt_catalog()
         )
@@ -145,7 +148,7 @@ class JobPortraitWorker:
         if not self.settings.job_portrait_model_enabled:
             result["disabled"] = 1
             return result
-        if self.generate is None and self.settings.dashscope_api_key is None:
+        if self.generate is None and not self.settings.job_portrait_available:
             result["unavailable"] = 1
             return result
         model = self.settings.job_portrait_model

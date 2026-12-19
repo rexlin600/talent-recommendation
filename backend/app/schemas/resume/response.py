@@ -72,15 +72,38 @@ class ResumeStageConsumption(ApiModel):
     )
 
 
+class ResumeIdentityConflict(ApiModel):
+    """原件内的身份线索冲突，与命中多个候选人才分别处理。"""
+
+    label: str = Field(description="列表和详情中显示的身份冲突类别")
+    parse_task_id: RecordId | None = Field(
+        default=None, description="详情中冲突证据所在的解析任务 ID"
+    )
+    detail: str | None = Field(
+        default=None, description="仅详情提供的冲突来源与核对提示"
+    )
+
+
 class ResumeItem(ApiModel):
     """简历列表行及解析和归属状态。"""
 
     id: RecordId = Field(description="简历 ID")
-    status: ResumeStatus = Field(description="简历当前处理状态")
+    status: ResumeStatus = Field(
+        description="简历解析状态，3 表示解析成功，归属需结合 identityReviewPending 判断"
+    )
     channel_code: ResumeChannel = Field(description="简历接入渠道编码")
     platform_code: int = Field(description="简历来源平台编码")
     ingest_method: IngestMethod = Field(description="获取原始材料的接入方式")
     name: str | None = Field(default=None, description="简历中披露的姓名")
+    identity_conflict: ResumeIdentityConflict | None = Field(
+        default=None, description="解析成功的简历原件中需要核对的身份冲突"
+    )
+    identity_review_pending: bool = Field(
+        default=False, description="解析成功且没有当前人才归属，待核实身份"
+    )
+    identity_review_hint: str | None = Field(
+        default=None, description="待核实身份时的核对提示"
+    )
     current_location: str | None = Field(default=None, description="地区知识库标准名称")
     gender_code: Literal[1, 2, 3] | None = Field(
         default=None, description="性别 1 男、2 女、3 未知"
@@ -150,7 +173,12 @@ class ResumeList(ApiModel):
     page_no: int = Field(description="页码，从 1 开始")
     page_size: int = Field(description="每页记录数，最多 100 条")
     status_counts: dict[Literal["1", "2", "3", "4"], int] = Field(
-        description="各状态下的记录数量"
+        description="按解析状态统计，状态 3 包含已关联人才和待核实身份"
+    )
+    identity_review_pending_count: int = Field(
+        default=0,
+        ge=0,
+        description="解析成功的简历中待核实身份的数量，遵循非状态筛选，不另计入总数",
     )
 
 
@@ -332,8 +360,19 @@ class MatchCandidate(ApiModel):
 
 
 class ResumeSkillEvidence(ApiModel):
-    """技能等级对应的原文依据。"""
+    """只读技能、工具与方法。原件补证时区间相对于脱敏引文，其余相对于档案字段。"""
 
+    kind: Literal["skill", "tool", "method"] = Field(
+        default="skill", description="技能、工具或方法"
+    )
+    source_excerpt: str | None = Field(
+        default=None,
+        max_length=420,
+        description="档案正文缺失时，已采用原件里可核验的同段短引文",
+    )
+    source_snapshot_id: RecordId | None = Field(
+        default=None, description="原件补证对应的已采用解析快照 ID"
+    )
     label: str = Field(description="面向用户展示的名称")
     concept_code: str | None = Field(description="引用的标准知识词条编码")
     source_table: str = Field(description="证据所在的来源表名")
@@ -350,11 +389,29 @@ class ResumeSkillEvidence(ApiModel):
     months: int | None = Field(description="有效经历月数")
 
 
+class ResumeOriginalDisclosure(ApiModel):
+    """仅在阅读模式展示的已采用 PDF 原文补证，不参与编辑保存。"""
+
+    kind: Literal["language", "skill", "tool"] = Field(description="原件明确披露的类别")
+    name: str = Field(description="原文名称")
+    ability: str | None = Field(default=None, description="语言能力范围")
+    level: str | None = Field(default=None, description="原文等级")
+    snapshot_id: RecordId = Field(description="已采用的解析快照 ID")
+    quote: str = Field(max_length=420, description="对应的脱敏原文短句")
+
+
 class ResumeDetail(ResumeItem):
     """简历详情、解析历史和关联人才。"""
 
     skill_evidence: list[ResumeSkillEvidence] = Field(
         default_factory=list, description="技能对应的经历或自述证据"
+    )
+    original_disclosures: list[ResumeOriginalDisclosure] = Field(
+        default_factory=list, description="本版档案缺失的原件明示语言、技能和工具"
+    )
+    education_work_indexes: list[int] = Field(
+        default_factory=list,
+        description="误作任职的教育行，在阅读模式排除，保留原编辑下标",
     )
     revision: int = Field(description="当前记录修订号，更新时需校验")
     profile: ResumeProfile | None = Field(default=None, description="结构化档案内容")
@@ -378,7 +435,7 @@ class ResumeDetail(ResumeItem):
         default=False, description="当前简历是否已获身份比对授权"
     )
     talent_review_reason: TalentReviewReason | None = Field(
-        default=None, description="已入库但未关联人才时的主要原因"
+        default=None, description="解析成功但未关联人才时的主要原因"
     )
     match_candidates: list[MatchCandidate] = Field(
         default_factory=list, description="可能关联的人才及脱敏证据类型"

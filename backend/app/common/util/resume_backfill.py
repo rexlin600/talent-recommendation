@@ -20,6 +20,7 @@ from app.common.util.resume_education_mode import (
 )
 from app.common.util.resume_file_util import SourceText
 from app.common.util.resume_mapping_util import _leaves, _range, _value_evidence
+from app.common.util.resume_platform_work import platform_descriptions
 from app.common.util.resume_profile_util import normalize_contact_value
 from app.common.util.resume_text_util import resume_lookup_key, same_work_list
 from app.common.util.resume_timeline import periods_overlap, timeline_evidence
@@ -276,11 +277,19 @@ def _proof_paths(parsed, evidence, raw_text):
     lines = raw_text.split("\n")
     headers = _headers(parsed, lines)
     timeline = timeline_evidence(parsed, SourceText(raw_text), _range)
+    platform = {
+        f"work.{index}.responsibilities": desc
+        for index, desc in platform_descriptions(raw_text, parsed.get("work")).items()
+    }
     for item in evidence:
         path, quote = item.field, item.quote
         if path not in leaves or not quote.strip() or quote not in raw_text:
             continue
         value = leaves[path]
+        desc = platform.get(path)
+        if desc and desc.value == value and desc.quote == quote:
+            valid.add(path)
+            continue
         if (
             path in structured
             and structured[path] == value

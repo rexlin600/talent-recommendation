@@ -1,13 +1,18 @@
-"""One talent PIT for eight independent, budgeted retrieval lanes and verification."""
+"""One talent PIT for six independent, budgeted retrieval lanes and verification."""
 
 from contextlib import contextmanager, suppress
 from itertools import batched
 
 from elasticsearch import ApiError, TransportError
 
+from app.common.util.search_document import recall_tie
 from app.core.search.indices import document_id
 from app.services.recommendation import es_publication, parallel_vector
-from app.services.recommendation.es_gates import GATE_VERSION, city_code
+from app.services.recommendation.es_gates import (
+    GATE_VERSION,
+    city_code,
+    degree_conflicts,
+)
 from app.services.recommendation.es_live import _prefilter
 from app.services.recommendation.parallel_queries import requests
 from app.services.recommendation.plan import (
@@ -20,6 +25,8 @@ from app.services.recommendation.plan import (
 
 _D2_FIELDS = [
     "talent_id",
+    "recall_tie",
+    "verification_bytes",
     "active",
     "source_resume_ids",
     "generation",
@@ -88,6 +95,7 @@ def snapshot(store):
         fence = es_publication.read(page, client=client)
         if not fence and page["hits"]["total"]["value"]:
             raise IncompleteSearch("人才快照发布中，请稍后重试")
+        store.fence = fence
         yield token, fence.token if fence else "empty:" + store.talents
     finally:
         with suppress(Exception):
@@ -96,6 +104,7 @@ def snapshot(store):
 
 def filters(doc, today, excluded, gates):
     _, query = _prefilter(doc, today, excluded, gates)
+    query["bool"]["must_not"].extend(degree_conflicts(gates))
     # The shared legacy prefilter knows symmetric work areas and residences.
     # Also reject a definite mismatch on a single declared expected location.
     for gate in gates:
@@ -133,10 +142,15 @@ def _body(pit, hard, q):
         "pit": pit,
         "timeout": str(BUDGET["timeout_ms"]) + "ms",
         "_source": False,
-        "docvalue_fields": ["talent_id", "proof_key"],
-        "size": q.limit,
+        "docvalue_fields": [
+            "talent_id",
+            "proof_key",
+            "recall_tie",
+            "verification_bytes",
+        ],
+        "size": q.limit + 1,
         "track_total_hits": q.limit + 1,
-        "sort": [{"_score": "desc"}, {"talent_id": "asc"}],
+        "sort": [{"_score": "desc"}, {"recall_tie": "asc"}, {"talent_id": "asc"}],
         "query": {"bool": {"filter": [hard], "must": [q.body]}},
     }
 
@@ -151,68 +165,43 @@ def _coverage(pit, hard, filters):
         "query": hard,
         "aggs": {
             **({"attributes": {"filters": {"filters": filters}}} if filters else {}),
-            "passages": {
-                "nested": {"path": "evidence_passages"},
-                "aggs": {
-                    "sections": {
-                        "terms": {
-                            "field": "evidence_passages.section",
-                            "size": len(SECTIONS),
-                        },
-                        "aggs": {"persons": {"reverse_nested": {}}},
+            "materials": {
+                "filters": {
+                    "filters": {
+                        key: {"term": {"coverage_keys": key}}
+                        for key in (
+                            "material-1",
+                            "industry",
+                            "industry_hint",
+                            "facts",
+                            "vectors",
+                            *("section:" + s for s in SECTIONS),
+                        )
                     }
-                },
+                }
             },
-            "facts": {
-                "nested": {"path": "match_scopes"},
-                "aggs": {"persons": {"reverse_nested": {}}},
-            },
-            "work": {
-                "nested": {"path": "experiences"},
-                "aggs": {
-                    "employers": {
-                        "filter": {
-                            "bool": {
-                                "filter": [
-                                    {"term": {"experiences.kind": "work"}},
-                                    {
-                                        "exists": {
-                                            "field": "experiences.employer_industry_codes"
-                                        }
-                                    },
-                                ]
-                            }
-                        },
-                        "aggs": {"persons": {"reverse_nested": {}}},
-                    }
-                },
-            },
-            "vectors": {"filter": {"range": {"vector_count": {"gt": 0}}}},
         },
     }
 
 
 def _read_coverage(page, selected):
     data = checked(page)["aggregations"]
-    # Each bucket counts distinct root documents under the same eligibility
-    # filter, even when a person has many nested records or two routes use it.
+    scope = page["hits"]["total"]["value"]
+    buckets = data["materials"]["buckets"]
+    if buckets["material-1"]["doc_count"] != scope:
+        # Never present unrefreshed projections as "0 people have this field".
+        return None
     for q in selected:
         if q.availability:
             key = digest(q.availability)
             q.material_count = data["attributes"]["buckets"][key]["doc_count"]
-    counts = dict.fromkeys(SECTIONS, 0)
-    counts.update(
-        {
-            v["key"]: v["persons"]["doc_count"]
-            for v in data["passages"]["sections"]["buckets"]
-        }
-    )
     return {
-        "scope": page["hits"]["total"]["value"],
-        "sections": counts,
-        "confirmed_facts": data["facts"]["persons"]["doc_count"],
-        "employer_industry": data["work"]["employers"]["persons"]["doc_count"],
-        "vector_inputs": data["vectors"]["doc_count"],
+        "scope": scope,
+        "sections": {s: buckets["section:" + s]["doc_count"] for s in SECTIONS},
+        "confirmed_facts": buckets["facts"]["doc_count"],
+        "employer_industry": buckets["industry"]["doc_count"],
+        "employer_industry_hint": buckets["industry_hint"]["doc_count"],
+        "vector_inputs": buckets["vectors"]["doc_count"],
     }
 
 
@@ -227,20 +216,51 @@ def _inner(hit, path, key):
     ]
 
 
+def boundary(scores, limit, *, exhausted=False, limited=False):
+    last = scores[limit - 1] if len(scores) >= limit else None
+    following = scores[limit] if len(scores) > limit else None
+    return {
+        "last": last,
+        "following": following,
+        "tied": last == following if following is not None else None,
+        "status": "depth_limit"
+        if limited
+        else "observed"
+        if following is not None
+        else "exhausted"
+        if exhausted
+        else "unknown",
+    }
+
+
 def _read_es(q, page):
     result = checked(page)["hits"]
+    q.elapsed_ms = page.get("took")
     q.depth = len(result["hits"])
+    q.total = result["total"]["value"]
+    q.relation = result["total"]["relation"]
+    q.boundary = boundary(
+        [hit.get("_score") for hit in result["hits"]],
+        q.limit,
+        exhausted=q.relation == "eq" and q.depth == q.total,
+    )
+
     q.truncated = (
         result["total"]["relation"] != "eq" or result["total"]["value"] > q.limit
     )
     for rank, hit in enumerate(result["hits"], 1):
         owner = hit["fields"]["talent_id"][0]
+        if hit["fields"]["recall_tie"][0] != recall_tie(owner):
+            raise IncompleteSearch("人才排序键与当前发布版本不符")
         if str(owner) != hit["_id"]:
             raise IncompleteSearch("人才与检索记录不一致")
         q.hits.setdefault(
             owner,
             {
                 "rank": rank,
+                "verification_bytes": hit["fields"].get("verification_bytes", [None])[
+                    0
+                ],
                 "score": hit.get("_score"),
                 "proof_key": hit["fields"]["proof_key"][0],
                 "passage_ids": _inner(hit, "evidence_passages", "passage_id"),
@@ -262,7 +282,7 @@ def _search(store, pit, hard, queries):
     try:
         pages = store.client.options(
             request_timeout=store.settings.recommendation_query_timeout_ms / 1000
-        ).msearch(searches=items, max_concurrent_searches=8)["responses"]
+        ).msearch(searches=items, max_concurrent_searches=3)["responses"]
         if len(pages) != len(selected) + 1:
             raise IncompleteSearch("多路返回数量不完整")
     except (ApiError, TransportError, OSError, IncompleteSearch, KeyError, TypeError):
@@ -281,9 +301,31 @@ def _search(store, pit, hard, queries):
         return None
 
 
-def lookup(store, pit, hard, ids, *, vector=False):
+def _verification_batches(ids, sizes):
+    """At most 50 people and an estimated 2 MiB. Isolate oversize/unknown rows."""
+    budget = 2 * 1024**2
+    batch = []
+    total = 0
+    for owner in ids:
+        n = sizes.get(owner)
+        size = n if isinstance(n, int) and n > 0 else budget
+        if batch and (len(batch) >= 50 or size + total > budget):
+            yield batch
+            batch, total = [], 0
+        total += size
+        batch.append(owner)
+    if batch:
+        yield batch
+
+
+def lookup(store, pit, hard, ids, *, vector=False, sizes=None):
     """Bounded post-recall reads, never a top-level candidate preselection."""
-    for chunk in batched(ids, 100):
+    groups = (
+        batched(ids, 50)
+        if vector or sizes is None
+        else _verification_batches(ids, sizes)
+    )
+    for chunk in groups:
         predicate = (
             {"terms": {"source_resume_ids": list(chunk)}}
             if vector
@@ -298,6 +340,8 @@ def lookup(store, pit, hard, ids, *, vector=False):
                 if vector
                 else [
                     "experiences.source_content",
+                    "roster_publication",
+                    "sync_meta",
                     "card",
                     "basic.display_name",
                     "portrait.summary_text",
@@ -316,43 +360,73 @@ def lookup(store, pit, hard, ids, *, vector=False):
             yield hit["_source"]
 
 
+def _round_robin(tasks, limit):
+    streams = [iter(q.hits) for q in tasks]
+    ordered = {}
+    while streams and len(ordered) <= limit:
+        remaining = []
+        for stream in streams:
+            for owner in stream:
+                if owner in ordered:
+                    continue
+                ordered[owner] = None
+                remaining.append(stream)
+                break
+            if len(ordered) > limit:
+                break
+        streams = remaining
+    return list(ordered)
+
+
+def _vector_order(tasks):
+    best = {}
+    for q in tasks:
+        for owner, hit in q.hits.items():
+            best[owner] = max(best.get(owner, -float("inf")), hit["score"])
+    return sorted(best, key=lambda i: (-best[i], recall_tie(i), i))
+
+
 def combine(queries):
-    """Interleave independent quotas. A duplicate never uses an additional vote."""
+    """Select people, then collect ALL their proofs. The extra probe is never a seat."""
     owners = {}
     for route in ROUTES:
         tasks = [q for q in queries if q.route == route and q.status == "completed"]
-        base = {i for q in tasks if not q.requirements for i in q.hits}
-        ordered = {}
-        extra = set()
-        iterators = [(q, iter(q.hits.items())) for q in tasks]
-        while iterators:
-            active = []
-            for q, iterator in iterators:
-                for owner, hit in iterator:
-                    if owner not in base and owner not in extra:
-                        if len(extra) >= BUDGET["extra_per_route"]:
-                            q.truncated = True
-                            continue
-                        extra.add(owner)
-                    person = owners.setdefault(
-                        owner, {"proof_key": hit["proof_key"], "ranks": {}, "hits": []}
-                    )
-                    if person["proof_key"] != hit["proof_key"]:
-                        raise IncompleteSearch("多路检索引用了不同版本的人才")
-                    person["hits"].append(
-                        {
-                            "route_id": route,
-                            "query_id": q.query_id,
-                            "requirement_ids": q.requirements,
-                            **{k: v for k, v in hit.items() if k != "proof_key"},
-                        }
-                    )
-                    if owner not in ordered:
-                        ordered[owner] = len(ordered) + 1
-                        person["ranks"][route] = ordered[owner]
-                        active.append((q, iterator))
-                        break
-            iterators = active
+        if not tasks:
+            continue
+        limit = BUDGET["base"]
+        ordered = _vector_order(tasks) if route == "D2" else _round_robin(tasks, limit)
+        if len(ordered) > limit:
+            for q in tasks:
+                if any(i not in ordered[:limit] for i in q.hits):
+                    q.truncated = True
+        for rank, owner in enumerate(ordered[:limit], 1):
+            for q in tasks:
+                if not (hit := q.hits.get(owner)):
+                    continue
+                person = owners.setdefault(
+                    owner,
+                    {
+                        "proof_key": hit["proof_key"],
+                        "ranks": {},
+                        "hits": [],
+                        "recall_tie": recall_tie(owner),
+                    },
+                )
+                if person["proof_key"] != hit["proof_key"]:
+                    raise IncompleteSearch("多路检索引用了不同版本的人才")
+                person["ranks"][route] = rank
+                person["hits"].append(
+                    {
+                        "route_id": route,
+                        "query_id": q.query_id,
+                        "requirement_ids": q.requirements,
+                        **{
+                            k: v
+                            for k, v in hit.items()
+                            if k not in {"proof_key", "verification_bytes"}
+                        },
+                    }
+                )
     return owners
 
 
@@ -376,8 +450,10 @@ def recall(store, doc, pit, excluded, scope, *, encode=None):
                 continue
             if q.material_count == 0:
                 q.skip("当前可见范围缺少该属性的可比资料，待补采或核实")
-            if q.route in ("A1", "A2") and not coverage["employer_industry"]:
-                q.skip("未覆盖可核对的雇主行业")
+            if q.route in ("A1", "A2") and not (
+                coverage["employer_industry"] or coverage.get("employer_industry_hint")
+            ):
+                q.skip("未覆盖雇主行业或可检索的行业线索")
             if q.route == "D1":
                 sections = q.body and {
                     s
@@ -396,9 +472,16 @@ def recall(store, doc, pit, excluded, scope, *, encode=None):
             else "缺少可执行的检索依据，请补充岗位职责或已确认条件"
         )
     people = combine(queries)
-    for person in lookup(store, pit, hard, sorted(people)):
+    sizes = {
+        i: h["verification_bytes"]
+        for q in queries
+        for i, h in q.hits.items()
+        if h.get("verification_bytes")
+    }
+    for person in lookup(store, pit, hard, sorted(people), sizes=sizes):
         entry = people[person["talent_id"]]
         if person["proof_key"] != entry["proof_key"]:
             raise IncompleteSearch("人才版本与检索结果不符")
         entry["document"] = person
+        entry["recall_tie"] = person["recall_tie"]
     return header, gates, people, queries, coverage

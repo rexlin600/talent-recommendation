@@ -7,21 +7,24 @@ from sqlalchemy import and_, bindparam, case, or_, select, tuple_, update
 from app.models.knowledge import CATALOGS
 from app.models.knowledge import mapping_occurrence as locator
 from app.models.knowledge import mapping_review_event as review
-from app.services.knowledge.source_review_routing import protected_business_source
+from app.services.knowledge.source_review_routing import (
+    automatic_mention,
+    protected_business_source,
+)
 
 
 def status_for_queries():
     """Derive display routing from the canonical occurrence, not its mirror."""
     state = locator.c.status
-    # Portrait skill observations have no automatic reconciliation worker.
-    # Keep their underlying audit state intact, but expose them ready for
-    # explicit source review instead of trapping them in “待自动处理”.
+    # Current drafts go through automatic review. Catalog-only approvals and
+    # rejections still require an explicit versioned decision for old mentions.
     return case(
         (
             and_(
                 state == "pending",
                 locator.c.catalog == "skill",
                 locator.c.path.startswith("mention."),
+                ~automatic_mention(),
             ),
             "manual",
         ),

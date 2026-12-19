@@ -21,11 +21,210 @@ class StaticWorkbench(SimpleHTTPRequestHandler):
 
 
 class DetailTabRequests(unittest.TestCase):
+    def test_pdf_education_and_original_language_evidence(self):
+        self.run_workbench(self.verify_pdf_sections)
+
+    def verify_pdf_sections(self, page, origin):
+        languages = [
+            ("维吾尔语", None, "母语", "维 吾尔 语母语"),
+            ("中文", None, "流利", "中文流利"),
+            ("英语", "读写", "基础", "具备基础英语读写能力"),
+            ("乌兹别克语", None, "可听懂", "可听懂乌 兹 别克语"),
+        ]
+        portrait_languages = []
+        for index, (name, ability, level, quote) in enumerate(languages):
+            fields = {"kind": "语言", "origin": "原件补证" if index else "经历原文"}
+            if ability:
+                fields["ability_name"] = ability
+            portrait_languages.append({
+                "label": name, "detail": quote, "historical": False, "disclosedLevelText": level,
+                "fields": [{"key": k, "label": k, "value": v} for k, v in fields.items()],
+                "evidence": [{"recordId": "31" if index else "7",
+                              "sourceType": "parse_snapshot" if index else "resume_language",
+                              "resumeId": "18", "revision": 1, "snippet": quote}],
+            })
+        resume = {
+            "id": "18", "revision": 1, "status": 3, "fileName": "合成双栏简历.pdf",
+            "confirmedAt": "2026-12-10T12:00:00Z", "profileParseTaskId": "31",
+            "profileRecordIds": {"languages": ["7"], "work": ["5", "6"]},
+            "educationWorkIndexes": [0],
+            "profile": {
+                "basic": {"name": "合成样本"},
+                "education": [{"schoolName": "合成大学", "majorName": "信息与计算科学"}],
+                "languages": [{"languageName": "维吾尔语", "proficiencyText": "母语", "proficiencyCode": 0}],
+                "work": [{"companyName": "合成大学", "positionTitle": "信息与计算科学 | 本科"},
+                         {"companyName": "甲门店", "positionTitle": "销售顾问"}],
+            },
+            "originalDisclosures": [
+                {"kind": "language", "name": name, "ability": ability, "level": level,
+                 "quote": quote, "snapshotId": "31"}
+                for name, ability, level, quote in languages[1:]
+            ] + [
+                {"kind": "language", "name": "法语", "level": "流利", "quote": "法语流利", "snapshotId": "30"},
+                {"kind": "tool", "name": "视频号", "quote": "运营视 频 号", "snapshotId": "31"},
+                {"kind": "tool", "name": "旧平台", "quote": "运营旧平台", "snapshotId": "30"},
+            ],
+        }
+        data = {
+            "/v1/talents/1": {"id": "1", "state": 1, "name": "合成样本", "version": 1,
+                              "jobSearchStatus": 1, "primaryResumeId": "18"},
+            "/v1/talents": {"list": [], "total": 0, "pageNo": 1, "pageSize": 20},
+            "/v1/resumes": {"list": [], "total": 0, "pageNo": 1, "pageSize": 20},
+            "/v1/resumes/18": resume,
+            "/v1/talent-portraits/1": {"state": 2, "profileVersion": 2, "strengths": [],
+                "dimensions": [{"key": "credential_language", "items": portrait_languages}]},
+        }
+        page.route("**/v1/**", lambda route: route.fulfill(json={
+            "status": "ok", "data": data.get(urlsplit(route.request.url).path, {})
+        }))
+        for path, title in (("/talents?id=1", "人才档案"), ("/resumes?id=18", "简历详情")):
+            page.goto(origin + path, wait_until="networkidle")
+            drawer = page.get_by_role("dialog", name=title)
+            if title == "人才档案":
+                drawer.get_by_role("button", name="人才画像", exact=True).click()
+            else:
+                expect(drawer.get_by_role("list", name="工具", exact=True)).to_contain_text("视频号")
+                expect(drawer).not_to_contain_text("旧平台")
+            group = drawer.locator('[data-kind="languages"]')
+            expect(group.get_by_role("listitem")).to_have_count(4)
+            expect(group).not_to_contain_text("未知")
+            expect(group).not_to_contain_text("法语")
+            expect(group).to_contain_text("读写")
+            expect(drawer).not_to_contain_text("信息与计算科学 | 本科")
+            expect(drawer).to_contain_text("甲门店")
+            for name, _, level, _ in languages:
+                expect(group.get_by_role("listitem").filter(has_text=name)).to_contain_text(level)
+            for width in (1280, 390):
+                page.set_viewport_size({"width": width, "height": 860})
+                self.assertTrue(group.evaluate("el => el.scrollWidth <= el.clientWidth + 1"))
+
+    def test_profile_labels_use_distinct_rows_and_scoped_evidence(self):
+        self.run_workbench(self.verify_profile_labels)
+
+    def verify_profile_labels(self, page, origin):
+        def item(kind, name, quote, *, source="专项原词", raw=None, record="1"):
+            fields = {"kind": kind, "origin": source}
+            if raw:
+                fields["raw"] = raw
+            return {
+                "label": name, "detail": quote, "historical": False,
+                "fields": [{"key": k, "label": k, "value": v} for k, v in fields.items()],
+                "evidence": [{"recordId": record, "sourceType": "resume_work_experience",
+                              "resumeId": "18", "revision": 1, "snippet": quote}],
+            }
+
+        portrait = {"state": 2, "profileVersion": 2, "strengths": [
+            {"title": title} for title in ("渠道销售经历", "统筹市场调研", "拓展海外业务")
+        ], "dimensions": [
+            {"key": "industry_company", "items": [
+                item("企业", "甲设计公司", "甲设计公司", source="经历原文"),
+                item("行业", "建筑设计", "建筑设计", source="经历原文"),
+                item("细分业务", "全屋定制", "负责全屋定制业务"),
+                item("渠道与市场", "海外拓展", "完成海外市场搭建", source="归纳"),
+            ]},
+            {"key": "position", "items": [
+                item("岗位", "营销经理", "营销负责人", raw="营销负责人", source="经历原文"),
+            ]},
+            {"key": "skill_method", "items": [
+                item("工具", "TikTok", "运用FB、TikTok社媒引流"),
+                item("工具", "TikTok", "使用TikTok获客", record="2"),
+                item("工具", "FB", "运用FB、TikTok社媒引流"),
+                item("技能", "经销商管理", "熟悉经销商管理"),
+                item("方法", "市场调研", "统筹市场调研"),
+            ]},
+        ]}
+        data = {
+            "/v1/talents/1": {"id": "1", "state": 1, "name": "合成样本", "version": 1,
+                              "jobSearchStatus": 1, "primaryResumeId": "18"},
+            "/v1/talents": {"list": [], "total": 0, "pageNo": 1, "pageSize": 20},
+            "/v1/resumes": {"list": [], "total": 0, "pageNo": 1, "pageSize": 20},
+            "/v1/resumes/18": {"id": "18", "revision": 1, "status": 3,
+                "confirmedAt": "2026-12-10T12:00:00Z", "fileName": "合成样本.html",
+                "profileParseTaskId": "31", "skillEvidence": [
+                    {"kind": "tool", "label": name, "sourceTable": "resume_work_experience",
+                     "sourceRecordId": "1", "sourceField": "responsibilities",
+                     "sourceExcerpt": "运用FB、TikTok社媒引流", "sourceSnapshotId": snapshot,
+                     "relation": "practiced_skill", "start": start, "end": end}
+                    for name, start, end, snapshot in (
+                        ("FB", 2, 4, "31"), ("TikTok", 5, 11, "31"), ("社媒", 11, 13, "30")
+                    )
+                ], "profile": {
+                "basic": {"name": "合成样本"}, "work": [{"companyName": "甲设计公司"}, {"companyName": "乙公司"}]
+            }, "profileRecordIds": {"work": ["1", "2"]}},
+            "/v1/talent-portraits/1": portrait,
+        }
+        page.route("**/v1/**", lambda route: route.fulfill(json={
+            "status": "ok", "data": data.get(urlsplit(route.request.url).path, {})
+        }))
+        page.goto(origin + "/talents?id=1")
+        page.wait_for_load_state("networkidle")
+        drawer = page.get_by_role("dialog", name="人才档案")
+        drawer.get_by_role("button", name="人才画像", exact=True).click()
+        page.wait_for_load_state("networkidle")
+        for kind, expected in (("企业", "甲设计公司"), ("行业", "建筑设计"), ("细分业务", "全屋定制"),
+                               ("渠道与市场", "海外拓展"), ("岗位", "营销负责人"), ("方法", "市场调研")):
+            expect(drawer.get_by_role("list", name=kind, exact=True)).to_contain_text(expected)
+        expect(drawer.locator('[data-kind="行业"]')).not_to_contain_text("甲设计公司")
+        expect(drawer.locator('[data-kind="岗位"]')).to_contain_text("标准名 营销经理")
+        tools = drawer.get_by_role("list", name="工具")
+        expect(tools.get_by_role("button")).to_have_count(2)
+        expect(tools).not_to_contain_text("未知")
+        tools.get_by_role("button", name="TikTok").click()
+        expect(drawer.locator(".fact-proof p")).to_have_count(2)
+        expect(drawer.locator(".fact-proof")).to_contain_text("运用FB、TikTok社媒引流")
+        expect(drawer.locator(".fact-proof")).to_contain_text("乙公司")
+        tools.get_by_role("button", name="FB").click()
+        expect(drawer.locator(".fact-proof p")).to_have_count(1)
+        tools.get_by_role("button", name="FB").click()
+        page.mouse.move(0, 0)
+        colors = {}
+        for kind in ("企业", "行业", "岗位", "工具", "技能", "方法"):
+            pill = drawer.get_by_role("list", name=kind, exact=True).get_by_role("button").first
+            color, radius = pill.evaluate("""el => {
+                const style = getComputedStyle(el)
+                return [style.backgroundColor, parseFloat(style.borderTopLeftRadius)]
+            }""")
+            self.assertGreater(radius, 10)
+            self.assertNotIn(color, ("rgba(0, 0, 0, 0)", "rgb(255, 255, 255)"))
+            colors[kind] = color
+        self.assertNotEqual(colors["企业"], colors["行业"])
+        self.assertEqual(len({colors[k] for k in ("技能", "方法", "工具")}), 3)
+        for width in (1280, 390):
+            page.set_viewport_size({"width": width, "height": 860})
+            strengths = drawer.get_by_role("region", name="个人优势").get_by_role("listitem")
+            expect(strengths).to_have_count(3)
+            rects = strengths.evaluate_all("items => items.map(el => el.getBoundingClientRect().toJSON())")
+            self.assertEqual(len({r["x"] for r in rects}), 1)
+            self.assertTrue(all(a["bottom"] <= b["top"] for a, b in zip(rects, rects[1:])))
+            self.assertTrue(tools.evaluate("el => el.scrollWidth <= el.clientWidth + 1"))
+
+        page.goto(origin + "/resumes?id=18", wait_until="networkidle")
+        resume = page.get_by_role("dialog", name="简历详情")
+        tools = resume.get_by_role("list", name="工具", exact=True)
+        expect(tools.get_by_role("button")).to_have_count(2)
+        expect(tools).not_to_contain_text("社媒")
+        expect(tools).not_to_contain_text("未披露")
+        for width, label in ((390, "TikTok"), (1280, "FB")):
+            page.set_viewport_size({"width": width, "height": 860})
+            pill = tools.get_by_role("button", name=label, exact=True)
+            self.assertEqual(pill.evaluate("el => getComputedStyle(el).backgroundColor"), colors["工具"])
+            pill.click()
+            expect(resume.locator(".skill-proof")).to_contain_text("甲设计公司 · 原件补证")
+            expect(resume.locator(".skill-proof")).to_contain_text("运用FB、TikTok社媒引流")
+            expect(resume.locator(".skill-proof button")).to_have_count(0)
+            self.assertTrue(tools.evaluate("el => el.scrollWidth <= el.clientWidth + 1"))
+
     def test_drawers_request_only_the_active_tab_dependencies(self):
         self.run_workbench(self.verify)
 
     def test_resume_ownership_filter_and_create_talent(self):
         self.run_workbench(self.verify_resume_ownership)
+
+    def test_resume_identity_conflict(self):
+        self.run_workbench(self.verify_resume_identity_conflict)
+
+    def test_resume_identity_status(self):
+        self.run_workbench(self.verify_resume_identity_status)
 
     def test_resume_education_catalog_reopens_kept_query(self):
         self.run_workbench(self.verify_resume_education_picker)
@@ -105,12 +304,195 @@ class DetailTabRequests(unittest.TestCase):
         self.assertEqual(searches.count(("school", "原文音乐院校")), 1)
         self.assertEqual(writes, [])
 
+    def verify_resume_identity_conflict(self, page, origin):
+        evidence = "页首第 1 行显示陈先生，出生于 1981 年 6 月。正文第 3 行署名陈明，出生于 1983 年 6 月。"
+        resume = {
+            "id": "20", "fileName": "合成档案.html", "name": "陈明", "status": 3,
+            "revision": 4, "confirmedAt": "2026-12-15T01:00:00Z",
+            "identityReviewPending": True, "identityReviewHint": "出生年月冲突",
+            "identityConflict": {"label": "出生年月冲突"},
+        }
+        normal = {
+            "id": "21", "fileName": "普通档案.html", "name": "陈林",
+            "status": 3, "identityReviewPending": False,
+        }
+        history = [
+            {"id": "32", "status": 3, "hasSnapshot": True},
+            {"id": "31", "status": 3, "hasSnapshot": True},
+        ]
+        writes, source_queries = [], []
+
+        def reply(route):
+            url = urlsplit(route.request.url)
+            path = url.path
+            if route.request.method != "GET":
+                writes.append(path)
+            if path == "/v1/resumes":
+                result = {
+                    "list": [resume, normal], "total": 2, "pageNo": 1,
+                    "pageSize": 10, "statusCounts": {"3": 2}, "identityReviewPendingCount": 1,
+                }
+            elif path == "/v1/resumes/20":
+                result = {
+                    **resume, "profile": {"basic": {"name": "陈明"}},
+                    "identityConflict": {**resume["identityConflict"], "detail": evidence, "parseTaskId": "31"},
+                    "talentReviewReason": "identity_conflict", "identityMatchAllowed": True,
+                }
+            elif path == "/v1/parsing/records/resume/20/history":
+                result = history
+            elif path.endswith("/source"):
+                task_id = path.split("/")[-2]
+                source_queries.append((task_id, parse_qs(url.query)))
+                result = {
+                    "attemptId": task_id, "contactsMaskedInEvidence": True, "contactsMaskedInText": True,
+                    "rawText": "陈先生 1981年6月\r\n\r\n姓名：陈明 出生年月：1983年6月\n", "evidence": [],
+                }
+            else:
+                result = {"list": [], "total": 0, "pageNo": 1, "pageSize": 10}
+            route.fulfill(json={"status": "ok", "msg": "", "data": result})
+
+        page.route("**/v1/**", reply)
+        page.goto(origin + "/resumes", wait_until="networkidle")
+        pending = page.get_by_role("row").filter(has_text="陈明")
+        clean = page.get_by_role("row").filter(has_text="陈林")
+        expect(clean).to_be_visible()
+        expect(clean).not_to_contain_text("待核实")
+        expect(clean).not_to_contain_text("出生年月冲突")
+        expect(clean.get_by_text("已关联人才", exact=True)).to_be_visible()
+        expect(pending.get_by_text("待核实", exact=True)).to_be_visible()
+        expect(pending.get_by_text("待核实身份", exact=True)).to_be_visible()
+        expect(pending.get_by_text("出生年月冲突", exact=True)).to_be_visible()
+        pending.get_by_role("button", name="陈明", exact=True).click()
+        detail = page.get_by_role("dialog", name="简历详情")
+        note = detail.get_by_role("note", name="身份信息冲突")
+        expect(note).to_contain_text(evidence)
+        expect(note).to_be_in_viewport()
+        expect(detail.get_by_text("姓名待核实", exact=True)).to_be_visible()
+        expect(detail.get_by_text("待核实身份", exact=True)).to_be_visible()
+        expect(detail.get_by_text("存在身份资料冲突，请核对原文和候选证据。")).to_have_count(0)
+        note.get_by_role("button", name="核对原文").click()
+        expect(detail.get_by_role("button", name="简历原文")).to_have_attribute("aria-pressed", "true")
+        expect(note).to_contain_text("对应解析任务 #31")
+        original = detail.get_by_role("region", name="已提取的原文")
+        expect(original.get_by_role("listitem")).to_have_text(
+            ["陈先生 1981年6月", "", "姓名：陈明 出生年月：1983年6月"]
+        )
+        detail.get_by_role("button", name="简历详情", exact=True).click()
+        history.pop()
+        note.get_by_role("button", name="核对原文").click()
+        expect(detail.get_by_text("找不到身份冲突对应的解析快照", exact=False)).to_be_visible()
+        expect(original).to_have_count(0)
+        self.assertEqual(source_queries, [("31", {"maskContacts": ["true"]})])
+        detail.get_by_role("button", name="简历详情", exact=True).click()
+        detail.get_by_role("button", name="关联人才", exact=True).click()
+        dialog = page.get_by_role("dialog", name="关联人才")
+        warning = dialog.get_by_role("note", name="身份信息冲突")
+        expect(warning).to_contain_text(evidence)
+        expect(warning).to_contain_text("姓名与手机号")
+        dialog.get_by_role("button", name="新建人才", exact=True).click()
+        expect(warning).to_be_in_viewport()
+        expect(dialog.get_by_role("button", name="新建并关联")).to_be_enabled()
+        dialog.get_by_role("button", name="取消", exact=True).click()
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.goto(origin + "/resumes?id=20&action=edit", wait_until="networkidle")
+        expect(detail.get_by_role("button", name="简历原文")).to_be_disabled()
+        expect(note).to_contain_text(evidence)
+        expect(note).to_be_in_viewport()
+        self.assertTrue(note.evaluate("el => el.scrollWidth <= el.clientWidth + 1"))
+        self.assertEqual(writes, [])
+
+    def verify_resume_identity_status(self, page, origin):
+        resumes = [
+            {
+                "id": str(i), "name": f"候选人{i}", "fileName": f"{i}.pdf", "status": 3,
+                "identityReviewPending": True, "identityReviewHint": "缺少有效联系方式",
+            }
+            for i in range(1, 12)
+        ]
+        resumes.append({"id": "12", "name": "原有人才", "status": 3, "identityReviewPending": False})
+        resumes.append({"id": "13", "name": "失败档案", "status": 4, "identityReviewPending": False})
+        requests = []
+
+        def reply(route):
+            url = urlsplit(route.request.url)
+            if url.path == "/v1/resumes":
+                query = {key: value[0] for key, value in parse_qs(url.query).items()}
+                requests.append(query)
+                rows = resumes
+                if status := query.get("status"):
+                    rows = [item for item in rows if item["status"] == int(status)]
+                if review := query.get("identityReviewPending"):
+                    rows = [item for item in rows if item["identityReviewPending"] == (review == "true")]
+                number, size = int(query["pageNo"]), int(query["pageSize"])
+                result = {
+                    "list": rows[(number - 1) * size:number * size], "total": len(rows),
+                    "pageNo": number, "pageSize": size, "statusCounts": {"3": 12, "4": 1},
+                    "identityReviewPendingCount": sum(row["identityReviewPending"] for row in resumes),
+                }
+            elif url.path == "/v1/resumes/11":
+                result = {
+                    **resumes[10], "revision": 1, "confirmedAt": "2026-12-15T01:00:00Z",
+                    "profile": {"basic": {"name": "候选人11"}}, "talentReviewReason": "missing_contact",
+                }
+            elif url.path == "/v1/talents/resume-ownership/11/link":
+                resumes[10].update(identityReviewPending=False, identityReviewHint=None, talentId="80")
+                result = {**resumes[10], "revision": 2, "profile": {"basic": {"name": "候选人11"}}}
+            else:
+                result = {"list": [], "total": 0, "pageNo": 1, "pageSize": 10}
+            route.fulfill(json={"status": "ok", "msg": "", "data": result})
+
+        page.route("**/v1/**", reply)
+        tabs = page.get_by_role("group", name="简历管理状态")
+        linked = tabs.get_by_role("button", name="已关联人才")
+        pending = tabs.get_by_role("button", name="待核实身份")
+        for status in ("3", "已入库", "已关联人才"):
+            page.goto(origin + "/resumes?status=" + status, wait_until="networkidle")
+            expect(linked).to_have_attribute("aria-pressed", "true")
+            expect(page.get_by_role("button", name="原有人才", exact=True)).to_be_visible()
+            self.assertEqual(requests[-1]["status"], "3")
+            self.assertEqual(requests[-1]["identityReviewPending"], "false")
+        expect(tabs.get_by_role("button", name="全部简历")).to_contain_text("13")
+        expect(linked).to_have_accessible_name("已关联人才 1")
+        expect(pending).to_have_accessible_name("待核实身份 11")
+        pending.click()
+        expect(page.get_by_text("缺少有效联系方式", exact=True)).to_have_count(10)
+        self.assertEqual(requests[-1]["identityReviewPending"], "true")
+        self.assertNotIn("status", requests[-1])
+        self.assertEqual(parse_qs(urlsplit(page.url).query)["status"], ["待核实身份"])
+        page.reload(wait_until="networkidle")
+        expect(pending).to_have_attribute("aria-pressed", "true")
+        page.get_by_role("button", name="下一页").click()
+        page.get_by_role("button", name="候选人11", exact=True).click()
+        self.assertEqual(requests[-1]["pageNo"], "2")
+        detail = page.get_by_role("dialog", name="简历详情")
+        detail.get_by_role("button", name="关联人才", exact=True).click()
+        dialog = page.get_by_role("dialog", name="关联人才")
+        dialog.get_by_role("button", name="新建人才", exact=True).click()
+        dialog.get_by_role("button", name="新建并关联", exact=True).click()
+        expect(detail.get_by_text("已新建人才并关联当前简历。")).to_be_visible()
+        detail.get_by_role("button", name="关闭面板").click()
+        expect(page.get_by_role("button", name="候选人1", exact=True)).to_be_visible()
+        expect(page.get_by_role("button", name="候选人11", exact=True)).to_have_count(0)
+        self.assertEqual(requests[-1]["pageNo"], "1")
+        expect(linked).to_have_accessible_name("已关联人才 2")
+        expect(pending).to_have_accessible_name("待核实身份 10")
+        linked.click()
+        expect(page.get_by_role("button", name="候选人11", exact=True)).to_be_visible()
+        tabs.get_by_role("button", name="解析失败").click()
+        expect(page.get_by_role("button", name="失败档案", exact=True)).to_be_visible()
+        self.assertNotIn("identityReviewPending", requests[-1])
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.goto(origin + "/resumes?status=待核实身份", wait_until="networkidle")
+        expect(pending).to_be_in_viewport()
+        expect(page.get_by_text("缺少有效联系方式", exact=True).first).to_be_visible()
+
     def verify_resume_ownership(self, page, origin):
         resume = {
             "id": "20", "fileName": "归属测试.pdf", "name": "合成档案",
             "revision": 4, "status": 3, "confirmedAt": "2026-12-15T01:00:00Z",
             "profile": {"basic": {"name": "合成档案"}},
-            "talentReviewReason": "permission_required",
+            "talentReviewReason": "permission_required", "identityReviewPending": True,
+            "identityReviewHint": "未开启身份比对",
         }
         filters, writes = [], []
 
@@ -124,11 +506,12 @@ class DetailTabRequests(unittest.TestCase):
                 result = {
                     "list": rows, "total": len(rows), "pageNo": 1,
                     "pageSize": 10, "statusCounts": {"3": len(rows)},
+                    "identityReviewPendingCount": sum(row["identityReviewPending"] for row in rows),
                 }
             elif url.path == "/v1/resumes/20":
                 result = resume
             elif url.path == "/v1/parsing/records/20/retry":
-                resume.update(revision=5, status=1, latestTask={"id": "96", "status": 1})
+                resume.update(revision=5, status=1, identityReviewPending=False, latestTask={"id": "96", "status": 1})
                 result = resume
             elif url.path == "/v1/parsing/records/resume/20/history":
                 result = [resume["latestTask"]]
@@ -137,6 +520,7 @@ class DetailTabRequests(unittest.TestCase):
                 resume.update(
                     revision=7, talentId="81", talentName="合成档案",
                     talentOutcome="new", talentConstructionPath="manual_review",
+                    identityReviewPending=False, identityReviewHint=None, talentReviewReason=None,
                 )
                 result = resume
             else:
@@ -149,16 +533,18 @@ class DetailTabRequests(unittest.TestCase):
             has=page.get_by_role("combobox", name="人才归属")
         )
         selector.click()
-        page.get_by_role("option", name="未关联人才", exact=True).click()
+        page.get_by_role("option", name="待核实身份", exact=True).click()
         page.wait_for_load_state("networkidle")
         self.assertEqual(filters[-1], "false")
+        expect(page.get_by_text("未开启身份比对")).to_be_visible()
         page.get_by_role("button", name="合成档案", exact=True).click()
         detail = page.get_by_role("dialog", name="简历详情")
+        expect(detail.get_by_text("这份简历当前未启用身份比对。")).to_be_visible()
         detail.get_by_role("button", name="重新解析", exact=True).click()
         expect(detail.get_by_text("解析任务已提交。")).to_be_visible()
         detail.get_by_role("button", name="关闭面板", exact=True).click()
         expect(page.get_by_text("没有符合条件的简历")).to_be_visible()
-        resume.update(revision=6, status=3, latestTask={"id": "96", "status": 3})
+        resume.update(revision=6, status=3, identityReviewPending=True, latestTask={"id": "96", "status": 3})
         page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
         expect(page.get_by_role("button", name="合成档案", exact=True)).to_be_visible(timeout=8000)
         page.get_by_role("button", name="合成档案", exact=True).click()
@@ -169,6 +555,8 @@ class DetailTabRequests(unittest.TestCase):
         expect(dialog.get_by_role("combobox")).to_have_count(0)
         dialog.get_by_role("button", name="新建并关联", exact=True).click()
         expect(detail.get_by_text("已新建人才并关联当前简历。")).to_be_visible()
+        expect(detail.get_by_text("已关联人才", exact=True)).to_be_visible()
+        expect(detail.get_by_text("待核实身份", exact=True)).to_have_count(0)
         self.assertEqual(len(writes), 1)
         self.assertEqual(writes[0]["mode"], "new")
         self.assertEqual(writes[0]["expectedRevision"], 6)
@@ -404,10 +792,12 @@ class DetailTabRequests(unittest.TestCase):
             },
             "resumes/19": {
                 "id": "19", "fileName": "自动入库.pdf", "revision": 1, "status": 3, "confirmedAt":"2026-12-15T01:00:00Z",
+                "identityReviewPending": True,
                 "identityMatchAllowed": True, "profile": {"basic": {"name": "待匹配的人才"}},
             },
             "talents/resume-ownership/19/recheck": {
                 "id": "19", "fileName": "自动入库.pdf", "revision": 1, "status": 3, "confirmedAt":"2026-12-15T01:00:00Z",
+                "identityReviewPending": True,
                 "identityMatchAllowed": True, "profile": {"basic": {"name": "待匹配的人才"}},
             },
             "talents/resume-ownership/19/link": {
@@ -537,7 +927,7 @@ class DetailTabRequests(unittest.TestCase):
         tabs = page.get_by_role("group", name="简历管理状态")
         self.assertEqual(
             [button.inner_text().split()[0] for button in tabs.get_by_role("button").all()],
-            ["全部简历", "待解析", "解析中", "已入库", "解析失败"],
+            ["全部简历", "待解析", "解析中", "已关联人才", "待核实身份", "解析失败"],
         )
         self.assertEqual(star, tabs.locator('button[data-status-value="3"] svg').evaluate("el => el.innerHTML"))
         page.goto(origin + "/resumes?id=18")

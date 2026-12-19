@@ -11,7 +11,7 @@ from app.schemas.talent.occupational_facts import OccupationalFacts
 from app.schemas.talent.profile_assistance import ProfileAssistance
 
 DimensionKey = Literal[
-    "position_function",
+    "position",
     "industry_company",
     "skill_method",
     "experience",
@@ -38,7 +38,9 @@ class ProfileEvidence(ApiModel):
 
     resume_id: RecordId = Field(description="简历 ID")
     revision: int = Field(ge=0, description="来源简历的修订号")
-    source_type: SourceTable = Field(description="业务来源类型或记录表名")
+    source_type: SourceTable | Literal["parse_snapshot"] = Field(
+        description="业务来源类型、记录表名或只读原件补证"
+    )
     record_id: RecordId = Field(description="来源表中的记录 ID")
     snippet: str = Field(
         min_length=1, max_length=500, description="用于核对的脱敏原文片段"
@@ -140,7 +142,6 @@ class FeatureCatalogRef(ApiModel):
         "industry",
         "company",
         "position",
-        "function",
         "skill",
         "language",
         "certificate",
@@ -217,7 +218,7 @@ class ProfileCoverageScore(ApiModel):
         "basic",
         "intent",
         "industry_company",
-        "position_function",
+        "position",
         "experience",
         "credential_language",
         "skill_method",

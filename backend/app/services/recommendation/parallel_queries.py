@@ -3,7 +3,8 @@
 from collections import defaultdict
 from dataclasses import dataclass, field
 
-from app.services.recommendation.plan import ACTION, BUDGET, ROUTES, digest
+from app.services.job.portrait.duties import prefill
+from app.services.recommendation.plan import BUDGET, ROUTES, digest
 
 E = "experiences."
 P = "evidence_passages."
@@ -11,11 +12,9 @@ V = "match_scopes.values."
 _BASE_SKIP = {
     "A1": "缺少有出处的雇主行业或同名岗位",
     "A2": "缺少有出处的雇主行业或已归一的近似岗位",
-    "B1": "无职名或职能依据",
     "B2": "无职责词或工作内容依据",
-    "C1": "无已确认的业务场景或本人动作",
     "C2": "无已启用的标准技能",
-    "D1": "缺少可检索的岗位原词",
+    "D1": "无授权扩召的独立附加条件或岗位依据",
     "D2": "尚无可用的整岗向量",
 }
 
@@ -32,6 +31,11 @@ class Query:
     status: str = "ready"
     truncated: bool = False
     depth: int = 0
+    elapsed_ms: int | None = None
+    unbound: int | None = None
+    boundary: dict | None = None
+    total: int | None = None
+    relation: str | None = None
     availability: dict | None = None
     material_count: int | None = None
     # Ordered by original, unblended request rank. One occurrence per person.
@@ -53,10 +57,18 @@ class Query:
             "status": self.status,
             "limit": self.limit,
             "depth": self.depth,
+            "elapsed_ms": self.elapsed_ms,
+            "unbound": self.unbound,
+            "distinct_people": len(self.hits) if self.status == "completed" else None,
+            "boundary": self.boundary,
+            "total": self.total,
+            "relation": self.relation,
             "material_count": self.material_count,
             "truncated": self.truncated,
             "reason": self.reason,
-            "hit_count": len(self.hits) if self.status == "completed" else None,
+            "hit_count": min(len(self.hits), self.limit)
+            if self.status == "completed"
+            else None,
         }
 
 
@@ -78,18 +90,6 @@ def _terms(field, values):
     return {"terms": {field: values}}
 
 
-def _bm25(field, phrases, *, phrase=False):
-    return _any(
-        *[
-            {"match_phrase": {field: {"query": word, "boost": 2}}}
-            if phrase
-            else {"match": {field: {"query": word, "operator": "and"}}}
-            for word in phrases
-            if word and len(word) > 1
-        ]
-    )
-
-
 def _nested(path, scope, *, witness=None):
     if not scope:
         return None
@@ -108,93 +108,248 @@ def _episode(scope):
     return _nested("experiences", scope, witness=E + "scope_id")
 
 
-def _role(b):
-    return _any(
-        _terms(E + "position.keyword", b["titles"] + b["aliases"]),
-        _terms(E + "position_code", b["roles"]),
-        _terms(E + "function_code", b["function_codes"]),
-        _terms(E + "function_name.keyword", b["functions"]),
+def _best(*items):
+    choices = [item for item in items if item]
+    if len(choices) < 2:
+        return choices[0] if choices else None
+    return {"dis_max": {"queries": choices, "tie_breaker": 0}}
+
+
+def _band(query, points):
+    if query:
+        return {"constant_score": {"filter": query, "boost": points}}
+
+
+def _match(field, words, *, phrase=False, boost=1):
+    method = "match_phrase" if phrase else "match"
+    return _best(
+        *[
+            {
+                method: {
+                    field: {
+                        "query": word,
+                        "boost": boost,
+                        **({} if phrase else {"operator": "and"}),
+                    }
+                }
+            }
+            for word in dict.fromkeys(words)
+            if word and len(word) > 1
+        ]
     )
 
 
-def _industry(b, near, *, codes=None):
-    industries = b["industries"] if codes is None else codes
-    exact = _terms(E + "position.keyword", b["titles"])
-    match = exact
+def _text(words, *, phrase=False):
+    return _best(
+        *[_match(E + f, words, phrase=phrase) for f in ("activities", "outcomes")]
+    )
+
+
+def _verbs(a):
+    return [a["action"], *a.get("aliases", ())]
+
+
+def _pair(action):
+    return _all(
+        _text(_verbs(action), phrase=True),
+        _text(action.get("objects", ()), phrase=True),
+    )
+
+
+def _key(b):
+    return _any(*(_pair(a) for a in b.get("key_actions", ())))
+
+
+def _scene(b):
+    return _any(
+        _terms(E + "business_codes", b["business_codes"]),
+        _match(E + "business", b["business"]),
+        _match(E + "context", b["business"]),
+    )
+
+
+def _job(b, near):
+    exact = _any(
+        _terms(E + "position.keyword", b["titles"]),
+        _terms(E + "position_keys", b["titles"]),
+    )
+    choice = exact
     if near:
         similar = _any(
             _terms(E + "position_code", b["nearby"]),
+            _terms(E + "position_hint_code", b["nearby"]),
             _terms(E + "position.keyword", b["aliases"]),
+            _terms(
+                E + "position_topic_codes", [*b["nearby"], *b.get("role_topics", ())]
+            ),
+            _terms(E + "position_keywords", b.get("role_keywords", ())),
         )
-        match = (
-            {"bool": {"must": [similar], "must_not": [exact] if exact else []}}
+        choice = (
+            {"bool": {"filter": [similar], "must_not": [exact] if exact else []}}
             if similar
             else None
         )
+    sectors = [*b["industries"], *b.get("sector_topics", ())]
+    clues = _any(
+        _terms(E + "employer_industry_hint_code", sectors),
+        _terms(E + "industry_topic_codes", sectors),
+        _terms(E + "industry_keywords", b.get("sector_keywords", ())),
+    )
+    declared_name = _terms(
+        E + "employer_industries.keyword", b.get("sector_keywords", ())
+    )
+    # A product or title clue cannot override an explicitly different employer.
+    if clues:
+        clues = {
+            "bool": {
+                "filter": [clues],
+                "must_not": [
+                    {"exists": {"field": E + "employer_industry_codes"}},
+                    {"exists": {"field": E + "employer_industries"}},
+                ],
+            }
+        }
+    if declared_name:
+        declared_name = {
+            "bool": {
+                "filter": [declared_name],
+                "must_not": [{"exists": {"field": E + "employer_industry_codes"}}],
+            }
+        }
+    return _all(
+        _terms(E + "kind", ["work"]),
+        _any(_terms(E + "employer_industry_codes", sectors), declared_name, clues),
+        choice,
+    )
+
+
+def _industry(b, near):
+    eligible = _job(b, near)
+    if not eligible:
+        return None
+    key_words = [w for a in b.get("key_actions", ()) for w in _verbs(a)]
+    # A sourced employer outranks all weaker bonuses combined.
+    sectors = [*b["industries"], *b.get("sector_topics", ())]
+    bonuses = [
+        _best(
+            _band(_terms(E + "employer_industry_codes", sectors), 64),
+            _band(_terms(E + "employer_industry_hint_code", sectors), 12),
+            _band(_terms(E + "industry_topic_codes", sectors), 6),
+            _band(_terms(E + "position_industry_codes", sectors), 1),
+        ),
+        _best(_band(_key(b), 32), _band(_text(key_words, phrase=True), 16)),
+        _band(_terms(E + "position.keyword", b["aliases"]), 8) if near else None,
+        *[
+            _band(_any(*(_text(_verbs(a), phrase=True) for a in group)), 2)
+            for group in b.get("other_duties", ())[:3]
+        ],
+        _band(_scene(b), 1),
+    ]
     return _episode(
-        _all(
-            _terms(E + "kind", ["work"]),
-            _terms(E + "employer_industry_codes", industries),
-            match,
-        )
+        {"bool": {"filter": [eligible], "should": [x for x in bonuses if x]}}
     )
 
 
 def _activity(b):
-    return _any(
-        _terms("work_content_tokens", b["work_tokens"]),
-        _terms("practice_refs", b["practice_refs"]),
-        _episode(_bm25(E + "activities", b["actions"])),
+    # Keep the phrase budget and the original order of actions. Mandarin
+    # duties use both verb–object and object–verb wording.
+    phrases = {}
+    for group in ("key_actions", "other_actions"):
+        pairs = [
+            (v, o)
+            for a in b.get(group, ())
+            for v in _verbs(a)
+            for o in a.get("objects", ())
+        ][:32]
+        phrases.update(dict.fromkeys(v + o for v, o in pairs))
+        phrases.update(dict.fromkeys(o + v for v, o in pairs))
+    words = b["actions"]
+    text = _best(
+        _match(E + "activities", list(phrases)[:32] or words, phrase=True, boost=2),
+        _match(E + "activities", words),
+        _match(E + "outcomes", words, boost=0.7),
+        _band(_terms(E + "position_action_keywords", b.get("duty_topics", ())), 2),
     )
-
-
-def _scenario(b, words=None, codes=None):
-    words = b["business"] if words is None else words
-    codes = b["business_codes"] if codes is None else codes
-    context = _any(
-        _terms(E + "business_codes", codes),
-        _bm25(E + "business", words),
-        _bm25(E + "context", words),
-    )
-    participant = _any(_role(b), _bm25(E + "activities", b["actions"]))
-    # A root-level business hint is a boost only; it cannot prove participation.
-    gate = _episode(_all(context, participant))
-    boost = _terms("business_refs", b["business_refs"])
-    return {"bool": {"must": [gate], "should": [boost]}} if gate and boost else gate
-
-
-def _skills(codes):
-    if not codes:
+    if not text:
         return None
+    extras = [
+        _band(_key(b), 1.5),
+        _band(_scene(b), 0.75),
+        _band(
+            _terms(E + "position_action_keywords", [*words, *b.get("duty_topics", ())]),
+            0.5,
+        )
+        if "role_topics" in b
+        else None,
+        _band(_terms(E + "position_topic_codes", b.get("role_topics", ())), 0.4),
+        _band(_terms(E + "industry_topic_codes", b.get("sector_topics", ())), 0.25),
+    ]
+    return _episode({"bool": {"must": [text], "should": [x for x in extras if x]}})
+
+
+def _practice(codes):
     return _any(
-        _terms("skills", codes),
         _terms("practiced_skills", codes),
-        _episode(
+        _nested(
+            "experiences",
             _nested(
                 "experiences.practiced_skills",
                 _terms("experiences.practiced_skills.concept_code", codes),
-            )
+            ),
         ),
     )
 
 
-def _verbatim(words, sections=None):
-    raw = _any(_bm25(P + "text", words), _bm25(P + "text", words, phrase=True))
-    if sections:
-        raw = _all(_terms(P + "section", sections), raw)
-    excerpt = _nested("evidence_passages", raw, witness=P + "passage_id")
-    # Keep credential, education, self-report and declared intent source-bound.
-    if sections and not set(sections) & {"work", "project"}:
-        return excerpt
-    activity = _any(_bm25(E + "activities", words), _bm25(E + "outcomes", words))
-    if sections:
-        activity = _all(
-            _terms(E + "kind", sorted(set(sections) & {"work", "project"})), activity
-        )
+def _skills(groups, *, include_topics=False):
+    groups = list(dict.fromkeys(tuple(sorted(set(g))) for g in groups if g))
     return _any(
+        *[
+            _best(
+                _band(_practice(g), len(groups) + 1),
+                _band(
+                    _any(
+                        _terms("skills", g),
+                        _nested(
+                            "self_reported_skills",
+                            _terms("self_reported_skills.concept_code", g),
+                        ),
+                    ),
+                    1,
+                ),
+                _band(
+                    _nested("experiences", _terms(E + "skill_topic_codes", g)),
+                    0.5 / len(groups),
+                )
+                if include_topics
+                else None,
+            )
+            for g in groups
+        ]
+    )
+
+
+def _verbatim(words, sections, phrase):
+    raw = _match(P + "text", words, phrase=phrase)
+    if not raw or not sections:
+        return None
+    excerpt = _nested(
+        "evidence_passages",
+        {"bool": {"filter": [_terms(P + "section", sections)], "must": [raw]}},
+        witness=P + "passage_id",
+    )
+    kinds = sorted(set(sections) & {"work", "project"})
+    if not kinds:
+        return excerpt
+    return _best(
         excerpt,
-        _episode(activity),
-        None if sections else _nested("signals", _bm25("signals.label", words)),
+        _episode(
+            {
+                "bool": {
+                    "filter": [_terms(E + "kind", kinds)],
+                    "must": [_text(words, phrase=phrase)],
+                }
+            }
+        ),
     )
 
 
@@ -310,64 +465,63 @@ def _without_proof(value):
     return value
 
 
-def _supplement(route, item, b, bases, day):
-    words = item["phrases"]
-    codes = [item["concept_code"]] if item["concept_code"] else []
-    if route in ("A1", "A2"):
-        return (
-            _industry(b, route == "A2", codes=codes)
-            if item["basis"] == "explicit"
-            else None
-        )
-    if route == "B1" and not item["predicates"]:
-        if item["kind"] == "role":
-            return _episode(
-                _any(
-                    _terms(E + "position.keyword", words),
-                    _terms(E + "position_code", codes),
-                )
-            )
-        return _episode(
+def _supplement(item, b, day):
+    # The optional BM25 fraction is evaluated only for a bounded *predicate*:
+    # a job basis AND one of the allowed facts/texts, under the same gates.
+    candidate = prefill(item["semantic_query"]) if item.get("semantic_query") else None
+    standalone = _any(*(_pair(a) for a in candidate["actions"])) if candidate else None
+    job = _best(
+        _band(_nested("experiences", _key(b)), 8),
+        _band(
             _any(
-                _terms(E + "function_name.keyword", words),
-                _terms(E + "function_code", codes),
-            )
-        )
-    if route in ("B1", "B2"):
-        return _all(bases[route], _facts(item, day))
-    if route == "C1":
-        return _scenario(b, words, codes)
-    if route == "C2":
-        return _skills(item["skills"])
-    if route == "D1":
-        match = _verbatim(words, item["sections"])
-        can_stand = bool(item["semantic_query"]) or (
-            bool(set(item["sections"]) & {"work", "project"})
-            and any(ACTION.search(w) and len(w) >= 4 for w in words)
-            and item["kind"]
-            not in {"certificate", "work_schedule", "school_tier", "major"}
-        )
-        if can_stand or item["kind"] in {"role", "function"}:
-            return match
-        return _all(_without_proof(_any(bases["B1"], bases["B2"])), match)
-    return None
+                _nested(
+                    "experiences", _any(_text(b["actions"], phrase=True), standalone)
+                ),
+                _practice(b["skills"]),
+            ),
+            4,
+        ),
+        _band(_nested("experiences", _any(_job(b, False), _job(b, True))), 0),
+    )
+    raw = _verbatim(item["phrases"], item["sections"], False)
+    phrase = _verbatim(item["phrases"], item["sections"], True)
+    evidence = _best(
+        _band(_facts(item, day), 3),
+        _band(_without_proof(phrase), 2),
+        _band(_without_proof(raw), 1),
+    )
+    if not (job and evidence):
+        return None
+    query = {"must": [job, evidence]}
+    if raw:
+        query["should"] = [
+            {
+                "script_score": {
+                    "query": raw,
+                    "script": {"source": "0.5 * _score / (1.0 + _score)"},
+                }
+            }
+        ]
+    return {"bool": query}
 
 
 def requests(doc, today, *, conditions=True, temporary_vectors=True):
-    """Never schedule a match-all fallback, even when all five gates are open."""
+    """Four fixed ES lanes, round-robin D1 lists and at most three D2 queries."""
     plan = doc["execution_plan"]
     b = plan["baseline"]
     bases = {
         "A1": _industry(b, False),
         "A2": _industry(b, True),
-        "B1": _episode(_role(b)),
         "B2": _activity(b),
-        "C1": _scenario(b),
-        "C2": _skills(b["skills"]),
-        "D1": _verbatim(b["terms"]),
+        "C2": _skills(
+            b.get("skill_groups", [[code] for code in b["skills"]]),
+            include_topics="topic_skills" in b,
+        ),
     }
-    queries = {}
+    result = []
     for route in ROUTES:
+        if route == "D1":
+            continue
         req = Query(route, route + "-base", BUDGET["base"], body=bases.get(route))
         if not (
             doc.get("input_state") == "eligible" and doc.get("vector_count") == 1
@@ -375,39 +529,37 @@ def requests(doc, today, *, conditions=True, temporary_vectors=True):
             else req.body
         ):
             req.skip(_BASE_SKIP[route])
-        queries[req.query_id] = req
-    # Group by executable request rather than display names. A single request
-    # can contribute evidence to several parent conditions, independently.
+        result.append(req)
+    counts = {"D1": 0, "D2": 0}
+    limits = {"D1": BUDGET["max_extra_requests"], "D2": BUDGET["max_semantic_queries"]}
+    grouped = {}
     for item in plan["condition_routes"]:
         for route in item["routes"]:
-            body = _supplement(route, item, b, bases, today.isoformat())
+            if route not in counts:
+                continue
+            body = _supplement(item, b, today.isoformat()) if route == "D1" else None
             semantic = item["semantic_query"] if route == "D2" else None
             key = route + "-" + digest([body, semantic])[:18]
-            if key not in queries:
-                req = Query(route, key, BUDGET["extra"], body=body, semantic=semantic)
-                if not body and not semantic:
+            if key not in grouped:
+                req = Query(route, key, BUDGET["base"], body=body, semantic=semantic)
+                if not conditions:
+                    req.skip("补充检索已暂停，仅在候选内核实")
+                elif semantic and not temporary_vectors:
+                    req.skip("临时向量检索已暂停")
+                elif not body and not semantic:
                     req.skip("缺少可用岗位或结构化依据，仅在候选内核实")
-                if body and route in {"B1", "B2"} and item["predicates"]:
-                    req.availability = _facts(item, today.isoformat(), coverage=True)
-                queries[key] = req
-            queries[key].requirements.append(item["requirement_id"])
-    scheduled, semantic_count = 0, 0
-    for req in queries.values():
-        if not req.requirements or req.status != "ready":
-            continue
-        if not conditions:
-            req.skip("补充检索已暂停，仅在候选内核实")
-            continue
-        if req.semantic and not temporary_vectors:
-            req.skip("临时向量检索已暂停")
-            continue
-        if (
-            scheduled >= BUDGET["max_extra_requests"]
-            or req.semantic
-            and semantic_count >= BUDGET["max_semantic_queries"]
-        ):
-            req.skip("超过本岗补充查询预算，仅在候选内核实")
-            continue
-        scheduled += 1
-        semantic_count += int(bool(req.semantic))
-    return list(queries.values())
+                elif counts[route] >= limits[route]:
+                    req.skip("超过本岗补充查询预算，仅在候选内核实")
+                else:
+                    counts[route] += 1
+                    if route == "D1" and item["predicates"]:
+                        req.availability = _facts(
+                            item, today.isoformat(), coverage=True
+                        )
+                grouped[key] = req
+            grouped[key].requirements.append(item["requirement_id"])
+    if not any(req.route == "D1" for req in grouped.values()):
+        empty = Query("D1", "D1-base", BUDGET["base"])
+        empty.skip(_BASE_SKIP["D1"])
+        result.append(empty)
+    return sorted([*result, *grouped.values()], key=lambda q: ROUTES.index(q.route))

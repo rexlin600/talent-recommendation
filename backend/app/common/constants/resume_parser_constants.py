@@ -8,8 +8,8 @@ MAX_MIME = 24 * 1024 * 1024
 PDF_WATERMARK = re.compile(r"(?=.*[A-Za-z])(?=.*\d)[A-Za-z0-9_-]{32,}~{0,2}")
 MAX_PIXELS = 28_000_000
 MAX_VISION_IMAGE = 6 * 1024 * 1024
-LOCAL_VERSION = "resume-local-v19"
-CLOUD_PROMPT_REVISION = "+archive-v6"
+LOCAL_VERSION = "resume-local-v21"
+CLOUD_PROMPT_REVISION = "+archive-v7"
 STRUCTURED_PROFILE_PARSER_VERSION = "resume-structured-v1"
 IMAGE_SUFFIXES = {"jpg", "jpeg", "png", "gif", "bmp"}
 IMAGE_ENCODING_NOTICE = "图片扩展名与实际编码不同，已按照识别到的图片格式解析。"
@@ -122,10 +122,8 @@ DO_NOT_PREDICT = {
     "conceptCode",
     "expectedPositionConceptCode",
     "expectedIndustryConceptCode",
-    "expectedFunctionConceptCode",
     "positionConceptCode",
     "industryConceptCode",
-    "functionConceptCode",
     "workStartYearInferred",
     "totalWorkMonths",
     "workDurationYears",
@@ -137,6 +135,7 @@ REVIEW_INVALID_CONTACT = "部分联系方式格式无效，已跳过，请核对
 REVIEW_UNSUPPORTED_FIELDS = "模型返回了不适用的字段，已跳过。"
 CONTACT_TYPE = {"phone": 1, "email": 2, "wechat": 3}
 EDUCATION = {
+    "初中及以下": 1,
     "高中": 1,
     "中专": 1,
     "中技": 1,
@@ -227,16 +226,13 @@ LABELS = {
     "work_role": ("工作角色", "任职角色", "角色"),
     "work_team_size": ("团队规模", "团队人数", "团队成员数", "管理人数"),
     "industry": ("所在行业", "公司行业", "所属行业", "行业"),
-    "function": ("工作职能", "岗位职能", "职能"),
     "work_city": ("工作城市", "任职城市"),
     "employment_type": ("雇佣类型", "任职类型", "用工性质"),
     "project_company": ("项目公司", "项目所属公司"),
     "project_position": ("项目职位", "项目岗位"),
     "project_industry": ("项目行业",),
-    "project_function": ("项目职能",),
     "project_responsibilities": ("项目职责",),
     "project_achievements": ("项目成果", "项目业绩"),
-    "expected_function": ("期望职能", "意向职能"),
     "expected_job_type": ("期望工作性质", "求职类型", "意向工作性质"),
     "intent_notice": (
         "到岗时间",
@@ -336,7 +332,11 @@ URL = re.compile(r"(?i)^https?://[^\s]+$")
 REVIEW_MISSING = "字段信息不足，请核对原件并补录。"
 REVIEW_PROOF = "部分字段未通过原文证据校验，请人工核对。"
 REVIEW_FALLBACK = "模型未能生成完整档案，已保留原文中可核对的资料。"
+BIRTH_CONFLICT = "页首与正文个人资料中的出生年月不一致，请核对是否为多人合件。"
+DEMOGRAPHIC_CONFLICT = "基本信息出现不同的年龄、性别或出生年月，请核对原件。"
+
 REVIEW_HEADER = "姓名由页首排版识别，请对照原件核对姓名和联系方式。"
+REVIEW_SALUTATION = "原件仅提供称谓，请核对完整姓名。"
 REVIEW_FILENAME = "文件名与原文中的姓名可能不一致，请核对简历归属。"
 FAILURES = {
     "ORIGINAL_MISSING": "简历原件不存在。",

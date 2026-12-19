@@ -11,6 +11,7 @@ from app.common.constants.talent_constants import CONFIDENCE_ONLY_EXPERIENCE_CAT
 from app.common.util.experience_catalog import _CONTEXT_ONLY, _NEGATED, _REQUIREMENTS
 from app.common.util.project_industry_context import employer_nature_label
 from app.common.util.resume_text_util import resume_compact_key, resume_lookup_key
+from app.common.util.term_text import term_text
 from app.schemas.common.model import ApiModel
 from app.schemas.resume.parsing import SEMANTIC_RELATIONS
 from app.schemas.talent.profile_assistance import AssistanceEvidence, AssistanceItem
@@ -33,7 +34,6 @@ _FIELDS = {
         "position_title",
         "role_name",
         "industry_name",
-        "function_name",
     ),
     _PROJECT: (
         "responsibilities",
@@ -45,13 +45,11 @@ _FIELDS = {
         "position_title",
         "role_name",
         "industry_name",
-        "function_name",
     ),
 }
 _STRUCTURED = (
     ("industry", "industry_name", "industry_concept_code", "work_industry"),
     ("position", "position_title", "position_concept_code", "stated_role"),
-    ("function", "function_name", "function_concept_code", "stated_role"),
 )
 _SKILL_RELATIONS = {
     "resume_performed": "practiced_skill",
@@ -140,7 +138,6 @@ _WORK_INFERENCE_CONTEXT = {
     "company_name",
     "position_title",
     "role_name",
-    "function_name",
 }
 _CLASSIFICATION_CLAUSE = re.compile(r"[。！？；;，,\n]")
 _CLASSIFICATION_EXCLUDED = re.compile(
@@ -224,7 +221,7 @@ class _DraftTask(ApiModel):
 
 
 class _Draft(ApiModel):
-    catalog: Literal["industry", "position", "function", "skill"]
+    catalog: Literal["industry", "position", "skill"]
     raw_term: str | None = Field(default=None, max_length=192)
     lookup_term: str = Field(min_length=1, max_length=192)
     relation: str = Field(min_length=1, max_length=40)
@@ -317,7 +314,7 @@ def _rule_options(episode, safe_text):
             for item in getattr(episode, f"{catalog}_candidates")
             if item.concept_code is not None
         ]
-        for catalog in ("industry", "position", "function", "skill")
+        for catalog in ("industry", "position", "skill")
     }
 
 
@@ -717,20 +714,6 @@ def _skill_context(evidence, term):
 
 
 def _score_checks(item, clip, clause, term):
-    if item.catalog == "function":
-        direct = resume_compact_key(term) in resume_compact_key(clause)
-        if clip["field"] == "function_name":
-            stated = item.relation == "stated_role" and direct
-            return stated, stated
-        if (
-            clip["field"] not in _CLASSIFICATION_NARRATIVE
-            or not (_ACTION.search(clause) or _WORK_TASK_VERB.search(clause))
-            or not _allows_personal_action(
-                clause, assisted=item.relation == "assisted_role"
-            )
-        ):
-            return False, False
-        return direct, bool(_PERSON_SUBJECT.match(clause))
 
     if clip["field"] not in _CLASSIFICATION_NARRATIVE or (
         resume_compact_key(term) not in resume_compact_key(clause)
@@ -794,9 +777,6 @@ def _verified_task(item, task, clip, term):
         if _REFERENTIAL_TASK.search(sentence):
             continue
         clauses = [part.strip() for part in _CLASSIFICATION_CLAUSE.split(sentence)]
-        named_function = item.catalog == "function" and any(
-            _score_checks(item, clip, clause, term)[0] for clause in clauses
-        )
         for clause in clauses:
             if (
                 (task_match := pair.search(clause)) is None
@@ -815,7 +795,7 @@ def _verified_task(item, task, clip, term):
                 and not _tool_binds_task(clause[: task_match.start()], term)
             ):
                 continue
-            return target, resume_compact_key(task.action), named_function
+            return target, resume_compact_key(task.action)
     return None
 
 
@@ -837,18 +817,13 @@ def _independent_tasks(item, cited, term):
     # Different fields or IDs can still describe the same work. Favor precision
     # when one target is a shorter form or near-duplicate of the other.
     return any(
-        (
-            item.catalog == "skill"
-            or (left_named and right_named)
-            or left_action == right_action
-        )
+        (item.catalog == "skill" or left_action == right_action)
         and left not in right
         and right not in left
         and SequenceMatcher(None, left, right, autojunk=False).ratio() < 0.72
-        for (left, left_action, left_named), (
+        for (left, left_action), (
             right,
             right_action,
-            right_named,
         ) in combinations(tasks.values(), 2)
     )
 
@@ -905,6 +880,10 @@ def _verified_candidate(raw, episode, safe_text):
         or "****" in raw_term
         or not any(_compact(raw_term) in _compact(clip["quote"]) for clip in evidence)
     ):
+        return None
+    raw_term = term_text(raw_term) if raw_term else None
+    lookup = term_text(lookup)
+    if not lookup or (item.raw_term and not raw_term):
         return None
     if item.catalog == "industry" and employer_nature_label(lookup):
         return None

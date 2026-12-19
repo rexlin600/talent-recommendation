@@ -312,7 +312,7 @@ class JobTextTests(unittest.TestCase):
                     "运动用品",
                     evidence=quote("在运动用品专柜接待顾客"),
                 ),
-                rule("function", "门店服务"),
+                rule("responsibility_scope", "门店服务"),
                 rule(
                     "tool",
                     "备选工具",

@@ -6,7 +6,7 @@ import { primaryResumeIndex } from './talentResumeSources'
 
 export const portraitLabelChapters = {
   industry_company: { title: '行业与企业', kinds: ['企业', '行业'] },
-  position_function: { title: '岗位与职能', kinds: ['岗位', '职能'] },
+  position: { title: '任职岗位', kinds: ['岗位'] },
 } as const
 export type PortraitLabelChapter = keyof typeof portraitLabelChapters
 export const isPortraitLabelChapter = (key: string): key is PortraitLabelChapter =>
@@ -16,7 +16,6 @@ const sourceFields = [
   { kind: '企业', key: 'companyName' },
   { kind: '行业', key: 'industryName' },
   { kind: '岗位', key: 'positionTitle' },
-  { kind: '职能', key: 'functionName' },
 ] as const
 const experienceSections = ['work', 'projects'] as const
 export type PortraitLabelField = {

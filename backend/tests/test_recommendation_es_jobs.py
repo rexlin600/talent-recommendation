@@ -169,6 +169,7 @@ class RecommendationJobDocuments(unittest.TestCase):
                 jobs, "read_job_requirements", return_value=(header, requirements)
             ),
             patch("app.services.recommendation.plan.latest", return_value=None),
+            patch("app.services.recommendation.plan.duty_lines", return_value=[]),
             patch.object(jobs, "current_lexicon_version", return_value=9),
             patch.object(jobs, "requirement_expansions", return_value=expansions),
             patch.object(jobs, "approved_skill_refs", return_value=["s1"]),

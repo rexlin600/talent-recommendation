@@ -1,5 +1,6 @@
 """Verify which original contacts may participate in automatic talent assignment."""
 
+import json
 import os
 import unittest
 from unittest.mock import Mock
@@ -14,8 +15,16 @@ from app.common.constants.resume_parser_constants import (
     REVIEW_UNSUPPORTED_FIELDS,
 )
 from app.common.enums.resume_enums import ResumeStatus
-from app.common.util.resume_mapping_util import parse_structured_profile
-from app.common.util.resume_profile_util import identity_match_profile
+from app.common.util.resume_file_util import source_text
+from app.common.util.resume_mapping_util import (
+    map_local_profile,
+    parse_structured_profile,
+    validate_structured_mapping,
+)
+from app.common.util.resume_profile_util import (
+    identity_match_profile,
+    profile_has_sufficient_evidence,
+)
 from app.core.config import Settings
 from app.dao.resume.archive import ResumeDAO
 from app.schemas.resume.profile import Contact, ResumeProfile
@@ -55,6 +64,153 @@ class ResumeIdentityEvidenceTests(unittest.TestCase):
             [(2, "Evidence@example.invalid")],
         )
         self.assertEqual(len(self.profile.contacts), 3)
+
+    def test_numeric_contact_proof_is_checked_against_its_original_context(self):
+        digits = EvidenceItem(field="contacts.0.value", quote=PHONE)
+        for body, expected in (
+            (f"虚拟手机号码：{PHONE}\n{PHONE}", set()),
+            (f"{PHONE}（该虚拟号归属地：北京）", set()),
+            (f"{PHONE} \n{PERSON}的微信号：\n{PHONE}", {3}),
+            (f"微信号 {PHONE}", {3}),
+            (f"wechat{PHONE}", {3}),
+            (f"i{PHONE}", set()),
+            (f"微信号：wx_{PHONE}", set()),
+            (f"{PHONE}@example.org", set()),
+            (f"{PHONE}a", set()),
+            (f"Tel{PHONE}", {1}),
+            (f"Mobile+86{PHONE}", {1}),
+            (f"Phone.{PHONE}", {1}),
+            (f"手机{PHONE}（常用）", {1}),
+            (f"i{PHONE}\n{PHONE}\n• {EMAIL}", {1}),
+            (f"手机：{PHONE}", {1}),
+            (f"手机：{PHONE}\n虚拟号码：13922222222", {1}),
+            (f"手机：{PHONE}\n微信号：{PHONE}", {1, 3}),
+            (f"手机号：{PHONE}\n{PERSON}的微信号：{PHONE}", {1, 3}),
+        ):
+            for kind in (1, 3):
+                with self.subTest(body=body, kind=kind):
+                    profile = ResumeProfile(
+                        basic=self.profile.basic,
+                        contacts=[Contact(contact_type=kind, value=PHONE)],
+                    )
+                    verified, eligible = identity_match_profile(
+                        profile, [NAME, digits], RAW + body, []
+                    )
+                    self.assertEqual(eligible, kind in expected)
+                    self.assertEqual(bool(verified.contacts), kind in expected)
+                    self.assertEqual(
+                        profile_has_sufficient_evidence(
+                            profile, [NAME, digits], RAW + body
+                        ),
+                        kind in expected,
+                    )
+
+    def test_local_phone_extraction_excludes_account_and_email_fragments(self):
+        direct = "13900139000"
+        mail = f"{PHONE}@example.org"
+        profile, _, _ = map_local_profile(
+            source_text(f"姓名：{PERSON}\nTel{direct} i{PHONE} {mail}")
+        )
+        self.assertCountEqual(
+            [(c.contact_type, c.value) for c in profile.contacts],
+            [(1, direct), (2, mail)],
+        )
+
+    def test_cloud_phone_proof_requires_an_independent_source_occurrence(self):
+        direct = "13900139000"
+        for account in (f"i{PHONE}", f"{PHONE}@example.org", f"wx-{PHONE}"):
+            for repeated in (False, True):
+                with self.subTest(account=account, repeated=repeated):
+                    line = f"{direct} {account} {EMAIL}"
+                    source = source_text(
+                        line + (f"\n手机：{PHONE}" if repeated else "")
+                    )
+                    payload = {
+                        "profile": {
+                            "contacts": [
+                                {"contactType": 1, "value": PHONE},
+                                {"contactType": 2, "value": EMAIL},
+                            ]
+                        },
+                        "evidence": [
+                            {"field": "contacts.0.contactType", "quote": line},
+                            {"field": "contacts.0.value", "quote": PHONE},
+                            {"field": "contacts.1.value", "quote": EMAIL},
+                        ],
+                    }
+                    result = validate_structured_mapping(json.dumps(payload), source)
+                    expected = [(1, PHONE)] if repeated else []
+                    self.assertEqual(
+                        [(c.contact_type, c.value) for c in result.profile.contacts],
+                        [*expected, (2, EMAIL)],
+                    )
+                    proof = {e.field: e for e in result.evidence}
+                    self.assertEqual(
+                        proof[f"contacts.{len(expected)}.value"].quote, EMAIL
+                    )
+                    if repeated:
+                        self.assertEqual(proof["contacts.0.value"].location, "第 2 行")
+                    else:
+                        self.assertNotIn("contacts.1.value", proof)
+
+    def test_structured_numeric_wechat_proof_does_not_support_a_phone(self):
+        original = parse_structured_profile(
+            {
+                "basic": {"name": PERSON},
+                "contacts": [{"contactType": 3, "value": PHONE}],
+            }
+        )
+        for kind in (1, 3):
+            profile = ResumeProfile(
+                basic=self.profile.basic,
+                contacts=[Contact(contact_type=kind, value=PHONE)],
+            )
+            verified, eligible = identity_match_profile(
+                profile, original.evidence, original.raw_text, []
+            )
+            self.assertEqual(eligible, kind == 3)
+            self.assertEqual(bool(verified.contacts), kind == 3)
+
+    def test_removing_proxy_keeps_the_surviving_email_proof_at_its_new_index(self):
+        archive = ArchiveService(
+            Mock(), Settings(resume_data_key=Fernet.generate_key().decode())
+        )
+        dao = Mock()
+        original = ResumeProfile(
+            contacts=[self.profile.contacts[1], self.profile.contacts[0]]
+        )
+        current = ResumeProfile(
+            basic=self.profile.basic, contacts=[self.profile.contacts[0]]
+        )
+        proofs = [
+            NAME,
+            EvidenceItem(field="contacts.0.value", quote=PHONE),
+            CONTACT.model_copy(update={"field": "contacts.1.value"}),
+        ]
+        dao.latest_successful_snapshot.return_value = {
+            "id": 12,
+            "raw_text": RAW + f"虚拟号：{PHONE}",
+            "parsed_json": {
+                "evidence_cipher": archive.crypto.encrypt_parse_evidence(12, proofs),
+                "contacts_cipher": archive.crypto.encrypt_profile(original),
+            },
+        }
+        verified, eligible = archive._current_identity_input(
+            dao, {"id": 9, "profile_parse_task_id": 12}, current
+        )
+        self.assertTrue(eligible)
+        self.assertEqual(
+            verified.contacts,
+            [Contact(contact_type=2, value="Evidence@example.invalid")],
+        )
+        paths = {"basic.name": "basic.name", "contacts.1.value": "contacts.2.value"}
+        dao.latest_successful_snapshot.return_value["parsed_json"]["backfill"] = {
+            "paths": paths
+        }
+        row = {"id": 9, "profile_parse_task_id": 12}
+        self.assertTrue(archive._current_identity_input(dao, row, current)[1])
+        del paths["contacts.1.value"]
+        self.assertFalse(archive._current_identity_input(dao, row, current)[1])
 
     def test_cleanup_warning_allowlist_only_matches_known_exact_parser_values(self):
         verified, eligible = identity_match_profile(

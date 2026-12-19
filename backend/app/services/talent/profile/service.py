@@ -41,16 +41,19 @@ from app.services.talent.directory import (
     _visible_talents,
     evidence_sources,
 )
+from app.services.talent.profile.career import career_metrics
 from app.services.talent.profile.coverage import coverage_scores
 from app.services.talent.profile.dimensions import generate_dimensions
 from app.services.talent.profile.display import (
     item_fields,
     portrait_tags,
     published_findings,
+    published_labels,
     restore_published_semantics,
 )
 from app.services.talent.profile.facet_projection import read_published_match_facts
-from app.services.talent.profile.findings import summarize
+from app.services.talent.profile.findings import heading_only, summarize
+from app.services.talent.profile.labels import KINDS
 from app.services.talent.profile.occupational_facts import occupational_facts
 from app.services.talent.profile.risk import TIMELINE_RISK_PRODUCERS
 from app.services.talent.profile.visibility import (
@@ -107,6 +110,34 @@ def _disclosed_proficiency(dimension, item):
     }
 
 
+def _merge_practice(items, original, supplement):
+    """Upgrade a same-row practice chip without duplicating its grade or losing evidence."""
+    ref = supplement.evidence[0]
+    for existing in items:
+        fields = {field.key: field.value for field in existing.fields}
+        if (
+            fields.get("kind") != "实践记录"
+            or (fields.get("raw") or existing.label).casefold() != original.casefold()
+        ):
+            continue
+        if not any(
+            (p.source_type, p.resume_id, p.record_id)
+            == (ref.source_type, ref.resume_id, ref.record_id)
+            for p in existing.evidence
+        ):
+            continue
+        existing.fields = [
+            field
+            for field in existing.fields
+            if field.key not in {"kind", "origin", "relation"}
+        ] + supplement.fields
+        if ref not in existing.evidence:
+            existing.evidence.append(ref)
+        existing.concept_code = existing.concept_code or supplement.concept_code
+        return True
+    return False
+
+
 def _portrait_contents(
     publication: dict,
     dimensions: dict,
@@ -116,6 +147,8 @@ def _portrait_contents(
     region_paths=None,
     risk_items=None,
     evidence_only=False,
+    labels=(),
+    recompute=False,
 ) -> dict:
     """Shape the recomputed rules for the page; evidence revisions come from the stored manifest."""
     revisions = {
@@ -178,13 +211,50 @@ def _portrait_contents(
             for item in dimensions[key]
         ]
         metric = summary["dimensions"][key]
+        score = metric["score"] if items else None
+        for label_item in labels:
+            dimension, kind, _ = KINDS[label_item.kind]
+            if dimension != key:
+                continue
+            origin = (
+                "归纳"
+                if label_item.inferred
+                else (
+                    "个人自述"
+                    if label_item.relation == "self_reported_skill"
+                    else "专项原词"
+                )
+            )
+            if label_item.clip.restored and not label_item.inferred:
+                origin = "原件补证"
+            supplement = ProfileItem(
+                label=_MASK.text(label_item.name),
+                detail=_MASK.text(label_item.clip.text),
+                historical=label_item.clip.resume
+                != publication["source_manifest"]["primary_resume_id"],
+                concept_code=label_item.reference,
+                fields=[
+                    {"key": "kind", "label": "记录类型", "value": kind},
+                    {"key": "origin", "label": "提取依据", "value": origin},
+                    {
+                        "key": "relation",
+                        "label": "关系",
+                        "value": label_item.relation,
+                    },
+                ],
+                evidence=evidence([label_item.clip.evidence()]),
+            )
+            if key != "skill_method" or not _merge_practice(
+                items, label_item.name, supplement
+            ):
+                items.append(supplement)
         groups.append(
             ProfileDimension(
                 key=key,
                 label=label,
                 items=items,
                 basis=_MASK.text(metric["basis"]),
-                score=metric["score"] if items else None,
+                score=score,
             )
         )
 
@@ -229,11 +299,11 @@ def _portrait_contents(
                     "facet_code": RISK_FACETS[check["key"]][0],
                     "label": RISK_FACETS[check["key"]][1],
                     "status": verdicts[check["key"]].name.lower()
-                    if check["key"] in verdicts
+                    if check["key"] in verdicts and not recompute
                     else check["status"],
                     "basis": _MASK.text(check["basis"]),
                     "items": (risk_items or {}).get(check["key"], [])
-                    if check["key"] in verdicts
+                    if check["key"] in verdicts and not recompute
                     else findings(check["items"]),
                     "context_items": findings(check.get("context_items", [])),
                 }
@@ -320,6 +390,57 @@ def get_profile_evidence(engine: Engine, talent_id: int) -> TalentEvidenceView:
     )
 
 
+def _append_original_disclosures(connection, inputs, dimensions):
+    from app.services.resume.skill_evidence import original_disclosures
+
+    owner = inputs["primary_resume_id"]
+    revision = next(s["revision"] for s in inputs["sources"] if s["resume_id"] == owner)
+
+    def primary(table):
+        return [
+            row for row in inputs["facts"].get(table, ()) if row["resume_id"] == owner
+        ]
+
+    original = original_disclosures(
+        connection, owner, revision, primary("resume_skill"), primary("resume_language")
+    )
+    groups = {group.key: group.items for group in dimensions}
+    for item in original:
+        key = "credential_language" if item.kind == "language" else "skill_method"
+        items = groups[key]
+        if any(
+            not row.historical and row.label.casefold() == item.name.casefold()
+            for row in items
+        ):
+            continue
+        kind = {"skill": "技能", "tool": "工具", "language": "语言"}[item.kind]
+        fields = [
+            {"key": "kind", "label": "记录类型", "value": kind},
+            {"key": "origin", "label": "提取依据", "value": "原件补证"},
+        ]
+        if item.ability:
+            fields.append(
+                {"key": "ability_name", "label": "能力范围", "value": item.ability}
+            )
+        items.append(
+            ProfileItem(
+                label=item.name,
+                detail=item.quote,
+                disclosed_level_text=item.level,
+                fields=fields,
+                evidence=[
+                    ProfileEvidence(
+                        resume_id=str(owner),
+                        revision=revision,
+                        source_type="parse_snapshot",
+                        record_id=item.snapshot_id,
+                        snippet=item.quote,
+                    )
+                ],
+            )
+        )
+
+
 def read_current_profile(
     connection: Connection,
     talent_id: int,
@@ -348,6 +469,11 @@ def read_current_profile(
     assessed_at = publication["assessed_at"]
     dimensions = generate_dimensions(inputs, assessed_at)
     summary = summarize(inputs, dimensions, assessed_at)
+    corrected = bool(inputs.get("excluded_study_work"))
+    if corrected:
+        publication = dict(publication) | career_metrics(
+            inputs, summary, assessed_at.date()
+        )
     supplements = {
         (table, row["resume_id"], row["id"]): str(row["supplement_id"])
         for table, rows in inputs.get("facts", {}).items()
@@ -359,6 +485,7 @@ def read_current_profile(
     strengths, risks, risk_items, assistance = published_findings(
         connection, publication, include_assistance=include_assistance
     )
+    labels = published_labels(connection, publication, inputs)
     contents = _portrait_contents(
         publication,
         dimensions,
@@ -367,7 +494,11 @@ def read_current_profile(
         region_paths=region_paths,
         risk_items=risk_items,
         evidence_only=evidence_only,
+        labels=labels,
+        recompute=corrected,
     )
+    if inputs.get("read_pdf_disclosures"):
+        _append_original_disclosures(connection, inputs, contents["dimensions"])
     contents["model_assistance"] = assistance
     contents["tags"] = portrait_tags(
         connection,
@@ -376,14 +507,20 @@ def read_current_profile(
         dimensions,
         summary,
         supplements,
+        labels,
     )
     if evidence_only:
-        if publication.get("generator_version") == PROFILE_GENERATOR_VERSION:
+        if (
+            not corrected
+            and publication.get("generator_version") == PROFILE_GENERATOR_VERSION
+        ):
             contents["risks"] = risks
         return response.model_copy(update=contents)
-    scores = (publication.get("build_meta") or {}).get(
-        "coverage_scores"
-    ) or coverage_scores(inputs, dimensions)
+    scores = (
+        not corrected
+        and (publication.get("build_meta") or {}).get("coverage_scores")
+        or coverage_scores(inputs, dimensions)
+    )
     contents["coverage_scores"] = [
         ProfileCoverageScore.model_validate(score) for score in scores
     ]
@@ -394,7 +531,7 @@ def read_current_profile(
             publication["profile_version"],
             include_work_evidence=False,
         )
-        if publication.get("facet_version") is not None
+        if not corrected and publication.get("facet_version") is not None
         else None
     )
     contents["occupational_facts"] = (
@@ -402,11 +539,12 @@ def read_current_profile(
         if match_facts is not None
         else occupational_facts(inputs, dimensions, assessed_at)
     )
-    if publication.get("generator_version") != PROFILE_GENERATOR_VERSION:
+    if corrected or publication.get("generator_version") != PROFILE_GENERATOR_VERSION:
         # The same frozen source can be rendered with the latest wording until the worker republishes it.
         contents["summary_text"] = _MASK.text(summary["summary_text"])
     else:
-        contents["strengths"] = strengths
+        if not any(heading_only(item.title) for item in strengths):
+            contents["strengths"] = strengths
         contents["risks"] = risks
     return response.model_copy(update=contents)
 

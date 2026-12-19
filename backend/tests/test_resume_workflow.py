@@ -48,7 +48,9 @@ from app.models.resume import (
 )
 from app.schemas.resume.parsing import ParseOutcome, ParseStageConsumption
 from app.schemas.resume.profile import ResumeProfile
+from app.schemas.resume.request import ResumeAction
 from app.schemas.resume.response import EvidenceItem
+from tests.test_resume_pdf import native_pdf
 
 BASE = "/v1/resumes"
 PHONE = "13800138000"
@@ -70,6 +72,7 @@ class ResumeWorkflowTests(unittest.TestCase):
         local_url = local_settings.require_database_url()
         cls.settings = Settings(
             database_url=os.environ["RESUME_WORKFLOW_TEST_URL"],
+            recommendation_es_prefix=None,
             dashscope_api_key=None,
             resume_parser_cloud_enabled=False,
             resume_data_key=Fernet.generate_key().decode(),
@@ -115,12 +118,14 @@ class ResumeWorkflowTests(unittest.TestCase):
         self.assertEqual(body["status"], "ok" if want < 400 else "error")
         return body["data"] if want < 400 else body
 
-    def upload(self, files, *, batch_key=None, want=202):
+    def upload(self, files, *, batch_key=None, want=202, allowed=False):
         key = batch_key or str(uuid4())
         response = self.client.post(
             "/v1/files/uploads/resume",
             data={
-                "metadata": json.dumps({"batchKey": key, "identityMatchAllowed": False})
+                "metadata": json.dumps(
+                    {"batchKey": key, "identityMatchAllowed": allowed}
+                )
             },
             files=[("files", (name, body, media)) for name, body, media in files],
         )
@@ -681,6 +686,65 @@ class ResumeWorkflowTests(unittest.TestCase):
             raw.encode(),
         )
 
+    def test_legacy_empty_pdf_retry_reads_original_and_creates_talent(self):
+        pdf = native_pdf("a7" * 26, image_height=760)
+        item = self.upload([("scan.pdf", pdf, "application/pdf")], allowed=True)[
+            "items"
+        ][0]
+        resume_id = item["resumeId"]
+        archive = self.service.archive
+        task_id = int(self.detail(resume_id)["latestTask"]["id"])
+        claimed = archive.claim(int(resume_id), task_id, "old-parser", 360)
+        failed = ParseOutcome(raw_text="文档无可读文字", failure_code="NOT_RESUME")
+        self.assertTrue(
+            archive.finish(
+                int(resume_id), task_id, "old-parser", claimed["revision"], failed
+            )
+        )
+        revision = self.detail(resume_id)["revision"]
+        retry = archive.retry(
+            resume_id,
+            ResumeAction(expected_revision=revision, reason="按原始扫描页重试"),
+        )
+        retry_id = int(retry.latest_task.id)
+        claimed = archive.claim(int(resume_id), retry_id, "scan-parser", 360)
+        self.assertNotIn("reusable_raw_text", claimed)
+        raw = "姓名：林样例\n手机号：13900000123\n工作经历\n示例企业"
+        mapped = {
+            "profile": {
+                "basic": {"name": "林样例"},
+                "contacts": [{"contactType": 1, "value": "13900000123"}],
+            },
+            "evidence": [
+                {"field": "basic.name", "quote": "林样例"},
+                {"field": "contacts.0.value", "quote": "13900000123"},
+            ],
+        }
+        with (
+            patch.object(self.settings, "resume_parser_cloud_enabled", True),
+            patch.object(
+                self.service.parser.cloud, "vision", return_value=(raw, False)
+            ) as vision,
+            patch.object(
+                self.service.parser.cloud,
+                "mapping",
+                return_value=(json.dumps(mapped), False),
+            ),
+            patch.object(self.service.parser.cloud, "document") as document,
+        ):
+            self.assertTrue(self.service._parse_one(claimed, retry_id, "scan-parser"))
+        vision.assert_called_once()
+        document.assert_not_called()
+        detail = self.detail(resume_id)
+        self.assertEqual(detail["status"], ResumeStatus.PARSED)
+        self.assertIsNotNone(detail["talentId"])
+        self.assertEqual(
+            archive.parse_source(
+                resume_id, str(retry_id), mask_contacts=False
+            ).raw_text,
+            raw,
+        )
+
     def test_docx_native_text_survives_cloud_failure_without_short_circuiting_retry(
         self,
     ):
@@ -1117,7 +1181,6 @@ class ResumeWorkflowTests(unittest.TestCase):
                         "expectedTitle": "合成启航职位",
                         "expectedCity": "合成意向城市",
                         "expectedIndustry": "合成样本行业",
-                        "expectedFunction": "合成样本职能",
                         "expectedJobType": 1,
                         "isPrimary": True,
                         "salaryText": "12K–15K 元/月·13薪",
@@ -1136,7 +1199,6 @@ class ResumeWorkflowTests(unittest.TestCase):
                         "positionTitle": "合成第二职位",
                         "roleName": "合成工作角色",
                         "industryName": "合成工作行业",
-                        "functionName": "合成工作职能",
                         "employmentType": 1,
                         "departmentName": "合成工作部门",
                         "workCity": "合成工作城市",
@@ -1157,7 +1219,6 @@ class ResumeWorkflowTests(unittest.TestCase):
                         "positionTitle": "合成项目职位",
                         "roleName": "合成项目角色",
                         "industryName": "合成项目行业",
-                        "functionName": "合成项目职能",
                         "startDate": "2020-04-15",
                         "startPrecision": 3,
                         "endDate": "2020-12-01",

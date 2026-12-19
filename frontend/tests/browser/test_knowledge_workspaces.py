@@ -8,7 +8,8 @@ from threading import Thread
 from unittest import TestCase
 from urllib.parse import parse_qs, urlsplit
 
-from playwright.sync_api import Error as PlaywrightError, expect, sync_playwright
+from playwright.sync_api import Error as PlaywrightError
+from playwright.sync_api import expect, sync_playwright
 
 
 class KnowledgeStatic(SimpleHTTPRequestHandler):
@@ -256,13 +257,13 @@ class KnowledgeWorkspaces(TestCase):
                           "fields": {**sample["fields"], "concept_code": "CT0000000125", "validity_days": 7}}
                 route.fulfill(json={"status": "ok", "data": {"list": [sample, timed, weekly], "total": 3, "catalogs": {}}})
                 return
-            if path == management + "/directory" and queries[-1].get("catalog") in (["industry"], ["function"]):
+            if path == management + "/directory" and queries[-1].get("catalog") == ["industry"]:
                 kind = queries[-1]["catalog"][0]
-                spec = {**entry, "catalog": kind, "label": "行业合成词" if kind == "industry" else "职能合成词",
-                        "fields": {"source": 100, "description": "合成行业描述"} if kind == "industry" else {"level_no": 2, "description": "合成职能描述"},
+                spec = {**entry, "catalog": kind, "label": "行业合成词",
+                        "fields": {"source": 100, "description": "合成行业描述"},
                         "relations": {
                             "parent_code": {"catalog": kind, "refs": ["PARENT-" + kind], "labels": ["合成上级"]},
-                        }, "rules": [{"relation": "EQUIVALENT", "catalog": "function", "ref": "STANDARD-function", "label": "旧归一目标"}] if kind == "function" else []}
+                        }, "rules":[]}
                 route.fulfill(json={"status": "ok", "data": {"list": [spec], "total": 1, "catalogs": {}}})
                 return
             if path == management + "/terms" and queries[-1].get("catalog") == ["position"]:
@@ -519,13 +520,7 @@ class KnowledgeWorkspaces(TestCase):
         self.assertEqual(queries[-1].get("source"), ["100"])
         self.assertNotIn("origin", queries[-1])
         industry_source.select_option("")
-        directory_nav.get_by_role("button", name="职能", exact=True).click()
-        function_table = page.get_by_role("table", name="职能词条")
-        expect(function_table.get_by_role("button", name="合成上级", exact=True)).to_be_visible()
-        expect(function_table.get_by_role("button", name="旧归一目标", exact=True)).to_be_visible()
-        expect(function_table.get_by_text("合成职能描述", exact=True)).to_be_visible()
-        self.assertEqual(function_table.locator("thead th[data-column]").all_text_contents(),
-                         ["标准词条 / 编码", "别名", "词条关系", "词条来源", "状态", "描述"])
+        expect(directory_nav.get_by_role("button", name="职能", exact=True)).to_have_count(0)
         expect(table.get_by_role("columnheader", name="层级", exact=True)).to_have_count(0)
 
         directory_nav = page.get_by_role("complementary", name="知识库分类")
@@ -1011,9 +1006,24 @@ class KnowledgeWorkspaces(TestCase):
             body = decisions[-1]["newTerm"]
             self.assertEqual({k: v for k, v in body.items() if k.startswith("validity")}, {field: count} if field else {})
 
-        calls.clear()
-        page.goto(origin + "/knowledge/mappings?jobId=17&status=pending")
+        page.goto(
+            origin + "/knowledge/management?catalog=function&reference=FN0000000001"
+        )
+        expect(page.get_by_role("heading", name="知识库管理")).to_be_visible()
+        self.assertEqual(parse_qs(urlsplit(page.url).query), {"catalog": ["position"]})
+
+        page.goto(origin + "/knowledge/mappings?catalog=function")
         expect(page.get_by_role("heading", name="词条映射审核")).to_be_visible()
+        self.assertNotIn("catalog", parse_qs(urlsplit(page.url).query))
+
+        calls.clear()
+        page.goto(
+            origin + "/knowledge/mappings?jobId=17&status=pending&catalog=function"
+        )
+        expect(page.get_by_role("heading", name="词条映射审核")).to_be_visible()
+        self.assertEqual(
+            parse_qs(urlsplit(page.url).query), {"jobId": ["17"], "status": ["pending"]}
+        )
         self.assertIn(operations + "/mappings/groups", knowledge_calls())
         self.assertNotIn(operations + "/overview", knowledge_calls())
 
@@ -1169,7 +1179,7 @@ class KnowledgeWorkspaces(TestCase):
 
 
         # Each directory has the same draggable/resizable header, but its own column layout.
-        for name in ["岗位", "技能", "行业", "职能", "企业", "证书", "语言", "地区", "学校"]:
+        for name in ["岗位", "技能", "行业", "企业", "证书", "语言", "地区", "学校"]:
             page.locator("aside").get_by_role("button", name=re.compile(rf"^{name}(?:[\s\d,]+)?$")).click(timeout=5000)
             shown = page.get_by_role("table", name=f"{name}词条")
             expect(shown).to_be_visible()
@@ -1242,7 +1252,7 @@ class KnowledgeWorkspaces(TestCase):
         drawer = page.get_by_role("dialog")
         edit = drawer.get_by_role("button", name="编辑词条")
         review = drawer.get_by_role("button", name="核对变更")
-        for name in ["岗位", "技能", "学校", "专业", "证书", "企业", "行业", "职能", "语言", "地区"]:
+        for name in ["岗位", "技能", "学校", "专业", "证书", "企业", "行业", "语言", "地区"]:
             with page.expect_response("**/knowledge/management/directory?*") as response:
                 if name == "岗位":
                     page.goto(origin + "/knowledge/management")
@@ -1252,11 +1262,6 @@ class KnowledgeWorkspaces(TestCase):
                     ).click()
             records = response.value.json()["data"]["list"]
             detail = records[1 if name == "证书" else 0]
-            if name == "职能":
-                detail["relations"]["related_json"] = {
-                    "catalog": "function", "refs": [f"FN{i}" for i in range(7)],
-                    "labels": [f"关联职能{i}" for i in range(7)],
-                }
             page.get_by_role("table", name=name + "词条").get_by_role(
                 "button", name=detail["label"], exact=True,
             ).click()
@@ -1272,13 +1277,6 @@ class KnowledgeWorkspaces(TestCase):
                 expect(drawer.get_by_text("关联行业", exact=True)).to_be_visible()
                 drawer.get_by_role("button", name="全屏查看").click()
                 drawer.get_by_role("button", name="恢复侧栏").click()
-            if name == "职能":
-                seventh = drawer.get_by_role("button", name="关联职能6")
-                expect(seventh).to_have_count(0)
-                drawer.get_by_role("button", name="展开全部 7 项").click()
-                expect(seventh).to_be_visible()
-                drawer.get_by_role("button", name="收起", exact=True).click()
-                expect(seventh).to_have_count(0)
             overview_width = drawer.bounding_box()["width"]
             self.assertTrue(drawer.locator(".drawer-body").evaluate("el => el.scrollWidth <= el.clientWidth"))
             if detail["state"] == 3:

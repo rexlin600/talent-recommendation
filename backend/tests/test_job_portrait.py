@@ -327,7 +327,7 @@ class JobPortraitEvidenceTests(unittest.TestCase):
     ):
         title = {"source_table": "job_basic", "field": "title", "quote": "销售专员"}
         tag = {
-            "kind": "function",
+            "kind": "role",
             "tier": "tag",
             "label": "销售专员",
             "basis": "inferred",
@@ -351,7 +351,7 @@ class JobPortraitEvidenceTests(unittest.TestCase):
                 ("education", "教育经历"),
                 ("intent", "求职意向"),
                 ("industry_company", "行业与企业"),
-                ("position_function", "岗位与职能"),
+                ("position", "任职岗位"),
                 ("experience", "经历与项目"),
                 ("credential_language", "证书与语言"),
                 ("skill_method", "技能与方法"),
@@ -742,7 +742,7 @@ class JobPortraitEvidenceTests(unittest.TestCase):
             for row in validated_conditions(
                 source, json.dumps({"conditions": [sql, excel]})
             )
-            if row["kind"] != "function"
+            if row["kind"] != "responsibility_scope"
         ]
         self.assertEqual(
             [(row["tier"], row["kind"], row["basis"]) for row in result],
@@ -1102,7 +1102,7 @@ class JobPortraitEvidenceTests(unittest.TestCase):
             for row in validated_conditions(
                 source, json.dumps({"conditions": proposals})
             )
-            if row["kind"] != "function"
+            if row["kind"] != "responsibility_scope"
         ]
         self.assertEqual(
             [(row["label"], row["tier"], row["basis"]) for row in result],
@@ -1187,10 +1187,8 @@ class JobPortraitEvidenceTests(unittest.TestCase):
         self.assertEqual(by_kind["certificate"]["tier"], "hard")
         self.assertEqual(by_kind["tool"]["tier"], "preferred")
         self.assertEqual(by_kind["tool"]["min_proficiency_code"], 3)
-        self.assertEqual(
-            by_kind["responsibility_scope"]["label"], "带领 8 人仓储团队，优化日清流程"
-        )
-        self.assertEqual(by_kind["function"]["label"], "梳理退货问题，反馈仓库管理")
+        self.assertCountEqual([r["label"] for r in rows if r["kind"]=="responsibility_scope"],
+                 ["带领 8 人仓储团队，优化日清流程","梳理退货问题，反馈仓库管理"])
         self.assertEqual(
             by_kind["work_schedule"]["label"], "早晚轮班（07:00–15:00，15:00–23:00）"
         )
@@ -1261,6 +1259,7 @@ class JobPortraitMySQLTests(unittest.TestCase):
         self.key = uuid4().hex
         self.settings = Settings(
             database_url=os.environ["RESUME_WORKFLOW_TEST_URL"],
+            recommendation_es_prefix=None,
             job_portrait_model_enabled=True,
             job_portrait_model=f"test-{self.key}",
             dashscope_api_key=None,

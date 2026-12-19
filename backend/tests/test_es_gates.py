@@ -10,6 +10,7 @@ from app.services.recommendation.es_bitmaps import BitmapEngine
 from app.services.recommendation.es_gates import (
     GATE_FIELDS,
     GATE_VERSION,
+    degree_conflicts,
     gate_projection,
     reject_queries,
 )
@@ -184,6 +185,38 @@ class GateTests(unittest.TestCase):
                     token not in projection["gate_denials"],
                     strict_pass(facts, rule, TODAY),
                 )
+
+    def test_lane_degree_filter_only_rejects_proven_gaps(self):
+        from app.services.recommendation.parallel_search import filters
+        from app.services.recommendation.portrait_recall import _education_level
+
+        coarse = graduate(degree="高中及以下")
+        self.assertIsNone(_education_level(coarse))
+        records = [
+            gate_projection(facts, TODAY)
+            for facts in (
+                coarse,
+                graduate(educationStatus="在读"),
+                graduate(degree="其他"),
+                _FACTS.validate_python(document(1)["facts"]),
+                graduate(),
+            )
+        ]
+        records.append(records[0] | {"gate_version": GATE_VERSION - 1})
+        engine = BitmapEngine(records)
+        minimum = Criterion("大专及以上", True, "大专", "degree")
+        (query,) = degree_conflicts([minimum])
+        self.assertIn(query, filters({}, TODAY, (), [minimum])["bool"]["must_not"])
+        self.assertEqual(engine.mask(query), 1)
+        school = replace(minimum, text="高中及以上", subject="高中")
+        self.assertEqual(engine.mask(degree_conflicts([school])[0]), 0)
+        self.assertFalse(degree_conflicts([replace(minimum, required=False)]))
+        self.assertFalse(degree_conflicts([replace(minimum, same_experience=True)]))
+        self.assertFalse(
+            degree_conflicts(
+                [replace(minimum, options=(school, minimum), operator="any")]
+            )
+        )
 
     def test_unknown_exclusions_never_enter_es_denials(self):
         facts = graduate()

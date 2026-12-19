@@ -296,7 +296,6 @@ def populate_mapping_suggestions(
             "skill",
             "industry",
             "position",
-            "function",
             "major",
         }:
             from app.services.knowledge.alignment import vocabulary
@@ -312,9 +311,7 @@ def populate_mapping_suggestions(
             if nearest is not None:
                 item.suggestion = MappingSuggestion(
                     action="defer",
-                    reason="职能方向相关，请核对原职责范围"
-                    if catalog == "function"
-                    else "近似名称，请核对语境与适用范围",
+                    reason="近似名称，请核对语境与适用范围",
                     target=StandardTerm(
                         reference=nearest.reference,
                         label=nearest.label,

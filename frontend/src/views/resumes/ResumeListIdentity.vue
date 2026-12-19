@@ -42,14 +42,17 @@ const ageTitle = computed(() => {
   <div class="person-cell">
     <ProfileAvatar :profile="profile" :birth-year="row.birthYear" fallback-label="姓名未记录" known-only />
     <div class="cell-block">
-      <button
-        class="text-button record-name"
-        :class="{ 'missing-name': !profile.name }"
-        type="button"
-        @click="emit('open', $event)"
-      >
-        {{ profile.name || '姓名未记录' }}
-      </button>
+      <div class="identity-name">
+        <button
+          class="text-button record-name"
+          :class="{ 'missing-name': !profile.name }"
+          type="button"
+          @click="emit('open', $event)"
+        >
+          {{ profile.name || '姓名未记录' }}
+        </button>
+        <span v-if="row.identityConflict">待核实</span>
+      </div>
       <div class="summary-line" role="group" aria-label="性别、年龄、工作年限">
         <span data-field="gender" :title="profile.gender || '性别未记录'"
           ><GenderSymbol :value="profile.gender" empty-label="性别 —"
@@ -88,6 +91,20 @@ const ageTitle = computed(() => {
 }
 .person-cell .cell-block {
   gap: 2px;
+}
+.identity-name {
+  display: contents;
+}
+.identity-name:has(span) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 6px;
+}
+.identity-name span {
+  color: var(--candidate-orange);
+  font-size: var(--font-size-record-note);
+  font-weight: var(--font-weight-semibold);
 }
 .record-name.missing-name {
   font-weight: var(--font-weight-regular);

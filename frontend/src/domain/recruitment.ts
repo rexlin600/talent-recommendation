@@ -29,7 +29,7 @@ export interface Profile {
   selfReview: string
 }
 
-export type ResumeStatus = '待解析' | '解析中' | '已入库' | '解析失败'
+export type ResumeStatus = '待解析' | '解析中' | '已关联人才' | '待核实身份' | '解析失败'
 export type ProfileStatus = '待构建' | '已就绪' | '待更新'
 
 export interface Version<T> {
@@ -151,13 +151,9 @@ export const blankJob = (): JobData => ({
   required: '',
   preferred: '',
   weights: [
-    { name: '行业', value: 15 },
-    { name: '职能', value: 20 },
-    { name: '技能', value: 30 },
-    { name: '经历', value: 15 },
-    { name: '地点', value: 5 },
-    { name: '意向', value: 10 },
-    { name: '新近性', value: 5 },
+    { name: '岗位匹配度', value: 70 },
+    { name: '优先条件', value: 20 },
+    { name: '加分项', value: 10 },
   ],
 })
 
@@ -201,10 +197,24 @@ export function maskEmail(value: string) {
 }
 
 export function statusTone(status: string) {
-  if (['已入库', '活跃', '正常', '已就绪', '招聘中', '已确认', '已生成', '可用', '成功'].includes(status))
+  if (
+    [
+      '已关联人才',
+      '解析成功',
+      '活跃',
+      '正常',
+      '已就绪',
+      '招聘中',
+      '已确认',
+      '已生成',
+      '可用',
+      '成功',
+    ].includes(status)
+  )
     return 'positive'
   if (['待确认', '待解析', '待执行', '待生成', '草稿', '排队'].includes(status)) return 'pending'
-  if (['待构建', '待更新', '暂停', '已暂停', '待核对', '已合并'].includes(status)) return 'warning'
+  if (['待构建', '待更新', '暂停', '已暂停', '待核对', '已合并', '待核实身份'].includes(status))
+    return 'warning'
   if (['异常', '解析失败', '生成失败', '失败', '停用', '无效'].includes(status)) return 'danger'
   if (['解析中', '生成中', '执行中', '推理中'].includes(status)) return 'progress'
   return 'neutral'
@@ -278,7 +288,10 @@ export function completeProfiles(state: Recruitment) {
   function complete(profile: Profile) {
     for (const { key } of displayProfile) profile[key] = String(profile[key] ?? '')
   }
-  for (const resume of state.resumes) for (const version of resume.versions) complete(version.data)
+  for (const resume of state.resumes) {
+    if (String(resume.status) === '已入库') resume.status = resume.personId ? '已关联人才' : '待核实身份'
+    for (const version of resume.versions) complete(version.data)
+  }
   for (const talent of state.talents) complete(talent.data)
   return state
 }

@@ -28,8 +28,6 @@ class IntentFactsTests(unittest.TestCase):
                     "is_primary": 1,
                     "expected_title": "渠道销售",
                     "expected_position_concept_code": "ZW001234",
-                    "expected_function": "经销商拓展",
-                    "expected_function_concept_code": "ZN000123",
                     "expected_city": "上海市/浦东新区",
                     "expected_city_raw": "上海浦东",
                     "expected_city_code": "310115",
@@ -66,7 +64,6 @@ class IntentFactsTests(unittest.TestCase):
             [
                 {
                     "role": {"name": "渠道销售", "conceptCode": "ZW001234"},
-                    "function": {"name": "经销商拓展", "conceptCode": "ZN000123"},
                     "location": {
                         "name": "上海市/浦东新区",
                         "raw": "上海浦东",

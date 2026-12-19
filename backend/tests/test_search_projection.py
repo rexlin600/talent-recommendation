@@ -113,7 +113,6 @@ class SearchLabelTests(unittest.TestCase):
                 ("SQL", "skill:SQL", "practiced_skill"),
                 ("销售代表", "", "facet_value"),
                 ("现场实施工程师", "", "source_label"),
-                ("上线交付", "function:F42", "source_label"),
                 ("SQL", "skill:SQL", "source_label"),
             ],
         )
@@ -145,7 +144,7 @@ class SearchLabelTests(unittest.TestCase):
         ) as elasticsearch:
             client = elasticsearch.return_value.__enter__.return_value
             client.search.return_value = {"hits": {"hits": []}}
-            lexical_candidates(settings, ["现场实施工程师"], {"function:F42"})
+            lexical_candidates(settings, ["现场实施工程师"], {"position:P42"})
 
         self.assertEqual(
             client.search.call_args.kwargs["index"], "occupations-test_talent"
@@ -156,6 +155,6 @@ class SearchLabelTests(unittest.TestCase):
             clauses,
             [
                 {"match": {"signals.label": "现场实施工程师"}},
-                {"terms": {"signals.concept": ["function:F42"]}},
+                {"terms": {"signals.concept": ["position:P42"]}},
             ],
         )

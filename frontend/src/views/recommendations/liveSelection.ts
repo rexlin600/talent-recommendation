@@ -2,9 +2,9 @@ import type { LocationQuery, RouteMeta } from 'vue-router'
 import type { components } from '../../api/schema'
 import { jobApi, newJobIntakeKey } from '../../api/jobs'
 import { request, ApiError, withQuery } from '../../api/client'
-import { candidatePageNumber, recommendationTarget } from './projectSelection'
+import { candidatePageNumber, candidatePageSize, recommendationTarget } from './projectSelection'
 
-export const pageSize = 20
+export const projectPageSize = 20
 const pending = Symbol('recommendation-entry')
 const firstPage = Symbol('recommendation-list')
 const initial: RouteMeta = {}
@@ -13,7 +13,7 @@ type ProjectPage = components['schemas']['Page_RecommendationProject_']
 function list() {
   const controller = new AbortController()
   const response = request<ProjectPage>(
-    withQuery('/desk-projects', { search: '', pageNo: 1, pageSize }),
+    withQuery('/desk-projects', { search: '', pageNo: 1, pageSize: projectPageSize }),
     { signal: controller.signal },
     '/v1/recommendations',
   )
@@ -52,7 +52,7 @@ function select(id: string, page: number, signal: AbortSignal, options: Options 
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ pageNo: page, pageSize, mode: 'auto', ...options }),
+      body: JSON.stringify({ pageNo: page, pageSize: candidatePageSize, mode: 'auto', ...options }),
       signal,
     },
     '/v1/recommendations',
@@ -169,7 +169,7 @@ export function readLivePage(current: Selection, page: number) {
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ runId, pageNo: page, pageSize }),
+      body: JSON.stringify({ runId, pageNo: page, pageSize: candidatePageSize }),
       signal: controller.signal,
     },
     '/v1/recommendations',

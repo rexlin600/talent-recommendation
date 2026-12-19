@@ -1,56 +1,120 @@
 """Pure full-batch ordering and set arithmetic. Never sum group populations."""
 
 from collections import Counter, defaultdict
-from fractions import Fraction
 
 from app.schemas.recommendation.workspace import RecommendationFunnel
-from app.services.recommendation.decision import GRADE_LABELS, RATES
-from app.services.recommendation.plan import GROUPS, ROUTE_NAMES, ROUTES
+from app.services.recommendation.plan import (
+    GROUPS,
+    ROUTE_GROUP,
+    ROUTE_NAMES,
+    ROUTES,
+    WINDOW_SIZE,
+)
 
-DISPLAY_LIMIT = 500
+DISPLAY_LIMIT = WINDOW_SIZE
 PASSED = ("confirmed", "allowed_unknown")
 
 
-def points(policy, assessment):
-    if assessment["grade"] not in RATES:
-        raise ValueError("岗位判断未通过")
-    items = assessment["items"]
-    if len(items) != len(policy["items"]) or items.keys() != {
-        p["requirement_id"] for p in policy["items"]
-    }:
-        raise ValueError("必须核实全部生效计分条件")
-    totals = {"preferred": 0, "tag": 0}
+def _credited(item):
+    return (
+        item["state"] == "supported"
+        and item["material"] == "complete"
+        and item["evidence_refs"]
+    )
+
+
+def _shared_credit(policy, assessment):
+    """A single observed activity earns its highest configured weight once."""
+    if not (pairs := assessment.get("shared_actions")):
+        return {}
+    matches = defaultdict(set)
+    for a, b in pairs:
+        matches[a].add(b)
+        matches[b].add(a)
+    credited_elsewhere = {}
+    for rule in sorted(policy["items"], key=lambda r: -r["points"]):
+        key = rule["requirement_id"]
+        if key not in matches or not rule["points"] or key in credited_elsewhere:
+            continue
+        for other in matches[key]:
+            credited_elsewhere.setdefault(other, rule["label"])
+    return credited_elsewhere
+
+
+def duty_support(policy, assessment):
+    """Count paid duties and their distinct records, never copies of an excerpt."""
+    scopes = set()
+    shared = _shared_credit(policy, assessment)
+    supported = contrary = 0
     for rule in policy["items"]:
-        if items[rule["requirement_id"]]["state"] == "supported":
+        if rule["tier"] != "core" or not rule["points"]:
+            continue
+        item = assessment["items"][rule["requirement_id"]]
+        if _credited(item) and rule["requirement_id"] not in shared:
+            supported += 1
+            scopes.update(
+                ref["scope_key"]
+                for ref in item["evidence_refs"]
+                if ref.get("scope_key")
+            )
+        elif item["state"] == "gap" and item["material"] == "complete":
+            contrary += rule["points"]
+    return supported, len(scopes), contrary
+
+
+def points(policy, assessment):
+    findings = assessment["items"]
+    if findings.keys() != {p["requirement_id"] for p in policy["items"]}:
+        raise ValueError("必须核实全部生效计分条件")
+    totals = {"core": 0, "preferred": 0, "tag": 0}
+    shared = _shared_credit(policy, assessment)
+    for rule in policy["items"]:
+        item = findings[rule["requirement_id"]]
+        if _credited(item) and rule["requirement_id"] not in shared:
             totals[rule["tier"]] += rule["points"]
-    percentage = RATES[assessment["grade"]]
-    hundredths = policy["match_points"] * percentage + 100 * sum(totals.values())
-    return hundredths, percentage, totals["preferred"], totals["tag"]
+    return sum(totals.values()), totals["core"], totals["preferred"], totals["tag"]
 
 
 def score_detail(policy, assessment, qualification):
-    total, rate, preferred, bonus = points(policy, assessment)
-    grade = assessment["grade"]
+    total, core, preferred, bonus = points(policy, assessment)
+    duties, records, contrary = duty_support(policy, assessment)
+    shared = _shared_credit(policy, assessment)
     items = []
+    missing, unknown = 0, 0
     for rule in policy["items"]:
         verdict = assessment["items"][rule["requirement_id"]]
+        counted = shared.get(rule["requirement_id"])
+        if verdict["material"] != "complete":
+            missing += rule["points"]
+        elif verdict["state"] in ("unknown", "conflict"):
+            unknown += rule["points"]
         items.append(
             {
                 **verdict,
                 **{k: rule[k] for k in ("requirement_id", "tier", "label")},
                 "maximum": rule["points"],
-                "earned": rule["points"] if verdict["state"] == "supported" else 0,
+                "key_group": (rule.get("check") or {}).get("key_group", 0),
+                "earned": rule["points"] if _credited(verdict) and not counted else 0,
+                "reason": (
+                    f"同一句中的同一动作已计入「{counted}」，本项不重复计分"
+                    if counted
+                    else verdict.get("reason", "")
+                ),
             }
         )
     return {
-        "grade": grade,
-        "label": GRADE_LABELS[grade],
-        "percent": rate,
+        "status": assessment["status"],
+        "label": assessment["reason"],
+        "supported_duties": duties,
+        "supporting_records": records,
+        "contrary_points": contrary,
         "match_maximum": policy["match_points"],
-        "match_earned": policy["match_points"] * rate / 100,
+        "match_earned": core,
         "preferred_earned": preferred,
         "bonus_earned": bonus,
-        "total": total / 100,
+        "pending_points": unknown,
+        "incomplete_points": missing,
+        "total": total,
         "qualification": qualification,
         "items": items,
         "evidence_refs": assessment["evidence_refs"],
@@ -60,16 +124,28 @@ def score_detail(policy, assessment, qualification):
 def order(people, policy):
     def sort_key(owner):
         p = people[owner]
-        total, rate, preferred, _ = points(policy, p["decision"])
-        rrf = sum(Fraction(1, 20 + rank) for rank in p["ranks"].values())
-        return (-total, -rate, -preferred, -rrf, int(owner))
+        total, core, preferred, _ = points(policy, p["decision"])
+        duties, records, contrary = duty_support(policy, p["decision"])
+        # A rank is comparable across search engines, a raw retrieval score
+        # is not. Each route votes at most once, including extra queries.
+        fusion = sum(1 / (60 + rank) for _, rank in sorted(p.get("ranks", {}).items()))
+        return (
+            -total,
+            -core,
+            -preferred,
+            -duties,
+            -records,
+            contrary,
+            -fusion,
+            p["recall_tie"],
+            int(owner),
+        )
 
     return sorted(
         (
             i
             for i, p in people.items()
-            if p["qualification"] in PASSED
-            and (p.get("decision") or {}).get("grade") in RATES
+            if p["qualification"] in PASSED and p.get("decision") and not p.get("error")
         ),
         key=sort_key,
     )
@@ -83,7 +159,7 @@ def _status(requests):
 
 
 def aggregate(batch, doc, *, excluded=()):
-    """Re-run after pure weight or feedback changes, including the tail beyond 500."""
+    """Re-run after pure weight or feedback changes, including the tail beyond the visible window."""
     people = {i: p for i, p in batch["people"].items() if i not in excluded}
     ordered = order(people, doc["score_policy"])
     final = set(ordered[:DISPLAY_LIMIT])
@@ -114,16 +190,29 @@ def aggregate(batch, doc, *, excluded=()):
     ):
         comparison = "本批没有已执行的补充查询"
     diagnoses = defaultdict(set)
+    ranked = set(ordered)
     for owner, p in people.items():
+        if p.get("error") in {"failed", "unfinished"}:
+            # A technical failure is not an invalid archive. Preserve a completed
+            # gate check even if a later evidence check failed for this person.
+            diagnoses[p["error"]].add(owner)
+            if p["qualification"] in PASSED:
+                diagnoses[p["qualification"]].add(owner)
+            continue
         diagnoses[p["qualification"]].add(owner)
         if p["qualification"] in PASSED:
-            grade = (p.get("decision") or {}).get("grade")
+            if owner in ranked:
+                duties, _, _ = duty_support(doc["score_policy"], p["decision"])
+                diagnoses["supported_core" if duties else "unproven_core"].add(owner)
+                if duties == 1:
+                    diagnoses["single_core"].add(owner)
+                if not points(doc["score_policy"], p["decision"])[0]:
+                    diagnoses["zero_score"].add(owner)
+            status = (p.get("decision") or {}).get("status")
             diagnoses[
                 "decision_pass"
-                if grade in RATES
-                else "insufficient_core"
-                if grade == "insufficient"
-                else grade or p.get("error", "unfinished")
+                if status == "eligible"
+                else status or p.get("error", "unfinished")
             ].add(owner)
     all_people = set(people)
     reasons = list(batch.get("warnings", []))
@@ -135,6 +224,11 @@ def aggregate(batch, doc, *, excluded=()):
     if diagnoses["unfinished"]:
         reasons.append(f"{len(diagnoses['unfinished'])} 人本批尚未完成判断")
     reasons = list(dict.fromkeys(reasons))
+
+    fully_observed = not any(
+        q["status"] == "failed" or q.get("reason") == "未启用 Milvus 语义召回"
+        for q in requests
+    )
 
     def slice_of(key, name, ids):
         selected = set().union(*(lanes[i] for i in ids))
@@ -169,6 +263,10 @@ def aggregate(batch, doc, *, excluded=()):
                 "invalid",
                 "conflict",
                 "decision_pass",
+                "supported_core",
+                "single_core",
+                "unproven_core",
+                "zero_score",
                 "failed",
                 "unfinished",
             )
@@ -183,10 +281,16 @@ def aggregate(batch, doc, *, excluded=()):
             "distinct": len(selected),
             "overlaps": len(overlap),
             "exclusive": len(selected - overlap),
+            "exclusive_selected": len((selected - overlap) & final)
+            if fully_observed and key != "all" and status == "completed"
+            else None,
+            "verified": len(selected & ranked),
+            "reserve": len((selected & ranked) - final),
             **counts,
             "qualified": counts["confirmed"] + counts["allowed_unknown"],
-            "mismatch": len(selected & diagnoses["no_match"]),
-            "missing_core": len(selected & diagnoses["insufficient_core"]),
+            "mismatch": len(selected & diagnoses["mismatch"]),
+            "incomplete": len(selected & diagnoses["incomplete"]),
+            "missing_core": len(selected & diagnoses["review"]),
             "recommended": len(selected & final),
             "base_count": len(bases),
             "extra_count": len(extras),
@@ -197,7 +301,7 @@ def aggregate(batch, doc, *, excluded=()):
 
     overall = slice_of("all", "合并去重", ROUTES)
     groups = [
-        slice_of(key, name, [i for i in ROUTES if i.startswith(key)])
+        slice_of(key, name, [i for i in ROUTES if ROUTE_GROUP[i] == key])
         for key, name in GROUPS.items()
     ]
     slices = [
@@ -264,7 +368,7 @@ def aggregate(batch, doc, *, excluded=()):
     # The original fields remain decodable for saved windows. The new UI reads
     # the explicitly versioned slices and never infers a new route from a zero.
     funnel = RecommendationFunnel(
-        funnel_version="parallel-4",
+        funnel_version="rules-7",
         overall=overall,
         groups=groups,
         routes=slices,
@@ -278,13 +382,13 @@ def aggregate(batch, doc, *, excluded=()):
         candidate_count=len(people),
         fallback_count=0,
         qualified_count=len(ordered),
-        position_count=len(lanes["B1"]),
+        position_count=len(lanes["A1"] | lanes["A2"]),
         industry_count=len(lanes["A1"] | lanes["A2"]),
         work_count=len(lanes["B2"]),
         lexical_count=len(lanes["D1"]),
         skill_count=len(lanes["C2"]),
         vector_count=len(lanes["D2"]),
-        business_count=len(lanes["C1"]),
+        business_count=0,
         vector_backend="milvus" if d2 else "off",
         vector_status=vector_status,
         vector_queries=len(d2),

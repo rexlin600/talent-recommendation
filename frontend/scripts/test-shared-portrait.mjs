@@ -13,7 +13,7 @@ test('display groups use canonical facets, not the legacy job API dimension name
     education: 'BASIC.EDU_LEVEL',
     intent: 'INTENT.CITY',
     industry_company: 'INDUSTRY.CUSTOMER',
-    position_function: 'ROLE.RESPONSIBILITY',
+    position: 'ROLE.RESPONSIBILITY',
     experience: 'EXP.PROJECT',
     credential_language: 'CRED.LANGUAGE',
     skill_method: 'SKILL.TOOL',
@@ -24,16 +24,7 @@ test('display groups use canonical facets, not the legacy job API dimension name
   )
   assert.deepEqual(
     [...sharedPortraitDimensions, sharedRiskDimension].map(x => x.title),
-    [
-      '教育经历',
-      '求职意向',
-      '行业与企业',
-      '岗位与职能',
-      '经历与项目',
-      '证书与语言',
-      '技能与方法',
-      '风险提示',
-    ],
+    ['教育经历', '求职意向', '行业与企业', '任职岗位', '经历与项目', '证书与语言', '技能与方法', '风险提示'],
   )
   for (const [dimension, facetCode] of Object.entries(expected))
     assert.equal(jobPortraitDimension({ kind: 'other', facetCode }), dimension)

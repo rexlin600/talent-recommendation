@@ -10,6 +10,7 @@ from sqlalchemy import func, select, update
 from app.common.util.project_industry_context import industry_alias_names
 from app.common.util.resume_profile_util import redact_resume_text
 from app.common.util.resume_text_util import resume_lookup_key
+from app.common.util.term_text import is_filler
 from app.models.knowledge import (
     CATALOGS,
     RESUME_MAPPING_SUBJECT,
@@ -17,6 +18,7 @@ from app.models.knowledge import (
     ops_kb_mapping_occurrence,
 )
 from app.models.resume import baseline_metadata, resume_award
+from app.services.knowledge.occupational_terms import same_skill_spelling
 from app.services.knowledge.ops_occurrence import sync as sync_operations
 from app.services.resume.dictionary import _catalog_entries
 
@@ -180,8 +182,10 @@ def resolve_portrait_terms(connection, talent_id, candidates, *, shared_origins=
         entries = _catalog_entries(connection, spec, names=names, references=references)
         exact, aliases = defaultdict(set), defaultdict(set)
         qualifiers = {}
+        canonical = {}
         for row in entries:
             ref = str(row[spec.reference])
+            canonical[ref] = resume_lookup_key(row[spec.label])
             qualifiers[ref] = (
                 resume_lookup_key(row[spec.qualifier] or "") if spec.qualifier else ""
             )
@@ -198,6 +202,21 @@ def resolve_portrait_terms(connection, talent_id, candidates, *, shared_origins=
         for index, term, preferred in group:
             key = resume_lookup_key(term.original)
             allowed = {resume_lookup_key(q) for q in term.qualifiers}
+            # Never let a machine type undo a unique enabled name on refresh.
+            if name == "skill" and len(exact[key] | aliases[key]) == 1:
+                ref = next(iter(exact[key] | aliases[key]))
+                if (
+                    (not preferred or preferred == ref)
+                    and (canonical[ref] == key or ref in aliases[key])
+                    and same_skill_spelling(
+                        term.original,
+                        canonical[ref],
+                        qualifiers[ref].upper(),
+                        term.qualifiers,
+                    )
+                ):
+                    result[index] = ref
+                    continue
             if preferred in qualifiers and (
                 not allowed or qualifiers[preferred] in allowed
             ):
@@ -235,6 +254,8 @@ def sync_portrait_mappings(connection, talent_id, candidates, references, actor)
                 continue
             retired.append(prior["id"])
         original = redact_resume_text(term.original)
+        if not resolved and is_filler(original):
+            continue
         key = resume_lookup_key(original)
         if len(key) > 512:
             key = key[:447] + "…" + _digest(key)

@@ -22,6 +22,11 @@ _CANDIDATES = 4096
 
 def _encode(settings, domain, texts):
     """Respect the provider's ten-input limit and the order of each response."""
+    if getattr(settings, "vector_local_bge_dir", None) is not None:
+        from .local_bge import encode
+
+        yield from encode(settings, domain, texts)
+        return
     mode = "query" if domain == "job" else "document"
     with httpx.Client(
         timeout=settings.dashscope_timeout_seconds, trust_env=False

@@ -43,7 +43,7 @@ def overview(c, settings):
             state.label("effective_status"),
             func.count(),
             func.count(func.distinct(o.term_key)),
-            func.sum(o.auto_revision.is_not(None)),
+            func.count(o.auto_revision),
             func.sum(case((o.mapping_method == "judge", 1), else_=0)),
             func.sum(case((o.mapping_method.in_(DIRECT_MAPPING_METHODS), 1), else_=0)),
         )

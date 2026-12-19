@@ -23,7 +23,7 @@ from app.services.knowledge.ops_occurrence import sync as sync_operations
 from app.services.resume.archive_semantics import bind_reviewed_candidate
 
 _TABLES = {"resume_work_experience", "resume_project_experience"}
-_CATALOGS = {"industry", "position", "function", "skill"}
+_CATALOGS = {"industry", "position", "skill"}
 _REVIEWABLE = {"no_match", "ambiguous_mapping"}
 _BLOCKED = (ResumeStatus.FAILED, ResumeStatus.PENDING, ResumeStatus.PARSING)
 

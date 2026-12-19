@@ -12,7 +12,7 @@ class KnowledgeSeedLayoutTests(unittest.TestCase):
     def test_all_catalog_tables_have_one_bulk_insert(self):
         schema = (ROOT / "docs/schema/5. schema_kb.sql").read_text()
         tables = set(re.findall(r"(?im)^CREATE TABLE `?(kb_\w+)`?\s*\(", schema))
-        self.assertEqual(len(tables), 10)
+        self.assertEqual(len(tables), 9)
         found = set()
         for seed in (ROOT / "docs/种子数据").glob("*.sql"):
             if seed.name.startswith("13-"):

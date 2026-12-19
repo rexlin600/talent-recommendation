@@ -258,50 +258,56 @@
     <text x="1445" y="929" class="uk-tag">UK</text>
     <text x="1470" y="929" class="unique">school_code,is_deleted</text>
   </g>
-  <g id="kb_function" data-graph-role="node" data-node-id="kb_function" data-graph-bounds="70 1067 500 1357" data-section="kb-vocabularies" data-schema="5. schema_kb.sql" data-domain="local">
-    <title>kb_function · 职能词典</title>
-    <rect x="70" y="1067" width="430" height="290" fill="#ffffff" rx="8"/>
+  <g id="kb_skill" data-graph-role="node" data-node-id="kb_skill" data-graph-bounds="70 1067 500 1407" data-section="kb-vocabularies" data-schema="5. schema_kb.sql" data-domain="local">
+    <title>kb_skill · 技能标准词与候选</title>
+    <rect x="70" y="1067" width="430" height="340" fill="#ffffff" rx="8"/>
     <path d="M 70 1113 V 1075 Q 70 1067 78 1067 H 492 Q 500 1067 500 1075 V 1113 Z" fill="#dcefeb"/>
-    <rect x="70" y="1067" width="430" height="290" fill="none" stroke="#cbd5e1" stroke-width="1.4" rx="8"/>
+    <rect x="70" y="1067" width="430" height="340" fill="none" stroke="#cbd5e1" stroke-width="1.4" rx="8"/>
     <line x1="71" y1="1113" x2="499" y2="1113" stroke="#e2e8f0"/>
-    <text x="85" y="1088" class="table">kb_function</text>
-    <text x="85" y="1104" class="caption" fill="#115e59">职能词典</text>
+    <text x="85" y="1088" class="table">kb_skill</text>
+    <text x="85" y="1104" class="caption" fill="#115e59">技能标准词与候选</text>
     <text x="85" y="1131" class="pk-tag">PK</text>
     <text x="110" y="1131" class="column pk" data-column="id" data-nullable="false"><title>主键</title>id</text>
     <text x="485" y="1131" class="type" text-anchor="end">BIGINT</text>
-    <text x="110" y="1148" class="column" data-column="concept_code" data-nullable="false"><title>职能编码</title>concept_code</text>
+    <text x="110" y="1148" class="column" data-column="concept_code" data-nullable="false"><title>标准概念编码</title>concept_code</text>
     <text x="485" y="1148" class="type" text-anchor="end">CHAR(12)</text>
     <text x="110" y="1165" class="column" data-column="concept_name" data-nullable="false"><title>标准名称</title>concept_name</text>
     <text x="485" y="1165" class="type" text-anchor="end">VARCHAR(192)</text>
-    <text x="110" y="1182" class="column" data-column="description" data-nullable="true"><title>职能描述</title>description</text>
+    <text x="110" y="1182" class="column" data-column="description" data-nullable="true"><title>概念释义</title>description</text>
     <text x="485" y="1182" class="type" text-anchor="end">VARCHAR(512) ?</text>
     <text x="110" y="1199" class="column" data-column="aliases" data-nullable="true"><title>别名</title>aliases</text>
     <text x="485" y="1199" class="type" text-anchor="end">JSON ?</text>
-    <text x="110" y="1216" class="column ref" data-column="parent_code" data-nullable="true"><title>上级概念编码</title>parent_code</text>
-    <text x="485" y="1216" class="type" text-anchor="end">CHAR(12) ?</text>
-    <text x="110" y="1233" class="column ref" data-column="related_json" data-nullable="true"><title>同类关联引用，仅用于召回</title>related_json</text>
+    <text x="110" y="1216" class="column" data-column="skill_kind" data-nullable="false"><title>技能子类：SKILL 专业技能、TOOL 工具、METHOD 方法、EXPERIENCE 经历能力、CONDITION 条件术语</title>skill_kind</text>
+    <text x="485" y="1216" class="type" text-anchor="end">VARCHAR(16)</text>
+    <text x="110" y="1233" class="column ref" data-column="implies_json" data-nullable="true"><title>蕴含概念编码</title>implies_json</text>
     <text x="485" y="1233" class="type" text-anchor="end">JSON ?</text>
-    <text x="110" y="1250" class="column" data-column="relation_rules" data-nullable="true"><title>特殊关系的方向、来源、使用限制及停用覆盖</title>relation_rules</text>
+    <text x="110" y="1250" class="column ref" data-column="related_json" data-nullable="true"><title>相关技能概念编码，仅辅助召回，不用于硬条件</title>related_json</text>
     <text x="485" y="1250" class="type" text-anchor="end">JSON ?</text>
-    <text x="110" y="1267" class="column" data-column="level_no" data-nullable="false"><title>层级</title>level_no</text>
-    <text x="485" y="1267" class="type" text-anchor="end">TINYINT UNSIGNED</text>
-    <text x="110" y="1284" class="column" data-column="state" data-nullable="false"><title>状态 1 启用、2 停用</title>state</text>
+    <text x="110" y="1267" class="column ref" data-column="parent_code" data-nullable="true"><title>上级概念编码</title>parent_code</text>
+    <text x="485" y="1267" class="type" text-anchor="end">CHAR(12) ?</text>
+    <text x="110" y="1284" class="column" data-column="level_no" data-nullable="false"><title>层级</title>level_no</text>
     <text x="485" y="1284" class="type" text-anchor="end">TINYINT UNSIGNED</text>
-    <text x="110" y="1301" class="column" data-column="catalog_revision" data-nullable="false"><title>本目录最近一次生效变更的修订号，初始词条为 0</title>catalog_revision</text>
-    <text x="485" y="1301" class="type" text-anchor="end">INT UNSIGNED</text>
-    <line x1="85" y1="1312" x2="485" y2="1312" stroke="#e2e8f0"/>
-    <text x="85" y="1325" class="uk-tag">UK</text>
-    <text x="110" y="1325" class="unique">concept_code</text>
-    <text x="85" y="1341" class="note">parent_code → 本表 concept_code；历史归一存于关系规则</text>
+    <text x="110" y="1301" class="column" data-column="state" data-nullable="false"><title>状态 1 启用、2 停用、3 待审核</title>state</text>
+    <text x="485" y="1301" class="type" text-anchor="end">TINYINT UNSIGNED</text>
+    <text x="110" y="1318" class="column" data-column="is_deleted" data-nullable="false"><title>删除标记 0 未删除、正整数 已删除</title>is_deleted</text>
+    <text x="485" y="1318" class="type" text-anchor="end">BIGINT UNSIGNED</text>
+    <text x="110" y="1335" class="column" data-column="catalog_revision" data-nullable="false"><title>本目录最近一次生效变更的修订号，初始词条为 0</title>catalog_revision</text>
+    <text x="485" y="1335" class="type" text-anchor="end">INT UNSIGNED</text>
+    <line x1="85" y1="1346" x2="485" y2="1346" stroke="#e2e8f0"/>
+    <text x="85" y="1359" class="uk-tag">UK</text>
+    <text x="110" y="1359" class="unique">concept_code</text>
+    <text x="85" y="1375" class="uk-tag">UK</text>
+    <text x="110" y="1375" class="unique">concept_name,is_deleted</text>
+    <text x="85" y="1391" class="note">parent_code → 本表 concept_code</text>
   </g>
-  <g id="kb_skill" data-graph-role="node" data-node-id="kb_skill" data-graph-bounds="560 1067 990 1407" data-section="kb-vocabularies" data-schema="5. schema_kb.sql" data-domain="local">
-    <title>kb_skill · 技能标准词与候选</title>
-    <rect x="560" y="1067" width="430" height="340" fill="#ffffff" rx="8"/>
+  <g id="kb_language" data-graph-role="node" data-node-id="kb_language" data-graph-bounds="560 1067 990 1340" data-section="kb-vocabularies" data-schema="5. schema_kb.sql" data-domain="local">
+    <title>kb_language · 语种与方言</title>
+    <rect x="560" y="1067" width="430" height="273" fill="#ffffff" rx="8"/>
     <path d="M 560 1113 V 1075 Q 560 1067 568 1067 H 982 Q 990 1067 990 1075 V 1113 Z" fill="#dcefeb"/>
-    <rect x="560" y="1067" width="430" height="340" fill="none" stroke="#cbd5e1" stroke-width="1.4" rx="8"/>
+    <rect x="560" y="1067" width="430" height="273" fill="none" stroke="#cbd5e1" stroke-width="1.4" rx="8"/>
     <line x1="561" y1="1113" x2="989" y2="1113" stroke="#e2e8f0"/>
-    <text x="575" y="1088" class="table">kb_skill</text>
-    <text x="575" y="1104" class="caption" fill="#115e59">技能标准词与候选</text>
+    <text x="575" y="1088" class="table">kb_language</text>
+    <text x="575" y="1104" class="caption" fill="#115e59">语种与方言</text>
     <text x="575" y="1131" class="pk-tag">PK</text>
     <text x="600" y="1131" class="column pk" data-column="id" data-nullable="false"><title>主键</title>id</text>
     <text x="975" y="1131" class="type" text-anchor="end">BIGINT</text>
@@ -309,96 +315,54 @@
     <text x="975" y="1148" class="type" text-anchor="end">CHAR(12)</text>
     <text x="600" y="1165" class="column" data-column="concept_name" data-nullable="false"><title>标准名称</title>concept_name</text>
     <text x="975" y="1165" class="type" text-anchor="end">VARCHAR(192)</text>
-    <text x="600" y="1182" class="column" data-column="description" data-nullable="true"><title>概念释义</title>description</text>
+    <text x="600" y="1182" class="column" data-column="description" data-nullable="true"><title>语种、方言或地区检索称谓说明</title>description</text>
     <text x="975" y="1182" class="type" text-anchor="end">VARCHAR(512) ?</text>
     <text x="600" y="1199" class="column" data-column="aliases" data-nullable="true"><title>别名</title>aliases</text>
     <text x="975" y="1199" class="type" text-anchor="end">JSON ?</text>
-    <text x="600" y="1216" class="column" data-column="skill_kind" data-nullable="false"><title>技能子类：SKILL 专业技能、TOOL 工具、METHOD 方法、EXPERIENCE 经历能力、CONDITION 条件术语</title>skill_kind</text>
+    <text x="600" y="1216" class="column" data-column="language_tag" data-nullable="false"><title>大语种、小语种、方言或标准语</title>language_tag</text>
     <text x="975" y="1216" class="type" text-anchor="end">VARCHAR(16)</text>
-    <text x="600" y="1233" class="column ref" data-column="implies_json" data-nullable="true"><title>蕴含概念编码</title>implies_json</text>
-    <text x="975" y="1233" class="type" text-anchor="end">JSON ?</text>
-    <text x="600" y="1250" class="column ref" data-column="related_json" data-nullable="true"><title>相关技能概念编码，仅辅助召回，不用于硬条件</title>related_json</text>
-    <text x="975" y="1250" class="type" text-anchor="end">JSON ?</text>
-    <text x="600" y="1267" class="column ref" data-column="parent_code" data-nullable="true"><title>上级概念编码</title>parent_code</text>
-    <text x="975" y="1267" class="type" text-anchor="end">CHAR(12) ?</text>
-    <text x="600" y="1284" class="column" data-column="level_no" data-nullable="false"><title>层级</title>level_no</text>
-    <text x="975" y="1284" class="type" text-anchor="end">TINYINT UNSIGNED</text>
-    <text x="600" y="1301" class="column" data-column="state" data-nullable="false"><title>状态 1 启用、2 停用、3 待审核</title>state</text>
-    <text x="975" y="1301" class="type" text-anchor="end">TINYINT UNSIGNED</text>
-    <text x="600" y="1318" class="column" data-column="is_deleted" data-nullable="false"><title>删除标记 0 未删除、正整数 已删除</title>is_deleted</text>
-    <text x="975" y="1318" class="type" text-anchor="end">BIGINT UNSIGNED</text>
-    <text x="600" y="1335" class="column" data-column="catalog_revision" data-nullable="false"><title>本目录最近一次生效变更的修订号，初始词条为 0</title>catalog_revision</text>
-    <text x="975" y="1335" class="type" text-anchor="end">INT UNSIGNED</text>
-    <line x1="575" y1="1346" x2="975" y2="1346" stroke="#e2e8f0"/>
-    <text x="575" y="1359" class="uk-tag">UK</text>
-    <text x="600" y="1359" class="unique">concept_code</text>
-    <text x="575" y="1375" class="uk-tag">UK</text>
-    <text x="600" y="1375" class="unique">concept_name,is_deleted</text>
-    <text x="575" y="1391" class="note">parent_code → 本表 concept_code</text>
+    <text x="600" y="1233" class="column" data-column="lookup_only" data-nullable="false"><title>仅作地区称谓检索</title>lookup_only</text>
+    <text x="975" y="1233" class="type" text-anchor="end">TINYINT UNSIGNED</text>
+    <text x="600" y="1250" class="column ref" data-column="parent_code" data-nullable="true"><title>上级概念编码</title>parent_code</text>
+    <text x="975" y="1250" class="type" text-anchor="end">CHAR(12) ?</text>
+    <text x="600" y="1267" class="column" data-column="state" data-nullable="false"><title>状态 1 启用、2 停用</title>state</text>
+    <text x="975" y="1267" class="type" text-anchor="end">TINYINT UNSIGNED</text>
+    <text x="600" y="1284" class="column" data-column="catalog_revision" data-nullable="false"><title>本目录最近一次生效变更的修订号，初始词条为 0</title>catalog_revision</text>
+    <text x="975" y="1284" class="type" text-anchor="end">INT UNSIGNED</text>
+    <line x1="575" y1="1295" x2="975" y2="1295" stroke="#e2e8f0"/>
+    <text x="575" y="1308" class="uk-tag">UK</text>
+    <text x="600" y="1308" class="unique">concept_code</text>
+    <text x="575" y="1324" class="note">parent_code → 本表 concept_code</text>
   </g>
-  <g id="kb_language" data-graph-role="node" data-node-id="kb_language" data-graph-bounds="1050 1067 1480 1340" data-section="kb-vocabularies" data-schema="5. schema_kb.sql" data-domain="local">
-    <title>kb_language · 语种与方言</title>
-    <rect x="1050" y="1067" width="430" height="273" fill="#ffffff" rx="8"/>
+  <g id="kb_region" data-graph-role="node" data-node-id="kb_region" data-graph-bounds="1050 1067 1480 1306" data-section="kb-vocabularies" data-schema="5. schema_kb.sql" data-domain="local">
+    <title>kb_region · 地区知识库</title>
+    <rect x="1050" y="1067" width="430" height="239" fill="#ffffff" rx="8"/>
     <path d="M 1050 1113 V 1075 Q 1050 1067 1058 1067 H 1472 Q 1480 1067 1480 1075 V 1113 Z" fill="#dcefeb"/>
-    <rect x="1050" y="1067" width="430" height="273" fill="none" stroke="#cbd5e1" stroke-width="1.4" rx="8"/>
+    <rect x="1050" y="1067" width="430" height="239" fill="none" stroke="#cbd5e1" stroke-width="1.4" rx="8"/>
     <line x1="1051" y1="1113" x2="1479" y2="1113" stroke="#e2e8f0"/>
-    <text x="1065" y="1088" class="table">kb_language</text>
-    <text x="1065" y="1104" class="caption" fill="#115e59">语种与方言</text>
+    <text x="1065" y="1088" class="table">kb_region</text>
+    <text x="1065" y="1104" class="caption" fill="#115e59">地区知识库</text>
     <text x="1065" y="1131" class="pk-tag">PK</text>
     <text x="1090" y="1131" class="column pk" data-column="id" data-nullable="false"><title>主键</title>id</text>
     <text x="1465" y="1131" class="type" text-anchor="end">BIGINT</text>
-    <text x="1090" y="1148" class="column" data-column="concept_code" data-nullable="false"><title>标准概念编码</title>concept_code</text>
-    <text x="1465" y="1148" class="type" text-anchor="end">CHAR(12)</text>
-    <text x="1090" y="1165" class="column" data-column="concept_name" data-nullable="false"><title>标准名称</title>concept_name</text>
+    <text x="1090" y="1148" class="column" data-column="region_code" data-nullable="false"><title>行政区划代码</title>region_code</text>
+    <text x="1465" y="1148" class="type" text-anchor="end">CHAR(6)</text>
+    <text x="1090" y="1165" class="column" data-column="region_name" data-nullable="false"><title>行政区划标准名称</title>region_name</text>
     <text x="1465" y="1165" class="type" text-anchor="end">VARCHAR(192)</text>
-    <text x="1090" y="1182" class="column" data-column="description" data-nullable="true"><title>语种、方言或地区检索称谓说明</title>description</text>
-    <text x="1465" y="1182" class="type" text-anchor="end">VARCHAR(512) ?</text>
-    <text x="1090" y="1199" class="column" data-column="aliases" data-nullable="true"><title>别名</title>aliases</text>
-    <text x="1465" y="1199" class="type" text-anchor="end">JSON ?</text>
-    <text x="1090" y="1216" class="column" data-column="language_tag" data-nullable="false"><title>大语种、小语种、方言或标准语</title>language_tag</text>
-    <text x="1465" y="1216" class="type" text-anchor="end">VARCHAR(16)</text>
-    <text x="1090" y="1233" class="column" data-column="lookup_only" data-nullable="false"><title>仅作地区称谓检索</title>lookup_only</text>
+    <text x="1090" y="1182" class="column" data-column="aliases" data-nullable="true"><title>别名</title>aliases</text>
+    <text x="1465" y="1182" class="type" text-anchor="end">JSON ?</text>
+    <text x="1090" y="1199" class="column ref" data-column="parent_code" data-nullable="true"><title>上级行政区划代码</title>parent_code</text>
+    <text x="1465" y="1199" class="type" text-anchor="end">CHAR(6) ?</text>
+    <text x="1090" y="1216" class="column" data-column="level_no" data-nullable="false"><title>区划层级 1 省级、2 地级、3 县级</title>level_no</text>
+    <text x="1465" y="1216" class="type" text-anchor="end">TINYINT UNSIGNED</text>
+    <text x="1090" y="1233" class="column" data-column="state" data-nullable="false"><title>状态 1 启用、2 停用</title>state</text>
     <text x="1465" y="1233" class="type" text-anchor="end">TINYINT UNSIGNED</text>
-    <text x="1090" y="1250" class="column ref" data-column="parent_code" data-nullable="true"><title>上级概念编码</title>parent_code</text>
-    <text x="1465" y="1250" class="type" text-anchor="end">CHAR(12) ?</text>
-    <text x="1090" y="1267" class="column" data-column="state" data-nullable="false"><title>状态 1 启用、2 停用</title>state</text>
-    <text x="1465" y="1267" class="type" text-anchor="end">TINYINT UNSIGNED</text>
-    <text x="1090" y="1284" class="column" data-column="catalog_revision" data-nullable="false"><title>本目录最近一次生效变更的修订号，初始词条为 0</title>catalog_revision</text>
-    <text x="1465" y="1284" class="type" text-anchor="end">INT UNSIGNED</text>
-    <line x1="1065" y1="1295" x2="1465" y2="1295" stroke="#e2e8f0"/>
-    <text x="1065" y="1308" class="uk-tag">UK</text>
-    <text x="1090" y="1308" class="unique">concept_code</text>
-    <text x="1065" y="1324" class="note">parent_code → 本表 concept_code</text>
-  </g>
-  <g id="kb_region" data-graph-role="node" data-node-id="kb_region" data-graph-bounds="1540 1067 1970 1306" data-section="kb-vocabularies" data-schema="5. schema_kb.sql" data-domain="local">
-    <title>kb_region · 地区知识库</title>
-    <rect x="1540" y="1067" width="430" height="239" fill="#ffffff" rx="8"/>
-    <path d="M 1540 1113 V 1075 Q 1540 1067 1548 1067 H 1962 Q 1970 1067 1970 1075 V 1113 Z" fill="#dcefeb"/>
-    <rect x="1540" y="1067" width="430" height="239" fill="none" stroke="#cbd5e1" stroke-width="1.4" rx="8"/>
-    <line x1="1541" y1="1113" x2="1969" y2="1113" stroke="#e2e8f0"/>
-    <text x="1555" y="1088" class="table">kb_region</text>
-    <text x="1555" y="1104" class="caption" fill="#115e59">地区知识库</text>
-    <text x="1555" y="1131" class="pk-tag">PK</text>
-    <text x="1580" y="1131" class="column pk" data-column="id" data-nullable="false"><title>主键</title>id</text>
-    <text x="1955" y="1131" class="type" text-anchor="end">BIGINT</text>
-    <text x="1580" y="1148" class="column" data-column="region_code" data-nullable="false"><title>行政区划代码</title>region_code</text>
-    <text x="1955" y="1148" class="type" text-anchor="end">CHAR(6)</text>
-    <text x="1580" y="1165" class="column" data-column="region_name" data-nullable="false"><title>行政区划标准名称</title>region_name</text>
-    <text x="1955" y="1165" class="type" text-anchor="end">VARCHAR(192)</text>
-    <text x="1580" y="1182" class="column" data-column="aliases" data-nullable="true"><title>别名</title>aliases</text>
-    <text x="1955" y="1182" class="type" text-anchor="end">JSON ?</text>
-    <text x="1580" y="1199" class="column ref" data-column="parent_code" data-nullable="true"><title>上级行政区划代码</title>parent_code</text>
-    <text x="1955" y="1199" class="type" text-anchor="end">CHAR(6) ?</text>
-    <text x="1580" y="1216" class="column" data-column="level_no" data-nullable="false"><title>区划层级 1 省级、2 地级、3 县级</title>level_no</text>
-    <text x="1955" y="1216" class="type" text-anchor="end">TINYINT UNSIGNED</text>
-    <text x="1580" y="1233" class="column" data-column="state" data-nullable="false"><title>状态 1 启用、2 停用</title>state</text>
-    <text x="1955" y="1233" class="type" text-anchor="end">TINYINT UNSIGNED</text>
-    <text x="1580" y="1250" class="column" data-column="catalog_revision" data-nullable="false"><title>本目录最近一次生效变更的修订号，初始词条为 0</title>catalog_revision</text>
-    <text x="1955" y="1250" class="type" text-anchor="end">INT UNSIGNED</text>
-    <line x1="1555" y1="1261" x2="1955" y2="1261" stroke="#e2e8f0"/>
-    <text x="1555" y="1274" class="uk-tag">UK</text>
-    <text x="1580" y="1274" class="unique">region_code</text>
-    <text x="1555" y="1290" class="note">parent_code → 本表 region_code</text>
+    <text x="1090" y="1250" class="column" data-column="catalog_revision" data-nullable="false"><title>本目录最近一次生效变更的修订号，初始词条为 0</title>catalog_revision</text>
+    <text x="1465" y="1250" class="type" text-anchor="end">INT UNSIGNED</text>
+    <line x1="1065" y1="1261" x2="1465" y2="1261" stroke="#e2e8f0"/>
+    <text x="1065" y="1274" class="uk-tag">UK</text>
+    <text x="1090" y="1274" class="unique">region_code</text>
+    <text x="1065" y="1290" class="note">parent_code → 本表 region_code</text>
   </g>
   <g id="ops_kb_mapping_occurrence" data-graph-role="node" data-node-id="ops_kb_mapping_occurrence" data-graph-bounds="520 1528 970 1904" data-section="kb-review-and-sources" data-schema="5. schema_kb.sql" data-domain="local">
     <title>ops_kb_mapping_occurrence · 一行 = 一处业务词条出现项</title>
@@ -417,7 +381,7 @@
     <text x="955" y="1626" class="type" text-anchor="end">BIGINT</text>
     <text x="560" y="1643" class="column" data-column="path" data-nullable="false"><title>字段路径，semantic. 语义片段，mention. 画像技能原词</title>path</text>
     <text x="955" y="1643" class="type" text-anchor="end">VARCHAR(128)</text>
-    <text x="560" y="1660" class="column" data-column="catalog" data-nullable="false"><title>词库类型，school 院校、major 专业、company 企业、position 职位、industry 行业、function 职能、skill 技能、language 语言、certificate 证书资质、ethnicity 民族、region 地区</title>catalog</text>
+    <text x="560" y="1660" class="column" data-column="catalog" data-nullable="false"><title>词库类型，school 院校、major 专业、company 企业、position 职位、industry 行业、skill 技能、language 语言、certificate 证书资质、ethnicity 民族、region 地区</title>catalog</text>
     <text x="955" y="1660" class="type" text-anchor="end">VARCHAR(32)</text>
     <text x="560" y="1677" class="column" data-column="original" data-nullable="false"><title>脱敏原词</title>original</text>
     <text x="955" y="1677" class="type" text-anchor="end">VARCHAR(192)</text>
@@ -457,7 +421,7 @@
     <text x="1165" y="1592" class="pk-tag">PK</text>
     <text x="1190" y="1592" class="column pk" data-column="id" data-nullable="false"><title>主键</title>id</text>
     <text x="1473" y="1592" class="type" text-anchor="end">BIGINT</text>
-    <text x="1190" y="1609" class="column" data-column="status" data-nullable="false"><title>简历状态 1 待解析、2 解析中、3 已入库、4 解析失败</title>status</text>
+    <text x="1190" y="1609" class="column" data-column="status" data-nullable="false"><title>简历解析状态 1 待解析、2 解析中、3 解析成功、4 解析失败</title>status</text>
     <text x="1473" y="1609" class="type" text-anchor="end">TINYINT UNSIGNED</text>
   </g>
   <g id="job" data-graph-role="node" data-node-id="job" data-graph-bounds="1150 1639 1488 1714" data-section="kb-review-and-sources" data-schema="3. schema_job.sql" data-domain="external">
@@ -499,7 +463,7 @@
     <text x="1553" y="1928" class="type" text-anchor="end">VARCHAR(24)</text>
     <text x="1190" y="1945" class="column" data-column="request_key" data-nullable="false"><title>按业务对象类型去重的请求 UUID</title>request_key</text>
     <text x="1553" y="1945" class="type" text-anchor="end">VARCHAR(36)</text>
-    <text x="1190" y="1962" class="column" data-column="catalog" data-nullable="false"><title>词库类型，school 院校、major 专业、company 企业、position 职位、industry 行业、function 职能、skill 技能、language 语言、certificate 证书资质、ethnicity 民族、region 地区</title>catalog</text>
+    <text x="1190" y="1962" class="column" data-column="catalog" data-nullable="false"><title>词库类型，school 院校、major 专业、company 企业、position 职位、industry 行业、skill 技能、language 语言、certificate 证书资质、ethnicity 民族、region 地区</title>catalog</text>
     <text x="1553" y="1962" class="type" text-anchor="end">VARCHAR(32)</text>
     <text x="1190" y="1979" class="column" data-column="action" data-nullable="false"><title>审核动作，bind 绑定已有词条、create 新增并绑定、ignore 忽略、defer 暂缓；judge_attempt 仅为模型尝试，不代表生效</title>action</text>
     <text x="1553" y="1979" class="type" text-anchor="end">VARCHAR(16)</text>
@@ -569,6 +533,6 @@
     <line x1="245" y1="2203" x2="293" y2="2203" class="json"/>
     <text x="304" y="2207" class="note">JSON 数组关联</text>
     <text x="760" y="2207" class="note">PK 主键 · UK 唯一键 · ? 允许为空 · 1 / 0..1 / 0..* 基数</text>
-    <text x="42" y="2229" class="source">字段定义见 docs/schema/5. schema_kb.sql · 12 张本域表与 3 张引用表 · 展示关键字段，业务字段说明可悬停查看</text>
+    <text x="42" y="2229" class="source">字段定义见 docs/schema/5. schema_kb.sql · 11 张本域表与 3 张引用表 · 展示关键字段，业务字段说明可悬停查看</text>
   </g>
 </svg>

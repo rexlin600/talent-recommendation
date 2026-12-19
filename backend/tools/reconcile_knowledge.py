@@ -35,7 +35,7 @@ def run(engine, settings, *, apply=False, workers=2, force=False):
                 return JobPortraitDAO(c).refresh_skills(i, ACTOR)
 
         def resume(i):
-            return refresh_resume(engine, i, crypto, force=force)
+            return refresh_resume(engine, i, crypto, force=force, settings=settings)
 
         if apply:
             crypto = ResumeCrypto(settings.resume_data_key)

@@ -49,29 +49,48 @@ class PairModelTests(unittest.TestCase):
             knowledge_verify_model="two",
         )
 
-        def answer(action):
-            return json.dumps({"action": action, "reason": "测试判断"}), "stop"
+        def answers(*items):
+            return json.dumps(
+                {
+                    "opinions": [
+                        {"pair": i, "action": action, "reason": "测试判断"}
+                        for i, action in items
+                    ]
+                }
+            ), "stop"
 
-        for a, b, expected in (
-            ("merge", "merge", "uncertain"),
-            ("related", "keep", "uncertain"),
-            ("related", "related", "related"),
-            ("keep", "keep", "keep"),
-        ):
-            with patch.object(pairs, "BailianClient") as client:
-                calls = client.return_value.chat_json
-                calls.side_effect = [answer(a), answer(b)]
-                self.assertEqual(pairs.adjudicate(s, pair)[0], expected)
-                self.assertEqual(
-                    [call.kwargs["model"] for call in calls.call_args_list],
-                    ["one", "two"],
-                )
         with patch.object(pairs, "BailianClient") as client:
-            client.return_value.chat_json.side_effect = [answer("related"), answer("related")]
-            self.assertEqual(pairs.adjudicate(s, pair | {"catalog": "function"})[0], "related")
+            calls = client.return_value.chat_json
+            calls.side_effect = [
+                answers((4, "keep"), (1, "merge"), (2, "related"), (3, "related")),
+                answers((3, "related"), (2, "keep")),
+            ]
+            result = pairs.adjudicate(s, [pair] * 4)
+            self.assertEqual(
+                [result[i][0] for i in range(1, 5)],
+                ["uncertain", "uncertain", "related", "keep"],
+            )
+            self.assertEqual(
+                [c.kwargs["model"] for c in calls.call_args_list], ["one", "two"]
+            )
+            sent = [
+                json.loads(call.args[0][1]["content"])["pairs"]
+                for call in calls.call_args_list
+            ]
+            self.assertEqual(
+                [[p["pair"] for p in group] for group in sent], [[1, 2, 3, 4], [2, 3]]
+            )
+        with patch.object(pairs, "BailianClient") as client:
+            client.return_value.chat_json.side_effect = [
+                answers((1, "related")),
+                answers((1, "related")),
+            ]
+            self.assertEqual(
+                pairs.adjudicate(s, [pair | {"catalog": "function"}])[1][0], "uncertain"
+            )
         pair["left"]["label"] = "联系人电话"
         with patch.object(pairs, "BailianClient") as client:
-            self.assertEqual(pairs.adjudicate(s, pair)[0], "uncertain")
+            self.assertEqual(pairs.adjudicate(s, [pair])[1][0], "uncertain")
             client.assert_not_called()
 
 
@@ -157,7 +176,12 @@ class ManagementTests(unittest.TestCase):
             for word in (label, alias, internal, credit, credit.lower(), str(company_id)):
                 with self.subTest(word=word):
                     result = directory(c, DirectoryQuery(catalog="company", q=word), ids)
-                    self.assertEqual(result["total"], 1)
+                    # An exact numeric id ranks first. Other companies can also
+                    # contain its digits in their names or aliases.
+                    if word == str(company_id):
+                        self.assertGreaterEqual(result["total"], 1)
+                    else:
+                        self.assertEqual(result["total"], 1)
                     self.assertEqual(result["list"][0]["reference"], str(company_id))
             missing = directory(c, DirectoryQuery(catalog="company", q="未匹配" + self.prefix), ids)
             self.assertEqual(missing["total"], 0)

@@ -23,7 +23,7 @@ const segment = (value: string) => encodeURIComponent(value)
 export const resumeStatusLabels: Record<ResumeStatus, string> = {
   1: '待解析',
   2: '解析中',
-  3: '已入库',
+  3: '解析成功',
   4: '解析失败',
 }
 export const parseStatusLabels = {

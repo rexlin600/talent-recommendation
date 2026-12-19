@@ -84,6 +84,10 @@ EXPECTED = (
             "getLiveRecommendations",
             "recordRecommendationFeedback",
             "refreshRecommendationDeskProjects",
+            "listRecommendationReviewCandidates",
+            "acknowledgeRecommendations",
+            "refreshRecruitingRecommendations",
+            "getRecommendationBatch",
         ),
     ),
     (

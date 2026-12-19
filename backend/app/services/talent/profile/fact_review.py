@@ -21,7 +21,13 @@ from app.core.search.events import search_transaction
 from app.dao.knowledge.fact_references import inactive, require_active, unavailable
 from app.dao.talent.construction import lock_talents, mark_profile_pending
 from app.dao.talent.profile import input_digest
-from app.dao.talent.reviewed_facts import ACTIVE, applicable, r, reviews
+from app.dao.talent.reviewed_facts import (
+    ACTIVE,
+    applicable,
+    r,
+    reviews,
+    submitted_references,
+)
 from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError
 from app.schemas.talent.fact_review import FactReviewItem, FactReviewPage
@@ -52,16 +58,78 @@ def _reference(p):
     return {k: p[k] for k in ("passage_id", "source_ref", "source_hash", "revision")}
 
 
-def propose(conn, doc, proposals, *, actor, run_id, producer):
-    """Accept only quoted statements from the submitted edition, under the owner lock.
+def _candidate_key(p, text):
+    return input_digest([p["scope_key"], p["revision"], text_key(text)])
 
-    Inputs must already have been checked against excerpts sent to the decision
-    service. Re-read the authoritative edition to catch intervening withdrawals.
-    """
-    owner = int(doc["talent_id"])
-    if not proposals or not lock_talents(conn, [owner]):
+
+def _already_submitted(conn, offers):
+    # Hints from the retrieval projection can save a read. They can never
+    # authorize a write. A new source for a pending fact still needs checking.
+    refs = {}
+    for batch_index, (doc, proposals) in enumerate(offers):
+        owner = int(doc["talent_id"])
+        for index, proposal in enumerate(proposals[:8]):
+            if not all(
+                k in proposal
+                for k in (
+                    "scope_key",
+                    "revision",
+                    "source_ref",
+                    "source_hash",
+                    "passage_id",
+                )
+            ):
+                continue
+            key = _candidate_key(proposal, (proposal.get("description") or "").strip())
+            refs.setdefault((owner, key), []).append(
+                ((batch_index, index), _reference(proposal))
+            )
+    seen = set()
+    for key, (state, recorded) in submitted_references(conn, refs).items():
+        for index, ref in refs[key]:
+            if state != "pending" or ref in recorded or len(recorded) >= 8:
+                seen.add(index)
+    return seen
+
+
+def propose_many(conn, offers, *, actor, run_id, producer):
+    """Reload the authoritative sources once for a bounded set of locked owners."""
+    owners = lock_talents(
+        conn, [int(doc["talent_id"]) for doc, items in offers if items]
+    )
+    if not owners:
         return 0
-    current, evidence = _source(conn, [owner]).get(owner, ({}, {}))
+    submitted = _already_submitted(conn, offers)
+    pending = []
+    for batch_index, (doc, proposals) in enumerate(offers):
+        owner = int(doc["talent_id"])
+        if owner not in owners:
+            continue
+        remaining = [
+            p
+            for index, p in enumerate(proposals[:8])
+            if (batch_index, index) not in submitted
+        ]
+        if remaining:
+            pending.append((owner, doc, remaining))
+    if not pending:
+        return 0
+    source = _source(conn, sorted({owner for owner, _, _ in pending}))
+    return sum(
+        _queue(conn, owner, doc, items, source[owner], actor, run_id, producer)
+        for owner, doc, items in pending
+        if owner in source
+    )
+
+
+def propose(conn, doc, proposals, *, actor, run_id, producer):
+    return propose_many(
+        conn, [(doc, proposals)], actor=actor, run_id=run_id, producer=producer
+    )
+
+
+def _queue(conn, owner, doc, proposals, source, actor, run_id, producer):
+    current, evidence = source
     if any(
         current.get(k) != doc.get(k)
         for k in ("profile_id", "profile_version", "resume_id", "resume_revision")
@@ -81,7 +149,7 @@ def propose(conn, doc, proposals, *, actor, run_id, producer):
         ):
             continue
         # Free statements are proposals. They acquire a typed definition only on review.
-        key = input_digest([p["scope_key"], p["revision"], text_key(text)])
+        key = _candidate_key(p, text)
         ref = _reference(p)
         entry = one(
             conn,

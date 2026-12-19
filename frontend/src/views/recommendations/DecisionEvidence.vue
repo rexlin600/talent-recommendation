@@ -6,7 +6,11 @@ defineProps<{ refs: components['schemas']['DecisionEvidence'][]; talent: string 
 const resumeId = (scope: string) => scope.split('/')[0] ?? ''
 </script>
 <template>
-  <div v-for="ref in refs" :key="ref.passageId || ref.sourceRef" class="proof">
+  <div
+    v-for="ref in refs"
+    :key="[ref.passageId || ref.sourceRef, ref.clauseStart, ref.clauseEnd].join('/')"
+    class="proof"
+  >
     <RecordLink
       v-if="/^\d+$/.test(resumeId(ref.scopeKey))"
       :to="{

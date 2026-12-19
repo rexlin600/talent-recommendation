@@ -118,6 +118,7 @@ class ResumeContractTests(unittest.TestCase):
             page_no=2,
             page_size=30,
             status_counts={"3": 4},
+            identity_review_pending_count=2,
         )
         response = self.client.get(
             BASE,
@@ -126,6 +127,7 @@ class ResumeContractTests(unittest.TestCase):
                 "pageSize": 30,
                 "q": "  测试  ",
                 "status": 3,
+                "identityReviewPending": False,
                 "channelCode": 401,
                 "jobSearchStatus": 2,
                 "educationLevel": 3,
@@ -145,9 +147,11 @@ class ResumeContractTests(unittest.TestCase):
                 "pageNo": 2,
                 "pageSize": 30,
                 "statusCounts": {"3": 4},
+                "identityReviewPendingCount": 2,
             },
         )
         model = self.service.search.call_args.args[0]
+        self.assertIs(model.identity_review_pending, False)
         self.assertEqual(
             (model.offset, model.q, model.status), (30, "测试", ResumeStatus.PARSED)
         )

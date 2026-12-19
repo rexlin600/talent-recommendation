@@ -1090,7 +1090,144 @@ def system(t):
     return g
 
 
-RENDERS = {"简历": resume, "职位": job, "人才": talent, "共用业务": system}
+CARDS.update(
+    {
+        "job_recommend_policy": (
+            "岗位评分策略 · 每版一份明细",
+            "id job_id policy_version policy_mode state match_points items condition_digest policy_digest rules_version",
+        ),
+        "recommend_window": (
+            "每次推荐 · 同岗位同范围仅一个活动版",
+            "id job_id scope_hash request_key batch_key job_facts_token job_portrait_token target_rev run_state active_slot lease_epoch lease_until next_check_at valid_until content_rev content_digest progress route_stats missing_parts scan_complete window_size",
+        ),
+        "recommend_window_item": (
+            "合并去重成员 · 候补与待核也留存",
+            "id window_id talent_id profile_version match_id decision position full_rank evidence_digest route_hits check_summary",
+        ),
+        "recommend_match": (
+            "可复用的逐项核实与分值",
+            "id job_id talent_id profile_version job_facts_token job_portrait_token policy_version calc_key check_digest score score_detail reason_summary assessed_on valid_until",
+        ),
+        "recommend_match_item": (
+            "历史条件核验明细",
+            "id window_item_id requirement_id facet_code verdict qualification result",
+        ),
+        "recommend_match_feedback": (
+            "历史推荐反馈",
+            "id window_item_id request_key requirement_id kind verdict reason",
+        ),
+    }
+)
+
+
+def recommend(t):
+    if {k for k, v in t.items() if v.file == "4. schema_recommend.sql"} != {
+        k for k in CARDS if k.startswith("recommend_")
+    }:
+        raise ValueError("Recommendation ER coverage differs from baseline")
+    g = Diagram(
+        "人才推荐 ER 图",
+        "推荐窗口按名次分页，核实结论按证据复用。召回来源与个人事实分开保存。",
+        2350,
+        t,
+    )
+    group = "release"
+    g.group(
+        group,
+        40,
+        135,
+        2270,
+        566,
+        "01　当前推荐　·　发布与读取",
+        "岗位行串行分配目标版本。一次计算对应一个窗口，按人才去重。活动版的 position 对应前 200 名，full_rank 保留全部合格名次。",
+        "blue",
+        mark_background=True,
+    )
+    j = g.card(
+        "job",
+        68,
+        226,
+        380,
+        group,
+        "teal",
+        external=True,
+        fields="id status facts_token confirmed_at valid_until",
+    )
+    basic = g.card(
+        "job_basic",
+        68,
+        449,
+        380,
+        group,
+        "teal",
+        external=True,
+        fields="id job_id title title_concept_code industry_concept_code",
+    )
+    w = g.card("recommend_window", 502, 226, 415, group, "blue")
+    i = g.card("recommend_window_item", 971, 226, 416, group, "blue")
+    m = g.card("recommend_match", 1441, 226, 404, group, "green")
+    p = g.card("talent_portrait", 1899, 226, 382, group, "teal", external=True)
+    g.direct(j, w, "job_id", 310)
+    g.direct(w, i, "window_id", 310)
+    g.direct(m, i, "match_id", 370, "0..*", origin="0..1")
+    g.direct(p, m, "talent_id+profile_version", 310)
+    g.edge(j, basic, "job_id", [(j.cx, j.bottom), (j.cx, basic.y)], "0..1")
+    group = "policy"
+    g.group(
+        group,
+        40,
+        733,
+        907,
+        417,
+        "02　岗位依据　·　每岗每版",
+        "items 保存核心、优先和加分明细。关键组与核实条件变化后重新校验。",
+        "teal",
+        mark_background=True,
+    )
+    profile = g.card("job_portrait", 68, 824, 380, group, "teal", external=True)
+    policy = g.card("job_recommend_policy", 502, 824, 415, group, "teal", external=True)
+    g.direct(profile, policy, "job_id+portrait_token", 913)
+    g.edge(
+        policy, w, "job_id+portrait_token", [(860, policy.y), (860, w.bottom)], "0..*"
+    )
+    group = "historical"
+    g.group(
+        group,
+        970,
+        733,
+        1340,
+        417,
+        "03　历史引用　·　兼容旧版",
+        "新规则读取 score_detail，反馈与已读回执存 ES。",
+        "gray",
+        mark_background=True,
+    )
+    details = g.card("recommend_match_item", 1010, 824, 580, group, "gray")
+    feedback = g.card("recommend_match_feedback", 1682, 824, 580, group, "gray")
+    g.edge(
+        i,
+        details,
+        "window_item_id:rule",
+        [(1310, i.bottom), (1310, 669), (1538, 669), (1538, details.y)],
+        "0..*",
+    )
+    g.edge(
+        i,
+        feedback,
+        "window_item_id:feedback",
+        [(1350, i.bottom), (1350, 635), (feedback.cx, 635), (feedback.cx, feedback.y)],
+        "0..*",
+    )
+    return g
+
+
+RENDERS = {
+    "人才推荐": recommend,
+    "简历": resume,
+    "职位": job,
+    "人才": talent,
+    "共用业务": system,
+}
 
 
 def main():

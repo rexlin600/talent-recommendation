@@ -864,7 +864,7 @@ class JobFitRules(unittest.TestCase):
         )
         self.assertEqual(rows[-1].evidence[0].record_id, "21")
 
-    def test_role_and_function_records_keep_their_catalogs(self):
+    def test_positions_never_bind_to_removed_catalog(self):
         rules = list(
             catalog_criteria(
                 {"portrait_token": "current"},
@@ -890,13 +890,13 @@ class JobFitRules(unittest.TestCase):
         for refs, expected in (
             (
                 [("position", "OPERATIONS")],
-                ["supported", "unknown", "supported", "unknown"],
+                ["supported", "supported"],
             ),
             (
                 [("function", "OPERATIONS")],
-                ["unknown", "supported", "unknown", "supported"],
+                ["unknown", "unknown"],
             ),
-            ([], ["unknown"] * 4),
+            ([], ["unknown"] * 2),
         ):
             with self.subTest(refs=refs):
                 features = [
@@ -905,22 +905,14 @@ class JobFitRules(unittest.TestCase):
                 self.assertEqual(
                     [assess(rule, features, None, today)[0] for rule in rules], expected
                 )
-                if refs:
+                if refs and refs[0][0] == "position":
                     self.assertEqual(
                         assess(legacy, features, None, today)[0], "supported"
                     )
 
-    def test_role_and_function_text_comes_from_its_own_episode_fields(self):
-        rules = [
-            Criterion("设备运维", True, "设备运维", kind)
-            for kind in ("role", "function")
-        ]
-        for field, expected in (
-            ("position", ["supported", "unknown"]),
-            ("role", ["supported", "unknown"]),
-            ("functionName", ["unknown", "supported"]),
-            ("responsibilities", ["unknown", "supported"]),
-        ):
+    def test_title_match_uses_only_the_position_or_project_role(self):
+        rule = Criterion("设备运维", True, "设备运维", "role")
+        for field in ("position", "role", "responsibilities"):
             with self.subTest(field=field):
                 occupation = self.occupation(
                     "work",
@@ -930,14 +922,14 @@ class JobFitRules(unittest.TestCase):
                         else "设备运维"
                     },
                 )
-                results = compare_criteria(
-                    occupation, rules, None, date.today(), strict=True
+                (result,) = compare_criteria(
+                    occupation, [rule], None, date.today(), strict=True
                 )
-                self.assertEqual([row.state for row in results], expected)
-                self.assertEqual(
-                    next(row.evidence[0].record_id for row in results if row.evidence),
-                    "23",
-                )
+                if field == "responsibilities":
+                    self.assertEqual(result.state, "unknown")
+                else:
+                    self.assertEqual(result.state, "supported")
+                    self.assertEqual(result.evidence[0].record_id, "23")
 
     def test_strict_responsibility_needs_affirmed_personal_performance(self):
         rule = Criterion(
@@ -957,38 +949,12 @@ class JobFitRules(unittest.TestCase):
                 self.assertEqual(item.state, expected)
                 self.assertEqual(bool(item.evidence), expected == "supported")
 
-    def test_function_semantics_support_only_function_preferences(self):
-        occupation = self.occupation(
-            "work",
-            functionCandidates=[
-                {
-                    "conceptCode": "OPERATIONS",
-                    "name": "设备运维",
-                    "weight": 0.9,
-                    "relevance": 0.9,
-                    "confidence": 0.9,
-                    "relationship": "owned_role",
-                    "evidence": [
-                        {"basis": "talent_semantic", "snippet": "本人负责设备运维"}
-                    ],
-                }
-            ],
-        )
-        rules = [
-            Criterion("设备运维", False, "设备运维", kind, ref="OPERATIONS")
-            for kind in ("role", "function")
-        ]
-        results = compare_criteria(occupation, rules, None, date.today(), strict=True)
-        self.assertEqual([row.state for row in results], ["unknown", "supported"])
-        mandatory = Criterion(
-            "设备运维", True, "设备运维", "function", ref="OPERATIONS"
-        )
-        self.assertEqual(
-            compare_criteria(occupation, [mandatory], None, date.today(), strict=True)[
-                0
-            ].state,
-            "unknown",
-        )
+    def test_retired_catalog_input_cannot_provide_a_role(self):
+        with self.assertRaises(ValueError):
+            self.occupation(
+                "work",
+                functionCandidates=[{"conceptCode": "OPERATIONS", "name": "设备运维"}],
+            )
 
     def test_project_experience_needs_a_matching_project_record(self):
         title = "工商业屋顶分布式项目"
@@ -1171,7 +1137,6 @@ class JobFitRules(unittest.TestCase):
                 "skill:EXCEL",
                 "language:EN",
                 "position:TITLE",
-                "function:DUTY",
                 "industry:BANK",
             },
         )

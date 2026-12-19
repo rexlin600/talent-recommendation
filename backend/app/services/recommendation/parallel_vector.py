@@ -3,6 +3,7 @@
 from array import array
 from concurrent.futures import wait
 from math import isfinite
+from threading import BoundedSemaphore
 from time import perf_counter
 
 from elasticsearch import ApiError, TransportError
@@ -10,9 +11,10 @@ from redis.exceptions import RedisError
 
 from app.core.redis.connection import create_redis
 from app.core.vector import VectorError, embedding
+from app.core.vector.schema import embedding_model
 from app.core.vector.store import _validate_vector
 from app.exception.errors import MissingSetting
-from app.services.recommendation import milvus_live
+from app.services.recommendation import milvus_live, run_cache
 from app.services.recommendation.plan import BUDGET, VERSION, digest
 from app.services.search.vector_inputs import job_conditions
 
@@ -37,7 +39,7 @@ def _temporary(settings, scope, sentence, deadline, encode):
                 "query",
                 "experience-1",
                 sentence,
-                settings.dashscope_embedding_model,
+                embedding_model(settings),
                 dimension,
                 settings.vector_embedding_version,
                 settings.milvus_database,
@@ -88,9 +90,37 @@ def _search(store, doc, q, scope, vector_store, conditions, deadline, encode):
         ):
             raise VectorError("Stale job vector")
         vector = rows[0]["embedding"]
-    # Overfetch *segments*, not people. ES rechecks owner, permission, exclusion
-    # and eligibility before the request consumes its first person slot.
-    depth = min(cfg.recommendation_vector_max_depth, BUDGET["max_depth"], q.limit * 4)
+    return _segments(
+        store,
+        vector_store,
+        vector,
+        conditions,
+        deadline,
+        min(cfg.recommendation_vector_max_depth, q.limit + 1),
+    ), vector
+
+
+_SEARCH_SLOTS = BoundedSemaphore(2)
+
+
+def _segments(store, vector_store, vector, conditions, deadline, depth):
+    if not _SEARCH_SLOTS.acquire(timeout=_remaining(deadline)):
+        raise TimeoutError
+    try:
+        with run_cache.capacity(
+            store,
+            "d2:",
+            range(2),
+            wait_seconds=_remaining(deadline),
+            lease_seconds=5 + BUDGET["timeout_ms"] / 1000,
+        ):
+            return _nearest(store, vector_store, vector, conditions, deadline, depth)
+    finally:
+        _SEARCH_SLOTS.release()
+
+
+def _nearest(store, vector_store, vector, conditions, deadline, depth):
+    _remaining(deadline)
     (hits,) = vector_store.search(
         "talent",
         [vector],
@@ -98,7 +128,7 @@ def _search(store, doc, q, scope, vector_store, conditions, deadline, encode):
         conditions=conditions,
         as_of=store.today,
         output_fields=milvus_live._TALENT_FIELDS,
-        timeout=_remaining(deadline),
+        timeout=min(_remaining(deadline), BUDGET["timeout_ms"] / 1000),
     )
     return (
         [
@@ -119,8 +149,9 @@ class Batch:
     """Start all D2 calls before ES. A missing whole job never cancels a temporary query."""
 
     def __init__(self, store, doc, queries, scope, *, encode=None):
+        self.started = perf_counter()
         self.deadline = (
-            perf_counter() + store.settings.recommendation_query_timeout_ms / 1000
+            self.started + store.settings.recommendation_query_timeout_ms / 1000
         )
         self.pending = {}
         self.store = store
@@ -131,9 +162,10 @@ class Batch:
             for q in self.requests:
                 q.skip("未启用 Milvus 语义召回")
             return
-        conditions = job_conditions(doc)
+        conditions = self.conditions = job_conditions(doc)
         try:
             vectors, pool = milvus_live._resources(store.settings)
+            self.vectors, self.pool = vectors, pool
             for q in self.requests:
                 task = pool.submit(
                     _search,
@@ -154,24 +186,33 @@ class Batch:
             for q in self.requests:
                 q.fail("Milvus 连接不可用")
 
-    def collect(self, lookup):
-        if not self.pending:
-            return
-        done, late = wait(
-            list(self.pending), timeout=max(0, self.deadline - perf_counter())
-        )
+    def _read(self, pending, lookup, *, deeper=False):
+        done, late = wait(list(pending), timeout=max(0, self.deadline - perf_counter()))
         for task in late:
             task.cancel()
-            self.pending[task].fail("经历语义检索超时")
+            pending[task].fail("经历语义检索超时")
         batches = {}
         ids = set()
         for task in done:
-            q = self.pending[task]
+            q = pending[task]
             try:
-                rows, q.depth, q.truncated = task.result()
+                if deeper:
+                    result = task.result()
+                else:
+                    result, self.inputs[q.query_id] = task.result()
+                rows, depth, more = result
+                q.depth = max(depth, q.depth)
+                q.unbound = depth - len(rows)
+                self.more[q.query_id] = more
                 batches[q.query_id] = rows
-                ids.update(r["resume_id"] for r in rows)
-            except Exception:  # noqa: BLE001 - isolate each provider task and never expose its payload
+                ids.update(
+                    r["resume_id"] for r in rows if r["resume_id"] not in self.by_resume
+                )
+                if rows:
+                    self.tail[q.query_id] = float(rows[-1]["score"])
+            except TimeoutError:
+                q.fail("经历语义检索超时")
+            except Exception:  # noqa: BLE001 - provider failures are isolated to the affected query
                 q.fail(
                     "条件编码或经历检索失败"
                     if q.semantic
@@ -179,15 +220,15 @@ class Batch:
                 )
         if not batches:
             return
-        # Never map an ambiguous résumé to either of two people.
-        by_resume = {}
         try:
             for doc in lookup(sorted(ids)) if ids else ():
                 for rid in doc["source_resume_ids"]:
-                    if rid in by_resume and by_resume[rid] is not doc:
-                        by_resume[rid] = None
-                    else:
-                        by_resume[rid] = doc
+                    existing = self.by_resume.setdefault(rid, doc)
+                    if not existing or (
+                        existing["talent_id"],
+                        existing["proof_key"],
+                    ) != (doc["talent_id"], doc["proof_key"]):
+                        self.by_resume[rid] = None
         except (
             ApiError,
             TransportError,
@@ -197,36 +238,91 @@ class Batch:
             TypeError,
             ValueError,
         ):
-            for q in self.requests:
-                if q.query_id in batches:
-                    q.fail("经历归属与资格复核未完成")
+            for q in pending.values():
+                q.fail("经历归属与资格复核未完成")
             return
-        for q in self.requests:
+        for q in pending.values():
             if q.query_id not in batches:
                 continue
             for row in batches[q.query_id]:
-                person = by_resume.get(row["resume_id"])
+                person = self.by_resume.get(row["resume_id"])
                 if not person or not (
                     bound := milvus_live.current_hit(self.store.settings, row, person)
                 ):
+                    q.unbound += 1
                     continue
                 owner = person["talent_id"]
-                if owner not in q.hits and len(q.hits) >= q.limit:
-                    q.truncated = True
-                    continue
                 entry = q.hits.setdefault(
                     owner,
                     {
                         "rank": row["rank"],
                         "score": float(row["score"]),
                         "proof_key": person["proof_key"],
+                        "verification_bytes": person.get("verification_bytes"),
                         "scope_keys": [],
                         "passage_ids": [],
                     },
                 )
-                if (
-                    len(entry["scope_keys"]) < 4
-                    and bound["scope_id"] not in entry["scope_keys"]
-                ):
+                entry["score"] = max(entry["score"], float(row["score"]))
+                if bound["scope_id"] not in entry["scope_keys"]:
                     entry["scope_keys"].append(bound["scope_id"])
             q.status = "completed"
+            q.elapsed_ms = round((perf_counter() - self.started) * 1000)
+
+    def collect(self, lookup):
+        if not self.pending:
+            return
+        from app.common.util.search_document import recall_tie
+        from app.services.recommendation.parallel_search import boundary
+
+        self.by_resume, self.more, self.inputs, self.tail = {}, {}, {}, {}
+        self._read(self.pending, lookup)
+        maximum = min(
+            self.store.settings.recommendation_vector_max_depth, BUDGET["max_depth"]
+        )
+        pending = {}
+        for q in self.requests:
+            if (
+                q.status != "completed"
+                or not self.more[q.query_id]
+                or q.depth >= maximum
+            ):
+                continue
+            # The cutoff is the 200th person. Comparing the tail with the
+            # probe itself would always deepen a full, strictly ordered page.
+            scores = sorted((h["score"] for h in q.hits.values()), reverse=True)
+            if (
+                len(scores) <= q.limit
+                or self.tail.get(q.query_id, 1) >= scores[q.limit - 1]
+            ):
+                task = self.pool.submit(
+                    _segments,
+                    self.store,
+                    self.vectors,
+                    self.inputs[q.query_id],
+                    self.conditions,
+                    self.deadline,
+                    maximum,
+                )
+                pending[task] = q
+        if pending:
+            self._read(pending, lookup, deeper=True)
+        for q in self.requests:
+            if q.status != "completed":
+                continue
+            q.hits = dict(
+                sorted(
+                    q.hits.items(),
+                    key=lambda pair: (-pair[1]["score"], recall_tie(pair[0]), pair[0]),
+                )
+            )
+            for rank, hit in enumerate(q.hits.values(), 1):
+                hit["rank"] = rank
+            scores = [h["score"] for h in q.hits.values()]
+            more = self.more[q.query_id]
+            limited = more and (
+                len(scores) <= q.limit
+                or self.tail.get(q.query_id, 1) >= scores[q.limit - 1]
+            )
+            q.truncated = more or len(q.hits) > q.limit
+            q.boundary = boundary(scores, q.limit, exhausted=not more, limited=limited)

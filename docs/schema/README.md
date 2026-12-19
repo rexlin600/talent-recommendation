@@ -10,7 +10,7 @@
 
 | 库表字段 | 存储取值与页面用词 | 用途 |
 | --- | --- | --- |
-| `resume.status` | 1 待解析、2 解析中、3 已入库、4 解析失败 | 解析成功即入库。未关联人才的简历仍属已入库。无效简历在解析失败中展示原因。 |
+| `resume.status` | 1 待解析、2 解析中、3 解析成功、4 解析失败 | 状态 3 有当前有效 `talent_resume` 关系时展示「已关联人才」，其余展示「待核实身份」。无效简历在解析失败中展示原因。 |
 | `parse_task.batch_type`、`parse_snapshot.batch_type` | 1 简历、2 岗位 | 同一个任务表和快照表按类型区分；实例 ID 仅在该类型下解释。 |
 | `parse_task.batch_status` | 1 已提交、2 处理中、3 全部成功、4 全部失败、5 部分成功或有取消、6 全部取消 | 对批次内每份输入取最近一次有效尝试。取消不计入失败。 |
 | `parse_task.batch_type`、`batch_status` | 类型 1 简历、2 岗位；批次 1 待执行、2 执行中、3 成功、4 失败、5 部分成功、6 已取消。 | 批次计数按同一输入的最新有效尝试计算，不重复累计重试。 |
@@ -24,7 +24,7 @@
 | `talent_portrait.state` | 1 待生成、2 可用、3 已撤下、4 生成失败、5 生成中、6 待更新 | 5 保留给历史或接口兼容。读取时会校验已发布画像的来源和修订。 |
 | `talent_match_candidate.status`、`bind_type` | 状态：0 待审核、1 已绑定、3 已拒绝；方式：0 手动、1 自动。 | 只记录实际的人才候选和绑定。无候选时不写占位行。 |
 | `ops_kb_mapping_occurrence.status` | `pending` 待自动处理、`manual` / `deferred` 待人工决策、`mapped` 已归一、`ignored` 已忽略 | 状态事实源；界面还会将待处理但受人工编辑保护的有效来源引导到待人工决策。 |
-| `recommend_window_item.decision` | `eligible` 已通过、`unknown` 历史缺证、`excluded` 历史未通过 | 新窗口只保存 `eligible` 条目，历史非通过结果不占席位、不进入页面和反馈。 |
+| `recommend_window_item.decision` | `eligible` 正式、`reserve` 候补、`review` 待核、`gap` 关键差异、`excluded` 未通过、`incomplete` 缺件 | 仅正式席位分配 position，历史 unknown 状态保留 |
 | `recommend_match_item.verdict` | `supported` 满足、`partial` 部分满足、`gap` 明确不满足、`unknown` 资料不足 | 逐条保存岗位条件、人才事实及双方证据快照。 |
 | `recommend_match.status` | 1 待查看、2 已查看、3 已采纳、4 已忽略、5 已过期 | 记录匹配被提供后的运营处理状态。人工评价结果另存于 `fit_verdict`。 |
 
@@ -38,17 +38,30 @@
 
 字段归属与验证要点见[档案与解析存储边界](档案与解析存储边界.md)。
 
-### 以岗找人第四版
+### 以岗找人规则版
 
-新库按现有六份基准顺序安装。存量上一版先在 `backend/` 执行 `uv run --locked python -m tools.migrate_recommendation` 预览，备份并核对目标库后加 `--apply`。再次预览应返回空列表。MySQL DDL 分步提交，遇到冲突先核对类型、索引及实例版本，修复后可重跑。无需删除历史窗口、事实或评分。
+新库按现有六份基准顺序安装，共 58 张表。已使用第四版的库扩展三张推荐表，不另建窗口、评分明细或队列表。升级工具先检查上一版前置结构，随后检查窗口及退役目录。先在隔离副本验证备份恢复、旧唯一键、索引列和迁移影响范围。切换期间暂停旧写入和发布。MySQL DDL 可能分步提交，回退需使用一致备份及对应代码和索引。
+
+以下命令在 `backend/` 目录执行。第一条只预检。第二条包含删除退役表及简历派生列的操作，只用于已确认切换的实例。第三条应没有待升级项。
+
+```sh
+uv run --locked python -m tools.upgrade_rule_windows
+uv run --locked python -m tools.upgrade_rule_windows --apply --retire-catalog
+uv run --locked python -m tools.upgrade_rule_windows
+```
+
+只传 `--apply` 时仅补结构。完整迁移将依赖职能词库的条件改为可追溯的业务条件或待核提示，保留原文、复合逻辑和历史自定义分值，要求重新确认受影响的画像。旧来源引用失活，旧信号退出有效集。完整迁移也修正旧版的目录、资格和融合分字段说明，预检结果 `comment_alters` 按涉及的表计数。曾经完成结构切换的库可以重复执行完整迁移，保留历史审核回执。切换后重建受影响的画像和简历、岗位、人才三种检索索引，停用旧版本写入。仅重建岗位和人才将遗留简历映射。操作和回退见[检索升级步骤](<../02 功能设计/以岗找人/ES推荐索引与验收.md#升级步骤>)。原始客户资料和审计依据不作为可用目录继续召回。
 
 | 变更 | 写入和读取 |
 |---|---|
 | `job_portrait_requirement.rule_spec` 可空 JSON | 原句、父子关系及原出处沿用既有列。新列只存受控检索与核实说明。历史越界硬条件逐岗预览确认 |
 | `job_recommend_policy` | 按 `job_id + policy_version` 追加。记录画像令牌、岗位事实版本、父版本、匹配度满分、规则摘要和请求去重键。每一版只有一份 `items` JSON，优先与加分小计从各项求和。未定制时由当前画像生成版本 0 |
 | `talent_fact_review` | 按人和候选事实摘要去重。`candidate_json` 保存独立陈述和核准属性，`evidence_refs` 绑定已采纳来源修订，`actions` 记录带请求 ID 的操作。核准后重放至 `talent_portrait_signal` 与 `talent_portrait_evidence`，待 ES 确认发布。失效、撤回和拒绝的原文停止展示 |
+| `recommend_window` | 按范围、岗位和请求键幂等。每个 `scope_hash + job_id` 同时只有一个 `active_slot=1`，非活动行取 NULL。目标修订、租约、下次检查、有效期、内容摘要和版号独立保存。运行进度、各路统计和缺件使用 JSON |
+| `recommend_window_item` | 每批每人一条。保留完整名次、可空的正式席位、路内命中、核实摘要和证据摘要。按人才 ID 反查受影响窗口，按活动版与位置分页 |
+| `recommend_match` | `check_digest` 绑定人岗核实依据，`calc_key` 另含政策版本及分值。生成列 `calc_slot` 使同日改分能保留前一版。未完成核实的技术缺件留在成员摘要。完整条目和按组实得留在 `score_detail` |
 
-发布和回退步骤见[检索索引与验收](<../02 功能设计/以岗找人/ES推荐索引与验收.md#升级步骤>)。实际代码见[增量迁移工具](../../backend/tools/migrate_recommendation.py)、[岗位表](<3. schema_job.sql>)和[人才表](<2. schema_talent.sql>)。
+发布和回退步骤见[检索索引与验收](<../02 功能设计/以岗找人/ES推荐索引与验收.md#升级步骤>)。实际代码见[增量迁移工具](../../backend/tools/upgrade_rule_windows.py)、[岗位表](<3. schema_job.sql>)和[人才表](<2. schema_talent.sql>)。
 
 ### 推荐字段与民族
 
@@ -67,8 +80,8 @@
 | `ops_kb_mapping_occurrence` | 映射事实源：来源定位和版本、活动状态、当前生效引用和决定快照。`review_id` 仍只表示人工审核关系；`effective_review_id` 关联生成当前决定的审核事件，可为空。 |
 | `ops_kb_mapping_review_event` | 审核和维护事件：自动尝试、人工决定、局部或全局范围以及幂等回执。`judge_attempt` 仅记录尝试，不表示模型结论已应用。 |
 | `kb_school`、`kb_company` | 院校直接保存 QS 年份和名次，企业分别保存《财富》中国和世界 500 强的年度与名次。各项只保留最新结果。 |
-| 各目录 `catalog_revision` | 词条生效、改名、编辑关系、启停或别名变更时，在同一事务中递增所属目录的修订号。词库版本等于 1 加上 10 个目录各自最大修订号之和。 |
-| 词条关系 | `standard_code` 表示同库等价，不能与 `parent_code` 的层级混用。职位词库以 `parent_code` 表达职位层级、以 `industry_json` 表达辅助召回的行业关联，不维护适用职能或弱关联字段。职位的 `description` 描述该职位的工作性质，不是候选人的事实证据，不代替来源核对或职位层级审核。证书以主键 `id` 作为绑定引用，保留正式名称、发证机构、类别、行业和别名，不维护同库等价、弱关联或关系规则。其余目录保留各自现有关系字段；技能的 `implies_json` 按目录校验。 |
+| 各目录 `catalog_revision` | 词条生效、改名、编辑关系、启停或别名变更时，在同一事务中递增所属目录的修订号。词库版本等于 1 加上 9 个目录各自最大修订号之和，民族枚举不计入。 |
+| 词条关系 | `standard_code` 表示同库等价，不能与 `parent_code` 的层级混用。职位词库以 `parent_code` 表达职位层级、以 `industry_json` 表达辅助召回的行业关联，不维护弱关联字段。职位的 `description` 描述该职位的工作性质，不是候选人的事实证据，不代替来源核对或职位层级审核。证书以主键 `id` 作为绑定引用，保留正式名称、发证机构、类别、行业和别名，不维护同库等价、弱关联或关系规则。其余目录保留各自现有关系字段；技能的 `implies_json` 按目录校验。 |
 | 推荐展开 | 按修订号从已启用词条展开，进程缓存当前结果，岗位检索文档保留发布输入。仅关联不能通过硬性条件。 |
 | `resume_archive_state`、`job_portrait`、`talent_portrait` | 按档案快照 `skill_refresh` 和画像 `lexicon_version` 识别待刷对象。 |
 
@@ -86,7 +99,7 @@ uv --directory backend run --locked python -m tools.migrate_kb_term_operations -
 #### 历史版本升级参考
 
 1. 先确认当前库所处版本，停止写入与调度，完成全库备份和恢复演练。新库直接使用最新基准 DDL 和种子。旧版仍有榜单或发布表时，先按依赖顺序完成词条审核与旧版「知识库结果迁移」脚本（不随当前基准提供）。该步骤仅保留最新排名，需保留历史时请先导出。
-2. 升级已完成 kb-results 的库时，核对 `DATABASE_URL` 后，从仓库根目录运行以下[迁移工具](../../backend/tools/migrate_knowledge_management.py)。无参数检查现状。`--apply` 执行旧版「增量 DDL」脚本（不随当前基准提供），迁移关系并对比最新旧版扩展的双向键集、匹配等级和硬条件权限。MySQL 的 DDL 会独立提交。
+2. 升级已完成 kb-results 的库时，核对 `DATABASE_URL` 后，从仓库根目录运行以下[迁移工具](../../backend/tools/migrate_knowledge_management.py)。无参数检查现状。工具会按九类现用目录分别识别字段，已完成迁移的库无需补回旧版关系字段。`--apply` 在旧库执行[历史增量 DDL](../../backend/tools/legacy_schema_sql/2026-12-14-knowledge-management.sql)，迁移关系并对比最新旧版扩展的双向键集、匹配等级和硬条件权限。MySQL 的 DDL 会独立提交。
 3. 确认备份可恢复、比对通过后才执行最后一行。它会再次校验并删除 `kb_concept_edge`、`kb_concept_expansion`、`kb_ethnicity` 和 `kb_facet`。旧版历史扩展只保留在备份中。
 
 ```bash
@@ -176,7 +189,7 @@ ALTER TABLE talent_portrait
 ```sql
 ALTER TABLE resume
   MODIFY COLUMN status tinyint unsigned NOT NULL DEFAULT 1
-  COMMENT '简历状态 1 待解析、2 解析中、3 已入库、4 解析失败',
+  COMMENT '简历解析状态 1 待解析、2 解析中、3 解析成功、4 解析失败',
   ALGORITHM=INPLACE, LOCK=NONE;
 
 START TRANSACTION;
@@ -235,11 +248,7 @@ uv run --locked python -m tools.audit_vectors
 
 ### MySQL 历史推荐窗口与迁移
 
-以下描述迁移前的表结构。迁移后 `tr_recommend_window` 和 `tr_recommend_feedback` 是新凭证与评价的唯一存储，重建检索索引不会替换它们。
-
-已有实例在部署新版推荐服务前执行一次旧版「窗口召回融合分迁移」脚本（不随当前基准提供）。同一天的不同查询可以复用同一份人岗核验结果，召回顺序却可能随索引更新而改变。每次查询将本次复核后的融合分保存在 `recommend_window_item.recall_score`，用于条件命中数、优先级、职业相关度与求职意向相同时的排序。历史窗口仍按原席位回放。
-
-保留 `recommend_window`（扫描与补位进度）、`recommend_window_item`（合格候选及席位）、`recommend_match`（人岗结果）、`recommend_match_item`（条件命中证据）和 `recommend_match_feedback`（反馈）。新窗口只保存全部生效硬项通过且有相关职业经历的候选人。实时推荐只记录当页席位及证据。任一硬项已知不符时不生成推荐席位。性别和年龄未知时仍可通过筛选，其余硬项需要有据满足。结果快照用 `allowUnknown` 记录这一例外，核验状态仍为 `unknown`。旧版核验明细保留用于历史追溯，离线评测可用独立输入分析未入选原因。
+旧窗口保留原席位及历史核验、评价引用，不参与当前范围的活动位选择。旧的 `recall_score` 只供兼容，新版写 0。明细表 `recommend_match_item` 和 `recommend_match_feedback` 保留历史用途。当前服务的核实结果、成员及窗口读写见[规则版](#以岗找人规则版)。当页展示凭证、已读版号与反馈保存在独立的 ES 记录索引，重建岗位与人才索引不会覆盖它们。
 
 ### 历史知识库编码迁移（仅旧三表）
 

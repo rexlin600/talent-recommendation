@@ -259,11 +259,11 @@ class RecommendationRelevanceTests(unittest.TestCase):
         rows = [
             {
                 "id": index,
-                "kind": "function",
+                "kind": "responsibility_scope",
                 "tier": "tag",
                 "label": heading,
                 "basis": "inferred",
-                "facet_code": "ROLE.FUNCTION",
+                "facet_code": "ROLE.RESPONSIBILITY",
                 "use": "recall",
                 "use_rank": True,
             }
@@ -330,7 +330,7 @@ class RecommendationRelevanceTests(unittest.TestCase):
                 "id": i,
                 "tier": "tag",
                 "basis": "inferred",
-                "kind": "function",
+                "kind": "responsibility_scope",
                 "label": name,
                 "use_rank": True,
                 "use": "recall",

@@ -254,7 +254,6 @@ def _position_hits(target, episode, family, equivalents):
     for label, actual_code in (
         (episode.position, episode.position_code),
         (episode.role, None),
-        (episode.function_name, episode.function_code),
     ):
         if not label:
             continue
@@ -280,9 +279,7 @@ def _position_hits(target, episode, family, equivalents):
             or (actual_code and actual_code in family)
         ):
             yield _match("role_family", title, label, episode, label)
-    # A vetted practice can establish a related function even if the résumé used
-    # an unfamiliar title. Do not promote an inferred function to an exact job.
-    for item in (*episode.position_candidates, *episode.function_candidates):
+    for item in episode.position_candidates:
         if (
             item.relationship not in {"owned_role", "stated_role"}
             or not item.concept_code
@@ -784,7 +781,6 @@ def _performed_method(requirement, episode, proof, index=None):
 
 _VERIFIED_DIMENSIONS = {
     "ROLE.POSITION": ("role_family", "positions"),
-    "ROLE.FUNCTION": ("role_family", "positions"),
     "INDUSTRY.EMPLOYER": ("industry", "industries"),
     "INDUSTRY.BUSINESS": ("industry", "industries"),
     "SKILL.METHOD": ("experience", "work_content"),
@@ -953,7 +949,7 @@ def _context_supported(plan, match, episodes, index):
     episode = episodes.get(_source_key(match.evidence))
     if episode is None:
         return False
-    for role in (episode.position, episode.role, episode.function_name):
+    for role in (episode.position, episode.role):
         if role and not _NEGATIVE.search(role) and pattern.search(role):
             return True
     clauses = index.read(episode) if index is not None else evidence_clauses(episode)

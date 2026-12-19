@@ -263,7 +263,7 @@ async function submit() {
             </div>
           </dl>
           <h3 class="full-field"><Document aria-hidden="true" />基本信息</h3>
-          <label class="form-field" :class="{ 'full-field': cat === 'function' || cat === 'region' }">
+          <label class="form-field" :class="{ 'full-field': cat === 'region' }">
             <span class="required">标准名称</span>
             <input
               v-model="label"

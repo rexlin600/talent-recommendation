@@ -1,81 +1,104 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { evidenceFieldLabel } from './resumeProfileFields'
-import type { SkillSource } from './resumeSkillEvidence'
+import type { SkillTag } from './resumeSkillEvidence'
 
-const props = defineProps<{ sources: SkillSource[] }>()
+const props = defineProps<{ tags: SkillTag[] }>()
 defineEmits<{ locate: [path: string] }>()
+const opened = ref('')
 const groups = computed(() =>
-  props.sources.map(source => ({
-    ...source,
-    title:
-      source.path === 'evaluation.0.summary'
-        ? '个人评价'
-        : evidenceFieldLabel(source.path.replace(/^evaluation\.0\./, 'evaluation.')),
-    // The profile only displays the evaluation summary and selected project fields.
-    visible:
-      /^work\.|^projects\.\d+\.(?:projectContent|projectAchievements|techStack)$|^evaluation\.0\.summary$/.test(
-        source.path,
-      ),
-  })),
+  ['工具', '技能', '方法']
+    .map(kind => {
+      const items = props.tags.filter(item => item.kind === kind)
+      return { kind, items, active: items.find(item => item.key === opened.value) }
+    })
+    .filter(group => group.items.length),
 )
+
+function title(path: string) {
+  return path === 'evaluation.0.summary'
+    ? '个人评价'
+    : evidenceFieldLabel(path.replace(/^evaluation\.0\./, 'evaluation.'))
+}
+function visible(path: string) {
+  return /^work\.|^projects\.\d+\.(?:projectContent|projectAchievements|techStack)$|^evaluation\.0\.summary$/.test(
+    path,
+  )
+}
 </script>
 
 <template>
   <div class="experience-skills">
     <h4>经历中识别的技能 <small>只读</small></h4>
-    <dl>
-      <div v-for="group in groups" :key="group.path" class="evidence-row">
-        <dt>
+    <div v-for="group in groups" :key="group.kind" class="evidence-row" :data-kind="group.kind">
+      <h5>{{ group.kind }}</h5>
+      <ul role="list" :aria-label="group.kind">
+        <li v-for="item in group.items" :key="item.key">
           <button
-            v-if="group.visible"
+            class="evidence-pill"
+            type="button"
+            :data-label-kind="item.kind"
+            :aria-expanded="opened === item.key"
+            title="查看标签依据"
+            @click="opened = opened === item.key ? '' : item.key"
+          >
+            <strong>{{ item.name }}</strong>
+            <template v-if="item.proofs.length === 1">
+              <small v-if="item.proofs[0]!.level !== '未披露'">{{ item.proofs[0]!.level }}</small>
+              <small v-if="item.proofs[0]!.months != null">{{ item.proofs[0]!.months }} 个月</small>
+              <small v-if="item.proofs[0]!.relation === '本人自述'">个人自述</small>
+            </template>
+          </button>
+        </li>
+      </ul>
+      <div v-if="group.active" class="skill-proof" aria-live="polite">
+        <p v-for="proof in group.active.proofs" :key="proof.path + proof.key">
+          <button
+            v-if="!proof.restored && visible(proof.path)"
             type="button"
             class="text-button"
-            :aria-label="'定位到' + group.title"
-            @click="$emit('locate', group.path)"
+            :aria-label="'定位到' + title(proof.path)"
+            @click="$emit('locate', proof.path)"
           >
-            {{ group.title }}
+            {{ proof.context || title(proof.path) }}
           </button>
-          <template v-else>{{ group.title }}</template>
-        </dt>
-        <dd>
-          <ul role="list">
-            <li
-              v-for="entry in group.entries"
-              :key="entry.key"
-              :title="[group.title, entry.positions.join('、'), entry.relation].join(' · ')"
-            >
-              <strong>{{ entry.name }}</strong>
-              <span><span class="sr-only">熟练度</span>{{ entry.level }}</span>
-              <span v-if="entry.months != null">{{ entry.months }} 个月</span>
-              <span class="sr-only">{{ entry.relation }}，{{ entry.positions.join('、') }}</span>
-            </li>
-          </ul>
-        </dd>
+          <template v-else>{{ proof.context || title(proof.path) }}</template>
+          <span v-if="proof.restored"> · 原件补证</span>
+          <span v-if="proof.level !== '未披露'"> · {{ proof.level }}</span>
+          <span v-if="proof.months != null"> · {{ proof.months }} 个月</span>
+          <span> · {{ proof.quote }}</span>
+          <span class="sr-only">{{ proof.relation }}，{{ proof.positions.join('、') }}</span>
+        </p>
       </div>
-    </dl>
+    </div>
   </div>
 </template>
 
+<style scoped src="../../styles/evidence-pill.css"></style>
 <style scoped>
 .experience-skills {
+  display: grid;
+  gap: 9px;
+  min-width: 0;
+}
+.read-credential-group ~ .experience-skills {
   border-block-start: 1px solid var(--soft-rule);
   padding-block-start: 7px;
   margin-block-start: 7px;
 }
 h4,
-dl,
-dd,
+h5,
+p,
 ul {
   margin: 0;
 }
 h4,
-dt {
+h5 {
   font-size: var(--font-size-meta);
 }
 h4 small,
-dt,
-li {
+h5,
+.skill-proof {
   color: var(--quiet);
 }
 h4 small {
@@ -83,45 +106,39 @@ h4 small {
   font-size: var(--font-size-caption);
   font-weight: var(--font-weight-medium);
 }
-.evidence-row,
-ul,
-li {
+.evidence-row {
+  display: grid;
+  grid-template-columns: 6.5em minmax(0, 1fr);
+  align-items: baseline;
+  gap: 6px 12px;
+}
+ul {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-}
-.evidence-row {
-  margin-block-start: 6px;
-  gap: 4px 10px;
-}
-dt {
-  flex: 0 1 10rem;
-}
-dt button {
-  text-align: start;
-}
-dd {
-  flex: 1 1 16rem;
-  min-width: 0;
-}
-ul {
-  gap: 5px 7px;
+  gap: 6px 8px;
   padding: 0;
   list-style: none;
 }
 li {
+  min-width: 0;
   max-width: 100%;
-  gap: 2px 6px;
-  padding: 3px 8px;
-  border: 1px solid color-mix(in srgb, var(--candidate-purple) 20%, var(--paper));
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--candidate-purple) 6%, var(--paper));
-  overflow-wrap: anywhere;
-  font-size: var(--font-size-meta);
 }
-strong {
-  color: var(--candidate-purple);
-  font-size: var(--font-size-body);
-  font-weight: var(--font-weight-semibold);
+.skill-proof {
+  grid-column: 2;
+  border-inline-start: 2px solid var(--candidate-purple);
+  padding: 6px 10px;
+  overflow-wrap: anywhere;
+}
+p + p {
+  margin-block-start: 5px;
+}
+@media (max-width: 640px) {
+  .evidence-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .skill-proof {
+    grid-column: 1;
+  }
 }
 </style>

@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { newJobIntakeKey } from '../../api/jobs'
 import type { components } from '../../api/schema'
+import DutyCriteria from './DutyCriteria.vue'
 type S = components['schemas']
 const props = defineProps<{
   policy: S['ScorePolicy']
@@ -19,33 +20,42 @@ const emit = defineEmits<{
   migrate: [data: S['ConfirmMigration']]
 }>()
 type Value = number | ''
-const match = ref<Value>(props.policy.matchPoints)
+const checks = ref<Record<string, S['DutyCheck'] | null>>({})
 const items = ref<Record<string, Value>>({})
 const valid = (n: Value | undefined): n is number =>
   typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= 100
 watch(
-  () => props.editing,
+  () => [props.editing, props.policy] as const,
   () => {
-    match.value = props.policy.matchPoints
+    checks.value = Object.fromEntries(
+      props.policy.items
+        .filter(i => i.tier === 'core')
+        .map(i => [i.requirementId, i.check ? JSON.parse(JSON.stringify(i.check)) : null]),
+    )
     items.value = Object.fromEntries(props.policy.items.map(item => [item.requirementId, item.points]))
   },
   { immediate: true },
 )
 const groups = computed(() =>
-  (['preferred', 'tag'] as const).map(tier => {
+  (['core', 'preferred', 'tag'] as const).map(tier => {
     const rows = props.policy.items.filter(item => item.tier === tier)
     return {
       tier,
-      label: tier === 'preferred' ? '优先条件' : '加分项',
+      label: tier === 'core' ? '岗位匹配度' : tier === 'preferred' ? '优先条件' : '加分项',
       rows,
       points: rows.reduce((n, row) => n + Number(items.value[row.requirementId] || 0), 0),
     }
   }),
 )
-const total = computed(() => groups.value.reduce((n, g) => n + g.points, Number(match.value)))
+const total = computed(() => groups.value.reduce((n, g) => n + g.points, 0))
 const correct = computed(
   () =>
-    valid(match.value) &&
+    groups.value[0].points > 0 &&
+    Object.entries(checks.value).every(([id, c]) =>
+      !c
+        ? !items.value[id]
+        : c.sections.length > 0 && c.actions.every(a => a.action.trim()) && (!c.keyGroup || items.value[id]),
+    ) &&
     total.value === 100 &&
     props.policy.items.every(item => valid(items.value[item.requirementId])),
 )
@@ -56,10 +66,11 @@ function save() {
   const values = {
     expectedPortraitToken: props.token,
     expectedPolicyVersion: props.policy.version,
-    matchPoints: Number(match.value),
+    matchPoints: groups.value[0].points,
     items: props.policy.items.map(row => ({
       requirementId: row.requirementId,
       points: Number(items.value[row.requirementId]),
+      ...(row.tier === 'core' ? { check: checks.value[row.requirementId] } : {}),
     })),
   }
   if (previous !== JSON.stringify(values)) {
@@ -112,10 +123,13 @@ function migrate() {
         </button>
       </header>
       <p v-if="policy.state === 'pending'" class="warning" role="status">
-        条件有变化，下列分值为待确认建议。确认保存后才能发布本版推荐。
+        {{ policy.pendingReason || '职责或条件有变动，请先核对分值。' }}
       </p>
+      <details v-if="policy.previousAllocations?.length">
+        <summary>查看上次确认的分值</summary>
+        <p v-for="(row, i) in policy.previousAllocations" :key="i">{{ row.label }} · {{ row.points }} 分</p>
+      </details>
       <div class="split" aria-hidden="true">
-        <i :style="{ width: Math.min(100, Math.max(0, Number(match))) + '%' }"></i>
         <i
           v-for="g in groups"
           :key="g.tier"
@@ -124,37 +138,24 @@ function migrate() {
       </div>
       <form @submit.prevent="save">
         <div class="totals">
-          <label
-            >岗位匹配度
-            <input
-              v-if="editing"
-              v-model.number="match"
-              type="number"
-              min="0"
-              max="100"
-              required
-              aria-label="岗位匹配度满分"
-              :disabled="busy"
-            />
-            <b v-else>{{ match }}</b> 分
-          </label>
           <span v-for="g in groups" :key="g.tier"
             >{{ g.label }} <b>{{ g.points }}</b> 分</span
           >
           <strong :class="{ warning: !correct }" role="status">合计 {{ total }} / 100 分</strong>
         </div>
-        <p>综合得分 = 岗位匹配度满分 × 匹配等级比例 ＋ 已满足的优先条件分 ＋ 已满足的加分项分</p>
-        <p>
-          完全匹配 100%、高度匹配 85%、部分匹配 60%、弱匹配 30%。无依据或不满足的条目得 0
-          分，组合条件只计一次。
+
+        <p>综合得分 = 已证实的核心职责分 ＋ 优先条件分 ＋ 加分项分。组合条件只计一次。</p>
+        <p v-if="!groups[0].rows.length" class="warning">
+          请先在岗位职责或工作内容中补充本人需要做的具体工作。
         </p>
-        <template v-if="editing">
-          <fieldset v-for="g in groups" :key="g.tier" :disabled="busy">
-            <legend>{{ g.label }} · 小计 {{ g.points }} 分</legend>
-            <p v-if="!g.rows.length">没有可计分条目</p>
-            <label v-for="row in g.rows" :key="row.requirementId">
+        <fieldset v-for="g in groups" :key="g.tier" :disabled="busy">
+          <legend>{{ g.label }} · 小计 {{ g.points }} 分</legend>
+          <p v-if="!g.rows.length">没有可计分条目</p>
+          <div v-for="row in g.rows" :key="row.requirementId">
+            <label>
               <span>{{ row.label }}</span>
               <input
+                v-if="editing"
                 v-model.number="items[row.requirementId]"
                 type="number"
                 min="0"
@@ -162,12 +163,23 @@ function migrate() {
                 required
                 :aria-label="row.label + ' 满分'"
               />
-              分
+              <b v-else>{{ row.points }}</b> 分
             </label>
-          </fieldset>
-          <p v-if="!correct" class="warning" role="alert">请填写 0 到 100 的整数，合计须为 100 分。</p>
+            <DutyCriteria
+              v-if="g.tier === 'core'"
+              v-model="checks[row.requirementId]"
+              :label="row.label"
+              :source="row.source"
+              :editing="editing"
+            />
+          </div>
+        </fieldset>
+        <template v-if="editing">
+          <p v-if="!correct" class="warning" role="alert">
+            各项须为整数，合计 100 分。有分值的职责须填写动作和证据来源。职责只影响得分，不影响资格。
+          </p>
           <footer>
-            <span>只改分值时，复用仍有效的判断并重新排序。</span>
+            <span>只改分值会复用核实结果。修改判据或关键组会重新核实。</span>
             <button type="button" class="register-button" :disabled="busy" @click="emit('cancel')">
               取消
             </button>

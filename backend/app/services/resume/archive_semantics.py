@@ -7,17 +7,19 @@ from collections.abc import Mapping
 from hashlib import sha256
 
 from pydantic.alias_generators import to_camel
-from sqlalchemy import JSON, String, column, select, table
 from sqlalchemy.engine import Connection
 
 from app.common.util.credential_privacy import mask_credential_identifiers
-from app.common.util.experience_catalog import canonical_catalog_entry, function_redirect
+from app.common.util.experience_catalog import (
+    canonical_catalog_entry,
+)
 from app.common.util.project_industry_context import (
     employer_nature_label,
     industry_alias_names,
 )
 from app.common.util.resume_contact_mask import ResumeContactMask
 from app.common.util.resume_text_util import resume_lookup_key
+from app.common.util.term_text import term_text
 from app.models.knowledge import CATALOGS
 from app.schemas.resume.parsing import SEMANTIC_RELATIONS
 from app.schemas.resume.profile import ResumeProfile
@@ -39,7 +41,6 @@ _FIELDS = {
         "position_title",
         "role_name",
         "industry_name",
-        "function_name",
     ),
     "projects": (
         "responsibilities",
@@ -51,7 +52,6 @@ _FIELDS = {
         "position_title",
         "role_name",
         "industry_name",
-        "function_name",
     ),
 }
 _SKILL_USAGE = {
@@ -61,7 +61,6 @@ _SKILL_USAGE = {
     "resume_self_reported": "self_reported_skill",
 }
 _SKILL_TYPES = {"SKILL", "TOOL", "METHOD"}
-_REDIRECT_CATALOGS = {"function"}
 
 
 def _digest(value) -> str:
@@ -156,6 +155,11 @@ def _candidate_item(candidate, row, section, mask, name):
         or not any(_compact(raw) in _compact(clip["snippet"]) for clip in evidence)
     ):
         return None
+    # Ground the complete model claim before shortening its boundaries.
+    raw = term_text(raw) if raw else None
+    lookup = term_text(lookup)
+    if not lookup or (candidate.raw_term and not raw):
+        return None
     if catalog == "industry" and employer_nature_label(lookup):
         return None
     if not all(
@@ -228,30 +232,8 @@ def grounded_parse_candidates(profile: ResumeProfile, candidates):
 def _eligible_entries(connection, catalog, *, names=(), references=()):
     spec = CATALOGS[catalog]
 
-    def load(*, names=(), references=()):
-        rows = _catalog_entries(connection, spec, names=names, references=references)
-        entries = {str(row[spec.reference]): dict(row) for row in rows}
-        if entries and catalog in _REDIRECT_CATALOGS:
-            kb = table(
-                spec.name,
-                column(spec.reference, String),
-                column("relation_rules", JSON),
-            )
-            for row in connection.execute(
-                select(kb).where(kb.c[spec.reference].in_(sorted(entries)))
-            ).mappings():
-                entries[str(row[spec.reference])]["canonical_ref"] = function_redirect(row["relation_rules"])
-        return entries
-
-    entries = load(names=names, references=references)
-    for _ in range(8):
-        redirects = {
-            str(code) for row in entries.values() if (code := row.get("canonical_ref"))
-        } - entries.keys()
-        if not redirects or not (more := load(references=redirects)):
-            break
-        entries.update(more)
-    return entries
+    rows = _catalog_entries(connection, spec, names=names, references=references)
+    return {str(row[spec.reference]): dict(row) for row in rows}
 
 
 def _catalog_labels(row, spec, catalog):

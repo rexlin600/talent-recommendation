@@ -2,7 +2,7 @@
 
 import unittest
 from io import BytesIO
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from PIL import Image
 from pypdf import PdfWriter
@@ -82,6 +82,42 @@ _TEXT = "Work experience with a city logistics provider. Planned the depot sched
 
 
 class PDFSourceTests(unittest.TestCase):
+    def test_watermarked_scans_are_transcribed_as_visible_pages(self):
+        callback = Mock(
+            side_effect=[
+                ("姓名：林样例\n电话：13800000001", False),
+                ("工作经历\n示例企业", False),
+            ]
+        )
+        result = pdf_source(
+            native_pdf("a7" * 26, image_height=760, scan_second=True), callback
+        )
+        self.assertEqual(callback.call_count, 2)
+        for call in callback.call_args_list:
+            with Image.open(BytesIO(call.args[0])) as page:
+                self.assertEqual(page.format, "JPEG")
+                self.assertGreater(page.height, page.width)
+                self.assertLessEqual(max(page.size), 3000)
+        self.assertEqual(
+            result.value, "姓名：林样例\n电话：13800000001\n工作经历\n示例企业"
+        )
+        self.assertEqual(
+            result.evidence("work.0.companyName", "示例企业").location, "第 2 页"
+        )
+
+    def test_scan_never_uses_incomplete_pages_or_loses_cloud_lease_errors(self):
+        pdf = native_pdf("", image_height=760, scan_second=True)
+        callback = Mock(
+            side_effect=[("姓名：林样例", False), ("文档无可读文字", False)]
+        )
+        self.assertIsNone(pdf_source(pdf, callback))
+        with self.assertRaises(CloudError):
+            pdf_source(pdf, Mock(side_effect=CloudError("CLOUD_LEASE_ENDED")))
+        with patch("app.common.util.resume_pdf._MAX_SCAN_PAGES", 1):
+            callback = Mock()
+            self.assertIsNone(pdf_source(pdf, callback))
+            callback.assert_not_called()
+
     def test_native_resume_keeps_body_and_joins_one_page_header_to_evidence(self):
         callback = Mock(
             return_value=(

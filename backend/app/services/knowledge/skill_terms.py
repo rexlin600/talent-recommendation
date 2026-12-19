@@ -4,6 +4,7 @@ import re
 from dataclasses import dataclass
 
 from app.common.util.resume_text_util import resume_lookup_key
+from app.common.util.term_text import is_question, term_text
 
 
 @dataclass(frozen=True)
@@ -153,7 +154,7 @@ def extract_skill_terms(text, *, kind=None, declared=False) -> list[SkillTerm]:
     kind = kind.lower() if kind else None
     found = {}
     for clause in CLAUSE_BREAK.split(text):
-        if DENIAL.search(clause):
+        if DENIAL.search(clause) or is_question(clause):
             continue
         for piece in _BOUNDARY.split(clause):
             value = piece.strip(" ·•*—-\t")
@@ -163,6 +164,10 @@ def extract_skill_terms(text, *, kind=None, declared=False) -> list[SkillTerm]:
             value = re.sub(
                 r"^(?:第?\d{1,2}[.)．、]|[一二三四五六七八九十]+[、.．])\s*", "", value
             )
+            value = term_text(value)
+            actor = re.match(r"^(?:本人|我)\s*", value)
+            if actor and _CUE.match(value, actor.end()):
+                value = value[actor.end() :]
             cue = _CUE.match(value)
             phrase = value[cue.end() :] if cue and not declared else value
             phrase = _END.sub("", _INTRO.sub("", phrase)).strip()
@@ -174,6 +179,9 @@ def extract_skill_terms(text, *, kind=None, declared=False) -> list[SkillTerm]:
                     part.strip(),
                     maxsplit=1,
                 )[0].strip()
+                part = term_text(part)
+                if not part:
+                    continue
                 known = list(_KNOWN.finditer(part))
                 exact = next((m for m in known if m.span() == (0, len(part))), None)
                 if known and not exact:

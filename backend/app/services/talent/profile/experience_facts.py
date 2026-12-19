@@ -173,7 +173,7 @@ def _experience(period, source, parent, primary, knowledge, dimensions, ref):
     is_work = period.table == WORK
     roles = {
         item["kind"]: item
-        for item in dimensions["position_function"][ref]
+        for item in dimensions["position"][ref]
         if item["facts"].get("origin") not in ("archive_semantic", "talent_semantic")
     }
     industries = dimensions["industry_company"][ref]
@@ -209,10 +209,6 @@ def _experience(period, source, parent, primary, knowledge, dimensions, ref):
             roles.get("position", {}).get("label") or row.get("position_title")
         ),
         "positionCode": roles.get("position", {}).get("concept_code"),
-        "functionName": _masked(
-            roles.get("function", {}).get("label") or row.get("function_name")
-        ),
-        "functionCode": roles.get("function", {}).get("concept_code"),
         "role": _masked(row.get("role_name")),
         "employmentType": row.get("employment_type"),
         "startDate": _date_text(row, "start_date"),
@@ -335,7 +331,7 @@ def experience_facts(frozen, dimensions, assessed_at):
     sources = {period.source_key: _source(period, revisions) for period in periods}
     by_experience = {
         key: _dimension_items(dimensions.get(key, ()))
-        for key in ("position_function", "industry_company", "skill_method")
+        for key in ("position", "industry_company", "skill_method")
     }
     experiences, durations = [], {}
     for period in periods:

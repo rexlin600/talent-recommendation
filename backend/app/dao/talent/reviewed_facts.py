@@ -1,6 +1,6 @@
 """Adopt, replay and retire independently confirmed facts with their portrait."""
 
-from sqlalchemy import select, update
+from sqlalchemy import select, tuple_, update
 
 from app.common.enums.talent_enums import ContactConsent
 from app.common.util.database_util import actor_fields, database_now, inserted
@@ -20,6 +20,20 @@ from app.models.talent import (
 
 r = reviews.c
 ACTIVE = ("approved", "published")
+
+
+def submitted_references(conn, keys):
+    """Probe only the unique owner/key pairs from this bounded submission."""
+    if not keys:
+        return {}
+    return {
+        (owner, key): (state, refs)
+        for owner, key, state, refs in conn.execute(
+            select(r.talent_id, r.candidate_key, r.state, r.evidence_refs).where(
+                tuple_(r.talent_id, r.candidate_key).in_(list(keys))
+            )
+        )
+    }
 
 
 def _adopted(conn, frozen):

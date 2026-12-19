@@ -374,12 +374,12 @@ class ReceiptElasticsearchTests(_DisposableIndices, unittest.TestCase):
     "Needs both local Elasticsearch and a migrated disposable workflow schema",
 )
 class MigratedRecommendationTests(_DisposableIndices, unittest.TestCase):
-    def test_historical_receipt_migration_and_live_501_over_http_without_sql(self):
+    def test_historical_receipt_migration_and_pending_jobs_cannot_bypass_checks(self):
         from fastapi.testclient import TestClient
 
         from app.apps.web.main import create_app
         from app.services.job.search.documents import job_document
-        from app.services.recommendation import es_jobs, es_live
+        from app.services.recommendation import es_jobs
         from app.services.recommendation import feedback as old_feedback
         from app.services.recommendation import windows as old_windows
         from app.services.talent.search.documents import talent_documents
@@ -456,21 +456,6 @@ class MigratedRecommendationTests(_DisposableIndices, unittest.TestCase):
                 self.assertEqual(result.status_code, 200, result.text[:250])
                 return result.json()["data"]
 
-            def live(job_id, page_no=1):
-                return request(
-                    "POST",
-                    f"/jobs/{job_id}/live",
-                    json={"pageNo": page_no, "pageSize": 20},
-                )
-
-            def match(page):
-                candidate = page["items"][0]["talentId"]
-                request(
-                    "POST",
-                    f"/windows/{page['id']}/candidates/{candidate}/feedback",
-                    json=_fit().model_dump(mode="json", by_alias=True),
-                )
-
             # Archived endpoints are now internal. Exercise those reads against
             # the same ES publication as the desk and feedback HTTP requests.
             archive = windows.read_window(store, sql_window.id, historical=True)
@@ -486,22 +471,15 @@ class MigratedRecommendationTests(_DisposableIndices, unittest.TestCase):
                     store, RecommendationHistorySearch(jobId=str(job))
                 )[1]
             )
-            original = live(job)
+            for identifier in (job, other_job):
+                result = client.post(
+                    base + f"/jobs/{identifier}/live",
+                    json={"pageNo": 1, "pageSize": 20},
+                )
+                self.assertEqual(result.status_code, 409)
+                self.assertIn("核对条件", result.json()["msg"])
             self.assertEqual(
-                (original["total"], original["funnel"]["qualifiedCount"]), (500, 501)
-            )
-            self.assertEqual(original["items"][0]["talentId"], str(owner))
-            match(original)
-            filled = live(job, 25)
-            self.assertEqual(filled["total"], 500)
-            self.assertEqual(filled["items"][-1]["talentId"], str(owner + 500))
-            match(filled)
-            self.assertEqual(live(job)["total"], 499)
-            self.assertEqual(live(other_job)["items"][0]["talentId"], str(owner))
-            replacement = es_live.open_window(store, job, 2)
-            self.assertEqual(
-                windows.read_window(store, replacement.id, refill=True).items,
-                replacement.items,
+                windows.latest_windows(store, [job])[job], int(sql_window.id)
             )
         self.assertFalse(any(windows.import_history(legacy.engine, store).values()))
-        self.assertIn(owner, windows.excluded_ids(store, job))
+        self.assertNotIn(owner, windows.excluded_ids(store, job))

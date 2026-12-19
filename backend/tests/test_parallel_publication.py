@@ -30,6 +30,66 @@ from tests import test_recommendation_windows as windows
 
 
 class ProjectionTests(unittest.TestCase):
+    def test_source_outage_only_blocks_pending_truncated_people_and_stops_reads(self):
+        from unittest.mock import MagicMock
+
+        from sqlalchemy.exc import SQLAlchemyError
+
+        from app.services.talent.search import reread
+
+        engine = MagicMock()
+        engine.connect.side_effect = SQLAlchemyError()
+        people = [
+            {
+                "talent_id": i,
+                "active": True,
+                "evidence_coverage": {"work": {"limited": int(i > 0)}},
+            }
+            for i in range(20)
+        ]
+        reread.complete(engine, people, sections={"project"})
+        engine.connect.assert_not_called()
+        reread.complete(engine, people, sections={"work"})
+        engine.connect.assert_called_once()
+        self.assertTrue(people[0]["active"])
+        self.assertFalse(any(p["active"] for p in people[1:]))
+
+    def test_rotate_first_passages_before_the_limit_and_preserve_duplicate_origins(
+        self,
+    ):
+        row = {"id": 3, "resume_id": 5, "source_revision": 7}
+        repeated = "本人维护线下客户。"
+        # More than four hundred unique segments from the first job alone.
+        archive = {
+            "resume_work_experience": [
+                row
+                | {
+                    "responsibilities": "".join(
+                        f"第{i}项" + "业务" * 166 + "。" for i in range(420)
+                    )
+                },
+                row | {"id": 4, "work_content": repeated, "responsibilities": repeated},
+            ],
+            "resume_project_experience": [
+                row | {"project_content": "本人设计培训材料。"}
+            ],
+        }
+        items, stats = passages(archive, Redactor([]))
+        self.assertEqual(len(items), 400)
+        self.assertEqual(stats["project"]["covered"], 1)
+        self.assertEqual(stats["work"]["covered"], 2)
+        self.assertGreater(stats["work"]["limited"], 0)
+        self.assertEqual(stats["work"]["redacted"], 0)
+        first = next(p for p in items if p["text"] == repeated)
+        copies = stats["work"]["also_at"][first["passage_id"]]
+        self.assertEqual(
+            copies[0]["source_ref"], "5/resume_work_experience/4/work_content"
+        )
+        self.assertEqual(copies[0]["revision"], 7)
+        self.assertTrue(stats["work"]["gaps"][0]["source_hash"])
+        short, _ = passages(archive, Redactor([]), limit=2)
+        self.assertEqual([p["section"] for p in short], ["work", "project"])
+
     def test_non_vectorizable_records_are_independent_and_redacted(self):
         work = {
             "resume_id": 7,
@@ -71,28 +131,55 @@ class ProjectionTests(unittest.TestCase):
             }
 
         rows = [item(1, "preferred", "渠道建设"), item(2, "tag", "实际驾驶")]
-        p = score_policy(rows)
-        self.assertEqual(
-            (p["match_points"], p["preferred_points"], p["bonus_points"]), (70, 20, 10)
+        duties = [
+            {"duty_id": "19/job_duty/21/responsibilities/0", "text": "独立开发经销商"}
+        ]
+        p = score_policy(rows, duties=duties)
+        core = p["items"][0]["requirement_id"]
+        for active, totals in (
+            (rows, (70, 20, 10)),
+            (rows[1:], (88, 0, 12)),
+            (rows[:1], (78, 22, 0)),
+            ([], (100, 0, 0)),
+        ):
+            policy = score_policy(active, duties=duties)
+            self.assertEqual(
+                (
+                    policy["match_points"],
+                    policy["preferred_points"],
+                    policy["bonus_points"],
+                ),
+                totals,
+            )
+            self.assertEqual(sum(item["points"] for item in policy["items"]), 100)
+        q = score_policy(
+            rows,
+            duties=duties,
+            assignments={core: 60, "1": 25, "2": 15},
+            match_points=60,
         )
-        q = score_policy(rows, assignments={"1": 25, "2": 15}, match_points=60)
         previous = dict(policy_version=1, policy_mode="custom", **q)
         copies = [dict(rows[1], id=8), dict(rows[0], id=9)]
-        active = score_policy(copies, previous)
+        active = score_policy(copies, previous, duties=duties)
         self.assertEqual(active["state"], "active")
         self.assertEqual(
             {i["requirement_id"]: i["points"] for i in active["items"]},
-            {"8": 15, "9": 25},
+            {core: 60, "8": 15, "9": 25},
         )
         self.assertEqual(
-            score_policy(copies + [dict(copies[1], id=10)], previous)["state"],
+            score_policy(copies + [dict(copies[1], id=10)], previous, duties=duties)[
+                "state"
+            ],
             "pending",
         )
         self.assertEqual(
-            score_policy([dict(rows[0], label="维护渠道"), rows[1]], previous)["state"],
+            score_policy(
+                [dict(rows[0], label="维护渠道"), rows[1]], previous, duties=duties
+            )["state"],
             "pending",
         )
-        self.assertEqual(score_policy([])["match_points"], 100)
+        self.assertEqual(score_policy([], duties=duties)["match_points"], 100)
+        self.assertEqual(score_policy([])["state"], "pending")
         with self.assertRaises(ValidationError):
             ConditionRuleSpec(
                 fact_code="EXP.EMPLOYMENT_HISTORY",
@@ -138,14 +225,21 @@ class PublicationTests(unittest.TestCase):
         self.assertIsNotNone(first.score_policy)
         items = first.score_policy.items
         self.assertTrue(items)
+        first_core = next(
+            i for i in items if i.tier == "core" and i.check and i.check.key_group
+        )
+        first_soft = next(i for i in items if i.tier != "core")
         req = UpdateScorePolicy(
             expected_portrait_token=first.change_token,
             expected_policy_version=0,
             request_id=uuid4().hex,
             match_points=61,
             items=[
-                {"requirement_id": i.requirement_id, "points": 39 if k == 0 else 0}
-                for k, i in enumerate(items)
+                {
+                    "requirement_id": i.requirement_id,
+                    "points": 61 if i == first_core else 39 if i == first_soft else 0,
+                }
+                for i in items
             ],
         )
         with f.engine.connect() as c:
@@ -175,6 +269,59 @@ class PublicationTests(unittest.TestCase):
         self.assertTrue(valid_plan(updated))
         updated["score_policy"]["match_points"] = 75
         self.assertFalse(valid_plan(updated))
+
+    def test_batch_facts_reload_sources_once_and_never_reopen_a_decision(self):
+        from unittest.mock import patch
+
+        f = self.source(windows.RecommendationWindowMySQLTests)
+        owners = sorted([f.applicant(), f.applicant()])
+        owned = reviews.c.talent_id.in_(owners)
+        self.addCleanup(self.remove, f.engine, delete(reviews).where(owned))
+        with f.engine.begin() as conn:
+            sources = fact_review._source(conn, owners)
+            offers = []
+            for owner in reversed(owners):
+                doc, evidence = sources[owner]
+                p = next(v for v in evidence.values() if "编制月报" in v["text"])
+                offer = fact_review._reference(p) | {
+                    "scope_key": p["scope_key"],
+                    "description": "编制月报",
+                }
+                offers.append((doc, [offer]))
+
+            def submit(rows):
+                return fact_review.propose_many(
+                    conn, rows, actor=f.marker, run_id=uuid4().hex, producer="test"
+                )
+
+            with patch.object(
+                fact_review, "_source", wraps=fact_review._source
+            ) as read:
+                self.assertEqual(submit(offers), 2)
+                read.assert_called_once_with(conn, owners)
+                self.assertEqual(submit(offers), 0)
+                read.assert_called_once()
+                # A new locator must be re-read. Neither a stale profile nor
+                # copied evidence from another owner authorizes a new row.
+                doc, items = offers[0]
+                self.assertEqual(
+                    submit(
+                        [
+                            (
+                                doc | {"profile_version": 0},
+                                [items[0] | {"description": "其他月报"}],
+                            ),
+                            (offers[1][0], items),
+                        ]
+                    ),
+                    0,
+                )
+                self.assertEqual(read.call_count, 2)
+                conn.execute(update(reviews).where(owned).values(state="rejected"))
+                self.assertEqual(submit(offers), 0)
+                self.assertEqual(read.call_count, 2)
+            states = conn.execute(select(reviews.c.state).where(owned)).scalars().all()
+            self.assertEqual(states, ["rejected", "rejected"])
 
     def test_review_replay_withdraw_and_do_not_resurrect(self):
         f = self.source(windows.RecommendationWindowMySQLTests)
@@ -323,7 +470,8 @@ class PublicationTests(unittest.TestCase):
         self.assertEqual(len(saved.score_policy.items), len(tools))
         with f.engine.connect() as c:
             new = job_document(c, job_id, date.today())
-            self.assertTrue(valid_plan(new))
+            self.assertFalse(valid_plan(new))
+            self.assertEqual(new["policy_state"], "pending")
             self.assertTrue(
                 all(c.execute(select(r.use_gate).where(r.id.in_(changes))).scalars())
             )
@@ -372,7 +520,8 @@ class PublicationTests(unittest.TestCase):
             data = archive.load(c, {jid: doc})[jid]
         self.assertEqual(data["publication"]["change_token"], token.hex)
         self.assertEqual(doc["portrait_token"], token.hex)
-        self.assertTrue(valid_plan(doc))
+        self.assertFalse(valid_plan(doc))
+        self.assertEqual(doc["policy_state"], "pending")
 
     def test_retired_standard_value_is_withheld_from_reuse_and_scoring(self):
         from app.models.knowledge.kb_skill import kb_skill
@@ -472,7 +621,7 @@ class PublicationTests(unittest.TestCase):
 
         scopes, condition = read()
         self.assertTrue(scopes)
-        self.assertIn("B1", condition["routes"])
+        self.assertEqual(condition["routes"], ["D1"])
         with f.engine.begin() as c:
             c.execute(
                 update(kb_skill)

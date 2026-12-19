@@ -18,7 +18,6 @@ EXPERIENCE_KINDS = {
     "role",
     "industry",
     "responsibility_scope",
-    "function",
     "client_sector",
 }
 SKILL_KINDS = {"skill", "tool", "method"}
@@ -119,10 +118,6 @@ def recall_methods(row):
     ):
         methods.append("精确检索")
     methods.append("原文")
-    if (
-        spec.get("experience_query")
-        or row["kind"] in EXPERIENCE_KINDS
-        and set(sections(row)) & {"work", "project"}
-    ):
+    if spec.get("experience_query") and set(sections(row)) & {"work", "project"}:
         methods.append("经历语义")
     return methods, "按本批材料覆盖核实"

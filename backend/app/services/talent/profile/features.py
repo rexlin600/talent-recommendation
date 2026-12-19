@@ -25,7 +25,7 @@ from app.services.talent.profile.dimensions import (
 GROUPS = {
     "education": "教育背景",
     "industry": "行业背景",
-    "role": "岗位与职能",
+    "role": "任职岗位",
     "skill": "技能与方法",
     "language": "语言与资质",
     "management": "管理与协作",
@@ -313,7 +313,7 @@ def _role(item, row, frozen):
         fields=_fields(
             ("company", "任职企业", company),
             ("project", "项目", project),
-            ("rawRole", "原文岗位或职能", raw),
+            ("rawRole", "原文岗位", raw),
         ),
     )
 
@@ -666,7 +666,7 @@ def occupational_features(frozen, dimensions, assessed_at):
     builders = {
         "education": _education,
         "industry_company": _industry,
-        "position_function": _role,
+        "position": _role,
         "skill_method": _skills,
         "credential_language": _credentials,
         "experience": _experience,

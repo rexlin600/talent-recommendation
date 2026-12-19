@@ -111,13 +111,13 @@ class OccupationalIndexTests(unittest.TestCase):
             "position", header, profile(position="分拣", position_code="F")
         )
         self.assert_covered(
-            "position", header, profile(function_name="入库", function_code="E")
+            "position", header, profile(position="入库", position_code="E")
         )
         self.assert_covered(
             "position",
             header,
             profile(
-                function_candidates=[
+                position_candidates=[
                     {
                         "name": "库存专员",
                         "concept_code": "F",
@@ -318,7 +318,7 @@ class OccupationalIndexTests(unittest.TestCase):
                 )
                 self.assert_covered("work_content", header, candidate, [method])
 
-    def test_unresolved_function_retaining_inferred_duties_uses_work_route(self):
+    def test_unresolved_duty_retaining_inferred_duties_uses_work_route(self):
         header = {"occupational_target": {"positions": [{"label": "渠道协调"}]}}
         candidate = profile(responsibilities="负责拓展新客户")
         rule = Criterion(
@@ -326,7 +326,7 @@ class OccupationalIndexTests(unittest.TestCase):
             False,
             "渠道协调",
             "unresolved",
-            facet_code="ROLE.FUNCTION",
+            facet_code="ROLE.POSITION",
             tier="preferred",
             inferred_duties=("客户开发",),
         )
@@ -336,20 +336,16 @@ class OccupationalIndexTests(unittest.TestCase):
         self.assertIn("role_family", occupation_relevance(header, candidate, results))
         self.assertEqual(recalled(header, candidate, [rule]), {"work_content"})
 
-    def test_free_text_function_keeps_possible_statements_and_unknown_rules_fail_open(
-        self,
-    ):
+    def test_free_text_duties_do_not_turn_into_positions(self):
         title = "区域业务协调"
         header = {"occupational_target": {"positions": [{"label": title}]}}
         candidate = profile(responsibilities="本人处理区域业务协调等事项")
         self.assertFalse(occupation_relevance(header, candidate, []))
-        condition = Criterion(
-            title, False, title, "function", facet_code="ROLE.FUNCTION"
-        )
-        self.assert_covered("position", header, candidate, [condition])
-        unknown = Criterion(title, True, title, "new_rule", facet_code="ROLE.FUNCTION")
+        condition = Criterion(title, False, title, "role", facet_code="ROLE.POSITION")
+        self.assertFalse(recalled(header, candidate, [condition]))
+        self.assert_covered("position", header, profile(position=title), [condition])
+        unknown = Criterion(title, True, title, "new_rule", facet_code="ROLE.POSITION")
         self.assertIsNone(query_tokens(header, [unknown]))
-        self.assertFalse(recalled(header, profile(position="前台文员"), [condition]))
 
     def test_sales_window_occupational_paths_form_a_union_not_a_top_k(self):
         header = {

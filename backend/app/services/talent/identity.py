@@ -7,6 +7,7 @@ from datetime import date, datetime
 from app.common.constants.validation_constants import EMAIL_RE
 from app.common.util.resume_crypto_util import ResumeCrypto
 from app.common.util.resume_profile_util import normalize_contact_value
+from app.common.util.resume_text_util import is_employer_placeholder
 from app.common.util.text_util import clean_keyword
 from app.dao.resume.contacts import resume_contact_rows
 from app.models import resume as model
@@ -94,6 +95,8 @@ def month_bounds(start, end, ongoing, observed_at: datetime):
 
 def experience_print(crypto, kind, table, name_field, strength, fields, observed_at):
     name = clean_keyword(fields[name_field])
+    if kind == "COMPANY_NAME" and is_employer_placeholder(name):
+        return None
     start = _year_month(fields["start_date"], fields["start_precision"])
     end = _year_month(fields["end_date"], fields["end_precision"])
     ongoing = fields["is_ongoing"]

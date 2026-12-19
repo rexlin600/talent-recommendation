@@ -195,14 +195,6 @@ def checked_state_change(
             ):
                 resolve_target(c, target, str(dest), [])
     if changes["state"] == 2:
-        if cat == "function" and c.scalar(
-            text("SELECT 1 FROM kb_function WHERE state=1 AND is_deleted=0 "
-                 "AND JSON_CONTAINS(relation_rules, JSON_OBJECT("
-                 "'ref',:ref,'catalog','function','relation','EQUIVALENT',"
-                 "'canonical',JSON_EXTRACT('true','$'),'enabled',JSON_EXTRACT('true','$'))) LIMIT 1"),
-            {"ref": ref},
-        ):
-            raise _invalid("仍有启用的职能归一到本词，请先处理归一引用")
         for source, s in CATALOGS.items():
             for field, (_, target) in relation_fields(source).items():
                 if target != cat:
@@ -384,7 +376,6 @@ def write_changes(c, cat, ref, row, changes, actor):
 _BUSINESS_FIELDS = {
     "position": {"level_no", "source", "description"},
     "industry": {"level_no", "source", "description"},
-    "function": {"level_no", "description"},
     "skill": {"level_no", "description"},
     "language": {"description"},
     "certificate": {"validity_months", "validity_days", "usage_scope"},

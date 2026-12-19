@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { skillSources } from '../src/views/resumes/resumeSkillEvidence.ts'
+import { skillSources, skillTags } from '../src/views/resumes/resumeSkillEvidence.ts'
 
 const base = {
   label: 'SQL',
@@ -68,4 +68,59 @@ test('character positions count code points and require a current, exact source'
   row.profile.evaluation.summary = '已修改'
   assert.deepEqual(skillSources(row), [])
   assert.deepEqual(skillSources({}), [])
+})
+
+test('show original tool proof only for the same snapshot and an empty, matched work entry', () => {
+  const proof = {
+    ...base,
+    kind: 'tool',
+    label: 'FB',
+    conceptCode: null,
+    sourceField: 'responsibilities',
+    sourceSnapshotId: '31',
+    sourceExcerpt: '运用FB、TikTok社媒引流',
+    start: 2,
+    end: 4,
+  }
+  const resume = {
+    profileParseTaskId: '31',
+    profileRecordIds: { work: ['7'] },
+    profile: { work: [{ companyName: '甲公司' }], skills: [] },
+    skillEvidence: [proof, { ...proof, label: 'TikTok', start: 5, end: 11 }],
+  }
+  const tags = skillTags(resume)
+  assert.deepEqual(
+    tags.map(t => t.name),
+    ['FB', 'TikTok'],
+  )
+  assert.ok(tags.every(t => t.kind === '工具' && t.proofs[0].restored))
+  assert.equal(tags[0].proofs[0].quote, proof.sourceExcerpt)
+  assert.equal(tags[0].proofs[0].context, '甲公司')
+  assert.equal(tags[0].proofs[0].level, '未披露')
+  assert.deepEqual(skillTags({ ...resume, profileParseTaskId: '32' }), [])
+  assert.deepEqual(skillTags({ ...resume, profileRecordIds: { work: ['8'] } }), [])
+  assert.deepEqual(skillTags({ ...resume, skillEvidence: [{ ...proof, start: 1 }] }), [])
+  assert.deepEqual(skillTags({ ...resume, skillEvidence: [{ ...proof, sourceSnapshotId: null }] }), [])
+  for (const key of ['responsibilities', 'workAchievements', 'workContent']) {
+    assert.deepEqual(skillTags({ ...resume, profile: { work: [{ [key]: '已更新' }] } }), [])
+  }
+})
+
+test('same tool across two roles has one pill with two independent disclosures', () => {
+  const tags = skillTags({
+    profileRecordIds: { work: ['7', '8'] },
+    profile: { work: [{ workContent: 'SQL' }, { workContent: 'SQL' }] },
+    skillEvidence: [
+      { ...base, kind: 'tool', months: 12 },
+      { ...base, kind: 'tool', sourceRecordId: '8', proficiencyCode: 3 },
+    ],
+  })
+  assert.equal(tags.length, 1)
+  assert.deepEqual(
+    tags[0].proofs.map(p => [p.path, p.level, p.months]),
+    [
+      ['work.0.workContent', '未披露', 12],
+      ['work.1.workContent', '熟练', null],
+    ],
+  )
 })

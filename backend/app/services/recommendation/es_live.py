@@ -430,7 +430,6 @@ def _experience_query(doc):
         for name in (
             "position",
             "role",
-            "function_name",
             "project_name",
             "employer_industries",
             "customer_industries",

@@ -20,6 +20,7 @@ from app.common.util.residence_util import (
     stated_expected_cities,
     stated_residences,
 )
+from app.common.util.term_text import term_text
 from app.common.util.work_pattern_util import (
     stated_work_pattern,
     work_acceptance_options,
@@ -52,8 +53,8 @@ from app.services.job.portrait.project_scope import (
     scope_requirements,
 )
 from app.services.job.portrait.rules import (
+    DUTY_PATTERNS,
     FACT_KINDS,
-    FUNCTION_PATTERNS,
     OPPORTUNITY_FIELDS,
     SCOPED_KINDS,
     bind_work_cities,
@@ -74,7 +75,7 @@ from app.services.job.portrait.rules import (
 )
 from app.services.knowledge.mentions import extract_mentions
 
-PRODUCER_VERSION = "job-portrait-v36"
+PRODUCER_VERSION = "job-portrait-v37"
 
 _FIELDS = (
     "title",
@@ -151,7 +152,6 @@ _CONTAINED_TYPES = _INTENT | {
     "certificate",
     "education",
     "work_years",
-    "function",
     "responsibility_scope",
     "experience",
     "project",
@@ -1324,12 +1324,12 @@ def _duty_conditions(source):
         if (
             scoped
             or _DUTY_ACTION.search(text)
-            or any(pattern.search(text) for pattern in FUNCTION_PATTERNS.values())
+            or any(pattern.search(text) for pattern in DUTY_PATTERNS.values())
             or (source.complete and _RAW_ITEM.match(source.text))
         ):
             yield _condition(
                 "tag",
-                "responsibility_scope" if scoped else "function",
+                "responsibility_scope",
                 text,
                 [source.evidence(text)],
             )
@@ -1355,7 +1355,7 @@ def _raw_baseline(segments, anchors, ruled_out):
         _INTENT | {"education", "work_years", "candidate_stage", "education_mode"}
     )
     for part in segments:
-        if part.section == "duties" and "function" not in anchored_kinds:
+        if part.section == "duties" and "responsibility_scope" not in anchored_kinds:
             yield from _duty_conditions(part)
         elif part.section in _QUALIFICATION_SCOPES | _SOFT_SCOPES | {"intent"} or (
             _REQUIRED.search(part.text)
@@ -1814,6 +1814,8 @@ def _requirement_key(label):
 
 def _ground(proposal: _Proposal, by_ref: dict[str, Segment], ruled_out) -> dict | None:
     label = proposal.label.strip()
+    if proposal.kind in {"role", "skill", "tool", "method", "industry"}:
+        label = term_text(label)
     if placeholder_requirement(label):
         return None
     if (
@@ -2008,6 +2010,11 @@ def _ground(proposal: _Proposal, by_ref: dict[str, Segment], ruled_out) -> dict 
             if len(durations) == 1:
                 typed.update(min_value=durations.pop(), unit="year")
     return _condition(tier, kind, label, evidence, basis=basis, **typed)
+
+
+def rule_conditions(inputs: PortraitInputs) -> list[dict]:
+    """Publish only the deterministic, source-bound conditions from the adopted JD."""
+    return _combine_conditions(inputs, [])
 
 
 def validated_conditions(inputs: PortraitInputs, content: str | None) -> list[dict]:

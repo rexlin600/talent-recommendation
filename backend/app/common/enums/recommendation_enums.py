@@ -14,8 +14,12 @@ class RecommendationStatus(IntEnum):
 
 
 class RecommendationDecision(StrEnum):
-    """仅 ELIGIBLE 可进入推荐排序，UNKNOWN 和 EXCLUDED 用于区分缺证与明确不符。"""
+    """eligible 正式、reserve 候补、review 待核、gap 关键不符、excluded 资格排除、incomplete 材料缺件、unknown 历史缺证"""
 
     ELIGIBLE = "eligible"
     UNKNOWN = "unknown"
     EXCLUDED = "excluded"
+    RESERVE = "reserve"
+    REVIEW = "review"
+    GAP = "gap"
+    INCOMPLETE = "incomplete"

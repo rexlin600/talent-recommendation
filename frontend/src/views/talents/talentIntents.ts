@@ -80,12 +80,6 @@ export function talentIntentRows(
                 labels?.industry?.[record.expectedIndustryConceptCode]) ||
                 record.expectedIndustry,
             ],
-            [
-              'expectedFunction',
-              (record.expectedFunctionConceptCode &&
-                labels?.function?.[record.expectedFunctionConceptCode]) ||
-                record.expectedFunction,
-            ],
             ['expectedJobType', workTypes[record.expectedJobType ?? 0]],
             ['salaryText', salaryLabel(record)],
             ['noticePeriodDays', resumeNoticeLabel(record.noticePeriodDays)],
@@ -113,7 +107,6 @@ export function talentIntentRows(
             ],
             ['expectedCity', values.expected_city],
             ['expectedIndustry', values.expected_industry],
-            ['expectedFunction', values.expected_function],
             ['expectedJobType', values.expected_job_type],
             ['salaryText', intentSalary(values)],
             ['noticePeriodDays', resumeNoticeLabel(values.notice_period_days)],

@@ -26,6 +26,10 @@ PROPERTIES = {
         text=TEXT,
         source_ref=KEY,
         source_hash=KEY,
+        start=NUMBER,
+        end=NUMBER,
+        previous=KEY,
+        following=KEY,
         revision=NUMBER,
     ),
     "evidence_coverage": STORED,
@@ -77,76 +81,147 @@ _SPLIT = re.compile(r"[^。；;\n]+[。；;]*")
 
 
 def _segments(text):
-    chunk = ""
-    for match in _SPLIT.finditer(text):
-        phrase = match.group().strip()
-        if chunk and len(chunk) + len(phrase) >= MAX_CHARS:
-            yield chunk
-            chunk = ""
-        while len(phrase) > MAX_CHARS:
-            yield phrase[:MAX_CHARS]
-            phrase = phrase[MAX_CHARS:]
-        chunk = (chunk + "\n" + phrase).strip()
-    if chunk:
-        yield chunk
+    # Offsets are in the redacted field, not an approximate concatenation.
+    start = 0
+    while start < len(text):
+        stop = min(start + MAX_CHARS, len(text))
+        if stop < len(text):
+            endings = [
+                i.end() for i in _SPLIT.finditer(text, start, stop) if i.end() < stop
+            ]
+            if endings:
+                stop = endings[-1]
+        raw = text[start:stop]
+        if part := raw.strip():
+            offset = start + len(raw) - len(raw.lstrip())
+            yield offset, offset + len(part), part
+        start = stop
 
 
 def _hash(s):
     return sha256(s.encode()).hexdigest()
 
 
-def passages(archive, redactor, *, active=True):
-    """Each excerpt is re-identifiable from a record, field and adopted revision."""
-    evidence, seen, coverage = [], set(), {}
-    for table, (section, columns) in FIELDS.items():
-        rows = archive.get(table, ())
+def _segments_for_row(row, table, stats, redactor, seen, evidence, limit):
+    section, columns = FIELDS[table]
+    stats["records"] += 1
+    if not all(row.get(k) is not None for k in ("resume_id", "id", "source_revision")):
+        stats["missing_revision"] += 1
+        stats.setdefault("gaps", []).append(
+            {
+                "reason": "revision",
+                "table": table,
+                "resume_id": row.get("resume_id"),
+                "record_id": row.get("id"),
+            }
+        )
+        return
+    scope = f"{row['resume_id']}/{table}/{row['id']}"
+    revision = row["source_revision"]
+    had_text = visible = covered = False
+    for field in columns.split():
+        value = row.get(field)
+        if not value or not isinstance(value, str):
+            continue
+        had_text = True
+        ref = f"{scope}/{field}"
+        safe = redactor.scrub(redactor.source(value))
+        source_hash = _hash(f"{ref}\0{revision}\0{safe}")
+        previous = None
+        for offset, stop, text in _segments(safe):
+            visible = True
+            key = (scope, text_key(text))
+            locator = {
+                "source_ref": ref,
+                "revision": revision,
+                "source_hash": source_hash,
+                "start": offset,
+                "end": stop,
+            }
+            if first := seen.get(key):
+                # Repeated wording earns no extra points but remains auditable.
+                stats.setdefault("also_at", {}).setdefault(first, []).append(locator)
+                continue
+            if len(evidence) >= limit:
+                stats["limited"] += 1
+                stats.setdefault("gaps", []).append({"reason": "limit", **locator})
+                break
+            pid = seen[key] = _hash(source_hash + "\0" + text)[:32]
+            part = {
+                "passage_id": pid,
+                "scope_type": section,
+                "scope_key": scope,
+                "section": section,
+                **locator,
+                "previous": previous["passage_id"] if previous else None,
+                "following": None,
+                "text": text,
+            }
+            if previous:
+                previous["following"] = pid
+            previous = part
+            evidence.append(part)
+            stats["passages"] += 1
+            if not covered:
+                covered = True
+                stats["covered"] += 1
+            yield part
+    if not visible:
+        reason = "redacted" if had_text else "no_text"
+        stats[reason] += 1
+        stats.setdefault("gaps", []).append(
+            {
+                "reason": reason,
+                "scope_key": scope,
+                "revision": revision,
+            }
+        )
+
+
+def passages(archive, redactor, *, active=True, limit=None):
+    """Reserve one excerpt per work/project record before distributing the remainder."""
+    from itertools import zip_longest
+
+    limit = MAX_PASSAGES if limit is None else limit
+    evidence, seen, coverage = [], {}, {}
+    queues = defaultdict(list)
+    order = {}
+    for table, (section, _) in FIELDS.items():
         stats = coverage.setdefault(
-            section, {"records": 0, "covered": 0, "passages": 0, "limited": 0}
+            section,
+            {
+                "records": 0,
+                "covered": 0,
+                "passages": 0,
+                "limited": 0,
+                "missing_revision": 0,
+                "no_text": 0,
+                "redacted": 0,
+            },
         )
         if not active:
             continue
-        for row in rows:
-            stats["records"] += 1
-            if not all(
-                row.get(k) is not None for k in ("resume_id", "id", "source_revision")
-            ):
-                continue
-            scope = f"{row['resume_id']}/{table}/{row['id']}"
-            revision = row["source_revision"]
-            start = len(evidence)
-            for field in columns.split():
-                value = row.get(field)
-                if not value or not isinstance(value, str):
-                    continue
-                ref = f"{scope}/{field}"
-                safe = redactor.scrub(redactor.source(value))
-                source_hash = _hash(f"{ref}\0{revision}\0{safe}")
-                for text in _segments(safe):
-                    key = (scope, text_key(text))
-                    if key in seen:
-                        continue
-                    if len(evidence) >= MAX_PASSAGES:
-                        stats["limited"] += 1
-                        break
-                    seen.add(key)
-                    evidence.append(
-                        {
-                            "passage_id": _hash(source_hash + "\0" + text)[:32],
-                            "scope_type": section,
-                            "scope_key": scope,
-                            "section": section,
-                            "source_ref": ref,
-                            "source_hash": source_hash,
-                            "revision": revision,
-                            "text": text,
-                        }
-                    )
-            stats["passages"] += len(evidence) - start
-            stats["covered"] += int(len(evidence) > start)
+        for row in archive.get(table, ()):
+            order[f"{row.get('resume_id')}/{table}/{row.get('id')}"] = len(order)
+            queues[section].append(
+                _segments_for_row(row, table, stats, redactor, seen, evidence, limit)
+            )
+    for pair in zip_longest(queues["work"], queues["project"]):
+        for stream in pair:
+            if stream is not None:
+                next(stream, None)
+    for streams in queues.values():
+        for stream in streams:
+            for _ in stream:
+                pass
+    # Keep the published order independent of the reservation pass.
+    evidence.sort(key=lambda item: order[item["scope_key"]])
     for item in coverage.values():
         item["reason"] = (
             "资料不可推荐"
             if not active
+            else "来源修订不完整"
+            if item["missing_revision"]
             else "片段达到上限"
             if item["limited"]
             else "无已采纳记录"

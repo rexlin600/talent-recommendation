@@ -1011,8 +1011,8 @@ function refreshArchive() {
 }
 .portrait-strengths ul {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
-  gap: 5px 24px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
   margin: 9px 0 0;
   padding-inline-start: 15px;
 }

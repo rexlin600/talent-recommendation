@@ -53,7 +53,6 @@ FIELDS = {
     "skill": ("skill_kind", "description", "level_no"),
     "position": ("description", "level_no", "source"),
     "industry": ("level_no", "source", "description"),
-    "function": ("level_no", "description"),
     "language": ("language_tag", "lookup_only", "description"),
     "company": (
         "company_code",
@@ -819,7 +818,7 @@ def sources(c: Connection, q: SourcesQuery, ids: CTE) -> dict:
         suggestion = row["suggestion_json"]
         if suggestion and isinstance(suggestion.get("candidates"), list):
             suggestion = {
-                **suggestion,
+                **{k: v for k, v in suggestion.items() if k != "reviewPolicy"},
                 "candidates": [
                     {
                         **candidate,

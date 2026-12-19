@@ -3,7 +3,7 @@
 from collections.abc import Collection
 from datetime import datetime
 
-from sqlalchemy import Table, cast, func, or_, select, update
+from sqlalchemy import Table, and_, case, cast, func, or_, select, update
 from sqlalchemy.dialects.mysql import BINARY
 from sqlalchemy.engine import Connection, RowMapping
 
@@ -485,6 +485,59 @@ class ResumeDAO:
                 snapshot.has_result == 1,
             ),
         )
+
+    def identity_sources(self, resume_ids: list[int]):
+        """Load only the applied and latest successful evidence for one list page."""
+        if not resume_ids:
+            return ()
+        state = resume_archive_state.c
+        task = resume_parse_task.c
+        latest = resume_parse_task.alias("identity_latest").c
+        latest_id = (
+            select(latest.id)
+            .where(
+                latest.resume_id == state.resume_id,
+                latest.batch_type == ParseBatchType.RESUME,
+                latest.status == ParseStatus.SUCCEEDED,
+                latest.has_result == 1,
+                latest.is_deleted == 0,
+            )
+            .order_by(latest.attempt_no.desc())
+            .limit(1)
+            .correlate(resume_archive_state)
+            .scalar_subquery()
+        )
+        return self.connection.execute(
+            select(
+                state.resume_id,
+                state.profile_parse_task_id,
+                task.id,
+                task.parsed_json["warnings"].label("warnings"),
+                task.parsed_json["backfill"].label("backfill"),
+                case(
+                    (
+                        and_(
+                            task.raw_text.contains("出生"),
+                            task.raw_text.contains("姓名"),
+                        ),
+                        task.raw_text,
+                    )
+                ).label("birth_text"),
+            )
+            .select_from(
+                resume_archive_state.join(
+                    resume_parse_task, task.resume_id == state.resume_id
+                )
+            )
+            .where(
+                state.resume_id.in_(resume_ids),
+                task.batch_type == ParseBatchType.RESUME,
+                task.is_deleted == 0,
+                task.has_result == 1,
+                or_(task.id == state.profile_parse_task_id, task.id == latest_id),
+            )
+            .order_by(task.attempt_no.desc())
+        ).mappings()
 
     def latest_successful_snapshot(self, resume_id: int) -> RowMapping | None:
         task = resume_parse_task.c

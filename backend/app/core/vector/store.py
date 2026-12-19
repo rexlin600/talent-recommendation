@@ -19,6 +19,7 @@ from .schema import (
     indexes,
     prefilter,
     prepare_row,
+    search_params,
     source_key,
     verify_schema,
 )
@@ -153,7 +154,7 @@ class VectorStore:
             verify_schema(domain, self.dimension, description)
             existing = set(client.list_indexes(collection, timeout=self.timeout))
             missing = client.prepare_index_params()
-            for field, kwargs in indexes(domain).items():
+            for field, kwargs in indexes(domain, self.settings).items():
                 if field not in existing:
                     missing.add_index(field, index_name=field, **kwargs)
             if missing:
@@ -170,10 +171,18 @@ class VectorStore:
         for domain, name in self.collections.items():
             description = client.describe_collection(name, timeout=self.timeout)
             verify_schema(domain, self.dimension, description)
-            for field, params in indexes(domain).items():
+            for field, params in indexes(domain, self.settings).items():
                 actual = client.describe_index(name, field, timeout=self.timeout)
-                if actual.get("field_name") != field or any(
-                    actual.get(k) != v for k, v in params.items()
+                if (
+                    actual.get("field_name") != field
+                    or any(
+                        actual.get(k) != v for k, v in params.items() if k != "params"
+                    )
+                    or any(
+                        str(actual.get(k, (actual.get("params") or {}).get(k)))
+                        != str(v)
+                        for k, v in params.get("params", {}).items()
+                    )
                 ):
                     raise VectorError(f"Incompatible {domain} index on {field}")
             state = client.get_load_state(name, timeout=self.timeout)
@@ -301,7 +310,7 @@ class VectorStore:
             limit=limit,
             anns_field="embedding",
             output_fields=_outputs(domain, output_fields),
-            search_params={"metric_type": "COSINE"},
+            search_params=search_params(domain, self.settings, limit),
             consistency_level="Strong",
             timeout=timeout or self.timeout,
         )

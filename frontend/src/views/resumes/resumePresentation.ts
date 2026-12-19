@@ -1,7 +1,21 @@
-import type { ResumeDetail, ResumeItem, ResumeProfile } from '../../api/resumes'
+import {
+  resumeStatusLabels,
+  type ResumeDetail,
+  type ResumeItem,
+  type ResumeProfile,
+  type ResumeStatus,
+} from '../../api/resumes'
 import { resumeCredentialSections, resumeSkillSections } from './resumeTagFields'
 
 type ResumeSection = keyof ResumeProfile
+
+export const pendingIdentityLabel = '待核实身份'
+export const linkedTalentLabel = '已关联人才'
+
+export function resumeStatusLabel(status: ResumeStatus, pending: boolean) {
+  if (status === 3) return pending ? pendingIdentityLabel : linkedTalentLabel
+  return resumeStatusLabels[status]
+}
 
 export const resumeProfileChapters = [
   { key: 'basic', title: '基本信息', sections: ['basic', 'contacts'] },

@@ -26,9 +26,9 @@ from app.core.database.engine import database_engine
 # and free-text evidence must not be subjected to SQL string replacement.
 REFERENCES = {
     "resume_education": "major_concept_code",
-    "resume_intent": "expected_position_concept_code expected_industry_concept_code expected_function_concept_code",
-    "resume_project_experience": "position_concept_code industry_concept_code function_concept_code",
-    "resume_work_experience": "position_concept_code industry_concept_code function_concept_code",
+    "resume_intent": "expected_position_concept_code expected_industry_concept_code",
+    "resume_project_experience": "position_concept_code industry_concept_code",
+    "resume_work_experience": "position_concept_code industry_concept_code",
     "resume_skill": "concept_code",
     "resume_language": "concept_code",
     "job_basic": "title_concept_code industry_concept_code",
@@ -50,7 +50,7 @@ SNAPSHOTS = {
     "recommend_match_item": "result",
     "talent_match_candidate": "matched_evidence",
 }
-KB_JSON = "industry_json function_json implies_json related_json relation_rules"
+KB_JSON = "industry_json implies_json related_json relation_rules"
 TABLES = {"kb_" + name: name for name in PREFIXES}
 TABLES.update(kb_company="company", kb_school="school", kb_region="region")
 

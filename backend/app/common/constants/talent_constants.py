@@ -1,6 +1,6 @@
 # The seven occupational dimensions of a portrait, in generation order.
 DIMENSION_KEYS = (
-    "position_function",
+    "position",
     "industry_company",
     "skill_method",
     "experience",
@@ -14,7 +14,7 @@ DIMENSION_LABELS = {
     "education": "教育经历",
     "intent": "求职意向",
     "industry_company": "行业与企业",
-    "position_function": "岗位与职能",
+    "position": "任职岗位",
     "experience": "经历与项目",
     "credential_language": "证书与语言",
     "skill_method": "技能与方法",
@@ -22,8 +22,8 @@ DIMENSION_LABELS = {
 
 RISK_DIMENSION_LABEL = "风险提示"
 
-PROFILE_GENERATOR_VERSION = "portrait-rules-33"
-EXPERIENCE_CLASSIFICATION_VERSION = "experience-classification-5"
+PROFILE_GENERATOR_VERSION = "portrait-rules-34"
+EXPERIENCE_CLASSIFICATION_VERSION = "experience-classification-6"
 EXPERIENCE_CLASSIFICATION_MIN_CONFIDENCE = 0.4
 EXPERIENCE_CLASSIFICATION_MAX_CANDIDATES = 5
 CONFIDENCE_ONLY_EXPERIENCE_CATALOGS = frozenset({"industry", "position"})

@@ -32,7 +32,10 @@ class SourceVersionTests(unittest.TestCase):
         self.sql(
             "CREATE TABLE kb_skill (concept_code,concept_name,aliases,skill_kind,state,updated_at,is_deleted,catalog_revision DEFAULT 0)"
         )
-        settings = Settings(vector_index_enabled=False)
+        # Exercise the remote-model signature independently of local BGE settings.
+        settings = Settings(
+            _env_file=None, vector_local_bge_dir=None, vector_index_enabled=False
+        )
         with (
             patch.object(es_delta, "_job_keys", return_value={1: "job"}),
             patch.object(es_delta, "_talent_keys", return_value={2: "person"}),

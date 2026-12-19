@@ -289,6 +289,190 @@ class ResumeHTMLMappingTests(unittest.TestCase):
             "languages.1.abilityName", [item.field for item in result.evidence]
         )
 
+    def test_missing_employer_keeps_job_without_using_contact_update_as_work_date(self):
+        markup = """
+<span class="resume-basic-new__name">合成候选人</span>
+<div class="resume-basic-new__contacts-tip">虚拟号码将在2025.03.03 21:34后更新</div>
+<div class="new-work-experiences__item">
+  <div class="new-work-experiences__work-name no-name">未填写公司名称</div>
+  <span class="new-work-experiences__work-job-title">仓管员</span>
+</div>"""
+        job = {"companyName": "未填写公司名称", "positionTitle": "仓管员"}
+        for cloud in (False, True):
+            with self.subTest(cloud=cloud):
+                result = (
+                    self.parse_cloud(
+                        markup,
+                        {"work": [job]},
+                        {f"work.0.{key}": value for key, value in job.items()},
+                    )
+                    if cloud
+                    else self.parse(markup)
+                )
+                (row,) = result.profile.work
+                self.assertIsNone(row.company_name)
+                self.assertEqual(row.position_title, "仓管员")
+                self.assertIsNone(row.start_date)
+                self.assertIsNone(row.start_precision)
+                self.assertIsNone(row.end_date)
+                self.assertIsNone(row.end_precision)
+                self.assertIsNone(row.is_ongoing)
+                self.assertIsNone(result.profile.basic.total_work_months)
+                proof = {item.field: item.quote for item in result.evidence}
+                self.assertEqual(proof["work.0.positionTitle"], "仓管员")
+                self.assertNotIn("work.0.companyName", proof)
+                for item in result.evidence:
+                    self.assertNotIn("未填写公司名称", item.quote)
+
+    def test_cloud_cannot_cite_contact_refresh_date_as_employment(self):
+        tip = "将在2025.03.03 21:34后更新"
+        markup = f"""
+<span class="resume-basic-new__name">合成候选人</span>
+<span class="resume-basic-new__contacts-tip">{tip}</span>
+<div class="new-work-experiences__item">
+  <div class="new-work-experiences__work-name no-name">未填写公司名称</div>
+  <span class="new-work-experiences__work-job-title">仓管员</span>
+</div>"""
+        job = {
+            "positionTitle": "仓管员",
+            "startDate": "2025-03-03",
+            "startPrecision": 3,
+        }
+        for quote in ("2025.03.03", tip):
+            with self.subTest(quote=quote):
+                result = self.parse_cloud(
+                    markup,
+                    {"work": [job], "basic": {"workStartYear": 2025}},
+                    {
+                        "work.0.positionTitle": "仓管员",
+                        "work.0.startDate": quote,
+                        "basic.workStartYear": quote,
+                    },
+                )
+                self.assertIsNone(result.profile.work[0].start_date)
+                self.assertIsNone(result.profile.basic.work_start_year)
+                self.assertNotIn(
+                    "work.0.startDate", {item.field for item in result.evidence}
+                )
+        result = self.parse_cloud(
+            markup + "<p>入职日期：2025.03.03</p>",
+            {"work": [job]},
+            {"work.0.positionTitle": "仓管员", "work.0.startDate": "2025.03.03"},
+        )
+        self.assertEqual(result.profile.work[0].start_date, date(2025, 3, 3))
+        proof = next(
+            item for item in result.evidence if item.field == "work.0.startDate"
+        )
+        self.assertEqual(proof.location, f"第 {len(result.raw_text.splitlines())} 行")
+
+    def test_identical_print_copy_cannot_create_another_job(self):
+        markup = """
+<span class="resume-basic-new__name">合成候选人</span>
+<div class="new-work-experiences__item">
+  <div class="new-work-experiences__work-name no-name">未填写公司名称</div>
+  <div class="new-work-experiences__work-job">
+    <span class="new-work-experiences__work-job-title">专员</span>
+    <span class="new-work-experiences__work-job-subtitle">（运营）</span>
+  </div>
+  <div class="new-work-experiences__work-time">工作1年</div>
+</div>
+<div class="new-work-experiences-print__item">
+  <div>未填写公司名称</div><div>专员</div><div>运营</div><div>· 工作1年</div>
+</div>"""
+        result = self.parse_cloud(
+            markup,
+            {"work": [{"positionTitle": "专员\n运营"}]},
+            {"work.0.positionTitle": "专员\n运营"},
+        )
+        (row,) = result.profile.work
+        self.assertIsNone(row.company_name)
+        self.assertIn("专员", row.position_title)
+        self.assertIn("运营", row.position_title)
+        self.assertIsNone(row.start_date)
+        self.assertIsNone(row.end_date)
+
+    def test_work_duties_end_before_the_next_company_slot(self):
+        markup = """
+<span class="resume-basic-new__name">合成候选人</span>
+<div class="new-work-experiences__item">
+  <div class="new-work-experiences__work-name">甲公司</div>
+  <span class="new-work-experiences__work-job-title">店员</span>
+  <div class="new-work-experiences__desc">整理货架</div>
+</div>
+<div class="new-work-experiences__item">
+  <div class="new-work-experiences__work-name no-name">未填写公司名称</div>
+  <span class="new-work-experiences__work-job-title">仓管员</span>
+</div>"""
+        raw = html_text(markup)
+        quote = raw[raw.index("整理货架") : raw.index("未填写公司名称") + 7]
+        result = self.parse_cloud(
+            markup,
+            {
+                "work": [
+                    {
+                        "companyName": "甲公司",
+                        "responsibilities": "整理货架未填写公司名称",
+                    }
+                ]
+            },
+            {"work.0.companyName": "甲公司", "work.0.responsibilities": quote},
+        )
+        first, second = result.profile.work
+        self.assertEqual(first.responsibilities, "整理货架")
+        self.assertEqual(second.position_title, "仓管员")
+        proof = {item.field: item.quote for item in result.evidence}
+        self.assertEqual(proof["work.0.responsibilities"], "整理货架")
+
+    def test_missing_employer_keeps_dated_job_separate_from_named_employer(self):
+        markup = """
+<span class="resume-basic-new__name">合成候选人</span>
+<div class="new-work-experiences__item">
+  <div class="new-work-experiences__work-name no-name">未填写公司名称</div>
+  <span class="new-work-experiences__work-job-title">行政专员</span>
+  <span class="new-work-experiences__work-time">2022.06—2024.09</span>
+</div>
+<div class="new-work-experiences__item">
+  <div class="new-work-experiences__work-name">甲科技有限公司</div>
+  <span class="new-work-experiences__work-job-title">商务助理</span>
+  <span class="new-work-experiences__work-time">2019—2021</span>
+</div>"""
+        for cloud in (False, True):
+            with self.subTest(cloud=cloud):
+                result = (
+                    self.parse_cloud(
+                        markup,
+                        {"work": [{"positionTitle": "行政专员"}]},
+                        {"work.0.positionTitle": "行政专员"},
+                    )
+                    if cloud
+                    else self.parse(markup)
+                )
+                first, second = result.profile.work
+                self.assertIsNone(first.company_name)
+                self.assertEqual(first.position_title, "行政专员")
+                self.assertEqual(
+                    (first.start_date, first.end_date),
+                    (date(2022, 6, 1), date(2024, 9, 1)),
+                )
+                self.assertEqual((first.start_precision, first.end_precision), (2, 2))
+                self.assertEqual(
+                    (second.company_name, second.position_title),
+                    ("甲科技有限公司", "商务助理"),
+                )
+                self.assertEqual(
+                    (second.start_date, second.end_date),
+                    (date(2019, 1, 1), date(2021, 1, 1)),
+                )
+                self.assertEqual((second.start_precision, second.end_precision), (1, 1))
+                proof = {item.field: item.quote for item in result.evidence}
+                self.assertNotIn("work.0.companyName", proof)
+                self.assertEqual(proof["work.0.positionTitle"], "行政专员")
+                self.assertEqual(proof["work.0.startDate"], "2022.06—2024.09")
+                self.assertEqual(proof["work.1.companyName"], "甲科技有限公司")
+                self.assertEqual(proof["work.1.startDate"], "2019—2021")
+                for item in result.evidence:
+                    self.assertNotIn("未填写公司名称", item.quote)
+
     def test_cloud_mapping_recovers_education_and_work_from_screen_and_print_copies(
         self,
     ):

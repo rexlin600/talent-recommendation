@@ -1,6 +1,7 @@
 import type { ProfileEvidence } from '../../api/talents'
 
 export const sourceTypeLabels: Record<ProfileEvidence['sourceType'], string> = {
+  parse_snapshot: '简历原件补证',
   resume_basic: '基本资料',
   resume_education: '教育经历',
   resume_work_experience: '任职经历',

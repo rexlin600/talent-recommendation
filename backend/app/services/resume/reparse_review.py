@@ -199,7 +199,7 @@ def build_review_changes(
                     and "name" in group
                     and not values.get("name")
                 ):
-                    change.unavailable_reason = "已入库的档案须填写姓名。"
+                    change.unavailable_reason = "解析成功的档案须填写姓名。"
                 elif target is None:
                     rows = saved.get(section)
                     if not isinstance(rows, list) or _ambiguous_record(

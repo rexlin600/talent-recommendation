@@ -6,6 +6,11 @@ from typing import Any, get_args
 
 from pydantic import ValidationError
 
+from app.common.util.resume_study import education_misreads
+from app.common.util.resume_text_util import (
+    is_employer_placeholder,
+    is_empty_work_label,
+)
 from app.schemas.common.model import ApiModel
 from app.schemas.resume.profile import FieldConflict, ResumeProfile
 from app.schemas.resume.response import EvidenceItem
@@ -142,10 +147,36 @@ def _validate_row(
     return None
 
 
+def _epoch_placeholder(start, ongoing, birth_year):
+    # Some exports render an absent range as the Unix epoch through today.
+    return ongoing and str(start) == "1970-01-01" and birth_year and birth_year > 1970
+
+
 def validate_extracted_profile(data: dict) -> ExtractedProfile:
-    """Keep the fast path strict. On error rebuild and revalidate a bounded profile."""
+    """Rebuild rows and evidence paths only when extracted fields need cleaning."""
+    work = data.get("work")
+    education = data.get("education")
+    excluded = education_misreads(
+        work if isinstance(work, list) else (),
+        education if isinstance(education, list) else (),
+    )
     try:
-        return ExtractedProfile(ResumeProfile.model_validate(data))
+        profile = ResumeProfile.model_validate(data)
+        if (
+            not excluded
+            and not any(
+                is_employer_placeholder(row.company_name)
+                or is_empty_work_label(row.position_title)
+                for row in profile.work
+            )
+            and not any(
+                _epoch_placeholder(
+                    row.start_date, row.is_ongoing, profile.basic.birth_year
+                )
+                for row in profile.education
+            )
+        ):
+            return ExtractedProfile(profile)
     except ValidationError:
         pass
 
@@ -172,7 +203,38 @@ def validate_extracted_profile(data: dict) -> ExtractedProfile:
         rows = cleaned[section] = []
         for index, item in enumerate(source[:limit]):
             prefix = f"{section}.{index}"
+            if section == "work" and index in excluded:
+                continue
             row = _validate_row(model, item, prefix, issues)
+            if (
+                section == "education"
+                and row
+                and _epoch_placeholder(
+                    row.get("startDate"),
+                    row.get("isOngoing"),
+                    cleaned.get("basic", {}).get("birthYear"),
+                )
+            ):
+                for field in ("startDate", "startPrecision", "isOngoing"):
+                    row.pop(field, None)
+                issues[f"{prefix}.startDate"] = "before_birth"
+            if (
+                section == "work"
+                and row
+                and any(
+                    is_empty_work_label(row.get(field))
+                    for field in ("companyName", "positionTitle")
+                )
+            ):
+                continue
+            # Keep the DOM row boundary while mapping, then remove the placeholder
+            # before creating evidence paths, compacting rows and linking projects.
+            if (
+                section == "work"
+                and row
+                and is_employer_placeholder(row.get("companyName"))
+            ):
+                del row["companyName"]
             if not row:
                 continue
             if section == "work":

@@ -14,6 +14,7 @@ from app.dao.resume.profile import _COLLECTION_TABLES, read_profile
 from app.dao.talent.profile import refresh_resume_portrait_knowledge
 from app.models.resume import resume_archive_state, resume_skill
 from app.services.knowledge.fragments import EXTRACTOR_VERSION
+from app.services.knowledge.occupational_terms import same_skill_spelling
 from app.services.knowledge.term_groups import ACTOR
 from app.services.recommendation.kb_projection import catalog
 from app.services.resume.dictionary import _links
@@ -39,7 +40,12 @@ def bind_archive_skills(c, dao, row, profile, record_ids):
         ):
             continue
         code = skills.resolve(link.original)
-        if not code or skills.kinds[code] not in link.qualifier:
+        if not code or (
+            skills.kinds[code] not in link.qualifier
+            and not same_skill_spelling(
+                link.original, skills.labels[code], skills.kinds[code], link.qualifier
+            )
+        ):
             continue
         index = int(link.path.split(".")[1])
         target = record_ids["skills"][index]
@@ -62,7 +68,10 @@ def bind_archive_skills(c, dao, row, profile, record_ids):
     return changed
 
 
-def refresh_resume(engine, owner, crypto: ResumeCrypto, *, force=False):
+def refresh_resume(engine, owner, crypto: ResumeCrypto, *, force=False, settings=None):
+    from app.services.knowledge.work_tags import capture
+
+    tag_keys = capture(engine, settings, owner)
     with engine.begin() as c:
         dao = ResumeDAO(c)
         row = dao.get(owner, lock=True)
@@ -92,6 +101,12 @@ def refresh_resume(engine, owner, crypto: ResumeCrypto, *, force=False):
         if old.get("semantic") and old["semantic"] != snapshot.get("semantic"):
             raise ValueError("Refusing to replace historical semantic evidence")
         snapshot["skill_refresh"] = stamp
+        if (
+            tag_keys
+            and tag_keys["sha256"] == row["sha256"]
+            and not row["manual_profile_protection"]
+        ):
+            snapshot["work_tag_keys"] = tag_keys
         c.execute(
             update(resume_archive_state)
             .where(resume_archive_state.c.resume_id == owner)
@@ -173,7 +188,11 @@ def process_changes(engine, settings, limit):
                     break
                 try:
                     if domain == "resume":
-                        state = next(iter(refresh_resume(engine, owner, crypto)))
+                        state = next(
+                            iter(
+                                refresh_resume(engine, owner, crypto, settings=settings)
+                            )
+                        )
                     elif domain == "job":
                         with search_transaction(engine) as c:
                             state = JobPortraitDAO(c).refresh_skills(owner, ACTOR)

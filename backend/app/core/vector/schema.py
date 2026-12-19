@@ -136,12 +136,18 @@ def source_key(domain: Domain, row: dict) -> tuple:
     return (row["resume_id"], row["scope_type"], row["experience_id"])
 
 
+def embedding_model(settings) -> str:
+    if getattr(settings, "vector_local_bge_dir", None) is not None:
+        return "local:bge-large-zh-v1.5:49277b15:7dfbf196:cls-512-v1"
+    return settings.dashscope_embedding_model
+
+
 def vector_id(settings, domain: Domain, row: dict, digest: str) -> str:
     """Index reusable inputs by prefix. The suffix distinguishes equal-text sources."""
     prefix = _key(
         [
             domain,
-            settings.dashscope_embedding_model,
+            embedding_model(settings),
             # An old environment override must never make a mixed KB/source
             # vector eligible under the source-only contract.
             CONTENT_VERSION,
@@ -158,9 +164,29 @@ def field_names(domain: Domain, *, include_embedding: bool = False) -> list[str]
     ]
 
 
-def indexes(domain: Domain) -> dict:
+def search_params(domain: Domain, settings, limit):
+    params = {"metric_type": "COSINE"}
+    if domain == "talent" and settings.milvus_talent_index == "HNSW":
+        params["params"] = {"ef": max(settings.milvus_hnsw_ef, limit)}
+    if domain == "talent" and settings.milvus_talent_index == "IVF_FLAT":
+        params["params"] = {
+            "nprobe": min(settings.milvus_ivf_nprobe, settings.milvus_ivf_nlist)
+        }
+    return params
+
+
+def indexes(domain: Domain, settings=None) -> dict:
+    kind = settings.milvus_talent_index if settings and domain == "talent" else "FLAT"
+    vector = {"index_type": kind, "metric_type": "COSINE"}
+    if kind == "HNSW":
+        vector["params"] = {
+            "M": settings.milvus_hnsw_m,
+            "efConstruction": settings.milvus_hnsw_ef_construction,
+        }
+    elif kind == "IVF_FLAT":
+        vector["params"] = {"nlist": settings.milvus_ivf_nlist}
     return {
-        "embedding": {"index_type": "FLAT", "metric_type": "COSINE"},
+        "embedding": vector,
         **{
             name: {"index_type": "INVERTED"}
             for name in _FIELDS[domain]

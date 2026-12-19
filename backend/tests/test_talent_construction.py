@@ -6,6 +6,7 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from threading import Barrier
+from unittest.mock import patch
 from uuid import uuid4
 
 from cryptography.fernet import Fernet
@@ -20,7 +21,8 @@ from app.common.util.resume_mapping_util import parse_structured_profile
 from app.dao.resume.contacts import resume_contact_rows
 from app.schemas.resume.parsing import ParseOutcome
 from app.schemas.resume.profile import Contact, ResumeProfile
-from app.services.talent.identity import contact_prints, month_bounds
+from app.services.talent.identity import contact_prints, month_bounds, profile_prints
+from app.services.talent.profile.worker import ProfileWorker
 from tests import test_resume_workflow
 
 RESUMES = "/v1/resumes"
@@ -28,6 +30,23 @@ TALENTS = "/v1/talents"
 
 
 class IdentityEvidenceTests(unittest.TestCase):
+    def test_template_company_is_not_identity_evidence_even_with_dates(self):
+        crypto = ResumeCrypto(SecretStr(Fernet.generate_key().decode()))
+        work = {"startDate": "2020-01-01", "startPrecision": 1}
+        observed = datetime(2026, 12, 2)
+        for employer in ("未填写公司名称", " 未填写 公司名称 "):
+            profile = ResumeProfile.model_validate(
+                {"work": [work | {"companyName": employer}]}
+            )
+            self.assertFalse(profile_prints(crypto, profile, observed))
+        profile = ResumeProfile.model_validate(
+            {"work": [work | {"companyName": "甲科技有限公司"}]}
+        )
+        self.assertEqual(
+            [mark.key_type for mark in profile_prints(crypto, profile, observed)],
+            ["COMPANY_NAME"],
+        )
+
     def test_contact_case_policy_and_hmac_use_separate_purposes(self):
         crypto = ResumeCrypto(SecretStr(Fernet.generate_key().decode()))
 
@@ -130,7 +149,8 @@ class TalentConstructionTests(unittest.TestCase):
 
     def profile_header(self, talent_id):
         (header,) = self.rows(
-            "SELECT published_resume_id, state, profile_version, generated_at "
+            "SELECT published_resume_id, published_resume_revision, state, "
+            "profile_version, generated_at "
             "FROM talent_portrait WHERE talent_id=:id AND is_deleted=0",
             id=talent_id,
         )
@@ -211,6 +231,69 @@ class TalentConstructionTests(unittest.TestCase):
                 },
             )
         )
+
+    def test_default_file_batch_creates_identities_and_publishes_portraits_once(self):
+        metadata = json.dumps({"batchKey": str(uuid4())})
+        suffix = f"{uuid4().int % 10**8:08d}"
+        phone = f"139{suffix}"
+        raw = f"姓名：上传甲\n手机号：138{suffix}\n公司：测试企业\n职位：工程师\n"
+        html = f'<html><body><span class="resume-basic-new__name">上传乙</span><p>{phone}</p></body></html>'
+        files = [
+            ("files", ("first.txt", raw.encode(), "text/plain")),
+            ("files", ("second.html", html.encode(), "text/html")),
+        ]
+        mapped = {
+            "profile": {"contacts": [{"contactType": 1, "value": phone}]},
+            "evidence": [{"field": "contacts.0.value", "quote": phone}],
+        }
+
+        def upload():
+            return self.envelope(
+                self.client.post(
+                    "/v1/files/uploads/resume", data={"metadata": metadata}, files=files
+                ),
+                202,
+            )["items"]
+
+        with (
+            patch.object(self.settings, "resume_parser_cloud_enabled", True),
+            patch.object(
+                self.service.parser.cloud,
+                "mapping",
+                return_value=(json.dumps(mapped), False),
+            ) as mapping,
+        ):
+            documents = self.parse([item["resumeId"] for item in upload()])
+        mapping.assert_called_once()
+        self.assertEqual(
+            [doc["profile"]["basic"]["name"] for doc in documents], ["上传甲", "上传乙"]
+        )
+        self.assertEqual(len({doc["talentId"] for doc in documents}), 2)
+        worker = ProfileWorker(self.engine, "upload-test")
+        for doc in documents:
+            self.assertTrue(doc["identityMatchAllowed"])
+            self.assertEqual(doc["talentConstructionPath"], "auto_new")
+            owner = int(doc["talentId"])
+            self.assertEqual(self.profile_header(owner)["state"], ProfileState.PENDING)
+            state, staged = worker._stage(owner)
+            self.assertEqual(state, "staged")
+            self.assertEqual(
+                worker._publish(staged, worker._generate(staged)), "published"
+            )
+
+        for doc, replay in zip(documents, upload(), strict=True):
+            self.assertTrue(replay["replayed"])
+            self.assertEqual(replay["resumeId"], doc["id"])
+            self.assertEqual(replay["talentId"], doc["talentId"])
+            identities = self.active_identities(doc["id"])
+            self.assertEqual(
+                [(r["key_type"], str(r["talent_id"])) for r in identities],
+                [("PHONE", doc["talentId"])],
+            )
+            portrait = self.profile_header(doc["talentId"])
+            self.assertEqual(portrait["state"], ProfileState.AVAILABLE)
+            self.assertEqual(portrait["profile_version"], 1)
+            self.assertEqual(portrait["published_resume_id"], int(doc["id"]))
 
     def test_first_confirmed_resume_indexes_all_traceable_facts_and_exposes_real_talent(
         self,
@@ -1004,6 +1087,115 @@ class TalentConstructionTests(unittest.TestCase):
                 }
                 self.assertEqual(len(new_marks), 2 if allowed else 0)
                 self.assertTrue(old_marks.isdisjoint(new_marks))
+
+    def test_missing_employer_cannot_return_through_save_identity_or_portrait(self):
+        profile = self.facts()
+        marker = "未填写公司名称"
+        profile["work"][0].update(companyName=marker, positionTitle="仓管员")
+        source = self.process(profile)
+        resume_id, owner = source["id"], int(source["talentId"])
+        self.assertIsNone(source["profile"]["work"][0].get("companyName"))
+        edited = self.save(resume_id, source["revision"], profile)
+        self.assertEqual(edited["talentId"], source["talentId"])
+        (job,) = edited["profile"]["work"]
+        self.assertIsNone(job.get("companyName"))
+        self.assertEqual(job["positionTitle"], "仓管员")
+        self.assertEqual(job["startDate"], "2020-01-01")
+        self.assertEqual(
+            {row["key_type"] for row in self.active_identities(resume_id)}, {"EMAIL"}
+        )
+        worker = ProfileWorker(self.engine, "employer-test")
+        state, staged = worker._stage(owner)
+        self.assertEqual(state, "staged")
+        self.assertEqual(worker._publish(staged, worker._generate(staged)), "published")
+        portrait = self.envelope(self.client.get(f"/v1/talent-portraits/{owner}"))
+        self.assertEqual(portrait["state"], ProfileState.AVAILABLE)
+        self.assertNotIn(marker, str(portrait))
+        self.assertEqual(
+            self.profile_header(owner)["published_resume_revision"], edited["revision"]
+        )
+
+    def test_correcting_only_phone_preserves_owner_and_refreshes_portrait(self):
+        worker = ProfileWorker(self.engine, "contact-correction-test")
+
+        def publish(owner):
+            state, staged = worker._stage(owner)
+            self.assertEqual(state, "staged")
+            self.assertEqual(
+                worker._publish(staged, worker._generate(staged)), "published"
+            )
+            return self.profile_header(owner)
+
+        for is_wechat in (True, False):
+            with self.subTest(is_wechat=is_wechat):
+                profile = self.facts()
+                number = f"139{uuid4().int % 10**8:08d}"
+                profile["contacts"] = [{"contactType": 1, "value": number}]
+                source = self.process(profile)
+                self.assertEqual(source["talentConstructionPath"], "auto_new")
+                resume_id, owner = source["id"], int(source["talentId"])
+                phone_id = self.contact_ids(resume_id)[1]
+                self.assertEqual(
+                    self.projection(owner)["resume_contact_phone_id"], phone_id
+                )
+                original = publish(owner)
+
+                # The number was either a WeChat ID or a temporary relay number.
+                profile["contacts"] = (
+                    [{"contactType": 3, "value": number}] if is_wechat else []
+                )
+                edited = self.save(resume_id, source["revision"], profile)
+                self.assertEqual(edited["talentId"], source["talentId"])
+                self.assertEqual(edited["confirmedAt"], source["confirmedAt"])
+                self.assertGreater(edited["revision"], source["revision"])
+                (previous,) = self.rows(
+                    "SELECT state FROM talent_identity WHERE source_resume_id=:id "
+                    "AND talent_id=:owner AND source_record_id=:phone "
+                    "AND key_type='PHONE' AND is_deleted=0",
+                    id=resume_id,
+                    owner=owner,
+                    phone=phone_id,
+                )
+                self.assertEqual(previous["state"], 2)
+                contacts = self.contact_ids(resume_id)
+                self.assertEqual(set(contacts), {3} if is_wechat else set())
+                expected = []
+                if is_wechat:
+                    digest = self.service.archive.crypto.identity_hash(
+                        "WECHAT", "EXACT", number
+                    )
+                    expected.append(("WECHAT", digest, contacts[3], owner))
+                self.assertEqual(
+                    [
+                        (
+                            r["key_type"],
+                            r["key_hash"],
+                            r["source_record_id"],
+                            r["talent_id"],
+                        )
+                        for r in self.active_identities(resume_id)
+                        if r["source_type"] == "resume_contact"
+                    ],
+                    expected,
+                )
+                projection = self.projection(owner)
+                self.assertEqual(projection["resume_primary_id"], int(resume_id))
+                self.assertIsNone(projection["resume_contact_phone_id"])
+                self.assertEqual(
+                    projection["resume_contact_wechat_id"], contacts.get(3)
+                )
+                self.assertEqual(
+                    self.profile_header(owner)["state"], ProfileState.UPDATE_PENDING
+                )
+                refreshed = publish(owner)
+                self.assertEqual(refreshed["state"], ProfileState.AVAILABLE)
+                self.assertEqual(
+                    refreshed["profile_version"], original["profile_version"] + 1
+                )
+                self.assertEqual(refreshed["published_resume_id"], int(resume_id))
+                self.assertEqual(
+                    refreshed["published_resume_revision"], edited["revision"]
+                )
 
     def test_recheck_does_not_automatically_bind_a_rejected_candidate_after_edit(self):
         exact = self.facts()

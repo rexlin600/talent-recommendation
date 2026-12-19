@@ -38,6 +38,51 @@ def answer(profile, proof):
 
 
 class FieldRecoveryTests(unittest.TestCase):
+    def test_empty_employer_row_does_not_shift_project_or_company_proof(self):
+        result = parse_structured_profile(
+            {
+                "work": [
+                    {"companyName": "未填写公司名称"},
+                    {"companyName": "甲科技有限公司", "positionTitle": "工程师"},
+                    {"companyName": "未填写公司名称", "positionTitle": "专员"},
+                ],
+                "projects": [
+                    {"projectName": "甲项目", "workIndex": 0},
+                    {"projectName": "乙项目", "workIndex": 1},
+                ],
+            }
+        )
+        self.assertIn("未填写公司名称", result.raw_text)
+        first, second = result.profile.work
+        self.assertEqual(first.company_name, "甲科技有限公司")
+        self.assertIsNone(second.company_name)
+        self.assertEqual(second.position_title, "专员")
+        self.assertEqual([p.work_index for p in result.profile.projects], [None, 0])
+        proof = {item.field: item.quote for item in result.evidence}
+        self.assertEqual(proof["work.0.companyName"], '"甲科技有限公司"')
+        self.assertNotIn("work.1.companyName", proof)
+        self.assertNotIn("projects.1.workIndex", proof)
+
+    def test_text_replay_cannot_use_a_number_refresh_notice_as_work_history(self):
+        source = SourceText("将在2025.03.03 21:34后更新\n工作经历\n仓管员")
+        mapped = validate_structured_mapping(
+            answer(
+                {
+                    "work": [
+                        {
+                            "positionTitle": "仓管员",
+                            "endDate": "2025-03-03",
+                            "endPrecision": 3,
+                        }
+                    ]
+                },
+                {"work.0.positionTitle": "仓管员", "work.0.endDate": "2025.03.03"},
+            ),
+            source,
+        )
+        self.assertEqual(mapped.profile.work[0].position_title, "仓管员")
+        self.assertIsNone(mapped.profile.work[0].end_date)
+
     def setUp(self):
         self.parser = Parser(
             SimpleNamespace(

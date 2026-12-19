@@ -35,6 +35,10 @@ _PAYLOAD = {"type": "object", "enabled": False}
 WINDOW_MAPPING = {
     "dynamic": "strict",
     "properties": {
+        "record_kind": _KEYWORD,
+        "scope_hash": _KEYWORD,
+        "actor_key": _KEYWORD,
+        "read_rev": _LONG,
         "id": _LONG,
         "job_id": _LONG,
         "title": {"type": "wildcard"},
@@ -206,7 +210,10 @@ def latest_windows(store, job_ids):
         size=len(conditions),
         query={
             "bool": {
-                "must_not": [{"exists": {"field": "replacement_window_id"}}],
+                "must_not": [
+                    {"exists": {"field": "replacement_window_id"}},
+                    {"terms": {"record_kind": ["read", "progress"]}},
+                ],
                 "should": conditions,
                 "minimum_should_match": 1,
             }
@@ -238,7 +245,9 @@ def _history_owners(store, job_id):
             index=store.windows,
             size=0,
             track_total_hits=False,
-            query={"match_all": {}},
+            query={
+                "bool": {"must_not": [{"terms": {"record_kind": ["read", "progress"]}}]}
+            },
             aggregations={"jobs": {"composite": composite}},
             allow_partial_search_results=False,
         )
@@ -300,7 +309,12 @@ def list_history(store, params):
     for docs, total in _pages(
         store,
         store.windows,
-        {"bool": {"filter": filters}},
+        {
+            "bool": {
+                "filter": filters,
+                "must_not": [{"terms": {"record_kind": ["read", "progress"]}}],
+            }
+        },
         key="id",
         direction="desc",
         size=min(
@@ -352,7 +366,46 @@ _VISIBILITY_FIELDS = [
 ]
 
 
-def _validate_page(store, job, window, proof_keys=None, *, cards=None, witness=None):
+def _validated_excerpts(candidate, person, evidence_version):
+    if person.get("source_key") != evidence_version:
+        raise _conflict()
+    refs = {p["passage_id"]: p for p in person.get("evidence_passages", ())}
+    verdict = candidate.score_breakdown
+    for item in (verdict, *verdict.items):
+        for ref in item.evidence_refs:
+            if ref.passage_id:
+                passage = refs.get(ref.passage_id)
+                if (
+                    not passage
+                    or passage["scope_key"] != ref.scope_key
+                    or passage["revision"] != ref.revision
+                    or passage.get("source_ref") != ref.source_ref
+                    or passage.get("section") != ref.section
+                ):
+                    raise _conflict()
+                start, stop = ref.clause_start, ref.clause_end
+                if start is None and stop is None:
+                    ref.excerpt = passage["text"]
+                elif (
+                    start is not None
+                    and stop is not None
+                    and 0 <= start < stop <= len(passage["text"])
+                ):
+                    ref.excerpt = passage["text"][start:stop]
+                else:
+                    raise _conflict()
+
+
+def _validate_page(
+    store,
+    job,
+    window,
+    proof_keys=None,
+    *,
+    cards=None,
+    witness=None,
+    evidence_versions=None,
+):
     """One real-time mget closes the search-snapshot visibility gap before display."""
     job_id = window["job_id"]
     candidates = window["snapshot"]["items"]
@@ -377,6 +430,16 @@ def _validate_page(store, job, window, proof_keys=None, *, cards=None, witness=N
         }
     ]
     fields = _VISIBILITY_FIELDS + (["card", "basics"] if cards is not None else [])
+    if evidence_versions:
+        fields += [
+            "source_key",
+            "evidence_passages",
+            "evidence_coverage",
+            "resume_sources",
+            "profile_id",
+            "resume_id",
+            "resume_revision",
+        ]
     # Only the matching receipt and latest verdict are needed to display
     # a card. Full actor and idempotency data stay in the feedback index.
     feedback_fields = [
@@ -473,13 +536,66 @@ def _validate_page(store, job, window, proof_keys=None, *, cards=None, witness=N
     if cards is not None:
         from app.services.talent.search.documents import decode_card
 
+        if evidence_versions:
+            from app.services.talent.search.reread import complete
+
+            def missing_reference(card, person):
+                ids = {p["passage_id"] for p in person.get("evidence_passages", ())}
+                verdict = card.score_breakdown
+                return any(
+                    ref.passage_id and ref.passage_id not in ids
+                    for item in (verdict, *verdict.items)
+                    for ref in item.evidence_refs
+                )
+
+            recover = [
+                hit["_source"]
+                for card, hit in zip(cards, records[1::2], strict=True)
+                if missing_reference(card, hit["_source"])
+            ]
+            complete(getattr(store, "fact_engine", None), recover)
+            if any(not p["active"] for p in recover):
+                raise _conflict()
         # Return the exact edition just revalidated. A separate read could
         # mix editions and would parse the talent source twice on every page.
         for card, talent in zip(cards, records[1::2], strict=True):
-            card.display_name, card.profile_summary = decode_card(
-                talent["_source"], store.today
-            )
+            person = talent["_source"]
+            card.display_name, card.profile_summary = decode_card(person, store.today)
+            if evidence_versions is not None:
+                _validated_excerpts(
+                    card, person, evidence_versions[int(card.talent_id)]
+                )
     return decisions
+
+
+def validate_review(store, job, candidates, people):
+    """Recheck authorization, exclusions and excerpts without issuing a live receipt."""
+    window = {
+        "job_id": job["job_id"],
+        "facts_token": job["facts_token"],
+        "model_version": MATCH_MODEL_VERSION,
+        "assessed_on": store.today.isoformat(),
+        "live": True,
+        **{
+            key: job.get(key)
+            for key in ("portrait_token", "lexicon_version", "facet_version")
+        },
+        "snapshot": {
+            "job_source_key": job.get("source_key"),
+            "items": [
+                {"talent_id": c.talent_id, "profile_version": c.profile_version}
+                for c in candidates
+            ],
+        },
+    }
+    _validate_page(
+        store,
+        job,
+        window,
+        proof_keys={k: p["proof_key"] for k, p in people.items()},
+        cards=candidates,
+        evidence_versions={k: p["evidence_version"] for k, p in people.items()},
+    )
 
 
 def _attach(items, decisions, window, *, live):
@@ -564,12 +680,14 @@ def save_window(
     proof_keys=None,
     writer: ReceiptWriter = ES_RECEIPTS,
     witness=None,
+    evidence_versions=None,
 ):
     """The visible page and its versioned evidence form one ES document."""
     live = isinstance(response, LiveRecommendationPage)
     window = {
         "job_id": int(response.job_id),
         "title": response.title,
+        "record_kind": "window",
         "facts_token": job_doc["facts_token"],
         "portrait_token": job_doc["portrait_token"],
         "model_version": MATCH_MODEL_VERSION,
@@ -608,7 +726,7 @@ def save_window(
             from app.services.recommendation.decision import DECISION_VERSION
 
             window["snapshot"].update(
-                format_version="parallel-4",
+                format_version=response.funnel.funnel_version,
                 run_id=response.run_id,
                 policy_version=response.policy_version,
                 generated_at=response.generated_at,
@@ -629,6 +747,7 @@ def save_window(
             proof_keys,
             cards=response.items if deferred_cards else None,
             witness=witness,
+            evidence_versions=evidence_versions,
         )
     with phase("window_write"):
         for _ in range(_ATTEMPTS):

@@ -169,10 +169,9 @@ class ResumeParsingTests(unittest.TestCase):
                 profile.projects[0].company_name,
                 profile.projects[0].position_title,
                 profile.projects[0].industry_name,
-                profile.projects[0].function_name,
                 profile.projects[0].responsibilities,
             ),
-            ("合成项目有限公司", "技术负责人", "软件开发", "研发", "项目交付"),
+            ("合成项目有限公司", "技术负责人", "软件开发", "项目交付"),
         )
         self.assertEqual(
             [(item.skill_name, item.skill_type) for item in profile.skills],
@@ -300,6 +299,18 @@ class ResumeParsingTests(unittest.TestCase):
         self.assertEqual(result.failure_code, "CLOUD_REQUIRED")
         encrypted = self.parse(self.pdf_bytes(password="synthetic"), "pdf")
         self.assertEqual(encrypted.failure_code, "FILE_ENCRYPTED")
+
+    def test_pdf_no_text_notice_is_not_a_resume_or_reusable_body(self):
+        self.parser.settings.resume_parser_cloud_enabled = True
+        self.parser.cloud = Mock()
+        for text in ("文档无可读文字", " 文档无可读文字。\n", "[[NO_TEXT]]", ""):
+            with self.subTest(text=text):
+                self.parser.cloud.document.return_value = (text, False)
+                result = self.parse(self.pdf_bytes(), "pdf")
+                self.assertEqual(result.failure_code, "TEXT_EMPTY")
+                self.assertIsNone(result.raw_text)
+                self.assertFalse(result.extraction_complete)
+        self.parser.cloud.mapping.assert_not_called()
 
     def test_pdf_sidebar_and_stacked_history_use_the_original_page_lines(self):
         page_one = (
@@ -754,7 +765,7 @@ class ResumeParsingTests(unittest.TestCase):
             (teacher.expected_job_type, reception.expected_job_type), (1, 1)
         )
         self.assertIsNone(reception.available_on)
-        self.assertIsNone(reception.expected_function)
+        self.assertNotIn("expectedFunction", reception.model_dump(by_alias=True))
         proof = {item.field: item for item in result.evidence}
         self.assertEqual(proof["intents.0.expectedJobType"].location, "第 7 行")
         self.assertEqual(proof["intents.1.expectedJobType"].location, "第 11 行")
@@ -886,7 +897,9 @@ class ResumeParsingTests(unittest.TestCase):
         self.assertIsNone(result.failure_code)
         self.assertEqual(result.profile.work[0].position_title, "销售专员")
         self.assertEqual(result.profile.work[0].responsibilities, responsibilities)
-        self.assertIsNone(result.profile.work[0].function_name)
+        self.assertNotIn(
+            "functionName", result.profile.work[0].model_dump(by_alias=True)
+        )
         self.assertIsNone(result.profile.work[0].industry_name)
         self.assertEqual(
             {(item.field, item.quote) for item in result.evidence},

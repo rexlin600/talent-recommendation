@@ -21,6 +21,16 @@ _NEGATED = re.compile(
 )
 
 
+def generic_activity(name):
+    """Section headings and unqualified summaries cannot identify a skill."""
+    return bool(
+        re.fullmatch(
+            r"(?:体系|资源|日常|流程|业务|工作)(?:搭建|维护|推进|执行)|.{1,18}从[零0]到[一1].{0,12}",
+            name,
+        )
+    )
+
+
 def practice_labels(value: str | None) -> list[tuple[str, str]]:
     """Return a label only alongside the action that the source actually describes."""
     results = []

@@ -31,7 +31,6 @@ _KINDS = frozenset(
         "experience",
         "industry",
         "role",
-        "function",
         "business_domain",
         "skill",
         "certificate",

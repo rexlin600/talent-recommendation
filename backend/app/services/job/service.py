@@ -348,17 +348,12 @@ class JobService:
             if result is None:
                 return None
             result["refresh_available"] = (
-                result["refresh_available"]
-                and self.settings.job_portrait_model_enabled
-                and self.settings.dashscope_api_key is not None
+                result["refresh_available"] and self.settings.job_portrait_available
             )
             return self._portrait(result)
 
     def request_portrait(self, job_id: int) -> JobPortraitView:
-        if (
-            not self.settings.job_portrait_model_enabled
-            or self.settings.dashscope_api_key is None
-        ):
+        if not self.settings.job_portrait_available:
             raise BusinessError(
                 ErrorCode.DEPENDENCY_UNAVAILABLE, "岗位画像的模型服务尚未启用。"
             )

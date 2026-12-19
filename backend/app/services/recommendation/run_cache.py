@@ -1,9 +1,9 @@
 """Redis holds short-lived calculation batches. The receipt store remains independent."""
 
 import zlib
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from datetime import datetime
-from time import time
+from time import monotonic, sleep, time
 from uuid import uuid4
 
 from pydantic_core import from_json, to_json
@@ -11,10 +11,39 @@ from redis.exceptions import RedisError
 
 from app.common.constants.database_constants import DATABASE_TIME_ZONE
 from app.core.redis.connection import create_redis
+from app.core.vector.schema import embedding_model
 from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError, MissingSetting
 from app.services.recommendation.decision import DECISION_VERSION
+from app.services.recommendation.parallel_funnel import DISPLAY_LIMIT
 from app.services.recommendation.plan import VERSION, digest
+
+
+@contextmanager
+def capacity(store, resource, slots, *, wait_seconds, lease_seconds):
+    """Share foreground, task and bulk capacity across all processes of one deployment."""
+    if getattr(store, "fact_engine", None) is None:
+        # Standalone replay has its own local search semaphore.
+        yield
+        return
+    cfg = store.settings
+    key = f"{cfg.recommendation_es_prefix}:recommend:capacity:{resource}"
+    until = monotonic() + wait_seconds
+    with create_redis(cfg, timeout=min(2, wait_seconds)) as redis:
+        while True:
+            for index in slots:
+                permit = redis.lock(key + str(index), timeout=lease_seconds)
+                if permit.acquire(blocking=False):
+                    try:
+                        yield
+                    finally:
+                        with suppress(RedisError):
+                            permit.release()
+                    return
+            left = until - monotonic()
+            if left <= 0:
+                raise TimeoutError("推荐计算繁忙，稍后自动重试")
+            sleep(min(0.025, left))
 
 
 def now():
@@ -59,8 +88,7 @@ def model_key(settings):
     return digest(
         [
             DECISION_VERSION,
-            settings.dashscope_chat_model,
-            settings.dashscope_embedding_model,
+            embedding_model(settings),
             settings.dashscope_embedding_dimension,
             settings.vector_embedding_version,
             settings.recommendation_vector_enabled,
@@ -68,7 +96,31 @@ def model_key(settings):
     )
 
 
-def dependencies(store, doc, roster, excluded):
+def time_sensitive(doc):
+    return any(
+        (
+            c.get("use_gate")
+            and any(
+                term.get("kind") in {"age_declaration", "work_years"}
+                for term in (c.get("terms") or [c])
+            )
+        )
+        or c.get("scoped_years")
+        or any(
+            p.get("path") in ("credentials", "job_intents", "match_scopes")
+            for p in c.get("predicates", ())
+        )
+        or any(
+            (c.get("check") or {}).get(key) for key in ("min_months", "recency_months")
+        )
+        for c in [
+            *doc["execution_plan"].get("condition_routes", ()),
+            *doc["execution_plan"].get("checks", ()),
+        ]
+    )
+
+
+def dependencies(store, doc, roster, excluded, *, progress=None):
     settings = store.settings
     judgment = digest(
         [
@@ -76,20 +128,23 @@ def dependencies(store, doc, roster, excluded):
             doc["job_id"],
             doc["execution_plan"]["plan_digest"],
             doc["lexicon_version"],
-            store.today,
+            store.today if time_sensitive(doc) else None,
             model_key(settings),
         ]
     )
-    recall = digest(
+    query = digest(
         [
             judgment,
-            roster,
+            settings.milvus_talent_index,
+            settings.milvus_hnsw_ef,
+            settings.milvus_ivf_nprobe,
             settings.recommendation_vector_max_depth,
             settings.recommendation_condition_queries_enabled,
             settings.recommendation_temporary_vectors_enabled,
             settings.recommendation_query_timeout_ms,
         ]
     )
+    recall = digest([query, roster, progress])
     signature = digest(
         [
             recall,
@@ -100,12 +155,81 @@ def dependencies(store, doc, roster, excluded):
         ]
     )
     return {
+        "read_version": digest(
+            [query, sorted(excluded), doc["policy_digest"], doc.get("source_key")]
+        ),
+        "query": query,
         "judgment": judgment,
         "recall": recall,
         "signature": signature,
         "roster": roster,
+        "progress": progress,
         "excluded": sorted(excluded),
     }
+
+
+@contextmanager
+def for_store(store, doc):
+    """Online workspaces persist the list in MySQL. Redis is an optional accelerator."""
+    if engine := getattr(store, "fact_engine", None):
+        from app.services.recommendation.materialized import Materialized
+
+        yield Materialized(store, engine, doc)
+    else:
+        with connect(store.settings, doc["job_id"]) as cache:
+            yield cache
+
+
+def _prefix(settings, job_id, scope):
+    return (
+        f"{settings.recommendation_es_prefix}:rec:{VERSION}:{{{scope}:{int(job_id)}}}:"
+    )
+
+
+def project_count_version(doc):
+    return [
+        doc.get(key) for key in ("portrait_token", "policy_version", "lexicon_version")
+    ]
+
+
+def project_rows_with_counts(settings, documents):
+    """Read only compact count snapshots for this page, never run a recommendation."""
+    rows = [item["project"] for item in documents]
+    eligible = [
+        (i, item) for i, item in enumerate(documents) if item["project"].get("ready")
+    ]
+    if not eligible:
+        return rows
+    scope = scope_of(settings)
+    try:
+        with create_redis(settings, timeout=0.15) as redis:
+            values = redis.mget(
+                [
+                    _prefix(settings, item["project"]["id"], scope) + "project_count:"
+                    for _, item in eligible
+                ]
+            )
+    except (RedisError, MissingSetting):
+        return rows
+    for (i, item), raw in zip(eligible, values, strict=True):
+        try:
+            snapshot = _decode(raw)
+        except (ValueError, zlib.error):
+            continue
+        if not isinstance(snapshot, dict) or snapshot.get(
+            "version"
+        ) != project_count_version(item):
+            continue
+        count = snapshot.get("count")
+        if type(count) is not int or not 0 <= count <= DISPLAY_LIMIT:
+            continue
+        rows[i] = {
+            **rows[i],
+            "recommended_count": count,
+            "recommendation_count_at": snapshot.get("at"),
+            "recommendation_count_partial": bool(snapshot.get("partial")),
+        }
+    return rows
 
 
 @contextmanager
@@ -123,7 +247,7 @@ class Cache:
     def __init__(self, redis, settings, job_id):
         self.redis = redis
         self.scope = scope_of(settings)
-        self.prefix = f"{settings.recommendation_es_prefix}:rec:{VERSION}:{{{self.scope}:{int(job_id)}}}:"
+        self.prefix = _prefix(settings, job_id, self.scope)
         self.ttl = settings.recommendation_run_ttl_seconds
         self.seconds = settings.recommendation_batch_seconds
         self.lease = max(self.ttl, self.seconds + 120)
@@ -201,7 +325,7 @@ class Cache:
             progress = {
                 "run_id": run_id,
                 "status": "running",
-                "stage": "四组八路并行检索",
+                "stage": "三组六路并行检索",
                 "completed": 0,
                 "total": 0,
                 "started_at": now(),
@@ -266,6 +390,19 @@ class Cache:
                 tx.set(self._key("batch", run_id), record, ex=self.ttl)
                 tx.set(self._key("state", run_id), _encode(state), ex=self.ttl)
                 tx.set(self._key("current"), run_id, ex=self.ttl)
+                if "project_count_version" in batch:
+                    tx.set(
+                        self._key("project_count"),
+                        _encode(
+                            {
+                                "version": batch["project_count_version"],
+                                "count": min(len(batch["ordered"]), DISPLAY_LIMIT),
+                                "at": batch["generated_at"],
+                                "partial": not batch["complete"],
+                            }
+                        ),
+                        ex=max(self.ttl, 7 * 86400),
+                    )
                 for key, decision in decisions.items():
                     tx.set(self._key("decision", key), _encode(decision), ex=self.ttl)
                 tx.execute()

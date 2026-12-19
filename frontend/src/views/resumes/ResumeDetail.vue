@@ -16,6 +16,7 @@ import {
 import { ApiError, apiErrorMessage } from '../../api/client'
 import { talentOwnershipApi, type TalentOption } from '../../api/talentOwnership'
 import ResumeDossier from './ResumeDossier.vue'
+import ResumeIdentityConflict from './ResumeIdentityConflict.vue'
 import ResumeContactVisibility from './ResumeContactVisibility.vue'
 import ResumeMatchValue from './ResumeMatchValue.vue'
 import ResumeTalentReview from './ResumeTalentReview.vue'
@@ -28,7 +29,7 @@ import RecordHistory from '../../components/management/RecordHistory.vue'
 import { maskResumeText } from '../../domain/recruitment'
 import ResumeProfileEditor from './ResumeProfileEditor.vue'
 import ResumeSkillEvidence from './ResumeSkillEvidence.vue'
-import { skillSources } from './resumeSkillEvidence'
+import { originalDisclosures, skillTags } from './resumeSkillEvidence'
 import ResumeEntryDialog from './ResumeEntryDialog.vue'
 import { resumeInlineEdit } from './resumeInlineEdit'
 import {
@@ -151,9 +152,12 @@ const panelLoading = ref(false)
 const panelError = ref('')
 
 const profile = computed(() => row.value?.profile)
-const evidenceSources = computed(() => (row.value && mode.value !== 'edit' ? skillSources(row.value) : []))
-const evidenceCount = computed(() =>
-  evidenceSources.value.reduce((total, source) => total + source.entries.length, 0),
+const evidenceTags = computed(() => (row.value && mode.value !== 'edit' ? skillTags(row.value) : []))
+const evidenceCount = computed(() => evidenceTags.value.length)
+const languageProofs = computed(() =>
+  mode.value === 'edit'
+    ? []
+    : originalDisclosures(row.value ?? undefined).filter(item => item.kind === 'language'),
 )
 const operationName = computed(() => profile.value?.basic?.name?.trim() || row.value?.name?.trim() || '')
 const operationInitial = computed(() => Array.from(operationName.value)[0] || '简')
@@ -307,11 +311,21 @@ const requestedEvidenceRows = computed(() =>
       )
     : evidenceRows.value,
 )
+const conflictSourceTask = computed(() =>
+  tab.value === 'source' ? row.value?.identityConflict?.parseTaskId : undefined,
+)
 const retainedSource = computed(() => {
   const source = parsedEvidence.value
+  if (conflictSourceTask.value && source?.attemptId !== conflictSourceTask.value) return
   if (source?.attemptId === attemptId.value && source.rawText?.trim()) return source
 })
 const retainedSourceText = computed(() => unmaskedSource.value?.rawText ?? retainedSource.value?.rawText)
+const conflictLines = computed(() => {
+  // Match the parser's splitlines(), including blank lines and CRLF.
+  const lines = retainedSourceText.value?.split(/\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]/u) ?? []
+  if (lines.at(-1) === '') lines.pop()
+  return lines
+})
 const evidenceWarnings = computed(
   () => parsedEvidence.value?.warnings.filter(warning => warning !== row.value?.issue) ?? [],
 )
@@ -589,16 +603,20 @@ async function loadPanel(quiet = false) {
   try {
     const response = await parsingApi.history('resume', props.resumeId, request.signal)
     if (request.signal.aborted) return
-    const requestedId = mappingFocus.value?.task
+    const requestedId = mappingFocus.value?.task || conflictSourceTask.value
     const readable = response.filter(item => item.hasSnapshot === true)
     const related = readable.find(item => item.id === (requestedId || row.value?.profileParseTaskId))
     if (requestedId && !related) {
       attemptId.value = ''
       parsedEvidence.value = undefined
       evidenceError.value = ''
-      mappingNotice.value = response.some(item => item.id === requestedId)
-        ? '指定的解析任务尚无可用快照，无法核对该字段。'
-        : '找不到审核链接中指定的解析任务。'
+      if (conflictSourceTask.value) {
+        panelError.value = '找不到身份冲突对应的解析快照，请核对原件。'
+      } else {
+        mappingNotice.value = response.some(item => item.id === requestedId)
+          ? '指定的解析任务尚无可用快照，无法核对该字段。'
+          : '找不到审核链接中指定的解析任务。'
+      }
       return
     }
     const latest = readable.find(item => item.id === row.value?.latestTask?.id)
@@ -1142,6 +1160,7 @@ onUnmounted(() => {
           </dl>
         </div>
         <template v-if="mode === 'link'">
+          <ResumeIdentityConflict v-if="row.identityConflict" :conflict="row.identityConflict" />
           <div class="ownership-options" role="group" aria-label="归属方式">
             <button
               type="button"
@@ -1220,11 +1239,20 @@ onUnmounted(() => {
         最新一次重新解析失败。{{ row.latestTask.failureReason }}
       </p>
       <p v-if="mappingNotice" role="status" class="drawer-note">{{ mappingNotice }}</p>
+      <ResumeIdentityConflict
+        v-if="(tab === 'overview' || conflictSourceTask) && row.identityConflict"
+        :conflict="row.identityConflict"
+      >
+        <span v-if="conflictSourceTask" class="secondary">对应解析任务 #{{ conflictSourceTask }}</span>
+        <button v-else-if="mode !== 'edit'" type="button" class="text-button" @click="changeTab('source')">
+          核对原文
+        </button>
+      </ResumeIdentityConflict>
       <ResumeTalentReview
         v-if="
           tab === 'overview' &&
           awaitingOwnership &&
-          (row.talentReviewReason || row.matchCandidates?.length || canRecheck)
+          (row.identityReviewHint || row.talentReviewReason || row.matchCandidates?.length || canRecheck)
         "
         :row="row"
       >
@@ -1237,6 +1265,8 @@ onUnmounted(() => {
       <ResumeProfileEditor
         v-if="tab === 'overview' && (profile || canEdit || mode === 'edit')"
         :skill-evidence-count="evidenceCount"
+        :language-proofs="languageProofs"
+        :education-work-indexes="editingChapter === 'work' ? [] : row.educationWorkIndexes"
         :model-value="visibleProfile"
         :start-adding-tag="addingTag"
         show-all-sections
@@ -1325,7 +1355,7 @@ onUnmounted(() => {
         <template #chapter-footer="{ chapter }">
           <ResumeSkillEvidence
             v-if="chapter.key === 'skills' && evidenceCount"
-            :sources="evidenceSources"
+            :tags="evidenceTags"
             @locate="locateSkillSource"
           />
           <form
@@ -1451,7 +1481,10 @@ onUnmounted(() => {
         <template v-if="retainedSource">
           <p v-if="retainedSource.textTruncated" class="secondary">提取原文已截断，可下载原件核对。</p>
           <div class="record-original-text" role="region" aria-label="已提取的原文" tabindex="0">
-            {{ retainedSourceText }}
+            <ol v-if="conflictSourceTask" class="conflict-lines">
+              <li v-for="(line, index) in conflictLines" :key="index">{{ line }}</li>
+            </ol>
+            <template v-else>{{ retainedSourceText }}</template>
           </div>
         </template>
         <p v-else-if="panelLoading || evidenceLoading" class="secondary" role="status">正在加载原文…</p>
@@ -1608,6 +1641,18 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.conflict-lines {
+  margin: 0;
+  padding-inline-start: 5ch;
+  list-style: decimal;
+}
+.conflict-lines li {
+  min-block-size: 1lh;
+}
+.conflict-lines li::marker {
+  color: var(--quiet);
+  font-variant-numeric: tabular-nums;
+}
 .ownership-options {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

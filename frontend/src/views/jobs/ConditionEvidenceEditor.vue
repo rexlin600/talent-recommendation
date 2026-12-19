@@ -33,7 +33,6 @@ const canAsk = computed(
     (!definition.value || definition.value.semantic) &&
     [
       'role',
-      'function',
       'project',
       'industry',
       'other',

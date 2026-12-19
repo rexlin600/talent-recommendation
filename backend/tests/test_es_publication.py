@@ -123,7 +123,8 @@ class PublicationTests(unittest.TestCase):
         interrupted.recover()
         interrupted.finish()
         stamp = interrupted.client.index.call_args.kwargs["document"][pub.FIELD]
-        self.assertEqual(json.loads(stamp)[2:], [None, None])
+        self.assertEqual(json.loads(stamp)[2:4], [None, None])
+        self.assertEqual(json.loads(stamp)[4]["es_seq"], 1)
 
     def test_an_unrelated_success_cannot_stamp_a_pending_publication(self):
         p = writer(page(hit(marker=False)))
@@ -163,6 +164,61 @@ class PublicationTests(unittest.TestCase):
         )
         self.assertEqual(observed.previous, pub.read(old).token)
         self.assertEqual(observed.changed, (5, 7, 11))
+        self.assertEqual(observed.inputs, {5, 11})
+
+    def test_only_verified_vector_inputs_advance_the_delivery_cursor(self):
+        from dataclasses import replace
+
+        from app.services.recommendation import progress
+
+        old = pub.read(page(hit()))
+        previous = {"dataset": "d" * 32, "token": old.token, "vector_seq": 6}
+        release = replace(
+            old,
+            token="b" * 64,
+            previous=old.token,
+            changed=(1, 7),
+            stamp_only=(7,),
+            dataset="d" * 32,
+            es_seq=7,
+        )
+        store = Mock()
+        store.windows = "receipts"
+        with (
+            patch.object(progress, "latest", return_value=release),
+            patch.object(progress, "_record", return_value=previous),
+            patch.object(progress, "_id", return_value="progress"),
+        ):
+            progress.delivered(store, release, [7])
+            store.client.index.assert_not_called()
+            progress.delivered(store, release, [1])
+            self.assertEqual(
+                store.client.index.call_args.kwargs["document"]["snapshot"][
+                    "vector_seq"
+                ],
+                7,
+            )
+
+    def test_metadata_only_reseal_keeps_search_progress(self):
+        source = hit()
+        raw = json.loads(source["fields"][pub.FIELD][0])
+        raw.append({"dataset": "a" * 32, "es_seq": 17})
+        source["fields"][pub.FIELD] = [json.dumps(raw)]
+        last = hit(12, 24, marker=False)
+        p = writer(page(source), page(last))
+        p.touch([12], metadata=True)
+        p.finish()
+        last["fields"][pub.FIELD] = [
+            p.client.index.call_args.kwargs["document"][pub.FIELD]
+        ]
+        observed = pub.read(page(last))
+        self.assertEqual(observed.es_seq, 17)
+        self.assertEqual(observed.changed, (7, 12))
+        self.assertEqual(observed.inputs, set())
+        raw = json.loads(last["fields"][pub.FIELD][0])
+        raw[-1]["stamp_only"].append(22)
+        last["fields"][pub.FIELD] = [json.dumps(raw)]
+        self.assertIsNone(pub.read(page(last)))
 
     def test_changed_limit_or_absent_witness_requires_full_reload(self):
         for old, owners in (
@@ -174,7 +230,8 @@ class PublicationTests(unittest.TestCase):
             p.touch(owners)
             p.finish()
             new = p.client.index.call_args.kwargs["document"][pub.FIELD]
-            self.assertEqual(json.loads(new)[2:], [None, None])
+            self.assertEqual(json.loads(new)[2:4], [None, None])
+            self.assertTrue(json.loads(new)[4]["dataset"])
 
     def test_withdrawal_stops_before_any_write_on_failed_fence(self):
         p = writer(page(hit()))

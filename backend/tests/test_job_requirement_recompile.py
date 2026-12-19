@@ -89,10 +89,10 @@ class CompilerTests(unittest.TestCase):
 
     def test_remove_only_empty_headings_or_generic_assigned_work(self):
         for label in ("【任职要求】", "其他主管安排的基础支持事项"):
-            row = sourced("function", label, tier="tag")
+            row = sourced("responsibility_scope", label, tier="tag")
             self.assertIsNone(refine_soft_requirement(None, row))
             self.assertIs(refine_soft_requirement(None, row, {"31"}), row)
-        row = sourced("function", "按主管安排执行设备巡查", tier="tag")
+        row = sourced("responsibility_scope", "按主管安排执行设备巡查", tier="tag")
         self.assertIs(refine_soft_requirement(None, row), row)
 
     def test_explicit_major_exclusion_requires_direct_evidence(self):

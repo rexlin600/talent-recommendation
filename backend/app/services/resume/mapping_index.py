@@ -3,12 +3,19 @@
 import json
 from hashlib import sha256
 
+from pydantic.alias_generators import to_camel
 from sqlalchemy import select, update
 
 from app.common.constants.resume_constants import SEMANTIC_OCCURRENCE_PREFIX
 from app.common.util.resume_profile_util import redact_resume_text
 from app.common.util.resume_text_util import resume_lookup_key
+from app.common.util.term_text import is_filler
 from app.models.knowledge import RESUME_MAPPING_SUBJECT, ops_kb_mapping_occurrence
+from app.services.knowledge.occupational_terms import (
+    component_path,
+    directional_values,
+    episode_declarations,
+)
 from app.services.knowledge.ops_occurrence import sync as sync_operations
 from app.services.resume.dictionary import _links, _source_value
 
@@ -21,7 +28,77 @@ _CONTEXT_FIELDS = {
 }
 
 
-def occurrence_values(profile):
+def occurrence_values(profile, *, protected=()):
+    """Index independent directions without changing the single-value archive field."""
+    for item in _source_fields(profile):
+        parts = ()
+        if (
+            item["path"].startswith("intents.")
+            and not item["reference"]
+            and item["path"] not in protected
+        ):
+            parts = directional_values(item["original"], item["catalog"])
+        if not parts:
+            yield item
+            continue
+        for index, label in enumerate(parts):
+            path = f"{item['path']}.part.{index}"
+            digest = sha256(
+                f"{item['source_hash']}/{index}/{label}".encode()
+            ).hexdigest()
+            yield dict(
+                item,
+                path=path,
+                original=label,
+                term_key=resume_lookup_key(label),
+                source_hash=digest,
+            )
+    yield from _declared(profile, protected)
+
+
+def _declared(profile, protected):
+    secrets = tuple(c.value for c in profile.contacts if len(c.value.strip()) >= 4)
+    candidate = redact_resume_text(profile.basic.name, secrets) or ""
+    for section in ("work", "projects"):
+        for offset, row in enumerate(getattr(profile, section)):
+            data = row.model_dump()
+            data.update(position=row.position_title, industry=row.industry_name)
+            for i, (cat, field, label) in enumerate(episode_declarations(data)):
+                root = f"{section}.{offset}.{cat}ConceptCode"
+                if root in protected or redact_resume_text(label, secrets) != label:
+                    continue
+                path = f"{root}.declared.{i}"
+                source = f"{section}.{offset}.{to_camel(field)}"
+                # A changed source field or ownership invalidates the old decision,
+                # including when the visible excerpt of the role stayed identical.
+                identity = (
+                    source,
+                    cat,
+                    label,
+                    data[field],
+                    row.industry_name,
+                    row.position_title,
+                    row.company_name,
+                    getattr(row, "project_name", None),
+                )
+                yield {
+                    "path": path,
+                    "source_field": source,
+                    "catalog": cat,
+                    "original": label,
+                    "term_key": resume_lookup_key(label),
+                    "context": label,
+                    "qualifiers": [],
+                    "candidate_name": candidate[:128],
+                    "status": "pending",
+                    "reference": None,
+                    "source_hash": sha256(
+                        json.dumps(identity, ensure_ascii=False).encode()
+                    ).hexdigest(),
+                }
+
+
+def _source_fields(profile):
     secrets = tuple(
         contact.value for contact in profile.contacts if len(contact.value.strip()) >= 4
     )
@@ -118,15 +195,25 @@ def sync_resume_mappings(
     table = ops_kb_mapping_occurrence
     previous = _active_occurrences(connection, resume_id, lock=True)
     additions, retired = [], []
-    for current in occurrence_values(profile):
+    protected = {
+        path
+        for path, row in previous.items()
+        if row["review_id"] is not None or row["mapping_method"] == "manual"
+    }
+    for current in occurrence_values(profile, protected=protected):
         prior = previous.pop(current["path"], None)
         if prior is not None and (
             not same_occurrence(prior, current)
-            or current["reference"] != prior["reference"]
+            or (
+                not component_path(current["path"])
+                and current["reference"] != prior["reference"]
+            )
         ):
             retired.append(prior["id"])
             prior = None
         if prior is None:
+            if not current["reference"] and is_filler(current["original"]):
+                continue
             additions.append(
                 {
                     **current,

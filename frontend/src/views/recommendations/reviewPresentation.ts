@@ -144,12 +144,11 @@ export function showRecommendedCandidate(
 ) {
   if (hasEffectiveCriteria === false) return false
   if (scoreBreakdown) {
-    // V4 already has the verified decision and trace. Legacy occupational snippets
-    // and per-field rank evidence cannot be used as the inclusion rule here.
+    // The window has already been ranked. A duty can earn zero points.
     const hard = requirements.filter(r => r.required)
     return Boolean(
       routeHits?.length &&
-      scoreBreakdown.evidenceRefs.length &&
+      ['confirmed', 'allowed_unknown'].includes(scoreBreakdown.qualification) &&
       (!hasQualificationRules || hard.length) &&
       hard.every(c => c.state === 'supported' || allowsUnknownQualification(c)),
     )
@@ -221,7 +220,7 @@ export function verifiedRankingUnits(requirements: Requirement[], tier: 'preferr
 type Candidate = components['schemas']['RecommendationCandidate']
 
 const semanticTypes = {
-  position: '岗位与职能',
+  position: '任职岗位',
   industry: '行业',
   business: '业务',
   work: '工作经历',

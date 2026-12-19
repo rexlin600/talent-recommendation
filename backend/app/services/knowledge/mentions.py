@@ -7,6 +7,7 @@ from decimal import Decimal
 from hashlib import sha256
 from threading import Lock
 
+from app.common.util.term_text import before_term, is_question
 from app.services.knowledge.skill_terms import (
     _KNOWN,
     CLAUSE_BREAK,
@@ -125,7 +126,9 @@ _PRACTICE = re.compile(
     r"(?:使用|运用|应用|采用|利用|借助|操作|实施|执行|开展|负责|从事|承担|完成|编写|参与|进行)\s*(?:了|过)?\s*$"
 )
 _DISCLOSURE = re.compile(r"(?:熟悉|擅长|会|善于)(?:使用|操作|运用)?\s*$|技能[：:]")
-_LIST = re.compile(r"\s*(?:、|/|和|以及|与|及|或者|或|and|or|[，,])\s*", re.IGNORECASE)
+_LIST = re.compile(
+    r"\s*(?:[啊呀哦啦嘛呢]*、|/|和|以及|与|及|或者|或|and|or|[，,])\s*", re.IGNORECASE
+)
 _TAIL_DENIAL = re.compile(
     r"^\s*(?:并)?(?:无要求|不作要求|不做要求|非必需|不熟悉|不会使用|不熟练|未掌握|无经验|经验不限)"
 )
@@ -227,6 +230,8 @@ def _relation(left, right, declared, graded, inherited):
 
 
 def _clause(text, offset, declared, kind, previous, source):
+    if is_question(text):
+        return
     terms = _terms(text, declared, kind)
     for i, ((start, end), typ) in enumerate(terms):
         left = text[:start]
@@ -235,6 +240,8 @@ def _clause(text, offset, declared, kind, previous, source):
             left = left[actor[-1].start() :]
         right = text[end : terms[i + 1][0][0] if i + 1 < len(terms) else None]
         full_start = offset + start
+        left_start = full_start - len(left)
+        left = before_term(left)
         # Inherit a prefix only across a contiguous list, never across a
         # changed actor, a new action, a sentence end or a new grade.
         inherited = (
@@ -249,9 +256,9 @@ def _clause(text, offset, declared, kind, previous, source):
             suffix = None
         grade = prefix or suffix
         if grade:
-            grade_start = (
-                full_start - len(left) if prefix else offset + end
-            ) + grade.start("grade")
+            grade_start = (left_start if prefix else offset + end) + grade.start(
+                "grade"
+            )
             grade_end = grade_start + len(grade["grade"])
             level = PROFICIENCY_CODES[grade["grade"]]
         elif (

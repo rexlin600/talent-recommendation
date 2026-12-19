@@ -9,6 +9,7 @@ from app.common.enums.talent_enums import BindingMethod
 from app.common.util.datetime_util import api_time
 from app.common.util.resume_profile_util import (
     decode_education_flag,
+    is_salutation,
     redact_resume_text,
 )
 from app.schemas.resume.response import (
@@ -116,8 +117,25 @@ def _stage_consumption(row, prefix: str) -> ResumeStageConsumption | None:
     )
 
 
+def _identity_review_hint(row, conflict):
+    if not row.get("identity_review_pending"):
+        return None
+    if conflict:
+        return conflict.label
+    if not row["identity_match_allowed"]:
+        return "未开启身份比对"
+    reasons = []
+    if not (row["name"] or "").strip():
+        reasons.append("缺少姓名")
+    elif is_salutation(row["name"]):
+        reasons.append("仅有称谓")
+    if not row["contact_count"]:
+        reasons.append("缺少有效联系方式")
+    return "、".join(reasons) or "请核对归属证据"
+
+
 def resume_item_response(
-    row, *, education=(), work=(), today: date | None = None
+    row, *, education=(), work=(), today: date | None = None, identity_conflict=None
 ) -> ResumeItem:
     parsed_at = row["parsed_at"]
     birth_year = row["birth_year"]
@@ -155,6 +173,9 @@ def resume_item_response(
         platform_code=row["platform_code"],
         ingest_method=row["ingest_method"],
         name=row["name"],
+        identity_conflict=identity_conflict,
+        identity_review_pending=bool(row.get("identity_review_pending")),
+        identity_review_hint=_identity_review_hint(row, identity_conflict),
         current_location=row["current_location"],
         gender_code=row["gender_code"],
         age=age,

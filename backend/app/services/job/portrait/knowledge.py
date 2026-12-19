@@ -21,6 +21,7 @@ from app.services.job.portrait.occupational_terms import (
     typed_qualification,
 )
 from app.services.job.portrait.rules import normalized_label, strip_leading_recency
+from app.services.knowledge.occupational_terms import role_label, term_parts
 from app.services.knowledge.ops_occurrence import sync as sync_operations
 from app.services.resume.dictionary import _catalog_entries
 
@@ -33,7 +34,6 @@ _CATALOG_BY_KIND = {
     "certificate": ("certificate", None),
     "industry": ("industry", None),
     "role": ("position", None),
-    "function": ("function", None),
     "major": ("major", None),
     "company": ("company", None),
 }
@@ -233,8 +233,66 @@ def resolve_portrait_terms(connection, terms):
                 term[field] = options.pop()
 
 
+def basic_directions(connection, job_id, existing):
+    """Explicit job directions are independent of user scoring or qualification rows."""
+    from app.dao.knowledge.automatic_review import vacancy_context
+
+    source = vacancy_context(connection, [job_id]).get(job_id)
+    if not source:
+        return
+    # Do not duplicate an already addressed requirement. A combined title
+    # may still contain multiple independently searchable occupations.
+    covered = {
+        (i.get("catalog"), resume_lookup_key(i["label"]))
+        for i in existing
+        if i.get("label")
+    }
+    for field, category, raw in (
+        ("industry_name", "industry", source.industry_name),
+        ("title", "position", source.title),
+    ):
+        text = role_label(raw, workplace=source.work_city) if field == "title" else raw
+        if not text:
+            continue
+        labels = term_parts(text)
+        if field == "title" and re.search(
+            r"(?:C/|UI/UX|B/S|C/S|Java/|AI/|web/)", text, re.IGNORECASE
+        ):
+            labels = (text,)
+        if len(labels) == 1 and (category, resume_lookup_key(raw)) in covered:
+            continue
+        for n, label in enumerate(labels[:24]):
+            if (
+                len(label) < 2
+                or (category, resume_lookup_key(label)) in covered
+                or label == "Al"
+            ):
+                continue
+            yield {
+                "label": label,
+                "catalog": category,
+                "requirement_id": None,
+                "term_id": None,
+                "direction_path": f"job.basic.{field}.{n}",
+                "evidence": [
+                    {
+                        "field": field,
+                        "source_table": "job_basic",
+                        "quote": raw,
+                        "ordinal": n,
+                    }
+                ],
+            }
+
+
 def sync_job_portrait_occurrences(
-    connection, job_id, portrait_token, occurrences, *, actor=None
+    connection,
+    job_id,
+    portrait_token,
+    occurrences,
+    *,
+    actor=None,
+    directions_only=False,
 ):
     """Retire old condition locators and retain applicable decisions in the new release."""
     table = ops_kb_mapping_occurrence
@@ -243,6 +301,14 @@ def sync_job_portrait_occurrences(
         table.c.subject_id == job_id,
         ~table.c.path.startswith("mention."),
         table.c.is_active.is_(True),
+    )
+    if directions_only:
+        active += (table.c.path.startswith("job.basic."),)
+    occurrences = list(occurrences)
+    directions = (
+        list(basic_directions(connection, job_id, occurrences))
+        if portrait_token
+        else []
     )
     previous = (
         connection.execute(select(table).where(*active).with_for_update())
@@ -261,16 +327,27 @@ def sync_job_portrait_occurrences(
         or row.get("auto_revision")
         or row["status"] == "manual"
     }
+    if directions_only:
+        # Refreshes of an unchanged archive must keep IDs, attempts and receipts.
+        if {(r["path"], r["term_key"], r["job_portrait_token"]) for r in previous} == {
+            (d["direction_path"], resume_lookup_key(d["label"]), portrait_token)
+            for d in directions
+        }:
+            return
+        occurrences = []
     if previous:
         connection.execute(update(table).where(*active).values(is_active=False))
         sync_operations(
             connection, ids=[row["id"] for row in previous], actor=actor or "system:kb"
         )
     rows = []
-    for item in occurrences:
+    for item in [*occurrences, *directions]:
         facet = FACETS.get(item.get("facet_code"))
         catalog = item.get("catalog")
-        if not facet or not catalog or catalog not in facet.catalogs:
+        direction = item.get("direction_path")
+        if not direction and (
+            not facet or not catalog or catalog not in facet.catalogs
+        ):
             continue
         reference = (
             item.get("concept_ref")
@@ -281,7 +358,7 @@ def sync_job_portrait_occurrences(
         term_key = resume_lookup_key(original)
         if not term_key:
             continue
-        qualifiers = (facet.qualifier,) if facet.qualifier else ()
+        qualifiers = (facet.qualifier,) if facet and facet.qualifier else ()
         evidence = item.get("evidence") or []
         if not evidence:
             continue
@@ -291,6 +368,8 @@ def sync_job_portrait_occurrences(
             ).encode()
         ).hexdigest()
         inherited = prior.get((digest, catalog, term_key, qualifiers))
+        if direction and inherited:
+            reference = inherited["reference"]
         if reference is not None and inherited and inherited["status"] != "mapped":
             inherited = None
         if (
@@ -310,7 +389,8 @@ def sync_job_portrait_occurrences(
                 "job_portrait_token": portrait_token,
                 "job_requirement_id": item["requirement_id"],
                 "job_requirement_term_id": item["term_id"],
-                "path": f"job.requirement.{item['requirement_id']}.term.{item['term_id']}",
+                "path": direction
+                or f"job.requirement.{item['requirement_id']}.term.{item['term_id']}",
                 "source_field": source_field[:128],
                 "catalog": catalog,
                 "original": original,

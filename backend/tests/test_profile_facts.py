@@ -22,7 +22,7 @@ class FactsTests(unittest.TestCase):
             "source_record_id": 5,
         }
         dimensions = {
-            "position_function": [
+            "position": [
                 {
                     "evidence": [ref],
                     "projections": [

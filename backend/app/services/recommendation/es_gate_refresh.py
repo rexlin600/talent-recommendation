@@ -45,7 +45,7 @@ def _action(hit, catalog):
         if token.startswith(DATED)
     ]
     if templates:
-        denied = _probe(facts, [rule for _, rule in templates], catalog.today)
+        denied, _ = _probe(facts, [rule for _, rule in templates], catalog.today)
         denials.update(
             token for token, rule in templates if rule.requirement_id in denied
         )

@@ -25,6 +25,7 @@ from app.common.util.resume_education_mode import (
     split_education_mode_suffix,
 )
 from app.common.util.resume_file_util import SourceText
+from app.common.util.resume_study import major_level, study_header
 from app.common.util.resume_text_util import (
     resume_compact_key,
     resume_lookup_key,
@@ -53,6 +54,8 @@ _SECTIONS = {
     "技能": "other",
     "个人技能": "other",
     "专业技能": "other",
+    "相关技能": "other",
+    "技能与经验": "other",
     "软件工具": "other",
     "工具": "other",
     "技能证书": "other",
@@ -126,6 +129,12 @@ _PDF_RANGE = re.compile(
 _PDF_CONTENT_LABEL = re.compile(r"^(?:工作)?(?P<label>内容|业绩)\s*:\s*(?P<body>.*)$")
 _PDF_POSITION_COLUMN = re.compile(r"[ \t]{2,}(\S[^():|]*)$")
 _EXPERIENCE_TITLE = re.compile(r"[\w /&·()、+\-]{2,48}")
+_POSITION_LINE = re.compile(
+    r"[\w /&·、+\-]{0,40}(?:经理|主管|店长|总监|负责人|顾问|助理|专员|运营|销售|导购|"
+    r"工程师|设计师|研究员|分析师|教师|讲师|助教|教授|辅导员|实习生|店员|客服|会计|"
+    r"consultant|assistant|engineer|manager)(?:\s*\([^()]{1,40}\))?",
+    re.IGNORECASE,
+)
 _WORK_FIELD_LABEL = re.compile(
     r"^(?:任职公司|公司名称|公司|职位|岗位|工作时间|在职时间|职责|工作描述|工作内容)\s*:"
 )
@@ -378,7 +387,7 @@ def _inline_pdf_header(lines: list[_Line], page_end: int):
     return None
 
 
-def _candidate_name(value: str) -> str | None:
+def candidate_header_name(value: str) -> str | None:
     name = _CJK_GAP.sub("", value.strip().replace("・", "·"))
     if (
         _CANDIDATE_NAME.fullmatch(name)
@@ -406,12 +415,12 @@ def _identity_names(lines: list[_Line], *, page_layout: bool, source: SourceText
                 value_for_label[label.end() :],
                 maxsplit=1,
             )[0]
-            if name := _candidate_name(tail):
+            if name := candidate_header_name(tail):
                 yield name, line, None, None, True
             elif (
                 not tail
                 and index + 1 < len(lines)
-                and (name := _candidate_name(lines[index + 1].text.lstrip(": ")))
+                and (name := candidate_header_name(lines[index + 1].text.lstrip(": ")))
             ):
                 yield name, lines[index + 1], None, None, True
         if not page_layout:
@@ -427,7 +436,7 @@ def _identity_names(lines: list[_Line], *, page_layout: bool, source: SourceText
         if (
             index > 0
             and "·" in lines[index - 1].text
-            and (joined := _candidate_name(lines[index - 1].text + prefix))
+            and (joined := candidate_header_name(lines[index - 1].text + prefix))
         ):
             name = joined
             parts = _body(lines[index - 1 : index + 1], source)
@@ -435,7 +444,7 @@ def _identity_names(lines: list[_Line], *, page_layout: bool, source: SourceText
                 continue
             name_line = parts
         else:
-            name = _candidate_name(prefix)
+            name = candidate_header_name(prefix)
         if (
             not name
             and _ASCII_DISPLAY_NAME.fullmatch(prefix)
@@ -828,6 +837,26 @@ def enrich_layout_fields(
         for line in sections["education"]
         if (values := _layout_education(line, source, parse_range))
     }
+    # A dated school cell can have the major and qualification on the next
+    # visual line. Keep the latter as a separate, exact evidence excerpt.
+    qualifications = {}
+    if source.pages:
+        for school, detail in pairwise(sections["education"]):
+            values = dated_schools.get(school.offset)
+            if (
+                values
+                and not values.get("majorName")
+                and (parts := major_level(detail.text))
+                and _body([school, detail], source)
+            ):
+                degree = parts["level"]
+                level = EDUCATION.get(degree.removesuffix("研究生"))
+                if level:
+                    values["educationLevel"] = level
+                qualifications[detail.offset] = {
+                    "majorName": parts["major"].strip(),
+                    **({"educationLevel": level} if level else {"degreeName": degree}),
+                }
     level_counts = Counter(
         values.get("educationLevel") for values in dated_schools.values()
     )
@@ -858,6 +887,9 @@ def enrich_layout_fields(
             if not active_education:
                 continue
             index, row = active_education
+            if fields := qualifications.get(line.offset):
+                _add(row, fields, f"education.{index}", source, evidence, line)
+                continue
             if label := _EDUCATION_LABEL.fullmatch(line.raw):
                 flush_education()
                 field = {
@@ -908,6 +940,8 @@ def enrich_layout_fields(
             )
         if active_education:
             index, row = active_education
+            if next_line and next_line.offset in qualifications:
+                values.pop("educationLevel", None)
             _add(row, values, f"education.{index}", source, evidence, line)
     flush_education()
 
@@ -1020,8 +1054,31 @@ def enrich_layout_fields(
                     title_line = combined
                     stacked_until = number + len(fragments) - 1
         organization = _ORGANIZATION.match(name)
+        # A brand or public institution need not have a legal company suffix.
+        # Require a dated heading and an adjacent job title on the same page.
+        position_line = None
+        if (
+            source.pages
+            and dates
+            and _EXPERIENCE_TITLE.fullmatch(name)
+            and number + 1 < len(work_lines)
+            and kind == "work"
+        ):
+            next_kind, following = work_lines[number + 1]
+            if (
+                next_kind == kind
+                and _POSITION_LINE.fullmatch(following.text)
+                and not study_header(name, following.text)
+                and not _POSITION_LINE.fullmatch(name)
+                and _body([line, following], source)
+                and not any(
+                    line.offset < end <= following.offset for _, end, _ in source.pages
+                )
+            ):
+                position_line = following
+                stacked_until = number + 1
         role_only = heading and _EXPERIENCE_TITLE.fullmatch(name)
-        if not organization and not role_only:
+        if not organization and not role_only and not position_line:
             if active and (
                 (pdf_work_body and not PDF_WATERMARK.fullmatch(line.text))
                 or _BULLET.match(line.text)
@@ -1035,7 +1092,7 @@ def enrich_layout_fields(
                 unstructured_lines.append(line)
             continue
         flush()
-        company = organization[1] if organization else None
+        company = name if position_line else organization[1] if organization else None
         tail = name[organization.end() :] if organization else ""
         period = parse_range(dates)
         if role_only and "startDate" not in period:
@@ -1044,7 +1101,7 @@ def enrich_layout_fields(
         anchor = "companyName" if company else "positionTitle"
         term = company or name
         values = {anchor: term}
-        pdf_work_body = bool(heading)
+        pdf_work_body = bool(heading or position_line)
         if (source.pages or heading) and (
             position := _PDF_POSITION_COLUMN.fullmatch(tail)
         ):
@@ -1055,6 +1112,15 @@ def enrich_layout_fields(
             continue
         matched_entry = True
         index, row = active
+        if position_line:
+            _add(
+                row,
+                {"positionTitle": position_line.raw},
+                f"work.{index}",
+                source,
+                evidence,
+                position_line,
+            )
         notes = _PAREN.findall(tail)
         if department := next(
             (note for note in notes if note.endswith(("部", "办公室", "中心"))), None

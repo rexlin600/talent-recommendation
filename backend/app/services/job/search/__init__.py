@@ -24,6 +24,7 @@ from app.services.job.portrait.occupational_target import _duties
 from app.services.job.search.archive import load
 from app.services.job.search.content import passage
 from app.services.job.search.content import render as render
+from app.services.recommendation.occupation_terms import TERM_FIELDS, job_terms
 from app.services.search.semantic_content import clause_spans
 
 _TERMS = nested(
@@ -62,6 +63,7 @@ _REQUIREMENT_FIELDS = {
     "use_rank": BOOL,
 }
 MAIN_PROPERTIES = {
+    **TERM_FIELDS,
     "basic": obj(
         employment_type=NUMBER,
         work_mode=NUMBER,
@@ -115,8 +117,6 @@ MAIN_PROPERTIES = {
     "portrait": obj(
         target_positions=LABEL,
         target_position_codes=KEY,
-        functions=LABEL,
-        function_codes=KEY,
         industries=LABEL,
         industry_codes=KEY,
         business=LABEL,
@@ -316,7 +316,6 @@ def build(doc, archive):
     portrait = {}
     for dimension, codes, kind in (
         ("target_positions", "target_position_codes", "role"),
-        ("functions", "function_codes", "function"),
         ("industries", "industry_codes", "industry"),
         ("business", "business_codes", "business_domain"),
     ):
@@ -392,10 +391,21 @@ def build(doc, archive):
 
 
 def project_many(conn, docs):
+    from app.services.recommendation.kb_projection import catalog
+
     result = {}
     for batch in batched(docs, 100):
         materials = load(conn, {key: docs[key] for key in batch})
-        result.update((key, build(docs[key], materials[key])) for key in batch)
+        for key in batch:
+            projection = build(docs[key], materials[key])
+            projection.update(
+                job_terms(
+                    projection,
+                    lambda kind: catalog(conn, kind),
+                    reviewed=materials[key].get("reviewed_directions", ()),
+                )
+            )
+            result[key] = projection
     return result
 
 

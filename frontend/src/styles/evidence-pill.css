@@ -1,0 +1,52 @@
+/* A label keeps its category when it appears in either detail drawer. */
+.evidence-pill {
+  --pill-ink: var(--candidate-teal);
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 6px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 4px 11px;
+  border: 1px solid color-mix(in srgb, var(--pill-ink) 32%, var(--paper));
+  border-radius: 1.2em;
+  background: color-mix(in srgb, var(--pill-ink) 11%, var(--paper));
+  color: var(--pill-ink);
+  font: inherit;
+  line-height: var(--line-height-compact);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.evidence-pill:is(
+  [data-label-kind='行业'],
+  [data-label-kind='企业所属行业'],
+  [data-label-kind='细分业务'],
+  [data-label-kind='方法']
+) {
+  --pill-ink: var(--candidate-blue);
+}
+.evidence-pill:is([data-label-kind='岗位'], [data-label-kind='渠道与市场']) {
+  --pill-ink: var(--candidate-green);
+}
+.evidence-pill:is([data-label-kind='技能'], [data-label-kind='实践记录'], [data-label-kind='客户场景']) {
+  --pill-ink: var(--candidate-purple);
+}
+.evidence-pill strong {
+  color: inherit;
+  font-weight: var(--font-weight-semibold);
+}
+.evidence-pill small {
+  color: color-mix(in srgb, var(--pill-ink) 74%, var(--ink));
+  font-size: var(--font-size-caption);
+}
+.evidence-pill:enabled {
+  cursor: pointer;
+}
+.evidence-pill:disabled {
+  opacity: 1;
+}
+.evidence-pill:hover:enabled,
+.evidence-pill[aria-expanded='true'] {
+  border-color: var(--pill-ink);
+  background: color-mix(in srgb, var(--pill-ink) 18%, var(--paper));
+}

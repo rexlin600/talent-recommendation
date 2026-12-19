@@ -62,7 +62,6 @@ _INDEX_MAPPING = {
 }
 _CATALOGS = {
     "industry",
-    "function",
     "position",
     "skill",
     "experience",
@@ -221,7 +220,6 @@ def published_labels_batch(connection, editions):
         signal.facet_code.in_(
             (
                 "ROLE.POSITION",
-                "ROLE.FUNCTION",
                 "INDUSTRY.EMPLOYER",
                 "INDUSTRY.BUSINESS",
                 "INDUSTRY.CUSTOMER",

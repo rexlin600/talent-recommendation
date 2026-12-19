@@ -28,11 +28,7 @@ def _context(unit):
 
 
 def passage(unit):
-    fields = (
-        ("role",)
-        if unit["kind"] == "project"
-        else ("position", "role", "function_name")
-    )
+    fields = ("role",) if unit["kind"] == "project" else ("position", "role")
     headings = (Item(clean(unit.get(key)), key) for key in fields)
     result = Passage(
         headings, [_tasks(unit, "activities"), _tasks(unit, "outcomes")], _context(unit)

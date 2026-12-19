@@ -36,6 +36,7 @@ class SourceText:
     html_observations: tuple[HtmlObservation, ...] = ()
     visual_header: bool = False
     extraction_complete: bool = True
+    pdf_layout_recovered: bool = False
 
     def evidence(self, key: str, quote: str, offset: int | None = None) -> EvidenceItem:
         position = self.value.find(quote) if offset is None else offset
@@ -194,6 +195,15 @@ def _html_document(markup: str) -> html.HtmlElement | None:
     for child in node.xpath(
         ".//head | .//script | .//style | .//noscript | .//template | .//iframe | .//object | .//svg | .//*[@hidden]"
     ):
+        # Keep the row type, never the SVG subtree or its text. This export
+        # uses the misspelt "shool" class on both school and date icons.
+        if (
+            child.tag == "svg"
+            and child.getparent().tag == "li"
+            and ("shool" in child.classes or "school" in child.classes)
+            and "hidden" not in child.attrib
+        ):
+            child.getparent().classes.add("summary-school-row")
         child.drop_tree()
     return node
 

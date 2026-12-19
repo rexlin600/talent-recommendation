@@ -54,7 +54,6 @@ const sections = {
       ['role_name', '角色'],
       ['industry_name', '行业'],
       ['employer_nature', '企业属性'],
-      ['function_name', '职能'],
       ['department_name', '部门'],
       ['work_city', '工作城市'],
       ['employment_type', '雇佣类型'],
@@ -76,7 +75,6 @@ const sections = {
       ['role_name', '角色'],
       ['industry_name', '行业'],
       ['employer_nature', '企业属性'],
-      ['function_name', '职能'],
     ],
     longFields: [
       ['responsibilities', '项目职责'],
@@ -93,7 +91,6 @@ const dictionaryTypes: Record<string, number> = {
   company_name: 10,
   position_title: 2,
   industry_name: 4,
-  function_name: 6,
 }
 const studyModes: Record<string, string> = { 是: '全日制', 否: '非全日制' }
 const educationAttributeFields: Record<string, string> = {
@@ -165,7 +162,7 @@ function displayField(
 ) {
   const candidates = tags.filter(tag => tag.tagType === dictionaryTypes[key])
   const exact = candidates.find(tag => tag.name === original)
-  const canUseSingleTag = !['industry_name', 'position_title', 'function_name'].includes(key)
+  const canUseSingleTag = !['industry_name', 'position_title'].includes(key)
   const standard =
     exact ??
     (canUseSingleTag && candidates.length === 1 && candidates[0]?.conceptCode ? candidates[0] : undefined)
@@ -212,9 +209,7 @@ const entries = computed(() => {
             )?.name
           : field === 'position_title' && occupation?.positionCode
             ? occupation.position
-            : field === 'function_name' && occupation?.functionCode
-              ? occupation.functionName
-              : undefined
+            : undefined
       return value && !item?.attributes?.some(attribute => attribute.kind === field)
         ? [displayField(field, label, value, tags, false, mappedName ?? undefined)]
         : []
@@ -367,7 +362,6 @@ const entries = computed(() => {
             v-if="!presentation && entry.occupation"
             :industries="entry.occupation.industryCandidates ?? []"
             :positions="entry.occupation.positionCandidates ?? []"
-            :functions="entry.occupation.functionCandidates ?? []"
             :skills="entry.occupation.skillCandidates ?? []"
             :show-pending-skill="kind === 'work' && !entry.occupation.skills.some(skill => skill.conceptCode)"
           />

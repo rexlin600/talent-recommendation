@@ -22,6 +22,7 @@ type SummaryRecord = Pick<
   | 'id'
   | 'fileName'
   | 'name'
+  | 'identityConflict'
   | 'age'
   | 'birthYear'
   | 'currentLocation'
@@ -111,6 +112,7 @@ const contacts = computed(() => (props.archiveProfile ?? props.row.profile)?.con
             <strong class="dossier-name" :data-resume-field="profile.name ? 'basic.0.name' : undefined">
               {{ profile.name || '档案摘要' }}
             </strong>
+            <span v-if="row.identityConflict" class="pending-name">姓名待核实</span>
             <div class="dossier-experience">
               <span class="dossier-work-years">工作年限 {{ workDuration }}</span>
               <slot name="identity-link" />
@@ -258,6 +260,11 @@ const contacts = computed(() => (props.archiveProfile ?? props.row.profile)?.con
 .dossier-name {
   color: var(--candidate-blue);
   overflow-wrap: anywhere;
+}
+.pending-name {
+  color: var(--candidate-orange);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-semibold);
 }
 .resume-dossier-summary {
   min-width: 0;

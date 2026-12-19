@@ -57,6 +57,7 @@ class JobImportTests(unittest.TestCase):
     def setUp(self):
         settings = Settings(
             database_url=os.environ["RESUME_WORKFLOW_TEST_URL"],
+            recommendation_es_prefix=None,
             job_parser_cloud_enabled=False,
         )
         local = Settings().require_database_url()

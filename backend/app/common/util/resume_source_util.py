@@ -9,7 +9,11 @@ from app.common.util.resume_contact_mask import ResumeContactMask
 from app.common.util.resume_demographics import HTML_GENDER_ICON_LOCATION
 from app.common.util.resume_file_util import SourceText
 from app.common.util.resume_mapping_util import map_local_profile
-from app.common.util.resume_profile_util import _contact_evidence, redact_resume_text
+from app.common.util.resume_profile_util import (
+    _contact_evidence,
+    contact_number_evidence,
+    redact_resume_text,
+)
 from app.exception.resume_errors import ParseFailure
 from app.schemas.resume.profile import Contact
 from app.schemas.resume.response import EvidenceItem, SourceEvidence
@@ -152,6 +156,7 @@ def _recover_contact_quote(
     fragments: Iterator[str],
     contacts: list[Contact],
     secrets: tuple[str, ...],
+    numbers: tuple[set[str], set[str]],
 ) -> str | None:
     if (
         candidate
@@ -161,15 +166,15 @@ def _recover_contact_quote(
             or item.location == candidate.location
         )
         and redact_resume_text(candidate.quote, secrets) == item.quote
-        and _contact_evidence(contacts, [index], candidate.quote)
+        and _contact_evidence(contacts, [index], candidate.quote, numbers)
     ):
         return candidate.quote
     return _unique_fragment(
         fragment
         for fragment in fragments
-        if _contact_evidence(contacts, [index], fragment)
+        if _contact_evidence(contacts, [index], fragment, numbers)
         and sum(
-            _contact_evidence(contacts, [str(other)], fragment)
+            _contact_evidence(contacts, [str(other)], fragment, numbers)
             for other in range(len(contacts))
         )
         == 1
@@ -203,6 +208,7 @@ def recover_source_quotes(
         )
         else {}
     )
+    numbers = contact_number_evidence(raw) if contacts else (set(), set())
     result = []
     for item in evidence:
         quote = item.quote
@@ -217,6 +223,7 @@ def recover_source_quotes(
                     fragments,
                     contacts,
                     secrets,
+                    numbers,
                 )
             else:
                 quote = _unique_fragment(fragments)

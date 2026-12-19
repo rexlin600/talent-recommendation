@@ -18,10 +18,7 @@ const facts = computed(() => {
   ].filter(Boolean)
 })
 const expectation = computed(() =>
-  [
-    summary.value?.expectedTitle || summary.value?.expectedFunction,
-    summary.value?.expectedCity?.replaceAll('/', ' '),
-  ]
+  [summary.value?.expectedTitle, summary.value?.expectedCity?.replaceAll('/', ' ')]
     .filter(Boolean)
     .join('　'),
 )

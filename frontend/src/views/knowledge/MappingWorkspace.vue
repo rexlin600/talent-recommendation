@@ -492,11 +492,17 @@ function pageLabel(page: number, total: number, size: number) {
               </tr>
             </thead>
             <tbody>
-              <tr v-for="item in occurrences.list" :key="item.id" :data-occurrence-id="item.id" @click="selectRowControl">
+              <tr
+                v-for="item in occurrences.list"
+                :key="item.id"
+                :data-occurrence-id="item.id"
+                @click="selectRowControl"
+              >
                 <td v-if="view === 'term'">
                   <input
                     type="checkbox"
-                    data-row-select :aria-label="'选择 ' + item.original + ' · ' + item.id"
+                    data-row-select
+                    :aria-label="'选择 ' + item.original + ' · ' + item.id"
                     :checked="selectedIds.has(item.id)"
                     :disabled="
                       !item.editable ||
@@ -983,12 +989,7 @@ function pageLabel(page: number, total: number, size: number) {
 ) {
   --catalog-color: var(--candidate-purple);
 }
-.catalog-name:is(
-  [data-catalog='company'],
-  [data-catalog='industry'],
-  [data-catalog='function'],
-  [data-catalog='position']
-) {
+.catalog-name:is([data-catalog='company'], [data-catalog='industry'], [data-catalog='position']) {
   --catalog-color: var(--candidate-teal);
 }
 .context-text {

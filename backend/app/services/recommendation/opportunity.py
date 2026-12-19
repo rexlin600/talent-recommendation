@@ -263,7 +263,6 @@ def _published_offerings(conditions):
 def _intent_dimensions(intent):
     fields = {
         "岗位": intent.role,
-        "职能": intent.function,
         "行业": intent.industry,
         "地点": intent.location,
         "用工类型": None if intent.work_type == 4 else intent.work_type,

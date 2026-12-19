@@ -31,8 +31,8 @@ _DATED = _ROW | _properties(
 )
 _EXPERIENCE = _DATED | _properties(
     long="company_id",
-    name="company_name position_title role_name industry_name function_name",
-    keyword="position_concept_code industry_concept_code function_concept_code",
+    name="company_name position_title role_name industry_name",
+    keyword="position_concept_code industry_concept_code",
     text="responsibilities",
 )
 
@@ -69,9 +69,9 @@ SECTIONS = {
             integer="is_primary expected_job_type salary_period salary_months notice_period_days "
             "night_shift_acceptance rotating_shift_acceptance travel_acceptance "
             "on_site_assignment_acceptance max_travel_days_per_month",
-            name="expected_title expected_city expected_city_raw expected_industry expected_function",
+            name="expected_title expected_city expected_city_raw expected_industry",
             keyword="expected_city_code expected_position_concept_code expected_industry_concept_code "
-            "expected_function_concept_code preference salary_currency",
+            "preference salary_currency",
             money="salary_min salary_max",
             text="work_arrangement preference_note salary_text",
             date="available_on reported_on",

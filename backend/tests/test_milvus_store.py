@@ -24,7 +24,11 @@ def segment(**fields):
 
 class MilvusContract(unittest.TestCase):
     def setUp(self):
-        self.cfg = Settings(_env_file=None, dashscope_embedding_dimension=2)
+        # Importing pymilvus can load .env into the process. This fixture
+        # exercises changing remote models, even on a local-BGE workstation.
+        self.cfg = Settings(
+            _env_file=None, dashscope_embedding_dimension=2, vector_local_bge_dir=None
+        )
         self.store = VectorStore(self.cfg)
         self.store._client = self.client = Mock()
 

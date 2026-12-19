@@ -133,7 +133,7 @@ def replay_bound_jobs(c):
         JOIN job_portrait_requirement r ON r.job_profile_id=p.id AND r.portrait_token=p.change_token
         JOIN job_portrait_requirement_term t ON t.requirement_id=r.id
         WHERE p.state=3 AND p.is_deleted=0 AND r.enabled=1 AND r.is_deleted=0 AND t.is_deleted=0
-          AND t.catalog IN ('skill','function','industry','position')
+          AND t.catalog IN ('skill','industry','position')
           AND COALESCE(t.concept_ref,t.concept_code) IS NOT NULL
           AND NOT EXISTS (
               SELECT 1 FROM ops_kb_mapping_occurrence o

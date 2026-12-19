@@ -7,8 +7,38 @@ from app.core.search.events import changed
 from app.dao.job.requirements import read_job_requirements_version
 from app.exception.error_codes import ErrorCode
 from app.exception.errors import BusinessError
+from app.models.job import job_basic, job_duty, job_work_content
 from app.models.job import job_recommend_policy as table
 from app.services.job.portrait.scoring import digest, score_policy
+
+
+def duty_lines(conn, job_id, rows):
+    """Use the same adopted source, section boundaries and privacy rules as publication."""
+    from app.common.util.search_document import Redactor
+    from app.services.job.search import _duties_by_source
+
+    archive = {}
+    for name, table_ in (
+        ("basic", job_basic),
+        ("duty", job_duty),
+        ("content", job_work_content),
+    ):
+        archive[name] = (
+            one(
+                conn,
+                select(table_).where(
+                    table_.c.job_id == job_id, table_.c.is_deleted == 0
+                ),
+            )
+            or {}
+        )
+    title = archive["basic"].get("title")
+    roles = {r["label"] for r in rows if r["kind"] == "role"} | {title}
+    scrub = Redactor([archive["basic"].get("company_name")]).scrub
+    return [
+        dict(line, job_title=scrub(title) or "")
+        for line in _duties_by_source(archive, title, roles, scrub)
+    ]
 
 
 def latest(conn, job_id):
@@ -20,6 +50,30 @@ def latest(conn, job_id):
         .order_by(c.policy_version.desc())
         .limit(1),
     )
+
+
+def previous_allocations(conn, job_id):
+    """Find the last confirmed split even after several pending rebinds."""
+    c = table.c
+    prior = one(
+        conn,
+        select(c.match_points, c["items"])
+        .where(
+            c.job_id == job_id,
+            c.is_deleted == 0,
+            c.policy_mode == "custom",
+            c.state == "active",
+        )
+        .order_by(c.policy_version.desc())
+        .limit(1),
+    )
+    if not prior:
+        return []
+    items = prior["items"]
+    result = []
+    if not any(i["tier"] == "core" for i in items):
+        result.append({"label": "原岗位匹配度", "points": prior["match_points"]})
+    return [*result, *({"label": i["label"], "points": i["points"]} for i in items)]
 
 
 def _append(
@@ -63,7 +117,12 @@ def rebind(conn, job_id, profile_id, token, facts_token, actor):
     if not prior or prior["portrait_token"] == token:
         return
     rows = read_job_requirements_version(conn, profile_id, token)
-    new = score_policy(rows, prior, version=prior["policy_version"] + 1)
+    new = score_policy(
+        rows,
+        prior,
+        duties=duty_lines(conn, job_id, rows),
+        version=prior["policy_version"] + 1,
+    )
     _append(
         conn,
         job_id,
@@ -114,6 +173,15 @@ def save(conn, job_id, profile, body, actor):
             prior,
             version=version + 1,
             match_points=body.match_points,
+            duties=duty_lines(conn, job_id, rows),
+            checks={
+                item.requirement_id: item.check.model_dump(mode="json")
+                if item.check
+                else None
+                for item in body.items
+                if item.requirement_id.startswith("core-")
+                and "check" in item.model_fields_set
+            },
             assignments={item.requirement_id: item.points for item in body.items},
         )
     except ValueError as e:

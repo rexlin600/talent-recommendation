@@ -3,11 +3,13 @@
 import json
 import logging
 from collections import Counter, defaultdict
+from dataclasses import replace
 from time import time_ns
 
 from sqlalchemy import select, text, update
 
 from app.common.util.resume_crypto_util import ResumeCrypto
+from app.common.util.resume_text_util import resume_lookup_key
 from app.dao.job.portrait import JobPortraitDAO
 from app.dao.knowledge.catalog import current_lexicon_version
 from app.dao.resume.archive import ResumeDAO
@@ -27,10 +29,20 @@ from app.services.knowledge.mapping_catalog import (
     create_term,
     resolve_target,
 )
+from app.services.knowledge.occupational_terms import (
+    compatible_skill_name,
+    component_path,
+    same_skill_spelling,
+)
 from app.services.knowledge.ops_occurrence import sync as sync_operations
+from app.services.knowledge.review_context import evidence_context
 from app.services.knowledge.skill_review import current_skill_sources
-from app.services.knowledge.source_review_routing import has_manual_edit_protection
+from app.services.knowledge.source_review_routing import (
+    automatic_mention,
+    has_manual_edit_protection,
+)
 from app.services.knowledge.term_groups import ACTOR, _business
+from app.services.knowledge.vocabulary import structural_noise
 from app.services.resume.dictionary import _links
 from app.services.resume.mapping_index import occurrence_values
 
@@ -62,6 +74,10 @@ def set_archive(c, s, item, target, expected):
     )
     if not actual or actual["source_hash"] != item["source_hash"]:
         raise Stale("原始字段变化")
+    if component_path(item["path"]):
+        # Each direction has its own scoped reference. A scalar cannot represent
+        # all of them and must not accidentally become the last reviewed item.
+        return
     link = next(l for l in _links(profile) if l.path == item["path"])
     parts = link.path.split(".")
     table = resume_basic if parts[0] == "basic" else _COLLECTION_TABLES[parts[0]]
@@ -139,6 +155,7 @@ def _locked_inputs(c, decisions):
         r.id: r
         for _, _, r in _business(c, [r.id for r in evidence if not r.draft], lock=True)
     }
+    sources = evidence_context(c, [d.term for d in decisions], lock=True)
     if any(r.draft for r in evidence):
         src = current_skill_sources(c)
         valid = {
@@ -148,7 +165,11 @@ def _locked_inputs(c, decisions):
                 r.source_hash,
                 r.status,
             )
-            for r in c.execute(select(src).where(src.c.occurrence_id.in_(ids)))
+            for r in c.execute(
+                select(src)
+                .join(occ, occ.c.id == src.c.occurrence_id)
+                .where(src.c.occurrence_id.in_(ids), automatic_mention())
+            )
         }
         for r in evidence:
             if r.draft and valid.get(r.id) == (r.draft, r.version, r.hash, r.status):
@@ -158,7 +179,11 @@ def _locked_inputs(c, decisions):
         for i in c.execute(
             select(occ)
             .where(
-                occ.c.id.in_(ids), occ.c.is_active.is_(True), occ.c.review_id.is_(None)
+                occ.c.id.in_(ids),
+                occ.c.is_active.is_(True),
+                occ.c.review_id.is_(None),
+                occ.c.mapping_method.is_distinct_from("manual"),
+                occ.c.decision_source.is_distinct_from("manual"),
             )
             .order_by(occ.c.id)
             .with_for_update()
@@ -167,7 +192,8 @@ def _locked_inputs(c, decisions):
     return {
         r.id: locked[r.id]
         for r in evidence
-        if current.get(r.id) == r
+        if current.get(r.id) is not None
+        and replace(current[r.id], **sources.get(r.id, {})) == r
         and r.id in locked
         and locked[r.id]["source_hash"] == r.hash
         and locked[r.id]["status"] == r.status
@@ -200,10 +226,57 @@ def _term(c, settings, decision, live, revision):
         target = v.target
         note = v.reason
         q = [set(r.qualifiers) for r in a.rows]
+        if a.method == "literal" and cat == "skill":
+            # Recheck the exact spelling under the catalog writer lock.
+            skill = CATALOGS["skill"].table.c
+            label, kind, aliases = c.execute(
+                select(skill.concept_name, skill.skill_kind, skill.aliases).where(
+                    skill.concept_code == target,
+                    skill.is_deleted == 0,
+                    skill.state == 1,
+                )
+            ).one()
+            if term.word not in {
+                resume_lookup_key(v)
+                for v in (label, *(aliases or ()))
+                if isinstance(v, str)
+            } or not all(
+                same_skill_spelling(term.word, label, kind, choices) for choices in q
+            ):
+                raise Stale("技能规范名或类别发生变化")
+            q = [{kind}]
         drafts = {r.draft for r in a.rows if r.draft}
+        if (
+            cat == "skill"
+            and a.method == "judge"
+            and all(r.draft and r.relation == "mention" for r in a.rows)
+        ):
+            kind = v.kind
+            if target:
+                skill = CATALOGS["skill"].table.c
+                kind = c.scalar(
+                    select(skill.skill_kind).where(
+                        skill.concept_code == target,
+                        skill.state == 1,
+                        skill.is_deleted == 0,
+                    )
+                )
+            if kind and all(
+                compatible_skill_name(term.label, kind, choices) for choices in q
+            ):
+                q = [{kind}]
         if action == "ALIAS":
             action = "BIND"
-        if action == "IGNORE":
+        if action == "IGNORE" and not (
+            a.method == "rule"
+            and (
+                structural_noise(cat, term.word)
+                or cat == "position"
+                and decision.position_label
+                and structural_noise(cat, resume_lookup_key(decision.position_label))
+            )
+            and all(r.relation != "hard" for r in a.rows)
+        ):
             # Model agreement alone cannot discard a plausible requirement/skill.
             action = "UNCERTAIN"
             note = "请核实这段原文是否确实没有独立含义"
@@ -213,7 +286,15 @@ def _term(c, settings, decision, live, revision):
         if action == "CREATE":
             if created is None:
                 created = create_term(
-                    c, cat, NewTerm(label=term.label, qualifier=v.kind), q, ACTOR
+                    c,
+                    cat,
+                    NewTerm(
+                        label=decision.position_label or term.label,
+                        qualifier=v.kind,
+                        industry_codes=list(decision.industry_codes) or None,
+                    ),
+                    q,
+                    ACTOR,
                 )
                 counts["created"] += 1
                 if cat == "skill":
@@ -232,14 +313,6 @@ def _term(c, settings, decision, live, revision):
             resolve_target(c, cat, target, q)
         if action == "UNCERTAIN":
             target = None
-        for code in drafts:
-            if action == "BIND" and a.method == "rule":
-                c.execute(
-                    text(
-                        "UPDATE kb_skill SET state=2,updated_by=:actor WHERE concept_code=:code AND state=3 AND is_deleted=0"
-                    ),
-                    {"actor": ACTOR, "code": code},
-                )
         outcome = (
             suggestion(term, a)
             if action == "UNCERTAIN"
@@ -311,6 +384,21 @@ def _term(c, settings, decision, live, revision):
             touched.append(r.id)
             counts[status] += 1
         sync_operations(c, ids=touched, actor=ACTOR, applied=applied)
+        if action == "BIND" and a.method == "rule":
+            for code in sorted(drafts):
+                # A local decision cannot retire another sense's pending draft.
+                c.execute(
+                    text("""
+                    UPDATE kb_skill SET state=2, updated_by=:actor
+                    WHERE concept_code=:code AND state=3 AND is_deleted=0
+                    AND NOT EXISTS (
+                      SELECT 1 FROM ops_kb_mapping_occurrence
+                      WHERE catalog='skill' AND path=:path AND is_active=1
+                        AND status NOT IN ('mapped','ignored')
+                    )
+                    """),
+                    {"actor": ACTOR, "code": code, "path": "mention." + code},
+                )
     return counts, jobs, people
 
 

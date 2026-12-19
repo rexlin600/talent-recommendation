@@ -19,7 +19,7 @@ import ManagementPage from '../../components/management/ManagementPage.vue'
 import RecordTable from '../../components/management/RecordTable.vue'
 import type { FilterField } from '../../components/management/useRegister'
 import { isTalentExampleView } from '../../router/workspaces'
-import { focusResumeTarget, resumeEducationLabel } from '../resumes/resumePresentation'
+import { focusResumeTarget, linkedTalentLabel, resumeEducationLabel } from '../resumes/resumePresentation'
 import TalentArchive from './TalentArchive.vue'
 import TalentListIdentity from './TalentListIdentity.vue'
 import TalentRiskTags from './TalentRiskTags.vue'
@@ -233,11 +233,10 @@ watch(
     :aria-busy="busy"
   >
     <template #actions>
-      <RouterLink class="register-button" :to="{ name: 'talents', query: { view: 'examples' } }"
-        >本地示例</RouterLink
-      >
-      <RouterLink class="register-button primary" :to="{ name: 'resumes', query: { status: '已入库' } }"
-        ><Link aria-hidden="true" />查看已入库简历</RouterLink
+      <RouterLink
+        class="register-button primary"
+        :to="{ name: 'resumes', query: { status: linkedTalentLabel } }"
+        ><Link aria-hidden="true" />查看已关联简历</RouterLink
       >
     </template>
     <div v-if="error" class="register-warning" role="alert">

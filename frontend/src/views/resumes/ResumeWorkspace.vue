@@ -35,9 +35,12 @@ import ResumeBatchPanel from './ResumeBatchPanel.vue'
 import ResumeDetail from './ResumeDetail.vue'
 import {
   formatResumePeriod,
+  linkedTalentLabel,
+  pendingIdentityLabel,
   resumeConstructionPathLabel,
   resumeEducationLabel,
   resumeLocationLabel,
+  resumeStatusLabel,
 } from './resumePresentation'
 
 const route = useRoute()
@@ -64,8 +67,15 @@ const detailAction = computed(() => {
   const action = route.query.action
   return action === 'edit' || action === 'source' ? action : undefined
 })
-const stateOptions = [1, 2, 3, 4] as const
+const stateOptions = [
+  { value: '1', label: resumeStatusLabels[1] },
+  { value: '2', label: resumeStatusLabels[2] },
+  { value: '3', label: linkedTalentLabel, icon: StarFilled },
+  { value: pendingIdentityLabel, label: pendingIdentityLabel },
+  { value: '4', label: resumeStatusLabels[4] },
+]
 const legacyStatusQueries = new Map<string, ResumeStatus>([
+  ['已入库', 3],
   ['已解析', 3],
   ['待复核', 3],
   ['无效', 4],
@@ -87,8 +97,8 @@ const quick: FilterField[] = [
     key: 'ownership',
     label: '人才归属',
     placeholder: '全部归属',
-    options: ['未关联人才', '已关联人才'],
-    hint: '仅筛选已入库简历',
+    options: [pendingIdentityLabel, linkedTalentLabel],
+    hint: '仅筛选解析成功的简历',
   },
 ]
 const advanced: FilterField[] = [
@@ -104,7 +114,7 @@ const columns = [
   { key: 'location', label: '所在地', width: 98, minWidth: 76 },
   { key: 'source', label: '来源渠道', width: 92, minWidth: 84 },
   { key: 'work', label: '工作经历', width: 338, minWidth: 248, grow: true },
-  { key: 'status', label: '简历状态', width: 98, minWidth: 90, required: true },
+  { key: 'status', label: '简历状态', width: 112, minWidth: 112, required: true },
   { key: 'createdAt', label: '接入时间', width: 98, minWidth: 90 },
   { key: 'completedAt', label: '解析时间', width: 98, minWidth: 90 },
   { key: 'consumption', label: '消耗', width: 224, minWidth: 210 },
@@ -113,14 +123,15 @@ const columns = [
 
 const options = computed(() => {
   const counts = result.value?.statusCounts ?? {}
+  const pending = result.value?.identityReviewPendingCount ?? 0
+  const byTab: Record<string, number> = {
+    ...counts,
+    3: (counts[3] ?? 0) - pending,
+    [pendingIdentityLabel]: pending,
+  }
   return [
     { value: '', label: '全部简历', count: Object.values(counts).reduce((total, count) => total + count, 0) },
-    ...stateOptions.map(status => ({
-      value: String(status),
-      label: resumeStatusLabels[status],
-      count: counts[status] ?? 0,
-      icon: status === 3 ? StarFilled : undefined,
-    })),
+    ...stateOptions.map(option => ({ ...option, count: byTab[option.value] ?? 0 })),
   ]
 })
 const requestFilters = (): ResumeSearch => {
@@ -131,9 +142,10 @@ const requestFilters = (): ResumeSearch => {
     pageNo: page.value,
     pageSize: pageSize.value,
     q: value.query,
-    status: tab.value ? (Number(tab.value) as ResumeStatus) : undefined,
+    status: tab.value && tab.value !== pendingIdentityLabel ? (Number(tab.value) as ResumeStatus) : undefined,
+    identityReviewPending: tab.value === pendingIdentityLabel ? true : tab.value === '3' ? false : undefined,
     channelCode: resumeChannels.find(channel => channel.label === value.source)?.value,
-    talentLinked: value.ownership ? value.ownership === '已关联人才' : undefined,
+    talentLinked: value.ownership ? value.ownership === linkedTalentLabel : undefined,
     educationLevel: degree >= 0 ? degree + 1 : undefined,
     minWorkYears: value.years ? Number(value.years) : undefined,
     city: value.city,
@@ -176,27 +188,39 @@ async function load(quiet = false) {
   }
 }
 
+function selectTab(value: string) {
+  tab.value = value
+  void router.replace({ name: 'resumes', query: { ...route.query, status: value || undefined } })
+}
+
+function applyFilters(next: Record<string, string>) {
+  if ((next.ownership || '') !== (filter.value.ownership || ''))
+    selectTab(next.ownership === linkedTalentLabel ? '3' : next.ownership || '')
+  filter.value = next
+}
+
 watch(
   () => route.query.status,
   value => {
-    if (typeof value !== 'string') return
-    const status =
-      stateOptions.find(option => String(option) === value || resumeStatusLabels[option] === value) ??
-      legacyStatusQueries.get(value)
-    if (status) tab.value = String(status)
+    const status = typeof value === 'string' ? value : ''
+    tab.value =
+      stateOptions.find(option => option.value === status || option.label === status)?.value ??
+      legacyStatusQueries.get(status)?.toString() ??
+      ''
   },
   { immediate: true },
 )
-watch(
-  () => filter.value.ownership,
-  value => {
-    if (!value) {
-      hiddenReparses.clear()
-      reparseRequest?.abort()
-    }
-    if (value && tab.value && tab.value !== '3') tab.value = '3'
-  },
-)
+watch(tab, value => {
+  const owner = filter.value.ownership
+  if (owner && stateOptions.find(option => option.value === value)?.label !== owner)
+    filter.value = { ...filter.value, ownership: '' }
+})
+const hidesReparses = computed(() => tab.value === pendingIdentityLabel || Boolean(filter.value.ownership))
+watch(hidesReparses, hidden => {
+  if (hidden) return
+  hiddenReparses.clear()
+  reparseRequest?.abort()
+})
 watch([tab, filter, pageSize], () => {
   page.value = 1
 })
@@ -209,7 +233,7 @@ watch(
 )
 
 function resumeChanged(id: string, status: ResumeStatus) {
-  if (filter.value.ownership && (status === 1 || status === 2)) hiddenReparses.add(id)
+  if (hidesReparses.value && (status === 1 || status === 2)) hiddenReparses.add(id)
   else hiddenReparses.delete(id)
   void load()
 }
@@ -333,7 +357,8 @@ async function closeBatches() {
 <template>
   <ManagementPage
     class="record-workspace resume-workspace"
-    v-model="tab"
+    :model-value="tab"
+    @update:model-value="selectTab"
     title="简历管理"
     :tabs="options"
     :show-storage-status="false"
@@ -351,7 +376,8 @@ async function closeBatches() {
       {{ error }}<button class="text-button" type="button" @click="load()">重新读取</button>
     </div>
     <FilterBar
-      v-model="filter"
+      :model-value="filter"
+      @update:model-value="applyFilters"
       :quick="quick"
       :advanced="advanced"
       quick-date-range
@@ -392,14 +418,19 @@ async function closeBatches() {
           :total="row.workCount"
         />
         <div v-else-if="column === 'status'" class="cell-block">
-          <RecordStatus :status="resumeStatusLabels[row.status]" />
+          <RecordStatus :status="resumeStatusLabel(row.status, row.identityReviewPending)" />
+          <span v-if="row.identityConflict" class="identity-conflict-label">
+            {{ row.identityConflict.label }}
+          </span>
+          <small v-else-if="row.identityReviewPending && row.identityReviewHint">
+            {{ row.identityReviewHint }}
+          </small>
           <span v-if="row.issue?.trim()" class="resume-list-issue" :title="row.issue.trim()">
             {{ row.issue.trim() }}
           </span>
           <small v-if="row.talentConstructionPath">
             {{ resumeConstructionPathLabel(row.talentConstructionPath, row.talentOutcome) }}
           </small>
-          <small v-else-if="row.status === 3">未关联人才</small>
         </div>
         <RecordTime v-else-if="column === 'createdAt'" :value="row.createdAt" />
         <RecordTime v-else-if="column === 'completedAt'" :value="row.parsedAt ?? ''" />
@@ -463,6 +494,15 @@ async function closeBatches() {
 </template>
 
 <style scoped>
+.identity-conflict-label {
+  padding: 2px 4px;
+  border-radius: 4px;
+  color: var(--candidate-orange);
+  background: color-mix(in srgb, var(--candidate-orange) 12%, var(--paper));
+  font-size: var(--font-size-record-note);
+  font-weight: var(--font-weight-semibold);
+  overflow-wrap: anywhere;
+}
 .resume-list-issue {
   max-inline-size: 100%;
   overflow: hidden;

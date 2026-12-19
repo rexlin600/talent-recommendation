@@ -42,7 +42,7 @@ export const jobDetailCards: {
 }[] = [
   {
     key: 'position',
-    title: sharedTitle('position_function'),
+    title: sharedTitle('position'),
     subsections: [
       { chapters: ['duties'] },
       { chapters: ['work-content'] },

@@ -64,7 +64,6 @@ def reviewed_task(name, description):
 
 _RELEVANT = {
     "role",
-    "function",
     "business_domain",
     "industry",
     "experience",

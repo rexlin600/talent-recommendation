@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Protocol
 from urllib.parse import urlsplit
 
 from app.common.util.credential_privacy import mask_credential_identifiers
+from app.common.util.resume_disclosures import language_values, unsafe_statement
 from app.common.util.resume_text_util import resume_lookup_key, resume_text
 
 if TYPE_CHECKING:
@@ -432,7 +433,19 @@ def _new_entries(tag: MappingTag) -> list[_Entry]:
         value = part.strip()
         if not value:
             continue
+        if group == "languages" and unsafe_statement(value):
+            continue
         value, details = _qualifying_name(value, group)
+        if group == "languages":
+            if language := language_values(value):
+                value = language.pop("languageName")
+                details.update(language)
+                if level := details.get("proficiencyText"):
+                    details.update(_proficiency(level, group, grade=True))
+            elif not re.fullmatch(
+                r"[A-Za-z][A-Za-z -]{1,40}|[\u3400-\u9fff]{1,6}[话文]", value
+            ):
+                continue
         if group == "certificates":
             value = mask_credential_identifiers(value)
         entry = _Entry()

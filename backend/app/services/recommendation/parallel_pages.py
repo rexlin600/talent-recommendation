@@ -24,10 +24,11 @@ def _candidate(doc, owner, position, entry):
             "required": False,
             "use_rank": True,
             "use": "ranking",
-            "state": item["state"],
+            "state": "unknown" if item["state"] == "conflict" else item["state"],
             "observation": item["reason"],
         }
         for item in detail["items"]
+        if item["tier"] != "core"
     ]
     return RecommendationCandidate(
         talent_id=str(owner),
@@ -45,44 +46,6 @@ def _candidate(doc, owner, position, entry):
     )
 
 
-def _excerpts(store, response, people):
-    """Resolve only the current page. Never place candidate passages in a receipt."""
-    ids = [item.talent_id for item in response.items]
-    if not ids:
-        return
-    docs = es_windows._mget(
-        store,
-        store.talents,
-        ids,
-        fields=[*es_windows._VISIBILITY_FIELDS, "source_key", "evidence_passages"],
-    )
-    for item in response.items:
-        person = docs.get(item.talent_id)
-        previous = people[int(item.talent_id)]
-        if (
-            not es_windows._is_current(
-                person,
-                {"talent_id": item.talent_id, "profile_version": item.profile_version},
-                store.today,
-            )
-            or person.get("source_key") != previous["evidence_version"]
-            or person.get("proof_key") != previous["proof_key"]
-        ):
-            raise run_cache.conflict()
-        refs = {p["passage_id"]: p for p in person.get("evidence_passages", ())}
-        for verdict in (item.score_breakdown, *item.score_breakdown.items):
-            for ref in verdict.evidence_refs:
-                if ref.passage_id:
-                    p = refs.get(ref.passage_id)
-                    if (
-                        not p
-                        or p["scope_key"] != ref.scope_key
-                        or p["revision"] != ref.revision
-                    ):
-                        raise run_cache.conflict()
-                    ref.excerpt = p["text"]
-
-
 def _page(store, doc, request, cache, batch, deps):
     if (
         not batch
@@ -92,9 +55,11 @@ def _page(store, doc, request, cache, batch, deps):
         raise run_cache.conflict()
     people = batch["people"]
     order = batch["ordered"][:DISPLAY_LIMIT]
-    page_no = min(request.page_no, 1 + max(0, len(order) - 1) // request.page_size)
+    paged = batch.get("page_start") is not None
+    total = batch["count"] if paged else len(order)
+    page_no = min(request.page_no, 1 + max(0, total - 1) // request.page_size)
     start = (page_no - 1) * request.page_size
-    page = order[start : start + request.page_size]
+    page = order if paged else order[start : start + request.page_size]
     response = LiveRecommendationPage(
         id="1",
         run_id=batch["run_id"],
@@ -105,11 +70,12 @@ def _page(store, doc, request, cache, batch, deps):
         policy_version=doc["policy_version"],
         score_policy=doc["score_policy"],
         items=[_candidate(doc, i, n, people[i]) for n, i in enumerate(page, start + 1)],
-        total=len(order),
+        total=total,
+        content_rev=batch.get("content_rev"),
         size=request.page_size,
         page_no=page_no,
         page_size=request.page_size,
-        has_more=start + len(page) < len(order),
+        has_more=start + len(page) < total,
         scan_complete=batch["complete"],
         can_refill=False,
         facet_version=doc.get("facet_version"),
@@ -122,9 +88,12 @@ def _page(store, doc, request, cache, batch, deps):
         funnel=batch["funnel"],
     )
     es_windows.save_window(
-        store, doc, response, proof_keys={i: people[i]["proof_key"] for i in page}
+        store,
+        doc,
+        response,
+        proof_keys={i: people[i]["proof_key"] for i in page},
+        evidence_versions={i: people[i]["evidence_version"] for i in page},
     )
-    _excerpts(store, response, people)
     if cache.current_id() != batch["run_id"] or withdrawals.blocked(
         store.settings
     ).intersection(people):
@@ -144,7 +113,12 @@ def live(store, job_id, request):
     doc = es_jobs.require_job(store, job_id)
     if not valid_plan(doc):
         raise run_cache.conflict()
-    with run_cache.connect(store.settings, job_id) as cache:
+    with run_cache.for_store(store, doc) as cache:
+        if getattr(store, "fact_engine", None):
+            row = cache.usable(_excluded(store, job_id))
+            if not row or row["request_key"] != request.run_id:
+                raise run_cache.conflict()
+            return _visible_page(store, doc, request, cache, row)
         if request.run_id != cache.current_id():
             raise run_cache.conflict()
         return _page(
@@ -155,6 +129,80 @@ def live(store, job_id, request):
             cache.batch(request.run_id),
             _dependencies(store, doc),
         )
+
+
+def review_candidates(store, job_id, request):
+    require_rollout(store.settings, job_id)
+    doc = es_jobs.require_job(store, job_id)
+    if not valid_plan(doc) or not getattr(store, "fact_engine", None):
+        raise run_cache.conflict()
+    with run_cache.for_store(store, doc) as cache:
+        row = cache.usable(_excluded(store, job_id))
+        if not row or row["request_key"] != request.run_id:
+            raise run_cache.conflict()
+        batch = cache.batch(request.run_id, request=request, row=row, review=True)
+        if not batch:
+            raise run_cache.conflict()
+        overall = batch["funnel"]["overall"]
+        total = overall.get("missing_core", 0) + overall.get("incomplete", 0)
+        people = batch["people"]
+        cards = [_candidate(doc, k, n, p) for n, (k, p) in enumerate(people.items(), 1)]
+        es_windows.validate_review(store, doc, cards, people)
+        if cache.current_id() != request.run_id or withdrawals.blocked(
+            store.settings
+        ).intersection(people):
+            raise run_cache.conflict()
+        results = []
+        for card in cards:
+            groups = people[int(card.talent_id)]["decision"]["open_groups"]
+            results.append(
+                {
+                    "talent_id": card.talent_id,
+                    "display_name": card.display_name,
+                    "status": card.score_breakdown.status,
+                    "reason": card.reason,
+                    "items": [
+                        item
+                        for item in card.score_breakdown.items
+                        if item.tier == "core" and str(item.key_group) in groups
+                    ],
+                }
+            )
+        return results, total
+
+
+def _excluded(store, job_id):
+    return es_windows.excluded_ids(store, job_id) | withdrawals.blocked(store.settings)
+
+
+def _visible_page(store, doc, request, cache, row):
+    batch = cache.batch(row["request_key"], request=request, row=row)
+    if not batch:
+        raise run_cache.conflict()
+    return _page(store, doc, request, cache, batch, batch["deps"])
+
+
+def _select_window(store, doc, request, cache, context):
+    poll = request.mode == "poll"
+    if poll:
+        state = cache.status(request.run_id)
+        if not state:
+            raise run_cache.conflict()
+        if state["progress"]["status"] == "running":
+            return RecommendationSelection(**context, calculation=state["progress"])
+    current = cache.usable(_excluded(store, doc["job_id"]))
+    force = request.mode == "recompute"
+    if not poll:
+        if current and not force:
+            state = current["progress"]["state"]
+        else:
+            deps = _dependencies(store, doc)
+            state, claimed = cache.claim(deps, request.request_id if force else None)
+            if claimed:
+                parallel_engine.schedule(store, doc, cache, state, deps, force=force)
+    if current:
+        context["page"] = _visible_page(store, doc, request, cache, current)
+    return RecommendationSelection(**context, calculation=state["progress"])
 
 
 def select(store, doc, project, request):
@@ -168,6 +216,7 @@ def select(store, doc, project, request):
         "page": None,
         "policy_version": version,
         "policy_state": doc.get("policy_state"),
+        "pending_reason": (doc.get("score_policy") or {}).get("pending_reason"),
         "can_review_facts": permitted(cfg.resume_actor, cfg.talent_fact_review_actors),
     }
     if not doc["ready"]:
@@ -183,13 +232,20 @@ def select(store, doc, project, request):
         return RecommendationSelection(**context)
     if not valid_plan(doc):
         return RecommendationSelection(**context, sync_pending=True)
-    with run_cache.connect(cfg, job_id) as cache:
-        deps = _dependencies(store, doc)
+    with run_cache.for_store(store, doc) as cache:
+        if getattr(store, "fact_engine", None):
+            return _select_window(store, doc, request, cache, context)
         if request.mode == "poll":
             state = cache.status(request.run_id)
             if not state:
                 raise run_cache.conflict()
-        else:
+            if state["progress"]["status"] == "running":
+                # A progress-only poll returns no people. The indexed job
+                # checks above still run, and publishing/reading a finished
+                # page must pass the full dependencies and visibility checks.
+                return RecommendationSelection(**context, calculation=state["progress"])
+        deps = _dependencies(store, doc)
+        if request.mode != "poll":
             force = request.mode == "recompute"
             state, claimed = cache.claim(deps, request.request_id if force else None)
             if claimed:
@@ -229,7 +285,18 @@ def validate_feedback(store, window, actor):
         return
     job_id = window["job_id"]
     require_rollout(store.settings, job_id)
-    with run_cache.connect(store.settings, job_id) as cache:
+    doc = es_jobs.require_job(store, job_id)
+    with run_cache.for_store(store, doc) as cache:
+        if getattr(store, "fact_engine", None):
+            row = cache.usable(_excluded(store, job_id))
+            if (
+                not row
+                or row["request_key"] != run_id
+                or actor != window["created_by"]
+                or not valid_plan(doc)
+            ):
+                raise run_cache.conflict()
+            return
         if (
             window["created_by"] != actor
             or not cache.active(run_id)

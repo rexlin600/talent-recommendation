@@ -63,7 +63,15 @@ STREAM = JobSchedule(
     SearchRefresh,
     enabled_on_install=True,
 )
-SEARCH_JOBS = (RESUME, TALENT, JOB, VECTOR, STREAM)
+WINDOWS = JobSchedule(
+    "recommendationWindowRefresh",
+    "【推荐】刷新变更岗位、检查缺额和恢复失败批次",
+    "37 * * * * ?",
+    180,
+    SearchRefresh,
+    enabled_on_install=True,
+)
+SEARCH_JOBS = (RESUME, TALENT, JOB, VECTOR, STREAM, WINDOWS)
 
 
 def _refresh_search(engine, settings, *, limit, domain):
@@ -76,7 +84,10 @@ def _refresh_search(engine, settings, *, limit, domain):
 
 
 def register_search_jobs(handler, service):
+    from app.services.recommendation.lifecycle import tick
+
     args = service.engine, service.settings
+    bind_job(handler, WINDOWS, lambda p: to_thread(tick, *args, limit=p.limit))
     bind_job(
         handler, STREAM, lambda p: to_thread(streams.consume, *args, limit=p.limit)
     )

@@ -57,6 +57,7 @@ from app.services.recommendation.job_fit import (
 )
 from app.services.recommendation.kb_projection import normalize_occupations
 from app.services.recommendation.opportunity import assess_opportunities
+from app.services.recommendation.plan import WINDOW_SIZE as LIVE_WINDOW_SIZE
 from app.services.recommendation.relevance import job_title_terms, occupation_relevance
 from app.services.recommendation.rule_policy import unknown_ids
 from app.services.recommendation.rules import (
@@ -98,7 +99,6 @@ from app.services.talent.profile.visibility import current_publications
 
 MODEL_VERSION = MATCH_MODEL_VERSION
 _BATCH_SIZE = 120
-LIVE_WINDOW_SIZE = 500
 _CANDIDATE_CATALOGS = {
     "skill": "skill",
     "tool": "skill",
@@ -107,7 +107,6 @@ _CANDIDATE_CATALOGS = {
     "certificate": "certificate",
     "industry": "industry",
     "role": "position",
-    "function": "function",
     "experience": "skill",
     "project": "experience",
     "business_domain": "industry",

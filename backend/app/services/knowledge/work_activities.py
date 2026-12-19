@@ -4,6 +4,7 @@ import re
 import unicodedata
 from functools import lru_cache
 
+from app.common.util.term_text import term_text
 from app.services.job.portrait.declarations import is_private_condition_text
 from app.services.knowledge.skill_terms import extract_skill_terms
 
@@ -144,7 +145,7 @@ def work_activity_terms(text: str) -> tuple[str, ...]:
         else:
             clauses.extend(sentence.split("、"))
     for raw in clauses:
-        clause = _PREFIX.sub("", raw).strip(" -")
+        clause = term_text(_PREFIX.sub("", term_text(raw)).strip(" -"))
         if not clause or _NOT_ACTIVITY.search(raw) or is_private_condition_text(raw):
             continue
         # Developing a customer management system is engineering work. Its users'

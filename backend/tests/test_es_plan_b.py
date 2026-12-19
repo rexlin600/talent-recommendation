@@ -81,9 +81,9 @@ class ExactRankTests(unittest.TestCase):
             )
             for i in range(1, 1032)
         ]
-        expected = sorted(rows, key=match_order)[:500]
+        expected = sorted(rows, key=match_order)[:200]
         rng.shuffle(rows)
-        for page in (1, 3, 13, 14, 999):
+        for page in (1, 3, 5, 6, 999):
             with self.subTest(page=page):
                 top = Leaders(page, 37)
                 pruned = 0
@@ -97,7 +97,7 @@ class ExactRankTests(unittest.TestCase):
                         part.offer(item, Checked.pack(item), item["recall_score"])
                     top.merge(part)
                 total, actual_page, seats = top.selected(len(rows))
-                self.assertEqual((total, actual_page), (500, min(page, 14)))
+                self.assertEqual((total, actual_page), (200, min(page, 6)))
                 start = (actual_page - 1) * 37
                 self.assertEqual(
                     [s.pointer for s in seats], expected[start : start + 37]
@@ -501,10 +501,10 @@ class TwoShardPITTests(unittest.TestCase):
             (first.funnel.supplemental_count, first.funnel.supplemental_qualified),
             (2, 1),
         )
-        pages = [first, *(page(i) for i in range(2, 11))]
-        self.assertTrue(all(p.total == 500 for p in pages))
+        pages = [first, *(page(i) for i in range(2, 5))]
+        self.assertTrue(all(p.total == 200 for p in pages))
         self.assertEqual(
-            [int(c.talent_id) for p in pages for c in p.items], expected[:500]
+            [int(c.talent_id) for p in pages for c in p.items], expected[:200]
         )
         self.assertEqual(pages[-1].funnel.reused_count, 501 if current else 502)
         self.assertEqual(pages[-1].funnel.supplemental_qualified, 1)
@@ -516,8 +516,8 @@ class TwoShardPITTests(unittest.TestCase):
         )
         self.assertEqual([int(c.talent_id) for c in page(1).items], expected[1:51])
         last = page(99)
-        self.assertEqual((last.page_no, last.total), (10, 500))
-        self.assertEqual([int(c.talent_id) for c in last.items], expected[-50:])
+        self.assertEqual((last.page_no, last.total), (4, 200))
+        self.assertEqual([int(c.talent_id) for c in last.items], expected[151:201])
         # An evidence-only revision must invalidate a cached negative verdict.
         light, proof = split_talent(
             document(502) | {"skills": ["demo"]}, store.today if current else None

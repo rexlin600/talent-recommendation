@@ -135,6 +135,13 @@ def latest_resume_parse_id():
     )
 
 
+def identity_review_pending():
+    """Use the current binding, never the presence of a match or an identity key."""
+    return and_(
+        model.resume.c.status == ResumeStatus.PARSED, talent_resume.c.id.is_(None)
+    )
+
+
 def resume_search_projection(*, include_talent: bool = False):
     resume = model.resume
     basic = model.resume_basic
@@ -196,6 +203,9 @@ def resume_search_projection(*, include_talent: bool = False):
             )
         ),
         model.resume_archive_state.c.confirmed_at,
+        model.resume_archive_state.c.identity_match_allowed,
+        identity_review_pending().label("identity_review_pending"),
+        func.json_length(basic.c.contact_entries).label("contact_count"),
         *(
             basic.c[key]
             for key in (
@@ -225,7 +235,8 @@ def resume_search_projection(*, include_talent: bool = False):
         talent_resume.c.bind_reason,
         *talent_fields,
     ).select_from(status_source)
-    return statement, source, parsed
+    # At most one active binding per résumé (uk_talent_resume_current).
+    return statement, status_source, parsed
 
 
 def resume_search_filters(
@@ -237,16 +248,13 @@ def resume_search_filters(
     intent = model.resume_intent
     parts = [r.is_deleted == 0]
     if params.talent_linked is not None:
-        linked = (
-            exists()
-            .where(talent_resume.c.resume_id == r.id, talent_resume.c.is_deleted == 0)
-            .correlate(model.resume)
-        )
         parts.extend(
             (
                 r.status == ResumeStatus.PARSED,
                 model.resume_archive_state.c.confirmed_at.is_not(None),
-                linked if params.talent_linked else ~linked,
+                talent_resume.c.id.is_not(None)
+                if params.talent_linked
+                else talent_resume.c.id.is_(None),
             )
         )
     if params.channel_code is not None:

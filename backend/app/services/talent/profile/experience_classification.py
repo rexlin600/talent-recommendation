@@ -207,7 +207,6 @@ def _scored_classification(candidates, basis):
     results = {
         "industryCandidates": [],
         "positionCandidates": [],
-        "functionCandidates": [],
         "skillCandidates": [],
     }
     for candidate in candidates:

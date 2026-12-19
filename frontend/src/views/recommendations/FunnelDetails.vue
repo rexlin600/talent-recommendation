@@ -1,334 +1,241 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import RecordDrawer from '../../components/management/RecordDrawer.vue'
 import {
   count,
+  funnelNotices,
+  grouped,
   outcomes,
-  sections,
   routeMethods,
   usable,
   type Funnel,
   type Slice,
 } from './parallelPresentation'
+
 const props = defineProps<{ stats: Funnel; time?: string | null }>()
 defineEmits<{ close: [] }>()
-const tab = ref('routes')
-const tabs = { routes: '多路召回对比', conditions: '条件查询', requests: '执行明细', coverage: '资料覆盖' }
-const selected = ref('')
-const routes = computed(() => props.stats.routes ?? [])
-const subset = computed(() => routes.value.filter(r => !selected.value || selected.value === r.id))
-const conditions = computed(
-  () => props.stats.conditionQueries?.filter(q => !selected.value || q.routeId === selected.value) ?? [],
-)
-const requests = computed(
-  () => props.stats.requests?.filter(q => !selected.value || q.routeId === selected.value) ?? [],
-)
-const label = (id: string) =>
-  props.stats.conditionQueries?.find(q => q.requirementId === id)?.label ?? '条件已变更'
-const rows = computed(() => (props.stats.overall ? [props.stats.overall, ...subset.value] : subset.value))
+const groups = computed(() => grouped(props.stats))
+const total = computed(() => props.stats.overall)
 const columns = [
-  ['baseCount', '基础命中'],
-  ['extraCount', '补充命中'],
-  ['distinct', '去重后'],
-  ['overlaps', '跨路重叠'],
-  ['exclusive', '独有'],
-  ['addedCount', '本路新增'],
-  ['globalAdded', '整体新增'],
-  ['finalAdded', '推荐新增'],
+  ['distinct', '召回'],
+  ['qualified', '资格通过'],
+  ['supportedCore', '职责有据'],
+  ['recommended', '推荐'],
+  ['exclusiveSelected', '独有推荐'],
 ] as const
-const checks = [
-  ['confirmed', '确认通过'],
-  ['allowedUnknown', '待核放行'],
-  ['conflict', '冲突'],
-  ['insufficient', '证据不足'],
-  ['invalid', '失效'],
-  ['mismatch', '不匹配'],
-  ['missingCore', '核心材料不足'],
-  ['failed', '失败'],
-  ['unfinished', '未完成'],
-] as const
-function metric(row: Slice, key: (typeof columns | typeof checks)[number][0]) {
-  if (
-    !usable(row) ||
-    (row.id === 'all' && (key === 'exclusive' || key === 'overlaps' || key === 'addedCount'))
-  )
-    return '—'
-  if (key === 'baseCount' || key === 'extraCount') {
-    const kind = key === 'baseCount' ? 'base' : 'condition'
-    if (
-      !props.stats.requests?.some(
-        r => r.kind === kind && r.status === 'completed' && (row.id === 'all' || row.id === r.routeId),
-      )
-    )
-      return '—'
-  }
-  return count(row[key])
+
+function metric(row: Slice, key: (typeof columns)[number][0]) {
+  return usable(row) ? count(row[key]) : '—'
 }
+const notices = computed(() => funnelNotices(props.stats))
 </script>
 
 <template>
   <RecordDrawer open expandable title="漏斗明细" :subtitle="time || undefined" @close="$emit('close')">
-    <template #tabs>
-      <nav class="tabs" aria-label="漏斗明细视图">
-        <button
-          v-for="(name, key) in tabs"
-          :key="key"
-          type="button"
-          :aria-pressed="tab === key"
-          @click="tab = key"
-        >
-          {{ name }}
-        </button>
-      </nav>
-    </template>
-    <section class="breakdowns">
-      <ul v-if="stats.partialReasons?.length" class="warning" role="alert">
-        <li v-for="reason in stats.partialReasons" :key="reason">{{ reason }}</li>
-      </ul>
-      <div v-if="tab !== 'coverage'" class="filter">
-        <label
-          >召回路
-          <select v-model="selected">
-            <option value="">全部召回路</option>
-            <option v-for="r in routes" :key="r.id" :value="r.id">{{ r.id }} · {{ r.name }}</option>
-          </select>
-        </label>
-        <span v-if="selected">{{ routeMethods[selected] }}</span>
-        <span v-else>人数按路内去重，跨路、跨条件有重叠。未执行或不可比较记作「—」。</span>
-      </div>
-      <p v-if="stats.comparisonReason && ['routes', 'conditions'].includes(tab)" class="warning">
-        补充查询新增不可比较 · {{ stats.comparisonReason }}
+    <section class="breakdowns" aria-label="多路召回对比">
+      <header>
+        <h3>多路召回对比</h3>
+        <span>单位为人</span>
+      </header>
+      <table aria-label="各组与各路召回人数">
+        <thead>
+          <tr>
+            <th scope="col">召回来源</th>
+            <th v-for="[key, name] in columns" :key="key" scope="col">
+              <span>{{ name.slice(0, 2) }}</span
+              ><span v-if="name.length > 2">{{ name.slice(2) }}</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody v-for="{ group, routes } in groups" :key="group.id">
+          <tr class="group">
+            <th scope="rowgroup">{{ group.name }}</th>
+            <td v-for="[key] in columns" :key="key">{{ metric(group, key) }}</td>
+          </tr>
+          <tr v-for="row in routes" :key="row.id" class="route" :class="{ inactive: !usable(row) }">
+            <th scope="row" :title="routeMethods[row.id]">
+              <span class="route-id">{{ row.id }}</span
+              >{{ row.name }}
+              <small v-if="row.status !== 'completed'" :class="row.status">{{ outcomes[row.status] }}</small>
+            </th>
+            <template v-if="usable(row)">
+              <td
+                v-for="[key] in columns"
+                :key="key"
+                :class="{ selected: key === 'recommended' && row.recommended > 0 }"
+              >
+                <div v-if="key === 'distinct' && total?.distinct" class="magnitude">
+                  <span aria-hidden="true"
+                    ><i :style="{ width: (100 * row.distinct) / total.distinct + '%' }"
+                  /></span>
+                  {{ metric(row, key) }}
+                </div>
+                <template v-else>{{ metric(row, key) }}</template>
+              </td>
+            </template>
+            <td v-else :colspan="columns.length" class="reason">{{ row.reason || '—' }}</td>
+          </tr>
+        </tbody>
+        <tfoot v-if="total">
+          <tr>
+            <th scope="row">整体去重</th>
+            <td v-for="[key] in columns" :key="key">{{ metric(total, key) }}</td>
+          </tr>
+        </tfoot>
+      </table>
+      <p>
+        各组和整体分别去重。职责有据指至少一项核心职责得分，仅作参考。独有推荐指仅由该组或该路找到并入选的人。横线表示无法比较。
       </p>
-      <template v-if="tab === 'routes'">
-        <section v-for="(fields, i) in [columns, checks]" :key="i">
-          <h3>{{ i ? '硬条件复核与决策去向' : '基础查询与补充贡献' }}（人）</h3>
-          <div class="scroll" tabindex="0">
-            <table>
-              <thead>
-                <tr>
-                  <th>召回路</th>
-                  <th v-for="[key, name] in fields" :key="key">{{ name }}</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="row in rows" :key="row.id" :title="row.reason || routeMethods[row.id]">
-                  <th scope="row">
-                    {{ row.id === 'all' ? '整体' : row.id + ' · ' + row.name }}
-                    <small v-if="row.status !== 'completed'">{{ outcomes[row.status] }}</small>
-                  </th>
-                  <td v-for="[key] in fields" :key="key">{{ metric(row, key) }}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-          <p v-if="!i">
-            本路新增扣除本路基础命中，整体新增扣除八路全部基础命中，推荐新增取整体新增与最终名单的交集。整体行始终按全批计算。
-          </p>
-          <p v-else>复核通过包括待核放行。模型失败、缺少核心资料或未完成判断的人不进入名单。</p>
-        </section>
-      </template>
-      <template v-else-if="tab === 'conditions'">
-        <h3>逐项补充查询与核实（人）</h3>
-        <div v-if="conditions.length" class="scroll" tabindex="0">
-          <table>
-            <thead>
-              <tr>
-                <th>条件</th>
-                <th>来源</th>
-                <th>命中</th>
-                <th>基础重叠</th>
-                <th>本路新增</th>
-                <th>整体新增</th>
-                <th>核实满足</th>
-                <th>证据不足</th>
-                <th>推荐新增</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="(q, i) in conditions" :key="i">
-                <th class="phrase" scope="row">
-                  {{ q.label }}<small v-if="q.reason">{{ q.reason }}</small>
-                </th>
-                <td>
-                  {{ q.routeId || '仅核实' }}<small v-if="q.routeId">{{ outcomes[q.status] }}</small>
-                </td>
-                <td
-                  v-for="(n, j) in [
-                    q.hits,
-                    q.overlap,
-                    q.addedCount,
-                    q.globalAdded,
-                    q.supported,
-                    q.unknown,
-                    q.finalAdded,
-                  ]"
-                  :key="j"
-                >
-                  {{ count(n) }}
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <p v-else>本范围没有条件查询。</p>
-        <p>同一请求可以关联多条条件。新增人数反映补充查询的贡献，不代表去掉某条条件后榜单的变化。</p>
-      </template>
-      <template v-else-if="tab === 'requests'">
-        <h3>执行明细</h3>
-        <p>每次请求单独应用五类硬条件和反馈排除。ES 在人才索引检索，Milvus 在 talent_vector 检索。</p>
-        <p v-if="requests.some(q => q.materialCount != null)">
-          属性覆盖人数按本批可查范围去重，表示有可比较的记录。满足岗位要求的人数见条件查询。
-        </p>
-        <div class="scroll" tabindex="0">
-          <table>
-            <thead>
-              <tr>
-                <th>来源</th>
-                <th>查询内容</th>
-                <th>状态</th>
-                <th>上限</th>
-                <th>读取行</th>
-                <th>命中人数</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="q in requests" :key="q.queryId">
-                <th scope="row">{{ q.routeId }} · {{ q.kind === 'base' ? '基础' : '补充' }}</th>
-                <td class="phrase">
-                  {{ q.requirementIds.map(label).join('、') || routeMethods[q.routeId] }}
-                  <small v-if="q.materialCount != null">属性覆盖 {{ count(q.materialCount) }} 人</small>
-                </td>
-                <td class="phrase">
-                  {{ outcomes[q.status] }}{{ q.truncated ? ' · 已截断' : ''
-                  }}<small v-if="q.reason">{{ q.reason }}</small>
-                </td>
-                <td>{{ count(q.limit) }}</td>
-                <td>{{ q.status === 'completed' ? count(q.depth) : '—' }}</td>
-                <td>{{ count(q.hitCount) }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </template>
-      <template v-else-if="stats.coverage">
-        <h3>同口径可查资料 · {{ count(stats.coverage.scope) }} 人</h3>
-        <p>下列覆盖人数各自去重。未覆盖的章节无法用正文检索，缺少记录的事实保留为待核。</p>
-        <dl>
-          <div v-for="(name, key) in sections" :key="key">
-            <dt>{{ name }}</dt>
-            <dd>{{ count(stats.coverage.sections[key]) }} 人</dd>
-          </div>
-          <div>
-            <dt>已发布事实</dt>
-            <dd>{{ count(stats.coverage.confirmedFacts) }} 人</dd>
-          </div>
-          <div>
-            <dt>雇主行业码</dt>
-            <dd>{{ count(stats.coverage.employerIndustry) }} 人</dd>
-          </div>
-          <div>
-            <dt>可编码经历（不等于已入库）</dt>
-            <dd>{{ count(stats.coverage.vectorInputs) }} 人</dd>
-          </div>
-        </dl>
-      </template>
-      <p v-else>此批次未返回资料覆盖统计。</p>
+      <p v-if="total?.verified && total.singleCore != null && total.zeroScore != null">
+        计分 {{ count(total.verified) }} 人，其中
+        <b>{{ count(total.singleCore) }}</b> 人只有一项核心职责得分，
+        <b>{{ count(total.zeroScore) }}</b> 人总分为零。零分也参与排序。
+      </p>
+      <p v-if="total?.globalAdded">
+        补充条件额外找到 <b>{{ count(total.globalAdded) }}</b> 人<template v-if="total.finalAdded != null"
+          >，其中 <b>{{ count(total.finalAdded) }}</b> 人入选</template
+        >。
+      </p>
+      <ul v-if="notices.length" class="warnings">
+        <li v-for="notice in notices" :key="notice">{{ notice }}</li>
+      </ul>
     </section>
   </RecordDrawer>
 </template>
+
 <style scoped>
-.tabs,
-.filter {
-  display: flex;
-  gap: 10px 20px;
-  flex-wrap: wrap;
-  align-items: center;
-}
-.tabs {
-  padding: 0 20px;
-}
-.tabs button {
-  background: transparent;
-  color: var(--quiet);
-  border: 0;
-  border-bottom: 2px solid transparent;
-  padding: 12px 0;
-  cursor: pointer;
-}
-.tabs button[aria-pressed='true'] {
-  color: var(--accent);
-  border-color: currentColor;
-  font-weight: var(--font-weight-bold);
-}
 .breakdowns {
-  padding: 20px;
+  padding: 18px 22px 24px;
   font-variant-numeric: tabular-nums;
+  container-type: inline-size;
 }
-select {
-  margin-left: 6px;
-  color: var(--ink);
-  padding: 6px;
-  border: 1px solid var(--control-border);
-  background: var(--paper);
+header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 10px;
 }
 h3 {
-  margin: 22px 0 12px;
+  font-size: var(--font-size-section);
+  margin: 0;
 }
-small,
-.warning {
-  display: block;
-  margin-top: 4px;
-  color: var(--candidate-orange);
-}
+header span,
 p,
-.filter span {
+.inactive,
+small {
   color: var(--quiet);
-}
-.scroll {
-  overflow-x: auto;
+  font-size: var(--font-size-meta);
 }
 table {
   width: 100%;
-  border-collapse: collapse;
-  text-align: right;
-  white-space: nowrap;
+  border-spacing: 0;
+  table-layout: fixed;
 }
 th,
 td {
+  text-align: right;
+  padding: 10px 8px;
   border-bottom: 1px solid var(--soft-rule);
-  padding: 9px 8px;
-  font-weight: var(--font-weight-regular);
+  overflow-wrap: anywhere;
 }
 th:first-child {
-  position: sticky;
-  left: 0;
+  width: 32%;
   text-align: left;
-  background: var(--paper);
 }
-thead th,
-thead th:first-child {
-  background: var(--table-head);
+thead th {
+  font-weight: var(--font-weight-medium);
+  color: var(--quiet);
 }
-tbody th,
-tbody td:last-child {
-  color: var(--accent);
+thead span {
+  display: inline-block;
+  white-space: nowrap;
+}
+.magnitude {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 3.5ch;
+  gap: 8px;
+  align-items: center;
+}
+.magnitude span {
+  height: 5px;
+  background: var(--soft-rule);
+}
+.magnitude i {
+  display: block;
+  height: 100%;
+  background: color-mix(in srgb, var(--candidate-blue) 65%, var(--paper));
+}
+.group {
+  background: var(--desk);
   font-weight: var(--font-weight-semibold);
 }
-.phrase {
-  white-space: normal;
-  min-width: 9rem;
-  max-width: 15rem;
-  overflow-wrap: anywhere;
+.route th {
+  font-weight: var(--font-weight-regular);
+}
+.route-id {
+  color: var(--quiet);
+  margin-right: 8px;
+  font-size: var(--font-size-meta);
+}
+small {
+  display: block;
+  margin-left: 2em;
+}
+.reason {
   text-align: left;
 }
-dl > div {
-  display: flex;
-  justify-content: space-between;
-  padding: 10px;
-  border-bottom: 1px solid var(--soft-rule);
-}
-dd {
+.selected,
+b,
+tfoot {
   color: var(--accent);
   font-weight: var(--font-weight-bold);
+}
+tfoot {
+  background: var(--accent-soft);
+}
+p {
+  margin: 12px 0 0;
+  line-height: var(--line-height-body);
+}
+.warnings,
+.failed,
+.partial {
+  color: var(--candidate-orange);
+}
+.warnings {
+  padding: 12px 0 0 1.2em;
+  border-top: 1px solid var(--soft-rule);
+}
+@container (width < 40rem) {
+  .magnitude {
+    display: block;
+  }
+  .magnitude span {
+    display: none;
+  }
+}
+@container (width < 34rem) {
+  th,
+  td {
+    padding: 8px 2px;
+    font-size: var(--font-size-meta);
+  }
+  th:first-child {
+    width: 34%;
+  }
+  .route-id {
+    display: block;
+  }
+  thead th:not(:first-child) span {
+    display: block;
+  }
+  small {
+    margin: 0;
+  }
+}
+@media (max-width: 560px) {
+  .breakdowns {
+    padding: 12px;
+  }
 }
 </style>
